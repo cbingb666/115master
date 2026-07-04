@@ -232,102 +232,31 @@ MUST:
 
 ### Style Standards
 
+> **完整设计规范（颜色、排版、间距、动效、组件 spec、禁止项）**: 见 `design` skill — `.claude/skills/design/SKILL.md`。所有 UI 决策以 design skill 为权威依据。
+
 MUST:
 
 - 使用 DaisyUI 组件库保持一致性
 - 使用 Tailwind 主题变量，避免硬编码颜色
 - 确保响应式设计
+- 使用 `clsx()` 组织样式（静态 `clsx({...})` 或 `computed(() => clsx({...}))`），不在 template 中裸写 Tailwind 类
+- 自定义 utility 用 `app-` 前缀
 
-#### DaisyUI Component Usage
-
-**Reference**: [DaisyUI 官方文档](https://daisyui.com/)
-
-**Button Components**:
-
-- `btn` - 基础按钮
-- `btn-circle` - 圆形按钮
-- `btn-ghost` - 幽灵按钮
-- `btn-link` - 链接按钮
-- `btn-primary` / `btn-neutral` / `btn-error` - 颜色变体
-- `btn-sm` / `btn-xs` / `btn-lg` - 尺寸变体
-
-**Menu Components**:
-
-- `menu` - 容器
-- `menu-item` - 菜单项
-- `menu-active` - 激活状态
-
-**Input Components**:
-
-- `range` - 滑动条
-- `range-xs` / `range-2xs` - 尺寸
-- `range-primary` - 颜色变体
-
-**State & Loading**:
-
-- `loading` - 加载动画
-- `loading-spinner` - 旋转加载
-- `skeleton` - 骨架屏
-
-**Swap Components**:
-
-- `swap` - 交换容器
-- `swap-rotate` - 旋转交换
-- `swap-active` / `swap-on` / `swap-off` - 状态控制
-
-**Tooltip**:
-
-- `tooltip` - 提示框
-- `tooltip-top` / `tooltip-bottom` / `tooltip-left` / `tooltip-right` - 位置
-- `tooltip-open` - 强制显示
-
-**Utilities**:
-
-- `divider` - 分割线
-- `text-base-content` - 文本颜色
-- `bg-base-100` / `bg-base-200` - 背景颜色
+**常用 DaisyUI 类**: `btn` / `btn-circle` / `btn-ghost` / `btn-primary` · `menu` / `menu-active` · `skeleton` · `badge` · `tabs` / `tab-active` · `divider` · `range` · `swap` · `tooltip` · `loading` / `loading-spinner`
 
 #### Icon Usage Standards
 
 **Icon Library**: `@iconify/vue`
 
-**Primary Icon Sets**:
+**Primary Icon Sets**: `material-symbols` (主要) · `solar` · `lucide` · `line-md` · `heroicons` · `bytesize`
 
-- `material-symbols` (主要)
-- `lucide`
-- `solar`
-- `line-md`
-- `heroicons`
-- `bytesize`
-- `gis`
-- `mdi`
+**Management**: 全局图标集中定义在 `@/icons/index.ts`，XPlayer 图标在 `@/components/XPlayer/icons/icons.const.ts`。命名: `ICON_` 前缀 + 语义化名称。
 
-**Management Rules**:
+**Usage**: `<Icon :icon="ICONS.ICON_PLAY" class="size-6" />`
 
-1. 集中定义在:
-   - `@/icons/index.ts`
-   - `@/components/XPlayer/icons/icons.const.ts`
-2. 命名约定: `ICON_` 前缀 + 语义化名称
-   - Example: `ICON_PLAY`, `ICON_SETTINGS`
+**Size**: General `size-6`(24px) · Small `size-4/5` · Button `size-7` · Large `size-10`
 
-**Usage**:
-
-```vue
-<Icon :icon="ICONS.ICON_PLAY" class="size-6" />
-```
-
-**Size Standards**:
-
-- General: `size-6` (24px)
-- Small: `size-4` / `size-5`
-- Button: `size-7`
-- Large: `size-10`
-
-**Style Notes**:
-
-- 图标继承父元素颜色: `fill: currentColor`
-- 使用 Tailwind 文本颜色类控制颜色
-- 可添加过渡动画: `transition-transform`, `rotate-90`
+**Color**: `fill: currentColor`，继承父元素，用 Tailwind 文本颜色类控制
 
 ### Git Hooks
 
