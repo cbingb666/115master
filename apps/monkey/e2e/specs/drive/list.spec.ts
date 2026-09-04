@@ -136,8 +136,8 @@ test.describe('列表渲染', () => {
 
     await row(page, '电影').click()
     await expect(page).toHaveURL(/#\/drive\/1002/)
-    /** FileList empty → Empty 默认描述「空文件夹」 */
-    await expect(page.getByText('空文件夹')).toBeVisible()
+    /** FileList empty → Empty 默认描述「暂无文件」 */
+    await expect(page.getByText('暂无文件')).toBeVisible()
     await expect(rows(page)).toHaveCount(0)
 
     expect(errors).toEqual([])

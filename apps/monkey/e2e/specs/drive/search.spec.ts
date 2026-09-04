@@ -44,7 +44,7 @@ test.describe('搜索', () => {
 
     await expect(page).toHaveURL(/#\/drive\/search\/0\?keyword=/)
     await expect(rows(page)).toHaveCount(0)
-    await expect(page.getByText('空文件夹')).toBeVisible()
+    await expect(page.getByText('暂无文件')).toBeVisible()
 
     expect(errors).toEqual([])
   })

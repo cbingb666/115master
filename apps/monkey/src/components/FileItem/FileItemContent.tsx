@@ -83,8 +83,8 @@ const FileItemContent = defineComponent({
               />
             )}
             <span
-              title={props.data.ns ?? props.data.n}
-              v-html={props.data.ns ?? props.data.n}
+              title={props.data.ns || props.data.n}
+              v-html={props.data.ns || props.data.n}
             >
             </span>
             {isStarred.value && (

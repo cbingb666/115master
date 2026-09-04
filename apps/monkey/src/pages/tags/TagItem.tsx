@@ -35,12 +35,8 @@ const TagItem = defineComponent({
       type: Function as PropType<(e: MouseEvent) => void>,
       default: undefined,
     },
-    onEdit: {
-      type: Function as PropType<() => void>,
-      required: true,
-    },
-    onDelete: {
-      type: Function as PropType<() => void>,
+    onMore: {
+      type: Function as PropType<(e: MouseEvent) => void>,
       required: true,
     },
   },
@@ -124,20 +120,11 @@ const TagItem = defineComponent({
                 variant="ghost"
                 size="sm"
                 shape="circle"
-                title="编辑"
-                onClick={() => props.onEdit()}
+                title="更多"
+                aria-label="更多"
+                onClick={e => props.onMore(e)}
               >
-                <Icon name={I.RENAME} size="sm" />
-              </Button>
-              <Button
-                color="error"
-                variant="ghost"
-                size="sm"
-                shape="circle"
-                title="删除"
-                onClick={() => props.onDelete()}
-              >
-                <Icon name={I.DELETE} size="sm" />
+                <Icon name={I.MORE} size="sm" />
               </Button>
             </div>
           </div>

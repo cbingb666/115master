@@ -71,7 +71,7 @@ const FileList = defineComponent({
     },
     emptyDescription: {
       type: String,
-      default: '空文件夹',
+      default: '暂无文件',
     },
   },
   slots: Object as SlotsType<{

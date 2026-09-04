@@ -42,8 +42,7 @@ function mountItem(options: {
       selectMode: options.selectMode,
       onToggle: options.onToggle ?? vi.fn(),
       onClick: options.onClick,
-      onEdit: vi.fn(),
-      onDelete: vi.fn(),
+      onMore: vi.fn(),
     }),
   })
   app.mount(root)

@@ -13,6 +13,7 @@ interface DriveListProfile {
   fc: string
   nf: string
   keyword: string
+  tags: string
 }
 
 export interface DriveListRequest extends DriveListProfile {
@@ -37,12 +38,21 @@ function messageOf(response: { message?: string, error?: string, error_msg?: str
   return response.message ?? response.error ?? response.error_msg ?? '文件列表加载失败'
 }
 
+function normalizeItem(item: Share.Entity.FilesItem): Share.Entity.FilesItem {
+  if (item.n)
+    return item
+  const raw = item as Share.Entity.FilesItem & { file_name?: unknown }
+  if (typeof raw.file_name !== 'string')
+    return item
+  return { ...item, n: raw.file_name, ns: item.ns || raw.file_name }
+}
+
 function normalize(
   response: Api.FileApi.Res.Files | Api.FileApi.Res.GetFilesSearch,
   request: DriveListRequest,
 ): DriveListPage {
   return {
-    items: response.data ?? [],
+    items: (response.data ?? []).map(normalizeItem),
     total: response.count,
     path: 'path' in response ? response.path : [],
     page: request.page,
@@ -84,6 +94,7 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
   return {
     ...pageParams(request),
     search_value: request.keyword,
+    ...(request.tags && { file_label: request.tags }),
     ...(request.suffix && { suffix: request.suffix }),
     ...(request.type && { type: Number(request.type) }),
     ...(request.fc && { fc: Number(request.fc) as Api.FileApi.Req.GetFilesSearch['fc'] }),
@@ -91,7 +102,7 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
 }
 
 export async function fetchDriveListPage(request: DriveListRequest, signal?: AbortSignal): Promise<DriveListPage> {
-  const response = request.search
+  const response = request.search || request.tags
     ? await drive115.file.searchFiles(searchParams(request), signal)
     : await drive115.file.getFilesWithFallback(listParams(request), signal)
   if (!response.state)

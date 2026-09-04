@@ -177,6 +177,11 @@ describe('useCollectionSelection', () => {
 
     view.bind.closeMenu()
     expect(view.bind.menu.value).toBeNull()
+
+    view.bind.clear()
+    view.bind.openMenu(view.items.value[1], { x: 13, y: 21 })
+    expect(view.selected.value).toEqual(new Set(['b']))
+    expect(view.bind.menu.value).toEqual({ item: { id: 'b' }, x: 13, y: 21 })
   })
 
   it('long-presses an item through the adapter, swallows the synthetic click and cancels on movement', async () => {

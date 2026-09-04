@@ -10,6 +10,7 @@ import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
+import { useTagStore } from '@/store/tagList'
 import { appLogger } from '@/utils/logger'
 
 function virtualPath(cid: string, name: string): Share.Entity.PathItem {
@@ -21,13 +22,16 @@ export const useDriveStore = defineStore('drive', () => {
     keyword: useRouteQuery<string>('keyword', '', { mode: 'push' }),
     suffix: useRouteQuery('suffix', ''),
     type: useRouteQuery('type', ''),
+    tags: useRouteQuery('tags', ''),
     page: useRouteQuery<number>('page', 1, { transform: Number }),
     size: useStorage('115Master_pageSize', PAGINATION_DEFAULT_PAGE_SIZE),
   }
   const nav = usePathNav(router)
   const selection = useDriveSelection()
+  const labels = useTagStore()
   const mode = useDriveListMode()
   const isSearch = computed(() => nav.area.value === 'search')
+  const tag = computed(() => labels.tags.find(item => item.id === query.tags.value))
 
   const list = useDriveList({
     source: {
@@ -42,6 +46,7 @@ export const useDriveStore = defineStore('drive', () => {
       keyword: query.keyword,
       suffix: query.suffix,
       type: query.type,
+      tags: query.tags,
     },
     onSortError: cause => appLogger.warn(
       '排序保存失败',
@@ -63,6 +68,8 @@ export const useDriveStore = defineStore('drive', () => {
   const hasMore = list.hasMore
 
   const path = computed((): Share.Entity.PathItem[] => {
+    if (query.tags.value)
+      return [virtualPath('0', `标签： ${tag.value?.name ?? query.tags.value}`)]
     if (isSearch.value) {
       const keyword = query.keyword.value.trim()
       return [virtualPath('0', keyword ? `搜索: ${keyword}` : '搜索')]
@@ -85,11 +92,19 @@ export const useDriveStore = defineStore('drive', () => {
   }
 
   watch(
-    [() => query.keyword.value, () => query.size.value, () => mode.value],
+    [() => query.keyword.value, () => query.tags.value, () => query.size.value, () => mode.value],
     () => {
       selection.clear()
     },
     { flush: 'sync' },
+  )
+  watch(
+    () => query.tags.value,
+    (id) => {
+      if (id && !tag.value && !labels.loading)
+        labels.load()
+    },
+    { immediate: true },
   )
   watch(
     [nav.cid, nav.area],

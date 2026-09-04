@@ -1,8 +1,12 @@
-import type { useTagStore } from '@/store/tagList'
+import type { Tag, useTagStore } from '@/store/tagList'
 import { useCollectionSelection } from '@115master/ui'
 import { computed } from 'vue'
 
-export function useTagSelection(store: ReturnType<typeof useTagStore>, container: () => HTMLElement | undefined) {
+export function useTagSelection(
+  store: ReturnType<typeof useTagStore>,
+  container: () => HTMLElement | undefined,
+  activate: (tag: Tag) => void,
+) {
   const selection = useCollectionSelection({
     items: () => store.filtered,
     key: tag => tag.id,
@@ -13,11 +17,16 @@ export function useTagSelection(store: ReturnType<typeof useTagStore>, container
       size: () => store.selectedCount,
     },
     container,
-    onActivate: tag => store.toggle(tag.id, true),
+    onActivate: activate,
   })
 
   const contextmenuShow = computed(() => selection.menu.value !== null)
   const contextmenuPosition = computed(() => selection.menu.value ?? { x: 0, y: 0 })
+
+  function openContextmenu(tag: Tag, event: MouseEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    selection.openMenu(tag, { x: rect.right, y: rect.bottom })
+  }
 
   return {
     selectMode: selection.active,
@@ -28,6 +37,7 @@ export function useTagSelection(store: ReturnType<typeof useTagStore>, container
     set: selection.set,
     contextmenuShow,
     contextmenuPosition,
+    openContextmenu,
     closeContextmenu: selection.closeMenu,
   }
 }

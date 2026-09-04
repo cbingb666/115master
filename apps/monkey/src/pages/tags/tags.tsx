@@ -7,6 +7,7 @@ import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, h, onBeforeMount, reactive, ref, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
+import { router } from '@/app/router'
 import {
   ActionBar,
   Layout,
@@ -28,7 +29,7 @@ const { LabelColor } = Api.TagApi.Req
 const Tags = defineComponent({
   name: 'Tags',
   setup: () => {
-    useTitle('标签管理 · 115Master')
+    useTitle('标签 · 115Master')
 
     const store = useTagStore()
     const modal = useAppModal()
@@ -42,7 +43,11 @@ const Tags = defineComponent({
 
     /** 框选 / 点空白容器：列表可视区（不含 SelectionHeader，避免点头部按钮被误判为点空白） */
     const listRef = ref<HTMLElement>()
-    const multi = useTagSelection(store, () => listRef.value)
+    const multi = useTagSelection(
+      store,
+      () => listRef.value,
+      tag => router.push({ name: 'drive', query: { tags: tag.id } }),
+    )
 
     const emptyText = computed(() =>
       store.keyword ? '无匹配标签' : '暂无标签，点击右上角「新建标签」',
@@ -280,8 +285,7 @@ const Tags = defineComponent({
                   selectMode={multi.selectMode.value}
                   {...multi.itemProps(tag)}
                   onToggle={on => multi.set(tag, on)}
-                  onEdit={() => openTagForm(tag)}
-                  onDelete={() => deleteTag(tag)}
+                  onMore={e => multi.openContextmenu(tag, e)}
                 />
               ))}
             </ul>

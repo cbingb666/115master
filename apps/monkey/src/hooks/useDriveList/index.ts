@@ -20,6 +20,7 @@ interface DriveListFilter {
   keyword?: Input<string>
   suffix?: Input<string>
   type?: Input<string>
+  tags?: Input<string>
   fc?: Input<string | number>
   nf?: Input<string>
 }
@@ -52,6 +53,7 @@ export function useDriveList(options: UseDriveListOptions) {
     keyword: read(options.filter?.keyword, '').trim(),
     suffix: read(options.filter?.suffix, ''),
     type: read(options.filter?.type, ''),
+    tags: read(options.filter?.tags, '').trim(),
     fc: String(read(options.filter?.fc, '')),
     nf: read(options.filter?.nf, ''),
     order: requested.value.order ?? '',
@@ -230,6 +232,7 @@ export function useDriveList(options: UseDriveListOptions) {
       () => request.value.cid,
       () => request.value.search,
       () => request.value.keyword,
+      () => request.value.tags,
       () => request.value.size,
       mode,
     ],

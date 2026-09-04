@@ -46,6 +46,7 @@ export interface CollectionSelectionBind<T> {
   set: (item: T, selected: boolean) => void
   clear: () => void
   selectAll: () => void
+  openMenu: (item: T, point: { x: number, y: number }) => void
   closeMenu: () => void
 }
 
@@ -127,6 +128,19 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     options.items().forEach(value => options.selection.set(value, true))
   }
 
+  function openMenu(value: T, point: Point) {
+    const key = options.key(value)
+    if (!options.selection.has(value)) {
+      if (options.selection.size() <= 1)
+        options.selection.clear()
+      set(value, true)
+    }
+    else {
+      anchor = key
+    }
+    menu.value = { item: value, ...point }
+  }
+
   function click(value: T, event: MouseEvent) {
     if (editable(event.target))
       return
@@ -178,15 +192,7 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     if (editable(event.target))
       return
 
-    if (!options.selection.has(value)) {
-      if (options.selection.size() <= 1)
-        options.selection.clear()
-      set(value, true)
-    }
-    else {
-      anchor = key
-    }
-    menu.value = { item: value, x: event.clientX, y: event.clientY }
+    openMenu(value, { x: event.clientX, y: event.clientY })
   }
 
   function clearPress() {
@@ -509,5 +515,5 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     box.value?.remove()
   })
 
-  return { active, allSelected, menu, itemProps, set, clear, selectAll, closeMenu }
+  return { active, allSelected, menu, itemProps, set, clear, selectAll, openMenu, closeMenu }
 }

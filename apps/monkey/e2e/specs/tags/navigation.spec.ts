@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test'
+import { json, MASTER_URL, setupHarness, video, watch } from '../../support'
+
+const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
+const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
+
+test('标签页使用“标签”作为页面标题', async ({ page }) => {
+  await setupHarness(page)
+  await page.goto(`${MASTER_URL}#/tags`)
+
+  await expect(page).toHaveTitle('标签 · 115Master')
+})
+
+test('点击标签后在网盘按该标签筛选文件', async ({ page }) => {
+  const errors = watch(page)
+  const requests: URL[] = []
+  await setupHarness(page, {
+    mocks: api => api
+      .override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 1,
+          list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+        },
+      }))
+      .override(SEARCH_RE, ({ route, url }) => {
+        requests.push(url)
+        return json(route, {
+          state: true,
+          count: 1,
+          is_asc: 1,
+          order: 'file_name',
+          offset: 0,
+          cur: 1,
+          data: [{
+            ...video('标签电影.mp4', '0'),
+            ns: '',
+          }],
+        })
+      }),
+  })
+  await page.goto(`${MASTER_URL}#/tags`)
+
+  await page.locator('[data-ui-collection-selection-key]:has(span[title="电影"])').click()
+
+  await expect(page).toHaveURL(/#\/drive\?tags=1$/)
+  await expect.poll(() => requests.length).toBe(1)
+  expect(requests[0]!.searchParams.get('file_label')).toBe('1')
+  await expect(page.locator('[data-ui-collection-selection-key]').getByText('标签电影.mp4', { exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('标签筛选页头部显示标签名称', async ({ page }) => {
+  await setupHarness(page, {
+    mocks: api => api
+      .override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 1,
+          list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+        },
+      }))
+      .override(SEARCH_RE, ({ route }) => json(route, {
+        state: true,
+        count: 0,
+        is_asc: 1,
+        order: 'file_name',
+        offset: 0,
+        cur: 1,
+        data: [],
+      })),
+  })
+  await page.goto(`${MASTER_URL}#/drive?tags=1`)
+
+  await expect(page.locator('[data-ui-header-content]')).toContainText('标签： 电影')
+})
+
+test('标签筛选为空时显示统一空状态', async ({ page }) => {
+  await setupHarness(page, {
+    mocks: api => api
+      .override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 1,
+          list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+        },
+      }))
+      .override(SEARCH_RE, ({ route }) => json(route, {
+        state: true,
+        count: 0,
+        is_asc: 1,
+        order: 'file_name',
+        offset: 0,
+        cur: 1,
+        data: [],
+      })),
+  })
+  await page.goto(`${MASTER_URL}#/drive?tags=1`)
+
+  await expect(page.getByText('暂无文件')).toBeVisible()
+})
