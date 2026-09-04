@@ -121,24 +121,18 @@ const PreferencesContent = defineComponent({
             )}
 
             {display.value === 'files' && (
-              <div class="flex flex-col gap-4">
-                <div>
-                  <h3 class="text-base-content text-sm font-medium">加载方式</h3>
-                  <p class="text-base-content/60 mt-1 text-xs">选择使用分页器，或在滚动到底部时继续加载。</p>
-                </div>
-                <label class="flex flex-col gap-2" for="drive-list-load-mode">
-                  <span class="text-base-content/80 text-xs">文件列表加载方式</span>
-                  <select
-                    id="drive-list-load-mode"
-                    class="select select-bordered select-sm w-full max-w-xs"
-                    value={mode.value}
-                    onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
-                  >
-                    <option value="pagination">分页加载</option>
-                    <option value="infinite">滚动无限加载</option>
-                  </select>
-                </label>
-              </div>
+              <label class="flex max-w-xs flex-col gap-2" for="drive-list-load-mode">
+                <span class="text-base-content text-sm font-medium">加载方式</span>
+                <select
+                  id="drive-list-load-mode"
+                  class="select select-bordered select-sm w-full appearance-none"
+                  value={mode.value}
+                  onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
+                >
+                  <option value="pagination">分页加载</option>
+                  <option value="infinite">滚动无限加载</option>
+                </select>
+              </label>
             )}
 
             {display.value === 'account' && (

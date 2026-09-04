@@ -132,7 +132,12 @@ test.describe('分页', () => {
     await page.locator('button[title="偏好设置"]:visible').click()
     const dialog = page.getByRole('dialog', { name: '偏好设置' })
     await dialog.getByRole('button', { name: '文件列表' }).click()
-    await dialog.getByLabel('文件列表加载方式').selectOption('infinite')
+    const mode = dialog.getByRole('combobox', { name: '加载方式' })
+
+    await expect(mode).toHaveCSS('appearance', 'none')
+    await expect(dialog.getByText('选择使用分页器，或在滚动到底部时继续加载。')).toHaveCount(0)
+    await expect(dialog.getByText('文件列表加载方式')).toHaveCount(0)
+    await mode.selectOption('infinite')
 
     expect(await page.evaluate(() => localStorage.getItem('115Master_drive_list_load_mode'))).toBe('infinite')
     await expect(page.getByRole('list', { name: '文件列表' })).toHaveAttribute('data-file-list-total', '30')

@@ -276,7 +276,7 @@ export const Pagination = defineComponent({
             >
               <select
                 class={[
-                  'select select-ghost text-base-content/80 cursor-pointer rounded-xl focus:outline-none',
+                  'select select-ghost text-base-content/80 cursor-pointer appearance-none rounded-xl focus:outline-none',
                   small ? 'select-xs' : 'select-sm',
                 ]}
                 aria-label={labels.pageSize}
