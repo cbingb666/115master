@@ -1,17 +1,18 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
+import type { IconValue } from '@/icons'
 import { Button, Pill, ResponsiveMenu } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { defineComponent, withModifiers } from 'vue'
 import { I, Icon } from '@/icons'
 import { Link } from '../Link'
-import FilePathLink from './FilePathLink'
+import LocationTrailLink from './LocationTrailLink'
 
 /**
- * 文件路径面包屑导航
+ * 当前位置轨迹导航
  */
-const FilePath = defineComponent({
-  name: 'FilePath',
+const LocationTrail = defineComponent({
+  name: 'LocationTrail',
   props: {
     /**
      * 路径
@@ -55,6 +56,13 @@ const FilePath = defineComponent({
       type: String as PropType<'sm' | 'md'>,
       default: 'md',
     },
+    /**
+     * 当前路径项的前置图标
+     */
+    icon: {
+      type: String as PropType<IconValue>,
+      default: undefined,
+    },
   },
   setup: (props) => {
     const breakpoints = useBreakpoints(breakpointsTailwind)
@@ -96,12 +104,13 @@ const FilePath = defineComponent({
                             props.size === 'sm' && 'min-h-7 px-2.5',
                           ]}
                         >
+                          {props.icon && <Icon name={props.icon} size="sm" />}
                           {p.name}
                         </Pill>
                       </li>
                     )
                   : (
-                      <FilePathLink
+                      <LocationTrailLink
                         key={p.cid}
                         item={p}
                         floating={props.floating}
@@ -126,6 +135,7 @@ const FilePath = defineComponent({
                 variant={variant}
                 size="sm"
               >
+                {props.icon && <Icon name={props.icon} size="sm" />}
                 {lastPath.name}
                 <Icon name={I.CHEVRON_DOWN} size="sm" />
               </Button>
@@ -138,7 +148,7 @@ const FilePath = defineComponent({
                         aria-current="page"
                         class="flex items-center gap-2 px-3 py-2 text-left font-semibold"
                       >
-                        <Icon name={I.FILE_FOLDER} size="sm" />
+                        <Icon name={props.icon ?? I.FILE_FOLDER} size="sm" />
                         <span class="flex-1 truncate">{p.name}</span>
                         <span class="text-base-content/50 text-xs font-normal">当前</span>
                       </span>
@@ -163,4 +173,4 @@ const FilePath = defineComponent({
   },
 })
 
-export default FilePath
+export default LocationTrail

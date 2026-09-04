@@ -8,8 +8,8 @@ import { FileDndTarget } from '../FileDnd'
 /**
  * 面包屑单项（含 li 包装，可点击 + 文件投放目标）。
  */
-const FilePathLink = defineComponent({
-  name: 'FilePathLink',
+const LocationTrailLink = defineComponent({
+  name: 'LocationTrailLink',
   props: {
     item: {
       type: Object as PropType<Share.Entity.PathItem>,
@@ -70,4 +70,4 @@ const FilePathLink = defineComponent({
   },
 })
 
-export default FilePathLink
+export default LocationTrailLink

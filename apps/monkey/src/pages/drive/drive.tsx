@@ -11,10 +11,10 @@ import {
   FileList,
   FileNewFolderButton,
   FilePageSizeSelector,
-  FilePath,
   FileSortSelector,
   FileViewType,
   Layout,
+  LocationTrail,
   Main,
   PageSizeOptions,
   Sider,
@@ -126,7 +126,8 @@ const Drive = defineComponent({
       return (
         <Header>
           <HeaderStart>
-            <FilePath
+            <LocationTrail
+              icon={store.query.tags ? I.TAG : undefined}
               path={store.path ?? []}
               onDragMove={handleDragMove}
               onPathClick={handleClickPath}

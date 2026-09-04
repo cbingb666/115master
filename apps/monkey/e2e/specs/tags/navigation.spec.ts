@@ -50,7 +50,7 @@ test('点击标签后在网盘按该标签筛选文件', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('标签筛选页头部显示标签名称', async ({ page }) => {
+test('标签筛选页头部显示标签图标和名称', async ({ page }) => {
   await setupHarness(page, {
     mocks: api => api
       .override(LABEL_RE, ({ route }) => json(route, {
@@ -72,7 +72,9 @@ test('标签筛选页头部显示标签名称', async ({ page }) => {
   })
   await page.goto(`${MASTER_URL}#/drive?tags=1`)
 
-  await expect(page.locator('[data-ui-header-content]')).toContainText('标签： 电影')
+  const current = page.locator('[data-ui-header-content] [aria-current="page"]')
+  await expect(current).toContainText('标签： 电影')
+  await expect(current.locator('svg')).toHaveCount(1)
 })
 
 test('标签筛选为空时显示统一空状态', async ({ page }) => {

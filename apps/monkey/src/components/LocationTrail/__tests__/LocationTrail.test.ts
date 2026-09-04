@@ -4,7 +4,7 @@ import type { Share } from '@115master/drive115'
 import { DndRoot } from '@115master/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h } from 'vue'
-import FilePath from '../FilePath'
+import LocationTrail from '../LocationTrail'
 
 const apps: ReturnType<typeof createApp>[] = []
 const path: Share.Entity.PathItem[] = [
@@ -20,7 +20,7 @@ function mount(floating?: boolean, size?: 'sm' | 'md') {
   const host = document.createElement('div')
   const app = createApp({
     setup: () => () => h(DndRoot, null, {
-      default: () => h(FilePath, {
+      default: () => h(LocationTrail, {
         floating,
         path,
         pathSelect: true,
@@ -33,7 +33,7 @@ function mount(floating?: boolean, size?: 'sm' | 'md') {
   return host
 }
 
-describe('filePath', () => {
+describe('locationTrail', () => {
   it('uses floating glass by default', () => {
     const host = mount()
 
