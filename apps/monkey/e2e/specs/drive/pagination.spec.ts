@@ -100,7 +100,7 @@ test.describe('分页', () => {
     await sheet.getByText('每页', { exact: true }).click()
 
     const widths = await sheet.evaluate((element) => {
-      const top = element.querySelector<HTMLElement>(':scope > li > a')
+      const top = element.querySelector<HTMLElement>(':scope > li > button')
       const option = [...element.querySelectorAll<HTMLElement>('a')]
         .find(node => node.textContent?.trim() === '1000')
       const surface = element.parentElement

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { FILES_RE } from '../../support'
-import { boot, menu, record, watch } from './helpers'
+import { boot, record, watch } from './helpers'
 
 const ORDER_RE = /^https:\/\/webapi\.115\.com\/files\/order/
 
@@ -10,16 +10,23 @@ function body(postData: string | null) {
 }
 
 test.describe('排序 / 筛选', () => {
-  test('窄屏更多菜单：整合面板不溢出且排序选项单列排列', async ({ page }) => {
+  test('窄屏更多面板：筛选标题独占一行且排序选项成对排列', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await boot(page)
 
     await page.getByRole('button', { name: '更多操作' }).click()
-    const sheet = page.getByRole('menu', { name: '更多操作' })
+    await expect.poll(() => errors).toEqual([])
+    const sheet = page.getByRole('dialog', { name: '更多操作' })
     await sheet.getByText('排序 / 筛选', { exact: true }).click()
+    await expect(sheet.getByRole('heading', { name: '排序 / 筛选' })).toBeVisible()
+    await expect(sheet.getByRole('menu')).toHaveCount(0)
+    await expect(sheet.locator('li')).toHaveCount(0)
+
     const group = sheet.getByRole('radiogroup', { name: '排序方式' })
+    const filters = sheet.getByRole('radiogroup', { name: '文件类型' })
+    const heading = sheet.getByRole('heading', { name: '筛选', exact: true })
     await expect(group).toBeVisible()
 
     const layout = await sheet.evaluate((element) => {
@@ -33,7 +40,11 @@ test.describe('排序 / 筛选', () => {
     })
 
     expect(layout.scroll).toBeLessThanOrEqual(layout.client)
-    expect(layout.x).toHaveLength(1)
+    expect(layout.x).toHaveLength(2)
+
+    const headingBox = await heading.boundingBox()
+    const filtersBox = await filters.boundingBox()
+    expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(filtersBox!.y)
     expect(errors).toEqual([])
   })
 
@@ -48,8 +59,11 @@ test.describe('排序 / 筛选', () => {
     await expect(trigger).toBeVisible()
     await trigger.click()
 
-    /** SortOptions：点「最小优先」 */
-    await menu(page).getByRole('radio', { name: '最小优先' }).click()
+    const panel = page.getByRole('dialog', { name: '排序 / 筛选' })
+    await expect(panel).toBeVisible()
+    await expect(panel.locator('.menu')).toHaveCount(0)
+    await expect(panel.locator('li')).toHaveCount(0)
+    await panel.getByRole('radio', { name: '最小优先' }).click()
 
     /** changeSort 先 POST /files/order 持久化 */
     await expect.poll(() => posts.length).toBe(1)
@@ -76,7 +90,7 @@ test.describe('排序 / 筛选', () => {
 
     await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
     /** fc_mix=0 → 目录置顶 toggle 初始勾选；点击翻转为混排 */
-    const toggle = menu(page).getByRole('checkbox')
+    const toggle = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('checkbox')
     await expect(toggle).toBeChecked()
     await toggle.click()
 
@@ -96,7 +110,7 @@ test.describe('排序 / 筛选', () => {
     await boot(page)
 
     await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
-    const group = menu(page).getByRole('radiogroup', { name: '文件类型' })
+    const group = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('radiogroup', { name: '文件类型' })
     await expect(group).toBeVisible()
     await group.getByRole('radio', { name: '视频' }).click()
 
@@ -125,7 +139,7 @@ test.describe('排序 / 筛选', () => {
     ] as const
     const trigger = page.getByRole('button', { name: '当前排序：名称 A–Z' })
     await trigger.click()
-    const group = menu(page).getByRole('radiogroup', { name: '文件类型' })
+    const group = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('radiogroup', { name: '文件类型' })
 
     expect(await group.getByRole('radio').allTextContents()).toEqual(categories.map(([name]) => name))
 

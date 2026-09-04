@@ -1,5 +1,6 @@
 import type { Share } from '@115master/drive115'
-import { ActionMenu, Button, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, Pagination, ResponsiveMenu, SelectionHeader, Tooltip } from '@115master/ui'
+import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -19,7 +20,7 @@ import {
   PageSizeOptions,
   Sider,
   SiderContent,
-  SortFilterOptions,
+  SortFilterPanel,
   useFilePreview,
   useFileSelection,
 } from '@/components'
@@ -46,6 +47,7 @@ const Drive = defineComponent({
     const searchTooltip = computed(() => desktop.value ? '搜索 (⌘K)' : '搜索')
     const route = useRoute()
     const viewType = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
+    const more = ref<'menu' | 'sort'>('menu')
     const items = computed(() => store.items)
     const isSearch = computed(() => store.nav.area === 'search')
     const paginated = computed(() => store.mode === 'pagination')
@@ -167,54 +169,100 @@ const Drive = defineComponent({
             />
             {!isSearch.value && (
               <div class="@[480px]:hidden">
-                <ResponsiveMenu title="更多操作">
+                <ResponsivePanel title="更多操作">
                   {{
-                    target: (_props: object) => (
-                      <Button variant="glass-floating" shape="circle" {..._props}>
+                    target: (trigger: ResponsivePanelTrigger) => (
+                      <Button
+                        variant="glass-floating"
+                        shape="circle"
+                        {...{
+                          ...trigger,
+                          onClick: () => {
+                            if (!trigger['aria-expanded'])
+                              more.value = 'menu'
+                            trigger.onClick()
+                          },
+                        }}
+                      >
                         <Icon class="text-xl" name={I.MORE} />
                       </Button>
                     ),
-                    default: () => (
-                      <>
-                        <li>
-                          <a tabindex="0" onClick={actions.newFolder}>
-                            <Icon class="text-lg" name={I.NEW_FOLDER} />
-                            <span class="ml-2">新建文件夹</span>
-                          </a>
-                        </li>
-                        <li>
-                          <details>
-                            <summary>
+                    default: ({ close }: ResponsivePanelActions) => {
+                      const done = () => {
+                        more.value = 'menu'
+                        close()
+                      }
+
+                      if (more.value === 'sort') {
+                        return (
+                          <div class="w-full">
+                            <header class="flex items-center gap-2 px-2 pt-2">
+                              <Button variant="ghost" size="sm" onClick={() => more.value = 'menu'}>
+                                返回
+                              </Button>
+                              <h3 class="text-base font-semibold">排序 / 筛选</h3>
+                            </header>
+                            <SortFilterPanel
+                              {...sorter.value}
+                              value={store.query.type}
+                              onFilter={(value) => {
+                                store.changeType(value)
+                                done()
+                              }}
+                              onSort={(order, asc, fc_mix) => {
+                                store.changeSort(order, asc, fc_mix)
+                                done()
+                              }}
+                            />
+                          </div>
+                        )
+                      }
+
+                      return (
+                        <ul class="menu w-full p-2 sm:w-64" role="menu" aria-label="更多操作">
+                          <li>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                actions.newFolder()
+                                done()
+                              }}
+                            >
+                              <Icon class="text-lg" name={I.NEW_FOLDER} />
+                              <span class="ml-2">新建文件夹</span>
+                            </button>
+                          </li>
+                          <li>
+                            <button type="button" role="menuitem" onClick={() => more.value = 'sort'}>
                               <Icon class="text-lg" name={I.SORT} />
                               <span class="ml-2">排序 / 筛选</span>
-                            </summary>
-                            <ul>
-                              <SortFilterOptions
-                                {...sorter.value}
-                                value={store.query.type}
-                                onFilter={store.changeType}
-                                onSort={store.changeSort}
-                              />
-                            </ul>
-                          </details>
-                        </li>
-                        {paginated.value && (
-                          <li>
-                            <details>
-                              <summary>
-                                <Icon class="text-lg" name={I.DOCUMENT} />
-                                <span class="ml-2">每页</span>
-                              </summary>
-                              <ul>
-                                <PageSizeOptions {...page.value} />
-                              </ul>
-                            </details>
+                            </button>
                           </li>
-                        )}
-                      </>
-                    ),
+                          {paginated.value && (
+                            <li>
+                              <details>
+                                <summary>
+                                  <Icon class="text-lg" name={I.DOCUMENT} />
+                                  <span class="ml-2">每页</span>
+                                </summary>
+                                <ul>
+                                  <PageSizeOptions
+                                    currentPageSize={page.value.currentPageSize}
+                                    onChangePageSize={(size) => {
+                                      page.value.onChangePageSize(size)
+                                      done()
+                                    }}
+                                  />
+                                </ul>
+                              </details>
+                            </li>
+                          )}
+                        </ul>
+                      )
+                    },
                   }}
-                </ResponsiveMenu>
+                </ResponsivePanel>
               </div>
             )}
           </HeaderEnd>

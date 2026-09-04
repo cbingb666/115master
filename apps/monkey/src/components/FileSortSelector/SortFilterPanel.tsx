@@ -4,9 +4,9 @@ import { defineComponent } from 'vue'
 import FilterOptions from './FilterOptions'
 import SortOptions from './SortOptions'
 
-/** 同一表面内组合文件类别筛选与排序选项。 */
-const SortFilterOptions = defineComponent({
-  name: 'SortFilterOptions',
+/** 同一复合面板内组合文件类别筛选与排序选项。 */
+const SortFilterPanel = defineComponent({
+  name: 'SortFilterPanel',
   props: {
     value: {
       type: String,
@@ -34,18 +34,17 @@ const SortFilterOptions = defineComponent({
     },
   },
   setup: props => () => (
-    <>
+    <div class="w-full sm:w-96">
       <FilterOptions value={props.value} onFilter={props.onFilter} />
-      <li role="none" class="border-base-content mx-2 my-1 border-t" />
-      <li role="none" class="text-base-content/65 px-3 pt-1 text-xs font-medium">排序</li>
+      <div aria-hidden="true" class="border-base-content/10 mx-2 my-1 border-t" />
       <SortOptions
         order={props.order}
         asc={props.asc}
         fc_mix={props.fc_mix}
         onSort={props.onSort}
       />
-    </>
+    </div>
   ),
 })
 
-export default SortFilterOptions
+export default SortFilterPanel

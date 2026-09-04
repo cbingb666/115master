@@ -1273,6 +1273,29 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "ui-responsivepanel--default",
+      "docs": "ui-responsivepanel--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-responsivepanel--default:renders-neutral-composite-content-and-keeps-close-explicit"
+      ],
+      "ready": "[data-ui-responsive-panel-result]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-responsive-panel-result]",
+          "text": "idle"
+        },
+        {
+          "selector": "[role=\"dialog\"]",
+          "count": 0
+        }
+      ]
     }
   ]
 }

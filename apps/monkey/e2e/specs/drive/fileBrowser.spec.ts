@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { dirs, FILES_RE, filesRes, json } from '../../support'
-import { boot, menu, record, row, shadowClearance, watch } from './helpers'
+import { boot, record, row, shadowClearance, watch } from './helpers'
 
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 const ORDER_RE = /^https:\/\/webapi\.115\.com\/files\/order/
@@ -639,10 +639,10 @@ test.describe('保存目录选择器', () => {
 
     const picker = await openPicker(page)
     await picker.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
-    const surface = picker.locator('[data-ui-popup][data-ui-responsive-menu="dropdown"]')
+    const surface = picker.getByRole('dialog', { name: '请选择排序方式' })
 
     await expect.poll(() => surface.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(16)
-    await menu(page).getByRole('radio', { name: '最小优先' }).click()
+    await surface.getByRole('radio', { name: '最小优先' }).click()
 
     await expect.poll(() => orders.length).toBe(1)
     await expect.poll(() => requests.some(request => request.url.searchParams.get('o') === 'file_size')).toBe(true)

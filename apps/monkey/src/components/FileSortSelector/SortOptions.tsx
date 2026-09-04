@@ -7,7 +7,7 @@ import { SORT_OPTIONS } from './config'
 
 /**
  * 排序选项列表（含目录置顶）。
- * 既作 FileSortSelector 下拉内容，也在 Header“更多”菜单里扁平复用。
+ * 既作 FileSortSelector 面板内容，也在 Header 紧凑入口里复用。
  */
 const SortOptions = defineComponent({
   name: 'SortOptions',
@@ -30,7 +30,9 @@ const SortOptions = defineComponent({
     },
   },
   setup: (props) => {
-    const name = `file-sort-${useId()}`
+    const id = useId()
+    const name = `file-sort-${id}`
+    const label = `file-sort-label-${id}`
 
     const close = () => {
       (document.activeElement as HTMLElement)?.blur()
@@ -51,9 +53,11 @@ const SortOptions = defineComponent({
     }
 
     return () => (
-      <>
-        <li class="">
-          <a>
+      <section class="w-full p-2 sm:w-96" aria-labelledby={label}>
+        <header class="flex items-center justify-between px-1 pb-2">
+          <h3 id={label} class="text-base-content/65 text-sm font-semibold">排序</h3>
+          <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
+            <span class="text-sm">目录置顶</span>
             <input
               class="toggle toggle-sm toggle-primary"
               checked={props.fc_mix === 0}
@@ -61,46 +65,41 @@ const SortOptions = defineComponent({
               type="checkbox"
               onChange={handleFcMix}
             />
-            目录置顶
-          </a>
-        </li>
-        <li class="border-base-content mx-2 my-1 border-t" />
-        <li role="none" class="sm:w-80">
-          <div
-            class="grid grid-flow-row! grid-cols-1 gap-1 p-1 sm:grid-flow-col! sm:grid-cols-2 sm:grid-rows-5"
-            role="radiogroup"
-            aria-label="排序方式"
-          >
-            {SORT_OPTIONS.map((option) => {
-              const on = active(option)
+          </label>
+        </header>
+        <div
+          class="grid grid-cols-2 gap-x-2 gap-y-1"
+          role="radiogroup"
+          aria-label="排序方式"
+        >
+          {SORT_OPTIONS.map((option) => {
+            const on = active(option)
 
-              return (
-                <label
-                  key={`${option.order}-${option.asc}`}
-                  class={{
-                    'flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ease-[var(--ui-ease-standard)]': true,
-                    'border-primary/30 bg-primary/15 text-primary': on,
-                    'hover:bg-base-content/10 border-transparent': !on,
-                  }}
-                >
-                  <Icon class="shrink-0" name={option.icon} />
-                  <span class="mr-auto whitespace-nowrap">{option.name}</span>
-                  <input
-                    class="radio radio-xs radio-primary shrink-0"
-                    type="radio"
-                    name={name}
-                    value={`${option.order}-${option.asc}`}
-                    checked={on}
-                    aria-label={option.name}
-                    onChange={() => handleSort(option)}
-                    onKeydown={event => event.stopPropagation()}
-                  />
-                </label>
-              )
-            })}
-          </div>
-        </li>
-      </>
+            return (
+              <label
+                key={`${option.order}-${option.asc}`}
+                class={{
+                  'flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ease-[var(--ui-ease-standard)]': true,
+                  'border-primary/20 bg-primary/5 text-primary': on,
+                  'hover:bg-base-content/5 border-transparent': !on,
+                }}
+              >
+                <Icon class="w-5 shrink-0 text-lg" name={option.typeIcon} />
+                <span class="mr-auto text-sm whitespace-nowrap">{option.name}</span>
+                <input
+                  class="radio radio-xs radio-primary shrink-0"
+                  type="radio"
+                  name={name}
+                  value={`${option.order}-${option.asc}`}
+                  checked={on}
+                  aria-label={option.name}
+                  onChange={() => handleSort(option)}
+                />
+              </label>
+            )
+          })}
+        </div>
+      </section>
     )
   },
 })

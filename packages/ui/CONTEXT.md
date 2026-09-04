@@ -80,6 +80,10 @@ _Avoid_: 文件拖拽适配、业务 payload 类型、应用挂载节点
 由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载 Glass 材质的菜单表面圆角，标题和菜单项内容由应用提供。
 _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 
+**Responsive Panel**：
+由锚点触发、按公共 sm 断点选择桌面非模态 Popup 或移动端 Modal Drawer 的临时复合交互表面；统一负责定位、焦点、关闭语义与标题，调用方拥有内容布局、控件语义以及完成时机。
+_Avoid_: Responsive Menu、菜单项语义、业务面板
+
 **Popup**：
 位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。使用 floating、overlay 或 panel 可见材质时，Popup 自身拥有不超过 1rem 的紧凑语义圆角；none 材质不强制表面几何。
 _Avoid_: Modal、Tooltip、Toast、泛指所有浮层
@@ -93,7 +97,7 @@ _Avoid_: `#my-app`、Tooltip 容器
 _Avoid_: Modal Stack、Tooltip 列表、Toast 队列
 
 **公共 UI 契约**：
-由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
+由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、ResponsivePanel、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
 _Avoid_: 深层导入、默认导出
 
 **UI Namespace**：

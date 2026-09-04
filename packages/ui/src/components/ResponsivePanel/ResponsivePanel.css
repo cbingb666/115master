@@ -1,0 +1,38 @@
+@layer components {
+  .ui-responsive-panel__dropdown {
+    width: max-content;
+    max-width: calc(100dvw - 1.25rem);
+    max-height: calc(100dvh - 1.25rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ui-responsive-panel__drawer.ui-drawer--bottom .ui-drawer__panel {
+    width: 100%;
+    height: auto;
+    max-height: min(80dvh, 32rem);
+  }
+
+  .ui-responsive-panel__sheet {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .ui-responsive-panel__title {
+    margin: 0;
+    padding: 0.5rem 1.25rem 0.75rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .ui-responsive-panel__content {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}

@@ -1,14 +1,15 @@
 import type { Share } from '@115master/drive115'
+import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, ResponsiveMenu, Tooltip } from '@115master/ui'
+import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 import { SORT_OPTIONS } from './config'
-import SortFilterOptions from './SortFilterOptions'
+import SortFilterPanel from './SortFilterPanel'
 import SortOptions from './SortOptions'
 
 /**
- * 文件排序 / 筛选选择器（触发钮 + 下拉）。
+ * 文件排序 / 筛选选择器（触发钮 + 响应式复合面板）。
  * 未传筛选属性时保持纯排序模式，供文件夹选择器复用。
  */
 const FileSortSelector = defineComponent({
@@ -70,12 +71,12 @@ const FileSortSelector = defineComponent({
     })
 
     return () => (
-      <ResponsiveMenu title={filterable.value ? '排序 / 筛选' : '请选择排序方式'}>
+      <ResponsivePanel title={filterable.value ? '排序 / 筛选' : '请选择排序方式'}>
         {{
-          target: (_props: object) => (
+          target: (trigger: ResponsivePanelTrigger) => (
             <Tooltip content={`当前排序：${sortLabel.value}${props.fc_mix === 0 ? '（目录置顶）' : ''}`}>
               <Button
-                {..._props}
+                {...trigger}
                 variant="glass-floating"
                 shape="circle"
                 aria-label={`当前排序：${sortLabel.value}`}
@@ -91,27 +92,38 @@ const FileSortSelector = defineComponent({
               </Button>
             </Tooltip>
           ),
-          default: () => filterable.value
-            ? (
-                <SortFilterOptions
-                  value={props.filter!}
-                  order={props.order}
-                  asc={props.asc}
-                  fc_mix={props.fc_mix}
-                  onFilter={props.onFilter!}
-                  onSort={props.onSort}
-                />
-              )
-            : (
-                <SortOptions
-                  order={props.order}
-                  asc={props.asc}
-                  fc_mix={props.fc_mix}
-                  onSort={props.onSort}
-                />
-              ),
+          default: ({ close }: ResponsivePanelActions) => {
+            const sort = (...args: Parameters<typeof props.onSort>) => {
+              props.onSort(...args)
+              close()
+            }
+            const filter = (value: string) => {
+              props.onFilter!(value)
+              close()
+            }
+
+            return filterable.value
+              ? (
+                  <SortFilterPanel
+                    value={props.filter!}
+                    order={props.order}
+                    asc={props.asc}
+                    fc_mix={props.fc_mix}
+                    onFilter={filter}
+                    onSort={sort}
+                  />
+                )
+              : (
+                  <SortOptions
+                    order={props.order}
+                    asc={props.asc}
+                    fc_mix={props.fc_mix}
+                    onSort={sort}
+                  />
+                )
+          },
         }}
-      </ResponsiveMenu>
+      </ResponsivePanel>
     )
   },
 })

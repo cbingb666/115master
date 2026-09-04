@@ -27,6 +27,7 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'PopupHost',
     'Progress',
     'ResponsiveMenu',
+    'ResponsivePanel',
     'SelectionHeader',
     'StatusFeedback',
     'Tooltip',

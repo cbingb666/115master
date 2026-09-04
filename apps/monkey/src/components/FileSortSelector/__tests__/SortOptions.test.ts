@@ -8,7 +8,15 @@ vi.mock('@/icons', async (importOriginal) => {
 
   return {
     ...icons,
-    Icon: defineComponent({ setup: () => () => h('i') }),
+    Icon: defineComponent({
+      props: {
+        name: {
+          type: String,
+          required: true,
+        },
+      },
+      setup: props => () => h('i', { 'data-icon': props.name }),
+    }),
   }
 })
 
@@ -21,7 +29,7 @@ afterEach(() => {
 })
 
 describe('sort options', () => {
-  it('uses one compact column and pairs ascending and descending options on wider surfaces', () => {
+  it('presents ascending and descending options as readable row pairs', () => {
     const host = document.createElement('div')
     const app = createApp(SortOptions, {
       order: 'user_ptime',
@@ -35,30 +43,58 @@ describe('sort options', () => {
     const group = host.querySelector('[role="radiogroup"]')
     const labels = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
       .map(radio => radio.getAttribute('aria-label'))
+    const icons = [...group!.querySelectorAll<HTMLElement>('[data-icon]')]
+      .map(icon => icon.dataset.icon)
 
-    expect(group?.classList).toContain('grid-flow-row!')
-    expect(group?.classList).toContain('grid-cols-1')
-    expect(group?.classList).toContain('sm:grid-flow-col!')
-    expect(group?.classList).toContain('sm:grid-cols-2')
-    expect(group?.classList).toContain('sm:grid-rows-5')
+    expect(group?.classList).toContain('grid-cols-2')
     expect(labels).toEqual([
       '最早创建',
-      '最早修改',
-      '最早打开',
-      '名称 A–Z',
-      '最小优先',
       '最近创建',
+      '最早修改',
       '最近修改',
+      '最早打开',
       '最近打开',
+      '名称 A–Z',
       '名称 Z–A',
+      '最小优先',
       '最大优先',
     ])
-    expect(labels.slice(0, 5).map((label, i) => [label, labels[i + 5]])).toEqual([
+    expect(Array.from({ length: 5 }, (_, i) => labels.slice(i * 2, i * 2 + 2))).toEqual([
       ['最早创建', '最近创建'],
       ['最早修改', '最近修改'],
       ['最早打开', '最近打开'],
       ['名称 A–Z', '名称 Z–A'],
       ['最小优先', '最大优先'],
     ])
+    expect(Array.from({ length: 5 }, (_, i) => icons.slice(i * 2, i * 2 + 2)))
+      .toEqual([
+        ['custom:sort-created', 'custom:sort-created'],
+        ['custom:sort-updated', 'custom:sort-updated'],
+        ['custom:sort-opened', 'custom:sort-opened'],
+        ['custom:sort-name', 'custom:sort-name'],
+        ['custom:sort-size', 'custom:sort-size'],
+      ])
+  })
+
+  it('groups the directory-first toggle with the labelled sort section', () => {
+    const host = document.createElement('div')
+    const app = createApp(SortOptions, {
+      order: 'user_ptime',
+      asc: 1,
+      fc_mix: 0,
+      onSort: vi.fn(),
+    })
+    app.mount(host)
+    apps.push(app)
+
+    const section = host.querySelector('section[aria-labelledby]')
+    const heading = host.querySelector('h3')
+    const toggle = host.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+    expect(heading?.textContent).toBe('排序')
+    expect(section?.getAttribute('aria-labelledby')).toBe(heading?.id)
+    expect(toggle?.labels?.[0]?.textContent).toContain('目录置顶')
+    expect(heading?.parentElement).toBe(toggle?.labels?.[0]?.parentElement)
+    expect(toggle?.checked).toBe(true)
   })
 })
