@@ -1,3 +1,5 @@
+export type { PreferenceSection } from './dialog'
+export { usePreferencesDialog } from './dialog'
+export { usePlayerPreferencesDialog } from './PlayerPreferences'
 export { default as PreferencesContent } from './PreferencesContent'
-export type { PreferenceSection } from './PreferencesContent'
-export { PreferencesDialog, usePreferencesDialog } from './PreferencesDialog'
+export { PreferencesDialog } from './PreferencesDialog'

@@ -15,11 +15,6 @@ export function useContextMenu(ctx: PlayerContext) {
   const visible = ref(false)
   /** 菜单位置 */
   const position = shallowRef({ x: 0, y: 0 })
-  /** 设置弹窗显示状态 */
-  const showSettings = ref(false)
-  /** 设置弹窗默认 tab */
-  const defaultSettingsTab = ref<SettingsTab>('play')
-
   /** 菜单项 */
   const groups: ActionMenuGroup[] = [
     [
@@ -28,10 +23,7 @@ export function useContextMenu(ctx: PlayerContext) {
         label: '偏好设置',
         leading: actionIcon(I.SETTINGS),
         hint: () => ctx.shortcuts.getShortcutsTip('shortcuts'),
-        onSelect: () => {
-          defaultSettingsTab.value = 'play'
-          showSettings.value = true
-        },
+        onSelect: () => ctx.rootEmit('openPreferences', 'play'),
       },
       {
         id: 'statistics',
@@ -45,8 +37,7 @@ export function useContextMenu(ctx: PlayerContext) {
 
   /** 打开设置弹窗 */
   const openSettings = (tab: SettingsTab = 'play') => {
-    defaultSettingsTab.value = tab
-    showSettings.value = true
+    ctx.rootEmit('openPreferences', tab)
   }
 
   /** 处理右键事件 */
@@ -60,8 +51,6 @@ export function useContextMenu(ctx: PlayerContext) {
     visible,
     position,
     groups,
-    showSettings,
-    defaultSettingsTab,
     handleContextMenu,
     openSettings,
   }

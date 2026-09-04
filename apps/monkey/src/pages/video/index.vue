@@ -43,6 +43,7 @@
           :on-ended="handleVideoEnded"
           @play-previous="playPrevious"
           @play-next="playNext"
+          @open-preferences="openPreferences"
         >
           <template #headerLeft="{ ctx }">
             <HeaderInfo
@@ -126,6 +127,7 @@ import type {
   ActionMap,
   ShortcutsExt,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type XPlayerInstance from '@/components/XPlayer/index.vue'
 import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
@@ -134,14 +136,16 @@ import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from 'vue'
 import iinaIcon from '@/assets/icons/iina-icon.png'
+import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
-import { ACTION_GROUPS } from '@/components/XPlayer/components/Shortcuts/shortcuts.const'
 import XPlayer from '@/components/XPlayer/index.vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { PLUS_VERSION } from '@/constants'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
 import { useLockFn } from '@/hooks/useLockFn'
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
+import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { clsx } from '@/utils/clsx'
 import { drive115 } from '@/utils/drive115Instance'
@@ -160,7 +164,6 @@ import { useMark } from './data/useDataMark'
 import { useDataMovieInfo } from './data/useDataMovieInfo'
 import { useDataPlaylist } from './data/useDataPlaylist'
 import { useParamsVideoPage } from './data/useParamsVideoPage'
-import { usePreferences } from './data/usePreferences'
 import { useDataSubtitles } from './data/useSubtitlesData'
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
@@ -195,7 +198,13 @@ const logger = appLogger.sub('Video')
 /** 播放器 Ref */
 const xplayerRef = ref<InstanceType<typeof XPlayerInstance>>()
 /** 偏好设置 */
-const preferences = usePreferences()
+const preferences = usePlayerPreferences()
+const showPreferences = usePlayerPreferencesDialog()
+
+function openPreferences(tab: SettingsTab) {
+  showPreferences(tab)
+}
+
 /** 参数 */
 const params = useParamsVideoPage()
 /** 视频源 */
@@ -335,8 +344,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
 /** 动作映射 */
 const ACTION_MAP: ActionMap = {
   toggleFavorite: {
-    name: '收藏',
-    group: ACTION_GROUPS.EXTERNAL,
+    ...VIDEO_SHORTCUTS.actionMap.toggleFavorite,
     keydown: async (ctx) => {
       await handleMark()
       const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
@@ -351,8 +359,7 @@ const ACTION_MAP: ActionMap = {
   },
 
   playWithIINA: {
-    name: 'IINA 播放',
-    group: ACTION_GROUPS.EXTERNAL,
+    ...VIDEO_SHORTCUTS.actionMap.playWithIINA,
     keydown: (ctx) => {
       handleLocalPlay('iina')
       ctx.hud?.show({
@@ -362,10 +369,7 @@ const ACTION_MAP: ActionMap = {
   },
 } satisfies ActionMap
 /** 动作键绑定 */
-const ACTION_KEY_BINDINGS = {
-  toggleFavorite: [],
-  playWithIINA: [],
-} satisfies ActionKeyBindings
+const ACTION_KEY_BINDINGS = VIDEO_SHORTCUTS.actionKeyBindings satisfies ActionKeyBindings
 /** 外部动作配置 */
 const extShortcuts = {
   actionMap: ACTION_MAP,

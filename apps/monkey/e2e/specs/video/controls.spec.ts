@@ -78,8 +78,7 @@ test.describe('控制栏', () => {
     await settings.getByRole('tab', { name: '播放' }).click()
 
     /** 自动播放默认开启；关闭后写入 x-player-preferences */
-    const row = settings.getByText('自动播放', { exact: true }).locator('..')
-    const toggle = row.locator('input[type="checkbox"]')
+    const toggle = settings.getByRole('checkbox', { name: '自动播放' })
     await expect(toggle).toBeChecked()
     await toggle.click()
     await expect(toggle).not.toBeChecked()

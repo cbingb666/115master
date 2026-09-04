@@ -59,8 +59,8 @@ export interface ActionGroup {
   icon?: string
 }
 
-/** 动作 */
-export type Action = RequireAtLeastOne<{
+/** 快捷键编辑器展示的动作元数据。 */
+export interface ActionMetadata {
   /**
    * 名称
    */
@@ -89,19 +89,17 @@ export type Action = RequireAtLeastOne<{
    * @description 在设置界面以 tooltip 形式显示的额外说明文本
    */
   tip?: string
-  /**
-   * 按键按下
-   * @description 按键按下时触发的事件，这里可以处理动作的逻辑
-   */
+}
+
+/** 播放器运行时动作。 */
+export type Action = ActionMetadata & RequireAtLeastOne<{
+  /** 按键按下时触发的事件。 */
   keydown?: (
     ctx: PlayerContext,
     event: KeyboardEvent,
     action: ActionMatch,
   ) => void
-  /**
-   * 按键抬起
-   * @description 按键抬起时触发的事件，这里可以处理动作的逻辑
-   */
+  /** 按键抬起时触发的事件。 */
   keyup?: (
     ctx: PlayerContext,
     event: KeyboardEvent,
@@ -113,6 +111,9 @@ export type Action = RequireAtLeastOne<{
  * 动作 Maps
  */
 export type ActionMap = Record<ActionKey, Action>
+
+/** 无需播放器运行时即可展示的动作目录。 */
+export type ActionCatalog = Record<ActionKey, ActionMetadata>
 
 /**
  * 默认动作 Maps
@@ -150,15 +151,20 @@ export interface ActionMatch {
 /**
  * 外部快捷键配置
  */
-export interface ShortcutsExt {
+export interface ShortcutsCatalog {
   /**
    * 动作配置表
    */
-  actionMap: ActionMap
+  actionMap: ActionCatalog
   /**
    * 动作映射表
    */
   actionKeyBindings?: ActionKeyBindings
+}
+
+/** 带有运行时处理器的外部快捷键配置。 */
+export interface ShortcutsExt extends ShortcutsCatalog {
+  actionMap: ActionMap
 }
 
 /**

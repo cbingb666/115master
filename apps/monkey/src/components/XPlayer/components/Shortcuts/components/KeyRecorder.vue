@@ -4,6 +4,8 @@
     :class="[styles.base]"
     :data-recording="isRecording"
     :data-error="props.error"
+    role="button"
+    :aria-label="accessibleLabel"
     tabindex="0"
     @focus="handleStartRecording"
     @blur="handleStopRecording"
@@ -19,6 +21,7 @@
       size="xs"
       shape="circle"
       :class="styles.remove"
+      :aria-label="`删除${props.label}`"
       @click.stop="handleRemove"
     >
       <Icon :name="I.CLOSE" class="size-5" />
@@ -27,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import type { useRecordState } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
 import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 /**
  * 组件: 快捷键录制
@@ -40,16 +44,18 @@ import {
   getKeyBindingStringFromEvent,
   isOnlyModifier,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
-import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 const props = withDefaults(defineProps<{
   modelValue?: KeyBindingStr
   error?: boolean
+  label?: string
+  recordState: ReturnType<typeof useRecordState>
 }>(), {
   modelValue: '',
   error: false,
+  label: '快捷键',
 })
 
 const emit = defineEmits<{
@@ -60,7 +66,7 @@ const styles = clsx({
   base: [
     'group/recorder',
     'relative flex items-center justify-center',
-    'h-7 min-w-25 px-2',
+    'h-7 min-w-20 px-2 sm:min-w-25',
     'rounded-full',
     'cursor-pointer select-none',
     'text-xs',
@@ -86,7 +92,6 @@ const styles = clsx({
   ],
 })
 
-const ctx = usePlayerContext()
 const containerRef = shallowRef<HTMLDivElement>()
 const isRecording = shallowRef(false)
 const tempKeys = shallowRef<KeyBindingStr>('')
@@ -99,13 +104,17 @@ const displayValue = computed(() => {
   return value ? formatKeyDisplay(value) : ''
 })
 
+const accessibleLabel = computed(() => {
+  return `${props.label}：${displayValue.value || '添加快捷键'}`
+})
+
 /**
  * 开始录制
  */
 function handleStartRecording() {
   isRecording.value = true
   tempKeys.value = ''
-  ctx.shortcuts.recordState.startRecording()
+  props.recordState.startRecording()
 }
 
 /**
@@ -118,7 +127,7 @@ function handleStopRecording() {
   tempKeys.value = ''
   isRecording.value = false
   emit('update:modelValue', value)
-  ctx.shortcuts.recordState.stopRecording()
+  props.recordState.stopRecording()
 }
 
 /**

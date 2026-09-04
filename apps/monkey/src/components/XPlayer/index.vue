@@ -69,12 +69,6 @@
         @update:open="(visible: boolean) => contextMenu.visible.value = visible"
       />
 
-      <PlayerSettingsDialog
-        :visible="contextMenu.showSettings.value"
-        :default-tab="contextMenu.defaultSettingsTab.value"
-        @update:visible="(visible: boolean) => contextMenu.showSettings.value = visible"
-      />
-
       <!-- 恢复容器 -->
       <div
         v-if="source.isInterrupt.value"
@@ -103,7 +97,6 @@ import SubtitleInfo from './components/Controls/SubtitleInfo.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
-import PlayerSettingsDialog from './components/Settings/PlayerSettingsDialog.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'

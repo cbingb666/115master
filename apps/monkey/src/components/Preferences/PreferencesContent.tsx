@@ -1,4 +1,5 @@
 import type { PropType } from 'vue'
+import type { PreferenceSection } from './dialog'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -7,8 +8,7 @@ import ThemeToggle from '@/components/ThemeToggle'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
-
-export type PreferenceSection = 'appearance' | 'files' | 'account' | 'about'
+import PlayerPreferences from './PlayerPreferences'
 
 interface SectionItem {
   id: PreferenceSection
@@ -20,6 +20,7 @@ export const PREFERENCE_SECTIONS: SectionItem[] = [
   { id: 'account', label: '账号', icon: I.ACCOUNT },
   { id: 'appearance', label: '外观', icon: I.THEME_LIGHT },
   { id: 'files', label: '文件列表', icon: I.LIST },
+  { id: 'player', label: '播放器', icon: I.PLAY },
   { id: 'about', label: '关于', icon: I.ABOUT },
 ]
 
@@ -138,6 +139,8 @@ const PreferencesContent = defineComponent({
             {display.value === 'account' && (
               <AccountPreferences onLoggedOut={() => emit('loggedOut')} />
             )}
+
+            {display.value === 'player' && <PlayerPreferences />}
 
             {display.value === 'about' && (
               <div class="flex flex-col gap-4 text-sm">

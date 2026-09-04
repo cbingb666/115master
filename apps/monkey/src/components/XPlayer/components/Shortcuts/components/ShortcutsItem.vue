@@ -9,12 +9,16 @@
           <KeyRecorder
             :model-value="keyStr"
             :error="isError(keyStr)"
+            :label="action.name"
+            :record-state="props.model.recordState"
             @update:model-value="handleUpdate(index, $event)"
           />
         </template>
         <KeyRecorder
           v-if="shouldShowAddRecorder"
           model-value=""
+          :label="action.name"
+          :record-state="props.model.recordState"
           @update:model-value="handleUpdate(keyBindings.length, $event)"
         />
       </div>
@@ -36,7 +40,8 @@
 </template>
 
 <script setup lang="ts">
-import type { Action, ActionKey, KeyBindings, KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { useShortcutsModel } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
+import type { ActionKey, ActionMetadata, KeyBindings, KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 /**
  * 组件: 快捷键 Item
  * @description 用于显示快捷键项
@@ -49,15 +54,15 @@ import {
   isMaxKeybindings,
   isSameKeyBindings,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
-import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 import KeyRecorder from './KeyRecorder.vue'
 
 const props = defineProps<{
   actionKey: ActionKey
-  action: Action
+  action: ActionMetadata
   keyBindings: KeyBindingStr[]
+  model: ReturnType<typeof useShortcutsModel>
 }>()
 
 const emit = defineEmits<{
@@ -69,11 +74,11 @@ const styles = clsx({
   row: [
     'group/row',
     'relative',
-    'grid grid-cols-[110px_1fr_auto] items-start',
-    'gap-4 px-4 py-4',
+    'grid grid-cols-[96px_minmax(0,1fr)_auto] items-start sm:grid-cols-[110px_1fr_auto]',
+    'gap-2 px-3 py-4 sm:gap-4 sm:px-4',
     'before:[""]',
     'before:absolute',
-    'before:inset-x-4',
+    'before:inset-x-3 sm:before:inset-x-4',
     'before:inset-y-0',
     'before:border-b-1',
     'before:border-base-content/10',
@@ -93,11 +98,9 @@ const styles = clsx({
   conflict: 'text-error mt-1 text-xs font-medium',
 })
 
-const { shortcuts } = usePlayerContext()
-
 /** 默认绑定键 */
 const defaultKeyBindings = computed(() => {
-  const mergedDefaultActionKeyBindings = shortcuts.mergedDefaultActionKeyBindings.value
+  const mergedDefaultActionKeyBindings = props.model.mergedDefaultActionKeyBindings.value
   return mergedDefaultActionKeyBindings[props.actionKey] || []
 })
 
@@ -110,8 +113,8 @@ const isModified = computed(() => {
 
 /** 冲突消息 */
 const conflictMessage = computed(() => {
-  const conflicts = shortcuts.conflicts.value
-  const actionMap = shortcuts.mergedActionMap.value
+  const conflicts = props.model.conflicts.value
+  const actionMap = props.model.mergedActionMap.value
   const keyBindings = props.keyBindings
 
   let hasSelfConflict = false
@@ -165,7 +168,7 @@ const shouldShowAddRecorder = computed(() => {
 
 /** 是否有冲突 */
 function isError(keyStr: KeyBindingStr) {
-  return (shortcuts.conflicts.value.get(keyStr)?.length ?? 0) > 0
+  return (props.model.conflicts.value.get(keyStr)?.length ?? 0) > 0
 }
 
 /** 处理更新 */

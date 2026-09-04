@@ -1,8 +1,8 @@
-import type { usePreferences } from './usePreferences'
 import type {
   ThumbnailFrame,
   VideoSource,
 } from '@/components/XPlayer/types'
+import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import type { LaneConfig } from '@/utils/scheduler'
 import { array, image as imageUtil, time as timeUtil } from '@115master/utils'
 import { tryOnUnmounted } from '@vueuse/core'
@@ -105,7 +105,7 @@ function useCache() {
  * @param preferences 偏好设置
  */
 export function useDataThumbnails(
-  preferences: ReturnType<typeof usePreferences>,
+  preferences: ReturnType<typeof usePlayerPreferences>,
 ) {
   const currentId = shallowRef<string | undefined>(undefined)
 

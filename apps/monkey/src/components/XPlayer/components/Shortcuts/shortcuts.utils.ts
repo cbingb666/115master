@@ -4,6 +4,7 @@ import type {
   ActionKey,
   ActionKeyBindings,
   ActionMatch,
+  ActionMetadata,
   DefaultActionKey,
   DisplayKeyNameMap,
   KeyBinding,
@@ -236,7 +237,7 @@ export function isSameKeyBindings(
  */
 export function isMaxKeybindings(
   keyBindings: KeyBindings,
-  action: Action,
+  action: ActionMetadata,
 ): boolean {
   const maxShortcuts = action.maxShortcuts || Infinity
   return keyBindings.length >= maxShortcuts

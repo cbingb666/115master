@@ -1,10 +1,12 @@
-import type { ComputedRef } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import type {
+  ActionCatalog,
   ActionKey,
   ActionKeyBindings,
   ActionMap,
   DefaultActionKey,
   KeyBindings,
+  ShortcutsCatalog,
   ShortcutsPreference,
 } from './shortcuts.types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -156,21 +158,20 @@ export function useShortcutsPreference(ctx: PlayerContext) {
 }
 
 /**
- * 快捷键设置管理 Hook
- * @param ctx 播放器上下文
+ * 快捷键配置模型。
  */
-export function useShortcuts(ctx: PlayerContext) {
-  /** 快捷键偏好 */
-  const preference = useShortcutsPreference(ctx)
-
+export function useShortcutsModel(
+  preference: Ref<ShortcutsPreference>,
+  extension: () => ShortcutsCatalog | undefined = () => undefined,
+) {
   /** 录制状态管理 */
   const recordState = useRecordState()
 
   /** 合并后的动作表 */
-  const mergedActionMap = computed<ActionMap>(() => {
+  const mergedActionMap = computed<ActionCatalog>(() => {
     return {
       ...DEFAULT_ACTION_MAP,
-      ...ctx.rootProps.shortcutsExt?.actionMap || {},
+      ...extension()?.actionMap || {},
     }
   })
 
@@ -178,7 +179,7 @@ export function useShortcuts(ctx: PlayerContext) {
   const mergedActionKeyBindings = computed<ActionKeyBindings>(() => {
     return {
       ...DEFAULT_ACTION_KEY_BINDINGS,
-      ...(ctx.rootProps.shortcutsExt?.actionKeyBindings || {}),
+      ...(extension()?.actionKeyBindings || {}),
       ...preference.value.actionKeyBindings,
     }
   })
@@ -187,17 +188,9 @@ export function useShortcuts(ctx: PlayerContext) {
   const mergedDefaultActionKeyBindings = computed<ActionKeyBindings>(() => {
     return {
       ...DEFAULT_ACTION_KEY_BINDINGS,
-      ...(ctx.rootProps.shortcutsExt?.actionKeyBindings || {}),
+      ...(extension()?.actionKeyBindings || {}),
     }
   })
-
-  /** 动作事件监听 */
-  const actionListener = useShortcutsActionListener(
-    ctx,
-    recordState,
-    mergedActionMap,
-    mergedActionKeyBindings,
-  )
 
   /** 获取动作列表（带配置信息） */
   function getActionList() {
@@ -328,8 +321,6 @@ export function useShortcuts(ctx: PlayerContext) {
     mergedDefaultActionKeyBindings,
     /** 检查是否有自定义配置 */
     hasCustomConfig,
-    /** 动作事件监听 */
-    actionListener,
     /** 获取动作列表 */
     getActionList,
     /** 更新单个动作的快捷键映射 */
@@ -344,5 +335,33 @@ export function useShortcuts(ctx: PlayerContext) {
     importPreference,
     /** 获取动作的快捷键提示文本 */
     getShortcutsTip,
+  }
+}
+
+/**
+ * 快捷键运行时。
+ * @param ctx 播放器上下文
+ */
+export function useShortcuts(ctx: PlayerContext) {
+  const model = useShortcutsModel(
+    useShortcutsPreference(ctx),
+    () => ctx.rootProps.shortcutsExt,
+  )
+
+  const actionMap = computed<ActionMap>(() => ({
+    ...DEFAULT_ACTION_MAP,
+    ...ctx.rootProps.shortcutsExt?.actionMap || {},
+  }))
+
+  const actionListener = useShortcutsActionListener(
+    ctx,
+    model.recordState,
+    actionMap,
+    model.mergedActionKeyBindings,
+  )
+
+  return {
+    ...model,
+    actionListener,
   }
 }

@@ -208,4 +208,6 @@ export interface XPlayerEmit {
   'playPrevious': [PlayerContext]
   /** 播放下一集 */
   'playNext': [PlayerContext]
+  /** 请求应用打开播放器偏好。 */
+  'openPreferences': ['play' | 'shortcuts']
 }

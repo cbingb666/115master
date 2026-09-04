@@ -120,9 +120,10 @@ new Drive115({
 `components/XPlayer/` 自包含播放器，内部架构与 SPA 同构：
 
 - `hooks/` — `useSources` / `useSubtitles` / `useControls` / `useFullscreen` / `usePlaybackRate` / `useThumbnail` / `useHud`…，`usePlayerProvide` 注入上下文。
-- `events/` — mitt 事件总线；`components/` — Controls/HUD/Menu/Settings/Shortcuts/Subtitle/Thumbnail 等子 UI。
+- `events/` — mitt 事件总线；`components/` — Controls/HUD/Menu/Shortcuts/Subtitle/Thumbnail 等子 UI。
 - 播放内核：`@libmedia/avplayer` + `hls.js` + `m3u8-parser`；`utils/clipper/` 提供 m3u8 剪辑。
 - 视频页（`pages/video/index.vue`）通过 `data/useData*` 组合数据：文件信息、播放历史、书签、影片信息（jav 源）、播放列表、字幕（`@115master/subtitle-source`）、缩略图、视频源、用户偏好。
+- 播放器偏好 UI 由应用级 `components/Preferences/` 承载；XPlayer 只发出打开“播放”或“快捷键”偏好的意图，不持有应用级 Dialog。
 
 ### 用户脚本机制
 
@@ -135,6 +136,7 @@ new Drive115({
 ### 用户设置与主题
 
 - `userSettings`（`utils/userSettings.ts`）— `Proxy` 包裹 `GM_getValue/setValue`（命名空间 `USER_SETTINGS`），`.value` 读写、`.watch(key, cb)` 响应变化。现有字段：`enableFilelistPreview`、`theme`。
+- `usePlayerPreferences`（`hooks/usePlayerPreferences.ts`）— 应用级单例 `useStorage`，沿用 `x-player-preferences`，由视频页与通用偏好共享。
 - `utils/theme.ts` — `data-theme` 写到 `#my-app`，支持 `system/light/dark`；`userSettings.theme` 驱动，系统主题变化时 `resolvedTheme` 回填。
 
 ## 开发
