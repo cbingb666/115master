@@ -4,11 +4,12 @@ import { Button, ResponsiveMenu, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 import { SORT_OPTIONS } from './config'
+import SortFilterOptions from './SortFilterOptions'
 import SortOptions from './SortOptions'
 
 /**
- * 文件排序选择器（触发钮 + 下拉）。
- * 选项列表抽成 SortOptions，供 Header“更多”菜单扁平复用。
+ * 文件排序 / 筛选选择器（触发钮 + 下拉）。
+ * 未传筛选属性时保持纯排序模式，供文件夹选择器复用。
  */
 const FileSortSelector = defineComponent({
   name: 'FileSortSelector',
@@ -34,6 +35,11 @@ const FileSortSelector = defineComponent({
       type: Number as PropType<Share.Base.Sorter['fc_mix']>,
       required: true,
     },
+    /** 当前文件类别；传入后启用筛选区。 */
+    filter: {
+      type: String,
+      required: false,
+    },
     /**
      * 切换排序
      */
@@ -41,8 +47,14 @@ const FileSortSelector = defineComponent({
       type: Function as PropType<(order: Share.Base.Sorter['o'], asc: Share.Base.Sorter['asc'], fc_mix: Share.Base.Sorter['fc_mix']) => void>,
       required: true,
     },
+    /** 切换文件类别。 */
+    onFilter: {
+      type: Function as PropType<(value: string) => void>,
+      required: false,
+    },
   },
   setup: (props) => {
+    const filterable = computed(() => props.filter !== undefined && props.onFilter !== undefined)
     const current = computed(() => {
       return SORT_OPTIONS.find(option => option.order === props.order && option.asc === props.asc)
     })
@@ -58,7 +70,7 @@ const FileSortSelector = defineComponent({
     })
 
     return () => (
-      <ResponsiveMenu title="请选择排序方式">
+      <ResponsiveMenu title={filterable.value ? '排序 / 筛选' : '请选择排序方式'}>
         {{
           target: (_props: object) => (
             <Tooltip content={`当前排序：${sortLabel.value}${props.fc_mix === 0 ? '（目录置顶）' : ''}`}>
@@ -79,14 +91,25 @@ const FileSortSelector = defineComponent({
               </Button>
             </Tooltip>
           ),
-          default: () => (
-            <SortOptions
-              order={props.order}
-              asc={props.asc}
-              fc_mix={props.fc_mix}
-              onSort={props.onSort}
-            />
-          ),
+          default: () => filterable.value
+            ? (
+                <SortFilterOptions
+                  value={props.filter!}
+                  order={props.order}
+                  asc={props.asc}
+                  fc_mix={props.fc_mix}
+                  onFilter={props.onFilter!}
+                  onSort={props.onSort}
+                />
+              )
+            : (
+                <SortOptions
+                  order={props.order}
+                  asc={props.asc}
+                  fc_mix={props.fc_mix}
+                  onSort={props.onSort}
+                />
+              ),
         }}
       </ResponsiveMenu>
     )

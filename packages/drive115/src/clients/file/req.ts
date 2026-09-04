@@ -8,7 +8,7 @@ export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   cid?: string
   /** 文件后缀 */
   suffix?: string
-  /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍 */
+  /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍；99.其他 */
   type?: number
   /** 是否星标 */
   star?: number
@@ -40,7 +40,7 @@ export interface GetFiles extends BaseParams, PaginationParams, Sorter {
   cid?: string
   /** 文件后缀 */
   suffix?: string
-  /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍 */
+  /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍；99.其他 */
   type?: number
   /** 是否星标 */
   star?: number

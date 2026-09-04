@@ -9,8 +9,8 @@ function body(postData: string | null) {
   return new URLSearchParams(postData ?? '')
 }
 
-test.describe('排序', () => {
-  test('窄屏更多菜单：排序选项单列排列且不横向溢出', async ({ page }) => {
+test.describe('排序 / 筛选', () => {
+  test('窄屏更多菜单：整合面板不溢出且排序选项单列排列', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -18,12 +18,12 @@ test.describe('排序', () => {
 
     await page.getByRole('button', { name: '更多操作' }).click()
     const sheet = page.getByRole('menu', { name: '更多操作' })
-    await sheet.getByText('排序', { exact: true }).click()
+    await sheet.getByText('排序 / 筛选', { exact: true }).click()
     const group = sheet.getByRole('radiogroup', { name: '排序方式' })
     await expect(group).toBeVisible()
 
     const layout = await sheet.evaluate((element) => {
-      const labels = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"] label')]
+      const labels = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="排序方式"] label')]
 
       return {
         client: element.clientWidth,
@@ -86,6 +86,58 @@ test.describe('排序', () => {
     expect(form.get('fc_mix')).toBe('1')
 
     await expect.poll(() => gets.some(r => r.url.searchParams.get('fc_mix') === '1')).toBe(true)
+
+    expect(errors).toEqual([])
+  })
+
+  test('筛选视频：同一面板选择类别并按类型重新请求', async ({ page }) => {
+    const errors = watch(page)
+    const gets = record(page, FILES_RE)
+    await boot(page)
+
+    await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
+    const group = menu(page).getByRole('radiogroup', { name: '文件类型' })
+    await expect(group).toBeVisible()
+    await group.getByRole('radio', { name: '视频' }).click()
+
+    await expect(page).toHaveURL(/#\/drive(?:\/0)?\?type=4/)
+    await expect.poll(() => gets.some(request => request.url.searchParams.get('type') === '4')).toBe(true)
+    const reload = gets.find(request => request.url.searchParams.get('type') === '4')!
+    expect(reload.url.searchParams.get('offset')).toBe('0')
+
+    expect(errors).toEqual([])
+  })
+
+  test('筛选类别：支持图示八类并可切回全部', async ({ page }) => {
+    const errors = watch(page)
+    const gets = record(page, FILES_RE)
+    await boot(page)
+
+    const categories = [
+      ['全部', null],
+      ['视频', '4'],
+      ['音频', '3'],
+      ['图片', '2'],
+      ['文档', '1'],
+      ['软件', '6'],
+      ['压缩包', '5'],
+      ['其他', '99'],
+    ] as const
+    const trigger = page.getByRole('button', { name: '当前排序：名称 A–Z' })
+    await trigger.click()
+    const group = menu(page).getByRole('radiogroup', { name: '文件类型' })
+
+    expect(await group.getByRole('radio').allTextContents()).toEqual(categories.map(([name]) => name))
+
+    for (const [name, type] of categories.slice(1)) {
+      await group.getByRole('radio', { name }).click()
+      await expect.poll(() => gets.at(-1)?.url.searchParams.get('type')).toBe(type)
+      await trigger.click()
+    }
+
+    await group.getByRole('radio', { name: '全部' }).click()
+    await expect.poll(() => gets.at(-1)?.url.searchParams.get('type')).toBeNull()
+    await expect(page).not.toHaveURL(/type=/)
 
     expect(errors).toEqual([])
   })

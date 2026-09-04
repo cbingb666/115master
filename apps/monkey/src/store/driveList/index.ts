@@ -21,7 +21,7 @@ export const useDriveStore = defineStore('drive', () => {
   const query = {
     keyword: useRouteQuery<string>('keyword', '', { mode: 'push' }),
     suffix: useRouteQuery('suffix', ''),
-    type: useRouteQuery('type', ''),
+    type: useRouteQuery<string>('type', ''),
     tags: useRouteQuery('tags', ''),
     page: useRouteQuery<number>('page', 1, { transform: Number }),
     size: useStorage('115Master_pageSize', PAGINATION_DEFAULT_PAGE_SIZE),
@@ -86,6 +86,14 @@ export const useDriveStore = defineStore('drive', () => {
   const changeSize = list.changeSize
   const changeSort = list.changeSort
 
+  function changeType(type: string) {
+    if (query.type.value === type)
+      return
+    query.page.value = 1
+    query.type.value = type
+    selection.clear()
+  }
+
   function afterAction() {
     selection.clear()
     return refresh()
@@ -139,6 +147,7 @@ export const useDriveStore = defineStore('drive', () => {
     changePage,
     changeSize,
     changeSort,
+    changeType,
     afterAction,
   }
 })

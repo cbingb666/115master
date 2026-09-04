@@ -1,5 +1,16 @@
-import type { Sort } from './FileSortSelector.types'
+import type { Filter, Sort } from './FileSortSelector.types'
 import { I } from '@/icons'
+
+export const FILTER_OPTIONS: Filter[] = [
+  { name: '全部', value: '', icon: I.ALL_FILE },
+  { name: '视频', value: '4', icon: I.FILE_VIDEO },
+  { name: '音频', value: '3', icon: I.FILE_AUDIO },
+  { name: '图片', value: '2', icon: I.FILE_IMAGE },
+  { name: '文档', value: '1', icon: I.DOCUMENT },
+  { name: '软件', value: '6', icon: I.FILE_SOFTWARE },
+  { name: '压缩包', value: '5', icon: I.FILE_ARCHIVE },
+  { name: '其他', value: '99', icon: I.GRID },
+]
 
 export const SORT_OPTIONS: Sort[] = [
   {

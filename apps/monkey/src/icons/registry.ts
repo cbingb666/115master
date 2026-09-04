@@ -101,6 +101,9 @@ export const I = {
   FILE_FOLDER: 'custom:folder',
   FILE_IMAGE: 'custom:image-file',
   FILE_VIDEO: 'ion:film',
+  FILE_AUDIO: 'ion:headset-outline',
+  FILE_SOFTWARE: 'ion:apps-outline',
+  FILE_ARCHIVE: 'ion:archive-outline',
   FILE_IMPROVE: 'ion:arrow-up',
 
   // === 标签 ===

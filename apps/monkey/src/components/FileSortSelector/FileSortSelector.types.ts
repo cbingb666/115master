@@ -8,3 +8,9 @@ export interface Sort {
   typeIcon: IconValue
   icon: IconValue
 }
+
+export interface Filter {
+  name: string
+  value: string
+  icon: IconValue
+}

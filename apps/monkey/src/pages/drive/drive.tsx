@@ -19,7 +19,7 @@ import {
   PageSizeOptions,
   Sider,
   SiderContent,
-  SortOptions,
+  SortFilterOptions,
   useFilePreview,
   useFileSelection,
 } from '@/components'
@@ -152,7 +152,12 @@ const Drive = defineComponent({
                       </div>
                     )}
                     <div class="hidden @[480px]:inline-flex">
-                      <FileSortSelector {...sorter.value} onSort={store.changeSort} />
+                      <FileSortSelector
+                        {...sorter.value}
+                        filter={store.query.type}
+                        onFilter={store.changeType}
+                        onSort={store.changeSort}
+                      />
                     </div>
                   </>
                 )}
@@ -181,10 +186,15 @@ const Drive = defineComponent({
                           <details>
                             <summary>
                               <Icon class="text-lg" name={I.SORT} />
-                              <span class="ml-2">排序</span>
+                              <span class="ml-2">排序 / 筛选</span>
                             </summary>
                             <ul>
-                              <SortOptions {...sorter.value} onSort={store.changeSort} />
+                              <SortFilterOptions
+                                {...sorter.value}
+                                value={store.query.type}
+                                onFilter={store.changeType}
+                                onSort={store.changeSort}
+                              />
                             </ul>
                           </details>
                         </li>
