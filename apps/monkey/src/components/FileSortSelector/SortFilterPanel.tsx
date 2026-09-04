@@ -36,7 +36,7 @@ const SortFilterPanel = defineComponent({
   setup: props => () => (
     <div class="w-full sm:w-96">
       <FilterOptions value={props.value} onFilter={props.onFilter} />
-      <div aria-hidden="true" class="border-base-content/10 mx-2 my-1 border-t" />
+      <div aria-hidden="true" class="border-base-content/10 mx-4 my-1 border-t" />
       <SortOptions
         order={props.order}
         asc={props.asc}

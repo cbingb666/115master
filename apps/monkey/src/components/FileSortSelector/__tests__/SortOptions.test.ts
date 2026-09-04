@@ -41,12 +41,19 @@ describe('sort options', () => {
     apps.push(app)
 
     const group = host.querySelector('[role="radiogroup"]')
+    const options = [...host.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] > label')]
     const labels = [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
       .map(radio => radio.getAttribute('aria-label'))
     const icons = [...group!.querySelectorAll<HTMLElement>('[data-icon]')]
       .map(icon => icon.dataset.icon)
 
     expect(group?.classList).toContain('grid-cols-2')
+    expect(options.every(option => option.classList.contains('min-h-11'))).toBe(true)
+    expect(options.every(option => option.classList.contains('rounded-lg'))).toBe(true)
+    expect(options.find(option => option.querySelector('input:checked'))?.classList).toContain('border-transparent')
+    expect(options.find(option => option.querySelector('input:checked'))?.classList).not.toContain('border-primary/20')
+    expect([...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+      .every(radio => radio.classList.contains('size-[1.125rem]'))).toBe(true)
     expect(labels).toEqual([
       '最早创建',
       '最近创建',
@@ -96,5 +103,7 @@ describe('sort options', () => {
     expect(toggle?.labels?.[0]?.textContent).toContain('目录置顶')
     expect(heading?.parentElement).toBe(toggle?.labels?.[0]?.parentElement)
     expect(toggle?.checked).toBe(true)
+    expect(toggle?.classList).toContain('h-5')
+    expect(toggle?.classList).toContain('w-9')
   })
 })

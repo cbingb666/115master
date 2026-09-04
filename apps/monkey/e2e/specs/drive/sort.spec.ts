@@ -31,16 +31,41 @@ test.describe('排序 / 筛选', () => {
 
     const layout = await sheet.evaluate((element) => {
       const labels = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="排序方式"] label')]
+      const categories = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="文件类型"] [role="radio"]')]
+      const radios = labels.flatMap(label => [...label.querySelectorAll<HTMLInputElement>('input[type="radio"]')])
+      const toggle = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+      const selected = labels.find(label => label.querySelector<HTMLInputElement>('input[type="radio"]')?.checked)!
 
       return {
         client: element.clientWidth,
         scroll: element.scrollWidth,
-        x: [...new Set(labels.map(label => Math.round(label.getBoundingClientRect().x)))],
+        filter: {
+          height: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().height)))],
+          x: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().x)))],
+          y: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().y)))],
+        },
+        radio: [...new Set(radios.map(radio => Math.round(radio.getBoundingClientRect().width)))],
+        selectedBorder: getComputedStyle(selected).borderTopColor,
+        sort: {
+          height: [...new Set(labels.map(label => Math.round(label.getBoundingClientRect().height)))],
+          x: [...new Set(labels.map(label => Math.round(label.getBoundingClientRect().x)))],
+        },
+        toggle: {
+          height: Math.round(toggle.getBoundingClientRect().height),
+          width: Math.round(toggle.getBoundingClientRect().width),
+        },
       }
     })
 
     expect(layout.scroll).toBeLessThanOrEqual(layout.client)
-    expect(layout.x).toHaveLength(2)
+    expect(layout.filter.x).toHaveLength(4)
+    expect(layout.filter.y).toHaveLength(2)
+    expect(layout.filter.height).toEqual([44])
+    expect(layout.sort.x).toHaveLength(2)
+    expect(layout.sort.height).toEqual([44])
+    expect(layout.radio).toEqual([18])
+    expect(layout.toggle).toEqual({ height: 20, width: 36 })
+    expect(layout.selectedBorder).toBe('rgba(0, 0, 0, 0)')
 
     const headingBox = await heading.boundingBox()
     const filtersBox = await filters.boundingBox()

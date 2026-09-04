@@ -53,13 +53,13 @@ const SortOptions = defineComponent({
     }
 
     return () => (
-      <section class="w-full p-2 sm:w-96" aria-labelledby={label}>
-        <header class="flex items-center justify-between px-1 pb-2">
-          <h3 id={label} class="text-base-content/65 text-sm font-semibold">排序</h3>
+      <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
+        <header class="mb-1 flex min-h-10 items-center justify-between">
+          <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">排序</h3>
           <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
             <span class="text-sm">目录置顶</span>
             <input
-              class="toggle toggle-sm toggle-primary"
+              class="toggle toggle-primary h-5 w-9"
               checked={props.fc_mix === 0}
               tabindex="0"
               type="checkbox"
@@ -68,7 +68,7 @@ const SortOptions = defineComponent({
           </label>
         </header>
         <div
-          class="grid grid-cols-2 gap-x-2 gap-y-1"
+          class="grid grid-cols-2 gap-x-3 gap-y-1"
           role="radiogroup"
           aria-label="排序方式"
         >
@@ -79,15 +79,15 @@ const SortOptions = defineComponent({
               <label
                 key={`${option.order}-${option.asc}`}
                 class={{
-                  'flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ease-[var(--ui-ease-standard)]': true,
-                  'border-primary/20 bg-primary/5 text-primary': on,
-                  'hover:bg-base-content/5 border-transparent': !on,
+                  'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors ease-[var(--ui-ease-standard)]': true,
+                  'bg-primary/5 text-primary': on,
+                  'hover:bg-base-content/5': !on,
                 }}
               >
-                <Icon class="w-5 shrink-0 text-lg" name={option.typeIcon} />
+                <Icon class="text-base-content/70 w-5 shrink-0 text-base" name={option.typeIcon} />
                 <span class="mr-auto text-sm whitespace-nowrap">{option.name}</span>
                 <input
-                  class="radio radio-xs radio-primary shrink-0"
+                  class="radio radio-primary size-[1.125rem] shrink-0"
                   type="radio"
                   name={name}
                   value={`${option.order}-${option.asc}`}
