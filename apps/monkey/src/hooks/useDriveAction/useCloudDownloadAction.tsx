@@ -109,18 +109,22 @@ export function useCloudDownloadAction() {
     // 打开后如果是根目录则默认选择云下载目录，否则保持原目录
     pid = pid === '0' ? '' : pid
     const isEmpty = pid === ''
-    const defaultPid = pid
+    const target = isEmpty
+      ? (await drive115.offline.getOfflineDownloadPath().catch(() => undefined))?.data?.[0]
+      : undefined
+    const defaultPid = target?.file_id || pid || '0'
     const defaultPath = isEmpty
       ? [
           {
             cid: '0',
             name: '根目录',
           },
-          {
-            cid: '',
-            name: '云下载',
-          },
-
+          ...(target
+            ? [{
+                cid: target.file_id,
+                name: target.file_name,
+              }]
+            : []),
         ]
       : path
 

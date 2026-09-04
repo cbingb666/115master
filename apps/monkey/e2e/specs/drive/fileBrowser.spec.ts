@@ -1,21 +1,44 @@
 import { expect, test } from '@playwright/test'
-import { FILES_RE, json } from '../../support'
+import { dirs, FILES_RE, filesRes, json } from '../../support'
 import { boot, menu, record, row, shadowClearance, watch } from './helpers'
 
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 const ORDER_RE = /^https:\/\/webapi\.115\.com\/files\/order/
 const OFFLINE_RE = /^https:\/\/115\.com\/web\/lixian\?/
+const DOWNPATH_RE = /^https:\/\/webapi\.115\.com\/offine\/downpath/
+const CLOUD_CID = '2001'
 
 async function bootWithOffline(page: Parameters<typeof boot>[0]) {
   await boot(page, {
-    mocks: api => api.override(OFFLINE_RE, ({ route }) => json(route, {
-      state: true,
-      count: 10,
-      surplus: 8,
-      used: 2,
-      package: [],
-      max_size: 0,
-    })),
+    mocks: (api) => {
+      api.override(OFFLINE_RE, ({ route }) => json(route, {
+        state: true,
+        count: 10,
+        surplus: 8,
+        used: 2,
+        package: [],
+        max_size: 0,
+      }))
+      api.override(DOWNPATH_RE, ({ route }) => json(route, {
+        state: true,
+        data: [{ file_id: CLOUD_CID, file_name: '云下载' }],
+      }))
+      api.override(FILES_RE, ({ route, url }) => {
+        if (url.searchParams.get('cid') !== CLOUD_CID)
+          return
+        return json(route, {
+          ...filesRes(
+            dirs[0],
+            Number(url.searchParams.get('offset')) || 0,
+            Number(url.searchParams.get('limit')) || 20,
+          ),
+          path: [
+            { cid: '0', name: '根目录' },
+            { cid: CLOUD_CID, name: '云下载' },
+          ],
+        })
+      })
+    },
   })
 }
 
@@ -23,7 +46,7 @@ async function openPicker(page: Parameters<typeof boot>[0]) {
   await page.getByRole('button', { name: '离线下载' }).click()
   const offline = page.getByRole('dialog', { name: '离线下载' })
   await expect(offline).toBeVisible()
-  await offline.getByRole('button', { name: '选择' }).click()
+  await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
 
   const picker = page.getByRole('dialog', { name: '保存到' })
   await expect(picker).toBeVisible()
@@ -43,6 +66,34 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
 }
 
 test.describe('保存目录选择器', () => {
+  test('首次点击云下载时进入真实的默认保存目录', async ({ page }) => {
+    const errors = watch(page)
+    const requests = record(page, FILES_RE)
+    await bootWithOffline(page)
+
+    await page.getByRole('button', { name: '离线下载' }).click()
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
+
+    const picker = page.getByRole('dialog', { name: '保存到' })
+    await expect(picker.locator('[data-file-browser-path]')).toContainText('云下载')
+    await expect.poll(() => requests.some(request => request.url.searchParams.get('cid') === CLOUD_CID)).toBe(true)
+    expect(errors).toEqual([])
+  })
+
+  test('点击当前目录整行打开目录选择器', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page)
+
+    await page.getByRole('button', { name: '离线下载' }).click()
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await expect(offline.getByRole('button', { name: '选择', exact: true })).toHaveCount(0)
+    await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
+
+    await expect(page.getByRole('dialog', { name: '保存到' })).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
   test('移动端 Modal 调用栈依次挂起并恢复菜单、离线下载和目录选择器', async ({ page }) => {
     const errors = watch(page)
 
@@ -62,7 +113,7 @@ test.describe('保存目录选择器', () => {
     await expect(offline).toHaveAttribute('open')
     await expect(menu).not.toHaveAttribute('open')
     await expect(page.locator('[data-ui-modal-root][open]')).toHaveCount(1)
-    await offline.getByRole('button', { name: '选择' }).click()
+    await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
 
     const picker = page.locator('dialog[aria-label="保存到"]')
 

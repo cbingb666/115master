@@ -1,9 +1,10 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import { Button, scrollbar } from '@115master/ui'
+import { scrollbar } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
 import { computed, defineComponent, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
+import { I, Icon } from '@/icons'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 
@@ -128,39 +129,34 @@ const CloudDownload = defineComponent({
 
         {/* 保存目录显示和选择 */}
         <div class="flex flex-col gap-3">
-          <div class="flex items-center justify-between">
-            <label class="mb-2 block text-lg font-medium">
-              保存到
-            </label>
-            <Button
-              color="primary"
-              variant="soft"
-              size="sm"
-              type="button"
-              onClick={props.onSelectDirectory}
-            >
-              选择
-            </Button>
-          </div>
+          <h3 class="text-lg font-medium">保存到</h3>
 
           {/* 当前选中的路径 */}
-          <div class="bg-primary/10 rounded-xl px-3 py-2">
-            <div class="flex items-center gap-3">
-              <div class="size-14 shrink-0">
-                {thumbnailData.value && (
-                  <FileItemThumbnail
-                    {...thumbnailData.value}
-                  />
-                )}
-              </div>
-              <div class="flex min-w-0 flex-1 flex-col">
-                <span class="text-md font-medium">{pathParts.value?.lastPath?.name}</span>
-                <span class="text-base-content/30 truncate text-sm">
-                  {pathParts.value?.restPath?.map((p, i) => i === 0 ? [p.name] : [' / ', p.name])}
-                </span>
-              </div>
+          <button
+            aria-label={`选择保存目录，当前：${pathParts.value.lastPath?.name ?? '未选择'}`}
+            class="bg-base-content/5 hover:bg-base-content/10 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            type="button"
+            onClick={props.onSelectDirectory}
+          >
+            <div class="size-14 shrink-0">
+              {thumbnailData.value && (
+                <FileItemThumbnail
+                  {...thumbnailData.value}
+                />
+              )}
             </div>
-          </div>
+            <div class="flex min-w-0 flex-1 flex-col">
+              <span class="text-md font-medium">{pathParts.value.lastPath?.name}</span>
+              <span class="text-base-content/30 truncate text-sm">
+                {pathParts.value.restPath.map((p, i) => i === 0 ? [p.name] : [' / ', p.name])}
+              </span>
+            </div>
+            <Icon
+              class="text-base-content/40 shrink-0"
+              name={I.RIGHT}
+              size="sm"
+            />
+          </button>
         </div>
       </div>
     )
