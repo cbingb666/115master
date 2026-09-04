@@ -1,24 +1,24 @@
 import type {
-  DialogCreateOptions,
-  DialogHandle,
-  DialogService,
+  ModalHandle,
+  ModalOpenOptions,
+  ModalService,
 } from '@115master/ui'
 import type { LocationQuery, Router } from 'vue-router'
 
-const QUERY_KEY = '_dlg'
+const QUERY_KEY = '_modal'
 
-export interface AppDialogCreateOptions extends DialogCreateOptions {
+export type AppModalOpenOptions = ModalOpenOptions & {
   history?: boolean
 }
 
-export interface AppDialogService extends Omit<DialogService, 'create'> {
-  create: (options: AppDialogCreateOptions) => DialogHandle
+export interface AppModalService extends Omit<ModalService, 'open'> {
+  open: (options: AppModalOpenOptions) => ModalHandle
 }
 
 interface HistoryRecord {
   id: string
   parent: string | null
-  handle: DialogHandle
+  handle: ModalHandle
   pushed: boolean
   settled: boolean
   discarded: boolean
@@ -32,16 +32,16 @@ function marker(query: LocationQuery) {
 }
 
 /**
- * Adds Monkey's browser-history behavior to one UI Dialog service instance.
- * The adapter mutates only that application-owned instance, so DialogHost and
- * useDialog continue to share the same isolated service.
+ * Adds Monkey's browser-history behavior to one UI Modal service instance.
+ * The adapter mutates only that application-owned instance, so ModalHost and
+ * useModal continue to share the same isolated service.
  */
-export function createAppDialogService(
-  service: DialogService,
+export function createAppModalService(
+  service: ModalService,
   router: Router,
   onError: (error: unknown) => void,
-): AppDialogService {
-  const create = service.create
+): AppModalService {
+  const open = service.open
   const records = new Map<string, HistoryRecord>()
   const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
   const pushQueue: HistoryRecord[] = []
@@ -192,8 +192,8 @@ export function createAppDialogService(
     void drainPushQueue()
   }
 
-  function history(handle: DialogHandle) {
-    const id = `dialog-${nonce}-${++next}`
+  function history(handle: ModalHandle) {
+    const id = `modal-${nonce}-${++next}`
     const record: HistoryRecord = {
       id,
       parent: null,
@@ -220,16 +220,16 @@ export function createAppDialogService(
     )
   }
 
-  const dialog = service as AppDialogService
-  dialog.create = (options) => {
+  const modal = service as AppModalService
+  modal.open = (options) => {
     const ui = { ...options }
     delete ui.history
-    const handle = create(ui)
+    const handle = open(ui)
 
     if (options.history)
       history(handle)
     return handle
   }
 
-  return dialog
+  return modal
 }

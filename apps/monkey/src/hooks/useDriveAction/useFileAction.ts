@@ -1,14 +1,14 @@
 import type { Share } from '@115master/drive115'
 import { Api } from '@115master/drive115'
 import { string } from '@115master/utils'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { composeRenamedName, getFileIds } from './helpers'
 
 /** 文件基础操作（置顶、星标、重命名、新建文件夹） */
 export function useFileAction() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
 
   /** 置顶批量 */
   async function topBatch(items: Share.Entity.FilesItem[]): Promise<boolean> {
@@ -23,7 +23,7 @@ export function useFileAction() {
       return Promise.resolve(true)
     }
     else {
-      await dialog.alert({
+      await modal.alert({
         title: '提示',
         content: res.message,
       })
@@ -45,7 +45,7 @@ export function useFileAction() {
       return Promise.resolve(true)
     }
     else {
-      await dialog.alert({
+      await modal.alert({
         title: '提示',
         content: res.message,
       })
@@ -56,7 +56,7 @@ export function useFileAction() {
 
   /** 重命名；成功返回新文件名，失败/取消返回 false */
   async function renameItem(item: Share.Entity.FilesItem): Promise<string | false> {
-    const dialogRes = await dialog.prompt({
+    const dialogRes = await modal.prompt({
       title: '重命名',
       inputLabel: '文件名',
       placeholder: '请输入文件名',
@@ -67,7 +67,7 @@ export function useFileAction() {
 
     if (dialogRes) {
       if (/[\r\n]/.test(dialogRes)) {
-        await dialog.alert({
+        await modal.alert({
           title: '提示',
           content: '文件名不支持换行',
         })
@@ -82,7 +82,7 @@ export function useFileAction() {
         return Promise.resolve(composeRenamedName(item.n, dialogRes))
       }
       else {
-        await dialog.alert({
+        await modal.alert({
           title: '提示',
           content: res.message,
         })
@@ -94,7 +94,7 @@ export function useFileAction() {
 
   /** 新建文件夹 */
   async function newFolder(pid: string = '0', defaultValue: string = ''): Promise<boolean> {
-    const dialogRes = await dialog.prompt({
+    const dialogRes = await modal.prompt({
       title: '新建文件夹',
       inputLabel: '文件夹名称',
       defaultValue,
@@ -113,7 +113,7 @@ export function useFileAction() {
         return Promise.resolve(true)
       }
       else {
-        await dialog.alert({
+        await modal.alert({
           title: '提示',
           content: res.message,
         })

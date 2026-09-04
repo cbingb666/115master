@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import { Core } from '@115master/drive115'
 import { ref } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import {
   CloudDownload,
   useFileBrowserDialog,
@@ -16,7 +16,7 @@ type Path = InstanceType<typeof CloudDownload>['$props']['path']
 
 /** 离线下载操作 */
 export function useCloudDownloadAction() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
 
@@ -36,7 +36,7 @@ export function useCloudDownloadAction() {
       return
 
     if (result.path.length === 0) {
-      await dialog.alert({
+      await modal.alert({
         title: '提示',
         content: '请选择一个目录',
       })
@@ -66,7 +66,7 @@ export function useCloudDownloadAction() {
   /** 处理提交结果反馈 */
   async function feedback(res: Awaited<ReturnType<typeof submit>>): Promise<boolean> {
     if (!res.state || !res.result || res.result.length === 0) {
-      await dialog.alert({
+      await modal.alert({
         title: '错误',
         content: res.message || '添加离线下载任务失败',
       })
@@ -85,7 +85,7 @@ export function useCloudDownloadAction() {
       toast.success(`成功添加 ${success}/${total} 个离线下载任务`)
       const failed = res.result.filter(r => !r.state)
       if (failed.length > 0) {
-        await dialog.alert({
+        await modal.alert({
           title: '部分任务添加失败',
           // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
           content: summarizeErrors(failed.map(r => r.error_msg)),
@@ -94,7 +94,7 @@ export function useCloudDownloadAction() {
       return true
     }
 
-    await dialog.alert({
+    await modal.alert({
       title: '添加任务失败',
       // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
       content: summarizeErrors(res.result.map(r => r.error_msg)),
@@ -135,7 +135,7 @@ export function useCloudDownloadAction() {
     return new Promise<boolean>((resolve) => {
       let resolved = false
 
-      const instance = dialog.create({
+      const instance = modal.open({
         title: '离线下载',
         closeOnBackdrop: true,
         history: true,
@@ -166,7 +166,7 @@ export function useCloudDownloadAction() {
             .filter(url => url.length > 0)
 
           if (parsed.length === 0) {
-            await dialog.alert({ title: '提示', content: '请输入下载链接' })
+            await modal.alert({ title: '提示', content: '请输入下载链接' })
             return false
           }
 
@@ -181,7 +181,7 @@ export function useCloudDownloadAction() {
           }
           catch (error) {
             const result = Core.toResult(Core.toDrive115Error(error))
-            await dialog.alert({
+            await modal.alert({
               title: '提示',
               content: `添加离线下载任务失败: ${result.message}`,
             })

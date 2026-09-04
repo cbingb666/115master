@@ -9,20 +9,22 @@ import type {
   ModalInitialFocus,
 } from '../Modal/ModalRoot'
 import {
+  computed,
   defineComponent,
   mergeProps,
-  nextTick,
   onBeforeUnmount,
+  onMounted,
   shallowRef,
   watch,
 } from 'vue'
 import { ModalRoot } from '../Modal/ModalRoot'
+import { useSheetGesture } from '../Surface/useSheetGesture'
 
-export type DrawerPlacement = 'start' | 'end' | 'bottom'
+export type DrawerPlacement = 'auto' | 'start' | 'end' | 'bottom'
 export type DrawerSize = 'sm' | 'md' | 'lg' | 'full'
 export type DrawerCloseReason = ModalDismissReason | 'swipe'
 
-const placements: Record<DrawerPlacement, string> = {
+const placements: Record<Exclude<DrawerPlacement, 'auto'>, string> = {
   start: 'ui-drawer--start',
   end: 'ui-drawer--end',
   bottom: 'ui-drawer--bottom',
@@ -46,7 +48,7 @@ const props = {
   },
   placement: {
     type: String as PropType<DrawerPlacement>,
-    default: 'end',
+    default: 'auto',
   },
   size: {
     type: String as PropType<DrawerSize>,
@@ -97,108 +99,43 @@ export const Drawer = defineComponent({
 
   setup(props, { attrs, emit, slots }) {
     const panel = shallowRef<HTMLElement>()
-    let pointer: number | undefined
-    let origin = 0
-    let started = 0
-    let frame: number | undefined
-
-    function reset() {
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame)
-        frame = undefined
-      }
-      pointer = undefined
-      panel.value?.style.removeProperty('transition')
-      panel.value?.style.removeProperty('transform')
-    }
-
-    function snap(target: HTMLElement) {
-      target.style.removeProperty('transition')
-      target.getBoundingClientRect()
-      frame = requestAnimationFrame(() => {
-        frame = undefined
-
-        if (panel.value !== target)
-          return
-        target.style.removeProperty('transform')
-      })
-    }
-
-    function down(event: PointerEvent, interactive: boolean) {
-      if (
-        !interactive
-        || props.placement !== 'bottom'
-        || !props.closeOnSwipe
-        || !event.isPrimary
-        || event.button !== 0
-        || !(event.currentTarget instanceof HTMLElement)
-        || !panel.value
-      ) {
-        return
-      }
-
-      pointer = event.pointerId
-      origin = event.clientY
-      started = event.timeStamp
-      panel.value.style.transition = 'none'
-      event.currentTarget.setPointerCapture(event.pointerId)
-      event.preventDefault()
-    }
-
-    function move(event: PointerEvent) {
-      if (pointer !== event.pointerId || !panel.value)
-        return
-
-      panel.value.style.transform = `translate3d(0, ${Math.max(0, event.clientY - origin)}px, 0)`
-      event.preventDefault()
-    }
-
-    function release(event: PointerEvent) {
-      if (pointer !== event.pointerId || !panel.value)
-        return
-
-      const handle = event.currentTarget
-      const target = panel.value
-      const distance = Math.max(0, event.clientY - origin)
-      const velocity = distance / Math.max(1, event.timeStamp - started)
-      const dismiss = distance > Math.min(96, target.offsetHeight * 0.25)
-        || (distance > 24 && velocity > 0.65)
-
-      if (handle instanceof HTMLElement && handle.hasPointerCapture(event.pointerId))
-        handle.releasePointerCapture(event.pointerId)
-      pointer = undefined
-
-      if (!dismiss) {
-        snap(target)
-        return
-      }
-
-      target.style.removeProperty('transition')
-      target.getBoundingClientRect()
-      target.style.transform = `translate3d(0, ${target.offsetHeight + 32}px, 0)`
-      emit('close', 'swipe')
-      emit('update:open', false)
-      void nextTick(() => {
-        if (props.open)
-          snap(target)
-      })
-    }
-
-    function cancel(event: PointerEvent) {
-      if (pointer !== event.pointerId || !panel.value)
-        return
-
-      if (event.currentTarget instanceof HTMLElement && event.currentTarget.hasPointerCapture(event.pointerId))
-        event.currentTarget.releasePointerCapture(event.pointerId)
-      pointer = undefined
-      snap(panel.value)
-    }
+    const desktop = shallowRef(globalThis.matchMedia?.('(min-width: 40rem)').matches ?? true)
+    const placement = computed<Exclude<DrawerPlacement, 'auto'>>(() => {
+      if (props.placement !== 'auto')
+        return props.placement
+      return desktop.value ? 'end' : 'bottom'
+    })
+    let media: MediaQueryList | undefined
+    const gesture = useSheetGesture({
+      dismiss: () => {
+        emit('close', 'swipe')
+        emit('update:open', false)
+      },
+      enabled: () => placement.value === 'bottom' && props.closeOnSwipe,
+      open: () => props.open,
+      panel,
+    })
 
     watch(() => props.open, (open) => {
       if (open)
-        reset()
+        gesture.reset()
     })
-    onBeforeUnmount(reset)
+    onMounted(() => {
+      media = globalThis.matchMedia?.('(min-width: 40rem)')
+      if (!media)
+        return
+      desktop.value = media.matches
+      media.addEventListener('change', mode)
+    })
+    onBeforeUnmount(() => {
+      media?.removeEventListener('change', mode)
+      media = undefined
+    })
+
+    function mode(event: MediaQueryListEvent) {
+      desktop.value = event.matches
+      gesture.reset()
+    }
 
     return () => {
       const label = props.label?.trim()
@@ -214,12 +151,13 @@ export const Drawer = defineComponent({
           {...mergeProps(attrs, {
             'class': [
               'ui-drawer',
-              placements[props.placement],
+              placements[placement.value],
               sizes[props.size],
               props.overlayHandle && 'ui-drawer--overlay-handle',
             ],
             'aria-label': label || undefined,
-            'data-ui-drawer-placement': props.placement,
+            'data-ui-drawer-placement': placement.value,
+            'data-ui-drawer-requested-placement': props.placement,
             'data-ui-drawer-size': props.size,
             'data-ui-drawer-overlay-handle': props.overlayHandle ? '' : undefined,
             'onUpdate:open': (open: boolean) => emit('update:open', open),
@@ -230,15 +168,15 @@ export const Drawer = defineComponent({
         >
           {(options: { interactive: boolean }) => (
             <div ref={panel} class="ui-drawer__panel ui-glass-panel" data-ui-drawer-panel="">
-              {props.placement === 'bottom' && (
+              {placement.value === 'bottom' && (
                 <div
                   class="ui-drawer__handle"
                   aria-hidden="true"
                   data-ui-drawer-drag-handle=""
-                  onPointerdown={event => down(event, options.interactive)}
-                  onPointermove={move}
-                  onPointerup={release}
-                  onPointercancel={cancel}
+                  onPointerdown={event => gesture.down(event, options.interactive)}
+                  onPointermove={gesture.move}
+                  onPointerup={gesture.release}
+                  onPointercancel={gesture.cancel}
                 />
               )}
               {slots.default?.()}

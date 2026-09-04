@@ -3,7 +3,7 @@ import { ActionMenu, Button, DndMonitor, FloatingDock, Header, HeaderEnd, Header
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import {
   ActionBar,
@@ -39,7 +39,7 @@ const Drive = defineComponent({
     useTitle('115Master')
 
     const store = useDriveStore()
-    const dialog = useAppDialog()
+    const modal = useAppModal()
     const search = useGlobalSearch()
     const bp = useBreakpoints(breakpointsTailwind)
     const desktop = bp.greater('sm')
@@ -66,7 +66,7 @@ const Drive = defineComponent({
     function openItem(item: Share.Entity.FilesItem) {
       return openFilesItem(item, {
         router,
-        alert: opts => dialog.alert(opts),
+        alert: opts => modal.alert(opts),
         onPreview: preview,
       })
     }

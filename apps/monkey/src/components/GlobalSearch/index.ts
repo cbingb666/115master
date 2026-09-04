@@ -1,1 +1,1 @@
-export { default as GlobalSearchModal } from './GlobalSearchModal'
+export { default as GlobalSearchDialog } from './GlobalSearchDialog'

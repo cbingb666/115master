@@ -1,5 +1,5 @@
 import type { ResponsiveMenuProps } from '@115master/ui'
-import { Button, OverlayHost, ResponsiveMenu } from '@115master/ui'
+import { Button, PopupHost, ResponsiveMenu } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -14,14 +14,14 @@ const meta = preview.meta({
     title: { control: 'text' },
   },
   render: (args: ResponsiveMenuProps) => ({
-    components: { Button, OverlayHost, ResponsiveMenu },
+    components: { Button, PopupHost, ResponsiveMenu },
     setup() {
       const result = ref('idle')
 
       return { args, result }
     },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Responsive Menu behavior" class="flex min-h-80 flex-col items-center justify-center gap-3 p-8">
           <ResponsiveMenu :title="args.title">
             <template #target="trigger">
@@ -38,14 +38,14 @@ const meta = preview.meta({
           </ResponsiveMenu>
           <output aria-live="polite" data-ui-responsive-menu-result>{{ result }}</output>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
   parameters: {
     docs: {
       description: {
         component:
-          '由锚点触发的响应式操作菜单；桌面使用当前 Theme 的 Overlay Host，紧凑视口使用 Modal Host 下的 bottom Drawer。应用提供标题、触发器和菜单项，不提供挂载节点或 Dialog 服务。',
+          '由锚点触发的响应式操作菜单；桌面使用当前 Theme 的 Popup Host，紧凑视口使用 Modal Host 下的 bottom Drawer。应用提供标题、触发器和菜单项，不提供挂载节点或 Modal 服务。',
       },
     },
   },
@@ -83,7 +83,12 @@ Default.test('switches surfaces by viewport and preserves dismissal, focus and s
   }
   else {
     await expect(menu).toHaveAttribute('data-ui-responsive-menu', 'dropdown')
-    await expect(menu.closest('[data-ui-overlay-host]')).not.toBeNull()
+    await expect(menu.closest('[data-ui-popup-host]')).not.toBeNull()
+    const surface = menu.closest<HTMLElement>('[data-ui-popup]')
+
+    if (!surface)
+      throw new Error('Responsive Menu did not render its public Popup surface')
+    await expect(Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius)).toBeGreaterThan(0)
     await waitFor(async () => {
       await expect(menu).toHaveFocus()
     })
@@ -120,7 +125,7 @@ Default.test('opens the desktop menu at its anchor without interpolating placeme
   const settled = new Promise<void>((resolve) => {
     document.addEventListener('click', () => {
       const sample = () => {
-        const menu = canvasElement.querySelector<HTMLElement>('[role="menu"][aria-label="Available actions"]')
+        const menu = canvasElement.querySelector<HTMLElement>('[data-ui-popup][data-ui-responsive-menu="dropdown"]')
 
         if (menu) {
           const rect = menu.getBoundingClientRect()

@@ -17,7 +17,7 @@ export interface TagPickerState {
 }
 
 /**
- * 打标签弹窗内容（作为 Dialog service `create` 的 content）。
+ * 打标签弹窗内容（作为 Modal service `open` 的 content）。
  *
  * 复用 `useTagStore` 作为标签目录数据源（`tags` / `filtered` / `keyword`），
  * 但勾选态用独立的 `state.checked`，**不复用** `useTagStore.selected`

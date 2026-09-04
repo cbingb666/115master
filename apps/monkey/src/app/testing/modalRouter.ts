@@ -1,12 +1,12 @@
 import type { Router } from 'vue-router'
 
-export function dialogMarker(router: Router) {
-  const value = router.currentRoute.value.query._dlg
+export function modalMarker(router: Router) {
+  const value = router.currentRoute.value.query._modal
 
   return Array.isArray(value) ? value[0] : value
 }
 
-export function instrumentDialogRouter(
+export function instrumentModalRouter(
   source: Router,
   onChange: (listeners: number) => void = () => undefined,
 ) {

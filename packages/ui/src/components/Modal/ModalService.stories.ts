@@ -1,5 +1,5 @@
-import type { DialogHandle, DialogServiceMessages } from '@115master/ui'
-import { Button, createDialogService, DialogHost, useDialog } from '@115master/ui'
+import type { ModalHandle, ModalServiceMessages } from '@115master/ui'
+import { Button, createModalService, ModalHost, useModal } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { defineComponent, h, onBeforeUnmount, ref } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -9,10 +9,10 @@ const messages = {
   cancel: 'Cancel',
   inputLabel: 'Value',
   requiredError: 'A value is required.',
-} satisfies DialogServiceMessages
+} satisfies ModalServiceMessages
 
 function service() {
-  return createDialogService({
+  return createModalService({
     messages,
     onError: (error) => {
       throw error
@@ -37,7 +37,7 @@ function useSettlement() {
 }
 
 const Consumer = defineComponent({
-  name: 'DialogServiceConsumer',
+  name: 'ModalServiceConsumer',
 
   props: {
     name: {
@@ -47,7 +47,7 @@ const Consumer = defineComponent({
   },
 
   setup(props) {
-    const dialog = useDialog()
+    const dialog = useModal()
     const settle = useSettlement()
 
     return () => h(Button, {
@@ -63,14 +63,15 @@ const Consumer = defineComponent({
 })
 
 const meta = preview.meta({
-  title: 'UI/Dialog Service',
-  component: DialogHost,
+  title: 'UI/Modal Service',
+  component: ModalHost,
   parameters: {
+    modalHost: false,
     controls: { disable: true },
     docs: {
       description: {
         component:
-          'Dialog Service 将配置对象转换为由 DialogHost 承载的命令式 Dialog 流程，适合应用级 alert、confirm、prompt 与自定义协调。每个应用、Story 或测试拥有隔离实例；它不是全局单例，也不负责路由弹窗语义。',
+          'Modal Service 将配置对象转换为由 ModalHost 承载的命令式 Dialog 流程，适合应用级 alert、confirm、prompt 与自定义协调。每个应用、Story 或测试拥有隔离实例；它不是全局单例，也不负责路由弹窗语义。',
       },
     },
   },
@@ -80,7 +81,7 @@ const meta = preview.meta({
 export const Default = meta.story({
   name: '默认',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
@@ -100,15 +101,15 @@ export const Default = meta.story({
       return { dialog, open, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Default Dialog Service" class="flex items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Default Modal Service" class="flex items-center gap-3 p-6">
           <Button @click="open">Open alert</Button>
           <span>
             Result:
-            <output aria-live="polite" data-ui-dialog-service-default>{{ result }}</output>
+            <output aria-live="polite" data-ui-modal-service-default>{{ result }}</output>
           </span>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -116,10 +117,10 @@ export const Default = meta.story({
 Default.test('resolves an alert and restores the trigger', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const trigger = canvas.getByRole('button', { name: 'Open alert' })
-  const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-service-default]')
+  const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-modal-service-default]')
 
   if (!result)
-    throw new Error('Default Dialog Service story did not render its observable outcome')
+    throw new Error('Default Modal Service story did not render its observable outcome')
 
   trigger.focus()
   await userEvent.click(trigger)
@@ -135,19 +136,87 @@ Default.test('resolves an alert and restores the trigger', async ({ canvasElemen
 export const FactoryIsolation = meta.story({
   name: '工厂隔离与注入',
   render: () => ({
-    components: { Consumer, DialogHost },
+    components: { Consumer, ModalHost },
     setup: () => ({ first: service(), second: service() }),
     template: `
-      <main aria-label="Dialog Service isolation" class="flex flex-wrap gap-3 p-6">
-        <DialogHost :service="first">
+      <main aria-label="Modal Service isolation" class="flex flex-wrap gap-3 p-6">
+        <ModalHost :service="first">
           <Consumer name="first" />
-        </DialogHost>
-        <DialogHost :service="second">
+        </ModalHost>
+        <ModalHost :service="second">
           <Consumer name="second" />
-        </DialogHost>
+        </ModalHost>
       </main>
     `,
   }),
+})
+
+export const MixedSurfaces = meta.story({
+  name: '命令式 Dialog 与 Drawer 统一栈',
+  render: () => ({
+    components: { Button, ModalHost },
+    setup() {
+      const modal = service()
+      const dialog = ref('idle')
+      const drawer = ref('idle')
+
+      function open() {
+        const parent = modal.open({
+          title: 'Command Dialog',
+          content: 'Default open uses Dialog semantics.',
+          showConfirm: false,
+          showCancel: false,
+        })
+        const child = modal.open({
+          surface: 'drawer',
+          label: 'Command Drawer',
+          placement: 'end',
+          content: 'Explicit Drawer content.',
+        })
+
+        void parent.closed.then(outcome => dialog.value = outcome.reason)
+        void child.closed.then(outcome => drawer.value = outcome.reason)
+      }
+
+      return { dialog, drawer, modal, open }
+    },
+    template: `
+      <ModalHost :service="modal">
+        <main aria-label="Command Modal surfaces" class="flex min-h-80 flex-col items-center justify-center gap-3 p-6">
+          <Button @click="open">Open Dialog then Drawer</Button>
+          <output aria-live="polite" data-ui-modal-dialog-result>{{ dialog }}</output>
+          <output aria-live="polite" data-ui-modal-drawer-result>{{ drawer }}</output>
+        </main>
+      </ModalHost>
+    `,
+  }),
+})
+
+MixedSurfaces.test('opens Dialog by default and explicit Drawer in one strict LIFO stack', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const dialogResult = canvasElement.querySelector<HTMLOutputElement>('[data-ui-modal-dialog-result]')
+  const drawerResult = canvasElement.querySelector<HTMLOutputElement>('[data-ui-modal-drawer-result]')
+
+  if (!dialogResult || !drawerResult)
+    throw new Error('Mixed Modal surfaces did not render their outcomes')
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Open Dialog then Drawer' }))
+  const drawer = await canvas.findByRole('dialog', { name: 'Command Drawer' })
+  const dialog = canvasElement.querySelector<HTMLDialogElement>('.ui-dialog')
+
+  if (!dialog)
+    throw new Error('Mixed Modal surfaces did not render the parent Dialog root')
+
+  await expect(dialog).not.toHaveAttribute('open')
+  await expect(dialog).toHaveAttribute('data-ui-modal-state', 'suspended')
+  await expect(dialog).toHaveAttribute('inert')
+  await expect(drawer).toHaveAttribute('data-ui-drawer-placement', 'end')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(drawerResult).toHaveTextContent('escape'))
+  await waitFor(() => expect(dialog).toHaveAttribute('open'))
+  await expect(dialog).not.toHaveAttribute('inert')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(dialogResult).toHaveTextContent('escape'))
 })
 
 FactoryIsolation.test('isolates factory instances and injects the nearest service', async ({ canvasElement }) => {
@@ -187,7 +256,7 @@ export const HostRequirement = meta.story({
       return { failure, open }
     },
     template: `
-      <main aria-label="Dialog Service Host requirement" class="flex items-center gap-3 p-6">
+      <main aria-label="Modal Service Host requirement" class="flex items-center gap-3 p-6">
         <Button @click="open">Open without Host</Button>
         <output aria-live="polite" data-ui-dialog-host-error>{{ failure }}</output>
       </main>
@@ -200,14 +269,14 @@ HostRequirement.test('rejects a service call without a mounted Host', async ({ c
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open without Host' }))
   await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent(
-    'Dialog service requires a mounted DialogHost.',
+    'Modal service requires a mounted ModalHost.',
   ))
 })
 
 export const Outcomes = meta.story({
   name: 'API outcomes',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
@@ -242,14 +311,14 @@ export const Outcomes = meta.story({
       return { alert, confirm, dialog, prompt, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service outcomes" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service outcomes" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="alert">Run alert</Button>
           <Button @click="confirm">Run confirm</Button>
           <Button @click="prompt">Run prompt</Button>
           <output aria-live="polite" data-ui-dialog-outcome>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -259,7 +328,7 @@ Outcomes.test('returns alert, confirm, and prompt outcomes', async ({ canvasElem
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-outcome]')
 
   if (!result)
-    throw new Error('Dialog Service outcome story did not render its output')
+    throw new Error('Modal Service outcome story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Run alert' }))
   await userEvent.click(canvas.getByRole('button', { name: 'Acknowledge alert' }))
@@ -288,7 +357,7 @@ Outcomes.test('returns alert, confirm, and prompt outcomes', async ({ canvasElem
 export const EnterConfirmation = meta.story({
   name: 'Enter 确认',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
@@ -321,13 +390,13 @@ export const EnterConfirmation = meta.story({
       return { dialog, disabled, enabled, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service Enter confirmation" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service Enter confirmation" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="enabled">Open Enter-confirmed Dialog</Button>
           <Button @click="disabled">Open Enter-disabled Dialog</Button>
           <output aria-live="polite" data-ui-dialog-enter>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -337,7 +406,7 @@ EnterConfirmation.test('confirms on Enter unless the call disables it', async ({
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-enter]')
 
   if (!result)
-    throw new Error('Dialog Service Enter story did not render its output')
+    throw new Error('Modal Service Enter story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open Enter-confirmed Dialog' }))
   await waitFor(() => expect(canvas.getByRole('button', { name: 'Cancel' })).toHaveFocus())
@@ -359,9 +428,9 @@ EnterConfirmation.test('confirms on Enter unless the call disables it', async ({
 export const CloseReasons = meta.story({
   name: '结构化关闭原因',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
-      const active = ref<DialogHandle>()
+      const active = ref<ModalHandle>()
       const dialog = service()
       const result = ref('idle')
       const settlements = ref(0)
@@ -369,7 +438,7 @@ export const CloseReasons = meta.story({
 
       const open = (title: string) => {
         settlements.value = 0
-        const handle = dialog.create({
+        const handle = dialog.open({
           title,
           content: 'Observe the structured close reason.',
         })
@@ -380,7 +449,7 @@ export const CloseReasons = meta.story({
         })
       }
       const synchronous = () => {
-        const handle = dialog.create({
+        const handle = dialog.open({
           title: 'Synchronous close',
           content: 'This handle closes before the primitive opens.',
         })
@@ -394,8 +463,8 @@ export const CloseReasons = meta.story({
       return { active, dialog, open, result, synchronous }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service close reasons" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service close reasons" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="open('Custom confirm')">Custom confirm</Button>
           <Button @click="open('Custom cancel')">Custom cancel</Button>
           <Button @click="open('Custom escape')">Custom escape</Button>
@@ -407,7 +476,7 @@ export const CloseReasons = meta.story({
           <Button @click="synchronous">Create and close synchronously</Button>
           <output aria-live="polite" data-ui-dialog-reason>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -417,7 +486,7 @@ CloseReasons.test('reports each public close reason exactly once', async ({ canv
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-reason]')
 
   if (!result)
-    throw new Error('Dialog Service close reason story did not render its output')
+    throw new Error('Modal Service close reason story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Custom confirm' }))
   await userEvent.click(canvas.getByRole('button', { name: 'Confirm' }))
@@ -451,12 +520,12 @@ CloseReasons.test('reports each public close reason exactly once', async ({ canv
 export const ErrorHandling = meta.story({
   name: '错误处理',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const calls = ref(0)
       const failure = ref('none')
       const result = ref('idle')
-      const dialog = createDialogService({
+      const dialog = createModalService({
         messages,
         onError: (cause) => {
           calls.value += 1
@@ -468,7 +537,7 @@ export const ErrorHandling = meta.story({
         calls.value = 0
         failure.value = 'none'
         result.value = 'idle'
-        const handle = dialog.create({
+        const handle = dialog.open({
           title: 'Render failure',
           content: () => {
             throw new Error('render failed')
@@ -483,7 +552,7 @@ export const ErrorHandling = meta.story({
         calls.value = 0
         failure.value = 'none'
         result.value = 'idle'
-        const handle = dialog.create({
+        const handle = dialog.open({
           title: () => null,
           content: 'This must never open without an accessible name.',
         })
@@ -507,7 +576,7 @@ export const ErrorHandling = meta.story({
         calls.value = 0
         failure.value = 'none'
         result.value = 'idle'
-        dialog.create({
+        dialog.open({
           title: 'Confirmation failure',
           content: 'The Dialog remains open after the caller handler fails.',
           onConfirm: () => {
@@ -528,8 +597,8 @@ export const ErrorHandling = meta.story({
       }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service errors" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service errors" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="renderError">Throw while rendering</Button>
           <Button @click="emptyTitle">Render an empty title</Button>
           <Button @click="emptyLabel">Render an empty input label</Button>
@@ -537,7 +606,7 @@ export const ErrorHandling = meta.story({
           <output aria-live="polite" data-ui-dialog-error>{{ failure }}:{{ calls }}</output>
           <output aria-live="polite" data-ui-dialog-rejection>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -548,7 +617,7 @@ ErrorHandling.test('reports render and confirmation failures through caller-owne
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-rejection]')
 
   if (!failure || !result)
-    throw new Error('Dialog Service error story did not render its outputs')
+    throw new Error('Modal Service error story did not render its outputs')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Throw while rendering' }))
   await waitFor(() => expect(failure).toHaveTextContent('render failed:1'))
@@ -581,9 +650,9 @@ ErrorHandling.test('reports render and confirmation failures through caller-owne
 export const AsyncConfirmation = meta.story({
   name: '异步确认与 pending',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
-      const active = ref<DialogHandle>()
+      const active = ref<ModalHandle>()
       const calls = ref(0)
       const dialog = service()
       const release = ref<(value: false) => void>()
@@ -593,7 +662,7 @@ export const AsyncConfirmation = meta.story({
       const open = () => {
         calls.value = 0
         result.value = 'pending'
-        const handle = dialog.create({
+        const handle = dialog.open({
           title: 'Pending confirmation',
           content: 'User close paths lock while the Promise is pending.',
           confirmText: 'Start request',
@@ -613,14 +682,14 @@ export const AsyncConfirmation = meta.story({
       return { active, calls, dialog, open, release, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service pending confirmation" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service pending confirmation" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="open">Open pending Dialog</Button>
           <Button @click="active?.close()">Programmatic close</Button>
           <Button @click="release?.(false)">Release request</Button>
           <output aria-live="polite" data-ui-dialog-async>{{ result }}:{{ calls }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -630,7 +699,7 @@ AsyncConfirmation.test('locks user close paths while pending and settles once', 
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-async]')
 
   if (!result)
-    throw new Error('Dialog Service pending story did not render its output')
+    throw new Error('Modal Service pending story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open pending Dialog' }))
   const dialog = canvas.getByRole('dialog', { name: 'Pending confirmation' })
@@ -654,7 +723,7 @@ AsyncConfirmation.test('locks user close paths while pending and settles once', 
 export const PromptValidation = meta.story({
   name: 'Prompt 必填校验',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
@@ -673,12 +742,12 @@ export const PromptValidation = meta.story({
       return { dialog, open, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service Prompt validation" class="flex items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service Prompt validation" class="flex items-center gap-3 p-6">
           <Button @click="open">Open required Prompt</Button>
           <output aria-live="polite" data-ui-dialog-prompt-validation>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -688,7 +757,7 @@ PromptValidation.test('announces a required error and submits the corrected valu
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-prompt-validation]')
 
   if (!result)
-    throw new Error('Dialog Service Prompt validation story did not render its output')
+    throw new Error('Modal Service Prompt validation story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open required Prompt' }))
   const input = canvas.getByRole('textbox', { name: 'File name' })
@@ -703,7 +772,7 @@ PromptValidation.test('announces a required error and submits the corrected valu
 export const PromptKeyboard = meta.story({
   name: 'Prompt 键盘路径',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
@@ -730,13 +799,13 @@ export const PromptKeyboard = meta.story({
       return { dialog, disabled, multiline, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service Prompt keyboard" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service Prompt keyboard" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="multiline">Open multiline Prompt</Button>
           <Button @click="disabled">Open Enter-disabled Prompt</Button>
           <output aria-live="polite" data-ui-dialog-prompt-keyboard>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -746,7 +815,7 @@ PromptKeyboard.test('preserves multiline Enter and honors confirmOnEnter', async
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-prompt-keyboard]')
 
   if (!result)
-    throw new Error('Dialog Service Prompt keyboard story did not render its output')
+    throw new Error('Modal Service Prompt keyboard story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open multiline Prompt' }))
   const textarea = canvas.getByRole('textbox', { name: 'Notes' })
@@ -768,7 +837,7 @@ PromptKeyboard.test('preserves multiline Enter and honors confirmOnEnter', async
 export const SubmittedSnapshot = meta.story({
   name: 'Prompt 提交快照',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const release = ref<() => void>()
@@ -790,13 +859,13 @@ export const SubmittedSnapshot = meta.story({
       return { dialog, open, release, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service Prompt snapshot" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service Prompt snapshot" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="open">Open async Prompt</Button>
           <Button @click="release?.()">Release async Prompt</Button>
           <output aria-live="polite" data-ui-dialog-prompt-snapshot>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -806,7 +875,7 @@ SubmittedSnapshot.test('returns the submitted value captured before async confir
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-prompt-snapshot]')
 
   if (!result)
-    throw new Error('Dialog Service Prompt snapshot story did not render its output')
+    throw new Error('Modal Service Prompt snapshot story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open async Prompt' }))
   const input = canvas.getByRole('textbox', { name: 'Submitted value' })
@@ -822,16 +891,16 @@ SubmittedSnapshot.test('returns the submitted value captured before async confir
 export const Stack = meta.story({
   name: 'Stack 与焦点恢复',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const result = ref('idle')
       const settle = useSettlement()
 
       const open = () => {
-        const handle = dialog.create({
+        const handle = dialog.open({
           title: 'Parent Dialog',
-          content: 'The parent remains open after nested feedback.',
+          content: 'The parent keeps its state while nested feedback is active.',
           confirmText: 'Open nested feedback',
           onConfirm: async () => {
             await dialog.alert({
@@ -849,12 +918,12 @@ export const Stack = meta.story({
       return { dialog, open, result }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service Stack" class="flex items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service Stack" class="flex items-center gap-3 p-6">
           <Button @click="open">Open nested flow</Button>
           <output aria-live="polite" data-ui-dialog-stack>{{ result }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -865,15 +934,16 @@ Stack.test('keeps only the top Dialog interactive and restores parent focus', as
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-stack]')
 
   if (!result)
-    throw new Error('Dialog Service Stack story did not render its output')
+    throw new Error('Modal Service Stack story did not render its output')
 
   await userEvent.click(trigger)
   const parent = canvas.getByRole('dialog', { name: 'Parent Dialog' })
   const confirm = canvas.getByRole('button', { name: 'Open nested feedback' })
   await userEvent.click(confirm)
-  const child = canvas.getByRole('dialog', { name: 'Nested feedback' })
+  const child = await canvas.findByRole('dialog', { name: 'Nested feedback' })
 
   await expect(confirm).toBeDisabled()
+  await expect(parent).not.toHaveAttribute('open')
   await expect(child).toHaveAttribute('open')
   await userEvent.click(canvas.getByRole('button', { name: 'Return to parent' }))
   await waitFor(() => expect(child).not.toHaveAttribute('open'))
@@ -888,7 +958,7 @@ Stack.test('keeps only the top Dialog interactive and restores parent focus', as
 export const CloseAll = meta.story({
   name: 'closeAll LIFO',
   render: () => ({
-    components: { Button, DialogHost },
+    components: { Button, ModalHost },
     setup() {
       const dialog = service()
       const order = ref<string[]>([])
@@ -897,7 +967,7 @@ export const CloseAll = meta.story({
       const open = () => {
         order.value = []
         ;['first', 'second', 'third'].forEach((name) => {
-          const handle = dialog.create({
+          const handle = dialog.open({
             title: `${name} stacked Dialog`,
             content: `${name} outcome`,
           })
@@ -910,13 +980,13 @@ export const CloseAll = meta.story({
       return { dialog, open, order }
     },
     template: `
-      <DialogHost :service="dialog">
-        <main aria-label="Dialog Service closeAll" class="flex flex-wrap items-center gap-3 p-6">
+      <ModalHost :service="dialog">
+        <main aria-label="Modal Service closeAll" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="open">Open three Dialogs</Button>
           <Button @click="dialog.closeAll()">Close all Dialogs</Button>
           <output aria-live="polite" data-ui-dialog-order>{{ order.join(',') }}</output>
         </main>
-      </DialogHost>
+      </ModalHost>
     `,
   }),
 })
@@ -927,14 +997,15 @@ CloseAll.test('closes the Stack in LIFO order and restores the trigger', async (
   const order = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-order]')
 
   if (!order)
-    throw new Error('Dialog Service closeAll story did not render its order output')
+    throw new Error('Modal Service closeAll story did not render its order output')
 
   await userEvent.click(trigger)
-  await waitFor(() => expect(canvas.getAllByRole('dialog')).toHaveLength(3))
+  await waitFor(() => expect(canvasElement.querySelectorAll('[data-ui-modal-root]')).toHaveLength(3))
+  await waitFor(() => expect(canvas.getAllByRole('dialog')).toHaveLength(1))
   await userEvent.click(canvas.getByRole('button', { name: 'Close all Dialogs' }))
   await waitFor(() => expect(order).toHaveTextContent(
     'third:close-all,second:close-all,first:close-all',
   ))
   await waitFor(() => expect(canvas.queryAllByRole('dialog')).toHaveLength(0))
-  await expect(trigger).toHaveFocus()
+  await waitFor(() => expect(trigger).toHaveFocus())
 })

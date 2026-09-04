@@ -61,35 +61,35 @@
       ]
     },
     {
-      "id": "app-dialog-history-adapter--nested-and-forward-navigation",
-      "docs": "app-dialog-history-adapter--docs",
+      "id": "app-modal-history-adapter--nested-and-forward-navigation",
+      "docs": "app-modal-history-adapter--docs",
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "app-dialog-history-adapter--nested-and-forward-navigation:proves-nested-and-forward-navigation-history-cleanup"
+        "app-modal-history-adapter--nested-and-forward-navigation:proves-nested-and-forward-navigation-history-cleanup"
       ],
-      "ready": "[data-dialog-history-route]",
+      "ready": "[data-modal-history-route]",
       "outcomes": [
         {
-          "selector": "[data-dialog-history-route]",
+          "selector": "[data-modal-history-route]",
           "text": "/:none"
         },
         {
-          "selector": "[data-dialog-history-parent]",
+          "selector": "[data-modal-history-parent]",
           "text": "idle"
         },
         {
-          "selector": "[data-dialog-history-child]",
+          "selector": "[data-modal-history-child]",
           "text": "idle"
         },
         {
-          "selector": "[data-dialog-history-listeners]",
+          "selector": "[data-modal-history-listeners]",
           "text": "0"
         },
         {
-          "selector": "[data-dialog-history-error]",
+          "selector": "[data-modal-history-error]",
           "text": "none"
         },
         {

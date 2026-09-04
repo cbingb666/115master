@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
-import { DndRoot } from '@115master/ui'
+import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import FileItem from '../FileItem'
@@ -46,6 +46,11 @@ vi.mock('../FileItemThumbnail', () => ({
 }))
 
 const apps: ReturnType<typeof createApp>[] = []
+const Host = defineComponent({
+  setup: (_, { slots }) => () => h(ModalHost, null, {
+    default: () => h(DndRoot, null, slots),
+  }),
+})
 
 function mockIntersectionObserver() {
   let callback: IntersectionObserverCallback = () => {}
@@ -91,7 +96,7 @@ function mountItem(options: {
     pc: 'pick-a',
   } as Share.Entity.FilesItem
   const app = createApp(defineComponent({
-    setup: () => () => h(DndRoot, null, {
+    setup: () => () => h(Host, null, {
       default: () => h(FileItem, {
         data,
         ...options,
@@ -124,7 +129,7 @@ describe('fileItem', () => {
       pc: 'pick-a',
     } as Share.Entity.FilesItem
     const app = createApp(defineComponent({
-      setup: () => () => h(DndRoot, null, {
+      setup: () => () => h(Host, null, {
         default: () => h(FileItem, {
           'data': data,
           'data-ui-collection-selection-key': 'pick-a',
@@ -194,7 +199,7 @@ describe('fileItem', () => {
       pc: 'pick-a',
     } as Share.Entity.FilesItem
     const app = createApp(defineComponent({
-      setup: () => () => h(DndRoot, null, {
+      setup: () => () => h(Host, null, {
         default: () => h(FileItem, {
           data,
           viewType: viewType.value,

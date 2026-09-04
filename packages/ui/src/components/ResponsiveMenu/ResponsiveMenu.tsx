@@ -3,22 +3,17 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
-import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import {
-  computed,
   defineComponent,
-  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
   shallowRef,
-  Teleport,
-  Transition,
   useId,
   watch,
 } from 'vue'
 import { Drawer } from '../Drawer/Drawer'
-import { overlayHostKey } from '../OverlayHost/context'
+import { Popup } from '../Popup/Popup'
 
 export interface ResponsiveMenuTrigger {
   'aria-controls': string
@@ -43,11 +38,7 @@ const itemSelector
 const actionSelector
   = ':is(a, button, input, label, [role^="menuitem"]):not(:disabled):not([aria-disabled="true"])'
 
-/**
- * An anchored action menu that uses a floating surface on desktop and a
- * bottom Drawer on compact viewports. The caller owns the trigger and items;
- * hosting, positioning, dismissal and focus stay inside this module.
- */
+/** An anchored Popup Menu that promotes to a Modal Drawer on compact viewports. */
 export const ResponsiveMenu = defineComponent({
   name: 'ResponsiveMenu',
 
@@ -60,38 +51,11 @@ export const ResponsiveMenu = defineComponent({
 
   setup(props, { slots }) {
     const anchor = shallowRef<HTMLElement>()
-    const positioner = shallowRef<HTMLElement>()
     const menu = shallowRef<HTMLElement>()
     const open = shallowRef(false)
-    const mounted = shallowRef(false)
     const desktop = shallowRef(globalThis.matchMedia?.(desktopQuery).matches ?? true)
-    const host = inject(overlayHostKey, undefined)
     const id = `ui-responsive-menu-${useId()}`
-    const target = computed(() => {
-      const modal = anchor.value?.closest<HTMLElement>('[data-ui-modal-root]')
-
-      if (modal)
-        return modal
-      if (host?.value)
-        return host.value
-      if (mounted.value)
-        return document.body
-      return undefined
-    })
-    const middleware = computed(() => [
-      offset(8),
-      flip({ padding: 10 }),
-      shift({ padding: 10 }),
-    ])
-    const { floatingStyles } = useFloating(anchor, positioner, {
-      open,
-      placement: 'bottom-end',
-      strategy: 'fixed',
-      middleware,
-      whileElementsMounted: autoUpdate,
-    })
     let media: MediaQueryList | undefined
-    let previous: HTMLElement | undefined
 
     function close() {
       open.value = false
@@ -120,7 +84,7 @@ export const ResponsiveMenu = defineComponent({
       available[next]?.focus()
     }
 
-    function menuKeydown(event: KeyboardEvent) {
+    function keydown(event: KeyboardEvent) {
       if (event.key === 'ArrowDown') {
         event.preventDefault()
         focus(1)
@@ -149,18 +113,6 @@ export const ResponsiveMenu = defineComponent({
       }
     }
 
-    function keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !open.value || !desktop.value)
-        return
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    }
-
-    function mode(event: MediaQueryListEvent) {
-      desktop.value = event.matches
-    }
-
     function select(event: MouseEvent) {
       if (!(event.target instanceof Element) || !event.target.closest(actionSelector))
         return
@@ -177,38 +129,24 @@ export const ResponsiveMenu = defineComponent({
       }
     }
 
-    watch(open, (visible) => {
-      if (visible) {
-        if (!desktop.value)
-          return
-        previous = document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : undefined
-        document.addEventListener('keydown', keydown, true)
-        void nextTick(() => menu.value?.focus())
-        return
-      }
-      document.removeEventListener('keydown', keydown, true)
-      if (previous?.isConnected)
-        previous.focus({ preventScroll: true })
-      previous = undefined
-    })
     watch(desktop, () => {
       if (open.value)
         close()
     })
 
     onMounted(() => {
-      mounted.value = true
       media = window.matchMedia(desktopQuery)
       desktop.value = media.matches
       media.addEventListener('change', mode)
     })
     onBeforeUnmount(() => {
-      document.removeEventListener('keydown', keydown, true)
       media?.removeEventListener('change', mode)
       media = undefined
     })
+
+    function mode(event: MediaQueryListEvent) {
+      desktop.value = event.matches
+    }
 
     return () => (
       <>
@@ -217,60 +155,32 @@ export const ResponsiveMenu = defineComponent({
         </span>
 
         {desktop.value
-          ? target.value && (
-            <Teleport to={target.value}>
-              {open.value && (
-                <div
-                  class="ui-responsive-menu__backdrop ui-z-menu fixed inset-0"
-                  data-ui-responsive-menu-backdrop=""
-                  onPointerdown={close}
-                  onContextmenu={(event) => {
-                    event.preventDefault()
-                    close()
-                  }}
-                />
-              )}
-              <div
-                ref={positioner}
-                class="ui-responsive-menu__positioner ui-z-menu"
-                data-ui-responsive-menu-positioner=""
-                style={floatingStyles.value}
+          ? (
+              <Popup
+                open={open.value}
+                anchor={anchor.value}
+                placement="bottom-end"
+                role="presentation"
+                class="ui-responsive-menu__dropdown"
+                data-ui-responsive-menu="dropdown"
+                onUpdate:open={value => open.value = value}
+                onOpened={() => void nextTick(() => menu.value?.focus())}
               >
-                <Transition
-                  enterActiveClass="transition-[opacity,scale] duration-100 ease-[var(--ui-ease-enter)]"
-                  enterFromClass="opacity-0 scale-95"
-                  enterToClass="opacity-100 scale-100"
-                  leaveActiveClass="transition-[opacity,scale] duration-150 ease-[var(--ui-ease-exit)]"
-                  leaveFromClass="opacity-100 scale-100"
-                  leaveToClass="opacity-0 scale-95"
+                <ul
+                  ref={menu}
+                  id={id}
+                  aria-label={props.title}
+                  class="menu min-w-44 rounded-2xl p-1.5 outline-none"
+                  data-ui-responsive-menu="dropdown"
+                  role="menu"
+                  tabindex={-1}
+                  onClick={select}
+                  onKeydown={keydown}
                 >
-                  {open.value && (
-                    <ul
-                      ref={menu}
-                      id={id}
-                      aria-label={props.title}
-                      class="
-                        ui-responsive-menu__dropdown
-                        menu
-                        ui-glass-floating
-                        min-w-44
-                        rounded-2xl
-                        p-1.5
-                        outline-none
-                      "
-                      data-ui-responsive-menu="dropdown"
-                      role="menu"
-                      tabindex={-1}
-                      onClick={select}
-                      onKeydown={menuKeydown}
-                    >
-                      {slots.default?.()}
-                    </ul>
-                  )}
-                </Transition>
-              </div>
-            </Teleport>
-          )
+                  {slots.default?.()}
+                </ul>
+              </Popup>
+            )
           : (
               <Drawer
                 open={open.value}

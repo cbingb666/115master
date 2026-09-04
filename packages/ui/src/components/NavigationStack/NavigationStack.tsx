@@ -86,7 +86,9 @@ export const NavigationStack = defineComponent({
     let frame: number | undefined
 
     function bottom() {
-      return !!content.value?.closest('[data-ui-drawer-placement="bottom"]')
+      return !!content.value?.closest(
+        '[data-ui-drawer-placement="bottom"], [data-ui-dialog-placement="bottom"]',
+      )
     }
 
     function resized() {

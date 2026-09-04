@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import { useAsyncState } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useFolderImagePreview } from '@/hooks/useFolderImagePreview'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
@@ -26,7 +26,7 @@ interface UseFileItemOptions {
 
 export function useFileItem(options: UseFileItemOptions) {
   const { data, onPreview } = options
-  const dialog = useAppDialog()
+  const modal = useAppModal()
   const itemRef = shallowRef<HTMLElement>()
 
   /** 添加 folder image preview 支持 */
@@ -91,7 +91,7 @@ export function useFileItem(options: UseFileItemOptions) {
   function open(): Promise<void> {
     return openFilesItem(data, {
       router,
-      alert: opts => dialog.alert(opts),
+      alert: opts => modal.alert(opts),
       folderPreview,
       onPreview,
     })

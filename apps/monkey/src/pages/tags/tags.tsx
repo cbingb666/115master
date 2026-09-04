@@ -6,7 +6,7 @@ import { ActionMenu, Button, FloatingDock, Header, HeaderEnd, HeaderStart, Pill,
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, h, onBeforeMount, reactive, ref, watch } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import {
   ActionBar,
   Layout,
@@ -31,7 +31,7 @@ const Tags = defineComponent({
     useTitle('标签管理 · 115Master')
 
     const store = useTagStore()
-    const dialog = useAppDialog()
+    const modal = useAppModal()
     const toast = useToast()
 
     /** URL ↔ 搜索词桥接（store 自身不依赖 router，便于 node 环境测试） */
@@ -55,7 +55,7 @@ const Tags = defineComponent({
         error: '',
         submitting: false,
       })
-      dialog.create({
+      modal.open({
         title: tag ? '编辑标签' : '新建标签',
         content: () => h(TagFormContent, { form }),
         confirmText: tag ? '保存' : '创建',
@@ -88,7 +88,7 @@ const Tags = defineComponent({
     }
 
     async function deleteTag(tag: Tag) {
-      const confirmed = await dialog.confirm({
+      const confirmed = await modal.confirm({
         title: '删除标签',
         content: `确定删除「${tag.name}」吗？该标签会从所有关联文件移除，且不可恢复。`,
         confirmText: '删除',
@@ -114,7 +114,7 @@ const Tags = defineComponent({
         if (tag)
           return deleteTag(tag)
       }
-      const confirmed = await dialog.confirm({
+      const confirmed = await modal.confirm({
         title: '批量删除标签',
         content: `将删除 ${ids.length} 个标签，并从所有关联文件移除，且不可恢复。`,
         confirmText: '删除',

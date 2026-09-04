@@ -1,4 +1,6 @@
 import { resolve } from 'node:path'
+import * as transformer from '@libmedia/cheap/build/transformer'
+import typescript from '@rollup/plugin-typescript'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
@@ -9,10 +11,22 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, '../src'),
+      '$': 'vite-plugin-monkey/dist/client',
     },
   },
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],
   },
-  plugins: [vue(), vueJsx(), tailwindcss(), svgLoader()],
+  plugins: [
+    typescript({
+      tsconfig: './tsconfig.app.json',
+      transformers: {
+        before: [{ type: 'program', factory: program => transformer.before(program) }],
+      },
+    }),
+    vue(),
+    vueJsx(),
+    tailwindcss(),
+    svgLoader(),
+  ],
 })

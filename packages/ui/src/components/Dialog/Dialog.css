@@ -1,6 +1,7 @@
 @layer components {
   .ui-dialog {
     --ui-dialog-duration: 180ms;
+    --ui-dialog-handle-size: 1.25rem;
 
     position: fixed;
     inset: 0;
@@ -36,9 +37,14 @@
     pointer-events: none;
   }
 
-  .ui-dialog[data-ui-dialog-state='closing'],
-  .ui-dialog[data-ui-dialog-state='closing']::backdrop,
-  .ui-dialog[data-ui-dialog-state='closing'] .ui-dialog__panel {
+  :is(
+    .ui-dialog[data-ui-dialog-state='closing'],
+    .ui-dialog[data-ui-dialog-state='suspending'],
+    .ui-dialog[data-ui-dialog-state='closing']::backdrop,
+    .ui-dialog[data-ui-dialog-state='suspending']::backdrop,
+    .ui-dialog[data-ui-dialog-state='closing'] .ui-dialog__panel,
+    .ui-dialog[data-ui-dialog-state='suspending'] .ui-dialog__panel
+  ) {
     transition-timing-function: var(--ui-ease-exit);
   }
 
@@ -68,6 +74,28 @@
     border-start-end-radius: var(--radius-box);
     transform: translateY(1.25rem);
     transition: transform var(--ui-dialog-duration) var(--ui-ease-enter);
+  }
+
+  .ui-dialog__handle {
+    display: flex;
+    flex: 0 0 var(--ui-dialog-handle-size);
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .ui-dialog__handle::before {
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, currentcolor 22%, transparent);
+    content: '';
+  }
+
+  .ui-dialog__handle:active {
+    cursor: grabbing;
   }
 
   .ui-dialog[data-ui-dialog-state='open'] .ui-dialog__panel {
@@ -139,8 +167,33 @@
     --ui-dialog-immersive-scrollbar-size: var(--ui-scrollbar-size, 8px);
   }
 
+  .ui-dialog--immersive .ui-dialog__panel {
+    position: relative;
+  }
+
+  .ui-dialog--immersive .ui-dialog__handle {
+    position: absolute;
+    z-index: var(--ui-z-cover);
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: var(--ui-dialog-handle-size);
+  }
+
   .ui-dialog--immersive .ui-dialog__content {
     padding: 0;
+  }
+
+  .ui-dialog--immersive .ui-dialog__immersive-header {
+    position: sticky;
+    top: 0;
+    z-index: var(--ui-z-raised);
+    isolation: isolate;
+    flex: 0 0 auto;
+  }
+
+  .ui-dialog--immersive .ui-dialog__header-spacer {
+    display: block;
+    block-size: var(--ui-dialog-handle-size);
   }
 
   .ui-dialog--immersive .ui-dialog__top,
@@ -162,6 +215,7 @@
   }
 
   .ui-dialog--immersive .ui-dialog__top::before,
+  .ui-dialog--immersive .ui-dialog__immersive-header::before,
   .ui-dialog--immersive .ui-dialog__actions::before {
     content: '';
     position: absolute;
@@ -170,7 +224,7 @@
     pointer-events: none;
   }
 
-  .ui-dialog--immersive .ui-dialog__top::before {
+  .ui-dialog--immersive :is(.ui-dialog__top, .ui-dialog__immersive-header)::before {
     top: 0;
     right: 0;
     bottom: calc(-1 * var(--ui-dialog-immersive-fade));
@@ -194,7 +248,7 @@
     );
   }
 
-  [data-theme='light'] .ui-dialog--immersive .ui-dialog__top::before {
+  [data-theme='light'] .ui-dialog--immersive :is(.ui-dialog__top, .ui-dialog__immersive-header)::before {
     background: linear-gradient(to bottom, oklch(100% 0 0 / 0.96) 0%, oklch(100% 0 0 / 0.84) 55%, transparent 100%);
   }
 
@@ -212,6 +266,10 @@
       max-height: 100%;
       border-radius: var(--radius-box);
       transform: translateY(0.5rem) scale(0.98);
+    }
+
+    .ui-dialog__handle {
+      display: none;
     }
 
     .ui-dialog[data-ui-dialog-state='open'] .ui-dialog__panel {

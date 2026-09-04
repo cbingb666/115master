@@ -182,7 +182,7 @@ test.describe('播放列表', () => {
     await expect(next).toBeEnabled()
     await next.click()
     await expect(
-      page.locator('[data-app-video-player] .x-popup').filter({ hasText: EPISODES[1].n }),
+      page.locator('[data-app-player-hud]').filter({ hasText: EPISODES[1].n }),
     ).toHaveCount(0, { timeout: 300 })
     await expect(page).toHaveURL(new RegExp(`#/video/${EPISODES[1].pc}$`))
 
@@ -199,7 +199,7 @@ test.describe('播放列表', () => {
     // 快捷键继续向后切换时仍保留“没有更多”提示
     await page.keyboard.press(']')
     await expect(
-      page.locator('[data-app-video-player] .x-popup').filter({ hasText: '没有更多了' }),
+      page.locator('[data-app-player-hud]').filter({ hasText: '没有更多了' }),
     ).toBeVisible()
     expect(errors).toEqual([])
   })

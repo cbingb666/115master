@@ -4,20 +4,17 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
+import type {
+  PopupCloseReason,
+  PopupTarget,
+} from '../Popup/Popup'
 import {
-  computed,
   defineComponent,
-  inject,
   mergeProps,
-  nextTick,
   onBeforeUnmount,
-  onMounted,
-  shallowRef,
-  Teleport,
-  Transition,
   watch,
 } from 'vue'
-import { overlayHostKey } from '../OverlayHost/context'
+import { Popup } from '../Popup/Popup'
 
 export interface ContextMenuPosition {
   x: number
@@ -25,13 +22,8 @@ export interface ContextMenuPosition {
 }
 
 export type ContextMenuMaterial = 'floating' | 'overlay'
-export type ContextMenuTarget = HTMLElement | string
-export type ContextMenuCloseReason = 'escape' | 'backdrop'
-
-const materials = {
-  floating: 'ui-glass-floating',
-  overlay: 'ui-glass-overlay',
-} satisfies Record<ContextMenuMaterial, string>
+export type ContextMenuTarget = PopupTarget
+export type ContextMenuCloseReason = PopupCloseReason
 
 const itemSelector
   = ':is([role^="menuitem"], li > a, li > button):not(:disabled):not([aria-disabled="true"])'
@@ -74,12 +66,7 @@ function scrollParent(x: number, y: number) {
   return document.documentElement
 }
 
-/**
- * A controlled, Theme-scoped context-menu surface. Applications provide menu
- * items through the default slot while positioning, collision handling,
- * dismissal, scroll locking, keyboard focus and material selection stay
- * inside this module.
- */
+/** A coordinate Popup with context-menu focus and keyboard semantics. */
 export const ContextMenu = defineComponent({
   name: 'ContextMenu',
 
@@ -97,23 +84,9 @@ export const ContextMenu = defineComponent({
   }>,
 
   setup(props, { attrs, emit, slots }) {
-    const menu = shallowRef<HTMLElement>()
-    const adjusted = shallowRef<ContextMenuPosition>({ x: 0, y: 0 })
-    const mounted = shallowRef(false)
-    const host = inject(overlayHostKey, undefined)
-    const target = computed(() => {
-      if (props.to)
-        return props.to
-      if (host?.value)
-        return host.value
-      if (mounted.value)
-        return document.body
-      return undefined
-    })
     let locked: HTMLElement | undefined
     let left = 0
     let top = 0
-    let previous: HTMLElement | undefined
 
     function prevent(event: Event) {
       event.preventDefault()
@@ -135,63 +108,21 @@ export const ContextMenu = defineComponent({
       locked = undefined
     }
 
-    function deactivate() {
-      unlock()
-      if (previous && document.contains(previous))
-        previous.focus()
-      previous = undefined
-    }
-
-    function calculate() {
-      if (!menu.value)
-        return
-      const rect = menu.value.getBoundingClientRect()
-      let x = props.position.x
-      let y = props.position.y
-
-      if (x + rect.width > window.innerWidth)
-        x = window.innerWidth - rect.width - 10
-      if (x < 10)
-        x = 10
-      if (y + rect.height > window.innerHeight)
-        y = window.innerHeight - rect.height - 10
-      if (y < 10)
-        y = 10
-      adjusted.value = { x, y }
-    }
-
     function activate() {
-      previous = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : undefined
       locked = scrollParent(props.position.x, props.position.y)
       left = locked.scrollLeft
       top = locked.scrollTop
       window.addEventListener('wheel', prevent, { capture: true, passive: false })
       window.addEventListener('touchmove', prevent, { capture: true, passive: false })
       locked.addEventListener('scroll', reset)
-      adjusted.value = { ...props.position }
-      nextTick(() => {
-        if (!props.open)
-          return
-        calculate()
-        menu.value?.focus()
-      })
     }
 
-    function close(reason: ContextMenuCloseReason) {
-      emit('update:open', false)
-      emit('close', reason)
+    function items(root: HTMLElement) {
+      return [...root.querySelectorAll<HTMLElement>(itemSelector)]
     }
 
-    function items() {
-      if (!menu.value)
-        return []
-      return [...menu.value.querySelectorAll<HTMLElement>(itemSelector)]
-    }
-
-    function focus(delta: number) {
-      const available = items()
+    function focus(root: HTMLElement, delta: number) {
+      const available = items(root)
 
       if (available.length === 0)
         return
@@ -203,125 +134,71 @@ export const ContextMenu = defineComponent({
       available[next]?.focus()
     }
 
-    function menuKeydown(event: KeyboardEvent) {
+    function keydown(event: KeyboardEvent) {
+      if (!(event.currentTarget instanceof HTMLElement))
+        return
       if (event.key === 'ArrowDown') {
         event.preventDefault()
-        focus(1)
+        focus(event.currentTarget, 1)
         return
       }
       if (event.key === 'ArrowUp') {
         event.preventDefault()
-        focus(-1)
+        focus(event.currentTarget, -1)
         return
       }
       if (event.key === 'Home') {
         event.preventDefault()
-        items()[0]?.focus()
+        items(event.currentTarget)[0]?.focus()
         return
       }
       if (event.key === 'End') {
         event.preventDefault()
-        const available = items()
+        const available = items(event.currentTarget)
 
         available[available.length - 1]?.focus()
         return
       }
       if (event.key === 'Tab') {
         event.preventDefault()
-        focus(event.shiftKey ? -1 : 1)
+        focus(event.currentTarget, event.shiftKey ? -1 : 1)
       }
     }
 
-    function keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !props.open)
-        return
-      event.preventDefault()
-      event.stopPropagation()
-      close('escape')
-    }
-
-    function backdrop(event: MouseEvent) {
-      event.preventDefault()
-      event.stopPropagation()
-      close('backdrop')
-    }
-
     watch(() => props.open, (open) => {
-      if (!mounted.value)
-        return
       if (open) {
         activate()
         return
       }
-      deactivate()
+      unlock()
     })
-    watch(() => props.position, () => {
-      if (!props.open)
-        return
-      adjusted.value = { ...props.position }
-      nextTick(calculate)
-    }, { deep: true })
-    onMounted(() => {
-      mounted.value = true
-      window.addEventListener('keydown', keydown, true)
-      if (props.open)
-        activate()
-    })
-    onBeforeUnmount(() => {
-      window.removeEventListener('keydown', keydown, true)
-      deactivate()
-    })
+    onBeforeUnmount(unlock)
 
-    return () => target.value && (
-      <Teleport to={target.value}>
-        {props.open && (
-          <div
-            class="ui-context-menu-backdrop ui-z-menu fixed inset-0 cursor-pointer"
-            data-ui-context-menu-backdrop=""
-            onClick={backdrop}
-            onContextmenu={backdrop}
-          />
-        )}
-        <Transition
-          enterActiveClass="duration-100 ease-[var(--ui-ease-enter)]"
-          enterFromClass="opacity-0 scale-95"
-          enterToClass="opacity-100 scale-100"
-          leaveActiveClass="duration-150 ease-[var(--ui-ease-exit)]"
-          leaveFromClass="opacity-100 scale-100"
-          leaveToClass="opacity-0 scale-95"
-        >
-          {props.open && (
-            <div
-              {...mergeProps(attrs, {
-                'ref': menu,
-                'role': 'menu',
-                'tabindex': -1,
-                'class': [
-                  'ui-context-menu',
-                  'menu',
-                  materials[props.material],
-                  'ui-z-menu',
-                  'fixed',
-                  'top-0',
-                  'left-0',
-                  'min-w-44',
-                  'rounded-2xl',
-                  'p-1.5',
-                  'outline-none',
-                ],
-                'style': {
-                  left: `${adjusted.value.x}px`,
-                  top: `${adjusted.value.y}px`,
-                },
-                'data-ui-context-menu': '',
-                'onKeydown': menuKeydown,
-              })}
-            >
-              {slots.default?.()}
-            </div>
-          )}
-        </Transition>
-      </Teleport>
+    return () => (
+      <Popup
+        {...mergeProps(attrs, {
+          'open': props.open,
+          'point': props.position,
+          'placement': 'bottom-start',
+          'gap': 0,
+          'material': props.material,
+          'to': props.to,
+          'role': 'menu',
+          'class': [
+            'ui-context-menu',
+            'menu',
+            'min-w-44',
+            'rounded-2xl',
+            'p-1.5',
+          ],
+          'data-ui-context-menu': '',
+          'onUpdate:open': (open: boolean) => emit('update:open', open),
+          'onClose': (reason: PopupCloseReason) => emit('close', reason),
+          'onKeydown': keydown,
+        })}
+      >
+        {slots.default?.()}
+      </Popup>
     )
   },
 })

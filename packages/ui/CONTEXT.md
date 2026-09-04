@@ -29,7 +29,7 @@ _Avoid_: 公共变量、主题 Token
 _Avoid_: 预设 Token、完整 Token 表
 
 **层叠尺度**：
-由 `--ui-z-*` 公共 Token 与同名 `ui-z-*` 工具类承载的全局 z-index 语义序列，分组件内（under/raised/cover）、页面（elevated/dropdown/header/fab/scrim/sheet）、全局浮层（host/progress/menu/toast/tooltip/dnd/watermark）三段；progress 有意低于浮层，非交互 watermark 位于普通文档最高层，Modal Surface 走原生 top layer 不参与本尺度。
+由 `--ui-z-*` 公共 Token 与同名 `ui-z-*` 工具类承载的全局 z-index 语义序列，分组件内（under/raised/cover）、页面（elevated/dropdown/header/fab/scrim/sheet）、全局浮层（host/progress/menu/toast/tooltip/dnd/watermark）三段；progress 有意低于浮层，非交互 watermark 位于普通文档最高层，Modal 走原生 top layer 不参与本尺度。
 _Avoid_: 裸数值 z-index、组件私自定义层级
 
 **Glass 材质**：
@@ -65,7 +65,7 @@ _Avoid_: 组件基础 Story、重复 Story
 _Avoid_: Popover、菜单、可点击提示
 
 **Context Menu**：
-由坐标与受控 open 状态驱动的临时操作表面；统一负责 Overlay Host、视口避让、滚动锁定、焦点循环、关闭语义与材质选择，默认使用 floating，媒体场景可选择 overlay；标准数据驱动操作使用 Action Menu，自定义菜单项内容由应用通过 slot 提供。
+由坐标与受控 open 状态驱动的临时操作表面；统一负责 Popup Host、视口避让、滚动锁定、焦点循环、关闭语义与材质选择，默认使用 floating，媒体场景可选择 overlay；标准数据驱动操作使用 Action Menu，自定义菜单项内容由应用通过 slot 提供。
 _Avoid_: 应用挂载节点、业务 Action 模型、页面内定位逻辑
 
 **Action Menu**：
@@ -77,15 +77,23 @@ _Avoid_: Monkey IconValue、业务 Action 继承、页面专属菜单渲染
 _Avoid_: 文件拖拽适配、业务 payload 类型、应用挂载节点
 
 **Responsive Menu**：
-由锚点触发、按公共 sm 断点选择桌面浮动菜单或移动端 bottom Drawer 的临时操作表面；统一负责 Overlay Host、Modal Host、定位、焦点与关闭语义，标题和菜单项内容由应用提供。
-_Avoid_: App Dialog Adapter、应用挂载节点、业务 Action 模型
+由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载 Glass 材质的菜单表面圆角，标题和菜单项内容由应用提供。
+_Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 
-**Overlay Host**：
-位于当前主题作用域内、供临时浮层脱离裁切上下文渲染的共享宿主。
+**Popup**：
+位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。使用 floating、overlay 或 panel 可见材质时，Popup 自身拥有不超过 1rem 的紧凑语义圆角；none 材质不强制表面几何。
+_Avoid_: Modal、Tooltip、Toast、泛指所有浮层
+
+**Popup Host**：
+位于当前主题作用域内、供交互 Popup 脱离裁切上下文并共享关闭与焦点顺序的协调域。
 _Avoid_: `#my-app`、Tooltip 容器
 
+**Popup Stack**：
+同一 Popup Host 内按实际打开顺序形成的非模态交互表面集合；栈顶优先处理 Escape 与外部点击，但不阻断页面或加入 Modal Stack。
+_Avoid_: Modal Stack、Tooltip 列表、Toast 队列
+
 **公共 UI 契约**：
-由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Dialog、Drawer、ModalHost、DialogHost、NavigationStack 与 OverlayHost，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection，服务固定为 createDialogService 与 useDialog，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Modal Root、DnD provide/use、默认单例与内部文件路径不属于契约。
+由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
 _Avoid_: 深层导入、默认导出
 
 **UI Namespace**：
@@ -108,53 +116,49 @@ _Avoid_: dark class、应用颜色表
 以最小的完整组件集合切换所有权；集合内实现、测试、stories 与消费入口一起迁移，不以减少改动文件数为目标。
 _Avoid_: 转发壳迁移、少改文件
 
-**Modal Surface**：
-应用无关、由状态驱动并暂时阻断外部交互的界面表面；Dialog 与 Drawer 是两种表面语义，共享关闭、焦点和生命周期契约。
-_Avoid_: 页面抽屉、浮层、Navigation Stack
+**Modal**：
+使外部内容暂时不可交互、要求用户先处理当前流程的行为容器；它协调焦点、蒙层、关闭与生命周期，但不规定内部采用 Dialog 或 Drawer 形态。
+_Avoid_: Dialog、Drawer、Popup、全局 Modal 管理器
 
 **Dialog**：
-带内容与操作结构的 Modal Surface，适合命令、确认、输入或聚焦任务；内容区的边界滚动被限制在当前 Dialog 内，不继续串联到模态外层。
-_Avoid_: Dialog 服务、Drawer、路由弹窗
+带标题、内容与操作结构的任务表面，适合命令、确认、输入、选择或聚焦流程；概念上不等同于 Modal，公共受控组件与 Modal 服务默认组合 Modal 行为，紧凑视口内部呈现为 bottom sheet，非阻塞临时交互使用 Popup 组合对应内容。自定义沉浸式头部通过 Dialog Header 组合，不复用内部结构类。
+_Avoid_: Modal、Drawer、Modal 服务、路由弹窗
+
+**Dialog Header**：
+Dialog 内自定义沉浸式头部的公共组合表面；统一拥有紧凑视口手柄安全区、吸附定位、层叠顺序与顶部羽化，调用方只提供标题、导航或工具内容。
+_Avoid_: 页面 Header、应用渐变、`.ui-dialog__top` 深层样式复用
 
 **Drawer**：
-从视口边缘进入且不预设业务结构的 Modal Surface，适合临时覆盖页面并承载调用方自己的完整内容。
-_Avoid_: 持久侧栏、页面 Sheet、Dialog
+从视口边缘进入且不预设业务结构的表面，适合保留原页面上下文并承载调用方自己的完整内容；概念上不必然阻断页面，但公共受控组件与 Modal 服务默认组合 Modal 行为，非阻塞边缘内容不进入 Modal Stack。
+_Avoid_: Modal、持久侧栏、Dialog
 
 **Modal Host**：
-单个 Vue 应用内所有 Modal Surface 的共享协调域；一个表面只属于一个 Host，一个 Host 对应一条 Modal Stack。
-_Avoid_: 全局 Modal 管理器、Dialog Host、Overlay Host
+单个 Vue 应用内所有 Modal 的共享协调域；一个 Modal 只属于一个 Host，一个 Host 对应一条严格后进先出的 Modal Stack，并承载命令式 Modal 条目。Host 在新栈顶进入前串行退场并挂起父表面，在栈顶关闭后恢复父表面，调用方不协调这些过渡。
+_Avoid_: 全局 Modal 管理器、Dialog Host、Popup Host
 
 **Modal Stack**：
-同一 Modal Host 内按实际打开顺序形成的表面集合；栈顶独占交互与蒙层，关闭时焦点沿打开链返回。
-_Avoid_: Navigation Stack、Dialog Service Stack、调用方层级
+同一 Modal Host 内按实际打开顺序形成的阻塞流程集合；栈顶独占原生 top layer、交互与蒙层，祖先保留状态但处于挂起状态。新栈顶只在父表面完成退场后进入，关闭后反向恢复父表面，普通关闭严格按后进先出结算，焦点沿打开链返回。
+_Avoid_: Navigation Stack、Popup Stack、调用方层级
 
 **Navigation Stack**：
-应用无关、由状态驱动且不拥有 Modal Surface 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Dialog 或 Drawer，并拥有页面标识、层级、导航状态、业务内容与本地化文案。
+应用无关、由状态驱动且不拥有 Popup 或 Modal 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Dialog 或 Drawer 语义，并拥有页面标识、层级、导航状态、业务内容与本地化文案。
 _Avoid_: Modal Stack、设置面板、路由容器、模态外壳
 
-**Dialog 服务**：
-由 UI 基础包提供的应用无关命令式协调层，将配置对象形式的 alert、confirm、prompt 或自定义流程转换为 Dialog 状态。
-_Avoid_: Dialog、Modal Host、路由弹窗服务
+**Modal 服务**：
+由 UI 基础包提供的应用无关命令式协调层，将配置对象形式的 alert、confirm、prompt、自定义 Dialog 或显式 Drawer 流程转换为同一 Modal Stack 中的条目。
+_Avoid_: Popup 服务、Dialog Host、路由弹窗服务
 
-**Dialog Host**：
-在单个 Vue 应用作用域内承载 Dialog 服务状态并渲染服务条目的宿主；它参与 Modal Host，但不协调其他 Modal Surface。
-_Avoid_: Modal Host、全局 Dialog 单例、Dialog 容器
+**Modal 服务实例**：
+由工厂为一个应用、Story 或测试创建的独立命令式 Modal 状态与操作集合；它由对应 Modal Host 承载。
+_Avoid_: 全局 Modal、共享容器 fallback
 
-**Dialog 服务实例**：
-由工厂为一个应用、Story 或测试创建的独立命令式 Dialog 状态与操作集合。
-_Avoid_: 全局 Dialog、共享容器 fallback
-
-**App Dialog Adapter**：
-由应用包装 Dialog 服务实例的集成层，为配置对象增加路由历史等应用能力。
-_Avoid_: UI Dialog 服务、router-aware Dialog
+**App Modal Adapter**：
+由应用包装 Modal 服务实例的集成层，为配置对象增加路由历史等应用能力。
+_Avoid_: UI Modal 服务、router-aware Modal
 
 **Dialog 文案集**：
-应用在创建 Dialog 服务实例时提供的默认操作与提示文案，可由单次调用覆盖。
+应用在创建 Modal 服务实例时提供的默认操作与提示文案，可由单次调用覆盖。
 _Avoid_: UI 内置中文、UI 内置英文
-
-**Dialog Service Stack**：
-同一 Dialog 服务实例内按创建顺序管理的条目集合；它保留服务级 LIFO 操作，同时所有已渲染条目仍属于应用的 Modal Stack。
-_Avoid_: Modal Stack、Dialog 队列、并行弹窗
 
 **Dialog Outcome**：
 命令式 Dialog 结束时的正常结果；确认、提交或取消由返回值区分，取消不属于异常。
@@ -177,7 +181,7 @@ _Avoid_: 固定延时销毁、动画猜时
 _Avoid_: Component 特判、任意 content
 
 **Prompt Dialog**：
-Dialog 服务提供的单字段文本输入流程；输入具备可见或辅助技术可读的标签与必填错误。启用 `confirmOnEnter` 时，单行 Enter 提交，多行 Enter 换行且 Ctrl/Cmd+Enter 提交；关闭后仅保留按钮确认。首批契约只支持原生输入约束，复杂校验与多字段表单使用自定义 Dialog。
+Modal 服务提供的单字段 Dialog 输入流程；输入具备可见或辅助技术可读的标签与必填错误。启用 `confirmOnEnter` 时，单行 Enter 提交，多行 Enter 换行且 Ctrl/Cmd+Enter 提交；关闭后仅保留按钮确认。首批契约只支持原生输入约束，复杂校验与多字段表单使用自定义 Dialog。
 _Avoid_: 静默校验、通用表单引擎
 
 **Button**：

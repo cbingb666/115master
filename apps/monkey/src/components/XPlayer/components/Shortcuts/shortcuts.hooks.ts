@@ -82,7 +82,7 @@ export function useShortcutsActionListener(
       return
 
     // 弹窗打开时不处理快捷键，避免吞掉弹窗内的交互（如 Space 激活按钮）
-    if (ctx.popupManager.hasOpenPopup.value)
+    if (ctx.popupActive.value)
       return
 
     // 如果目标是可编辑元素，不处理快捷键
@@ -97,11 +97,9 @@ export function useShortcutsActionListener(
     if (!action)
       return
 
-    const modal = event.target instanceof Element
-      ? event.target.closest('dialog[open]')
-      : null
+    const modal = ctx.modal.element.value
 
-    if (modal && (!modal.hasAttribute('data-app-xplayer-shortcuts') || !action.action.allowInModal))
+    if (ctx.modal.active.value && (!modal?.hasAttribute('data-app-xplayer-shortcuts') || !action.action.allowInModal))
       return
 
     event.preventDefault()
@@ -115,7 +113,7 @@ export function useShortcutsActionListener(
       return
 
     // 弹窗打开时不处理快捷键，避免吞掉弹窗内的交互（如 Space 激活按钮）
-    if (ctx.popupManager.hasOpenPopup.value)
+    if (ctx.popupActive.value)
       return
 
     // 如果目标是可编辑元素，不处理快捷键
@@ -130,11 +128,9 @@ export function useShortcutsActionListener(
     if (!action)
       return
 
-    const modal = event.target instanceof Element
-      ? event.target.closest('dialog[open]')
-      : null
+    const modal = ctx.modal.element.value
 
-    if (modal && (!modal.hasAttribute('data-app-xplayer-shortcuts') || !action.action.allowInModal))
+    if (ctx.modal.active.value && (!modal?.hasAttribute('data-app-xplayer-shortcuts') || !action.action.allowInModal))
       return
 
     event.preventDefault()

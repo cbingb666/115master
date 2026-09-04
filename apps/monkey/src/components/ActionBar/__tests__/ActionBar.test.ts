@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { PopupHost } from '@115master/ui'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { I } from '@/icons'
@@ -10,6 +11,7 @@ const apps: ReturnType<typeof createApp>[] = []
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  document.body.innerHTML = ''
 })
 
 describe('actionBar', () => {
@@ -31,14 +33,17 @@ describe('actionBar', () => {
 
   it('uses the shared Tooltip for action labels', async () => {
     const host = document.createElement('div')
+    document.body.append(host)
     const app = createApp({
-      setup: () => () => h(ActionBar, {
-        groups: [[{
-          id: 'download',
-          label: '下载',
-          leading: actionIcon(I.DOWNLOAD),
-          onSelect: () => {},
-        }]],
+      setup: () => () => h(PopupHost, null, {
+        default: () => h(ActionBar, {
+          groups: [[{
+            id: 'download',
+            label: '下载',
+            leading: actionIcon(I.DOWNLOAD),
+            onSelect: () => {},
+          }]],
+        }),
       }),
     })
     app.mount(host)

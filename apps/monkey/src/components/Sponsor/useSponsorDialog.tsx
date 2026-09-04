@@ -1,13 +1,13 @@
 import { h } from 'vue'
 import PKG from '@/../package.json'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import SponsorContent from './SponsorContent'
 
 export function useSponsorDialog() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
 
   return () => {
-    void dialog.confirm({
+    void modal.confirm({
       title: '支持 115Master',
       content: () => h(SponsorContent),
       confirmText: '请我喝杯 Coffee',

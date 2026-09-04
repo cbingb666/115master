@@ -15,8 +15,8 @@ function isEditable(target: EventTarget | null) {
   return false
 }
 
-const GlobalSearchModal = defineComponent({
-  name: 'GlobalSearchModal',
+const GlobalSearchDialog = defineComponent({
+  name: 'GlobalSearchDialog',
   setup() {
     const inputRef = shallowRef<HTMLInputElement>()
     const composing = ref(false)
@@ -204,4 +204,4 @@ const GlobalSearchModal = defineComponent({
   },
 })
 
-export default GlobalSearchModal
+export default GlobalSearchDialog

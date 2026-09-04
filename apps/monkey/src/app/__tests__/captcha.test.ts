@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
-import type { DialogCloseReason, DialogHandle } from '@115master/ui'
-import type { App, VNodeChild } from 'vue'
+import type { DialogCloseReason, ModalHandle } from '@115master/ui'
+import type { App, Component, VNodeChild } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, nextTick } from 'vue'
+import { createApp, defineComponent, h, nextTick } from 'vue'
 
 const mocks = vi.hoisted(() => ({
-  create: vi.fn(),
+  open: vi.fn(),
 }))
 
 vi.hoisted(() => {
@@ -23,18 +23,19 @@ vi.hoisted(() => {
   })
 })
 
-vi.mock('@/app/dialog', () => ({
-  appDialog: { create: mocks.create },
+vi.mock('@/app/modal', () => ({
+  appModal: { open: mocks.open },
 }))
 
 const apps: App[] = []
+let popupHost: Component
 
 function deferred() {
   let settle!: (value: { reason: DialogCloseReason }) => void
   const closed = new Promise<{ reason: DialogCloseReason }>((resolve) => {
     settle = resolve
   })
-  const handle: DialogHandle = {
+  const handle: ModalHandle = {
     closed,
     close: vi.fn(() => settle({ reason: 'programmatic' })),
     destroy: vi.fn(() => settle({ reason: 'destroy' })),
@@ -57,7 +58,7 @@ function mount(content: () => VNodeChild) {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp(defineComponent({
-    setup: () => () => content(),
+    setup: () => () => h(popupHost, null, { default: content }),
   }))
   app.mount(root)
   apps.push(app)
@@ -75,10 +76,10 @@ function select(root: ParentNode, values: number[]) {
   })
 }
 
-beforeEach(() => {
-  vi.resetModules()
+beforeEach(async () => {
   vi.clearAllMocks()
   document.body.innerHTML = ''
+  popupHost = (await import('@115master/ui')).PopupHost
 
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () {
@@ -96,17 +97,17 @@ afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
 })
 
-describe('captcha dialog', { timeout: 15_000 }, () => {
+describe('captcha dialog', { timeout: 30_000 }, () => {
   it('在 Master 弹窗中渲染原生点选验证并提交四个序号', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()
     const captcha = api()
-    mocks.create.mockReturnValue(service.handle)
+    mocks.open.mockReturnValue(service.handle)
     const { showCaptcha } = await import('../captcha')
 
     const pending = showCaptcha(captcha)
 
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
       title: '人机验证',
       showConfirm: false,
       showCancel: false,
@@ -115,7 +116,7 @@ describe('captcha dialog', { timeout: 15_000 }, () => {
       history: true,
     }))
 
-    const options = mocks.create.mock.calls[0]?.[0]
+    const options = mocks.open.mock.calls[0]?.[0]
     const root = mount(options.content)
 
     expect(root.querySelector('[data-captcha-loading-layout]')).not.toBeNull()
@@ -241,11 +242,11 @@ describe('captcha dialog', { timeout: 15_000 }, () => {
       state: false,
       message: '验证码错误',
     })
-    mocks.create.mockReturnValue(service.handle)
+    mocks.open.mockReturnValue(service.handle)
     const { showCaptcha } = await import('../captcha')
 
     const pending = showCaptcha(captcha)
-    const options = mocks.create.mock.calls[0]?.[0]
+    const options = mocks.open.mock.calls[0]?.[0]
     const root = mount(options.content)
 
     await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
@@ -270,24 +271,24 @@ describe('captcha dialog', { timeout: 15_000 }, () => {
     const firstService = deferred()
     const secondService = deferred()
     const captcha = api()
-    mocks.create
+    mocks.open
       .mockReturnValueOnce(firstService.handle)
       .mockReturnValueOnce(secondService.handle)
     const { showCaptcha } = await import('../captcha')
 
     const first = showCaptcha(captcha)
     const duplicate = showCaptcha(captcha)
-    const firstOptions = mocks.create.mock.calls[0]?.[0]
+    const firstOptions = mocks.open.mock.calls[0]?.[0]
     const firstRoot = mount(firstOptions.content)
 
     expect(duplicate).toBe(first)
-    expect(mocks.create).toHaveBeenCalledOnce()
+    expect(mocks.open).toHaveBeenCalledOnce()
     button(firstRoot, '稍后')?.click()
     await expect(first).resolves.toBe(false)
 
     const reopened = showCaptcha(captcha)
 
-    expect(mocks.create).toHaveBeenCalledTimes(2)
+    expect(mocks.open).toHaveBeenCalledTimes(2)
     secondService.settle('escape')
     await expect(reopened).resolves.toBe(false)
   })

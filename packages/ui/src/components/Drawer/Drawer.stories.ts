@@ -6,12 +6,14 @@ import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
 const placements = [
+  'auto',
   'start',
   'end',
   'bottom',
 ] as const satisfies readonly DrawerPlacement[]
+const explicitPlacements = placements.filter(value => value !== 'auto')
 
-const motions: Record<DrawerPlacement, string> = {
+const motions: Record<Exclude<DrawerPlacement, 'auto'>, string> = {
   start: 'ui-drawer-enter-start',
   end: 'ui-drawer-enter-end',
   bottom: 'ui-drawer-enter-bottom',
@@ -33,11 +35,12 @@ function frame() {
   return new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 }
 
-function opening(drawer: HTMLElement, panel: HTMLElement) {
+function opening(drawer: HTMLElement) {
   return new Promise<{
     drawerRect: DOMRect
     matrix: DOMMatrixReadOnly
     opacity: number
+    panel: HTMLElement
     panelRect: DOMRect
     scrollLeft: number
     scrollTop: number
@@ -45,11 +48,15 @@ function opening(drawer: HTMLElement, panel: HTMLElement) {
     const observer = new MutationObserver(() => {
       if (drawer.dataset.uiDrawerState !== 'open')
         return
+      const panel = drawer.querySelector<HTMLElement>('[data-ui-drawer-panel]')
+      if (!panel)
+        return
       observer.disconnect()
       resolve({
         drawerRect: drawer.getBoundingClientRect(),
         matrix: new DOMMatrixReadOnly(getComputedStyle(panel).transform),
         opacity: Number.parseFloat(getComputedStyle(drawer).opacity),
+        panel,
         panelRect: panel.getBoundingClientRect(),
         scrollLeft: drawer.scrollLeft,
         scrollTop: drawer.scrollTop,
@@ -69,7 +76,7 @@ const meta = preview.meta({
   args: {
     open: false,
     label: 'Default Drawer',
-    placement: 'end',
+    placement: 'auto',
     size: 'md',
     overlayHandle: false,
     closeOnEscape: true,
@@ -126,6 +133,41 @@ export const Default = meta.story({
   name: '默认',
 })
 
+export const Responsive = meta.story({
+  name: '自动响应式位置',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    components: { Button, Drawer },
+    setup() {
+      const open = ref(false)
+      return { open }
+    },
+    template: `
+      <main aria-label="Responsive Drawer" class="flex min-h-80 items-center justify-center p-6">
+        <Button @click="open = true">Open responsive Drawer</Button>
+        <Drawer v-model:open="open" label="Responsive Drawer">
+          <div class="min-h-48 p-6">Responsive Drawer content</div>
+        </Drawer>
+      </main>
+    `,
+  }),
+})
+
+Responsive.test('resolves the default placement from the shared compact breakpoint', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const compact = !window.matchMedia('(min-width: 40rem)').matches
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Open responsive Drawer' }))
+  const drawer = await canvas.findByRole('dialog', { name: 'Responsive Drawer' })
+
+  await expect(drawer).toHaveAttribute('data-ui-drawer-placement', compact ? 'bottom' : 'end')
+  await expect(drawer).toHaveAttribute('data-ui-drawer-requested-placement', 'auto')
+  await userEvent.keyboard('{Escape}')
+  await hidden(drawer)
+})
+
 export const Placements = meta.story({
   name: '位置',
   parameters: {
@@ -135,7 +177,7 @@ export const Placements = meta.story({
     components: { Button, Drawer },
     setup() {
       const open = ref<DrawerPlacement>()
-      return { open, placements }
+      return { open, placements: explicitPlacements }
     },
     template: `
       <main aria-label="Drawer placements" class="flex min-h-80 flex-wrap items-center justify-center gap-3 p-6">
@@ -151,7 +193,7 @@ export const Placements = meta.story({
           size="sm"
           @update:open="open = $event ? placement : undefined"
         >
-          <div class="min-h-40 p-6">{{ placement }} placement</div>
+          <div class="min-h-40 p-6" tabindex="0">{{ placement }} placement</div>
         </Drawer>
       </main>
     `,
@@ -161,27 +203,19 @@ export const Placements = meta.story({
 Placements.test('slides every placement in from its anchored edge and exposes the bottom drag handle', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
 
-  for (const placement of placements) {
+  for (const placement of explicitPlacements) {
     const drawer = canvasElement.querySelector<HTMLDialogElement>(`[data-ui-drawer-placement="${placement}"]`)
 
     if (!drawer)
       throw new Error(`${placement} Drawer did not render its modal root`)
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const panel = drawer.querySelector<HTMLElement>('[data-ui-drawer-panel]')
-
-    if (!panel)
-      throw new Error(`${placement} Drawer did not expose its panel`)
-    const focusTarget = panel.firstElementChild
-
-    if (!(focusTarget instanceof HTMLElement))
-      throw new Error(`${placement} Drawer did not render focusable test content`)
-    focusTarget.tabIndex = 0
-    const sample = opening(drawer, panel)
+    const sample = opening(drawer)
 
     canvas.getByRole('button', { name: `Open ${placement} Drawer` }).click()
     await expect(drawer).toHaveAttribute('data-ui-drawer-placement', placement)
     const start = await sample
+    const panel = start.panel
     const animation = panel.getAnimations().find((candidate): candidate is CSSAnimation => (
       candidate instanceof CSSAnimation && candidate.animationName === motions[placement]
     ))

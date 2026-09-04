@@ -1,10 +1,10 @@
-import { DialogHost, DndRoot, ModalHost, OverlayHost, Watermark } from '@115master/ui'
+import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { defineComponent, onErrorCaptured } from 'vue'
 import { RouterView } from 'vue-router'
-import { appDialog } from '@/app/dialog'
+import { appModal } from '@/app/modal'
 import {
-  GlobalSearchModal,
+  GlobalSearchDialog,
   ToastContainer,
   useSponsorBoot,
 } from '@/components'
@@ -27,32 +27,26 @@ const App = defineComponent({
     })
 
     return () => {
-      const content = (
-        <DndRoot>
-          <DialogHost service={appDialog}>
-            <Boot />
-            <ToastContainer>
-              <GlobalSearchModal />
-              <PreferencesDialog />
-              <RouterView />
-            </ToastContainer>
-          </DialogHost>
-        </DndRoot>
-      )
-
       return (
-        <OverlayHost>
-          <ModalHost>
-            {content}
-            {import.meta.env.DEV && (
-              <Watermark
-                content={GM_info.script.name}
-                opacity={0.09}
-                class="ui-z-watermark pointer-events-none fixed inset-0"
-              />
-            )}
-          </ModalHost>
-        </OverlayHost>
+        <PopupHost>
+          <DndRoot>
+            <ModalHost service={appModal}>
+              <Boot />
+              <ToastContainer>
+                <GlobalSearchDialog />
+                <PreferencesDialog />
+                <RouterView />
+              </ToastContainer>
+              {import.meta.env.DEV && (
+                <Watermark
+                  content={GM_info.script.name}
+                  opacity={0.09}
+                  class="ui-z-watermark pointer-events-none fixed inset-0"
+                />
+              )}
+            </ModalHost>
+          </DndRoot>
+        </PopupHost>
       )
     }
   },

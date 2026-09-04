@@ -19,12 +19,16 @@ export interface QueryNavOptions {
 export function useQueryNav(r: Router, options: QueryNavOptions): QueryNavReturn {
   const position = shallowRef((history.state?.position as number) ?? 0)
   const initial = position.value
+  let ready = false
   const removePosition = watch(r.currentRoute, () => {
     position.value = (history.state?.position as number) ?? 0
   }, { flush: 'sync' })
 
   /** 推入初始条目，使对话框拥有独立的历史记录层 */
-  r.push({ query: { ...r.currentRoute.value.query, fb_cid: options.defaultCid } })
+  void r.push({ query: { ...r.currentRoute.value.query, fb_cid: options.defaultCid } })
+    .finally(() => {
+      ready = true
+    })
 
   const cid = computed(() => {
     const q = r.currentRoute.value.query.fb_cid
@@ -43,7 +47,7 @@ export function useQueryNav(r: Router, options: QueryNavOptions): QueryNavReturn
 
   /** 检测用户后退超过 FileBrowser 全部历史 → 调用 onExit */
   const removeExit = r.afterEach((_to, _from, failure) => {
-    if (failure)
+    if (failure || !ready)
       return
     if (position.value <= initial && options.onExit)
       options.onExit()

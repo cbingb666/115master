@@ -102,7 +102,6 @@
     <Drawer
       v-model:open="preferences.showPlaylist"
       label="播放列表"
-      :placement="placement"
       size="md"
       overlay-handle
       class="app-playlist-drawer [&.ui-drawer--bottom]:[--app-playlist-handle-space:var(--ui-drawer-handle-size)]"
@@ -131,7 +130,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type XPlayerInstance from '@/components/XPlayer/index.vue'
 import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
 import { Button, Drawer } from '@115master/ui'
-import { breakpointsTailwind, useBreakpoints, useTitle } from '@vueuse/core'
+import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from 'vue'
 import iinaIcon from '@/assets/icons/iina-icon.png'
@@ -190,10 +189,6 @@ const styles = clsx({
     iinaIcon: 'size-7 contrast-200 grayscale invert',
   },
 })
-
-/** 播放列表位置 */
-const sm = useBreakpoints(breakpointsTailwind).greaterOrEqual('sm')
-const placement = computed(() => sm.value ? 'end' : 'bottom')
 
 /** 日志 */
 const logger = appLogger.sub('Video')

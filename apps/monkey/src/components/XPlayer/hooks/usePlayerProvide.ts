@@ -1,8 +1,10 @@
+import type { ModalMonitor } from '@115master/ui'
 import type { EmitFn, InjectionKey, Ref, ShallowRef, ToRefs } from 'vue'
 import type { usePlayerCoreDecorator } from './playerCore/usePlayerCore'
 import type { Events } from '@/components/XPlayer/events'
 import type { XPlayerEmit, XPlayerProps } from '@/components/XPlayer/types'
 import type { Logger } from '@/utils/logger'
+import { useModalMonitor } from '@115master/ui'
 import { useVModels } from '@vueuse/core'
 import {
 
@@ -26,7 +28,6 @@ import { useHud } from './useHud'
 import { usePictureInPicture } from './usePictureInPicture'
 import { usePlaybackRate } from './usePlaybackRate'
 import { usePlaySettings } from './usePlaySettings'
-import { usePopupManager } from './usePopupManager'
 import { useProgressBar } from './useProgressBar'
 import { useSources } from './useSources'
 import { useStatistics } from './useStatistics'
@@ -87,8 +88,10 @@ export interface PlayerContext {
   videoEnhance: ReturnType<typeof useVideoEnhance>
   /** 调试面板 */
   statistics: ReturnType<typeof useStatistics>
-  /** Popup管理器 */
-  popupManager: ReturnType<typeof usePopupManager>
+  /** 当前播放器作用域是否存在交互 Popup */
+  popupActive: Ref<boolean>
+  /** 当前应用 Modal Stack */
+  modal: ModalMonitor
   /** 右键菜单 */
   contextMenu: ReturnType<typeof useContextMenu>
   /** 播放器核心 */
@@ -126,6 +129,8 @@ export function usePlayerProvide(
     rootProps,
     rootPropsVm: useVModels(rootProps, rootEmit),
     playerCore: ref(),
+    popupActive: ref(false),
+    modal: useModalMonitor(),
     eventMitt: new EventMitt<Events>(),
   } as PlayerContext
 
@@ -138,10 +143,6 @@ export function usePlayerProvide(
    * 播放器驱动核心
    */
   context.driver = useSwitchPlayerCore(context)
-
-  /** Popup管理器 */
-  const popupManager = usePopupManager(context)
-  context.popupManager = popupManager
 
   /** 倍速 */
   const playbackRate = usePlaybackRate(context)

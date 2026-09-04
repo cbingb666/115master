@@ -1,5 +1,5 @@
 import type { PreferenceSection } from './PreferencesContent'
-import { Dialog, Drawer, NavigationStack } from '@115master/ui'
+import { Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, ref } from 'vue'
 import PreferencesContent, { PREFERENCE_SECTIONS } from './PreferencesContent'
@@ -60,30 +60,16 @@ export const PreferencesDialog = defineComponent({
       </NavigationStack>
     )
 
-    return () => desktop.value
-      ? (
-          <Dialog
-            open={open.value}
-            label={title.value}
-            size="lg"
-            onUpdate:open={update}
-            onClosed={closed}
-          >
-            {navigation}
-          </Dialog>
-        )
-      : (
-          <Drawer
-            open={open.value}
-            label={title.value}
-            placement="bottom"
-            size="lg"
-            style="--ui-drawer-size: min(75dvh, 44rem)"
-            onUpdate:open={update}
-            onClosed={closed}
-          >
-            {navigation}
-          </Drawer>
-        )
+    return () => (
+      <Dialog
+        open={open.value}
+        label={title.value}
+        size="lg"
+        onUpdate:open={update}
+        onClosed={closed}
+      >
+        {navigation}
+      </Dialog>
+    )
   },
 })

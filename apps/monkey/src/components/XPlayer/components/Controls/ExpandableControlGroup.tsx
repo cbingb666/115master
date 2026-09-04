@@ -47,14 +47,14 @@ const ExpandableControlGroup = defineComponent({
       ],
     }))
 
-    const { popupManager } = usePlayerContext()
+    const { popupActive } = usePlayerContext()
     const root = shallowRef<HTMLElement>()
     const defaultContent = shallowRef<HTMLElement>()
     const expandedContent = shallowRef<HTMLElement>()
     const expanded = shallowRef(false)
     const hovered = useElementHover(root)
     const measuredWidth = shallowRef(0)
-    const hasOpenPopup = computed(() => popupManager?.hasOpenPopup.value ?? false)
+    const hasOpenPopup = computed(() => popupActive.value)
 
     function getGap(element: HTMLElement) {
       const gap = window.getComputedStyle(element).gap

@@ -32,26 +32,11 @@ export type {
 export { Dialog } from './components/Dialog/Dialog'
 export type {
   DialogCloseReason,
+  DialogDismissReason,
   DialogProps,
   DialogSize,
 } from './components/Dialog/Dialog'
-export { createDialogService, DialogHost, useDialog } from './components/Dialog/service'
-export type {
-  DialogAlertOptions,
-  DialogConfirmHandler,
-  DialogConfirmOptions,
-  DialogCreateOptions,
-  DialogHandle,
-  DialogHostProps,
-  DialogOptions,
-  DialogOutcome,
-  DialogPromptConfirmHandler,
-  DialogPromptOptions,
-  DialogRenderable,
-  DialogService,
-  DialogServiceMessages,
-  DialogServiceOptions,
-} from './components/Dialog/service'
+export { DialogHeader } from './components/Dialog/DialogHeader'
 export { default as DndMonitor } from './components/Dnd/DndMonitor'
 export { default as DndRoot } from './components/Dnd/DndRoot'
 export { default as DndSource } from './components/Dnd/DndSource'
@@ -87,18 +72,40 @@ export type {
   ImageProps,
   ImageResource,
 } from './components/Image/Image'
+export { useModalAdapter, useModalMonitor } from './components/Modal/context'
+export type { ModalAdapterEntry, ModalMonitor } from './components/Modal/context'
+export { Modal } from './components/Modal/Modal'
+export type { ModalProps } from './components/Modal/Modal'
 export { ModalHost } from './components/Modal/ModalHost'
+export type { ModalHostProps } from './components/Modal/ModalHost'
 export type {
   ModalDismissReason,
   ModalInitialFocus,
 } from './components/Modal/ModalRoot'
+export { createModalService, useModal } from './components/Modal/service'
+export type {
+  DialogAlertOptions,
+  DialogConfirmHandler,
+  DialogConfirmOptions,
+  DialogOpenOptions,
+  DialogOptions,
+  DialogPromptConfirmHandler,
+  DialogPromptOptions,
+  DialogRenderable,
+  DrawerOpenOptions,
+  ModalHandle,
+  ModalOpenOptions,
+  ModalOutcome,
+  ModalService,
+  ModalServiceMessages,
+  ModalServiceOptions,
+} from './components/Modal/service'
 export { NavigationStack } from './components/NavigationStack/NavigationStack'
 export type {
   NavigationStackDirection,
   NavigationStackPageKey,
   NavigationStackProps,
 } from './components/NavigationStack/NavigationStack'
-export { OverlayHost } from './components/OverlayHost/OverlayHost'
 export { Pagination } from './components/Pagination/Pagination'
 export type {
   PaginationLabels,
@@ -112,6 +119,19 @@ export type {
   PillSize,
   PillVariant,
 } from './components/Pill/Pill'
+export { usePopupMonitor } from './components/Popup/context'
+export { Popup } from './components/Popup/Popup'
+export type {
+  PopupAnchor,
+  PopupCloseReason,
+  PopupMaterial,
+  PopupPlacement,
+  PopupPoint,
+  PopupProps,
+  PopupRole,
+  PopupTarget,
+} from './components/Popup/Popup'
+export { PopupHost } from './components/Popup/PopupHost'
 export { Progress } from './components/Progress/Progress'
 export type { ProgressProps } from './components/Progress/Progress'
 export { ResponsiveMenu } from './components/ResponsiveMenu/ResponsiveMenu'

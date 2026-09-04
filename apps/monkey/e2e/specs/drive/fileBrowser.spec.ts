@@ -43,12 +43,49 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
 }
 
 test.describe('保存目录选择器', () => {
+  test('移动端 Modal 调用栈依次挂起并恢复菜单、离线下载和目录选择器', async ({ page }) => {
+    const errors = watch(page)
+
+    await page.setViewportSize({ width: 375, height: 667 })
+    await bootWithOffline(page)
+
+    const menu = page.locator('dialog[aria-label="导航菜单"]')
+
+    await page.getByRole('button', { name: '打开菜单' }).click()
+    await expect(menu).toHaveAttribute('open')
+    await menu.getByRole('button', { name: '离线下载' }).click()
+
+    const offline = page.locator('dialog[data-ui-modal-root]').filter({
+      has: page.locator('.ui-dialog__title', { hasText: '离线下载' }),
+    })
+
+    await expect(offline).toHaveAttribute('open')
+    await expect(menu).not.toHaveAttribute('open')
+    await expect(page.locator('[data-ui-modal-root][open]')).toHaveCount(1)
+    await offline.getByRole('button', { name: '选择' }).click()
+
+    const picker = page.locator('dialog[aria-label="保存到"]')
+
+    await expect(picker).toHaveAttribute('open')
+    await expect(offline).not.toHaveAttribute('open')
+    await expect(page.locator('[data-ui-modal-root][open]')).toHaveCount(1)
+    await picker.locator('.ui-dialog__actions').getByRole('button', { name: '取消' }).click()
+    await expect(picker).toHaveCount(0)
+    await expect(offline).toHaveAttribute('open')
+    await expect(page.locator('[data-ui-modal-root][open]')).toHaveCount(1)
+    await offline.getByRole('button', { name: '取消' }).click()
+    await expect(offline).toHaveCount(0)
+    await expect(menu).toHaveAttribute('open')
+    await expect(page.locator('[data-ui-modal-root][open]')).toHaveCount(1)
+    expect(errors).toEqual([])
+  })
+
   test('标题和工具按钮显示在同一行', async ({ page }) => {
     const errors = watch(page)
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    const panel = picker.locator('[data-ui-dialog-panel]')
+    const header = picker.locator('[data-ui-dialog-header]')
     const title = picker.getByRole('heading', { name: '保存到' })
     const toolbar = picker.locator('[data-file-browser-toolbar]')
     const path = picker.locator('[data-file-browser-path]')
@@ -56,17 +93,17 @@ test.describe('保存目录选择器', () => {
 
     await expect(title).toBeVisible()
     await expect(search).toBeVisible()
-    await expect(toolbar).toHaveCSS('padding-top', '20px')
+    await expect(toolbar).toHaveCSS('padding-top', '0px')
     await expect(toolbar).toHaveCSS('padding-right', '24px')
     await expect(toolbar).toHaveCSS('padding-bottom', '0px')
     await expect(toolbar).toHaveCSS('padding-left', '24px')
     await expect.poll(async () => {
-      const panelBox = await panel.boundingBox()
+      const headerBox = await header.boundingBox()
       const toolbarBox = await toolbar.boundingBox()
-      if (!panelBox || !toolbarBox)
+      if (!headerBox || !toolbarBox)
         return Number.POSITIVE_INFINITY
-      return Math.abs(toolbarBox.y - panelBox.y)
-    }).toBeLessThanOrEqual(1)
+      return toolbarBox.y - headerBox.y
+    }).toBeCloseTo(20, 0)
     await expect.poll(async () => {
       const toolbarBox = await toolbar.boundingBox()
       const pathBox = await path.boundingBox()
@@ -167,11 +204,11 @@ test.describe('保存目录选择器', () => {
       return (firstBox.y - pathBox.y - pathBox.height) / fade
     }
 
-    await expect.poll(ratio).toBeCloseTo(0.25, 2)
+    await expect.poll(ratio).toBeCloseTo(1, 2)
     await picker.locator('button').nth(4).click()
     await expect(scroll.locator(':scope > [data-view-type="card"]')).toBeVisible()
     await expect(first).toBeVisible()
-    await expect.poll(ratio).toBeCloseTo(0.25, 2)
+    await expect.poll(ratio).toBeCloseTo(1, 2)
 
     await closePicker(page)
     expect(errors).toEqual([])
@@ -423,7 +460,7 @@ test.describe('保存目录选择器', () => {
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    const header = picker.locator('.ui-dialog__top')
+    const header = picker.locator('[data-ui-dialog-header]')
     const scroll = picker.locator('[data-file-browser-scroll]')
 
     await expect.poll(async () => {
@@ -434,6 +471,63 @@ test.describe('保存目录选择器', () => {
         return Number.POSITIVE_INFINITY
       return Math.abs(headerBox.x + headerBox.width - right - scrollBox.x - scrollBox.width)
     }).toBeLessThanOrEqual(1)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('移动端顶部渐变从拖拽手柄位置开始', async ({ page }) => {
+    const errors = watch(page)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await bootWithOffline(page)
+
+    await page.getByRole('button', { name: '打开菜单' }).click()
+    await page.getByRole('dialog', { name: '导航菜单' }).getByRole('button', { name: '离线下载' }).click()
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+
+    await expect(offline).toBeVisible()
+    await offline.getByRole('button', { name: '选择' }).click()
+    const picker = page.getByRole('dialog', { name: '保存到' })
+
+    await expect(picker).toBeVisible()
+    const handle = picker.locator('[data-ui-dialog-drag-handle]')
+    const header = picker.locator('.file-browser__header')
+
+    await expect.poll(async () => {
+      const handleBox = await handle.boundingBox()
+      const headerBox = await header.boundingBox()
+      const top = await header.evaluate(element => Number.parseFloat(getComputedStyle(element, '::before').top))
+      if (!handleBox || !headerBox || !Number.isFinite(top))
+        return Number.POSITIVE_INFINITY
+      return Math.abs(headerBox.y + top - handleBox.y)
+    }).toBeLessThanOrEqual(1)
+    await expect.poll(async () => {
+      const handleBox = await handle.boundingBox()
+      if (!handleBox)
+        return false
+      return handle.evaluate((element, point) => {
+        const target = document.elementFromPoint(point.x, point.y)
+        return target === element || element.contains(target)
+      }, {
+        x: handleBox.x + handleBox.width / 2,
+        y: handleBox.y + handleBox.height / 2,
+      })
+    }).toBe(true)
+    await expect.poll(async () => {
+      const handleBox = await handle.boundingBox()
+      const panelBox = await picker.locator('[data-ui-dialog-panel]').boundingBox()
+      if (!handleBox || !panelBox)
+        return Number.POSITIVE_INFINITY
+      return Math.abs(handleBox.x + handleBox.width / 2 - panelBox.x - panelBox.width / 2)
+    }).toBeLessThanOrEqual(1)
+    await expect.poll(async () => {
+      const handleBox = await handle.boundingBox()
+      const toolbarBox = await picker.locator('[data-file-browser-toolbar]').boundingBox()
+      if (!handleBox || !toolbarBox)
+        return Number.POSITIVE_INFINITY
+      return handleBox.y + handleBox.height - toolbarBox.y
+    }).toBeCloseTo(0, 0)
 
     await closePicker(page)
     expect(errors).toEqual([])
@@ -469,6 +563,23 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
+  test('每页数量菜单保留公共 Popup 表面圆角', async ({ page }) => {
+    const errors = watch(page)
+
+    await bootWithOffline(page)
+
+    const picker = await openPicker(page)
+
+    await picker.getByRole('button', { name: '请选择页大小' }).click()
+    const surface = picker.locator('[data-ui-popup][data-ui-responsive-menu="dropdown"]')
+
+    await expect.poll(() => surface.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(16)
+    await page.getByRole('menu', { name: '请选择页大小' }).getByText('50', { exact: true }).click()
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
   test('排序按钮可打开选项并刷新列表', async ({ page }) => {
     const errors = watch(page)
     const requests = record(page, FILES_RE)
@@ -477,6 +588,9 @@ test.describe('保存目录选择器', () => {
 
     const picker = await openPicker(page)
     await picker.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
+    const surface = picker.locator('[data-ui-popup][data-ui-responsive-menu="dropdown"]')
+
+    await expect.poll(() => surface.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(16)
     await menu(page).getByRole('radio', { name: '最小优先' }).click()
 
     await expect.poll(() => orders.length).toBe(1)

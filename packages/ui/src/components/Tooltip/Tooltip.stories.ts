@@ -1,5 +1,5 @@
 import type { TooltipPlacement } from '@115master/ui'
-import { OverlayHost, Tooltip } from '@115master/ui'
+import { PopupHost, Tooltip } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -27,16 +27,16 @@ const meta = preview.meta({
     to: { control: false },
   },
   render: args => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     setup: () => ({ args }),
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Default Tooltip" class="flex min-h-80 items-center justify-center p-8">
           <Tooltip v-bind="args">
             <button class="btn" type="button">View details</button>
           </Tooltip>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
   parameters: {
@@ -60,10 +60,10 @@ export const Placements = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     setup: () => ({ placements }),
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Tooltip 首选方向" class="grid min-h-96 grid-cols-2 place-items-center gap-20 p-24">
           <Tooltip
             v-for="placement in placements"
@@ -74,7 +74,7 @@ export const Placements = meta.story({
             <button class="btn" type="button">{{ placement }}</button>
           </Tooltip>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -98,14 +98,14 @@ export const Content = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     setup() {
       const empty = ref(false)
 
       return { empty }
     },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Tooltip 内容" class="flex min-h-80 flex-wrap items-center justify-center gap-3 p-8">
           <Tooltip>
             <template #content>
@@ -123,7 +123,7 @@ export const Content = meta.story({
             <button class="btn" type="button">Empty slot</button>
           </Tooltip>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -156,9 +156,9 @@ export const Positioning = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Tooltip 视口避让" class="relative min-h-80 overflow-hidden p-8">
           <div class="absolute top-32 right-1">
             <Tooltip content="Flipped away from the edge" placement="right">
@@ -166,7 +166,7 @@ export const Positioning = meta.story({
             </Tooltip>
           </div>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -188,9 +188,9 @@ export const ScrollTracking = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Tooltip 滚动跟随" class="flex min-h-80 items-center justify-center p-8">
           <div data-ui-tooltip-scroll class="h-44 w-72 overflow-auto border border-base-content/20 p-3">
             <div class="h-96">
@@ -200,7 +200,7 @@ export const ScrollTracking = meta.story({
             </div>
           </div>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -236,7 +236,7 @@ export const OverlayTargets = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     setup() {
       const target = ref<HTMLDivElement>()
 
@@ -244,16 +244,16 @@ export const OverlayTargets = meta.story({
     },
     template: `
       <main aria-label="Tooltip 浮层目标" class="flex min-h-80 flex-wrap items-center justify-center gap-3 p-8">
-        <OverlayHost>
+        <PopupHost>
           <Tooltip content="Hosted supplemental details">
             <button class="btn" type="button">Host anchor</button>
           </Tooltip>
-        </OverlayHost>
+        </PopupHost>
         <div ref="target" data-ui-tooltip-target></div>
         <Tooltip content="Explicit target details" :to="target">
           <button class="btn" type="button">Explicit target anchor</button>
         </Tooltip>
-        <Tooltip content="Body fallback details">
+        <Tooltip content="Body fallback details" to="body">
           <button class="btn" type="button">Fallback anchor</button>
         </Tooltip>
       </main>
@@ -263,7 +263,7 @@ export const OverlayTargets = meta.story({
 
 OverlayTargets.test('resolves hosted, explicit, and body fallback targets', async ({ canvasElement, globals }) => {
   const canvas = within(canvasElement)
-  const host = canvasElement.querySelector<HTMLElement>('[data-ui-overlay-host]')
+  const host = canvas.getByRole('button', { name: 'Host anchor' }).closest<HTMLElement>('[data-ui-popup-host]')
   const target = canvasElement.querySelector<HTMLElement>('[data-ui-tooltip-target]')
 
   if (!host || !target)
@@ -302,16 +302,16 @@ export const Interaction = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Tooltip 交互" class="flex min-h-80 items-center justify-center gap-3 p-8">
           <Tooltip content="Pointer and keyboard details">
             <button class="btn" type="button">Description anchor</button>
           </Tooltip>
           <button class="btn" type="button">Next control</button>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })

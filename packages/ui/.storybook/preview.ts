@@ -1,4 +1,4 @@
-import { ModalHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import addonA11y from '@storybook/addon-a11y'
 import addonDocs from '@storybook/addon-docs'
 import addonVitest from '@storybook/addon-vitest'
@@ -40,12 +40,33 @@ const preview = definePreview({
   },
   decorators: [
     (story, context) => ({
-      components: { ModalHost, story },
+      components: { ModalHost, PopupHost, story },
       setup() {
         const theme = computed(() => context.globals.theme === 'dark' ? 'dark' : 'light')
-        return { theme }
+        const parameters = context.parameters as { modalHost?: boolean, popupHost?: boolean }
+        const hosted = parameters.modalHost !== false
+        const popupHosted = parameters.popupHost !== false
+        const modal = createModalService({
+          messages: {
+            confirm: 'Confirm',
+            cancel: 'Cancel',
+            inputLabel: 'Value',
+            requiredError: 'A value is required.',
+          },
+          onError: error => console.error(error),
+        })
+        return { hosted, modal, popupHosted, theme }
       },
-      template: '<div :data-theme="theme" data-ui-storybook-root><ModalHost><story /></ModalHost></div>',
+      template: `
+        <div :data-theme="theme" data-ui-storybook-root>
+          <PopupHost v-if="popupHosted">
+            <ModalHost v-if="hosted" :service="modal"><story /></ModalHost>
+            <story v-else />
+          </PopupHost>
+          <ModalHost v-else-if="hosted" :service="modal"><story /></ModalHost>
+          <story v-else />
+        </div>
+      `,
     }),
   ],
 })

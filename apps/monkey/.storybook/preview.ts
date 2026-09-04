@@ -1,4 +1,4 @@
-import { createDialogService, DialogHost, ModalHost, OverlayHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { icons } from '@iconify-json/ion'
 import { addCollection } from '@iconify/vue'
 import addonA11y from '@storybook/addon-a11y'
@@ -13,7 +13,7 @@ addCollection(icons)
 
 /**
  * 应用仍有直接使用 #my-app 的历史 Teleport 集成；它不是 Tooltip 宿主。
- * Tooltip 由下方 Theme 范围内的 OverlayHost 解析最近目标。
+ * Tooltip 由下方 Theme 范围内的 PopupHost 解析最近目标。
  */
 if (typeof document !== 'undefined' && !document.getElementById('my-app')) {
   const el = document.createElement('div')
@@ -58,7 +58,7 @@ const preview = definePreview({
   },
   decorators: [
     (story, context) => ({
-      components: { DialogHost, ModalHost, OverlayHost, story },
+      components: { ModalHost, PopupHost, story },
       setup() {
         /** context.globals 是 reactive 对象，必须通过 computed 读取才能响应工具栏切换 */
         const theme = computed(() => (context.globals.theme === 'light' ? 'light' : 'dark'))
@@ -66,7 +66,8 @@ const preview = definePreview({
         watchEffect(() => {
           document.getElementById('my-app')?.setAttribute('data-theme', theme.value)
         })
-        const dialog = createDialogService({
+        const hosted = (context.parameters as { modalHost?: boolean }).modalHost !== false
+        const modal = createModalService({
           messages: {
             confirm: '确认',
             cancel: '取消',
@@ -75,17 +76,14 @@ const preview = definePreview({
           },
           onError: error => console.error(error),
         })
-        return { dialog, theme }
+        return { hosted, modal, theme }
       },
       template: `
         <div :data-theme="theme" class="bg-base-100 text-base-content min-h-screen p-8">
-          <OverlayHost>
-            <ModalHost>
-              <DialogHost :service="dialog">
-                <story />
-              </DialogHost>
-            </ModalHost>
-          </OverlayHost>
+          <PopupHost>
+            <ModalHost v-if="hosted" :service="modal"><story /></ModalHost>
+            <story v-else />
+          </PopupHost>
         </div>
       `,
     }),

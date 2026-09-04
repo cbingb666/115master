@@ -11,7 +11,6 @@ import {
   cloneVNode,
   computed,
   defineComponent,
-  inject,
   isVNode,
   onBeforeUnmount,
   onMounted,
@@ -21,7 +20,7 @@ import {
   watch,
 } from 'vue'
 import { filled } from '../content'
-import { overlayHostKey } from '../OverlayHost/context'
+import { usePopupHost } from '../Popup/context'
 
 export type TooltipPlacement = 'top' | 'right' | 'bottom' | 'left'
 export type TooltipTarget = HTMLElement | string
@@ -83,7 +82,7 @@ export const Tooltip = defineComponent({
     const floating = shallowRef<HTMLElement>()
     const visible = shallowRef(false)
     const mounted = shallowRef(false)
-    const host = inject(overlayHostKey, undefined)
+    const host = usePopupHost('Tooltip')
     const id = `ui-tooltip-${useId()}`
     const contents = computed(() => {
       const nodes = slots.content?.()
@@ -96,8 +95,8 @@ export const Tooltip = defineComponent({
     const target = computed(() => {
       if (props.to)
         return props.to
-      if (host?.value)
-        return host.value
+      if (host.target.value)
+        return host.target.value
       if (!mounted.value)
         return undefined
       return document.body

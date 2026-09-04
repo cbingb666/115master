@@ -26,8 +26,8 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@/app/dialog', () => ({
-  useAppDialog: () => ({ confirm: mocks.confirm }),
+vi.mock('@/app/modal', () => ({
+  useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 vi.mock('@/app/login', () => ({ showLogin: mocks.showLogin }))
 vi.mock('@/store/userAq', () => ({

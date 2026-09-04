@@ -6,92 +6,93 @@
       { [styles.fullscreen]: fullscreen.isFullscreen },
     ]"
   >
-    <!-- SVG滤镜定义，使用v-html渲染 -->
-    <div v-html="videoEnhance.renderFilter.value" />
+    <PopupHost class="contents" @active-change="handlePopupActive">
+      <!-- SVG滤镜定义，使用v-html渲染 -->
+      <div v-html="videoEnhance.renderFilter.value" />
 
-    <!-- 视频容器 -->
-    <div
-      ref="playerElementRef"
-      :class="styles.videoPlayer"
-      :style="[
-        transform.transformStyle.value,
-        videoEnhance.getFilterStyle.value,
-      ]"
-    />
+      <!-- 视频容器 -->
+      <div
+        ref="playerElementRef"
+        :class="styles.videoPlayer"
+        :style="[
+          transform.transformStyle.value,
+          videoEnhance.getFilterStyle.value,
+        ]"
+      />
 
-    <!-- 播放/暂停动画 -->
-    <PlayAnimation />
+      <!-- 播放/暂停动画 -->
+      <PlayAnimation />
 
-    <!-- 字幕 -->
-    <Subtitle />
+      <!-- 字幕 -->
+      <Subtitle />
 
-    <!-- 视频控制栏 -->
-    <Controls>
-      <ControlsHeader>
-        <template #left>
-          <slot name="headerLeft" v-bind="{ ctx }" />
-        </template>
-        <template #right>
-          <slot name="headerRight" v-bind="{ ctx }" />
-        </template>
-      </ControlsHeader>
-      <SubtitleInfo />
-      <ControlsMask />
-      <ControlsBar />
-    </Controls>
+      <!-- 视频控制栏 -->
+      <Controls>
+        <ControlsHeader>
+          <template #left>
+            <slot name="headerLeft" v-bind="{ ctx }" />
+          </template>
+          <template #right>
+            <slot name="headerRight" v-bind="{ ctx }" />
+          </template>
+        </ControlsHeader>
+        <SubtitleInfo />
+        <ControlsMask />
+        <ControlsBar />
+      </Controls>
 
-    <!-- 状态HUD显示 -->
-    <HUD />
+      <!-- 状态HUD显示 -->
+      <HUD />
 
-    <!-- 错误提示 -->
-    <StatusFeedback
-      v-if="playerCore?.loadError"
-      :class="styles.error"
-      status="error"
-      v-bind="errorFeedback(playerCore.loadError)"
-      close-label="忽略错误"
-      :on-close="closeError"
-    />
+      <!-- 错误提示 -->
+      <StatusFeedback
+        v-if="playerCore?.loadError"
+        :class="styles.error"
+        status="error"
+        v-bind="errorFeedback(playerCore.loadError)"
+        close-label="忽略错误"
+        :on-close="closeError"
+      />
 
-    <!-- 加载动画 -->
-    <Loading v-else-if="playerCore?.isLoading" />
+      <!-- 加载动画 -->
+      <Loading v-else-if="playerCore?.isLoading" />
 
-    <!-- 调试面板 -->
-    <Statistics />
+      <!-- 调试面板 -->
+      <Statistics />
 
-    <!-- 右键菜单 -->
-    <ActionMenu
-      :open="contextMenu.visible.value"
-      :position="contextMenu.position.value"
-      :groups="contextMenu.groups"
-      material="overlay"
-      aria-label="播放器操作"
-      @update:open="(visible: boolean) => contextMenu.visible.value = visible"
-    />
+      <!-- 右键菜单 -->
+      <ActionMenu
+        :open="contextMenu.visible.value"
+        :position="contextMenu.position.value"
+        :groups="contextMenu.groups"
+        aria-label="播放器操作"
+        @update:open="(visible: boolean) => contextMenu.visible.value = visible"
+      />
 
-    <PlayerSettingsPopup
-      :visible="contextMenu.showSettings.value"
-      :default-tab="contextMenu.defaultSettingsTab.value"
-      @update:visible="(visible: boolean) => contextMenu.showSettings.value = visible"
-    />
+      <PlayerSettingsDialog
+        :visible="contextMenu.showSettings.value"
+        :default-tab="contextMenu.defaultSettingsTab.value"
+        @update:visible="(visible: boolean) => contextMenu.showSettings.value = visible"
+      />
 
-    <!-- 恢复容器 -->
-    <div
-      v-if="source.isInterrupt.value"
-      :class="styles.resumeContainer"
-    >
-      <Button variant="solid" :class="styles.resumeButton" @click="source.resumeSource">
-        恢复播放
-      </Button>
-    </div>
+      <!-- 恢复容器 -->
+      <div
+        v-if="source.isInterrupt.value"
+        :class="styles.resumeContainer"
+      >
+        <Button variant="solid" :class="styles.resumeButton" @click="source.resumeSource">
+          恢复播放
+        </Button>
+      </div>
+    </PopupHost>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
-import { ActionMenu, Button, StatusFeedback } from '@115master/ui'
-import { shallowRef, watch, watchEffect } from 'vue'
+import { ActionMenu, Button, PopupHost, StatusFeedback } from '@115master/ui'
+import { shallowRef, watch } from 'vue'
 import { clsx } from '@/utils/clsx'
 import { errorFeedback } from '@/utils/errorFeedback'
 import ControlsBar from './components/Controls/ControlBar.vue'
@@ -102,12 +103,11 @@ import SubtitleInfo from './components/Controls/SubtitleInfo.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
-import PlayerSettingsPopup from './components/Settings/PlayerSettingsPopup.vue'
+import PlayerSettingsDialog from './components/Settings/PlayerSettingsDialog.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
-import { usePortalProvider } from './hooks/usePortal'
 
 /** 属性 */
 const props = withDefaults(defineProps<XPlayerProps>(), {
@@ -149,14 +149,6 @@ const styles = clsx({
 const rootRef = shallowRef<HTMLElement | null>(null)
 /** 原生视频元素 */
 const playerElementRef = shallowRef<HTMLDivElement | null>(null)
-/** 弹出层上下文 */
-const portalContext = usePortalProvider()
-
-// 使用 rootRef 作为弹出层容器
-watchEffect(() => {
-  portalContext.container.value = rootRef.value ?? undefined
-})
-
 /** 视频播放器上下文 */
 const ctx = usePlayerProvide(
   {
@@ -176,6 +168,12 @@ const {
   controls,
   contextMenu,
 } = ctx
+
+function handlePopupActive(active: boolean) {
+  ctx.popupActive.value = active
+  controls.setHasOpenPopup(active)
+  controls.setDisabledHideOnMouseLeave(active)
+}
 
 function closeError() {
   if (playerCore.value)

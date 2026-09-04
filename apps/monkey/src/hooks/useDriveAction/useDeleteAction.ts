@@ -1,15 +1,15 @@
 import type { Share } from '@115master/drive115'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFileIds } from './helpers'
 
 /** 删除操作 */
 export function useDeleteAction() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
 
   /** 删除确认 */
   async function deleteConfirm() {
-    return dialog.confirm({
+    return modal.confirm({
       title: '提示',
       content: '确定删除吗？',
     })
@@ -34,7 +34,7 @@ export function useDeleteAction() {
       return Promise.resolve(true)
     }
     else {
-      await dialog.alert({
+      await modal.alert({
         title: '提示',
         content: res.message,
       })

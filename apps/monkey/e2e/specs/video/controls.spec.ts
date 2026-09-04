@@ -48,8 +48,9 @@ test.describe('控制栏', () => {
     await expect(quality).toHaveText('Ultra')
     await quality.click()
 
-    /** 菜单列出唯一可用源并标记为当前（弹层常驻 DOM，取可见的） */
-    const menu = page.locator('.x-popup:visible')
+    /** 菜单列出唯一可用源并标记为当前。 */
+    const menu = page.getByRole('menu', { name: '画质' })
+    await expect.poll(() => menu.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(16)
     await expect(menu.locator('li')).toHaveCount(1)
     await expect(menu.locator('li a').first()).toHaveText('Ultra')
     await menu.locator('li a').first().click()
@@ -68,11 +69,9 @@ test.describe('控制栏', () => {
     await menu.getByText('偏好设置', { exact: true }).click()
 
     /** 设置弹窗：播放/快捷键两个标签页 */
-    const settings = page.locator('.x-popup').filter({
-      has: page.getByRole('heading', { name: '偏好设置' }),
-    })
+    const settings = page.getByRole('dialog', { name: '偏好设置' })
     await expect(settings).toBeVisible()
-    await expect(settings).toHaveClass(/\bui-scrollbar-md\b/)
+    await expect(settings.locator('.ui-dialog__content.ui-scrollbar-md')).toHaveCount(1)
     await expect(settings.getByRole('tab', { name: '播放' })).toBeVisible()
     await settings.getByRole('tab', { name: '快捷键' }).click()
     await expect(settings.getByText('播放/暂停', { exact: true })).toBeVisible()

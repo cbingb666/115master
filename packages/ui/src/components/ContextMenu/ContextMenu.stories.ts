@@ -3,7 +3,7 @@ import type {
   ContextMenuPosition,
   ContextMenuProps,
 } from '@115master/ui'
-import { ContextMenu, OverlayHost } from '@115master/ui'
+import { ContextMenu, PopupHost } from '@115master/ui'
 import { useArgs } from 'storybook/preview-api'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { reactive, ref } from 'vue'
@@ -64,7 +64,7 @@ const meta = preview.meta({
     const [, update] = useArgs<ContextMenuProps>()
 
     return {
-      components: { ContextMenu, OverlayHost },
+      components: { ContextMenu, PopupHost },
       setup() {
         function show(event: MouseEvent) {
           update({
@@ -80,7 +80,7 @@ const meta = preview.meta({
         }
       },
       template: `
-        <OverlayHost>
+        <PopupHost>
           <main aria-label="默认 Context Menu" class="flex min-h-80 items-center justify-center p-8">
             <button
               class="btn"
@@ -100,7 +100,7 @@ const meta = preview.meta({
               ${content}
             </ContextMenu>
           </main>
-        </OverlayHost>
+        </PopupHost>
       `,
     }
   },
@@ -108,7 +108,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '由坐标与受控 open 状态驱动的临时操作表面，用于在指针位置呈现上下文操作。它负责 Overlay Host、视口避让、滚动锁定、焦点循环、关闭语义与材质选择；应用仍拥有菜单项内容与业务动作。',
+          '由坐标与受控 open 状态驱动的 Popup，用于在指针位置呈现上下文操作。它负责 Popup Host、视口避让、滚动锁定、焦点循环、关闭语义与材质选择；应用仍拥有菜单项内容与业务动作。',
       },
     },
   },
@@ -125,7 +125,7 @@ export const Materials = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup() {
       const open = reactive({ floating: false, overlay: false })
       const position = ref({ x: 0, y: 0 } satisfies ContextMenuPosition)
@@ -139,7 +139,7 @@ export const Materials = meta.story({
       return { open, position, show }
     },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Context Menu 材质" class="grid min-h-80 grid-cols-2 gap-6 bg-linear-to-br from-primary/60 via-secondary/40 to-neutral p-8">
           <button
             class="btn self-center"
@@ -178,7 +178,7 @@ export const Materials = meta.story({
             ${content}
           </ContextMenu>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -208,10 +208,10 @@ export const Positioning = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup: useMenu,
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Context Menu 定位" class="flex min-h-80 items-center justify-center p-8">
           <button
             class="btn"
@@ -231,7 +231,7 @@ export const Positioning = meta.story({
             ${content}
           </ContextMenu>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -242,7 +242,11 @@ Positioning.test('positions at coordinates and avoids viewport edges', async ({ 
 
   await invoke(trigger, { x: 120, y: 80 })
   let menu = await canvas.findByRole('menu', { name: '定位操作' })
-  await expect(menu).toHaveStyle({ left: '120px', top: '80px' })
+  await waitFor(() => {
+    const rect = menu.getBoundingClientRect()
+    expect(rect.left).toBeCloseTo(120, 0)
+    expect(rect.top).toBeCloseTo(80, 0)
+  })
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
     await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()
@@ -270,10 +274,10 @@ export const KeyboardNavigation = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup: useMenu,
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Context Menu 键盘交互" class="flex min-h-80 items-center justify-center p-8">
           <button
             class="btn"
@@ -297,7 +301,7 @@ export const KeyboardNavigation = meta.story({
             </ul>
           </ContextMenu>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -347,7 +351,7 @@ export const Dismissal = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup() {
       const menu = useMenu()
       const reason = ref('idle')
@@ -355,7 +359,7 @@ export const Dismissal = meta.story({
       return { ...menu, reason }
     },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Context Menu 关闭语义" class="flex min-h-80 flex-col items-center justify-center gap-3 p-8">
           <button
             class="btn"
@@ -379,12 +383,12 @@ export const Dismissal = meta.story({
             ${content}
           </ContextMenu>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
 
-Dismissal.test('reports Escape and backdrop dismissal', async ({ canvasElement }) => {
+Dismissal.test('reports Escape and outside dismissal', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const trigger = canvas.getByRole('button', { name: '打开待关闭菜单' })
   const reason = canvasElement.querySelector<HTMLOutputElement>('[data-ui-context-menu-reason]')
@@ -395,16 +399,11 @@ Dismissal.test('reports Escape and backdrop dismissal', async ({ canvasElement }
   trigger.focus()
   await invoke(trigger)
   await canvas.findByRole('menu', { name: '待关闭操作' })
-  const backdrop = canvasElement.querySelector<HTMLElement>('[data-ui-context-menu-backdrop]')
-
-  if (!backdrop)
-    throw new Error('Context Menu backdrop did not render')
-
-  await userEvent.click(backdrop)
+  await userEvent.click(canvas.getByRole('main', { name: 'Context Menu 关闭语义' }))
   await waitFor(async () => {
     await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()
   })
-  await expect(reason).toHaveTextContent('backdrop')
+  await expect(reason).toHaveTextContent('outside')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(trigger).toHaveFocus()
 
@@ -425,10 +424,10 @@ export const ScrollLocking = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup: useMenu,
     template: `
-      <OverlayHost>
+      <PopupHost>
         <main aria-label="Context Menu 滚动锁定" class="flex min-h-80 items-center justify-center p-8">
           <div data-ui-context-menu-scroll class="h-44 w-72 overflow-y-auto border border-base-content/20 p-4">
             <div class="flex h-96 items-start justify-center pt-8">
@@ -452,7 +451,7 @@ export const ScrollLocking = meta.story({
             ${content}
           </ContextMenu>
         </main>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
 })
@@ -503,7 +502,7 @@ export const OverlayTargets = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { ContextMenu, OverlayHost },
+    components: { ContextMenu, PopupHost },
     setup() {
       const open = reactive({ body: false, host: false, target: false })
       const position = ref({ x: 0, y: 0 } satisfies ContextMenuPosition)
@@ -518,7 +517,7 @@ export const OverlayTargets = meta.story({
     },
     template: `
       <main aria-label="Context Menu 浮层目标" class="flex min-h-80 items-center justify-center gap-3 p-8">
-        <OverlayHost>
+        <PopupHost>
           <button
             class="btn"
             type="button"
@@ -555,7 +554,7 @@ export const OverlayTargets = meta.story({
           >
             ${content}
           </ContextMenu>
-        </OverlayHost>
+        </PopupHost>
         <button
           class="btn"
           type="button"
@@ -569,6 +568,7 @@ export const OverlayTargets = meta.story({
         <ContextMenu
           v-model:open="open.body"
           :position="position"
+          to="body"
           aria-label="body 回退操作"
         >
           ${content}
@@ -580,15 +580,15 @@ export const OverlayTargets = meta.story({
 
 OverlayTargets.test('resolves explicit, hosted, and fallback targets', async ({ canvasElement, globals }) => {
   const canvas = within(canvasElement)
-  const host = canvasElement.querySelector<HTMLElement>('[data-ui-overlay-host]')
+  const host = canvas.getByRole('button', { name: 'Host 菜单' }).closest<HTMLElement>('[data-ui-popup-host]')
   const target = canvasElement.querySelector<HTMLElement>('[data-ui-context-menu-target]')
 
   if (!host || !target)
-    throw new Error('Context Menu overlay fixtures did not render')
+    throw new Error('Context Menu popup fixtures did not render')
 
   await invoke(canvas.getByRole('button', { name: 'Host 菜单' }))
   let menu = await canvas.findByRole('menu', { name: 'Host 操作' })
-  await expect(menu.parentElement).toBe(host)
+  await expect(menu.closest('[data-ui-popup-positioner]')?.parentElement).toBe(host)
   await expect(host.closest('[data-theme]')).toHaveAttribute('data-theme', globals.theme === 'dark' ? 'dark' : 'light')
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
@@ -597,7 +597,7 @@ OverlayTargets.test('resolves explicit, hosted, and fallback targets', async ({ 
 
   await invoke(canvas.getByRole('button', { name: '显式目标菜单' }))
   menu = await canvas.findByRole('menu', { name: '显式目标操作' })
-  await expect(menu.parentElement).toBe(target)
+  await expect(menu.closest('[data-ui-popup-positioner]')?.parentElement).toBe(target)
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
     await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()
@@ -606,7 +606,7 @@ OverlayTargets.test('resolves explicit, hosted, and fallback targets', async ({ 
   await invoke(canvas.getByRole('button', { name: 'body 回退菜单' }))
   const body = within(document.body)
   menu = await body.findByRole('menu', { name: 'body 回退操作' })
-  await expect(menu.parentElement).toBe(document.body)
+  await expect(menu.closest('[data-ui-popup-positioner]')?.parentElement).toBe(document.body)
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
     await expect(body.queryByRole('menu', { name: 'body 回退操作' })).not.toBeInTheDocument()

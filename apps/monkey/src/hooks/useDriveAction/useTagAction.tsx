@@ -3,7 +3,7 @@ import type { TagPickerState } from '@/components/TagPicker/TagPickerContent'
 import type { FileTagChange, FileTagInput } from '@/utils/fileTag'
 import { Core } from '@115master/drive115'
 import { reactive } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useToast } from '@/components'
 import TagPickerContent from '@/components/TagPicker/TagPickerContent'
@@ -29,7 +29,7 @@ interface TagApplyFailure {
  * toast 提示并把失败项重新勾选便于重试。auth 类错误升级 dialog（US 14 行动指引）。
  */
 export function useTagAction() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
   const toast = useToast()
   const tagStore = useTagStore()
   const drive = useDriveStore()
@@ -57,7 +57,7 @@ export function useTagAction() {
   async function reportError(e: unknown) {
     const err = Core.toDrive115Error(e)
     if (err.action === 'relogin' || err.action === 'verify') {
-      await dialog.alert({ title: '提示', content: err.message })
+      await modal.alert({ title: '提示', content: err.message })
       return
     }
     toast.error(err.message)
@@ -75,7 +75,7 @@ export function useTagAction() {
   async function reportResult(failed: TagApplyFailure[], nameById: Map<string, string>) {
     const authError = failed.find(f => f.error.action === 'relogin' || f.error.action === 'verify')
     if (authError) {
-      await dialog.alert({ title: '提示', content: authError.error.message })
+      await modal.alert({ title: '提示', content: authError.error.message })
       return
     }
     reportBatch(failed.map(f => f.id), nameById)
@@ -138,7 +138,7 @@ export function useTagAction() {
       }
     }
 
-    dialog.create({
+    modal.open({
       title: '打标签',
       size: 'lg',
       closeOnBackdrop: true,

@@ -15,7 +15,8 @@ test.describe('字幕', () => {
     await button.click()
 
     /** 菜单：关闭字幕 + 两条搜索结果（label 为去扩展名标题） */
-    const menu = page.locator('.x-popup').filter({ has: page.getByText('关闭字幕') })
+    const menu = page.getByRole('menu', { name: '字幕' })
+    await expect.poll(() => menu.evaluate(element => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBe(16)
     await expect(menu.getByText('关闭字幕')).toBeVisible()
     await expect(menu.locator('.ui-scrollbar.ui-scrollbar-md.overflow-y-auto')).toHaveCount(1)
     await expect(menu.locator('a[title="剧集 第01集.chs"]')).toBeVisible()
@@ -37,7 +38,7 @@ test.describe('字幕', () => {
     const button = page.locator('button[title^="字幕"]')
     await expect(button).toBeEnabled()
     await button.click()
-    const menu = page.locator('.x-popup').filter({ has: page.getByText('关闭字幕') })
+    const menu = page.getByRole('menu', { name: '字幕' })
     await menu.locator('a[title="剧集 第01集.eng"]').click({ position: { x: 20, y: 10 } })
     await expect(page.getByText('第一行字幕')).toBeVisible()
 

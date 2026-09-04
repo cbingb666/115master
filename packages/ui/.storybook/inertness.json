@@ -225,7 +225,7 @@
         "test"
       ],
       "tests": [
-        "integrations-modalhost--mixed-stacks:coordinates-drawer-to-dialog-and-drawer-to-drawer-stacks-with-a-complete-focus-chain"
+        "integrations-modalhost--mixed-stacks:coordinates-mixed-surfaces-as-a-strict-lifo-stack-with-a-complete-focus-chain"
       ],
       "ready": "main[aria-label=\"Modal Host behavior\"]",
       "outcomes": [
@@ -362,17 +362,17 @@
       ]
     },
     {
-      "id": "ui-overlayhost--default",
-      "docs": "ui-overlayhost--docs",
+      "id": "ui-popuphost--default",
+      "docs": "ui-popuphost--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-overlayhost--default:hosts-an-accessible-transient-overlay-inside-the-current-theme"
+        "ui-popuphost--default:hosts-an-accessible-transient-overlay-inside-the-current-theme"
       ],
-      "ready": "[data-ui-overlay-host]",
+      "ready": "[data-ui-popup-host]",
       "outcomes": [
         {
           "selector": "[role=\"tooltip\"]",
@@ -427,7 +427,7 @@
         "test"
       ],
       "tests": [
-        "ui-contextmenu--dismissal:reports-escape-and-backdrop-dismissal"
+        "ui-contextmenu--dismissal:reports-escape-and-outside-dismissal"
       ],
       "ready": "main[aria-label=\"Context Menu 关闭语义\"]",
       "outcomes": [
@@ -719,6 +719,25 @@
       ]
     },
     {
+      "id": "ui-dialog--immersive-header",
+      "docs": "ui-dialog--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-dialog--immersive-header:owns-the-compact-handle-safe-area-and-immersive-header-fade"
+      ],
+      "ready": "main[aria-label=\"Immersive Dialog header\"]",
+      "outcomes": [
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
+    },
+    {
       "id": "ui-dialog--lifecycle",
       "docs": "ui-dialog--docs",
       "component": true,
@@ -868,20 +887,20 @@
       ]
     },
     {
-      "id": "ui-dialog-service--default",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--default",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--default:resolves-an-alert-and-restores-the-trigger"
+        "ui-modal-service--default:resolves-an-alert-and-restores-the-trigger"
       ],
-      "ready": "main[aria-label=\"Default Dialog Service\"]",
+      "ready": "main[aria-label=\"Default Modal Service\"]",
       "outcomes": [
         {
-          "selector": "[data-ui-dialog-service-default]",
+          "selector": "[data-ui-modal-service-default]",
           "text": "idle"
         },
         {
@@ -891,17 +910,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--factory-isolation",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--factory-isolation",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--factory-isolation:isolates-factory-instances-and-injects-the-nearest-service"
+        "ui-modal-service--factory-isolation:isolates-factory-instances-and-injects-the-nearest-service"
       ],
-      "ready": "main[aria-label=\"Dialog Service isolation\"]",
+      "ready": "main[aria-label=\"Modal Service isolation\"]",
       "outcomes": [
         {
           "selector": "dialog[open]",
@@ -910,17 +929,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--host-requirement",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--host-requirement",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--host-requirement:rejects-a-service-call-without-a-mounted-host"
+        "ui-modal-service--host-requirement:rejects-a-service-call-without-a-mounted-host"
       ],
-      "ready": "main[aria-label=\"Dialog Service Host requirement\"]",
+      "ready": "main[aria-label=\"Modal Service Host requirement\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-host-error]",
@@ -933,17 +952,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--outcomes",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--outcomes",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--outcomes:returns-alert-confirm-and-prompt-outcomes"
+        "ui-modal-service--outcomes:returns-alert-confirm-and-prompt-outcomes"
       ],
-      "ready": "main[aria-label=\"Dialog Service outcomes\"]",
+      "ready": "main[aria-label=\"Modal Service outcomes\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-outcome]",
@@ -956,17 +975,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--enter-confirmation",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--enter-confirmation",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--enter-confirmation:confirms-on-enter-unless-the-call-disables-it"
+        "ui-modal-service--enter-confirmation:confirms-on-enter-unless-the-call-disables-it"
       ],
-      "ready": "main[aria-label=\"Dialog Service Enter confirmation\"]",
+      "ready": "main[aria-label=\"Modal Service Enter confirmation\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-enter]",
@@ -979,17 +998,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--close-reasons",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--close-reasons",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--close-reasons:reports-each-public-close-reason-exactly-once"
+        "ui-modal-service--close-reasons:reports-each-public-close-reason-exactly-once"
       ],
-      "ready": "main[aria-label=\"Dialog Service close reasons\"]",
+      "ready": "main[aria-label=\"Modal Service close reasons\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-reason]",
@@ -1002,17 +1021,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--error-handling",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--error-handling",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--error-handling:reports-render-and-confirmation-failures-through-caller-owned-outcomes"
+        "ui-modal-service--error-handling:reports-render-and-confirmation-failures-through-caller-owned-outcomes"
       ],
-      "ready": "main[aria-label=\"Dialog Service errors\"]",
+      "ready": "main[aria-label=\"Modal Service errors\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-error]",
@@ -1029,17 +1048,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--async-confirmation",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--async-confirmation",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--async-confirmation:locks-user-close-paths-while-pending-and-settles-once"
+        "ui-modal-service--async-confirmation:locks-user-close-paths-while-pending-and-settles-once"
       ],
-      "ready": "main[aria-label=\"Dialog Service pending confirmation\"]",
+      "ready": "main[aria-label=\"Modal Service pending confirmation\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-async]",
@@ -1052,17 +1071,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--prompt-validation",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--prompt-validation",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--prompt-validation:announces-a-required-error-and-submits-the-corrected-value"
+        "ui-modal-service--prompt-validation:announces-a-required-error-and-submits-the-corrected-value"
       ],
-      "ready": "main[aria-label=\"Dialog Service Prompt validation\"]",
+      "ready": "main[aria-label=\"Modal Service Prompt validation\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-prompt-validation]",
@@ -1075,17 +1094,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--prompt-keyboard",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--prompt-keyboard",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--prompt-keyboard:preserves-multiline-enter-and-honors-confirmonenter"
+        "ui-modal-service--prompt-keyboard:preserves-multiline-enter-and-honors-confirmonenter"
       ],
-      "ready": "main[aria-label=\"Dialog Service Prompt keyboard\"]",
+      "ready": "main[aria-label=\"Modal Service Prompt keyboard\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-prompt-keyboard]",
@@ -1098,17 +1117,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--submitted-snapshot",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--submitted-snapshot",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--submitted-snapshot:returns-the-submitted-value-captured-before-async-confirmation"
+        "ui-modal-service--submitted-snapshot:returns-the-submitted-value-captured-before-async-confirmation"
       ],
-      "ready": "main[aria-label=\"Dialog Service Prompt snapshot\"]",
+      "ready": "main[aria-label=\"Modal Service Prompt snapshot\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-prompt-snapshot]",
@@ -1121,17 +1140,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--stack",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--stack",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--stack:keeps-only-the-top-dialog-interactive-and-restores-parent-focus"
+        "ui-modal-service--stack:keeps-only-the-top-dialog-interactive-and-restores-parent-focus"
       ],
-      "ready": "main[aria-label=\"Dialog Service Stack\"]",
+      "ready": "main[aria-label=\"Modal Service Stack\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-stack]",
@@ -1205,17 +1224,17 @@
       ]
     },
     {
-      "id": "ui-dialog-service--close-all",
-      "docs": "ui-dialog-service--docs",
+      "id": "ui-modal-service--close-all",
+      "docs": "ui-modal-service--docs",
       "component": true,
       "tags": [
         "autodocs",
         "test"
       ],
       "tests": [
-        "ui-dialog-service--close-all:closes-the-stack-in-lifo-order-and-restores-the-trigger"
+        "ui-modal-service--close-all:closes-the-stack-in-lifo-order-and-restores-the-trigger"
       ],
-      "ready": "main[aria-label=\"Dialog Service closeAll\"]",
+      "ready": "main[aria-label=\"Modal Service closeAll\"]",
       "outcomes": [
         {
           "selector": "[data-ui-dialog-order]",

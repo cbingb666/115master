@@ -1,8 +1,11 @@
 <template>
-  <Popup
-    :visible="visible"
+  <Dialog
+    :open="visible"
+    label="偏好设置"
+    size="lg"
+    immersive
     :class="styles.root"
-    @update:visible="$emit('update:visible', $event)"
+    @update:open="$emit('update:visible', $event)"
   >
     <div :class="styles.container">
       <!-- 头部 -->
@@ -47,15 +50,14 @@
       <!-- 快捷键标签页 -->
       <PlayerSettingsShortcuts v-if="activeTab === 'shortcuts'" />
     </div>
-  </Popup>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
 import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { IconValue } from '@/icons'
-import { Button, scrollbar } from '@115master/ui'
+import { Button, Dialog, scrollbar } from '@115master/ui'
 import { ref, watch } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 import PlayerSettingsPlay from './PlayerSettingsPlay.vue'
@@ -85,11 +87,10 @@ defineEmits<{
 const styles = clsx({
   // ===== 弹窗容器 =====
   root: [
-    ...scrollbar(),
-    'top-1/2! left-1/2! w-[42rem] max-w-[95vw] -translate-x-1/2! -translate-y-1/2! p-0!',
     '[--group-title-height:calc(var(--spacing)*10)]',
   ],
   container: [
+    ...scrollbar(),
     'relative flex h-[80vh] flex-col overflow-hidden',
     'rounded-2xl',
   ],

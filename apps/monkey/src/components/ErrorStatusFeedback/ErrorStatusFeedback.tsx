@@ -8,7 +8,7 @@ import type {
 } from 'vue'
 import { StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, mergeProps } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import { formatError } from '@/utils/errorFeedback'
 
@@ -99,7 +99,7 @@ export const ErrorStatusFeedback = defineComponent({
   props,
 
   setup(props, { attrs }) {
-    const dialog = useAppDialog()
+    const modal = useAppModal()
     const message = computed(() => formatError(props.error) || '未知错误')
     const detail = computed(() => props.detailLabel.trim() || '查看错误详情')
     const retry = computed(() => props.retryLabel.trim() || '重试')
@@ -113,7 +113,7 @@ export const ErrorStatusFeedback = defineComponent({
     ])
 
     function show() {
-      return dialog.confirm({
+      return modal.confirm({
         title: props.title,
         content: content(props.error),
         confirmText: retry.value,

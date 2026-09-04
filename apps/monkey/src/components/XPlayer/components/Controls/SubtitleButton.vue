@@ -23,9 +23,11 @@
   </Button>
 
   <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
+    v-model:open="menuVisible"
+    :anchor="buttonRef"
     placement="top"
+    role="menu"
+    aria-label="字幕"
   >
     <ul v-if="subtitles.hasSubtitles.value" :class="styles.menu.root">
       <li
@@ -67,9 +69,8 @@
 
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, scrollbar } from '@115master/ui'
+import { Button, Popup, scrollbar } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'

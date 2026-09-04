@@ -33,7 +33,7 @@ const MobileSider = defineComponent({
     }
 
     const route = useRoute()
-    watch(() => route.fullPath, close)
+    watch(() => route.path, close)
 
     return () => (
       <>

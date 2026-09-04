@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { Ref } from 'vue'
 import type { NavSource } from '@/hooks/useDriveNav/types'
-import { ActionMenu, Button, scrollbar, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, DialogHeader, scrollbar, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import {
@@ -216,9 +216,9 @@ const FileBroswer = defineComponent({
           class={[...scrollbar(), 'relative flex min-h-0 flex-1 flex-col overflow-y-auto']}
           data-file-browser-scroll
         >
-          <header class="ui-dialog__top ui-z-header sticky top-0 isolate flex-none">
+          <DialogHeader class="file-browser__header">
             <div
-              class="flex items-center gap-4 px-6 pt-5"
+              class="flex items-center gap-4 px-6"
               data-file-browser-toolbar
             >
               <h2
@@ -334,13 +334,14 @@ const FileBroswer = defineComponent({
                 </div>
               </div>
             </div>
-          </header>
+          </DialogHeader>
 
           <FileList
             items={explorer.items.value}
             getScrollElement={getScrollElement}
             viewType={viewType.value}
             class="
+              file-browser__list
               min-h-0! flex-1
               data-[view-type=card]:gap-3!
               data-[view-type=card]:px-7

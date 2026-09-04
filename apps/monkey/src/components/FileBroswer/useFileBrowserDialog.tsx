@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { DialogSize } from '@115master/ui'
 import { Pagination, Pill } from '@115master/ui'
 import { ref, shallowRef } from 'vue'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
 import { useQueryNav } from '@/hooks/useDriveNav'
@@ -28,7 +28,7 @@ export interface FileBrowserDialogResult {
 
 /** 文件浏览器对话框 */
 export function useFileBrowserDialog() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
 
   function open(options: FileBrowserDialogOptions): Promise<FileBrowserDialogResult | false> {
     const cid = ref(options.defaultCid ?? '0')
@@ -40,13 +40,13 @@ export function useFileBrowserDialog() {
 
     return new Promise((resolve, reject) => {
       let result: FileBrowserDialogResult | false = false
-      let instance: ReturnType<typeof dialog.create> | undefined
+      let instance: ReturnType<typeof modal.open> | undefined
       const nav = useQueryNav(router, {
         defaultCid: options.defaultCid ?? '0',
         onExit: () => instance?.close(),
       })
 
-      instance = dialog.create({
+      instance = modal.open({
         label: options.title,
         confirmText: options.confirmText,
         closeOnBackdrop: true,

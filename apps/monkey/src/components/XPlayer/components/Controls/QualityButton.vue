@@ -10,9 +10,11 @@
     <span>{{ currentQuality }}</span>
   </Button>
   <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
+    v-model:open="menuVisible"
+    :anchor="buttonRef"
     placement="top"
+    role="menu"
+    aria-label="画质"
   >
     <ul :class="styles.menu.root">
       <li
@@ -38,9 +40,8 @@
 
 <script setup lang="ts">
 import type { VideoSource } from '@/components/XPlayer/types'
-import { Button } from '@115master/ui'
+import { Button, Popup } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 

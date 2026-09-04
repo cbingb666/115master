@@ -1,10 +1,12 @@
 import type { Share } from '@115master/drive115'
+import { useModalAdapter } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
 import { computed } from 'vue'
 import { Utils115 } from '@/utils/utils115'
 import '@fancyapps/ui/dist/fancybox/fancybox.css'
 
 export function useFilePreview(props: { listData: Share.Entity.FilesItem[] }) {
+  const modal = useModalAdapter()
   const images = computed(() => {
     return props.listData?.filter(i => Boolean(i.u))
   })
@@ -38,6 +40,15 @@ export function useFilePreview(props: { listData: Share.Entity.FilesItem[] }) {
         },
       },
       idle: 1000,
+      on: {
+        ready: (api) => {
+          modal.open({
+            close: () => api.close(),
+            element: api.getContainer(),
+          })
+        },
+        destroy: () => modal.settle(),
+      },
     })
   }
 

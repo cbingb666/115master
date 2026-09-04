@@ -26,6 +26,19 @@ async function contrast(target: Locator) {
   })
 }
 
+async function lightness(target: Locator, property: 'backgroundColor' | 'color') {
+  return target.evaluate((element, property) => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')!
+
+    context.fillStyle = getComputedStyle(element)[property]
+    context.fillRect(0, 0, 1, 1)
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
+
+    return (red + green + blue) / 3
+  }, property)
+}
+
 /** 主题与设置：gmValues 驱动 data-theme、设置项切换持久化 */
 test.describe('主题与设置', () => {
   test('gmValues.USER_SETTINGS.theme=light → data-theme=light', async ({ page }) => {
@@ -54,6 +67,20 @@ test.describe('主题与设置', () => {
       body: 'rgb(0, 0, 0)',
       html: 'rgb(0, 0, 0)',
     })
+    expect(errors).toEqual([])
+  })
+
+  test('浅色主题下播放器右键菜单使用浅色表面', async ({ page }) => {
+    const errors = watch(page)
+    await setupVideo(page, { gmValues: { USER_SETTINGS: { theme: 'light' } } })
+    await page.goto(videoUrl(EPISODES[0].pc))
+
+    await page.mouse.click(720, 450, { button: 'right' })
+    const menu = page.getByRole('menu', { name: '播放器操作' })
+
+    await expect(menu).toBeVisible()
+    expect(await lightness(menu, 'backgroundColor')).toBeGreaterThan(192)
+    expect(await lightness(menu, 'color')).toBeLessThan(96)
     expect(errors).toEqual([])
   })
 
@@ -122,7 +149,7 @@ test.describe('主题与设置', () => {
     expect(errors).toEqual([])
   })
 
-  test('移动菜单支持 Escape/蒙层关闭，并在真实 closed 后交接给偏好 Drawer', async ({ page }) => {
+  test('移动菜单支持 Escape/蒙层关闭，并在真实 closed 后交接给响应式偏好 Dialog', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await setupVideo(page, { gmValues: { USER_SETTINGS: { theme: 'light' } } })
@@ -149,16 +176,16 @@ test.describe('主题与设置', () => {
     const trigger = page.locator('button[title="偏好设置"]:visible')
     await trigger.click()
 
-    const dialog = page.locator('dialog.ui-drawer').filter({
+    const dialog = page.locator('dialog.ui-dialog').filter({
       has: page.locator('[data-ui-navigation-stack]'),
     })
-    const panel = dialog.locator('[data-ui-drawer-panel]')
+    const panel = dialog.locator('[data-ui-dialog-panel]')
     const stack = dialog.locator('[data-ui-navigation-stack]')
-    const handle = dialog.locator('[data-ui-drawer-drag-handle]')
+    const handle = dialog.locator('[data-ui-dialog-drag-handle]')
     await expect(page.getByRole('dialog', { name: '偏好设置' })).toBeVisible()
     await expect(dialog.getByRole('heading', { name: '偏好设置' })).toBeVisible()
-    await expect(dialog).toHaveClass(/\bui-drawer\b/)
-    await expect(dialog).toHaveAttribute('data-ui-drawer-placement', 'bottom')
+    await expect(dialog).toHaveClass(/\bui-dialog\b/)
+    await expect(dialog).toHaveAttribute('data-ui-dialog-placement', 'bottom')
     await expect(handle).toBeVisible()
     await expect(menuDrawer).not.toHaveAttribute('open')
     await expect(panel).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')

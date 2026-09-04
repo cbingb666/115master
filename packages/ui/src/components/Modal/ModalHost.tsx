@@ -1,26 +1,16 @@
-import type { InjectionKey, SlotsType, VNodeChild } from 'vue'
+import type { ExtractPublicPropTypes, PropType, SlotsType, VNodeChild } from 'vue'
+import type { ModalEntry } from './context'
+import type { ModalService } from './service'
 import {
+  computed,
   defineComponent,
   inject,
   nextTick,
   provide,
   shallowReactive,
 } from 'vue'
-
-interface ModalEntry {
-  id: symbol
-  element: HTMLDialogElement
-  previous?: HTMLElement
-  focus: () => void
-}
-
-interface ModalContext {
-  activate: (entry: ModalEntry) => void
-  settle: (id: symbol) => boolean
-  top: (id: symbol) => boolean
-}
-
-const key: InjectionKey<ModalContext> = Symbol('uiModalHost')
+import { modalHostKey } from './context'
+import { renderModalEntries, useModalServiceHost } from './service'
 
 function available(element: HTMLElement | undefined): element is HTMLElement {
   return !!element
@@ -29,37 +19,77 @@ function available(element: HTMLElement | undefined): element is HTMLElement {
     && !element.closest('[inert]')
 }
 
-export function useModalHost(name: string) {
-  const context = inject(key, null)
-
-  if (!context)
-    throw new Error(`${name} requires an ancestor ModalHost.`)
-  return context
-}
-
 /** Coordinates the native top-layer surfaces owned by one Vue application. */
 export const ModalHost = defineComponent({
   name: 'ModalHost',
+
+  props: {
+    service: {
+      type: Object as PropType<ModalService>,
+      default: undefined,
+    },
+  },
 
   slots: Object as SlotsType<{
     default?: () => VNodeChild
   }>,
 
-  setup(_, { slots }) {
-    if (inject(key, null))
+  setup(props, { slots }) {
+    if (inject(modalHostKey, null))
       throw new Error('ModalHost cannot be nested inside another ModalHost.')
 
     const entries = shallowReactive<ModalEntry[]>([])
+    const service = useModalServiceHost(props.service)
+    const active = computed(() => entries.length > 0)
+    const element = computed(() => entries[entries.length - 1]?.element)
+    let operation = Promise.resolve()
+
+    function schedule(task: () => Promise<void> | void) {
+      operation = operation.then(task, task)
+    }
 
     function activate(entry: ModalEntry) {
       const active = entries.find(item => item.id === entry.id)
 
       if (active) {
         active.element = entry.element
+        active.current = entry.current
         active.focus = entry.focus
+        active.present = entry.present
+        active.suspend = entry.suspend
+        active.resume = entry.resume
         return
       }
+      const parent = entries[entries.length - 1]
+
+      if (parent)
+        entry.previous = parent.current() ?? entry.previous
       entries.push(entry)
+      schedule(async () => {
+        if (!entries.includes(entry))
+          return
+        if (parent && entries.includes(parent))
+          await parent.suspend()
+        if (entries.includes(entry))
+          await entry.present()
+      })
+    }
+
+    function cancel(id: symbol) {
+      const entry = entries.find(entry => entry.id === id)
+
+      if (entry)
+        entry.close = undefined
+    }
+
+    function request(id: symbol, close: () => void) {
+      const index = entries.findIndex(entry => entry.id === id)
+
+      if (index === -1 || index === entries.length - 1) {
+        close()
+        return
+      }
+      entries[index]!.close = close
     }
 
     function settle(id: symbol) {
@@ -83,10 +113,28 @@ export const ModalHost = defineComponent({
       const parent = entries[entries.length - 1]
       const expected = parent?.id
 
-      void nextTick(() => {
+      schedule(async () => {
         if (entries[entries.length - 1]?.id !== expected)
           return
+        if (parent?.close) {
+          const close = parent.close
+
+          parent.close = undefined
+          await nextTick()
+          if (entries[entries.length - 1]?.id === expected) {
+            close()
+            return
+          }
+          const pending = entries.find(entry => entry.id === expected)
+
+          if (pending)
+            pending.close = close
+          return
+        }
         if (parent) {
+          await parent.resume()
+          if (entries[entries.length - 1]?.id !== expected)
+            return
           if (available(entry.previous) && parent.element.contains(entry.previous)) {
             entry.previous.focus({ preventScroll: true })
             return
@@ -100,12 +148,23 @@ export const ModalHost = defineComponent({
       return true
     }
 
-    provide(key, {
+    provide(modalHostKey, {
+      active,
       activate,
+      cancel,
+      request,
       settle,
+      element,
       top: id => entries[entries.length - 1]?.id === id,
     })
 
-    return () => slots.default?.()
+    return () => (
+      <>
+        {slots.default?.()}
+        {renderModalEntries(service)}
+      </>
+    )
   },
 })
+
+export type ModalHostProps = ExtractPublicPropTypes<typeof ModalHost.props>

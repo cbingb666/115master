@@ -12,9 +12,11 @@
     <span v-else>{{ buttonText }}</span>
   </Button>
   <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
+    v-model:open="menuVisible"
+    :anchor="buttonRef"
     placement="top"
+    role="menu"
+    aria-label="倍速"
   >
     <ul :class="styles.menu.root">
       <li
@@ -33,9 +35,8 @@
 </template>
 
 <script setup lang="ts">
-import { Button } from '@115master/ui'
+import { Button, Popup } from '@115master/ui'
 import { computed, ref, shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'

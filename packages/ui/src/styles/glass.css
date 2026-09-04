@@ -46,7 +46,7 @@
 .ui-glass-floating {
   --ui-glass-tone: var(--color-base-content);
   --ui-glass-fg: var(--ui-glass-tone);
-  --ui-glass-neutral-bg: color-mix(in oklab, var(--color-base-300) 38%, transparent);
+  --ui-glass-neutral-bg: color-mix(in oklab, var(--color-base-300) 80%, transparent);
   --ui-glass-bg: color-mix(in oklab, var(--ui-glass-tone) 12%, var(--ui-glass-neutral-bg));
   --ui-glass-hover-bg: color-mix(in oklab, var(--ui-glass-tone) 24%, var(--ui-glass-neutral-bg));
   --ui-glass-active-bg: color-mix(in oklab, var(--ui-glass-tone) 48%, var(--ui-glass-neutral-bg));

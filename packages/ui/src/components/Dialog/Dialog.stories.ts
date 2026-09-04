@@ -1,5 +1,5 @@
 import type { DialogProps, DialogSize } from '@115master/ui'
-import { Button, Dialog } from '@115master/ui'
+import { Button, Dialog, DialogHeader } from '@115master/ui'
 import { useArgs } from 'storybook/preview-api'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -73,7 +73,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '受控的原生模态原语，用于暂时阻断页面交互的应用流程。它负责模态结构、焦点、关闭策略与生命周期；业务文案、操作语义和命令式编排由应用或 Dialog Service 提供。',
+          '结构化任务表面，用于确认、输入、选择与聚焦流程；默认通过共享 Modal Stack 阻断外部操作，并在紧凑视口内部呈现为 bottom sheet。业务文案、操作语义和命令式编排由应用或 Modal Service 提供。',
       },
     },
   },
@@ -160,6 +160,7 @@ Sizes.test('proves sizes and responsive presentation', async ({ canvasElement })
       throw new Error(`${size} Dialog did not render its public panel`)
 
     await expect(dialog).toHaveAttribute('data-ui-dialog-size', size)
+    await expect(dialog).toHaveAttribute('data-ui-dialog-placement', desktop ? 'center' : 'bottom')
     await waitFor(() => expect(phase).toHaveTextContent(`${size} opened`))
     await waitFor(() => expect(panel).toBeVisible())
     await expect(getComputedStyle(dialog).alignItems).toBe(desktop ? 'center' : 'flex-end')
@@ -593,6 +594,85 @@ Unmounting.test('restores focus when the Dialog unmounts', async ({ canvasElemen
   await expect(trigger).toHaveFocus()
 })
 
+export const ImmersiveHeader = meta.story({
+  name: '沉浸式自定义头部',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    components: { Button, Dialog, DialogHeader },
+    setup() {
+      const open = ref(false)
+
+      return { open }
+    },
+    template: `
+      <main aria-label="Immersive Dialog header" class="flex min-h-80 items-center justify-center p-6">
+        <Button aria-haspopup="dialog" :aria-expanded="open" @click="open = true">
+          Open immersive Dialog
+        </Button>
+
+        <Dialog
+          v-model:open="open"
+          label="Immersive custom header Dialog"
+          immersive
+          size="lg"
+        >
+          <div class="h-72 overflow-y-auto" data-ui-dialog-immersive-scroll>
+            <DialogHeader aria-label="Immersive custom header">
+              <div class="px-5 py-3 font-semibold" data-ui-dialog-header-content>
+                Custom header content
+              </div>
+            </DialogHeader>
+            <div class="min-h-[36rem] p-5">Scrollable Dialog content</div>
+          </div>
+
+          <template #actions>
+            <Button variant="glass-floating" @click="open = false">Close immersive Dialog</Button>
+          </template>
+        </Dialog>
+      </main>
+    `,
+  }),
+})
+
+ImmersiveHeader.test('owns the compact handle safe area and immersive header fade', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const compact = !window.matchMedia('(min-width: 40rem)').matches
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Open immersive Dialog' }))
+  const dialog = await canvas.findByRole('dialog', { name: 'Immersive custom header Dialog' })
+  const header = within(dialog).getByRole('banner', { name: 'Immersive custom header' })
+  const content = dialog.querySelector<HTMLElement>('[data-ui-dialog-header-content]')
+  const handle = dialog.querySelector<HTMLElement>('[data-ui-dialog-drag-handle]')
+
+  if (!content || !handle)
+    throw new Error('Immersive Dialog did not render its public header composition')
+
+  await waitFor(() => expect(header).toBeVisible())
+  await expect(getComputedStyle(header, '::before').backgroundImage).toContain('linear-gradient')
+
+  if (compact) {
+    await expect(handle).toBeVisible()
+    const bounds = handle.getBoundingClientRect()
+    const target = document.elementFromPoint(
+      bounds.x + bounds.width / 2,
+      bounds.y + bounds.height / 2,
+    )
+
+    await expect(target === handle || handle.contains(target)).toBe(true)
+    await expect(Math.abs(header.getBoundingClientRect().y - bounds.y)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(content.getBoundingClientRect().y - bounds.bottom)).toBeLessThanOrEqual(1)
+  }
+  else {
+    await expect(handle).not.toBeVisible()
+    await expect(content.getBoundingClientRect().y - header.getBoundingClientRect().y).toBeCloseTo(20, 0)
+  }
+
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Close immersive Dialog' }))
+  await hidden(dialog)
+})
+
 export const ReducedMotion = meta.story({
   name: '减少动态效果',
   parameters: {
@@ -631,6 +711,78 @@ export const ReducedMotion = meta.story({
       </main>
     `,
   }),
+})
+
+export const CompactSheet = meta.story({
+  name: '紧凑视口 Sheet 手势',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    components: { Button, Dialog },
+    setup() {
+      const open = ref(false)
+      const reason = ref('none')
+      return { open, reason }
+    },
+    template: `
+      <main aria-label="Compact Dialog Sheet" class="flex min-h-80 flex-col items-center justify-center gap-3 p-6">
+        <Button @click="open = true">Open compact Dialog</Button>
+        <output class="sr-only" aria-live="polite" data-ui-dialog-swipe-reason>{{ reason }}</output>
+        <Dialog
+          v-model:open="open"
+          title="Compact Dialog"
+          @close="reason = $event"
+        >
+          <p>Dialog semantics retain one Modal identity while the compact presentation behaves as a Sheet.</p>
+          <template #actions>
+            <Button @click="open = false">Close compact Dialog</Button>
+          </template>
+        </Dialog>
+      </main>
+    `,
+  }),
+})
+
+CompactSheet.test('adds swipe dismissal only to the compact Dialog presentation', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const compact = !window.matchMedia('(min-width: 40rem)').matches
+  const reason = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-swipe-reason]')
+
+  if (!reason)
+    throw new Error('Compact Dialog did not render its swipe outcome')
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Open compact Dialog' }))
+  const dialog = canvas.getByRole('dialog', { name: 'Compact Dialog' })
+  const handle = dialog.querySelector<HTMLElement>('[data-ui-dialog-drag-handle]')
+
+  if (!handle)
+    throw new Error('Compact Dialog did not expose its responsive handle')
+  if (compact)
+    await expect(handle).toBeVisible()
+  else await expect(handle).not.toBeVisible()
+
+  if (!compact) {
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close compact Dialog' }))
+    await hidden(dialog)
+    return
+  }
+
+  const bounds = handle.getBoundingClientRect()
+  const options = {
+    bubbles: true,
+    button: 0,
+    clientX: bounds.x + bounds.width / 2,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+  }
+
+  handle.dispatchEvent(new PointerEvent('pointerdown', { ...options, clientY: bounds.y + bounds.height / 2 }))
+  handle.dispatchEvent(new PointerEvent('pointermove', { ...options, clientY: bounds.y + bounds.height / 2 + 120 }))
+  handle.dispatchEvent(new PointerEvent('pointerup', { ...options, clientY: bounds.y + bounds.height / 2 + 120 }))
+  await waitFor(() => expect(reason).toHaveTextContent('swipe'))
+  await hidden(dialog)
 })
 
 ReducedMotion.test('proves reduced-motion lifecycle settlement', async ({ canvasElement }) => {

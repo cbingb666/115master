@@ -37,7 +37,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Monkey 应用层错误反馈：组合 StatusFeedback 与应用 Dialog 服务，统一错误详情、关闭和可选重试；不负责发起请求或拥有业务加载状态。',
+          'Monkey 应用层错误反馈：组合 StatusFeedback 与应用 Modal 服务中的 Dialog 流程，统一错误详情、关闭和可选重试；不负责发起请求或拥有业务加载状态。',
       },
     },
   },

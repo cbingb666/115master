@@ -18,10 +18,9 @@ vi.mock('@115master/ui', async () => {
   })
 
   return {
-    DialogHost: Host,
     DndRoot: Host,
     ModalHost: Host,
-    OverlayHost: Host,
+    PopupHost: Host,
     Watermark: defineComponent({
       props: {
         content: {
@@ -45,11 +44,11 @@ vi.mock('@115master/ui', async () => {
   }
 })
 
-vi.mock('@/app/dialog', () => ({ appDialog: {} }))
+vi.mock('@/app/modal', () => ({ appModal: {} }))
 vi.mock('@/components', async () => {
   const { defineComponent } = await import('vue')
   return {
-    GlobalSearchModal: defineComponent({ setup: () => () => null }),
+    GlobalSearchDialog: defineComponent({ setup: () => () => null }),
     ToastContainer: defineComponent({
       setup: (_, { slots }) => () => slots.default?.(),
     }),

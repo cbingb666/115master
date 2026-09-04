@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
 }))
 
-vi.mock('@/app/dialog', () => ({
-  useAppDialog: () => ({ confirm: mocks.confirm }),
+vi.mock('@/app/modal', () => ({
+  useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 
 vi.mock('@/utils/utils115', () => ({

@@ -1,6 +1,6 @@
-import type { DialogHandle } from '@115master/ui'
+import type { ModalHandle } from '@115master/ui'
 import type { App, PropType } from 'vue'
-import { Button, Dialog, Image, ModalHost, Tooltip } from '@115master/ui'
+import { Button, Dialog, Image, ModalHost, PopupHost, Tooltip } from '@115master/ui'
 import { LayoutGroup, motion, MotionConfig } from 'motion-v'
 import {
   createApp,
@@ -9,7 +9,7 @@ import {
   onMounted,
   ref,
 } from 'vue'
-import { appDialog } from '@/app/dialog'
+import { appModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import mainStyles from '@/styles/main.css?inline'
 
@@ -449,9 +449,9 @@ const CaptchaChallenge = defineComponent({
 
 function masterDialog(api: CaptchaApi) {
   let verified = false
-  const holder: { handle?: DialogHandle } = {}
+  const holder: { handle?: ModalHandle } = {}
 
-  const handle = appDialog.create({
+  const handle = appModal.open({
     title: '人机验证',
     content: () => (
       <CaptchaChallenge
@@ -511,26 +511,28 @@ function standaloneDialog(api: CaptchaApi) {
     const StandaloneCaptcha = defineComponent({
       name: 'StandaloneCaptcha',
       setup: () => () => (
-        <ModalHost>
-          <Dialog
-            open
-            title="人机验证"
-            size="md"
-            closeOnBackdrop={false}
-            onClose={() => settle(false)}
-          >
-            {{
-              default: () => (
-                <CaptchaChallenge
-                  api={api}
-                  tooltipTo={root}
-                  onCancel={() => settle(false)}
-                  onVerified={() => settle(true)}
-                />
-              ),
-            }}
-          </Dialog>
-        </ModalHost>
+        <PopupHost>
+          <ModalHost>
+            <Dialog
+              open
+              title="人机验证"
+              size="md"
+              closeOnBackdrop={false}
+              onClose={() => settle(false)}
+            >
+              {{
+                default: () => (
+                  <CaptchaChallenge
+                    api={api}
+                    tooltipTo={root}
+                    onCancel={() => settle(false)}
+                    onVerified={() => settle(true)}
+                  />
+                ),
+              }}
+            </Dialog>
+          </ModalHost>
+        </PopupHost>
       ),
     })
 

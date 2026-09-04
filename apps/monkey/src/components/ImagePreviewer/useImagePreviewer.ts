@@ -1,4 +1,5 @@
 import type { ImagePage, ImagePreviewItem, PageInfo } from './types'
+import { useModalAdapter } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
 import { computed, shallowRef } from 'vue'
 
@@ -9,6 +10,7 @@ interface UseImagePreviewerOptions {
 }
 
 export function useImagePreviewer(options: UseImagePreviewerOptions = {}) {
+  const modal = useModalAdapter()
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE
 
   const isOpen = shallowRef(false)
@@ -98,9 +100,16 @@ export function useImagePreviewer(options: UseImagePreviewerOptions = {}) {
         },
       },
       on: {
+        ready: (api) => {
+          modal.open({
+            close: () => api.close(),
+            element: api.getContainer(),
+          })
+        },
         close: () => {
           isOpen.value = false
         },
+        destroy: () => modal.settle(),
       },
     })
   }

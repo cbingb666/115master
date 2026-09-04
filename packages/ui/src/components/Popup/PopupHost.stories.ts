@@ -1,27 +1,28 @@
-import { OverlayHost, Tooltip } from '@115master/ui'
+import { PopupHost, Tooltip } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import preview from '../../../.storybook/preview'
 
 const meta = preview.meta({
-  title: 'UI/OverlayHost',
-  component: OverlayHost,
+  title: 'UI/PopupHost',
+  component: PopupHost,
   render: () => ({
-    components: { OverlayHost, Tooltip },
+    components: { PopupHost, Tooltip },
     template: `
-      <OverlayHost>
+      <PopupHost>
         <div class="flex min-h-80 items-center justify-center p-8">
           <Tooltip content="Rendered inside the current Theme">
             <button class="btn" type="button">Show overlay</button>
           </Tooltip>
         </div>
-      </OverlayHost>
+      </PopupHost>
     `,
   }),
   parameters: {
+    popupHost: false,
     docs: {
       description: {
         component:
-          'OverlayHost 是当前 Theme 作用域内临时浮层的共享宿主；将它放在 Theme 根部，让后代浮层脱离裁切上下文但继续继承主题。它不是可见布局容器，也不依赖应用挂载节点。',
+          'PopupHost 是当前 Theme 作用域内临时浮层的共享宿主；将它放在 Theme 根部，让后代浮层脱离裁切上下文但继续继承主题。它不是可见布局容器，也不依赖应用挂载节点。',
       },
     },
   },
@@ -35,10 +36,10 @@ export const Default = meta.story({
 Default.test('hosts an accessible transient overlay inside the current Theme', async ({ canvasElement, globals }) => {
   const canvas = within(canvasElement)
   const trigger = canvas.getByRole('button', { name: 'Show overlay' })
-  const host = canvasElement.querySelector<HTMLElement>('[data-ui-overlay-host]')
+  const host = canvasElement.querySelector<HTMLElement>('[data-ui-popup-host]')
 
   if (!host)
-    throw new Error('Overlay Host did not render')
+    throw new Error('Popup Host did not render')
 
   await expect(canvas.queryByRole('tooltip')).not.toBeInTheDocument()
   await expect(trigger).not.toHaveAttribute('aria-describedby')

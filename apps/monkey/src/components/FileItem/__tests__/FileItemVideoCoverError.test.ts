@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
 import type { DialogConfirmOptions } from '@115master/ui'
-import { DndRoot } from '@115master/ui'
+import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 import FileItem from '../FileItem'
@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
 }))
 
-vi.mock('@/app/dialog', () => ({
-  useAppDialog: () => ({
+vi.mock('@/app/modal', () => ({
+  useAppModal: () => ({
     alert: vi.fn(),
     confirm: mocks.confirm,
   }),
@@ -65,8 +65,10 @@ function mountItem() {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp(defineComponent({
-    setup: () => () => h(DndRoot, null, {
-      default: () => h(FileItem, { data }),
+    setup: () => () => h(ModalHost, null, {
+      default: () => h(DndRoot, null, {
+        default: () => h(FileItem, { data }),
+      }),
     }),
   }))
   app.mount(root)

@@ -2,7 +2,7 @@ import type {
   ActionMenuGroup,
   ContextMenuMaterial,
 } from '@115master/ui'
-import { ActionMenu, OverlayHost } from '@115master/ui'
+import { ActionMenu, PopupHost } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { h, ref } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -29,7 +29,7 @@ const meta = preview.meta({
     to: { control: false },
   },
   render: args => ({
-    components: { ActionMenu, OverlayHost },
+    components: { ActionMenu, PopupHost },
     setup() {
       const open = ref(args.open)
       const position = ref(args.position)
@@ -99,7 +99,7 @@ const meta = preview.meta({
       }
     },
     template: `
-        <OverlayHost>
+        <PopupHost>
           <main aria-label="Action Menu behavior" class="flex min-h-80 flex-col items-center justify-center gap-3 p-8">
             <button
               class="btn"
@@ -122,7 +122,7 @@ const meta = preview.meta({
             />
             <output aria-live="polite" data-ui-action-menu-result>{{ result }}</output>
           </main>
-        </OverlayHost>
+        </PopupHost>
       `,
   }),
   parameters: {

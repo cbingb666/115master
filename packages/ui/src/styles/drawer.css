@@ -31,9 +31,14 @@
     pointer-events: none;
   }
 
-  .ui-drawer[data-ui-drawer-state='closing'],
-  .ui-drawer[data-ui-drawer-state='closing']::backdrop,
-  .ui-drawer[data-ui-drawer-state='closing'] .ui-drawer__panel {
+  :is(
+    .ui-drawer[data-ui-drawer-state='closing'],
+    .ui-drawer[data-ui-drawer-state='suspending'],
+    .ui-drawer[data-ui-drawer-state='closing']::backdrop,
+    .ui-drawer[data-ui-drawer-state='suspending']::backdrop,
+    .ui-drawer[data-ui-drawer-state='closing'] .ui-drawer__panel,
+    .ui-drawer[data-ui-drawer-state='suspending'] .ui-drawer__panel
+  ) {
     transition-timing-function: var(--ui-ease-exit);
   }
 

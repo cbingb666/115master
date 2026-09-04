@@ -8,10 +8,20 @@ import type {
   ModalDismissReason,
   ModalInitialFocus,
 } from '../Modal/ModalRoot'
-import { computed, defineComponent, mergeProps, useId } from 'vue'
+import {
+  computed,
+  defineComponent,
+  mergeProps,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useId,
+  watch,
+} from 'vue'
 import { filled } from '../content'
 import { ModalRoot } from '../Modal/ModalRoot'
 import { scrollbar } from '../Scrollbar/Scrollbar'
+import { useSheetGesture } from '../Surface/useSheetGesture'
 
 export type DialogSize = 'md' | 'lg' | 'xl' | 'full'
 export type DialogCloseReason
@@ -21,6 +31,8 @@ export type DialogCloseReason
     | 'programmatic'
     | 'destroy'
     | 'close-all'
+    | 'swipe'
+export type DialogDismissReason = ModalDismissReason | 'swipe'
 
 const sizes: Record<DialogSize, string> = {
   md: 'ui-dialog--md',
@@ -62,6 +74,10 @@ const props = {
     type: Boolean,
     default: true,
   },
+  closeOnSwipe: {
+    type: Boolean,
+    default: true,
+  },
   initialFocus: {
     type: [String, Object, Function] as PropType<ModalInitialFocus>,
     default: undefined,
@@ -80,7 +96,7 @@ export const Dialog = defineComponent({
 
   emits: {
     'update:open': (_open: boolean) => true,
-    'close': (_reason: ModalDismissReason) => true,
+    'close': (_reason: DialogDismissReason) => true,
     'keydown': (_event: KeyboardEvent) => true,
     'opened': () => true,
     'closed': () => true,
@@ -112,12 +128,48 @@ export const Dialog = defineComponent({
     })
     const titled = computed(() => title.value !== undefined)
     const described = computed(() => description.value !== undefined)
+    const desktop = shallowRef(globalThis.matchMedia?.('(min-width: 40rem)').matches ?? true)
+    const placement = computed(() => desktop.value ? 'center' : 'bottom')
     const label = computed(() => {
       if (props.label?.trim())
         return props.label.trim()
       const value = attrs['aria-label']
       return typeof value === 'string' && value.trim() ? value.trim() : undefined
     })
+    const panel = shallowRef<HTMLElement>()
+    let media: MediaQueryList | undefined
+    const gesture = useSheetGesture({
+      dismiss: () => {
+        emit('close', 'swipe')
+        emit('update:open', false)
+      },
+      enabled: () => placement.value === 'bottom'
+        && props.closeOnSwipe
+        && props.size !== 'full',
+      open: () => props.open,
+      panel,
+    })
+
+    watch(() => props.open, (open) => {
+      if (open)
+        gesture.reset()
+    })
+    onMounted(() => {
+      media = globalThis.matchMedia?.('(min-width: 40rem)')
+      if (!media)
+        return
+      desktop.value = media.matches
+      media.addEventListener('change', mode)
+    })
+    onBeforeUnmount(() => {
+      media?.removeEventListener('change', mode)
+      media = undefined
+    })
+
+    function mode(event: MediaQueryListEvent) {
+      desktop.value = event.matches
+      gesture.reset()
+    }
 
     return () => (
       <ModalRoot
@@ -132,6 +184,7 @@ export const Dialog = defineComponent({
           'aria-labelledby': titled.value ? titleId : attrs['aria-labelledby'],
           'aria-describedby': described.value ? descriptionId : attrs['aria-describedby'],
           'data-ui-dialog-immersive': props.immersive || undefined,
+          'data-ui-dialog-placement': placement.value,
           'data-ui-dialog-size': props.size,
           'onUpdate:open': (open: boolean) => emit('update:open', open),
           'onClose': (reason: ModalDismissReason) => emit('close', reason),
@@ -140,29 +193,40 @@ export const Dialog = defineComponent({
           'onClosed': () => emit('closed'),
         })}
       >
-        <div class={['ui-dialog__panel', 'ui-glass-panel']} data-ui-dialog-panel="">
-          {(titled.value || described.value) && (
-            <div class="ui-dialog__top">
-              {titled.value && (
-                <header class="ui-dialog__header">
-                  <h2 id={titleId} class="ui-dialog__title">
-                    {title.value}
-                  </h2>
-                </header>
-              )}
+        {(options: { interactive: boolean }) => (
+          <div ref={panel} class={['ui-dialog__panel', 'ui-glass-panel']} data-ui-dialog-panel="">
+            <div
+              class="ui-dialog__handle"
+              aria-hidden="true"
+              data-ui-dialog-drag-handle=""
+              onPointerdown={event => gesture.down(event, options.interactive)}
+              onPointermove={gesture.move}
+              onPointerup={gesture.release}
+              onPointercancel={gesture.cancel}
+            />
+            {(titled.value || described.value) && (
+              <div class="ui-dialog__top">
+                {titled.value && (
+                  <header class="ui-dialog__header">
+                    <h2 id={titleId} class="ui-dialog__title">
+                      {title.value}
+                    </h2>
+                  </header>
+                )}
 
-              {described.value && (
-                <div id={descriptionId} class="ui-dialog__description">
-                  {description.value}
-                </div>
-              )}
-            </div>
-          )}
+                {described.value && (
+                  <div id={descriptionId} class="ui-dialog__description">
+                    {description.value}
+                  </div>
+                )}
+              </div>
+            )}
 
-          {slots.default && <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default()}</div>}
+            {slots.default && <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default()}</div>}
 
-          {slots.actions && <footer class="ui-dialog__actions">{slots.actions()}</footer>}
-        </div>
+            {slots.actions && <footer class="ui-dialog__actions">{slots.actions()}</footer>}
+          </div>
+        )}
       </ModalRoot>
     )
   },

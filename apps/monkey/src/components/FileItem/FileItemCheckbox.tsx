@@ -1,4 +1,5 @@
 import type { PropType } from 'vue'
+import { useModalMonitor } from '@115master/ui'
 import { defineComponent } from 'vue'
 
 const FileItemCheckbox = defineComponent({
@@ -30,9 +31,11 @@ const FileItemCheckbox = defineComponent({
     },
   },
   setup(props) {
+    const modal = useModalMonitor()
+
     function handleCheckboxKeyDown(e: KeyboardEvent) {
       // 如果页面有打开的对话框，则不处理键盘事件
-      if (document.querySelector('[role="dialog"][open], .alert')) {
+      if (modal.active.value) {
         return
       }
 

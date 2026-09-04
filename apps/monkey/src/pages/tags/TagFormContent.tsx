@@ -19,7 +19,7 @@ export interface TagFormState {
 }
 
 /**
- * 创建 / 编辑标签的表单内容（作为 Dialog service create 的 content）。
+ * 创建 / 编辑标签的表单内容（作为 Modal service open 的 content）。
  *
  * 直接 mutate 传入的 reactive `form`，供对话框 onConfirm 读取并校验。
  */

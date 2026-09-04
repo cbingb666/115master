@@ -1,7 +1,7 @@
 import { Button, Image } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
-import { useAppDialog } from '@/app/dialog'
 import { showLogin } from '@/app/login'
+import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
@@ -14,13 +14,13 @@ const AccountPreferences = defineComponent({
   },
 
   setup(_, { emit }) {
-    const dialog = useAppDialog()
+    const modal = useAppModal()
     const user = useUserAqStore()
     const busy = ref(false)
     const error = ref('')
 
     async function logout() {
-      const confirmed = await dialog.confirm({
+      const confirmed = await modal.confirm({
         title: '退出登录',
         content: '确定要退出账号吗？',
         confirmText: '确定',

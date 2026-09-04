@@ -76,7 +76,9 @@ export function record(page: Page, match: RegExp) {
   return reqs
 }
 
-/** teleported 下拉/右键菜单（ContextMenu / Dropdown 共用 .menu.ui-glass-floating） */
+/** teleported 下拉/右键菜单（Popup 材质由外层承载，菜单语义在内层）。 */
 export function menu(page: Page) {
-  return page.locator('.menu.ui-glass-floating')
+  return page.locator(
+    '[data-ui-popup].ui-glass-floating.menu, [data-ui-popup].ui-glass-floating > .menu',
+  )
 }

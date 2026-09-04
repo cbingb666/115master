@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
 
-vi.mock('@/app/dialog', () => ({
-  useAppDialog: () => ({
+vi.mock('@/app/modal', () => ({
+  useAppModal: () => ({
     alert: mocks.alert,
     confirm: mocks.confirm,
   }),

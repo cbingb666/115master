@@ -1,13 +1,13 @@
 import type { Share } from '@115master/drive115'
 import { promise } from '@115master/utils'
-import { useAppDialog } from '@/app/dialog'
+import { useAppModal } from '@/app/modal'
 import { useFileBrowserDialog, useToast } from '@/components'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFileIds } from './helpers'
 
 /** 移动操作 */
 export function useMoveAction() {
-  const dialog = useAppDialog()
+  const modal = useAppModal()
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
 
@@ -59,7 +59,7 @@ export function useMoveAction() {
       }
     }
     else {
-      await dialog.alert({
+      await modal.alert({
         title: '提示',
         content: res.message,
       })
@@ -84,7 +84,7 @@ export function useMoveAction() {
     originItems: Share.Entity.FilesItem[],
     onConfirm?: () => void,
   ) {
-    const confirmed = await dialog.confirm({
+    const confirmed = await modal.confirm({
       title: '确认移动',
       content: originItems.length === 1
         ? `确定将“${originItems[0].n}”移动到目标文件夹吗？`
@@ -100,7 +100,7 @@ export function useMoveAction() {
 
   /** 提到上级 */
   async function improve(items: Share.Entity.FilesItem[], prevLevelId: string): Promise<boolean> {
-    const dialogRes = await dialog.confirm({
+    const dialogRes = await modal.confirm({
       title: '提到上级',
       content: '将文件提升到上级目录，确定提升吗？',
     })

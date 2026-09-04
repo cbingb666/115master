@@ -12,19 +12,19 @@
     />
   </Button>
   <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
+    v-model:open="menuVisible"
+    :anchor="buttonRef"
     placement="top"
     :class="[styles.popup]"
+    aria-label="画面变换"
   >
     <TransformSettings />
   </Popup>
 </template>
 
 <script setup lang="ts">
-import { Button } from '@115master/ui'
+import { Button, Popup } from '@115master/ui'
 import { shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'

@@ -14,7 +14,7 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import { useModalHost } from './ModalHost'
+import { useModalHost } from './context'
 
 export type ModalInitialFocus
   = | HTMLElement
@@ -22,8 +22,15 @@ export type ModalInitialFocus
     | (() => HTMLElement | null | undefined)
 export type ModalDismissReason = 'escape' | 'backdrop'
 
-type ModalKind = 'dialog' | 'drawer'
-type ModalState = 'closed' | 'opening' | 'open' | 'closing'
+type ModalKind = 'dialog' | 'drawer' | 'modal'
+type ModalState
+  = | 'closed'
+    | 'waiting'
+    | 'opening'
+    | 'open'
+    | 'suspending'
+    | 'suspended'
+    | 'closing'
 
 const props = {
   open: {
@@ -87,7 +94,8 @@ export const ModalRoot = defineComponent({
   }>,
 
   setup(props, { attrs, emit, slots }) {
-    const host = useModalHost(props.kind === 'dialog' ? 'Dialog' : 'Drawer')
+    const name = props.kind === 'dialog' ? 'Dialog' : props.kind === 'drawer' ? 'Drawer' : 'Modal'
+    const host = useModalHost(name)
     const element = shallowRef<HTMLDialogElement>()
     const state = shallowRef<ModalState>('closed')
     const id = Symbol(`ui-${props.kind}`)
@@ -96,13 +104,16 @@ export const ModalRoot = defineComponent({
     let frame: number | undefined
     let listener: ((event: TransitionEvent) => void) | undefined
     let watched: HTMLDialogElement | undefined
+    let completion: (() => void) | undefined
     let requested = false
     let internal = 0
     let active = false
+    let announced = false
+    let current: HTMLElement | undefined
     let mounted = false
     let disposed = false
 
-    function clear() {
+    function clear(complete = true) {
       if (timer !== undefined) {
         clearTimeout(timer)
         timer = undefined
@@ -117,6 +128,11 @@ export const ModalRoot = defineComponent({
       }
       watched = undefined
       listener = undefined
+      const finish = completion
+
+      completion = undefined
+      if (complete)
+        finish?.()
     }
 
     function wait(done: () => void) {
@@ -135,10 +151,11 @@ export const ModalRoot = defineComponent({
       }
 
       const finish = () => {
-        clear()
+        clear(false)
         done()
       }
 
+      completion = finish
       listener = (event) => {
         if (event.target !== target)
           return
@@ -181,7 +198,13 @@ export const ModalRoot = defineComponent({
         )
         ?? root
 
+      current = destination
       destination?.focus({ preventScroll: true })
+    }
+
+    function remember(event: FocusEvent) {
+      if (event.target instanceof HTMLElement)
+        current = event.target
     }
 
     function settle() {
@@ -194,7 +217,10 @@ export const ModalRoot = defineComponent({
     function completeOpen(target: HTMLDialogElement) {
       if (!props.open || state.value !== 'open' || element.value !== target || !target.open)
         return
-      emit('opened')
+      if (!announced) {
+        announced = true
+        emit('opened')
+      }
     }
 
     function promote(target: HTMLDialogElement) {
@@ -228,8 +254,54 @@ export const ModalRoot = defineComponent({
         target.close()
       }
       state.value = 'closed'
+      announced = false
       settle()
       emit('closed')
+    }
+
+    async function enter(initial: boolean) {
+      clear()
+
+      const target = element.value
+
+      if (disposed || !props.open || !target)
+        return
+      if (!target.open)
+        target.showModal()
+      state.value = 'opening'
+      await nextTick()
+      if (disposed || !props.open || element.value !== target || !target.open)
+        return
+      if (initial)
+        focus()
+      promote(target)
+    }
+
+    async function present() {
+      await enter(true)
+    }
+
+    async function suspend() {
+      clear()
+
+      const target = element.value
+
+      if (disposed || !target?.open)
+        return
+      state.value = 'suspending'
+      await nextTick()
+      if (disposed || state.value !== 'suspending' || element.value !== target)
+        return
+      await new Promise<void>(resolve => wait(resolve))
+      if (disposed || state.value !== 'suspending' || element.value !== target)
+        return
+      internal += 1
+      target.close()
+      state.value = 'suspended'
+    }
+
+    async function resume() {
+      await enter(false)
     }
 
     function show() {
@@ -240,28 +312,23 @@ export const ModalRoot = defineComponent({
       if (!target)
         return
       if (!named())
-        throw new Error(`${props.kind === 'dialog' ? 'Dialog' : 'Drawer'} requires an accessible label.`)
+        throw new Error(`${name} requires an accessible label.`)
+      if (active)
+        return
 
-      if (!active) {
-        active = true
-        host.activate({
-          id,
-          element: target,
-          previous: document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : undefined,
-          focus,
-        })
-      }
-      state.value = 'opening'
-
-      void nextTick(() => {
-        if (disposed || !props.open || element.value !== target)
-          return
-        if (!target.open)
-          target.showModal()
-        focus()
-        promote(target)
+      active = true
+      state.value = 'waiting'
+      host.activate({
+        id,
+        element: target,
+        previous: document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : undefined,
+        current: () => current,
+        focus,
+        present,
+        suspend,
+        resume,
       })
     }
 
@@ -273,6 +340,7 @@ export const ModalRoot = defineComponent({
       if (!target?.open) {
         const wasActive = settle()
         state.value = 'closed'
+        announced = false
         if (wasActive)
           emit('closed')
         return
@@ -333,6 +401,7 @@ export const ModalRoot = defineComponent({
       clear()
       const wasOpen = state.value !== 'closed'
       state.value = 'closed'
+      announced = false
       settle()
 
       if (props.open)
@@ -347,10 +416,13 @@ export const ModalRoot = defineComponent({
       if (!mounted)
         return
       if (open) {
+        host.cancel(id)
+        if (active)
+          return
         show()
         return
       }
-      hide()
+      host.request(id, hide)
     }, { flush: 'post' })
 
     onMounted(() => {
@@ -383,10 +455,13 @@ export const ModalRoot = defineComponent({
           'onCancel': cancel,
           'onClose': closed,
           'onClick': backdrop,
+          'onFocusin': remember,
           'onKeydown': keydown,
         })}
       >
-        {slots.default?.({ interactive: top.value && state.value !== 'closing' })}
+        {state.value !== 'closed'
+          ? slots.default?.({ interactive: top.value && state.value !== 'closing' })
+          : undefined}
       </dialog>
     )
   },
