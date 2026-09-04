@@ -51,6 +51,20 @@ const Drive = defineComponent({
     const items = computed(() => store.items)
     const isSearch = computed(() => store.nav.area === 'search')
     const paginated = computed(() => store.mode === 'pagination')
+    const path = computed(() => {
+      if (store.query.tags || store.nav.area !== 'all')
+        return store.path ?? []
+      return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '全部' } : item)
+    })
+    const icon = computed(() => {
+      if (store.query.tags)
+        return I.TAG
+      if (store.nav.area === 'star')
+        return I.STAR
+      if (store.nav.area === 'all')
+        return I.ALL_FILE
+      return undefined
+    })
     const actions = useDrivePageActions(store, useDriveAction())
 
     function handleClickPath(data: Share.Entity.PathItem) {
@@ -129,8 +143,8 @@ const Drive = defineComponent({
         <Header>
           <HeaderStart>
             <LocationTrail
-              icon={store.query.tags ? I.TAG : undefined}
-              path={store.path ?? []}
+              icon={icon.value}
+              path={path.value}
               onDragMove={handleDragMove}
               onPathClick={handleClickPath}
             />

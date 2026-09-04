@@ -231,7 +231,7 @@ const Tags = defineComponent({
               variant="glass-floating"
               class="text-base-content/70 cursor-default text-shadow-2xs"
             >
-              <Icon name={I.TAG} class="text-base" />
+              <Icon name={I.TAG} size="sm" />
               <span class="truncate">标签</span>
               <span class="text-base-content/50 flex-none text-xs font-normal">{store.tags.length}</span>
             </Pill>

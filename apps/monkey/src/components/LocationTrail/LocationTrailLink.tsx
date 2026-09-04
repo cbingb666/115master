@@ -1,8 +1,10 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
+import type { IconValue } from '@/icons'
 import { Pill } from '@115master/ui'
 import { defineComponent, withModifiers } from 'vue'
+import { Icon } from '@/icons'
 import { FileDndTarget } from '../FileDnd'
 
 /**
@@ -14,6 +16,10 @@ const LocationTrailLink = defineComponent({
     item: {
       type: Object as PropType<Share.Entity.PathItem>,
       required: true,
+    },
+    icon: {
+      type: String as PropType<IconValue>,
+      default: undefined,
     },
     onPathClick: {
       type: Function as PropType<(path: Share.Entity.PathItem) => void>,
@@ -61,6 +67,7 @@ const LocationTrailLink = defineComponent({
               href={props.item.cid === '0' ? '#/drive' : `#/drive/${props.item.cid}`}
               onClick={withModifiers(() => props.onPathClick?.(props.item), ['prevent'])}
             >
+              {props.icon && <Icon name={props.icon} size="sm" />}
               {props.item.name}
             </Pill>
           </li>

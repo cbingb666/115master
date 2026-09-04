@@ -57,7 +57,7 @@ const LocationTrail = defineComponent({
       default: 'md',
     },
     /**
-     * 当前路径项的前置图标
+     * 首个路径项的前置图标
      */
     icon: {
       type: String as PropType<IconValue>,
@@ -104,7 +104,7 @@ const LocationTrail = defineComponent({
                             props.size === 'sm' && 'min-h-7 px-2.5',
                           ]}
                         >
-                          {props.icon && <Icon name={props.icon} size="sm" />}
+                          {i === 0 && props.icon && <Icon name={props.icon} size="sm" />}
                           {p.name}
                         </Pill>
                       </li>
@@ -113,6 +113,7 @@ const LocationTrail = defineComponent({
                       <LocationTrailLink
                         key={p.cid}
                         item={p}
+                        icon={i === 0 ? props.icon : undefined}
                         floating={props.floating}
                         size={props.size}
                         onDragMove={props.onDragMove}
@@ -135,7 +136,7 @@ const LocationTrail = defineComponent({
                 variant={variant}
                 size="sm"
               >
-                {props.icon && <Icon name={props.icon} size="sm" />}
+                {path.length === 1 && props.icon && <Icon name={props.icon} size="sm" />}
                 {lastPath.name}
                 <Icon name={I.CHEVRON_DOWN} size="sm" />
               </Button>
@@ -148,7 +149,7 @@ const LocationTrail = defineComponent({
                         aria-current="page"
                         class="flex items-center gap-2 px-3 py-2 text-left font-semibold"
                       >
-                        <Icon name={props.icon ?? I.FILE_FOLDER} size="sm" />
+                        <Icon name={i === 0 && props.icon ? props.icon : I.FILE_FOLDER} size="sm" />
                         <span class="flex-1 truncate">{p.name}</span>
                         <span class="text-base-content/50 text-xs font-normal">当前</span>
                       </span>

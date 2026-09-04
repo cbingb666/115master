@@ -11,6 +11,15 @@ test('标签页使用“标签”作为页面标题', async ({ page }) => {
   await expect(page).toHaveTitle('标签 · 115Master')
 })
 
+test('标签页头部图标与筛选页保持同一尺寸', async ({ page }) => {
+  await setupHarness(page)
+  await page.goto(`${MASTER_URL}#/tags`)
+
+  const icon = page.locator('[data-ui-header-content] .ui-pill svg')
+  await expect(icon).toHaveCSS('width', '16px')
+  await expect(icon).toHaveCSS('height', '16px')
+})
+
 test('点击标签后在网盘按该标签筛选文件', async ({ page }) => {
   const errors = watch(page)
   const requests: URL[] = []
