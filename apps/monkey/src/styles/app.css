@@ -58,3 +58,19 @@
 @utility app-animate-slide-in-right {
   animation: app-slide-in-right 0.3s var(--ui-ease-enter);
 }
+
+@layer components {
+  .app-preferences-dialog {
+    --app-preferences-height: 80dvh;
+  }
+
+  .app-preferences-dialog [data-ui-dialog-panel] {
+    block-size: var(--app-preferences-height);
+  }
+
+  @media (width >= 40rem) {
+    .app-preferences-dialog {
+      --app-preferences-height: min(42rem, calc(100dvh - 3rem));
+    }
+  }
+}

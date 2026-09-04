@@ -3,6 +3,34 @@ import { MASTER_URL, setupHarness, watch } from '../support'
 import { EPISODES, setupVideo, videoUrl } from './video/support'
 
 test.describe('偏好设置', () => {
+  test('桌面端窗口固定为 42rem 高', async ({ page }) => {
+    const errors = watch(page)
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const panel = page.getByRole('dialog', { name: '偏好设置' }).locator('[data-ui-dialog-panel]')
+
+    await expect.poll(() => panel.evaluate(element => element.getBoundingClientRect().height)).toBe(672)
+    expect(errors).toEqual([])
+  })
+
+  test('移动端窗口固定为视口高度的 80%', async ({ page }) => {
+    const errors = watch(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.getByRole('button', { name: '打开菜单' }).click()
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const panel = page.getByRole('dialog', { name: '偏好设置' }).locator('[data-ui-dialog-panel]')
+
+    await expect.poll(() => panel.evaluate(element =>
+      Math.round(element.getBoundingClientRect().height / window.innerHeight * 100),
+    )).toBe(80)
+    expect(errors).toEqual([])
+  })
+
   test('通用偏好可修改播放器的自动播放设置', async ({ page }) => {
     const errors = watch(page)
     await setupHarness(page)

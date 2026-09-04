@@ -55,6 +55,7 @@ export const PreferencesDialog = defineComponent({
 
     return () => (
       <Dialog
+        class="app-preferences-dialog"
         open={state.visible.value}
         label={title.value}
         size="lg"
