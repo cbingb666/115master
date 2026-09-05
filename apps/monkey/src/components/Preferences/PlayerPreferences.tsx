@@ -5,8 +5,6 @@ import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
 
-const TABS: PlayerPreferenceSection[] = ['play', 'shortcuts']
-
 export function usePlayerPreferencesDialog() {
   const open = usePreferencesDialog()
   return (tab: PlayerPreferenceSection = 'play') => {
@@ -42,48 +40,16 @@ const PlayerPreferences = defineComponent({
     tab: {
       type: String as PropType<PlayerPreferenceSection>,
       default: 'play',
-      validator: (value: PlayerPreferenceSection) => TABS.includes(value),
-    },
-    tabs: {
-      type: Boolean,
-      default: true,
     },
   },
 
-  emits: {
-    'update:tab': (_tab: PlayerPreferenceSection) => true,
-  },
-
-  setup(props, { emit }) {
+  setup(props) {
     const preferences = usePlayerPreferences()
 
     return () => (
-      <div class="flex min-h-0 flex-col gap-5">
-        {props.tabs && (
-          <div role="tablist" aria-label="播放器偏好分类" class="tabs tabs-border">
-            <button
-              type="button"
-              role="tab"
-              class={['tab', props.tab === 'play' && 'tab-active font-medium']}
-              aria-selected={props.tab === 'play'}
-              onClick={() => emit('update:tab', 'play')}
-            >
-              播放
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class={['tab', props.tab === 'shortcuts' && 'tab-active font-medium']}
-              aria-selected={props.tab === 'shortcuts'}
-              onClick={() => emit('update:tab', 'shortcuts')}
-            >
-              快捷键
-            </button>
-          </div>
-        )}
-
+      <div class="flex min-h-0 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class="flex flex-col gap-6">
+          <div class="flex flex-col gap-6 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-1 sm:pl-7">
             <section>
               <h3 class="text-base-content text-sm font-medium">控制</h3>
               <div class="bg-base-content/5 divide-base-content/10 mt-3 divide-y rounded-xl px-3">

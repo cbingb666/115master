@@ -1,6 +1,6 @@
 <template>
-  <div class="flex min-h-0 flex-col" data-player-shortcuts-preferences>
-    <div class="flex flex-col gap-6 pb-4">
+  <div class="relative flex min-h-0 flex-col sm:h-full" data-player-shortcuts-preferences>
+    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-1 sm:pb-32 sm:pl-7">
       <section v-for="group in groups" :key="group.key">
         <h3 class="text-base-content mb-3 text-sm font-medium">
           {{ group.name }}
@@ -20,27 +20,34 @@
       </section>
     </div>
 
-    <div class="bg-base-100 border-base-content/10 sticky bottom-0 -mx-1 mt-auto flex justify-end gap-2 border-t px-1 py-3">
-      <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileChange">
-      <Button variant="ghost" size="sm" @click="handleImport">
-        <Icon :name="I.IMPORT" class="size-3.5" />
-        导入
-      </Button>
-      <Button variant="ghost" size="sm" @click="handleExport">
-        <Icon :name="I.EXPORT" class="size-3.5" />
-        导出
-      </Button>
-      <Button v-if="shortcuts.hasCustomConfig.value" variant="ghost" size="sm" @click="handleResetAll">
-        <Icon :name="I.RESET_ALL" class="size-3.5" />
-        重置全部
-      </Button>
+    <div
+      data-player-shortcuts-actions
+      class="from-base-100/95 via-base-100/70 pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-center bg-linear-to-t to-transparent px-3 pt-12 pb-3 sm:absolute sm:inset-x-0 sm:mx-0 sm:justify-end"
+    >
+      <FloatingDock :content-key="shortcuts.hasCustomConfig.value ? 'custom' : 'default'">
+        <div role="toolbar" aria-label="快捷键配置操作" class="flex items-center gap-1 p-1">
+          <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileChange">
+          <Button variant="ghost" size="sm" @click="handleImport">
+            <Icon :name="I.IMPORT" class="size-3.5" />
+            导入
+          </Button>
+          <Button variant="ghost" size="sm" @click="handleExport">
+            <Icon :name="I.EXPORT" class="size-3.5" />
+            导出
+          </Button>
+          <Button v-if="shortcuts.hasCustomConfig.value" variant="ghost" size="sm" @click="handleResetAll">
+            <Icon :name="I.RESET_ALL" class="size-3.5" />
+            重置全部
+          </Button>
+        </div>
+      </FloatingDock>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import { Button } from '@115master/ui'
+import { Button, FloatingDock } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
 import ShortcutsItem from '@/components/XPlayer/components/Shortcuts/components/ShortcutsItem.vue'
 import { ACTION_GROUPS, EXPORT_FILE_PREFIX } from '@/components/XPlayer/components/Shortcuts/shortcuts.const'

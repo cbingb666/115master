@@ -79,7 +79,7 @@ const PreferencesContent = defineComponent({
       const showMenu = props.section === null
 
       return (
-        <div class="flex flex-col gap-4 sm:h-full sm:min-h-0 sm:flex-row">
+        <div class="flex flex-col gap-4 sm:h-full sm:min-h-0 sm:flex-row sm:gap-0">
           {/* 桌面端:始终显示左侧菜单,移动端:仅在 menu 层级显示 */}
           <nav
             class={[
@@ -90,28 +90,56 @@ const PreferencesContent = defineComponent({
             ]}
           >
             {PREFERENCE_SECTIONS.map(section => (
-              <button
-                key={section.id}
-                type="button"
-                class={[
-                  'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
-                  display.value === section.id
-                    ? 'bg-base-content/10 text-base-content font-medium'
-                    : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
-                ]}
-                onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
-              >
-                <Icon name={ICONS[section.id]} class="text-base" />
-                <span>{section.label}</span>
-                <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
-              </button>
+              <div key={section.id} class="flex flex-col gap-1">
+                <button
+                  type="button"
+                  class={[
+                    'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                    display.value === section.id
+                      ? section.id === 'player' && isDesktop.value
+                        ? 'text-base-content font-medium'
+                        : 'bg-base-content/10 text-base-content font-medium'
+                      : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                  ]}
+                  aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
+                  onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
+                >
+                  <Icon name={ICONS[section.id]} class="text-base" />
+                  <span>{section.label}</span>
+                  <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
+                </button>
+
+                {section.id === 'player' && display.value === 'player' && isDesktop.value && (
+                  <div class="border-base-content/10 ml-5 flex flex-col gap-1 border-l pl-3">
+                    {PLAYER_PREFERENCE_SECTIONS.map(child => (
+                      <button
+                        key={child.id}
+                        type="button"
+                        class={[
+                          'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                          props.section?.[0] === 'player' && props.section[1] === child.id
+                            ? 'bg-base-content/10 text-base-content font-medium'
+                            : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                        ]}
+                        aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}
+                        onClick={() => pick(child.target)}
+                      >
+                        {child.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
           </nav>
 
           {/* 移动端 menu 层级不可见、section 层级显示;桌面端反之 */}
           <div
             class={[
-              'flex-1 sm:min-h-0 sm:overflow-y-auto sm:pr-1 sm:pl-3',
+              'flex-1 sm:min-h-0',
+              display.value === 'player'
+                ? 'sm:overflow-hidden'
+                : 'sm:overflow-y-auto sm:pr-1 sm:pl-7',
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >
@@ -164,8 +192,6 @@ const PreferencesContent = defineComponent({
             {display.value === 'player' && (props.section?.length !== 1 || isDesktop.value) && (
               <PlayerPreferences
                 tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
-                tabs={isDesktop.value}
-                onUpdate:tab={tab => pick(['player', tab])}
               />
             )}
 

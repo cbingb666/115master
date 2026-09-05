@@ -68,14 +68,14 @@ test.describe('控制栏', () => {
     const menu = page.getByRole('menu', { name: '播放器操作' })
     await menu.getByText('偏好设置', { exact: true }).click()
 
-    /** 设置弹窗：播放/快捷键两个标签页 */
+    /** 设置弹窗：播放器下展开播放/快捷键二级导航 */
     const settings = page.getByRole('dialog', { name: '偏好设置' })
     await expect(settings).toBeVisible()
     await expect(settings.locator('.ui-dialog__content.ui-scrollbar-md')).toHaveCount(1)
-    await expect(settings.getByRole('tab', { name: '播放' })).toBeVisible()
-    await settings.getByRole('tab', { name: '快捷键' }).click()
+    await expect(settings.getByRole('button', { name: '播放', exact: true })).toHaveAttribute('aria-current', 'page')
+    await settings.getByRole('button', { name: '快捷键', exact: true }).click()
     await expect(settings.getByText('播放/暂停', { exact: true })).toBeVisible()
-    await settings.getByRole('tab', { name: '播放' }).click()
+    await settings.getByRole('button', { name: '播放', exact: true }).click()
 
     /** 自动播放默认开启；关闭后写入 x-player-preferences */
     const toggle = settings.getByRole('checkbox', { name: '自动播放' })

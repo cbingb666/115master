@@ -79,6 +79,8 @@
 
     .app-preferences-dialog .ui-navigation-stack__page {
       block-size: 100%;
+      padding-block-end: 0;
+      padding-inline-end: 0;
     }
   }
 }
