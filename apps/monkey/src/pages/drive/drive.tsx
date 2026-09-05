@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, DndMonitor, Drawer, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -142,7 +142,7 @@ const Drive = defineComponent({
     function renderMore() {
       if (more.value === 'tags') {
         return (
-          <div class="-m-5">
+          <div class="-mx-5 pb-24">
             <TagFilterOptions
               value={tagDraft.value}
               actions={false}
@@ -159,7 +159,7 @@ const Drive = defineComponent({
 
       if (more.value === 'sort') {
         return (
-          <div class="-m-5">
+          <div class="-mx-5">
             <SortOptions
               {...sorter.value}
               onSort={(order, asc, fc_mix) => {
@@ -173,7 +173,7 @@ const Drive = defineComponent({
 
       if (more.value === 'filter') {
         return (
-          <div class="-m-5">
+          <div class="-mx-5">
             <FilterOptions
               value={store.query.type}
               onFilter={(value) => {
@@ -390,64 +390,65 @@ const Drive = defineComponent({
                 <Icon class="text-xl" name={I.MORE} />
               </Button>
             </div>
-            <Drawer
+            <Dialog
               open={moreOpen.value}
               label="更多操作"
-              placement="bottom"
-              size="md"
+              immersive
+              size="lg"
               onUpdate:open={value => moreOpen.value = value}
               onClosed={() => more.value = 'menu'}
             >
-              <div class="flex min-h-0 w-full flex-1">
-                <NavigationStack
-                  fill
-                  class="h-full w-full"
-                  title={moreTitle.value}
-                  pageKey={more.value}
-                  depth={more.value === 'menu' ? 0 : 1}
-                  canGoBack={more.value !== 'menu'}
-                  backLabel="返回更多操作"
-                  closeLabel="关闭更多操作"
-                  onBack={() => more.value = 'menu'}
-                  onDismiss={() => moreOpen.value = false}
-                >
-                  {{
-                    default: () => renderMore(),
-                    ...(more.value === 'tags'
-                      ? {
-                          actions: () => (
-                            <div class="flex w-full items-center justify-between gap-3 px-5 pt-4 pb-5">
-                              <span class="text-base-content/50 text-xs">{`已选 ${tagDraft.value.length} 个`}</span>
-                              <div class="flex items-center gap-2">
-                                <Button
-                                  data-cancel-tags=""
-                                  variant="glass-floating"
-                                  size="sm"
-                                  onClick={() => more.value = 'menu'}
-                                >
-                                  取消
-                                </Button>
-                                <Button
-                                  data-apply-tags=""
-                                  color="primary"
-                                  variant="glass-floating"
-                                  size="sm"
-                                  onClick={() => {
-                                    store.changeTags(tagDraft.value)
-                                    moreOpen.value = false
-                                  }}
-                                >
-                                  应用筛选
-                                </Button>
-                              </div>
-                            </div>
-                          ),
-                        }
-                      : {}),
-                  }}
-                </NavigationStack>
-              </div>
-            </Drawer>
+              {{
+                default: () => (
+                  <NavigationStack
+                    fill
+                    immersive
+                    class="h-[min(32rem,calc(100dvh-1rem))] w-full"
+                    title={moreTitle.value}
+                    pageKey={more.value}
+                    depth={more.value === 'menu' ? 0 : 1}
+                    canGoBack={more.value !== 'menu'}
+                    backLabel="返回更多操作"
+                    closeLabel="关闭更多操作"
+                    onBack={() => more.value = 'menu'}
+                    onDismiss={() => moreOpen.value = false}
+                  >
+                    {renderMore()}
+                  </NavigationStack>
+                ),
+                ...(more.value === 'tags'
+                  ? {
+                      actions: () => (
+                        <>
+                          <span class="text-base-content/50 w-full basis-full text-xs max-sm:[&~.ui-button]:basis-0">
+                            {`已选 ${tagDraft.value.length} 个`}
+                          </span>
+                          <Button
+                            data-cancel-tags=""
+                            variant="glass-floating"
+                            size="sm"
+                            onClick={() => more.value = 'menu'}
+                          >
+                            取消
+                          </Button>
+                          <Button
+                            data-apply-tags=""
+                            color="primary"
+                            variant="glass-floating"
+                            size="sm"
+                            onClick={() => {
+                              store.changeTags(tagDraft.value)
+                              moreOpen.value = false
+                            }}
+                          >
+                            应用筛选
+                          </Button>
+                        </>
+                      ),
+                    }
+                  : {}),
+              }}
+            </Dialog>
           </HeaderEnd>
         </Header>
       )

@@ -39,6 +39,10 @@ const props = {
     type: Boolean,
     default: false,
   },
+  immersive: {
+    type: Boolean,
+    default: false,
+  },
   backLabel: {
     type: String,
     default: undefined,
@@ -153,7 +157,11 @@ export const NavigationStack = defineComponent({
 
       return (
         <div
-          class={['ui-navigation-stack', props.fill && 'ui-navigation-stack--fill']}
+          class={[
+            'ui-navigation-stack',
+            props.fill && 'ui-navigation-stack--fill',
+            props.immersive && 'ui-navigation-stack--immersive',
+          ]}
           data-ui-navigation-stack=""
           data-ui-navigation-direction={direction.value}
         >
@@ -163,8 +171,8 @@ export const NavigationStack = defineComponent({
                 {props.canGoBack && (
                   <Button
                     key="back"
-                    variant="ghost"
-                    shape="square"
+                    variant={props.immersive ? 'glass-floating' : 'ghost'}
+                    shape={props.immersive ? 'circle' : 'square'}
                     aria-label={back}
                     title={back}
                     onClick={() => emit('back')}
@@ -182,8 +190,8 @@ export const NavigationStack = defineComponent({
             </div>
 
             <Button
-              variant="ghost"
-              shape="square"
+              variant={props.immersive ? 'glass-floating' : 'ghost'}
+              shape={props.immersive ? 'circle' : 'square'}
               aria-label={close}
               title={close}
               onClick={() => emit('dismiss')}

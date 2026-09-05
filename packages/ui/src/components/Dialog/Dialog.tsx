@@ -224,7 +224,13 @@ export const Dialog = defineComponent({
 
             {slots.default && <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default()}</div>}
 
-            {slots.actions && <footer class="ui-dialog__actions">{slots.actions()}</footer>}
+            {slots.actions && (
+              <footer
+                class="ui-dialog__actions pt-4 pe-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] ps-[max(1.25rem,env(safe-area-inset-left))]"
+              >
+                {slots.actions()}
+              </footer>
+            )}
           </div>
         )}
       </ModalRoot>

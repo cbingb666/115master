@@ -50,8 +50,21 @@ test.describe('排序 / 筛选', () => {
 
     await page.getByRole('button', { name: '更多操作' }).click()
     const sheet = page.getByRole('dialog', { name: '更多操作' })
+    await expect(sheet).toHaveAttribute('data-ui-dialog-immersive', 'true')
+    await expect(sheet).toHaveAttribute('data-ui-dialog-placement', 'bottom')
     await expect(sheet.getByRole('heading', { level: 2, name: '更多操作' })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: '关闭更多操作' })).toBeVisible()
+    const close = sheet.getByRole('button', { name: '关闭更多操作' })
+    await expect(close).toHaveClass(/ui-glass-floating/)
+    await expect(close).toHaveClass(/btn-circle/)
+    const top = await close.evaluate((button) => {
+      const header = button.parentElement!
+      return {
+        border: getComputedStyle(header).borderBottomWidth,
+        fade: getComputedStyle(header, '::before').backgroundImage,
+      }
+    })
+    expect(top.border).toBe('0px')
+    expect(top.fade).toContain('linear-gradient')
     const settings = sheet.getByRole('group', { name: '更多操作设置' })
 
     const names = await settings.getByRole('button').evaluateAll(buttons => (
@@ -65,16 +78,19 @@ test.describe('排序 / 筛选', () => {
     ])
     await expect(settings.getByRole('radiogroup', { name: '布局' })).toBeVisible()
     await expect(settings.getByRole('radio', { name: '卡片' })).toHaveAttribute('aria-checked', 'true')
-    const panel = sheet.locator('[data-ui-drawer-panel]')
+    const panel = sheet.locator('[data-ui-dialog-panel]')
     const widths = await sheet.evaluate(element => ({
       navigation: Math.round(element.querySelector<HTMLElement>('[data-ui-navigation-stack]')!.getBoundingClientRect().width),
-      panel: Math.round(element.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getBoundingClientRect().width),
+      panel: Math.round(element.querySelector<HTMLElement>('[data-ui-dialog-panel]')!.getBoundingClientRect().width),
     }))
     expect(widths.panel - widths.navigation).toBeLessThanOrEqual(2)
     const height = await panel.evaluate(element => Math.round(element.getBoundingClientRect().height))
 
     await settings.getByRole('button', { name: '排序，当前名称 A–Z' }).click()
     await expect(sheet.getByRole('heading', { level: 2, name: '排序' })).toBeVisible()
+    const back = sheet.getByRole('button', { name: '返回更多操作' })
+    await expect(back).toHaveClass(/ui-glass-floating/)
+    await expect(back).toHaveClass(/btn-circle/)
     await expect(sheet.getByRole('radiogroup', { name: '排序方式' })).toBeVisible()
     await expect.poll(() => panel.evaluate(element => Math.round(element.getBoundingClientRect().height))).toBe(height)
     await expect(settings).toHaveCount(0)
@@ -115,8 +131,40 @@ test.describe('排序 / 筛选', () => {
     const apply = sheet.getByRole('button', { name: '应用筛选' })
     await expect(cancel).toHaveClass(/ui-glass-floating/)
     await expect(apply).toHaveClass(/ui-glass-floating/)
+    const bottom = await cancel.evaluate((button) => {
+      const footer = button.closest('footer')!
+      return {
+        border: getComputedStyle(footer).borderTopWidth,
+        fade: getComputedStyle(footer, '::before').backgroundImage,
+        paddingBottom: getComputedStyle(footer).paddingBottom,
+        position: getComputedStyle(footer).position,
+      }
+    })
+    expect(bottom.border).toBe('0px')
+    expect(bottom.fade).toContain('linear-gradient')
+    expect(bottom.paddingBottom).toBe('20px')
+    expect(bottom.position).toBe('absolute')
+    const selected = sheet.getByText('已选 0 个', { exact: true })
     await expect.poll(async () => {
-      const panel = await sheet.locator('[data-ui-drawer-panel]').boundingBox()
+      const [selectedBox, cancelBox, applyBox] = await Promise.all([
+        selected.boundingBox(),
+        cancel.boundingBox(),
+        apply.boundingBox(),
+      ])
+      if (!selectedBox || !cancelBox || !applyBox)
+        return null
+      return {
+        countAboveButtons: Math.min(cancelBox.y, applyBox.y) - selectedBox.y - selectedBox.height >= 8,
+        equalButtonWidths: Math.abs(cancelBox.width - applyBox.width) <= 1,
+        sameButtonRow: Math.abs(cancelBox.y - applyBox.y) <= 1,
+      }
+    }).toEqual({
+      countAboveButtons: true,
+      equalButtonWidths: true,
+      sameButtonRow: true,
+    })
+    await expect.poll(async () => {
+      const panel = await sheet.locator('[data-ui-dialog-panel]').boundingBox()
       const button = await apply.boundingBox()
       if (!panel || !button)
         return Number.POSITIVE_INFINITY

@@ -18,6 +18,7 @@ const meta = preview.meta({
     depth: { control: { type: 'number', min: 0, step: 1 } },
     canGoBack: { control: 'boolean' },
     fill: { control: 'boolean' },
+    immersive: { control: 'boolean' },
     backLabel: { control: 'text' },
     closeLabel: { control: 'text' },
   },
