@@ -28,6 +28,13 @@ interface ShortcutDrag {
   type: 'shortcut'
 }
 
+interface ShortcutMenu {
+  id: string
+  name: string
+  x: number
+  y: number
+}
+
 interface TagMenu {
   tag: Tag
   x: number
@@ -51,6 +58,7 @@ const SiderContent = defineComponent({
     const shortcuts = useShortcutStore()
     const tags = useTagStore()
     const context = ref<TagMenu>()
+    const shortcutContext = ref<ShortcutMenu>()
     const dragging = ref('')
     const sourceIndex = computed(() => shortcuts.items.findIndex(item => item.id === dragging.value))
     const targetIndex = ref(-1)
@@ -88,6 +96,22 @@ const SiderContent = defineComponent({
       })
       if (confirmed)
         await action.setShortcut(id, false)
+    }
+
+    const shortcutActions: ActionMenuGroup[] = [[{
+      id: 'delete',
+      label: '删除',
+      leading: actionIcon(I.DELETE),
+      tone: 'destructive',
+      onSelect: () => {
+        if (shortcutContext.value)
+          return removeShortcut(shortcutContext.value.id, shortcutContext.value.name)
+      },
+    }]]
+
+    function openShortcutMenu(id: string, name: string, event: MouseEvent) {
+      event.preventDefault()
+      shortcutContext.value = { id, name, x: event.clientX, y: event.clientY }
     }
 
     const tagActions: ActionMenuGroup[] = [
@@ -186,6 +210,12 @@ const SiderContent = defineComponent({
         <div class="flex-none">
           <Menu />
         </div>
+        {(shortcuts.items.length > 0 || tags.tags.length > 0) && (
+          <hr
+            class="border-base-content/5 my-3 w-full flex-none border-t"
+            aria-label="快捷入口和标签"
+          />
+        )}
         <div
           class={[...scrollbar('xs'), '-mr-2 min-h-0 flex-1 overflow-y-auto pr-2']}
           role="region"
@@ -193,7 +223,7 @@ const SiderContent = defineComponent({
           tabindex={0}
         >
           {shortcuts.items.length > 0 && (
-            <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="快捷入口">
+            <nav aria-label="快捷入口">
               <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
                 快捷入口
               </h2>
@@ -215,6 +245,7 @@ const SiderContent = defineComponent({
                             ]}
                             data-app-shortcut-id={item.id}
                             data-app-shortcut-sort-source={active && dragging.value === item.id}
+                            onContextmenu={event => openShortcutMenu(item.id, item.name, event)}
                           >
                             <DndSource
                               payload={() => ({ id: item.id, type: 'shortcut' } satisfies ShortcutDrag)}
@@ -229,7 +260,7 @@ const SiderContent = defineComponent({
                                     {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                       <div ref={fileTarget.ref} class="relative h-9">
                                         <RouterLink
-                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-9 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
+                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
                                           activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                           data-drop-zone={fileHovering}
                                           title={item.name}
@@ -237,14 +268,6 @@ const SiderContent = defineComponent({
                                         >
                                           <span class="truncate">{item.name}</span>
                                         </RouterLink>
-                                        <button
-                                          type="button"
-                                          aria-label={`删除快捷入口：${item.name}`}
-                                          class="text-base-content/40 hover:bg-error/10 hover:text-error focus-visible:ring-primary absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-md opacity-100 focus-visible:ring-2 focus-visible:outline-none md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                                          onClick={() => void removeShortcut(item.id, item.name)}
-                                        >
-                                          <Icon name={I.DELETE} size="sm" />
-                                        </button>
                                         <button
                                           type="button"
                                           aria-label={`拖动快捷入口：${item.name}`}
@@ -282,19 +305,25 @@ const SiderContent = defineComponent({
             </nav>
           )}
           {tags.tags.length > 0 && (
-            <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="标签">
+            <nav
+              class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-3 border-t pt-3' : ''}
+              aria-label="标签"
+            >
               <div class="mb-1.5 flex items-center gap-1">
                 <h2 class="text-base-content/50 flex-1 text-xs font-medium">
                   标签
                 </h2>
-                <RouterLink
-                  class="text-base-content/40 hover:bg-base-content/5 hover:text-base-content focus-visible:ring-primary flex size-7 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
-                  aria-label="管理标签"
-                  title="管理标签"
-                  to="/tags"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  shape="circle"
+                  class="text-base-content/40"
+                  aria-label="新建标签"
+                  title="新建标签"
+                  onClick={() => commands.open()}
                 >
-                  <Icon name={I.RIGHT} size="sm" />
-                </RouterLink>
+                  <Icon name={I.PLUS} size="sm" />
+                </Button>
               </div>
               <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
                 {tags.tags.map(tag => (
@@ -339,6 +368,16 @@ const SiderContent = defineComponent({
           <progress class="progress progress-sm progress-primary w-38" max={100} value={percent.value} />
         </div>
         <div class="bg-base-content/5 my-3 h-px w-full" />
+        <ActionMenu
+          aria-label="快捷入口操作"
+          groups={shortcutActions}
+          open={shortcutContext.value !== undefined}
+          position={shortcutContext.value ?? { x: 0, y: 0 }}
+          onUpdate:open={(open) => {
+            if (!open)
+              shortcutContext.value = undefined
+          }}
+        />
         <ActionMenu
           aria-label="标签操作"
           groups={tagActions}

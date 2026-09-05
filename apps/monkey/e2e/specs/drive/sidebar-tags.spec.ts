@@ -33,47 +33,47 @@ test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签',
 
   const sidebar = page.locator('.ui-glass-panel')
   const region = sidebar.getByRole('region', { name: '快捷入口和标签' })
+  const separator = sidebar.getByRole('separator', { name: '快捷入口和标签' })
   const shortcuts = region.getByRole('navigation', { name: '快捷入口' })
   const tags = region.getByRole('navigation', { name: '标签' })
-  const manage = tags.getByRole('link', { name: '管理标签' })
   const all = sidebar.getByRole('link', { name: '全部', exact: true })
   const progress = sidebar.getByRole('progressbar')
   const last = tags.getByRole('link', { name: '标签 21', exact: true })
 
-  await expect(manage).toHaveAttribute('href', '#/tags')
+  await expect(tags.getByRole('link', { name: '管理标签' })).toHaveCount(0)
   await expect(region).toHaveCSS('overflow-y', 'auto')
+  await expect(region.getByRole('separator', { name: '快捷入口和标签' })).toHaveCount(0)
   await expect(tags.getByRole('list')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(region.getByRole('link', { name: '全部', exact: true })).toHaveCount(0)
   await expect(region.getByRole('progressbar')).toHaveCount(0)
 
   const panelBox = await sidebar.boundingBox()
   const regionBox = await region.boundingBox()
+  const separatorBox = await separator.boundingBox()
   const shortcutsBox = await shortcuts.boundingBox()
   const tagsBox = await tags.boundingBox()
-  const headingBox = await tags.getByRole('heading', { name: '标签' }).boundingBox()
-  const manageBox = await manage.boundingBox()
   const allBox = await all.boundingBox()
   const progressBox = await progress.boundingBox()
   const lastBox = await last.boundingBox()
   expect(panelBox).not.toBeNull()
   expect(regionBox).not.toBeNull()
+  expect(separatorBox).not.toBeNull()
   expect(shortcutsBox).not.toBeNull()
   expect(tagsBox).not.toBeNull()
-  expect(headingBox).not.toBeNull()
-  expect(manageBox).not.toBeNull()
   expect(allBox).not.toBeNull()
   expect(progressBox).not.toBeNull()
   expect(lastBox).not.toBeNull()
   expect(Math.abs(panelBox!.x + panelBox!.width - regionBox!.x - regionBox!.width - 8)).toBeLessThanOrEqual(1)
   expect(shortcutsBox!.y).toBeLessThan(tagsBox!.y)
-  expect(manageBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width)
 
   await region.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
   await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
   const afterAll = await all.boundingBox()
+  const afterSeparator = await separator.boundingBox()
   const afterProgress = await progress.boundingBox()
   const afterLast = await last.boundingBox()
   expect(afterAll!.y).toBe(allBox!.y)
+  expect(afterSeparator!.y).toBe(separatorBox!.y)
   expect(afterProgress!.y).toBe(progressBox!.y)
   expect(afterLast!.y).toBeLessThan(lastBox!.y)
   expect(errors).toEqual([])
@@ -119,6 +119,34 @@ test('侧边栏显示标签列表、移除原标签入口并可按单标签筛�
   await expect.poll(() => searches.length).toBe(1)
   expect(searches[0]!.searchParams.get('file_label')).toBe('1')
   await expect(tags.locator('[aria-current="page"]')).toHaveText('电影')
+  expect(errors).toEqual([])
+})
+
+test('侧边栏标签标题右侧可以新建标签', async ({ page }) => {
+  const errors = watch(page)
+  await boot(page, {
+    mocks: api => api.override(LABEL_RE, ({ route }) => json(route, {
+      state: true,
+      data: {
+        total: 1,
+        list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+      },
+    })),
+  })
+
+  const tags = page.locator('.ui-glass-panel').getByRole('navigation', { name: '标签' })
+  const headingBox = await tags.getByRole('heading', { name: '标签' }).boundingBox()
+  const add = tags.getByRole('button', { name: '新建标签' })
+  const addBox = await add.boundingBox()
+  expect(headingBox).not.toBeNull()
+  expect(addBox).not.toBeNull()
+  expect(addBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width)
+
+  await add.click()
+
+  const dialog = page.getByRole('dialog', { name: '新建标签' })
+  await expect(dialog.getByRole('textbox', { name: '名称' })).toHaveValue('')
+  await dialog.getByRole('button', { name: '取消' }).click()
   expect(errors).toEqual([])
 })
 

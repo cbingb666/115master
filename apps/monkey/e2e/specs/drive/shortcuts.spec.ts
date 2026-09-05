@@ -60,7 +60,7 @@ test.describe('快捷入口', () => {
     expect(errors).toEqual([])
   })
 
-  test('悬停侧边栏快捷入口可在确认后删除且不会跳转', async ({ page }) => {
+  test('右键侧边栏快捷入口可在确认后删除且不会跳转', async ({ page }) => {
     const errors = watch(page)
     const operations: string[] = []
     let active = true
@@ -84,13 +84,12 @@ test.describe('快捷入口', () => {
 
     const shortcuts = page.locator('.ui-glass-panel').getByRole('navigation', { name: '快捷入口' })
     const shortcut = shortcuts.locator('[data-app-shortcut-id="1001"]')
-    const remove = shortcut.getByRole('button', { name: '删除快捷入口：云下载' })
     const url = page.url()
 
-    await expect(remove).toHaveCSS('opacity', '0')
-    await shortcut.hover()
-    await expect(remove).toHaveCSS('opacity', '1')
-    await remove.click()
+    await expect(shortcut.getByRole('button', { name: '删除快捷入口：云下载' })).toHaveCount(0)
+    await shortcut.click({ button: 'right' })
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['删除'])
+    await menu(page).getByRole('menuitem', { name: '删除' }).click()
 
     const dialog = page.getByRole('dialog', { name: '删除快捷入口' })
     await expect(dialog).toContainText('确定删除快捷入口“云下载”吗？文件夹本身不会被删除。')
@@ -100,8 +99,8 @@ test.describe('快捷入口', () => {
     await expect(shortcut).toBeVisible()
     expect(operations).toEqual([])
 
-    await shortcut.hover()
-    await remove.click()
+    await shortcut.click({ button: 'right' })
+    await menu(page).getByRole('menuitem', { name: '删除' }).click()
     await dialog.getByRole('button', { name: '删除', exact: true }).click()
 
     await expect(shortcut).toHaveCount(0)
@@ -206,7 +205,6 @@ test.describe('快捷入口', () => {
             height: 512,
             icons: {
               'reorder-two-outline': { body: '<path fill="currentColor" d="M0 0h512v512H0z"/>' },
-              'trash-outline': { body: '<path fill="currentColor" d="M0 0h512v512H0z"/>' },
             },
           })
         })
@@ -240,25 +238,18 @@ test.describe('快捷入口', () => {
     const source = shortcuts.getByRole('button', { name: '拖动快捷入口：云下载' })
     const sourceLink = shortcuts.getByRole('link', { name: '云下载', exact: true })
     const sourceLabel = sourceLink.locator('span')
-    const remove = shortcuts.getByRole('button', { name: '删除快捷入口：云下载' })
     const target = shortcuts.getByRole('link', { name: '2. 🇯🇵 - Japanese', exact: true })
     const handleBox = await source.boundingBox()
     const linkBox = await sourceLink.boundingBox()
     const idleLabelBox = await sourceLabel.boundingBox()
-    const removeBox = await remove.boundingBox()
     expect(handleBox).not.toBeNull()
     expect(linkBox).not.toBeNull()
     expect(idleLabelBox).not.toBeNull()
-    expect(removeBox).not.toBeNull()
     expect(Math.abs(idleLabelBox!.x - linkBox!.x - 12)).toBeLessThanOrEqual(1)
     await expect(source.locator('svg')).toHaveCSS('width', '24px')
     await expect(source.locator('svg')).toHaveCSS('height', '24px')
-    await expect(remove.locator('svg')).toHaveCSS('width', '16px')
-    await expect(remove.locator('svg')).toHaveCSS('height', '16px')
     expect(handleBox!.width).toBe(28)
     expect(handleBox!.height).toBe(28)
-    expect(removeBox!.width).toBe(28)
-    expect(removeBox!.height).toBe(28)
     await expect(source).toHaveCSS('opacity', '0')
     await source.hover()
     await expect(source).toHaveCSS('opacity', '1')
@@ -268,7 +259,6 @@ test.describe('快捷入口', () => {
     }).toBe(24)
     const labelBox = await sourceLabel.boundingBox()
     expect(handleBox!.x + handleBox!.width).toBeLessThanOrEqual(labelBox!.x)
-    expect(labelBox!.x + labelBox!.width).toBeLessThanOrEqual(removeBox!.x)
     const targetRing = await target.evaluate(element => getComputedStyle(element).boxShadow)
     const list = shortcuts.getByRole('list')
     const listHeight = await list.evaluate(element => Math.round(element.getBoundingClientRect().height))
