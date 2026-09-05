@@ -88,15 +88,20 @@ test.describe('排序 / 筛选', () => {
   test('窄屏通过更多选择多个标签并用胶囊编辑或清除', async ({ page }) => {
     const errors = watch(page)
     const searches = record(page, SEARCH_RE)
-    await page.setViewportSize({ width: 375, height: 812 })
+    await page.setViewportSize({ width: 375, height: 1024 })
     await boot(page, {
       mocks: api => api.override(LABEL_RE, ({ route }) => json(route, {
         state: true,
         data: {
-          total: 2,
+          total: 20,
           list: [
             { id: '1', name: '电影', color: '#FF4B30' },
             { id: '2', name: '4K', color: '#2670FC' },
+            ...Array.from({ length: 18 }, (_, index) => ({
+              id: String(index + 3),
+              name: `标签 ${index + 3}`,
+              color: '#CCCCCC',
+            })),
           ],
         },
       })),
@@ -106,6 +111,21 @@ test.describe('排序 / 筛选', () => {
     const more = page.getByRole('dialog', { name: '更多操作' })
     await more.getByRole('button', { name: '标签筛选，未选择' }).click()
     const sheet = more
+    const cancel = sheet.getByRole('button', { name: '取消' })
+    const apply = sheet.getByRole('button', { name: '应用筛选' })
+    await expect(cancel).toHaveClass(/ui-glass-floating/)
+    await expect(apply).toHaveClass(/ui-glass-floating/)
+    await expect.poll(async () => {
+      const panel = await sheet.locator('[data-ui-drawer-panel]').boundingBox()
+      const button = await apply.boundingBox()
+      if (!panel || !button)
+        return Number.POSITIVE_INFINITY
+      return panel.y + panel.height - button.y - button.height
+    }).toBeCloseTo(21, 0)
+    await expect.poll(() => sheet.locator('*').evaluateAll(elements => elements.filter((element) => {
+      const style = getComputedStyle(element)
+      return /auto|scroll/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 1
+    }).length)).toBe(1)
     await sheet.getByRole('checkbox', { name: '电影' }).check()
     await sheet.getByRole('checkbox', { name: '4K' }).check()
     await sheet.getByRole('button', { name: '应用筛选' }).click()

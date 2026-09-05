@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
 import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
-import { computed, defineComponent, onMounted, ref, shallowRef, useId } from 'vue'
+import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { errorFeedback } from '@/utils/errorFeedback'
@@ -17,7 +17,7 @@ const TagFilterOptions = defineComponent({
     },
     onApply: {
       type: Function as PropType<(ids: string[]) => void>,
-      required: true,
+      default: undefined,
     },
     onCancel: {
       type: Function as PropType<() => void>,
@@ -25,6 +25,18 @@ const TagFilterOptions = defineComponent({
     },
     onManage: {
       type: Function as PropType<() => void>,
+      default: undefined,
+    },
+    actions: {
+      type: Boolean,
+      default: true,
+    },
+    scrollable: {
+      type: Boolean,
+      default: true,
+    },
+    onUpdateValue: {
+      type: Function as PropType<(ids: string[]) => void>,
       default: undefined,
     },
   },
@@ -39,11 +51,17 @@ const TagFilterOptions = defineComponent({
         return store.tags
       return store.tags.filter(tag => tag.name.toLowerCase().includes(value))
     })
-    const ids = computed(() => {
-      const known = store.tags.filter(tag => selected.value.has(tag.id)).map(tag => tag.id)
+    function order(value: Set<string>) {
+      const known = store.tags.filter(tag => value.has(tag.id)).map(tag => tag.id)
       const found = new Set(known)
-      return [...known, ...[...selected.value].filter(id => !found.has(id)).sort()]
-    })
+      return [...known, ...[...value].filter(id => !found.has(id)).sort()]
+    }
+    const ids = computed(() => order(selected.value))
+
+    function update(value: Set<string>) {
+      selected.value = value
+      props.onUpdateValue?.(order(value))
+    }
 
     function toggle(id: string, on: boolean) {
       const next = new Set(selected.value)
@@ -51,13 +69,14 @@ const TagFilterOptions = defineComponent({
         next.add(id)
       else
         next.delete(id)
-      selected.value = next
+      update(next)
     }
 
     onMounted(() => {
       if (store.tags.length === 0 && !store.loading)
         void store.load()
     })
+    watch(() => props.value, value => selected.value = new Set(value))
 
     return () => (
       <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
@@ -66,7 +85,7 @@ const TagFilterOptions = defineComponent({
             <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
           </div>
           {selected.value.size > 0 && (
-            <Button variant="ghost" size="xs" onClick={() => selected.value = new Set()}>
+            <Button variant="ghost" size="xs" onClick={() => update(new Set())}>
               清除
             </Button>
           )}
@@ -85,7 +104,12 @@ const TagFilterOptions = defineComponent({
           </label>
         )}
 
-        <div class={[...scrollbar(), 'flex max-h-[35vh] min-h-20 flex-col overflow-y-auto']}>
+        <div class={[
+          ...(props.scrollable ? scrollbar() : []),
+          'flex min-h-20 flex-col',
+          props.scrollable && 'max-h-[35vh] overflow-y-auto',
+        ]}
+        >
           {store.error
             ? (
                 <div class="flex items-center justify-center py-6">
@@ -147,24 +171,28 @@ const TagFilterOptions = defineComponent({
                     )}
         </div>
 
-        <div class="border-base-content/10 mt-2 flex items-center justify-between gap-3 border-t pt-3">
-          <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
-          <div class="flex items-center gap-2">
-            {props.onCancel && (
-              <Button data-cancel-tags="" variant="ghost" size="sm" onClick={() => props.onCancel?.()}>
-                取消
-              </Button>
-            )}
-            <Button
-              data-apply-tags=""
-              color="primary"
-              size="sm"
-              onClick={() => props.onApply(ids.value)}
-            >
-              应用筛选
-            </Button>
+        {props.actions && (
+          <div class="border-base-content/10 mt-2 flex items-center justify-between gap-3 border-t pt-3">
+            <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
+            <div class="flex items-center gap-2">
+              {props.onCancel && (
+                <Button data-cancel-tags="" variant="ghost" size="sm" onClick={() => props.onCancel?.()}>
+                  取消
+                </Button>
+              )}
+              {props.onApply && (
+                <Button
+                  data-apply-tags=""
+                  color="primary"
+                  size="sm"
+                  onClick={() => props.onApply?.(ids.value)}
+                >
+                  应用筛选
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </section>
     )
   },

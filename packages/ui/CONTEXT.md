@@ -145,7 +145,7 @@ _Avoid_: 全局 Modal 管理器、Dialog Host、Popup Host
 _Avoid_: Navigation Stack、Popup Stack、调用方层级
 
 **Navigation Stack**：
-应用无关、由状态驱动且不拥有 Popup 或 Modal 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Dialog 或 Drawer 语义，并拥有页面标识、层级、导航状态、业务内容与本地化文案。
+应用无关、由状态驱动且不拥有 Popup 或 Modal 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Dialog 或 Drawer 语义，并拥有页面标识、层级、导航状态、业务内容与本地化文案；固定高度表面可通过 `fill` 让内容区占满剩余空间，使 actions 稳定停留在底部。
 _Avoid_: Modal Stack、设置面板、路由容器、模态外壳
 
 **Modal 服务**：

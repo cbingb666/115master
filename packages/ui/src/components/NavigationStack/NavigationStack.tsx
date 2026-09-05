@@ -35,6 +35,10 @@ const props = {
     type: Boolean,
     default: false,
   },
+  fill: {
+    type: Boolean,
+    default: false,
+  },
   backLabel: {
     type: String,
     default: undefined,
@@ -149,7 +153,7 @@ export const NavigationStack = defineComponent({
 
       return (
         <div
-          class="ui-navigation-stack"
+          class={['ui-navigation-stack', props.fill && 'ui-navigation-stack--fill']}
           data-ui-navigation-stack=""
           data-ui-navigation-direction={direction.value}
         >

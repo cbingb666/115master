@@ -55,6 +55,7 @@ const Drive = defineComponent({
     const viewType = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
     const more = ref<'filter' | 'menu' | 'page' | 'sort' | 'tags'>('menu')
     const moreOpen = ref(false)
+    const tagDraft = ref<string[]>([])
     const moreTitle = computed(() => ({
       filter: '文件类型',
       menu: '更多操作',
@@ -143,12 +144,10 @@ const Drive = defineComponent({
         return (
           <div class="-m-5">
             <TagFilterOptions
-              value={store.tagIds}
-              onApply={(ids) => {
-                store.changeTags(ids)
-                moreOpen.value = false
-              }}
-              onCancel={() => more.value = 'menu'}
+              value={tagDraft.value}
+              actions={false}
+              scrollable={false}
+              onUpdateValue={ids => tagDraft.value = ids}
               onManage={() => {
                 moreOpen.value = false
                 router.push('/tags')
@@ -212,7 +211,10 @@ const Drive = defineComponent({
                 type="button"
                 aria-label={`标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
                 class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                onClick={() => more.value = 'tags'}
+                onClick={() => {
+                  tagDraft.value = [...store.tagIds]
+                  more.value = 'tags'
+                }}
               >
                 <Icon class="text-base-content/70 text-lg" name={I.TAG} />
                 <span class="flex-1 text-sm">标签筛选</span>
@@ -398,7 +400,8 @@ const Drive = defineComponent({
             >
               <div class="flex min-h-0 w-full flex-1">
                 <NavigationStack
-                  class="w-full"
+                  fill
+                  class="h-full w-full"
                   title={moreTitle.value}
                   pageKey={more.value}
                   depth={more.value === 'menu' ? 0 : 1}
@@ -408,7 +411,40 @@ const Drive = defineComponent({
                   onBack={() => more.value = 'menu'}
                   onDismiss={() => moreOpen.value = false}
                 >
-                  {renderMore()}
+                  {{
+                    default: () => renderMore(),
+                    ...(more.value === 'tags'
+                      ? {
+                          actions: () => (
+                            <div class="flex w-full items-center justify-between gap-3 px-5 pt-4 pb-5">
+                              <span class="text-base-content/50 text-xs">{`已选 ${tagDraft.value.length} 个`}</span>
+                              <div class="flex items-center gap-2">
+                                <Button
+                                  data-cancel-tags=""
+                                  variant="glass-floating"
+                                  size="sm"
+                                  onClick={() => more.value = 'menu'}
+                                >
+                                  取消
+                                </Button>
+                                <Button
+                                  data-apply-tags=""
+                                  color="primary"
+                                  variant="glass-floating"
+                                  size="sm"
+                                  onClick={() => {
+                                    store.changeTags(tagDraft.value)
+                                    moreOpen.value = false
+                                  }}
+                                >
+                                  应用筛选
+                                </Button>
+                              </div>
+                            </div>
+                          ),
+                        }
+                      : {}),
+                  }}
                 </NavigationStack>
               </div>
             </Drawer>

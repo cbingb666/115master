@@ -75,6 +75,10 @@
     transition: height var(--ui-navigation-stack-page-duration) var(--ui-ease-move);
   }
 
+  .ui-navigation-stack--fill .ui-navigation-stack__content {
+    flex: 1 1 auto;
+  }
+
   .ui-navigation-stack__page {
     min-height: 100%;
     padding: 1.25rem max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
