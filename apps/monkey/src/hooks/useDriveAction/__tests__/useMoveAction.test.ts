@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   getFilesMoveProgress: vi.fn(),
   moveFiles: vi.fn(),
-  open: vi.fn(),
+  pick: vi.fn(),
   toastError: vi.fn(),
 }))
 
@@ -19,7 +19,7 @@ vi.mock('@/app/modal', () => ({
 }))
 
 vi.mock('@/components', () => ({
-  useFileBrowserDialog: () => ({ open: mocks.open }),
+  useFileBrowserDialog: () => ({ pick: mocks.pick }),
   useToast: () => ({ error: mocks.toastError }),
 }))
 
@@ -41,6 +41,19 @@ beforeEach(() => {
   mocks.confirm.mockResolvedValue(true)
   mocks.moveFiles.mockResolvedValue({ state: true })
   mocks.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+})
+
+describe('useMoveAction moveDialog', () => {
+  it('请求移动目标并只返回目录 ID', async () => {
+    mocks.pick.mockResolvedValue({ cid: '20' })
+
+    await expect(useMoveAction().moveDialog('10')).resolves.toBe('20')
+
+    expect(mocks.pick).toHaveBeenCalledWith({
+      intent: 'move',
+      initialCid: '10',
+    })
+  })
 })
 
 describe('useMoveAction dragMove', () => {

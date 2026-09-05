@@ -25,23 +25,13 @@ export function useCloudDownloadAction() {
     pid: string,
     directory: ReturnType<typeof ref<{ cid: string, path: Path }>>,
   ) {
-    const result = await fileBrowser.open({
-      title: '保存到',
-      confirmText: '保存到此目录',
-      defaultCid: pid ?? '0',
-      returnPath: true,
+    const result = await fileBrowser.pick({
+      intent: 'save',
+      initialCid: pid ?? '0',
     })
 
     if (!result)
       return
-
-    if (result.path.length === 0) {
-      await modal.alert({
-        title: '提示',
-        content: '请选择一个目录',
-      })
-      return
-    }
 
     directory.value = {
       cid: result.cid,

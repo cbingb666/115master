@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { dirs, FILES_RE, filesRes, json } from '../../support'
+import { dirs, FILES_RE, filesRes, json, SHORTCUTS_RE } from '../../support'
 import { boot, record, row, shadowClearance, watch } from './helpers'
 
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
@@ -8,9 +8,17 @@ const OFFLINE_RE = /^https:\/\/115\.com\/web\/lixian\?/
 const DOWNPATH_RE = /^https:\/\/webapi\.115\.com\/offine\/downpath/
 const CLOUD_CID = '2001'
 
-async function bootWithOffline(page: Parameters<typeof boot>[0]) {
+async function bootWithOffline(page: Parameters<typeof boot>[0], shortcuts = false) {
   await boot(page, {
     mocks: (api) => {
+      if (shortcuts) {
+        api.override(SHORTCUTS_RE, ({ route }) => json(route, {
+          state: true,
+          data: {
+            list: [{ file_id: '1002', file_name: '电影', sort: '1' }],
+          },
+        }))
+      }
       api.override(OFFLINE_RE, ({ route }) => json(route, {
         state: true,
         count: 10,
@@ -66,6 +74,56 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
 }
 
 test.describe('保存目录选择器', () => {
+  test('快捷入口只导航到目标目录，仍由主按钮确认保存', async ({ page }) => {
+    const errors = watch(page)
+    const requests = record(page, FILES_RE)
+    await bootWithOffline(page, true)
+
+    const picker = await openPicker(page)
+    const locations = picker.getByRole('navigation', { name: '位置' })
+    const shortcut = locations.getByRole('button', { name: '快捷入口：电影' })
+    await expect(shortcut).toBeVisible()
+    await picker.locator('[data-file-browser-toolbar]').getByRole('button').first().click()
+    const search = picker.getByPlaceholder('搜索目录')
+    await search.fill('动漫')
+    await shortcut.click()
+
+    await expect(picker).toBeVisible()
+    await expect(search).toHaveValue('')
+    await expect(picker.locator('[data-file-browser-path]')).toContainText('电影')
+    await expect.poll(() => requests.some(request => request.url.searchParams.get('cid') === '1002')).toBe(true)
+    await picker.getByRole('button', { name: '保存到此目录' }).click()
+
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await expect(picker).toHaveCount(0)
+    await expect(offline.getByRole('button', { name: '选择保存目录，当前：电影' })).toBeVisible()
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('移动端使用紧凑的位置入口条', async ({ page }) => {
+    const errors = watch(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await bootWithOffline(page, true)
+
+    await page.getByRole('button', { name: '打开菜单' }).click()
+    await page.getByRole('dialog', { name: '导航菜单' })
+      .getByRole('button', { name: '离线下载' })
+      .click()
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
+    const picker = page.getByRole('dialog', { name: '保存到' })
+    await expect(picker).toBeVisible()
+    const locations = picker.getByRole('navigation', { name: '位置' })
+    await expect(locations).toHaveAttribute('data-file-browser-locations', 'strip')
+    await expect(locations.getByRole('button', { name: '位置：根目录' })).toBeVisible()
+    await expect(locations.getByRole('button', { name: '快捷入口：电影' })).toBeVisible()
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
   test('首次点击云下载时进入真实的默认保存目录', async ({ page }) => {
     const errors = watch(page)
     const requests = record(page, FILES_RE)

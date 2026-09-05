@@ -2,6 +2,25 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-filebrowserlocations--default",
+      "docs": "app-filebrowserlocations--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-filebrowserlocations--default:opens-a-location-without-submitting-the-picker"
+      ],
+      "ready": "[data-app-file-browser-location]",
+      "outcomes": [
+        {
+          "selector": "[data-app-file-browser-location]",
+          "text": "1002"
+        }
+      ]
+    },
+    {
       "id": "app-errorstatusfeedback--icon-only",
       "docs": "app-errorstatusfeedback--docs",
       "component": true,

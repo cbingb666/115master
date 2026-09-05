@@ -13,10 +13,9 @@ export function useMoveAction() {
 
   /** 移动对话框 */
   async function moveDialog(defaultpid: string): Promise<string | false> {
-    const result = await fileBrowser.open({
-      title: '移动到',
-      confirmText: '移动到此目录',
-      defaultCid: defaultpid ?? '0',
+    const result = await fileBrowser.pick({
+      intent: 'move',
+      initialCid: defaultpid ?? '0',
     })
     return result ? result.cid : false
   }

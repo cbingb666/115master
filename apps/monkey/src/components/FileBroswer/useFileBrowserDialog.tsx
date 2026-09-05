@@ -1,56 +1,67 @@
 import type { Share } from '@115master/drive115'
-import type { DialogSize } from '@115master/ui'
 import { Pagination, Pill } from '@115master/ui'
 import { ref, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
 import { useQueryNav } from '@/hooks/useDriveNav'
+import { useShortcutStore } from '@/store/shortcutList'
 import FileBroswer from './FileBroswer'
+import { createLocationCatalog } from './locations/locationCatalog'
+import { createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
 
-export interface FileBrowserDialogOptions {
-  /** 对话框标题 */
-  title: string
-  /** 确认按钮文案 */
-  confirmText?: string
-  /** 默认目录 ID */
-  defaultCid: string
-  /** 尺寸档位，默认 'xl' */
-  size?: DialogSize
-  /** 是否需要返回路径 */
-  returnPath?: boolean
-}
-
-export interface FileBrowserDialogResult {
+export interface FileBrowserPathSelection {
   cid: string
   path: Share.Entity.PathItem[]
 }
 
+export interface FileBrowserMoveOptions {
+  intent: 'move'
+  initialCid: string
+}
+
+export interface FileBrowserSaveOptions {
+  intent: 'save'
+  initialCid: string
+}
+
+export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions
+export interface FileBrowserMoveSelection { cid: string }
+
 /** 文件浏览器对话框 */
 export function useFileBrowserDialog() {
   const modal = useAppModal()
+  const shortcuts = useShortcutStore()
 
-  function open(options: FileBrowserDialogOptions): Promise<FileBrowserDialogResult | false> {
-    const cid = ref(options.defaultCid ?? '0')
+  function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
+    const copy = options.intent === 'move'
+      ? { title: '移动到', confirm: '移动到此目录' }
+      : { title: '保存到', confirm: '保存到此目录' }
+    const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
     const page = shallowRef(1)
     const size = shallowRef(20)
     const total = shallowRef(0)
+    const locations = createLocationCatalog([
+      createRootLocationSource(),
+      createShortcutLocationSource(shortcuts),
+    ])
+    void locations.load()
 
     return new Promise((resolve, reject) => {
-      let result: FileBrowserDialogResult | false = false
+      let result: FileBrowserPathSelection | false = false
       let instance: ReturnType<typeof modal.open> | undefined
       const nav = useQueryNav(router, {
-        defaultCid: options.defaultCid ?? '0',
+        defaultCid: options.initialCid || '0',
         onExit: () => instance?.close(),
       })
 
       instance = modal.open({
-        label: options.title,
-        confirmText: options.confirmText,
+        label: copy.title,
+        confirmText: copy.confirm,
         closeOnBackdrop: true,
-        size: options.size ?? 'xl',
+        size: 'xl',
         immersive: true,
         actions: () => total.value > size.value
           ? (
@@ -79,22 +90,29 @@ export function useFileBrowserDialog() {
         content: () => (
           <div class="h-[min(50rem,calc(100dvh-11rem))]">
             <FileBroswer
-              title={options.title}
+              title={copy.title}
               cid={cid}
               page={page}
               size={size}
               total={total}
               keyword={keyword}
-              defaultCid={options.defaultCid ?? '0'}
-              currentPathRef={options.returnPath ? path : undefined}
+              defaultCid={options.initialCid || '0'}
+              currentPathRef={options.intent === 'save' ? path : undefined}
               nav={nav}
+              locations={locations}
             />
           </div>
         ),
         onConfirm: () => {
+          if (options.intent === 'save' && (
+            !path.value?.length
+            || path.value[path.value.length - 1]?.cid !== cid.value
+          )) {
+            return false
+          }
           result = {
             cid: cid.value,
-            path: (path.value ?? []) as Share.Entity.PathItem[],
+            path: [...path.value ?? []],
           }
         },
       })
@@ -114,5 +132,16 @@ export function useFileBrowserDialog() {
     })
   }
 
-  return { open }
+  function pick(options: FileBrowserMoveOptions): Promise<FileBrowserMoveSelection | false>
+  function pick(options: FileBrowserSaveOptions): Promise<FileBrowserPathSelection | false>
+  async function pick(options: FileBrowserPickOptions): Promise<FileBrowserMoveSelection | FileBrowserPathSelection | false> {
+    const result = await open(options)
+    if (!result)
+      return false
+    if (options.intent === 'move')
+      return { cid: result.cid }
+    return result
+  }
+
+  return { pick }
 }
