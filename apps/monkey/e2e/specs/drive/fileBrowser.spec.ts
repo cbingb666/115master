@@ -331,6 +331,27 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
+  test('桌面底部操作区从位置侧栏分割线开始', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page)
+
+    const picker = await openPicker(page)
+    const rail = picker.locator('[data-file-browser-locations="rail"]')
+    const actions = picker.locator('.ui-dialog__actions')
+
+    await expect(rail).toBeVisible()
+    await expect.poll(async () => {
+      const railBox = await rail.boundingBox()
+      const actionsBox = await actions.boundingBox()
+      if (!railBox || !actionsBox)
+        return Number.POSITIVE_INFINITY
+      return Math.abs(actionsBox.x - railBox.x - railBox.width)
+    }).toBeLessThanOrEqual(1)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
   test('面包屑的悬浮阴影不被路径容器裁切', async ({ page }) => {
     const errors = watch(page)
     await bootWithOffline(page)

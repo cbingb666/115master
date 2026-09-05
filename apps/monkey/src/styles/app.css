@@ -69,6 +69,10 @@
   }
 
   @media (width >= 40rem) {
+    .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
+      left: 13rem;
+    }
+
     .app-preferences-dialog {
       --app-preferences-height: min(42rem, calc(100dvh - 3rem));
     }
