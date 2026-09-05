@@ -105,3 +105,14 @@ function handleFileChange(event: Event) {
   input.value = ''
 }
 </script>
+
+<style>
+[data-theme='dark'] [data-player-shortcuts-actions] {
+  background: linear-gradient(
+    to top,
+    oklch(0.278 0.0055 286.04 / 0.96) 0%,
+    oklch(0.278 0.0055 286.04 / 0.84) 55%,
+    transparent 100%
+  );
+}
+</style>

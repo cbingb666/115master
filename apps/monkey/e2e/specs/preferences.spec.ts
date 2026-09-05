@@ -157,7 +157,9 @@ test.describe('偏好设置', () => {
 
   test('通用偏好可编辑播放器快捷键', async ({ page }) => {
     const errors = watch(page)
-    await setupHarness(page)
+    await setupHarness(page, {
+      gmValues: { USER_SETTINGS: { theme: 'dark' } },
+    })
     await page.goto(MASTER_URL)
 
     await page.locator('button[title="偏好设置"]:visible').click()
@@ -177,6 +179,18 @@ test.describe('偏好设置', () => {
     await expect(dock).toHaveClass(/ui-glass-floating/)
     await expect(shortcuts.locator('.ui-glass-floating')).toHaveCount(1)
     await expect(actions).toHaveCSS('background-image', /linear-gradient/)
+    const gradient = await actions.evaluate((element) => {
+      const probe = document.createElement('div')
+      probe.style.backgroundImage = 'linear-gradient(to top, oklch(0.278 0.0055 286.04 / 0.96) 0%, oklch(0.278 0.0055 286.04 / 0.84) 55%, transparent 100%)'
+      document.body.append(probe)
+      const expected = getComputedStyle(probe).backgroundImage
+      probe.remove()
+      return {
+        actual: getComputedStyle(element).backgroundImage,
+        expected,
+      }
+    })
+    expect(gradient.actual).toBe(gradient.expected)
     const rootBounds = await shortcuts.boundingBox()
     const contentBounds = await content.boundingBox()
     const actionBounds = await actions.boundingBox()
