@@ -10,7 +10,7 @@ const { LabelColor } = Api.TagApi.Req
 /** 8 种预设色（含无色 Blank） */
 const COLORS = Object.values(LabelColor)
 
-/** 创建 / 编辑弹窗共享的表单状态（由页面持有，透传给本组件与 onConfirm） */
+/** 创建 / 编辑弹窗共享的表单状态（由调用方持有，透传给本组件与 onConfirm） */
 export interface TagFormState {
   name: string
   color: string

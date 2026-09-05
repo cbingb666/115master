@@ -1,11 +1,8 @@
 import type { ActionMenuGroup } from '@115master/ui'
-import type { TagFormState } from './TagFormContent'
-import type { Tag } from '@/store/tagList'
-import { Api, Core } from '@115master/drive115'
 import { ActionMenu, Button, FloatingDock, Header, HeaderEnd, HeaderStart, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
-import { computed, defineComponent, h, onBeforeMount, reactive, ref, watch } from 'vue'
+import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import {
@@ -16,16 +13,14 @@ import {
   SiderContent,
   useToast,
 } from '@/components'
+import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { encodeTagIds } from '@/utils/tagFilter'
-import TagFormContent from './TagFormContent'
 import TagItem from './TagItem'
 import { useTagSelection } from './useTagSelection'
-
-const { LabelColor } = Api.TagApi.Req
 
 const Tags = defineComponent({
   name: 'Tags',
@@ -34,6 +29,7 @@ const Tags = defineComponent({
 
     const store = useTagStore()
     const modal = useAppModal()
+    const commands = useTagManagement()
     const toast = useToast()
 
     /** URL ↔ 搜索词桥接（store 自身不依赖 router，便于 node 环境测试） */
@@ -54,62 +50,6 @@ const Tags = defineComponent({
       store.keyword ? '无匹配标签' : '暂无标签，点击右上角「新建标签」',
     )
 
-    function openTagForm(tag?: Tag) {
-      const form = reactive<TagFormState>({
-        name: tag?.name ?? '',
-        color: tag?.color ?? LabelColor.Blank,
-        error: '',
-        submitting: false,
-      })
-      modal.open({
-        title: tag ? '编辑标签' : '新建标签',
-        content: () => h(TagFormContent, { form }),
-        confirmText: tag ? '保存' : '创建',
-        cancelText: '取消',
-        closeOnBackdrop: true,
-        onConfirm: async () => {
-          if (form.submitting)
-            return false
-          const err = store.checkName(form.name, tag?.id)
-          if (err) {
-            form.error = err
-            return false
-          }
-          form.submitting = true
-          try {
-            if (tag)
-              await store.update(tag.id, form.name.trim(), form.color)
-            else
-              await store.create(form.name.trim(), form.color)
-          }
-          catch (e) {
-            form.error = Core.toDrive115Error(e).message
-            return false
-          }
-          finally {
-            form.submitting = false
-          }
-        },
-      })
-    }
-
-    async function deleteTag(tag: Tag) {
-      const confirmed = await modal.confirm({
-        title: '删除标签',
-        content: `确定删除「${tag.name}」吗？该标签会从所有关联文件移除，且不可恢复。`,
-        confirmText: '删除',
-        cancelText: '取消',
-      })
-      if (!confirmed)
-        return
-      try {
-        await store.remove(tag.id)
-      }
-      catch (e) {
-        toast.error(Core.toDrive115Error(e).message)
-      }
-    }
-
     async function deleteBatch() {
       const ids = store.selectedIds
       if (ids.length === 0)
@@ -118,7 +58,7 @@ const Tags = defineComponent({
       if (ids.length === 1) {
         const tag = store.tags.find(t => t.id === ids[0])
         if (tag)
-          return deleteTag(tag)
+          return commands.remove(tag)
       }
       const confirmed = await modal.confirm({
         title: '批量删除标签',
@@ -155,7 +95,7 @@ const Tags = defineComponent({
         onSelect: () => {
           const tag = store.filtered.find(t => store.isSelected(t.id))
           if (tag)
-            openTagForm(tag)
+            commands.open(tag)
         },
       }],
       [{
@@ -183,7 +123,7 @@ const Tags = defineComponent({
         onSelect: () => {
           const tag = store.filtered.find(t => store.isSelected(t.id))
           if (tag)
-            openTagForm(tag)
+            commands.open(tag)
         },
       },
       {
@@ -257,7 +197,7 @@ const Tags = defineComponent({
               variant="glass-floating"
               color="primary"
               class="gap-1"
-              onClick={() => openTagForm()}
+              onClick={() => commands.open()}
             >
               <Icon name={I.PLUS} />
               <span class="hidden sm:inline">新建标签</span>

@@ -1,9 +1,10 @@
 import type { Share } from '@115master/drive115'
-import type { DndSourceBindings } from '@115master/ui'
+import type { ActionMenuGroup, DndSourceBindings } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
+import type { Tag } from '@/store/tagList'
 import { Api } from '@115master/drive115'
-import { Button, DndMonitor, DndSource, scrollbar } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, DndSource, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, ref, TransitionGroup } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -11,11 +12,13 @@ import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
 import { useDriveAction } from '@/hooks/useDriveAction'
+import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useShortcutStore } from '@/store/shortcutList'
 import { useTagStore } from '@/store/tagList'
+import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 
 const { LabelColor } = Api.TagApi.Req
@@ -23,6 +26,12 @@ const { LabelColor } = Api.TagApi.Req
 interface ShortcutDrag {
   id: string
   type: 'shortcut'
+}
+
+interface TagMenu {
+  tag: Tag
+  x: number
+  y: number
 }
 
 const SiderContent = defineComponent({
@@ -36,10 +45,12 @@ const SiderContent = defineComponent({
   setup: (props) => {
     const action = useDriveAction()
     const modal = useAppModal()
+    const commands = useTagManagement()
     const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
     const tags = useTagStore()
+    const context = ref<TagMenu>()
     const dragging = ref('')
     const sourceIndex = computed(() => shortcuts.items.findIndex(item => item.id === dragging.value))
     const targetIndex = ref(-1)
@@ -77,6 +88,33 @@ const SiderContent = defineComponent({
       })
       if (confirmed)
         await action.setShortcut(id, false)
+    }
+
+    const tagActions: ActionMenuGroup[] = [
+      [{
+        id: 'edit',
+        label: '编辑',
+        leading: actionIcon(I.RENAME),
+        onSelect: () => {
+          if (context.value)
+            commands.open(context.value.tag)
+        },
+      }],
+      [{
+        id: 'delete',
+        label: '删除',
+        leading: actionIcon(I.DELETE),
+        tone: 'destructive',
+        onSelect: () => {
+          if (context.value)
+            return commands.remove(context.value.tag)
+        },
+      }],
+    ]
+
+    function openTagMenu(tag: Tag, event: MouseEvent) {
+      event.preventDefault()
+      context.value = { tag, x: event.clientX, y: event.clientY }
     }
 
     function start(id: string, event: PointerEvent, source: DndSourceBindings) {
@@ -145,42 +183,15 @@ const SiderContent = defineComponent({
           离线下载
         </Button>
         <div class="bg-base-content/5 my-3 h-px w-full" />
-        <div class={[...scrollbar('xs'), 'min-h-0 flex-1 overflow-y-auto']}>
+        <div class="flex-none">
           <Menu />
-          {tags.tags.length > 0 && (
-            <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="标签">
-              <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
-                标签
-              </h2>
-              <ul class="bg-base-content/3 flex w-full flex-col gap-0.5 rounded-xl p-1">
-                {tags.tags.map(tag => (
-                  <li key={tag.id}>
-                    <RouterLink
-                      class={[
-                        'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
-                        store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
-                      ]}
-                      activeClass=""
-                      exactActiveClass=""
-                      ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
-                      title={tag.name}
-                      to={{ name: 'drive', query: { tags: tag.id } }}
-                    >
-                      <span
-                        aria-hidden="true"
-                        class={[
-                          'size-3 flex-none rounded-full',
-                          tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
-                        ]}
-                        style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
-                      />
-                      <span class="truncate">{tag.name}</span>
-                    </RouterLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
+        </div>
+        <div
+          class={[...scrollbar('xs'), '-mr-2 min-h-0 flex-1 overflow-y-auto pr-2']}
+          role="region"
+          aria-label="快捷入口和标签"
+          tabindex={0}
+        >
           {shortcuts.items.length > 0 && (
             <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="快捷入口">
               <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
@@ -270,6 +281,51 @@ const SiderContent = defineComponent({
               </DndMonitor>
             </nav>
           )}
+          {tags.tags.length > 0 && (
+            <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="标签">
+              <div class="mb-1.5 flex items-center gap-1">
+                <h2 class="text-base-content/50 flex-1 text-xs font-medium">
+                  标签
+                </h2>
+                <RouterLink
+                  class="text-base-content/40 hover:bg-base-content/5 hover:text-base-content focus-visible:ring-primary flex size-7 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+                  aria-label="管理标签"
+                  title="管理标签"
+                  to="/tags"
+                >
+                  <Icon name={I.RIGHT} size="sm" />
+                </RouterLink>
+              </div>
+              <ul class="bg-base-content/3 flex w-full flex-col gap-0.5 rounded-xl p-1">
+                {tags.tags.map(tag => (
+                  <li key={tag.id}>
+                    <RouterLink
+                      class={[
+                        'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
+                        store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
+                      ]}
+                      activeClass=""
+                      exactActiveClass=""
+                      ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
+                      title={tag.name}
+                      to={{ name: 'drive', query: { tags: tag.id } }}
+                      onContextmenu={event => openTagMenu(tag, event)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        class={[
+                          'size-3 flex-none rounded-full',
+                          tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                        ]}
+                        style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
+                      />
+                      <span class="truncate">{tag.name}</span>
+                    </RouterLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
         </div>
         <div class="bg-base-content/5 my-3 h-px w-full" />
         <div class="mt-2 flex flex-none flex-col gap-1.5" v-show={spaceInfo.state?.state === true}>
@@ -283,6 +339,16 @@ const SiderContent = defineComponent({
           <progress class="progress progress-sm progress-primary w-38" max={100} value={percent.value} />
         </div>
         <div class="bg-base-content/5 my-3 h-px w-full" />
+        <ActionMenu
+          aria-label="标签操作"
+          groups={tagActions}
+          open={context.value !== undefined}
+          position={context.value ?? { x: 0, y: 0 }}
+          onUpdate:open={(open) => {
+            if (!open)
+              context.value = undefined
+          }}
+        />
       </>
     )
   },
