@@ -315,6 +315,18 @@ test.describe('保存目录选择器', () => {
         && Number.parseInt(getComputedStyle(content).zIndex) > Number.parseInt(getComputedStyle(background).zIndex)
     })).toBe(true)
 
+    const railY = (await rail.boundingBox())?.y
+    if (railY === undefined)
+      throw new Error('位置侧栏未渲染')
+    await scroll.evaluate((element) => {
+      element.scrollTop = 300
+    })
+    await expect.poll(async () => {
+      const box = await rail.boundingBox()
+      return box ? Math.abs(box.y - railY) : Number.POSITIVE_INFINITY
+    }).toBeLessThanOrEqual(1)
+    await expect(rail).toHaveJSProperty('scrollTop', 0)
+
     await closePicker(page)
     expect(errors).toEqual([])
   })

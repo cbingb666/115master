@@ -228,7 +228,7 @@ const FileBroswer = defineComponent({
         <div
           class={[
             'ui-z-raised relative min-w-0 px-6 py-2',
-            desktop && 'sticky top-14 col-start-2 row-start-2',
+            desktop && 'sticky top-15 col-start-2 row-start-2',
           ]}
           data-file-browser-path
         >
@@ -375,7 +375,7 @@ const FileBroswer = defineComponent({
         </DialogHeader>
 
         <FileBrowserLocations
-          class="ui-z-raised hidden overflow-y-auto sm:sticky sm:top-14 sm:col-start-1 sm:row-span-2 sm:row-start-2 sm:block sm:h-full"
+          class="ui-z-raised hidden overflow-y-auto sm:sticky sm:top-15 sm:col-start-1 sm:row-span-2 sm:row-start-2 sm:block sm:h-full"
           activeCid={keyword.value ? '' : nav.cid.value}
           groups={props.locations.groups.value}
           variant="rail"
