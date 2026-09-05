@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import { dirs, FILES_RE, filesRes, json, video } from '../../support'
 import { boot, header, HEADER_BTN, headerBtn, record, row, rows, watch } from './helpers'
 
+const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
+
 test.describe('列表渲染', () => {
   test('桌面头部按搜索、新建、标签、筛选、排序、页数量和布局排列', async ({ page }) => {
     const errors = watch(page)
@@ -66,6 +68,37 @@ test.describe('列表渲染', () => {
     await expect(video.locator('.app-font-file-size')).not.toBeEmpty()
     await expect(video.locator('[data-tip="修改时间"]')).not.toBeEmpty()
 
+    expect(errors).toEqual([])
+  })
+
+  test('点击文件标签后进入对应的单标签筛选', async ({ page }) => {
+    const errors = watch(page)
+    const searches = record(page, SEARCH_RE)
+    const dir = {
+      ...dirs['0'],
+      items: dirs['0'].items.map((item, index) => index === 2
+        ? { ...item, fl: [{ id: '1', name: '剧集', color: '#2670FC' }] }
+        : item),
+    }
+    await boot(page, {
+      mocks: api => api.override(FILES_RE, ({ route, url }) => {
+        if (url.searchParams.get('cid') !== '0')
+          return
+        return json(route, filesRes(
+          dir,
+          Number(url.searchParams.get('offset') ?? 0),
+          Number(url.searchParams.get('limit') ?? 256),
+        ))
+      }),
+    })
+
+    await row(page, '演示视频 01.mp4')
+      .getByRole('button', { name: '筛选标签：剧集' })
+      .click()
+
+    await expect(page).toHaveURL(/#\/drive\?tags=1$/)
+    await expect.poll(() => searches.length).toBe(1)
+    expect(searches[0]!.url.searchParams.get('file_label')).toBe('1')
     expect(errors).toEqual([])
   })
 

@@ -113,7 +113,7 @@ const FileItem = defineComponent({
     const inViewport = useViewportVisibility(itemRef)
 
     function handleClick(event: Event) {
-      if (event.target instanceof Element && event.target.closest('[data-video-cover-error-action]')) {
+      if (event.target instanceof Element && event.target.closest('[data-file-tag], [data-video-cover-error-action]')) {
         event.preventDefault()
         return
       }

@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import { setupHarness } from '../../support'
 import { EPISODES, installVideoMocks, setupVideo, VIDEO_TAGS, videoUrl, watch } from './support'
 
+const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
+
 /** 页面装配：外壳挂载、数据驱动 UI、加载与错误态 */
 test.describe('视频页装配', () => {
   test('播放器外壳挂载，标题与文件信息来自 mock 数据', async ({ page }) => {
@@ -63,6 +65,19 @@ test.describe('视频页装配', () => {
     await expect(page.locator('[data-app-video-tag]')).toHaveText(
       VIDEO_TAGS.map(tag => tag.name),
     )
+    expect(errors).toEqual([])
+  })
+
+  test('点击文件标签后进入对应的单标签筛选', async ({ page }) => {
+    const errors = watch(page)
+    await setupVideo(page)
+    await page.goto(videoUrl(EPISODES[0].pc))
+    const request = page.waitForRequest(SEARCH_RE)
+
+    await page.getByRole('link', { name: '筛选标签：剧集' }).click()
+
+    await expect(page).toHaveURL(/#\/drive\?tags=1$/)
+    expect(new URL((await request).url()).searchParams.get('file_label')).toBe('1')
     expect(errors).toEqual([])
   })
 

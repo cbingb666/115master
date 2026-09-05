@@ -44,15 +44,17 @@
         :class="styles.fileInfo.tags"
         aria-label="文件标签"
       >
-        <span
+        <RouterLink
           v-for="tag in tags"
           :key="tag.id"
           data-app-video-tag
           class="badge badge-sm border-none text-white"
           :style="{ backgroundColor: tag.color }"
+          :to="{ name: 'drive', query: { tags: tag.id } }"
+          :aria-label="`筛选标签：${tag.name}`"
         >
           {{ tag.name }}
-        </span>
+        </RouterLink>
       </div>
     </div>
   </div>
@@ -63,6 +65,7 @@ import type { useDataFileInfo } from '@/pages/video/data/useDataFileInfo'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
 import { format } from '@115master/utils'
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 

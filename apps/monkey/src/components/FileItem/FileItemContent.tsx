@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import { format } from '@115master/utils'
 import { computed, defineComponent } from 'vue'
+import { router } from '@/app/router'
 import { I, Icon } from '@/icons'
 
 const FileItemContent = defineComponent({
@@ -125,18 +126,32 @@ const FileItemContent = defineComponent({
           v-show={(props.data.fl?.length ?? 0) > 0}
         >
           {
-            props.data.fl?.map(tag => (
-              <span
-                key={tag.id}
-                class="
-                  badge bg-base-content/10 badge-sm
-                  border-none
-                "
-                style={{ backgroundColor: tag.color }}
-              >
-                { tag.name }
-              </span>
-            ))
+            props.data.fl?.map(tag => props.pathSelect
+              ? (
+                  <span
+                    key={tag.id}
+                    class="badge bg-base-content/10 badge-sm border-none"
+                    style={{ backgroundColor: tag.color }}
+                  >
+                    { tag.name }
+                  </span>
+                )
+              : (
+                  <button
+                    key={tag.id}
+                    data-file-tag
+                    class="badge bg-base-content/10 badge-sm cursor-pointer border-none"
+                    style={{ backgroundColor: tag.color }}
+                    type="button"
+                    aria-label={`筛选标签：${tag.name}`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      router.push({ name: 'drive', query: { tags: tag.id } })
+                    }}
+                  >
+                    { tag.name }
+                  </button>
+                ))
           }
         </span>
 
