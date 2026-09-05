@@ -92,4 +92,56 @@ describe('shortcut entry', () => {
       { data: params },
     )
   })
+
+  it('sorts a shortcut folder with its new sort value', async () => {
+    const { drive, post } = createDrive(
+      undefined,
+      vi.fn().mockImplementation(() => jsonResponse({
+        state: true,
+        error: '',
+        errno: '',
+      })),
+    )
+
+    const res = await drive.file.sortShortcut({
+      file_id: 'folder-1',
+      sort: 1234.25,
+    })
+
+    expect(res).toMatchObject({ state: true, code: 0, message: '', errno: '' })
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/category/shortcut'),
+      {
+        data: {
+          file_id: 'folder-1',
+          op: 'sort',
+          sort: 1234.25,
+        },
+      },
+    )
+  })
+
+  it('moves a shortcut folder to the top', async () => {
+    const { drive, post } = createDrive(
+      undefined,
+      vi.fn().mockImplementation(() => jsonResponse({
+        state: true,
+        error: '',
+        errno: '',
+      })),
+    )
+
+    const res = await drive.file.topShortcut({ file_id: 'folder-1' })
+
+    expect(res).toMatchObject({ state: true, code: 0, message: '', errno: '' })
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/category/shortcut'),
+      {
+        data: {
+          file_id: 'folder-1',
+          op: 'top',
+        },
+      },
+    )
+  })
 })

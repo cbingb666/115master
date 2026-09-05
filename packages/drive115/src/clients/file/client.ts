@@ -4,6 +4,11 @@ import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 
+type ShortcutAction
+  = | Req.SetShortcuts
+    | (Req.SortShortcut & { op: 'sort' })
+    | (Req.TopShortcut & { op: 'top' })
+
 /**
  * 文件相关 API
  */
@@ -25,12 +30,17 @@ export class FileApiClient extends BaseApiClient {
 
   /** 添加或取消快捷入口 */
   async setShortcuts(params: Req.SetShortcuts): Promise<Drive115Response<Res.SetShortcuts>> {
-    return this.handle<Res.SetShortcuts>(
-      this.fetchRequest.post(
-        new URL('/category/shortcut', URL_115.WEB_API).href,
-        { data: params },
-      ).then(r => r.json()),
-    )
+    return this.updateShortcut(params)
+  }
+
+  /** 重排快捷入口 */
+  async sortShortcut(params: Req.SortShortcut): Promise<Drive115Response<Res.SetShortcuts>> {
+    return this.updateShortcut({ ...params, op: 'sort' })
+  }
+
+  /** 置顶快捷入口 */
+  async topShortcut(params: Req.TopShortcut): Promise<Drive115Response<Res.SetShortcuts>> {
+    return this.updateShortcut({ ...params, op: 'top' })
   }
 
   /** 获取文件列表，主接口失败时回退到 APS 接口 */
@@ -273,6 +283,15 @@ export class FileApiClient extends BaseApiClient {
     return this.handle<Res.FilesScore>(
       this.fetchRequest.post(
         new URL('/files/score', URL_115.WEB_API).href,
+        { data: params },
+      ).then(r => r.json()),
+    )
+  }
+
+  private async updateShortcut(params: ShortcutAction): Promise<Drive115Response<Res.SetShortcuts>> {
+    return this.handle<Res.SetShortcuts>(
+      this.fetchRequest.post(
+        new URL('/category/shortcut', URL_115.WEB_API).href,
         { data: params },
       ).then(r => r.json()),
     )

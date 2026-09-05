@@ -11,6 +11,20 @@ export interface SetShortcuts {
   op: 'add' | 'delete'
 }
 
+/** 重排快捷入口 */
+export interface SortShortcut {
+  /** 文件夹 ID */
+  file_id: string
+  /** 新排序值 */
+  sort: number
+}
+
+/** 置顶快捷入口 */
+export interface TopShortcut {
+  /** 文件夹 ID */
+  file_id: string
+}
+
 /** 获取文件搜索结果请求参数 */
 export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   /** 空间ID */
