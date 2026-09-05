@@ -1,3 +1,4 @@
+import type { ActionMenuGroup } from '@115master/ui'
 import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { HlsConfig } from 'hls.js'
 import type { RequireAtLeastOne } from 'type-fest'
@@ -149,6 +150,8 @@ export interface XPlayerProps {
   hasNext?: boolean
   /** 外部快捷键配置 */
   shortcutsExt?: ShortcutsExt
+  /** 应用注入的播放器右键菜单分组。 */
+  contextMenuGroups?: (ctx: PlayerContext) => readonly ActionMenuGroup[]
   /** hls 配置 */
   hlsConfig?: Partial<HlsConfig>
   /** avPlayer 配置 */

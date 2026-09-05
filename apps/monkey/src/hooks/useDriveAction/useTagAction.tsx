@@ -19,20 +19,25 @@ interface TagApplyFailure {
   error: Core.Drive115Error
 }
 
+export interface TagActionOptions {
+  /** 非 Drive 页面在标签写入成功后刷新自身数据。 */
+  onApplied?: () => Promise<void> | void
+}
+
 /**
  * 「打标签」文件操作。
  *
  * 在文件列表右键对选中文件（单 / 批、文件 / 文件夹）增量增删已有标签：
  * 弹窗初始勾选为选中文件标签交集，确认后客户端 diff 出每文件目标标签集，
  * 逐文件全量写回（`setFileLabels`），其余标签保留。批量用 `Promise.allSettled`
- * 聚合；全成功靠 UI 徽章反馈（`drive.refresh()` 后 tag badge 更新），仅失败时
- * toast 提示并把失败项重新勾选便于重试。auth 类错误升级 dialog（US 14 行动指引）。
+ * 聚合；成功后刷新调用方文件数据（Drive 默认刷新列表），仅失败时 toast 提示，
+ * Drive 中把失败项重新勾选便于重试。auth 类错误升级 dialog（US 14 行动指引）。
  */
-export function useTagAction() {
+export function useTagAction(options: TagActionOptions = {}) {
   const modal = useAppModal()
   const toast = useToast()
   const tagStore = useTagStore()
-  const drive = useDriveStore()
+  const drive = options.onApplied ? undefined : useDriveStore()
 
   /** 单文件写回；失败抛 `Drive115Error`（经 `handle()` 边界归一，保留 action 分类） */
   async function applyOne(fileId: string, labelIds: string[]) {
@@ -83,6 +88,8 @@ export function useTagAction() {
 
   /** 失败项按 id 重新勾选（refresh 后引用已变，按 id 在新列表中匹配） */
   function reselectFailed(failedIds: string[]) {
+    if (!drive)
+      return
     const idSet = new Set(failedIds)
     drive.items
       .filter(item => idSet.has(getFilesItemId(item)))
@@ -123,10 +130,15 @@ export function useTagAction() {
 
         // 成功项已生效：刷新徽章；失败项按 id 重新勾选以保留重试入口。全失败则不动列表。
         if (changes.length - failedIds.length > 0) {
-          await drive.refresh()
-          drive.selection.clear()
-          if (failedIds.length > 0)
-            reselectFailed(failedIds)
+          if (options.onApplied) {
+            await options.onApplied()
+          }
+          else if (drive) {
+            await drive.refresh()
+            drive.selection.clear()
+            if (failedIds.length > 0)
+              reselectFailed(failedIds)
+          }
         }
       }
       catch (e) {

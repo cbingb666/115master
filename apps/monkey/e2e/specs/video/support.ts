@@ -16,6 +16,11 @@ export const EPISODES = [
   { pc: 'e2e0000000003vid', n: '剧集 第03集.mp4', fid: '910000000000000003' },
 ] as const
 
+export const VIDEO_TAGS = [
+  { id: '1', name: '剧集', color: '#2670FC', sort: '1', create_time: 0, update_time: 0 },
+  { id: '2', name: '已整理', color: '#43BA80', sort: '2', create_time: 0, update_time: 0 },
+] as const
+
 /** 剧集所在目录 */
 export const CID = '2001'
 
@@ -86,6 +91,7 @@ function playlist(size = EPISODES.length) {
       pid: CID,
       vdi: 4,
       is_top: 0,
+      fl: i === 0 ? VIDEO_TAGS : [],
       u: '',
       score: 0,
       fid: ep.fid,

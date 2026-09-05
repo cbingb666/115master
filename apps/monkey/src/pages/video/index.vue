@@ -32,6 +32,7 @@
           :subtitles-loading="DataSubtitles.isLoading"
           :subtitles-ready="DataSubtitles.isReady"
           :shortcuts-ext="extShortcuts"
+          :context-menu-groups="contextActions"
           :has-previous="hasPrevious"
           :has-next="hasNext"
           :on-thumbnail-request="onThumbnailRequest"
@@ -45,17 +46,16 @@
           @play-next="playNext"
           @open-preferences="openPreferences"
         >
-          <template #headerLeft="{ ctx }">
+          <template #headerLeft>
             <HeaderInfo
               :file-info="DataFileInfo"
               :playlist="DataPlaylist"
-              :ctx="ctx"
-            >
-              <FileActionMenu :actions="FileActions" :ctx="ctx" />
-            </HeaderInfo>
+            />
           </template>
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
+              <FileActionMenu :actions="ToolbarActions" :ctx="ctx" />
+
               <PlayerControlSurface v-if="isMac && DataFileInfo.isReady">
                 <!-- IINA 播放按钮 -->
                 <Button
@@ -120,6 +120,7 @@
 
 <script setup lang="ts">
 import type { Share } from '@115master/drive115'
+import type { ActionMenuGroup } from '@115master/ui'
 import type { FileActionMenuTypes } from './components/FileActionMenu'
 import type {
   ActionKey,
@@ -135,17 +136,22 @@ import { Button, Drawer } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from 'vue'
+import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import XPlayer from '@/components/XPlayer/index.vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { PLUS_VERSION } from '@/constants'
+import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
+import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
+import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useLockFn } from '@/hooks/useLockFn'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
+import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { clsx } from '@/utils/clsx'
 import { drive115 } from '@/utils/drive115Instance'
@@ -223,8 +229,14 @@ const DataPlaylist = useDataPlaylist()
 const DataHistory = useDataHistory()
 /** 收藏 */
 const DataMark = useMark(DataFileInfo)
+/** 文件基础操作 */
+const fileAction = useFileAction()
 /** 移动操作 */
 const moveAction = useMoveAction()
+/** 删除操作 */
+const deleteAction = useDeleteAction()
+/** 打标签操作 */
+const tagAction = useTagAction({ onApplied: refreshFile })
 /** 是否正在切换视频 */
 const changeing = shallowRef(false)
 /** 视频尺寸 */
@@ -259,6 +271,13 @@ const currentPlaylistIndex = computed(() => {
     item => item.pc === params.pickCode.value,
   )
 })
+/** 当前视频对应的文件项 */
+const currentItem = computed(() => {
+  if (!DataPlaylist.state || currentPlaylistIndex.value < 0) {
+    return
+  }
+  return DataPlaylist.state.data[currentPlaylistIndex.value]
+})
 /** 是否有上一集 */
 const hasPrevious = computed(() => {
   if (currentPlaylistIndex.value < 0) {
@@ -279,6 +298,26 @@ const hasNext = computed(() => {
  */
 const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   {
+    id: 'top',
+    label: currentItem.value?.is_top ? '取消置顶' : '置顶',
+    icon: currentItem.value?.is_top ? I.TOP_SOLID : I.TOP,
+    iconColor: currentItem.value?.is_top ? 'text-primary' : undefined,
+    onAction: async (ctx) => {
+      if (!currentItem.value || !params.pickCode.value)
+        return
+      const top = !currentItem.value.is_top
+      if (!await fileAction.topBatch([currentItem.value]))
+        return
+      DataPlaylist.updateItemTop(params.pickCode.value, top)
+      ctx.hud?.show({
+        title: top ? '已置顶' : '取消置顶',
+        icon: top ? I.TOP_SOLID : I.TOP,
+        iconClass: top ? 'text-primary' : '',
+      })
+    },
+  },
+  {
+    id: 'move',
     label: '移动',
     icon: I.MOVE,
     onAction: async (ctx) => {
@@ -295,7 +334,8 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
       })
 
       /** 当前文件项（移动 API 使用） */
-      const fileItem = { fc: 1, fid: DataFileInfo.state.file_id } as Share.Entity.FilesItem
+      const fileItem = currentItem.value
+        ?? { fc: 1, fid: DataFileInfo.state.file_id } as Share.Entity.FilesItem
       /** 源目录（移动后 DataFileInfo 会刷新，需提前捕获） */
       const sourceCid = params.cid.value || DataFileInfo.state.parent_id || '0'
 
@@ -305,16 +345,8 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
         return
       }
 
-      /** 刷新文件信息，获取新的 parent_id */
-      await DataFileInfo.execute(0, params.pickCode.value ?? '')
-
-      /** 使用新的 parent_id 刷新播放列表，获取新路径 */
-      const newParentId = DataFileInfo.state.parent_id
-      if (newParentId) {
-        await DataPlaylist.execute(0, newParentId)
-        /** 更新 cid */
-        params.cid.value = newParentId
-      }
+      /** 刷新文件信息、播放列表与路径 */
+      await refreshFile()
 
       /** 显示成功提示 */
       ctx.hud?.show({
@@ -324,7 +356,23 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
     },
   },
   {
-    label: DataMark.isMark.value ? '取消收藏' : '收藏',
+    id: 'improve',
+    label: '提到上级',
+    icon: I.FILE_IMPROVE,
+    onAction: async (ctx) => {
+      const path = DataPlaylist.state?.path ?? []
+      const prev = path[path.length - 2]
+      if (!currentItem.value || !prev)
+        return
+      if (!await moveAction.improve([currentItem.value], prev.cid))
+        return
+      await refreshFile()
+      ctx.hud?.show({ title: '已提到上级', icon: I.FILE_IMPROVE })
+    },
+  },
+  {
+    id: 'star',
+    label: DataMark.isMark.value ? '取消星标' : '星标',
     icon: DataMark.isMark.value ? I.STAR_FILL : I.STAR,
     iconColor: DataMark.isMark.value ? 'text-primary' : undefined,
     onAction: async (ctx) => {
@@ -339,7 +387,72 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
       })
     },
   },
+  {
+    id: 'tag',
+    label: '打标签',
+    icon: I.TAG,
+    onAction: async () => {
+      if (currentItem.value)
+        await tagAction.tagBatch([currentItem.value])
+    },
+  },
+  {
+    id: 'rename',
+    label: '重命名',
+    icon: I.RENAME,
+    onAction: async () => {
+      if (!currentItem.value || !params.pickCode.value)
+        return
+      const name = await fileAction.renameItem(currentItem.value)
+      if (!name)
+        return
+      DataFileInfo.state.file_name = name
+      DataPlaylist.updateItemName(params.pickCode.value, name)
+      document.title = name
+    },
+  },
+  {
+    id: 'delete',
+    label: '删除',
+    icon: I.DELETE,
+    tone: 'destructive',
+    onAction: async () => {
+      if (!currentItem.value)
+        return
+      const cid = params.cid.value || DataFileInfo.state.parent_id || '0'
+      if (!await deleteAction.deleteBatch(cid, [currentItem.value]))
+        return
+      await router.replace({
+        name: 'drive',
+        params: { cid: cid === '0' ? '' : cid },
+      })
+    },
+  },
 ])
+
+const ToolbarActions = computed(() => FileActions.value.filter(
+  action => ['move', 'star', 'tag', 'rename', 'delete'].includes(action.id),
+))
+
+function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
+  const path = DataPlaylist.state?.path ?? []
+  return [
+    ['top', 'star', 'tag'],
+    ['move', ...(path.length > 1 ? ['improve'] : []), 'rename'],
+    ['delete'],
+  ].map(group => group.flatMap((id) => {
+    const action = FileActions.value.find(item => item.id === id)
+    if (!action)
+      return []
+    return [{
+      id: action.id,
+      label: action.label,
+      leading: actionIcon(action.icon),
+      tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
+      onSelect: () => action.onAction(ctx),
+    }]
+  }))
+}
 
 /** 动作映射 */
 const ACTION_MAP: ActionMap = {
@@ -463,6 +576,17 @@ function onThumbnailRequest(
     id: params.pickCode.value ?? '',
     ...o,
   })
+}
+
+/** 刷新当前文件信息、播放列表与路径。 */
+async function refreshFile() {
+  if (!params.pickCode.value)
+    return
+  const res = await DataFileInfo.execute(0, params.pickCode.value)
+  if (!res.parent_id)
+    return
+  params.cid.value = res.parent_id
+  await DataPlaylist.execute(0, res.parent_id)
 }
 
 /** 加载数据 */

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { setupHarness } from '../../support'
-import { EPISODES, installVideoMocks, setupVideo, videoUrl, watch } from './support'
+import { EPISODES, installVideoMocks, setupVideo, VIDEO_TAGS, videoUrl, watch } from './support'
 
 /** 页面装配：外壳挂载、数据驱动 UI、加载与错误态 */
 test.describe('视频页装配', () => {
@@ -15,8 +15,10 @@ test.describe('视频页装配', () => {
       `1/${EPISODES.length} ${EPISODES[0].n.toUpperCase()}`,
     )
     await expect(page.locator('[data-app-video-position]')).toHaveText(`1/${EPISODES.length}`)
-    // 面包屑来自播放列表 path（过滤根目录后剩「剧集」）
-    await expect(page.getByRole('link', { name: '剧集', exact: true })).toBeVisible()
+    /** 面包屑来自播放列表 path（过滤根目录后剩「剧集」），并返回 Master Drive 当前目录。 */
+    const path = page.getByRole('link', { name: '剧集', exact: true })
+    await expect(path).toBeVisible()
+    await expect(path).toHaveAttribute('href', '#/drive/2001')
     // 控制栏核心按钮渲染；默认 mock 无可用视频源（m3u8 未转码、下载失败）→ canplay=false
     await expect(page.locator('button[title^="播放/暂停"]')).toBeDisabled()
     // 未选中任何源时画质按钮显示「自动」
@@ -51,6 +53,17 @@ test.describe('视频页装配', () => {
     // vueuse useAsyncState 捕获错误后经 reportError 上报（仅这一条，无其他业务报错）
     expect(errors).toHaveLength(1)
     expect(errors[0]).toContain('Drive115Error')
+  })
+
+  test('播放器头部显示当前文件的标签', async ({ page }) => {
+    const errors = watch(page)
+    await setupVideo(page)
+    await page.goto(videoUrl(EPISODES[0].pc))
+
+    await expect(page.locator('[data-app-video-tag]')).toHaveText(
+      VIDEO_TAGS.map(tag => tag.name),
+    )
+    expect(errors).toEqual([])
   })
 
   test('视频源加载失败时显示 LoadingError 并可忽略', async ({ page }) => {

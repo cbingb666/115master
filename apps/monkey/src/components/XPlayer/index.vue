@@ -64,7 +64,7 @@
       <ActionMenu
         :open="contextMenu.visible.value"
         :position="contextMenu.position.value"
-        :groups="contextMenu.groups"
+        :groups="contextMenu.groups.value"
         aria-label="播放器操作"
         @update:open="(visible: boolean) => contextMenu.visible.value = visible"
       />

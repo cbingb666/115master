@@ -2,12 +2,18 @@
   <PlayerControlSurface>
     <ul :class="styles.root">
       <li
-        v-for="(action, index) in actions"
-        :key="index"
+        v-for="action in actions"
+        :key="action.id"
         :class="styles.item"
-        @click="() => action.onAction(ctx)"
       >
-        <Button variant="ghost" shape="circle" :class="styles.button">
+        <Button
+          variant="ghost"
+          shape="circle"
+          :class="styles.button"
+          :aria-label="action.label"
+          :title="action.label"
+          @click="() => action.onAction(props.ctx)"
+        >
           <Icon :name="action.icon" :class="[styles.icon, action.iconColor]" />
         </Button>
       </li>
@@ -24,8 +30,6 @@ import { clsx } from '@/utils/clsx'
 
 const props = defineProps<FileActionMenuProps>()
 
-const { ctx } = props
-
 const styles = clsx({
   root: 'flex items-center',
   item: 'flex items-center',
@@ -33,6 +37,3 @@ const styles = clsx({
   icon: 'size-7',
 })
 </script>
-
-<style module>
-</style>

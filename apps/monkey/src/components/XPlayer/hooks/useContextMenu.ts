@@ -1,6 +1,6 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PlayerContext } from './usePlayerProvide'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 
@@ -16,7 +16,7 @@ export function useContextMenu(ctx: PlayerContext) {
   /** 菜单位置 */
   const position = shallowRef({ x: 0, y: 0 })
   /** 菜单项 */
-  const groups: ActionMenuGroup[] = [
+  const playerGroups: ActionMenuGroup[] = [
     [
       {
         id: 'settings',
@@ -34,6 +34,10 @@ export function useContextMenu(ctx: PlayerContext) {
       },
     ],
   ]
+  const groups = computed(() => [
+    ...(ctx.rootProps.contextMenuGroups?.(ctx) ?? []),
+    ...playerGroups,
+  ])
 
   /** 打开设置弹窗 */
   const openSettings = (tab: SettingsTab = 'play') => {
