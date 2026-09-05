@@ -24,10 +24,11 @@
       </div>
 
       <template v-if="movieInfo.error.value">
-        <StatusFeedback
+        <ErrorStatusFeedback
           :class="styles.states.error"
-          status="error"
-          v-bind="errorFeedback(movieInfo.error.value)"
+          :error="movieInfo.error.value"
+          title="影片信息错误"
+          detail-label="查看影片信息错误"
         />
       </template>
 
@@ -227,7 +228,7 @@
 
 <script lang="ts" setup>
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
-import { Empty, Image, StatusFeedback } from '@115master/ui'
+import { Empty, Image } from '@115master/ui'
 import { format } from '@115master/utils'
 import PhotoSwipeLightbox from 'photoswipe/lightbox'
 import {
@@ -236,8 +237,8 @@ import {
   ref,
   watch,
 } from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { clsx } from '@/utils/clsx'
-import { errorFeedback } from '@/utils/errorFeedback'
 import CopyButton from './components/CopyButton.vue'
 import 'photoswipe/style.css'
 

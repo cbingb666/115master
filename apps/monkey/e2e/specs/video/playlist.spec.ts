@@ -1,8 +1,44 @@
 import { expect, test } from '@playwright/test'
-import { EPISODES, setupVideo, showControls, sider, videoUrl, watch } from './support'
+import { FILES_RE, json, setupHarness } from '../../support'
+import { EPISODES, installVideoMocks, setupVideo, showControls, sider, videoUrl, watch } from './support'
 
 /** 播放列表：侧边栏渲染、点击切换、上一集/下一集 */
 test.describe('播放列表', () => {
+  test('加载失败时通过应用 Dialog 显示错误详情', async ({ page }) => {
+    const alerts: string[] = []
+    page.on('dialog', (dialog) => {
+      alerts.push(dialog.message())
+      void dialog.dismiss()
+    })
+    await setupHarness(page, {
+      mocks: (api) => {
+        installVideoMocks(api)
+        api.override(FILES_RE, ({ route, url }) => {
+          if (url.searchParams.get('type') !== '4')
+            return
+          return json(route, { state: false, error: '播放列表服务不可用', errno: 500 })
+        })
+        api.override(/^https:\/\/aps\.115\.com\/natsort\/files\.php/, ({ route, url }) => {
+          if (url.searchParams.get('type') !== '4')
+            return
+          return json(route, { state: false, error: '播放列表服务不可用', errno: 500 })
+        })
+      },
+    })
+    await page.goto(videoUrl(EPISODES[0].pc))
+
+    await page.locator('[data-app-playlist-trigger]').click()
+    const detail = sider(page).getByRole('button', { name: '查看播放列表错误' })
+    await expect(detail).toBeVisible()
+    await detail.click()
+
+    const dialog = page.getByRole('dialog', { name: '播放列表错误' })
+    await expect(dialog).toContainText('播放列表服务不可用')
+    await dialog.getByRole('button', { name: '关闭' }).click()
+    await expect(dialog).toBeHidden()
+    expect(alerts).toEqual([])
+  })
+
   test('小屏使用底部 Drawer，sm 起切换为右侧 Drawer', async ({ page }) => {
     const errors = watch(page)
     await setupVideo(page)

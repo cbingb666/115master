@@ -81,20 +81,30 @@ test.describe('视频页装配', () => {
     expect(errors).toEqual([])
   })
 
-  test('视频源加载失败时显示 LoadingError 并可忽略', async ({ page }) => {
+  test('视频源加载失败时通过应用 Dialog 查看并忽略错误', async ({ page }) => {
     const errors = watch(page)
+    const alerts: string[] = []
+    page.on('dialog', (dialog) => {
+      alerts.push(dialog.message())
+      void dialog.dismiss()
+    })
     await setupVideo(page, { download: true })
     await page.goto(videoUrl(EPISODES[0].pc))
 
-    /** Ultra 源指向的媒体请求被网络沙箱 abort → 原生内核 error 事件 → LoadingError */
-    const close = page.getByRole('button', { name: '忽略错误' })
-    await expect(close).toBeVisible()
-    // 忽略后错误提示消失，页面其余部分仍可用
-    await close.click()
-    await expect(close).toBeHidden()
-    await expect(page.locator('[data-app-video-title]')).toContainText(
-      EPISODES[0].n.toUpperCase(),
-    )
+    /** Ultra 源请求被沙箱 abort；错误详情与忽略操作统一进入应用 Dialog。 */
+    const detail = page.getByRole('button', { name: '查看播放器错误' })
+    await expect(detail).toBeVisible()
+    await detail.click()
+
+    const dialog = page.getByRole('dialog', { name: '播放器错误' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: '忽略错误' }).click()
+
+    await expect(dialog).toBeHidden()
+    await expect(detail).toBeHidden()
+    await expect(page.locator('[data-app-video-player]')).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`#/video/${EPISODES[0].pc}$`))
+    expect(alerts).toEqual([])
     expect(errors).toEqual([])
   })
 

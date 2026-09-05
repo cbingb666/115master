@@ -45,11 +45,12 @@
       <HUD />
 
       <!-- 错误提示 -->
-      <StatusFeedback
+      <ErrorStatusFeedback
         v-if="playerCore?.loadError"
         :class="styles.error"
-        status="error"
-        v-bind="errorFeedback(playerCore.loadError)"
+        :error="playerCore.loadError"
+        title="播放器错误"
+        detail-label="查看播放器错误"
         close-label="忽略错误"
         :on-close="closeError"
       />
@@ -85,10 +86,10 @@
 <script setup lang="ts">
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
-import { ActionMenu, Button, PopupHost, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { shallowRef, watch } from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { clsx } from '@/utils/clsx'
-import { errorFeedback } from '@/utils/errorFeedback'
 import ControlsBar from './components/Controls/ControlBar.vue'
 import ControlsHeader from './components/Controls/ControlHeader.vue'
 import ControlsMask from './components/Controls/ControlMask.vue'

@@ -287,9 +287,8 @@ export function useShortcutsModel(
       preference.value = raw
       return true
     }
-    catch (e) {
-      alert('导入偏好失败')
-      throw e
+    catch {
+      return false
     }
   }
 

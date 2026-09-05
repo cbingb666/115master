@@ -49,6 +49,7 @@
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 import { Button, FloatingDock } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
+import { useAppModal } from '@/app/modal'
 import ShortcutsItem from '@/components/XPlayer/components/Shortcuts/components/ShortcutsItem.vue'
 import { ACTION_GROUPS, EXPORT_FILE_PREFIX } from '@/components/XPlayer/components/Shortcuts/shortcuts.const'
 import { useShortcutsModel } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
@@ -57,6 +58,7 @@ import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
 
 const preferences = usePlayerPreferences()
+const modal = useAppModal()
 const preference = computed<ShortcutsPreference>({
   get: () => preferences.value.shortcutsPreference,
   set: value => preferences.value.shortcutsPreference = value,
@@ -98,8 +100,17 @@ function handleFileChange(event: Event) {
 
   const reader = new FileReader()
   reader.onload = (event) => {
-    if (shortcuts.importPreference(String(event.target?.result)))
-      alert('导入成功')
+    if (!shortcuts.importPreference(String(event.target?.result))) {
+      void modal.alert({
+        title: '快捷键导入失败',
+        content: '配置文件不是有效的 JSON。',
+      })
+      return
+    }
+    void modal.alert({
+      title: '快捷键导入成功',
+      content: '已导入快捷键配置。',
+    })
   }
   reader.readAsText(file)
   input.value = ''

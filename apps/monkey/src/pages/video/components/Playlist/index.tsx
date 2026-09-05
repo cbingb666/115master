@@ -1,10 +1,10 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button, scrollbar, StatusFeedback } from '@115master/ui'
+import { Button, scrollbar } from '@115master/ui'
 import { defineComponent, nextTick, shallowRef, watch } from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { I, Icon } from '@/icons'
-import { errorFeedback } from '@/utils/errorFeedback'
 import PlaylistItem from './item'
 import './index.css'
 
@@ -65,9 +65,10 @@ const Playlist = defineComponent({
       if (props.playlist.error) {
         return (
           <div class="flex h-[calc(100%-var(--app-playlist-header-height))] h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[var(--app-playlist-header-height)] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]">
-            <StatusFeedback
-              status="error"
-              {...errorFeedback(props.playlist.error)}
+            <ErrorStatusFeedback
+              error={props.playlist.error}
+              title="播放列表错误"
+              detailLabel="查看播放列表错误"
             />
           </div>
         )

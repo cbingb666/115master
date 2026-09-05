@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { expect, test } from '@playwright/test'
 import { MASTER_URL, setupHarness, watch } from '../support'
 import { EPISODES, setupVideo, videoUrl } from './video/support'
@@ -257,6 +258,70 @@ test.describe('偏好设置', () => {
         .actionKeyBindings
         .togglePlay,
     )).toEqual(['Space', 'x'])
+    expect(errors).toEqual([])
+  })
+
+  test('快捷键导入成功时使用应用 Dialog 反馈', async ({ page }) => {
+    const errors = watch(page)
+    const alerts: string[] = []
+    page.on('dialog', (dialog) => {
+      alerts.push(dialog.message())
+      void dialog.dismiss()
+    })
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const preferences = page.getByRole('dialog', { name: '偏好设置' })
+    await preferences.getByRole('button', { name: '播放器', exact: true }).click()
+    await preferences.getByRole('button', { name: '快捷键', exact: true }).click()
+    await preferences.locator('input[type="file"]').setInputFiles({
+      name: 'shortcuts.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({
+        actionKeyBindings: { togglePlay: ['Enter'] },
+      })),
+    })
+
+    const dialog = page.getByRole('dialog', { name: '快捷键导入成功' })
+    await expect(dialog).toContainText('已导入快捷键配置。')
+    await dialog.getByRole('button', { name: '确认' }).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => page.evaluate(() =>
+      JSON.parse(localStorage.getItem('x-player-preferences') ?? '{}')
+        .shortcutsPreference
+        .actionKeyBindings
+        .togglePlay,
+    )).toEqual(['Enter'])
+    expect(alerts).toEqual([])
+    expect(errors).toEqual([])
+  })
+
+  test('快捷键导入失败时使用应用 Dialog 反馈', async ({ page }) => {
+    const errors = watch(page)
+    const alerts: string[] = []
+    page.on('dialog', (dialog) => {
+      alerts.push(dialog.message())
+      void dialog.dismiss()
+    })
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const preferences = page.getByRole('dialog', { name: '偏好设置' })
+    await preferences.getByRole('button', { name: '播放器', exact: true }).click()
+    await preferences.getByRole('button', { name: '快捷键', exact: true }).click()
+    await preferences.locator('input[type="file"]').setInputFiles({
+      name: 'shortcuts.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{invalid'),
+    })
+
+    const dialog = page.getByRole('dialog', { name: '快捷键导入失败' })
+    await expect(dialog).toContainText('配置文件不是有效的 JSON。')
+    await dialog.getByRole('button', { name: '确认' }).click()
+    await expect(dialog).toBeHidden()
+    expect(alerts).toEqual([])
     expect(errors).toEqual([])
   })
 
