@@ -3,6 +3,7 @@ import type { Pinia } from 'pinia'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { router } from '@/app/router'
 import { drive115 } from '@/utils/drive115Instance'
 import { useDriveStore } from '../index'
 
@@ -85,6 +86,7 @@ beforeEach(() => {
   navCid.value = '0'
   storage.mode = 'pagination'
   storage.size = 256
+  router.currentRoute.value = { name: 'drive', params: {}, query: {} } as never
   vi.clearAllMocks()
 })
 
@@ -94,6 +96,37 @@ afterEach(() => {
 })
 
 describe('driveStore query', () => {
+  it('从 URL 恢复规范化的标签集合', () => {
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([]))
+    vi.mocked(file.searchFiles).mockResolvedValue(filesRes([]) as never)
+    const store = useDriveStore()
+
+    store.query.tags = 'tag-b, tag-a,tag-a' as never
+
+    expect(store.tagIds).toEqual(['tag-a', 'tag-b'])
+  })
+
+  it('原子应用规范化的多标签并回到第一页', async () => {
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([]))
+    router.currentRoute.value = {
+      name: 'drive',
+      params: {},
+      query: { type: '4', page: '3' },
+    } as never
+    const store = useDriveStore()
+
+    await store.changeTags(['tag-b', 'tag-a', 'tag-a', ''])
+
+    expect(router.push).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledWith({
+      query: {
+        type: '4',
+        page: undefined,
+        tags: 'tag-a,tag-b',
+      },
+    })
+  })
+
   it('自动加载当前分页，并把 AbortSignal 传到客户端', async () => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('a')]))
 

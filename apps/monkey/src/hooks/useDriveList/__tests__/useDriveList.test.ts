@@ -48,6 +48,59 @@ afterEach(() => {
 })
 
 describe('useDriveList', () => {
+  it('将多标签作为一次 AND 搜索请求发送', async () => {
+    const page = ref(1)
+    const size = ref(20)
+    const tags = ref(['tag-b', 'tag-a', 'tag-a'])
+    vi.mocked(file.searchFiles).mockResolvedValue(filesRes([item('matched')]) as never)
+
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '0' },
+      page,
+      size,
+      filter: { tags },
+    }))!
+
+    await vi.waitFor(() => expect(list.items.value[0]?.n).toBe('file-matched'))
+    expect(file.searchFiles).toHaveBeenCalledTimes(1)
+    expect(file.searchFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        file_label: 'tag-a,tag-b',
+        offset: 0,
+        limit: 20,
+      }),
+      expect.anything(),
+    )
+    expect(file.getFilesWithFallback).not.toHaveBeenCalled()
+  })
+
+  it('标签结果排序随搜索请求发送且不修改目录排序', async () => {
+    const page = ref(1)
+    const size = ref(20)
+    vi.mocked(file.searchFiles).mockResolvedValue(filesRes([item('matched')]) as never)
+
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '0' },
+      page,
+      size,
+      filter: { tags: ['tag-a', 'tag-b'] },
+    }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
+
+    await list.changeSort('file_size', 1, 0)
+
+    expect(file.setFilesOrder).not.toHaveBeenCalled()
+    expect(file.searchFiles).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        file_label: 'tag-a,tag-b',
+        o: 'file_size',
+        asc: 1,
+        fc_mix: 0,
+      }),
+      expect.anything(),
+    )
+  })
+
   it('直接暴露归一化 items，并在来源变化时回到第一页', async () => {
     const cid = ref('0')
     const page = ref(2)

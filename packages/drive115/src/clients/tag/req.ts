@@ -74,7 +74,7 @@ export interface PostLabelOrder {
 
 /** 按标签筛选文件请求参数 */
 export interface GetFilesByLabel extends PaginationParams {
-  /** 标签 id */
+  /** 标签 id；多个用逗号分隔，按 AND 匹配 */
   file_label: string
   /** 目录 id，固定 0 */
   cid?: string

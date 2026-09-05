@@ -6,6 +6,7 @@ import { Core } from '@115master/drive115'
 import { computed, nextTick, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
 import { appLogger } from '@/utils/logger'
+import { encodeTagIds } from '@/utils/tagFilter'
 import { fetchDriveListPage, mergeDriveListPages } from './query'
 
 type Input<T> = MaybeRefOrGetter<T>
@@ -20,7 +21,7 @@ interface DriveListFilter {
   keyword?: Input<string>
   suffix?: Input<string>
   type?: Input<string>
-  tags?: Input<string>
+  tags?: Input<readonly string[]>
   fc?: Input<string | number>
   nf?: Input<string>
 }
@@ -53,7 +54,7 @@ export function useDriveList(options: UseDriveListOptions) {
     keyword: read(options.filter?.keyword, '').trim(),
     suffix: read(options.filter?.suffix, ''),
     type: read(options.filter?.type, ''),
-    tags: read(options.filter?.tags, '').trim(),
+    tags: encodeTagIds(read(options.filter?.tags, [])),
     fc: String(read(options.filter?.fc, '')),
     nf: read(options.filter?.nf, ''),
     order: requested.value.order ?? '',
@@ -206,18 +207,20 @@ export function useDriveList(options: UseDriveListOptions) {
     if (request.value.search)
       return false
     const cid = request.value.cid
-    try {
-      await drive115.file.setFilesOrder({
-        file_id: cid,
-        user_order: order ?? '',
-        user_asc: asc ?? 1,
-        fc_mix: fcMix ?? 0,
-      })
-    }
-    catch (cause) {
-      if (!options.onSortError)
-        throw cause
-      options.onSortError(cause)
+    if (!request.value.tags) {
+      try {
+        await drive115.file.setFilesOrder({
+          file_id: cid,
+          user_order: order ?? '',
+          user_asc: asc ?? 1,
+          fc_mix: fcMix ?? 0,
+        })
+      }
+      catch (cause) {
+        if (!options.onSortError)
+          throw cause
+        options.onSortError(cause)
+      }
     }
 
     requested.value = { order, asc, fcMix }

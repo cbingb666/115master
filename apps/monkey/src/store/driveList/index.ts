@@ -12,6 +12,7 @@ import { usePathNav } from '@/hooks/useDriveNav'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
 import { useTagStore } from '@/store/tagList'
 import { appLogger } from '@/utils/logger'
+import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
 
 function virtualPath(cid: string, name: string): Share.Entity.PathItem {
   return { cid, name, aid: '0', pid: '', isp: '', iss: '', fv: '', fvs: '', p_cid: '' }
@@ -22,7 +23,7 @@ export const useDriveStore = defineStore('drive', () => {
     keyword: useRouteQuery<string>('keyword', '', { mode: 'push' }),
     suffix: useRouteQuery('suffix', ''),
     type: useRouteQuery<string>('type', ''),
-    tags: useRouteQuery('tags', ''),
+    tags: useRouteQuery<string>('tags', ''),
     page: useRouteQuery<number>('page', 1, { transform: Number }),
     size: useStorage('115Master_pageSize', PAGINATION_DEFAULT_PAGE_SIZE),
   }
@@ -31,7 +32,10 @@ export const useDriveStore = defineStore('drive', () => {
   const labels = useTagStore()
   const mode = useDriveListMode()
   const isSearch = computed(() => nav.area.value === 'search')
-  const tag = computed(() => labels.tags.find(item => item.id === query.tags.value))
+  const tagIds = computed(() => decodeTagIds(query.tags.value))
+  const tagNames = computed(() => tagIds.value.map(id => (
+    labels.tags.find(item => item.id === id)?.name ?? id
+  )))
 
   const list = useDriveList({
     source: {
@@ -46,7 +50,7 @@ export const useDriveStore = defineStore('drive', () => {
       keyword: query.keyword,
       suffix: query.suffix,
       type: query.type,
-      tags: query.tags,
+      tags: tagIds,
     },
     onSortError: cause => appLogger.warn(
       '排序保存失败',
@@ -69,7 +73,7 @@ export const useDriveStore = defineStore('drive', () => {
 
   const path = computed((): Share.Entity.PathItem[] => {
     if (query.tags.value)
-      return [virtualPath('0', `标签： ${tag.value?.name ?? query.tags.value}`)]
+      return [virtualPath('0', `标签： ${tagNames.value.join('、')}`)]
     if (isSearch.value) {
       const keyword = query.keyword.value.trim()
       return [virtualPath('0', keyword ? `搜索: ${keyword}` : '搜索')]
@@ -94,6 +98,17 @@ export const useDriveStore = defineStore('drive', () => {
     selection.clear()
   }
 
+  function changeTags(ids: readonly string[]) {
+    selection.clear()
+    return router.push({
+      query: {
+        ...router.currentRoute.value.query,
+        page: undefined,
+        tags: encodeTagIds(ids) || undefined,
+      },
+    })
+  }
+
   function afterAction() {
     selection.clear()
     return refresh()
@@ -108,8 +123,8 @@ export const useDriveStore = defineStore('drive', () => {
   )
   watch(
     () => query.tags.value,
-    (id) => {
-      if (id && !tag.value && !labels.loading)
+    (value) => {
+      if (value && tagIds.value.some(id => !labels.tags.some(tag => tag.id === id)) && !labels.loading)
         labels.load()
     },
     { immediate: true },
@@ -124,6 +139,7 @@ export const useDriveStore = defineStore('drive', () => {
 
   return {
     query,
+    tagIds,
     nav,
     selection,
     items,
@@ -148,6 +164,7 @@ export const useDriveStore = defineStore('drive', () => {
     changeSize,
     changeSort,
     changeType,
+    changeTags,
     afterAction,
   }
 })

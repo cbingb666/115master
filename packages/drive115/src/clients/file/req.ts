@@ -33,7 +33,7 @@ export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   fc_mix?: 0 | 1
   /** 只显示文件或文件夹。1 只显示文件夹，2 只显示文件 */
   fc?: 1 | 2
-  /** 标签 id */
+  /** 标签 id；多个用逗号分隔，按 AND 匹配 */
   file_label?: string
   /** 提取码 */
   pick_code?: string

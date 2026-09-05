@@ -41,6 +41,11 @@ const FileSortSelector = defineComponent({
       type: String,
       required: false,
     },
+    /** 当前标签筛选；传入后在复合面板启用多标签筛选区。 */
+    tags: {
+      type: Array as PropType<readonly string[]>,
+      default: undefined,
+    },
     /**
      * 切换排序
      */
@@ -52,6 +57,14 @@ const FileSortSelector = defineComponent({
     onFilter: {
       type: Function as PropType<(value: string) => void>,
       required: false,
+    },
+    onTags: {
+      type: Function as PropType<(ids: string[]) => void>,
+      default: undefined,
+    },
+    onManageTags: {
+      type: Function as PropType<() => void>,
+      default: undefined,
     },
   },
   setup: (props) => {
@@ -101,15 +114,23 @@ const FileSortSelector = defineComponent({
               props.onFilter!(value)
               close()
             }
+            const tags = (ids: string[]) => {
+              props.onTags?.(ids)
+              close()
+            }
 
             return filterable.value
               ? (
                   <SortFilterPanel
                     value={props.filter!}
+                    tags={props.tags}
                     order={props.order}
                     asc={props.asc}
                     fc_mix={props.fc_mix}
                     onFilter={filter}
+                    onTags={props.onTags ? tags : undefined}
+                    onCancelTags={close}
+                    onManageTags={props.onManageTags}
                     onSort={sort}
                   />
                 )

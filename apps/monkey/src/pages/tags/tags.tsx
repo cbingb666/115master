@@ -20,6 +20,7 @@ import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
 import { errorFeedback } from '@/utils/errorFeedback'
+import { encodeTagIds } from '@/utils/tagFilter'
 import TagFormContent from './TagFormContent'
 import TagItem from './TagItem'
 import { useTagSelection } from './useTagSelection'
@@ -136,6 +137,14 @@ const Tags = defineComponent({
       toast.error(`${failed.length} 个删除失败：${names}`)
     }
 
+    async function filterSelected() {
+      await router.push({
+        name: 'drive',
+        query: { tags: encodeTagIds(store.selectedIds) },
+      })
+      store.clearSelection()
+    }
+
     /** 右键菜单：编辑（仅单选）/ 删除（批量，作用于全部选中） */
     const contextActions = computed<ActionMenuGroup[]>(() => [
       [{
@@ -158,8 +167,14 @@ const Tags = defineComponent({
       }],
     ])
 
-    /** 底部操作栏：编辑（仅单选）/ 批量删除 */
+    /** 底部操作栏：筛选文件 / 编辑（仅单选）/ 批量删除 */
     const batchActions = computed<ActionMenuGroup[]>(() => [[
+      {
+        id: 'filter',
+        label: '筛选文件',
+        leading: actionIcon(I.TAG),
+        onSelect: filterSelected,
+      },
       {
         id: 'edit',
         label: '编辑',

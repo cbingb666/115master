@@ -59,6 +59,49 @@ test('点击标签后在网盘按该标签筛选文件', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('多选标签后查看同时包含所选标签的文件', async ({ page }) => {
+  const errors = watch(page)
+  const requests: URL[] = []
+  await setupHarness(page, {
+    mocks: api => api
+      .override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 2,
+          list: [
+            { id: '1', name: '电影', color: '#FF4B30' },
+            { id: '2', name: '4K', color: '#2670FC' },
+          ],
+        },
+      }))
+      .override(SEARCH_RE, ({ route, url }) => {
+        requests.push(url)
+        return json(route, {
+          state: true,
+          count: 0,
+          is_asc: 1,
+          order: 'file_name',
+          offset: 0,
+          cur: 1,
+          data: [],
+        })
+      }),
+  })
+  await page.goto(`${MASTER_URL}#/tags`)
+
+  const row = (name: string) => page.locator(`[data-ui-collection-selection-key]:has(span[title="${name}"])`)
+  await row('电影').click({ modifiers: ['Meta'] })
+  await row('4K').click({ modifiers: ['Meta'] })
+  await page.getByRole('button', { name: '筛选文件' }).click()
+
+  await expect(page).toHaveURL(/#\/drive\?tags=1,2$/)
+  await expect.poll(() => requests.length).toBe(1)
+  expect(requests[0]!.searchParams.get('file_label')).toBe('1,2')
+  await expect(page.locator('[data-ui-header-content] [aria-current="page"]'))
+    .toContainText('标签： 电影、4K')
+  expect(errors).toEqual([])
+})
+
 test('标签筛选页头部显示标签图标和名称', async ({ page }) => {
   await setupHarness(page, {
     mocks: api => api

@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { FILES_RE } from '../../support'
+import { FILES_RE, json } from '../../support'
 import { boot, record, watch } from './helpers'
 
 const ORDER_RE = /^https:\/\/webapi\.115\.com\/files\/order/
+const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
+const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 
 /** 解析 urlencoded POST body */
 function body(postData: string | null) {
@@ -10,6 +12,36 @@ function body(postData: string | null) {
 }
 
 test.describe('排序 / 筛选', () => {
+  test('在同一面板选择多个标签并一次应用', async ({ page }) => {
+    const errors = watch(page)
+    const searches = record(page, SEARCH_RE)
+    await boot(page, {
+      mocks: api => api.override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 2,
+          list: [
+            { id: '1', name: '电影', color: '#FF4B30' },
+            { id: '2', name: '4K', color: '#2670FC' },
+          ],
+        },
+      })),
+    })
+
+    await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
+    const panel = page.getByRole('dialog', { name: '排序 / 筛选' })
+    await panel.getByRole('checkbox', { name: '电影' }).check()
+    await panel.getByRole('checkbox', { name: '4K' }).check()
+
+    await expect(page).not.toHaveURL(/tags=/)
+    await panel.getByRole('button', { name: '应用标签' }).click()
+
+    await expect(page).toHaveURL(/tags=1,2/)
+    await expect.poll(() => searches.length).toBe(1)
+    expect(searches[0]!.url.searchParams.get('file_label')).toBe('1,2')
+    expect(errors).toEqual([])
+  })
+
   test('窄屏更多面板：筛选标题独占一行且排序选项成对排列', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
@@ -70,6 +102,36 @@ test.describe('排序 / 筛选', () => {
     const headingBox = await heading.boundingBox()
     const filtersBox = await filters.boundingBox()
     expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(filtersBox!.y)
+    expect(errors).toEqual([])
+  })
+
+  test('窄屏在更多面板选择多个标签', async ({ page }) => {
+    const errors = watch(page)
+    const searches = record(page, SEARCH_RE)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await boot(page, {
+      mocks: api => api.override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 2,
+          list: [
+            { id: '1', name: '电影', color: '#FF4B30' },
+            { id: '2', name: '4K', color: '#2670FC' },
+          ],
+        },
+      })),
+    })
+
+    await page.getByRole('button', { name: '更多操作' }).click()
+    const sheet = page.getByRole('dialog', { name: '更多操作' })
+    await sheet.getByText('排序 / 筛选', { exact: true }).click()
+    await sheet.getByRole('checkbox', { name: '电影' }).check()
+    await sheet.getByRole('checkbox', { name: '4K' }).check()
+    await sheet.getByRole('button', { name: '应用标签' }).click()
+
+    await expect(page).toHaveURL(/tags=1,2/)
+    await expect.poll(() => searches.length).toBe(1)
+    expect(searches[0]!.url.searchParams.get('file_label')).toBe('1,2')
     expect(errors).toEqual([])
   })
 

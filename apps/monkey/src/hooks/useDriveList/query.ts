@@ -98,6 +98,11 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
     ...(request.suffix && { suffix: request.suffix }),
     ...(request.type && { type: Number(request.type) }),
     ...(request.fc && { fc: Number(request.fc) as Api.FileApi.Req.GetFilesSearch['fc'] }),
+    ...((request.order || request.asc || request.fcMix) && {
+      o: request.order as Share.Base.Sorter['o'],
+      asc: request.asc as Share.Base.Sorter['asc'],
+      fc_mix: request.fcMix as Share.Base.Sorter['fc_mix'],
+    }),
   }
 }
 

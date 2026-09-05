@@ -171,7 +171,10 @@ const Drive = defineComponent({
                       <FileSortSelector
                         {...sorter.value}
                         filter={store.query.type}
+                        tags={store.tagIds}
                         onFilter={store.changeType}
+                        onTags={store.changeTags}
+                        onManageTags={() => router.push('/tags')}
                         onSort={store.changeSort}
                       />
                     </div>
@@ -219,10 +222,17 @@ const Drive = defineComponent({
                             <SortFilterPanel
                               {...sorter.value}
                               value={store.query.type}
+                              tags={store.tagIds}
                               onFilter={(value) => {
                                 store.changeType(value)
                                 done()
                               }}
+                              onTags={(ids) => {
+                                store.changeTags(ids)
+                                done()
+                              }}
+                              onCancelTags={done}
+                              onManageTags={() => router.push('/tags')}
                               onSort={(order, asc, fc_mix) => {
                                 store.changeSort(order, asc, fc_mix)
                                 done()
