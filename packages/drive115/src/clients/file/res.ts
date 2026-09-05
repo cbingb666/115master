@@ -1,6 +1,29 @@
 import type { ApiResponseBase, Sorter } from '../../share/base.ts'
 import type { FilesItem, MoviesSubtitleItem, PathItem, RbItem } from '../../share/entity.ts'
 
+/** 快捷入口 */
+export interface ShortcutItem {
+  /** 文件夹名称 */
+  file_name: string
+  /** 文件夹 ID */
+  file_id: string
+  /** 后端排序值 */
+  sort: string
+}
+
+/** 获取快捷入口列表 */
+export type GetShortcuts = ApiResponseBase<{
+  errno?: string
+  data: {
+    list: ShortcutItem[]
+  }
+}>
+
+/** 设置快捷入口 */
+export type SetShortcuts = ApiResponseBase<{
+  errno?: string
+}>
+
 /** 获取文件列表 */
 export type Files = ApiResponseBase<{
   /** 总数 */

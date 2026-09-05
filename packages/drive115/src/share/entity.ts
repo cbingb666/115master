@@ -73,6 +73,8 @@ export interface FileItem extends FileItemBase {
 export interface FolderItem extends FileItemBase {
   fc: 0
   cid: string
+  /** 是否为快捷入口 */
+  issct?: '0' | '1' | 0 | 1
 }
 
 /** 文件列表项（判别联合：fc 为 1 是文件，0 是目录） */

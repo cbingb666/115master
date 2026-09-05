@@ -1,5 +1,16 @@
 import type { BaseParams, PaginationParams, Sorter } from '../../share/base.ts'
 
+/** 获取快捷入口列表 */
+export type GetShortcuts = Partial<PaginationParams>
+
+/** 设置快捷入口 */
+export interface SetShortcuts {
+  /** 一个文件夹 ID，或以逗号分隔的多个文件夹 ID */
+  file_id: string
+  /** 添加或取消快捷入口 */
+  op: 'add' | 'delete'
+}
+
 /** 获取文件搜索结果请求参数 */
 export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   /** 空间ID */

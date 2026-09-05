@@ -8,6 +8,31 @@ import { BaseApiClient } from '../base.ts'
  * 文件相关 API
  */
 export class FileApiClient extends BaseApiClient {
+  /** 获取快捷入口列表 */
+  async getShortcuts(params: Req.GetShortcuts = {}): Promise<Drive115Response<Res.GetShortcuts>> {
+    return this.handle<Res.GetShortcuts>(
+      this.fetchRequest.get(
+        new URL('/category/shortcut', URL_115.WEB_API).href,
+        {
+          params: {
+            offset: params.offset ?? 0,
+            limit: params.limit ?? 115,
+          },
+        },
+      ).then(r => r.json()),
+    )
+  }
+
+  /** 添加或取消快捷入口 */
+  async setShortcuts(params: Req.SetShortcuts): Promise<Drive115Response<Res.SetShortcuts>> {
+    return this.handle<Res.SetShortcuts>(
+      this.fetchRequest.post(
+        new URL('/category/shortcut', URL_115.WEB_API).href,
+        { data: params },
+      ).then(r => r.json()),
+    )
+  }
+
   /** 获取文件列表，主接口失败时回退到 APS 接口 */
   async getFilesWithFallback(params: Req.GetFiles, signal?: AbortSignal): Promise<Drive115Response<Res.Files>> {
     const primary = await this.handle<Res.Files>(this.getFilesRaw(params, signal))
