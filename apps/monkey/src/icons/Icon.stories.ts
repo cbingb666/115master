@@ -175,6 +175,7 @@ export const Gallery: Story = {
             { key: 'TOP', value: I.TOP },
             { key: 'TOP_SOLID', value: I.TOP_SOLID },
             { key: 'MOVE', value: I.MOVE },
+            { key: 'DRAG_HANDLE', value: I.DRAG_HANDLE },
             { key: 'RENAME', value: I.RENAME },
             { key: 'EXPORT', value: I.EXPORT },
             { key: 'IMPORT', value: I.IMPORT },

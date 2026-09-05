@@ -8,6 +8,7 @@ vi.mock('@/utils/drive115Instance', () => ({
     file: {
       getShortcuts: vi.fn(),
       setShortcuts: vi.fn(),
+      sortShortcut: vi.fn(),
     },
   },
 }))
@@ -106,6 +107,60 @@ describe('useShortcutStore', () => {
 
     expect(file.setShortcuts).toHaveBeenCalledWith({ file_id: '1002', op: 'delete' })
     expect(store.items).toEqual([])
+  })
+
+  it.each([
+    {
+      title: 'moves a shortcut downward after the target',
+      source: '1001',
+      target: '1003',
+      sort: 0.99,
+      list: [
+        { file_id: '1002', file_name: '电影', sort: '2' },
+        { file_id: '1003', file_name: '音乐', sort: '1' },
+        { file_id: '1001', file_name: '动漫', sort: '0.99' },
+      ],
+    },
+    {
+      title: 'moves a shortcut upward before the target',
+      source: '1003',
+      target: '1001',
+      sort: 3.01,
+      list: [
+        { file_id: '1003', file_name: '音乐', sort: '3.01' },
+        { file_id: '1001', file_name: '动漫', sort: '3' },
+        { file_id: '1002', file_name: '电影', sort: '2' },
+      ],
+    },
+  ])('$title', async ({ source, target, sort, list }) => {
+    vi.mocked(file.getShortcuts)
+      .mockResolvedValueOnce({
+        state: true,
+        code: 0,
+        message: '',
+        data: {
+          list: [
+            { file_id: '1001', file_name: '动漫', sort: '3' },
+            { file_id: '1002', file_name: '电影', sort: '2' },
+            { file_id: '1003', file_name: '音乐', sort: '1' },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        state: true,
+        code: 0,
+        message: '',
+        data: { list },
+      })
+    vi.mocked(file.sortShortcut).mockResolvedValue({ state: true, code: 0, message: '' })
+    const store = useShortcutStore()
+    await store.load()
+
+    await store.move(source, target)
+
+    expect(file.sortShortcut).toHaveBeenCalledWith({ file_id: source, sort })
+    expect(store.items.map(item => item.id)).toEqual(list.map(item => item.file_id))
+    expect(file.getShortcuts).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the newest shortcut list when an older load finishes late', async () => {

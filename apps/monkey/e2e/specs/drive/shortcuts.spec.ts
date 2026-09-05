@@ -139,4 +139,89 @@ test.describe('快捷入口', () => {
     expect(Object.fromEntries(new URLSearchParams(moves[0]))).toMatchObject({ pid: '1002' })
     expect(errors).toEqual([])
   })
+
+  test('拖拽快捷入口可重排并自动保存', async ({ page }) => {
+    const errors = watch(page)
+    const operations: string[] = []
+    let sorted = false
+    await boot(page, {
+      mocks: api => api.override(SHORTCUTS_RE, ({ route, request }) => {
+        if (request.method() === 'GET') {
+          return json(route, {
+            state: true,
+            data: {
+              list: sorted
+                ? [
+                    { file_id: '1002', file_name: '1. 🇨🇳 - Chinese', sort: '2' },
+                    { file_id: '1003', file_name: '2. 🇯🇵 - Japanese', sort: '1' },
+                    { file_id: '1001', file_name: '云下载', sort: '0.99' },
+                  ]
+                : [
+                    { file_id: '1001', file_name: '云下载', sort: '3' },
+                    { file_id: '1002', file_name: '1. 🇨🇳 - Chinese', sort: '2' },
+                    { file_id: '1003', file_name: '2. 🇯🇵 - Japanese', sort: '1' },
+                  ],
+            },
+          })
+        }
+        operations.push(request.postData() ?? '')
+        sorted = true
+        return json(route, { state: true })
+      }),
+    })
+
+    const shortcuts = page.locator('.ui-glass-panel').getByRole('navigation', { name: '快捷入口' })
+    const source = shortcuts.getByRole('button', { name: '拖动快捷入口：云下载' })
+    const target = shortcuts.getByRole('link', { name: '2. 🇯🇵 - Japanese', exact: true })
+    await expect(source).toHaveCSS('opacity', '0')
+    await source.hover()
+    await expect(source).toHaveCSS('opacity', '1')
+    const targetRing = await target.evaluate(element => getComputedStyle(element).boxShadow)
+    const list = shortcuts.getByRole('list')
+    const listHeight = await list.evaluate(element => Math.round(element.getBoundingClientRect().height))
+    const sourceItem = shortcuts.locator('[data-app-shortcut-id="1001"]')
+    const sourceItemBox = await sourceItem.boundingBox()
+    const from = await source.boundingBox()
+    expect(sourceItemBox).not.toBeNull()
+    expect(from).not.toBeNull()
+
+    await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from!.x + from!.width / 2 + 10, from!.y + from!.height / 2)
+    const ghost = page.locator('[data-ui-dnd-cursor] + div > div')
+    const ghostBox = await ghost.boundingBox()
+    expect(ghostBox).not.toBeNull()
+    expect(Math.abs(ghostBox!.x - sourceItemBox!.x - 10)).toBeLessThanOrEqual(2)
+    expect(Math.abs(ghostBox!.y - sourceItemBox!.y)).toBeLessThanOrEqual(2)
+    await expect(ghost).toHaveCSS('border-top-width', '0px')
+    const sourceRow = shortcuts.locator('[data-app-shortcut-sort-source="true"]')
+    const to = await target.boundingBox()
+    expect(to).not.toBeNull()
+    await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 5 })
+
+    await expect(ghost).toContainText('云下载')
+    await expect(shortcuts.locator('[data-shortcut-sort-preview="true"]')).toHaveCount(0)
+    await expect.poll(() => shortcuts.getByRole('link').allTextContents()).toEqual([
+      '1. 🇨🇳 - Chinese',
+      '2. 🇯🇵 - Japanese',
+      '云下载',
+    ])
+    expect(await list.evaluate(element => Math.round(element.getBoundingClientRect().height))).toBe(listHeight)
+    await expect(sourceRow).toHaveCSS('opacity', '0')
+    expect(await target.evaluate(element => getComputedStyle(element).boxShadow)).toBe(targetRing)
+    expect(await shortcuts.locator('[data-app-shortcut-id="1002"]').evaluate(element => Number.parseFloat(getComputedStyle(element).transitionDuration))).toBeGreaterThan(0)
+
+    await page.mouse.up()
+    await expect.poll(() => operations.length).toBe(1)
+
+    await expect.poll(() => shortcuts.getByRole('link').allTextContents()).toEqual([
+      '1. 🇨🇳 - Chinese',
+      '2. 🇯🇵 - Japanese',
+      '云下载',
+    ])
+    expect(operations.map(body => Object.fromEntries(new URLSearchParams(body)))).toEqual([
+      { file_id: '1001', op: 'sort', sort: '0.99' },
+    ])
+    expect(errors).toEqual([])
+  })
 })
