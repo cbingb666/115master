@@ -51,7 +51,7 @@ const FileBrowserLocations = defineComponent({
             title={value.label}
             onClick={() => open(value.cid)}
           >
-            <Icon name={group.key === 'root' ? I.ALL_FILE : I.SHORTCUT} size="sm" />
+            {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
             <span class="min-w-0 truncate">{value.label}</span>
           </button>
         </li>
@@ -69,7 +69,7 @@ const FileBrowserLocations = defineComponent({
           title={value.label}
           onClick={() => open(value.cid)}
         >
-          <Icon name={group.key === 'root' ? I.ALL_FILE : I.SHORTCUT} size="xs" />
+          {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
           <span class="max-w-28 truncate">{value.label}</span>
         </button>
       )
@@ -123,7 +123,7 @@ const FileBrowserLocations = defineComponent({
       return (
         <nav
           aria-label="位置"
-          class="bg-base-content/2 border-base-content/5 w-52 shrink-0 border-r px-3 py-4"
+          class="bg-base-200 border-base-content/5 w-52 shrink-0 border-r px-3 py-4"
           data-file-browser-locations="rail"
         >
           {props.groups.filter(group => group.items.length > 0 || group.state !== 'ready').map(group => (

@@ -234,6 +234,91 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
+  test('桌面面包屑与文件内容区左边缘对齐', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page)
+
+    const picker = await openPicker(page)
+    const path = picker.locator('[data-file-browser-path]')
+    const rail = picker.locator('[data-file-browser-locations="rail"]')
+    const list = picker.locator('.file-browser__list')
+    await expect(path).toBeVisible()
+    await expect(rail).toBeVisible()
+    await expect(list).toBeVisible()
+
+    await expect.poll(async () => {
+      const pathBox = await path.boundingBox()
+      const listBox = await list.boundingBox()
+      if (!pathBox || !listBox)
+        return Number.POSITIVE_INFINITY
+      return Math.abs(pathBox.x - listBox.x)
+    }).toBeLessThanOrEqual(1)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('桌面位置侧栏从面包屑行铺到底部且不侵入标题头部', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page)
+
+    const picker = await openPicker(page)
+    const scroll = picker.locator('[data-file-browser-scroll]')
+    const header = picker.locator('[data-ui-dialog-header]')
+    const path = picker.locator('[data-file-browser-path]')
+    const backdrop = picker.locator('[data-app-file-browser-location-backdrop]')
+    const rail = picker.locator('[data-file-browser-locations="rail"]')
+    await expect(backdrop).toBeVisible()
+    await expect(rail).toBeVisible()
+
+    await expect.poll(async () => {
+      const scrollBox = await scroll.boundingBox()
+      const headerBox = await header.boundingBox()
+      const pathBox = await path.boundingBox()
+      const backdropBox = await backdrop.boundingBox()
+      const railBox = await rail.boundingBox()
+      if (!scrollBox || !headerBox || !pathBox || !backdropBox || !railBox)
+        return Number.POSITIVE_INFINITY
+      return Math.max(
+        Math.abs(backdropBox.x - railBox.x),
+        Math.abs(backdropBox.width - railBox.width),
+        Math.abs(backdropBox.y - scrollBox.y),
+        Math.abs(backdropBox.y + backdropBox.height - headerBox.y - headerBox.height),
+        Math.abs(railBox.y - headerBox.y - headerBox.height),
+        Math.abs(railBox.y - pathBox.y),
+        Math.abs(railBox.y + railBox.height - scrollBox.y - scrollBox.height),
+      )
+    }).toBeLessThanOrEqual(1)
+    await expect.poll(async () => {
+      const colors = await Promise.all([backdrop, rail].map(item => item.evaluate((element) => {
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d')
+        if (!context)
+          return []
+        canvas.width = 1
+        canvas.height = 1
+        context.fillStyle = getComputedStyle(element).backgroundColor
+        context.fillRect(0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data]
+      })))
+      return {
+        alpha: colors[0]?.[3],
+        same: JSON.stringify(colors[0]) === JSON.stringify(colors[1]),
+      }
+    }).toEqual({ alpha: 255, same: true })
+    await expect.poll(() => header.evaluate((element) => {
+      const background = element.querySelector<HTMLElement>('[data-app-file-browser-location-backdrop]')
+      const content = element.querySelector<HTMLElement>('[data-file-browser-toolbar]')
+      if (!background || !content)
+        return false
+      return Number.parseInt(getComputedStyle(background).zIndex) > Number.parseInt(getComputedStyle(element, '::before').zIndex)
+        && Number.parseInt(getComputedStyle(content).zIndex) > Number.parseInt(getComputedStyle(background).zIndex)
+    })).toBe(true)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
   test('面包屑的悬浮阴影不被路径容器裁切', async ({ page }) => {
     const errors = watch(page)
     await bootWithOffline(page)

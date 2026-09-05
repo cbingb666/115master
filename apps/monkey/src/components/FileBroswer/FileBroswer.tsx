@@ -223,18 +223,46 @@ const FileBroswer = defineComponent({
       await explorer.changeSort(order, asc, fc_mix)
     }
 
+    function trail(desktop = false) {
+      return (
+        <div
+          class={[
+            'ui-z-raised relative min-w-0 px-6 py-2',
+            desktop && 'sticky top-14 col-start-2 row-start-2',
+          ]}
+          data-file-browser-path
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="min-w-0 flex-1 overflow-x-clip overflow-y-visible">
+              <LocationTrail
+                floating
+                path={explorer.path.value ?? []}
+                size="sm"
+                onPathClick={handleClickPath}
+              />
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     return () => (
       <div
         ref={scrollRef}
         class={[
           ...scrollbar(),
-          'relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:grid-cols-[13rem_minmax(0,1fr)]',
+          'relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:grid-cols-[13rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_minmax(0,1fr)]',
         ]}
         data-file-browser-scroll
       >
         <DialogHeader class="file-browser__header sm:col-span-2">
+          <span
+            aria-hidden="true"
+            class="bg-base-200 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 sm:block"
+            data-app-file-browser-location-backdrop
+          />
           <div
-            class="flex items-center gap-4 px-6"
+            class="ui-z-raised relative flex items-center gap-4 px-6"
             data-file-browser-toolbar
           >
             <h2
@@ -335,21 +363,7 @@ const FileBroswer = defineComponent({
             </div>
           </div>
 
-          <div
-            class="min-w-0 px-6 py-2"
-            data-file-browser-path
-          >
-            <div class="flex min-w-0 items-center gap-3">
-              <div class="min-w-0 flex-1 overflow-x-clip overflow-y-visible">
-                <LocationTrail
-                  floating
-                  path={explorer.path.value ?? []}
-                  size="sm"
-                  onPathClick={handleClickPath}
-                />
-              </div>
-            </div>
-          </div>
+          {isMobile.value && trail()}
           <FileBrowserLocations
             class="sm:hidden"
             activeCid={keyword.value ? '' : nav.cid.value}
@@ -361,13 +375,14 @@ const FileBroswer = defineComponent({
         </DialogHeader>
 
         <FileBrowserLocations
-          class="hidden overflow-y-auto sm:sticky sm:top-26 sm:block sm:max-h-[calc(100dvh-17rem)] sm:self-start"
+          class="ui-z-raised hidden overflow-y-auto sm:sticky sm:top-14 sm:col-start-1 sm:row-span-2 sm:row-start-2 sm:block sm:h-full"
           activeCid={keyword.value ? '' : nav.cid.value}
           groups={props.locations.groups.value}
           variant="rail"
           onOpen={handleClickLocation}
           onRetry={key => void props.locations.retry(key)}
         />
+        {!isMobile.value && trail(true)}
         <FileList
           items={explorer.items.value}
           getScrollElement={getScrollElement}
@@ -378,6 +393,7 @@ const FileBroswer = defineComponent({
             data-[view-type=card]:gap-3!
             data-[view-type=card]:px-7
             sm:col-start-2
+            sm:row-start-3
             [&>[data-file-list-empty]]:items-center
             [&>[data-file-list-empty]]:pt-0
             [&>[role=list]]:pt-4
