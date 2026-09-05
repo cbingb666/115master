@@ -35,6 +35,7 @@ import { useDriveAction } from '@/hooks/useDriveAction'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
+import { useShortcutStore } from '@/store/shortcutList'
 import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
@@ -46,6 +47,7 @@ const Drive = defineComponent({
     useTitle('115Master')
 
     const store = useDriveStore()
+    const shortcuts = useShortcutStore()
     const modal = useAppModal()
     const search = useGlobalSearch()
     const bp = useBreakpoints(breakpointsTailwind)
@@ -80,7 +82,7 @@ const Drive = defineComponent({
         return I.ALL_FILE
       return undefined
     })
-    const actions = useDrivePageActions(store, useDriveAction())
+    const actions = useDrivePageActions(store, useDriveAction(), shortcuts)
 
     function handleClickPath(data: Share.Entity.PathItem) {
       if (isSearch.value)
@@ -631,6 +633,7 @@ const Drive = defineComponent({
     })
 
     onBeforeMount(() => {
+      shortcuts.load()
       if (route.query.offline_url)
         actions.cloudDownload(route.query.offline_url as string)
     })
@@ -643,7 +646,7 @@ const Drive = defineComponent({
           >
             <Layout class="[--navbar-frosted-glass-height:var(--navbar-height)]">
               <Sider>
-                <SiderContent />
+                <SiderContent onDragMove={handleDragMove} />
               </Sider>
               <Main ref={mainRef} class="relative flex min-h-screen flex-col">
                 {renderHeader(active)}

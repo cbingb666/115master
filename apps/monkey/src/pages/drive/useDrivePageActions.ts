@@ -2,15 +2,17 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ActionMenuItem } from '@115master/ui'
 import type { useDriveAction } from '@/hooks/useDriveAction'
 import type { useDriveStore } from '@/store/driveList'
+import type { useShortcutStore } from '@/store/shortcutList'
 import { computed } from 'vue'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 
 type DriveAction = ReturnType<typeof useDriveAction>
 type DriveStore = ReturnType<typeof useDriveStore>
+type ShortcutStore = Pick<ReturnType<typeof useShortcutStore>, 'has'>
 
 /** Drive 页面操作：绑定当前目录与选择态，并统一处理操作后的列表刷新。 */
-export function useDrivePageActions(store: DriveStore, action: DriveAction) {
+export function useDrivePageActions(store: DriveStore, action: DriveAction, shortcuts: ShortcutStore) {
   async function newFolder() {
     if (await action.newFolder(store.nav.cid))
       store.afterAction()
@@ -56,6 +58,14 @@ export function useDrivePageActions(store: DriveStore, action: DriveAction) {
     await action.tagBatch(store.selection.values)
   }
 
+  async function shortcut() {
+    const item = store.selection.values[0]
+    if (store.selection.count !== 1 || item?.fc !== 0)
+      return
+    if (await action.setShortcut(item.cid, !shortcuts.has(item.cid)))
+      await store.afterAction()
+  }
+
   async function dragMove(cid: string, items: Share.Entity.FilesItem[], onConfirm?: () => void) {
     const success = await action.dragMove(cid, items, onConfirm)
     if (success)
@@ -65,6 +75,10 @@ export function useDrivePageActions(store: DriveStore, action: DriveAction) {
 
   const topActive = computed(() => store.selection.values.some(item => item.is_top))
   const starActive = computed(() => store.selection.values.some(item => item.m))
+  const shortcutItem = computed(() => store.selection.count === 1 && store.selection.values[0]?.fc === 0
+    ? store.selection.values[0]
+    : undefined)
+  const shortcutActive = computed(() => shortcutItem.value ? shortcuts.has(shortcutItem.value.cid) : false)
   const atoms = {
     top: {
       id: 'top',
@@ -106,6 +120,14 @@ export function useDrivePageActions(store: DriveStore, action: DriveAction) {
       leading: actionIcon(I.TAG),
       onSelect: tag,
     },
+    shortcut: {
+      id: 'shortcut',
+      label: () => shortcutActive.value ? '取消快捷入口' : '设为快捷入口',
+      leading: actionIcon(I.SHORTCUT),
+      tone: () => shortcutActive.value ? 'primary' : 'default',
+      visible: computed(() => shortcutItem.value !== undefined),
+      onSelect: shortcut,
+    },
     delete: {
       id: 'delete',
       label: '删除',
@@ -115,7 +137,7 @@ export function useDrivePageActions(store: DriveStore, action: DriveAction) {
   } satisfies Record<string, ActionMenuItem>
 
   const groups: ActionMenuGroup[] = [
-    [atoms.top, atoms.star, atoms.tag],
+    [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
     [atoms.move, atoms.improve, atoms.rename],
     [atoms.delete],
   ]

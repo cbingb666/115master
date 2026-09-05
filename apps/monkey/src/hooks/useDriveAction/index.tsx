@@ -2,6 +2,7 @@ import { useCloudDownloadAction } from './useCloudDownloadAction'
 import { useDeleteAction } from './useDeleteAction'
 import { useFileAction } from './useFileAction'
 import { useMoveAction } from './useMoveAction'
+import { useShortcutAction } from './useShortcutAction'
 import { useTagAction } from './useTagAction'
 
 /** 操作 */
@@ -11,6 +12,7 @@ export function useDriveAction() {
   const { deleteBatch } = useDeleteAction()
   const { cloudDownload } = useCloudDownloadAction()
   const { tagBatch } = useTagAction()
+  const { setShortcut } = useShortcutAction()
 
   return {
     topBatch,
@@ -23,5 +25,6 @@ export function useDriveAction() {
     newFolder,
     cloudDownload,
     tagBatch,
+    setShortcut,
   }
 }

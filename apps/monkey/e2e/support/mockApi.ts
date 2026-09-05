@@ -36,6 +36,9 @@ export const CORS = {
 /** webapi /files 文件列表路由（spec 录制/覆盖同一端点时复用） */
 export const FILES_RE = /^https:\/\/webapi\.115\.com\/files(\?|$)/
 
+/** 快捷入口读取与设置路由。 */
+export const SHORTCUTS_RE = /^https:\/\/webapi\.115\.com\/category\/shortcut(?:\?|$)/
+
 /** 以 JSON fulfill（带 CORS 头），返回 true */
 export async function json(route: Route, data: unknown, status = 200): Promise<true> {
   await route.fulfill({
@@ -150,6 +153,13 @@ export function defaults() {
   /** 空间信息 */
   api.use(/^https:\/\/webapi\.115\.com\/files\/index_info/, ({ route }) => {
     return json(route, spaceInfo)
+  })
+
+  /** 快捷入口 */
+  api.use(SHORTCUTS_RE, ({ route, request }) => {
+    return json(route, request.method() === 'GET'
+      ? { state: true, data: { list: [] } }
+      : { state: true })
   })
 
   /** 文件搜索 */

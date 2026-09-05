@@ -41,14 +41,18 @@ function setup() {
     renameItem: vi.fn(() => Promise.resolve('renamed.mp4')),
     cloudDownload: vi.fn(() => Promise.resolve(true)),
     tagBatch: vi.fn(() => Promise.resolve()),
+    setShortcut: vi.fn(() => Promise.resolve(true)),
   }
-  const actions = useDrivePageActions(store, mocks as unknown as DriveAction)
+  const shortcuts = {
+    has: vi.fn((id: string) => id === '1001'),
+  }
+  const actions = useDrivePageActions(store, mocks as unknown as DriveAction, shortcuts)
 
   function action(name: string) {
     return actions.groups.flat().find(item => item.id === name)!
   }
 
-  return { action, actions, afterAction, mocks, selected, store }
+  return { action, actions, afterAction, mocks, selected, shortcuts, store }
 }
 
 describe('useDrivePageActions', () => {
@@ -56,7 +60,7 @@ describe('useDrivePageActions', () => {
     const { action, actions } = setup()
 
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
-      ['top', 'star', 'tag'],
+      ['top', 'star', 'tag', 'shortcut'],
       ['move', 'improve', 'rename'],
       ['delete'],
     ])
@@ -113,5 +117,21 @@ describe('useDrivePageActions', () => {
     mocks.dragMove.mockResolvedValue(false)
     await expect(actions.dragMove('30', selected)).resolves.toBe(false)
     expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it('offers a toggle shortcut action for one selected folder', async () => {
+    const { action, afterAction, mocks, selected } = setup()
+    selected[0] = item({ fc: 0, cid: '1001', n: '动漫' })
+
+    expect(toValue(action('shortcut').visible)).toBe(true)
+    expect(toValue(action('shortcut').label)).toBe('取消快捷入口')
+    expect(action('shortcut').leading?.()).toMatchObject({
+      props: { name: 'ion:navigate-outline' },
+    })
+
+    await action('shortcut').onSelect()
+
+    expect(mocks.setShortcut).toHaveBeenCalledWith('1001', false)
+    expect(afterAction).toHaveBeenCalledTimes(1)
   })
 })

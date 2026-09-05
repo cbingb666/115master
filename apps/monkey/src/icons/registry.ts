@@ -22,6 +22,7 @@ export const I = {
   TOP: 'custom:top',
   TOP_SOLID: 'custom:top-solid',
   MOVE: 'ion:arrow-forward',
+  SHORTCUT: 'ion:navigate-outline',
   RENAME: 'ion:create-outline',
   EXPORT: 'ion:exit',
   IMPORT: 'ion:enter',

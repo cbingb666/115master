@@ -57,5 +57,5 @@ export function gmStore(page: Page): Promise<Record<string, unknown>> {
 export { dirs, filesRes, searchRes, video } from './fixtures/files'
 export { spaceInfo } from './fixtures/space'
 export { userAq } from './fixtures/user'
-export { CORS, FILES_RE, json } from './mockApi'
+export { CORS, FILES_RE, json, SHORTCUTS_RE } from './mockApi'
 export type { MockApi } from './mockApi'
