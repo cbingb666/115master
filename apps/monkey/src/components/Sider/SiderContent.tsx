@@ -166,7 +166,7 @@ const SiderContent = defineComponent({
                                     {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                       <div ref={fileTarget.ref} class="relative h-9">
                                         <RouterLink
-                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent px-3 pr-9 text-sm font-normal transition-colors ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"
+                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent px-3 pr-16 text-sm font-normal transition-colors ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"
                                           activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                           data-drop-zone={fileHovering}
                                           title={item.name}
@@ -174,6 +174,14 @@ const SiderContent = defineComponent({
                                         >
                                           <span class="truncate">{item.name}</span>
                                         </RouterLink>
+                                        <button
+                                          type="button"
+                                          aria-label={`删除快捷入口：${item.name}`}
+                                          class="text-base-content/40 hover:bg-error/10 hover:text-error focus-visible:ring-primary absolute top-1/2 right-8 flex size-7 -translate-y-1/2 items-center justify-center rounded-md opacity-100 focus-visible:ring-2 focus-visible:outline-none md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                          onClick={() => void action.setShortcut(item.id, false)}
+                                        >
+                                          <Icon class="text-lg" name={I.DELETE} />
+                                        </button>
                                         <button
                                           type="button"
                                           aria-label={`拖动快捷入口：${item.name}`}

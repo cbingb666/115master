@@ -59,6 +59,46 @@ test.describe('快捷入口', () => {
     expect(errors).toEqual([])
   })
 
+  test('悬停侧边栏快捷入口可直接删除且不会跳转', async ({ page }) => {
+    const errors = watch(page)
+    const operations: string[] = []
+    let active = true
+    await boot(page, {
+      mocks: api => api.override(SHORTCUTS_RE, ({ route, request }) => {
+        if (request.method() === 'GET') {
+          return json(route, {
+            state: true,
+            data: {
+              list: active
+                ? [{ file_id: '1001', file_name: '云下载', sort: '1' }]
+                : [],
+            },
+          })
+        }
+        operations.push(request.postData() ?? '')
+        active = false
+        return json(route, { state: true })
+      }),
+    })
+
+    const shortcuts = page.locator('.ui-glass-panel').getByRole('navigation', { name: '快捷入口' })
+    const shortcut = shortcuts.locator('[data-app-shortcut-id="1001"]')
+    const remove = shortcut.getByRole('button', { name: '删除快捷入口：云下载' })
+    const url = page.url()
+
+    await expect(remove).toHaveCSS('opacity', '0')
+    await shortcut.hover()
+    await expect(remove).toHaveCSS('opacity', '1')
+    await remove.click()
+
+    await expect(shortcut).toHaveCount(0)
+    expect(page.url()).toBe(url)
+    expect(operations.map(body => Object.fromEntries(new URLSearchParams(body)))).toEqual([
+      { file_id: '1001', op: 'delete' },
+    ])
+    expect(errors).toEqual([])
+  })
+
   test('右键菜单可设置，ActionBar 可取消快捷入口', async ({ page }) => {
     const errors = watch(page)
     const operations: string[] = []
