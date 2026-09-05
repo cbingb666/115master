@@ -6,6 +6,7 @@ import { Button, DndMonitor, DndSource, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, ref, TransitionGroup } from 'vue'
 import { RouterLink } from 'vue-router'
+import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -30,6 +31,7 @@ const SiderContent = defineComponent({
   },
   setup: (props) => {
     const action = useDriveAction()
+    const modal = useAppModal()
     const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
@@ -59,6 +61,17 @@ const SiderContent = defineComponent({
     async function cloudDownload(defaultUrls = '') {
       if (await action.cloudDownload(store.nav.cid, store.path, defaultUrls))
         store.afterAction()
+    }
+
+    async function removeShortcut(id: string, name: string) {
+      const confirmed = await modal.confirm({
+        title: '删除快捷入口',
+        content: `确定删除快捷入口“${name}”吗？文件夹本身不会被删除。`,
+        confirmText: '删除',
+        cancelText: '取消',
+      })
+      if (confirmed)
+        await action.setShortcut(id, false)
     }
 
     function start(id: string, event: PointerEvent, source: DndSourceBindings) {
@@ -131,7 +144,7 @@ const SiderContent = defineComponent({
           <Menu />
           {shortcuts.items.length > 0 && (
             <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="快捷入口">
-              <h2 class="text-base-content/50 mb-1.5 px-4 text-xs font-medium">
+              <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
                 快捷入口
               </h2>
               <DndMonitor>
@@ -166,7 +179,7 @@ const SiderContent = defineComponent({
                                     {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                       <div ref={fileTarget.ref} class="relative h-9">
                                         <RouterLink
-                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent px-3 pr-16 text-sm font-normal transition-colors ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"
+                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-9 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
                                           activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                           data-drop-zone={fileHovering}
                                           title={item.name}
@@ -177,18 +190,18 @@ const SiderContent = defineComponent({
                                         <button
                                           type="button"
                                           aria-label={`删除快捷入口：${item.name}`}
-                                          class="text-base-content/40 hover:bg-error/10 hover:text-error focus-visible:ring-primary absolute top-1/2 right-8 flex size-7 -translate-y-1/2 items-center justify-center rounded-md opacity-100 focus-visible:ring-2 focus-visible:outline-none md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                                          onClick={() => void action.setShortcut(item.id, false)}
+                                          class="text-base-content/40 hover:bg-error/10 hover:text-error focus-visible:ring-primary absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-md opacity-100 focus-visible:ring-2 focus-visible:outline-none md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                          onClick={() => void removeShortcut(item.id, item.name)}
                                         >
-                                          <Icon class="text-lg" name={I.DELETE} />
+                                          <Icon name={I.DELETE} size="sm" />
                                         </button>
                                         <button
                                           type="button"
                                           aria-label={`拖动快捷入口：${item.name}`}
-                                          class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary absolute top-1/2 right-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                          class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                                           onPointerdown={event => start(item.id, event, sourceProps)}
                                         >
-                                          <Icon class="text-lg" name={I.DRAG_HANDLE} />
+                                          <Icon name={I.DRAG_HANDLE} size="lg" />
                                         </button>
                                       </div>
                                     ) }}
@@ -199,11 +212,11 @@ const SiderContent = defineComponent({
                                     class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md"
                                     style={`width:${dragWidth.value}px`}
                                   >
-                                    <span class="flex h-full items-center px-3 pr-9">
+                                    <span class="flex h-full items-center pr-3 pl-9">
                                       <span class="truncate">{item.name}</span>
                                     </span>
-                                    <span class="text-base-content/50 absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center">
-                                      <Icon class="text-lg" name={I.DRAG_HANDLE} />
+                                    <span class="text-base-content/50 absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center">
+                                      <Icon name={I.DRAG_HANDLE} size="lg" />
                                     </span>
                                   </div>
                                 ),
