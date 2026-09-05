@@ -3,6 +3,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 
+const mocks = vi.hoisted(() => ({
+  route: { name: 'drive' },
+}))
+
 vi.mock('vite-plugin-monkey/dist/client', () => ({
   GM_info: {
     script: {
@@ -66,6 +70,7 @@ vi.mock('vue-router', async () => {
   const { defineComponent } = await import('vue')
   return {
     RouterView: defineComponent({ setup: () => () => null }),
+    useRoute: () => mocks.route,
   }
 })
 
@@ -74,6 +79,7 @@ const apps: ReturnType<typeof createApp>[] = []
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  mocks.route.name = 'drive'
 })
 
 it('shows the userscript name as the MASTER development watermark', () => {
@@ -91,4 +97,14 @@ it('shows the userscript name as the MASTER development watermark', () => {
   expect(watermark?.classList).toContain('inset-0')
   expect(watermark?.classList).toContain('pointer-events-none')
   expect(watermark?.classList).toContain('ui-z-watermark')
+})
+
+it('does not show the development watermark on the video page', () => {
+  mocks.route.name = 'video'
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+
+  expect(host.querySelector('[data-watermark-content]')).toBeNull()
 })

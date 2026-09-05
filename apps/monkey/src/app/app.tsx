@@ -1,7 +1,7 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { defineComponent, onErrorCaptured } from 'vue'
-import { RouterView } from 'vue-router'
+import { RouterView, useRoute } from 'vue-router'
 import { appModal } from '@/app/modal'
 import {
   GlobalSearchDialog,
@@ -21,6 +21,8 @@ const Boot = defineComponent({
 const App = defineComponent({
   name: 'App',
   setup() {
+    const route = useRoute()
+
     onErrorCaptured((err, instance, info) => {
       appLogger.error('Vue error captured:', err, instance, info)
       return false
@@ -37,7 +39,7 @@ const App = defineComponent({
                 <PreferencesDialog />
                 <RouterView />
               </ToastContainer>
-              {import.meta.env.DEV && (
+              {import.meta.env.DEV && route.name !== 'video' && (
                 <Watermark
                   content={GM_info.script.name}
                   opacity={0.09}
