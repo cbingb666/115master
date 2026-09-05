@@ -8,6 +8,7 @@ import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import {
   ActionBar,
+  FileFilterSelector,
   FileItem,
   FileList,
   FileNewFolderButton,
@@ -21,6 +22,7 @@ import {
   Sider,
   SiderContent,
   SortFilterPanel,
+  TagFilterSelector,
   useFilePreview,
   useFileSelection,
 } from '@/components'
@@ -151,33 +153,38 @@ const Drive = defineComponent({
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content={searchTooltip.value}>
-              <Button variant="glass-floating" shape="circle" onClick={() => search.open()}>
+              <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={() => search.open()}>
                 <Icon class="text-xl" name={I.SEARCH} />
               </Button>
             </Tooltip>
+            {!isSearch.value && (
+              <div class="hidden @[480px]:inline-flex">
+                <FileNewFolderButton onClick={actions.newFolder} />
+              </div>
+            )}
+            <TagFilterSelector
+              value={store.tagIds}
+              onApply={store.changeTags}
+              onManage={() => router.push('/tags')}
+            />
             {isSearch.value
               ? paginated.value && <FilePageSizeSelector {...page.value} />
               : (
                   <>
                     <div class="hidden @[480px]:inline-flex">
-                      <FileNewFolderButton onClick={actions.newFolder} />
+                      <FileFilterSelector value={store.query.type} onFilter={store.changeType} />
+                    </div>
+                    <div class="hidden @[480px]:inline-flex">
+                      <FileSortSelector
+                        {...sorter.value}
+                        onSort={store.changeSort}
+                      />
                     </div>
                     {paginated.value && (
                       <div class="hidden @[480px]:inline-flex">
                         <FilePageSizeSelector {...page.value} />
                       </div>
                     )}
-                    <div class="hidden @[480px]:inline-flex">
-                      <FileSortSelector
-                        {...sorter.value}
-                        filter={store.query.type}
-                        tags={store.tagIds}
-                        onFilter={store.changeType}
-                        onTags={store.changeTags}
-                        onManageTags={() => router.push('/tags')}
-                        onSort={store.changeSort}
-                      />
-                    </div>
                   </>
                 )}
             <FileViewType
@@ -222,17 +229,10 @@ const Drive = defineComponent({
                             <SortFilterPanel
                               {...sorter.value}
                               value={store.query.type}
-                              tags={store.tagIds}
                               onFilter={(value) => {
                                 store.changeType(value)
                                 done()
                               }}
-                              onTags={(ids) => {
-                                store.changeTags(ids)
-                                done()
-                              }}
-                              onCancelTags={done}
-                              onManageTags={() => router.push('/tags')}
                               onSort={(order, asc, fc_mix) => {
                                 store.changeSort(order, asc, fc_mix)
                                 done()

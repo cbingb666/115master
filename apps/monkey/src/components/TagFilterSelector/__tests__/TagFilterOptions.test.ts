@@ -52,6 +52,7 @@ describe('tag filter options', () => {
     apps.push(app)
 
     await vi.waitFor(() => expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(2))
+    expect(host.textContent).not.toContain('结果需同时包含所有已选标签')
     const movie = [...host.querySelectorAll('label')]
       .find(label => label.textContent?.includes('电影'))
     const checkbox = movie?.querySelector<HTMLInputElement>('input')

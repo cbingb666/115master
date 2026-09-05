@@ -64,7 +64,6 @@ const TagFilterOptions = defineComponent({
         <div class="flex items-start justify-between gap-3 pb-2">
           <div>
             <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
-            <p class="text-base-content/50 pt-0.5 text-xs">结果需同时包含所有已选标签</p>
           </div>
           {selected.value.size > 0 && (
             <Button variant="ghost" size="xs" onClick={() => selected.value = new Set()}>
@@ -162,7 +161,7 @@ const TagFilterOptions = defineComponent({
               size="sm"
               onClick={() => props.onApply(ids.value)}
             >
-              应用标签
+              应用筛选
             </Button>
           </div>
         </div>

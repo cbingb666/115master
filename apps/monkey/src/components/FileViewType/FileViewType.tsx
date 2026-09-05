@@ -58,7 +58,12 @@ const FileViewType = defineComponent({
 
     return () => (
       <Tooltip content={currentOption.value.name}>
-        <Button variant="glass-floating" shape="circle" onClick={handleCycle}>
+        <Button
+          aria-label={`切换布局，当前${currentOption.value.name}`}
+          variant="glass-floating"
+          shape="circle"
+          onClick={handleCycle}
+        >
           <Icon class="text-xl" name={currentOption.value.icon} />
         </Button>
       </Tooltip>

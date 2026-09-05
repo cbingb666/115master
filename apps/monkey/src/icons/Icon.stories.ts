@@ -191,6 +191,7 @@ export const Gallery: Story = {
             { key: 'MORE', value: I.MORE },
             { key: 'ARROW_DOWN', value: I.ARROW_DOWN },
             { key: 'SORT', value: I.SORT },
+            { key: 'FILTER', value: I.FILTER },
             { key: 'BACK_DIR_ARROW', value: I.BACK_DIR_ARROW },
           ],
         },

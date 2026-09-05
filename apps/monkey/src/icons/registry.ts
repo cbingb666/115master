@@ -81,6 +81,7 @@ export const I = {
   QUALITY: 'ion:disc',
   ARROW_DOWN: 'ion:arrow-down',
   SORT: 'ion:options',
+  FILTER: 'ion:funnel-outline',
   BACK_DIR_ARROW: 'ion:arrow-back-circle',
 
   // === 通知 / Toast ===

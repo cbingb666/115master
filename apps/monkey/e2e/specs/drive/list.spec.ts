@@ -1,8 +1,28 @@
 import { expect, test } from '@playwright/test'
 import { dirs, FILES_RE, filesRes, json, video } from '../../support'
-import { boot, HEADER_BTN, headerBtn, record, row, rows, watch } from './helpers'
+import { boot, header, HEADER_BTN, headerBtn, record, row, rows, watch } from './helpers'
 
 test.describe('列表渲染', () => {
+  test('桌面头部按搜索、新建、标签、筛选、排序、页数量和布局排列', async ({ page }) => {
+    const errors = watch(page)
+    await boot(page)
+
+    const names = await header(page).getByRole('button').evaluateAll(buttons => (
+      buttons.map(button => button.getAttribute('aria-label'))
+    ))
+
+    expect(names).toEqual([
+      '搜索',
+      '新建文件夹',
+      '筛选标签，未选择',
+      '筛选文件类型，当前全部',
+      '当前排序：名称 A–Z',
+      '请选择页大小',
+      '切换布局，当前卡片',
+    ])
+    expect(errors).toEqual([])
+  })
+
   test('渲染文件/文件夹行与名称、大小、时间列', async ({ page }) => {
     const errors = watch(page)
     const reqs = record(page, FILES_RE)

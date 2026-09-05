@@ -12,7 +12,7 @@ function body(postData: string | null) {
 }
 
 test.describe('排序 / 筛选', () => {
-  test('在同一面板选择多个标签并一次应用', async ({ page }) => {
+  test('通过独立标签入口选择多个标签并一次应用', async ({ page }) => {
     const errors = watch(page)
     const searches = record(page, SEARCH_RE)
     await boot(page, {
@@ -28,13 +28,13 @@ test.describe('排序 / 筛选', () => {
       })),
     })
 
-    await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
-    const panel = page.getByRole('dialog', { name: '排序 / 筛选' })
+    await page.getByRole('button', { name: '筛选标签，未选择' }).click()
+    const panel = page.getByRole('dialog', { name: '标签筛选' })
     await panel.getByRole('checkbox', { name: '电影' }).check()
     await panel.getByRole('checkbox', { name: '4K' }).check()
 
     await expect(page).not.toHaveURL(/tags=/)
-    await panel.getByRole('button', { name: '应用标签' }).click()
+    await panel.getByRole('button', { name: '应用筛选' }).click()
 
     await expect(page).toHaveURL(/tags=1,2/)
     await expect.poll(() => searches.length).toBe(1)
@@ -105,7 +105,7 @@ test.describe('排序 / 筛选', () => {
     expect(errors).toEqual([])
   })
 
-  test('窄屏在更多面板选择多个标签', async ({ page }) => {
+  test('窄屏通过独立入口选择多个标签', async ({ page }) => {
     const errors = watch(page)
     const searches = record(page, SEARCH_RE)
     await page.setViewportSize({ width: 375, height: 812 })
@@ -122,12 +122,11 @@ test.describe('排序 / 筛选', () => {
       })),
     })
 
-    await page.getByRole('button', { name: '更多操作' }).click()
-    const sheet = page.getByRole('dialog', { name: '更多操作' })
-    await sheet.getByText('排序 / 筛选', { exact: true }).click()
+    await page.getByRole('button', { name: '筛选标签，未选择' }).click()
+    const sheet = page.getByRole('dialog', { name: '标签筛选' })
     await sheet.getByRole('checkbox', { name: '电影' }).check()
     await sheet.getByRole('checkbox', { name: '4K' }).check()
-    await sheet.getByRole('button', { name: '应用标签' }).click()
+    await sheet.getByRole('button', { name: '应用筛选' }).click()
 
     await expect(page).toHaveURL(/tags=1,2/)
     await expect.poll(() => searches.length).toBe(1)
@@ -146,8 +145,9 @@ test.describe('排序 / 筛选', () => {
     await expect(trigger).toBeVisible()
     await trigger.click()
 
-    const panel = page.getByRole('dialog', { name: '排序 / 筛选' })
+    const panel = page.getByRole('dialog', { name: '请选择排序方式' })
     await expect(panel).toBeVisible()
+    await expect(panel.getByRole('heading', { name: '标签' })).toHaveCount(0)
     await expect(panel.locator('.menu')).toHaveCount(0)
     await expect(panel.locator('li')).toHaveCount(0)
     await panel.getByRole('radio', { name: '最小优先' }).click()
@@ -177,7 +177,7 @@ test.describe('排序 / 筛选', () => {
 
     await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
     /** fc_mix=0 → 目录置顶 toggle 初始勾选；点击翻转为混排 */
-    const toggle = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('checkbox')
+    const toggle = page.getByRole('dialog', { name: '请选择排序方式' }).getByRole('checkbox')
     await expect(toggle).toBeChecked()
     await toggle.click()
 
@@ -191,13 +191,15 @@ test.describe('排序 / 筛选', () => {
     expect(errors).toEqual([])
   })
 
-  test('筛选视频：同一面板选择类别并按类型重新请求', async ({ page }) => {
+  test('筛选视频：通过独立筛选入口按类型重新请求', async ({ page }) => {
     const errors = watch(page)
     const gets = record(page, FILES_RE)
     await boot(page)
 
-    await page.getByRole('button', { name: '当前排序：名称 A–Z' }).click()
-    const group = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('radiogroup', { name: '文件类型' })
+    const trigger = page.getByRole('button', { name: '筛选文件类型，当前全部' })
+    await expect(trigger).toHaveAttribute('data-app-filter-icon', 'ion:funnel-outline')
+    await trigger.click()
+    const group = page.getByRole('dialog', { name: '文件类型筛选' }).getByRole('radiogroup', { name: '文件类型' })
     await expect(group).toBeVisible()
     await group.getByRole('radio', { name: '视频' }).click()
 
@@ -205,6 +207,9 @@ test.describe('排序 / 筛选', () => {
     await expect.poll(() => gets.some(request => request.url.searchParams.get('type') === '4')).toBe(true)
     const reload = gets.find(request => request.url.searchParams.get('type') === '4')!
     expect(reload.url.searchParams.get('offset')).toBe('0')
+    const active = page.getByRole('button', { name: '筛选文件类型，当前视频' })
+    await expect(active).toHaveAttribute('data-app-filter-icon', 'ion:film')
+    await expect(active.locator('.bg-primary.rounded-full')).toHaveCount(0)
 
     expect(errors).toEqual([])
   })
@@ -224,9 +229,9 @@ test.describe('排序 / 筛选', () => {
       ['压缩包', '5'],
       ['其他', '99'],
     ] as const
-    const trigger = page.getByRole('button', { name: '当前排序：名称 A–Z' })
+    const trigger = page.getByRole('button', { name: /^筛选文件类型/ })
     await trigger.click()
-    const group = page.getByRole('dialog', { name: '排序 / 筛选' }).getByRole('radiogroup', { name: '文件类型' })
+    const group = page.getByRole('dialog', { name: '文件类型筛选' }).getByRole('radiogroup', { name: '文件类型' })
 
     expect(await group.getByRole('radio').allTextContents()).toEqual(categories.map(([name]) => name))
 
