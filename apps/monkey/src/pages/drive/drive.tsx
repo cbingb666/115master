@@ -36,6 +36,7 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import { useTagStore } from '@/store/tagList'
 import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
@@ -79,6 +80,7 @@ const Drive = defineComponent({
 
     const store = useDriveStore()
     const shortcuts = useShortcutStore()
+    const tags = useTagStore()
     const modal = useAppModal()
     const search = useGlobalSearch()
     const bp = useBreakpoints(breakpointsTailwind)
@@ -700,6 +702,8 @@ const Drive = defineComponent({
 
     onBeforeMount(() => {
       shortcuts.load()
+      if (tags.tags.length === 0 && !tags.loading)
+        tags.load()
       if (route.query.offline_url)
         actions.cloudDownload(route.query.offline_url as string)
     })

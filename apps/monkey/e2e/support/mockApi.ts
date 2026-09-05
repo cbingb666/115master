@@ -162,6 +162,11 @@ export function defaults() {
       : { state: true })
   })
 
+  /** 标签目录 */
+  api.use(/^https:\/\/webapi\.115\.com\/label\/list/, ({ route }) => {
+    return json(route, { state: true, data: { total: 0, list: [] } })
+  })
+
   /** 文件搜索 */
   api.use(/^https:\/\/webapi\.115\.com\/files\/search/, ({ route, url }) => {
     const keyword = url.searchParams.get('search_value') ?? ''

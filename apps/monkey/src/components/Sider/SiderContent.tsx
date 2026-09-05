@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { DndSourceBindings } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
+import { Api } from '@115master/drive115'
 import { Button, DndMonitor, DndSource, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, ref, TransitionGroup } from 'vue'
@@ -14,7 +15,10 @@ import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useShortcutStore } from '@/store/shortcutList'
+import { useTagStore } from '@/store/tagList'
 import { FileDndTarget } from '../FileDnd'
+
+const { LabelColor } = Api.TagApi.Req
 
 interface ShortcutDrag {
   id: string
@@ -35,6 +39,7 @@ const SiderContent = defineComponent({
     const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
+    const tags = useTagStore()
     const dragging = ref('')
     const sourceIndex = computed(() => shortcuts.items.findIndex(item => item.id === dragging.value))
     const targetIndex = ref(-1)
@@ -142,6 +147,40 @@ const SiderContent = defineComponent({
         <div class="bg-base-content/5 my-3 h-px w-full" />
         <div class={[...scrollbar('xs'), 'min-h-0 flex-1 overflow-y-auto']}>
           <Menu />
+          {tags.tags.length > 0 && (
+            <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="标签">
+              <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
+                标签
+              </h2>
+              <ul class="bg-base-content/3 flex w-full flex-col gap-0.5 rounded-xl p-1">
+                {tags.tags.map(tag => (
+                  <li key={tag.id}>
+                    <RouterLink
+                      class={[
+                        'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
+                        store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
+                      ]}
+                      activeClass=""
+                      exactActiveClass=""
+                      ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
+                      title={tag.name}
+                      to={{ name: 'drive', query: { tags: tag.id } }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        class={[
+                          'size-3 flex-none rounded-full',
+                          tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                        ]}
+                        style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
+                      />
+                      <span class="truncate">{tag.name}</span>
+                    </RouterLink>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
           {shortcuts.items.length > 0 && (
             <nav class="border-base-content/5 mt-3 border-t pt-3" aria-label="快捷入口">
               <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
