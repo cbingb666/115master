@@ -64,6 +64,43 @@ test.describe('偏好设置', () => {
     expect(errors).toEqual([])
   })
 
+  test('桌面端顶层设置内容保持完整边距', async ({ page }) => {
+    const errors = watch(page)
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const dialog = page.getByRole('dialog', { name: '偏好设置' })
+    const layout = dialog.locator('.ui-navigation-stack__page > div')
+    const menu = layout.locator(':scope > nav')
+    const content = layout.locator(':scope > div')
+
+    async function margins(label: string) {
+      await dialog.getByRole('button', { name: label, exact: true }).click()
+      const item = content.locator(':scope > *').first()
+      await expect(item).toBeVisible()
+      const layoutBounds = await layout.boundingBox()
+      const menuBounds = await menu.boundingBox()
+      const itemBounds = await item.boundingBox()
+
+      if (!layoutBounds || !menuBounds || !itemBounds)
+        throw new Error(`${label}设置内容缺少可测量边界`)
+      expect(itemBounds.x - menuBounds.x - menuBounds.width).toBe(28)
+      expect(layoutBounds.x + layoutBounds.width - itemBounds.x - itemBounds.width).toBe(28)
+    }
+
+    await margins('账号')
+    const layoutBounds = await layout.boundingBox()
+    const logoutBounds = await dialog.getByRole('button', { name: '退出登录' }).boundingBox()
+
+    if (!layoutBounds || !logoutBounds)
+      throw new Error('账号退出操作缺少可测量边界')
+    expect(layoutBounds.y + layoutBounds.height - logoutBounds.y - logoutBounds.height).toBe(28)
+    await margins('外观')
+    await margins('关于')
+    expect(errors).toEqual([])
+  })
+
   test('移动端窗口固定为视口高度的 80%', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 390, height: 844 })
