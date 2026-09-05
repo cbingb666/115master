@@ -89,38 +89,21 @@ test.describe('分页', () => {
     expect(errors).toEqual([])
   })
 
-  test('窄屏更多菜单：顶层项填满抽屉且页大小子项右对齐', async ({ page }) => {
+  test('窄屏更多面板：每页数量在二级页修改并回显', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
     await boot(page, { storage: { '115Master_pageSize': '1000' } })
 
     await page.getByRole('button', { name: '更多操作' }).click()
-    const sheet = page.getByRole('menu', { name: '更多操作' })
-    await expect(sheet).toBeVisible()
-    await sheet.getByText('每页', { exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: '更多操作' })
+    const settings = sheet.getByRole('group', { name: '更多操作设置' })
+    await settings.getByRole('button', { name: '每页数量，当前1000项' }).click()
 
-    const widths = await sheet.evaluate((element) => {
-      const top = element.querySelector<HTMLElement>(':scope > li > button')
-      const option = [...element.querySelectorAll<HTMLElement>('a')]
-        .find(node => node.textContent?.trim() === '1000')
-      const surface = element.parentElement
+    await expect(sheet.getByRole('heading', { name: '每页数量' })).toBeVisible()
+    await sheet.getByText('500', { exact: true }).click()
 
-      if (!top || !option || !surface)
-        throw new Error('窄屏更多菜单缺少对齐测量项')
-
-      const style = getComputedStyle(element)
-      const box = surface.getBoundingClientRect()
-
-      return {
-        content: surface.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
-        optionRight: option.getBoundingClientRect().right,
-        sheetRight: box.right - Number.parseFloat(style.paddingRight),
-        top: top.offsetWidth,
-      }
-    })
-
-    expect(widths.top).toBeCloseTo(widths.content)
-    expect(widths.optionRight).toBeCloseTo(widths.sheetRight)
+    await expect(settings.getByRole('button', { name: '每页数量，当前500项' })).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('115Master_pageSize'))).toBe('500')
     expect(errors).toEqual([])
   })
 

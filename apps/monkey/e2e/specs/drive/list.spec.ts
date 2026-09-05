@@ -23,6 +23,23 @@ test.describe('列表渲染', () => {
     expect(errors).toEqual([])
   })
 
+  test('窄屏头部只保留搜索、新建文件夹和更多', async ({ page }) => {
+    const errors = watch(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await boot(page)
+
+    const names = await header(page).getByRole('button').evaluateAll(buttons => (
+      buttons.map(button => button.getAttribute('aria-label'))
+    ))
+
+    expect(names).toEqual([
+      '搜索',
+      '新建文件夹',
+      '更多操作',
+    ])
+    expect(errors).toEqual([])
+  })
+
   test('渲染文件/文件夹行与名称、大小、时间列', async ({ page }) => {
     const errors = watch(page)
     const reqs = record(page, FILES_RE)

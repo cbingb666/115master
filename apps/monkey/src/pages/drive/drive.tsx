@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, Drawer, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -15,13 +15,17 @@ import {
   FilePageSizeSelector,
   FileSortSelector,
   FileViewType,
+  FILTER_OPTIONS,
+  FilterOptions,
   Layout,
   LocationTrail,
   Main,
   PageSizeOptions,
   Sider,
   SiderContent,
-  SortFilterPanel,
+  SORT_OPTIONS,
+  SortOptions,
+  TagFilterOptions,
   TagFilterSelector,
   useFilePreview,
   useFileSelection,
@@ -49,7 +53,15 @@ const Drive = defineComponent({
     const searchTooltip = computed(() => desktop.value ? '搜索 (⌘K)' : '搜索')
     const route = useRoute()
     const viewType = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
-    const more = ref<'menu' | 'sort'>('menu')
+    const more = ref<'filter' | 'menu' | 'page' | 'sort' | 'tags'>('menu')
+    const moreOpen = ref(false)
+    const moreTitle = computed(() => ({
+      filter: '文件类型',
+      menu: '更多操作',
+      page: '每页数量',
+      sort: '排序',
+      tags: '标签筛选',
+    })[more.value])
     const items = computed(() => store.items)
     const isSearch = computed(() => store.nav.area === 'search')
     const paginated = computed(() => store.mode === 'pagination')
@@ -117,10 +129,172 @@ const Drive = defineComponent({
       fc_mix: store.fc_mix ?? 0,
       order: store.order ?? 'user_ptime',
     }))
+    const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
+    const sort = computed(() => SORT_OPTIONS.find(option => (
+      option.order === sorter.value.order && option.asc === sorter.value.asc
+    )) ?? SORT_OPTIONS[0]!)
     const page = computed(() => ({
       currentPageSize: store.query.size,
       onChangePageSize: store.changeSize,
     }))
+
+    function renderMore() {
+      if (more.value === 'tags') {
+        return (
+          <div class="-m-5">
+            <TagFilterOptions
+              value={store.tagIds}
+              onApply={(ids) => {
+                store.changeTags(ids)
+                moreOpen.value = false
+              }}
+              onCancel={() => more.value = 'menu'}
+              onManage={() => {
+                moreOpen.value = false
+                router.push('/tags')
+              }}
+            />
+          </div>
+        )
+      }
+
+      if (more.value === 'sort') {
+        return (
+          <div class="-m-5">
+            <SortOptions
+              {...sorter.value}
+              onSort={(order, asc, fc_mix) => {
+                store.changeSort(order, asc, fc_mix)
+                more.value = 'menu'
+              }}
+            />
+          </div>
+        )
+      }
+
+      if (more.value === 'filter') {
+        return (
+          <div class="-m-5">
+            <FilterOptions
+              value={store.query.type}
+              onFilter={(value) => {
+                store.changeType(value)
+                more.value = 'menu'
+              }}
+            />
+          </div>
+        )
+      }
+
+      if (more.value === 'page') {
+        return (
+          <ul class="menu w-full p-0">
+            <PageSizeOptions
+              currentPageSize={page.value.currentPageSize}
+              onChangePageSize={(size) => {
+                page.value.onChangePageSize(size)
+                more.value = 'menu'
+              }}
+            />
+          </ul>
+        )
+      }
+
+      return (
+        <section
+          class="w-full"
+          role="group"
+          aria-label="更多操作设置"
+        >
+          {!isSearch.value && (
+            <div class="bg-base-content/5 overflow-hidden rounded-xl">
+              <button
+                type="button"
+                aria-label={`标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
+                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                onClick={() => more.value = 'tags'}
+              >
+                <Icon class="text-base-content/70 text-lg" name={I.TAG} />
+                <span class="flex-1 text-sm">标签筛选</span>
+                <span class="text-base-content/50 text-sm">
+                  {store.tagIds.length > 0 ? `已选 ${store.tagIds.length} 个` : '未选择'}
+                </span>
+                <Icon class="text-base-content/40" name={I.RIGHT} />
+              </button>
+              <div class="border-base-content/10 mx-3 border-t" />
+              <button
+                type="button"
+                aria-label={`排序，当前${sort.value.name}`}
+                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                onClick={() => more.value = 'sort'}
+              >
+                <Icon class="text-base-content/70 text-lg" name={sort.value.icon} />
+                <span class="flex-1 text-sm">排序</span>
+                <span class="text-base-content/50 text-sm">{sort.value.name}</span>
+                <Icon class="text-base-content/40" name={I.RIGHT} />
+              </button>
+              <div class="border-base-content/10 mx-3 border-t" />
+              <button
+                type="button"
+                aria-label={`文件类型，当前${filter.value.name}`}
+                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                onClick={() => more.value = 'filter'}
+              >
+                <Icon class="text-base-content/70 text-lg" name={store.query.type ? filter.value.icon : I.FILTER} />
+                <span class="flex-1 text-sm">文件类型</span>
+                <span class="text-base-content/50 text-sm">{filter.value.name}</span>
+                <Icon class="text-base-content/40" name={I.RIGHT} />
+              </button>
+            </div>
+          )}
+
+          {paginated.value && (
+            <button
+              type="button"
+              aria-label={`每页数量，当前${page.value.currentPageSize}项`}
+              class="bg-base-content/5 hover:bg-base-content/10 mt-3 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left"
+              onClick={() => more.value = 'page'}
+            >
+              <Icon class="text-base-content/70 text-lg" name={I.DOCUMENT} />
+              <span class="flex-1 text-sm">每页数量</span>
+              <span class="text-base-content/50 text-sm">{`${page.value.currentPageSize} 项`}</span>
+              <Icon class="text-base-content/40" name={I.RIGHT} />
+            </button>
+          )}
+
+          <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
+            <span class="text-sm">布局</span>
+            <div
+              class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
+              role="radiogroup"
+              aria-label="布局"
+            >
+              {([
+                { icon: I.LIST, name: '列表', value: 'list' as const },
+                { icon: I.GRID, name: '卡片', value: 'card' as const },
+              ]).map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-label={option.name}
+                  aria-checked={viewType.value === option.value}
+                  class={{
+                    'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
+                    'bg-base-100 text-primary shadow-sm': viewType.value === option.value,
+                    'text-base-content/60': viewType.value !== option.value,
+                  }}
+                  onClick={() => viewType.value = option.value}
+                >
+                  <Icon name={option.icon} />
+                  {option.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )
+    }
 
     function renderHeader(dragging: boolean) {
       // 拖拽期间冻结在多选头部之外：保住面包屑投放目标
@@ -158,17 +332,23 @@ const Drive = defineComponent({
               </Button>
             </Tooltip>
             {!isSearch.value && (
-              <div class="hidden @[480px]:inline-flex">
+              <div class="inline-flex">
                 <FileNewFolderButton onClick={actions.newFolder} />
               </div>
             )}
-            <TagFilterSelector
-              value={store.tagIds}
-              onApply={store.changeTags}
-              onManage={() => router.push('/tags')}
-            />
+            <div class="hidden @[480px]:inline-flex">
+              <TagFilterSelector
+                value={store.tagIds}
+                onApply={store.changeTags}
+                onManage={() => router.push('/tags')}
+              />
+            </div>
             {isSearch.value
-              ? paginated.value && <FilePageSizeSelector {...page.value} />
+              ? paginated.value && (
+                <div class="hidden @[480px]:inline-flex">
+                  <FilePageSizeSelector {...page.value} />
+                </div>
+              )
               : (
                   <>
                     <div class="hidden @[480px]:inline-flex">
@@ -187,110 +367,144 @@ const Drive = defineComponent({
                     )}
                   </>
                 )}
-            <FileViewType
-              value={viewType.value}
-              onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
-            />
-            {!isSearch.value && (
-              <div class="@[480px]:hidden">
-                <ResponsivePanel title="更多操作">
-                  {{
-                    target: (trigger: ResponsivePanelTrigger) => (
-                      <Button
-                        variant="glass-floating"
-                        shape="circle"
-                        {...{
-                          ...trigger,
-                          onClick: () => {
-                            if (!trigger['aria-expanded'])
-                              more.value = 'menu'
-                            trigger.onClick()
-                          },
-                        }}
-                      >
-                        <Icon class="text-xl" name={I.MORE} />
-                      </Button>
-                    ),
-                    default: ({ close }: ResponsivePanelActions) => {
-                      const done = () => {
-                        more.value = 'menu'
-                        close()
-                      }
-
-                      if (more.value === 'sort') {
-                        return (
-                          <div class="w-full">
-                            <header class="flex items-center gap-2 px-2 pt-2">
-                              <Button variant="ghost" size="sm" onClick={() => more.value = 'menu'}>
-                                返回
-                              </Button>
-                              <h3 class="text-base font-semibold">排序 / 筛选</h3>
-                            </header>
-                            <SortFilterPanel
-                              {...sorter.value}
-                              value={store.query.type}
-                              onFilter={(value) => {
-                                store.changeType(value)
-                                done()
-                              }}
-                              onSort={(order, asc, fc_mix) => {
-                                store.changeSort(order, asc, fc_mix)
-                                done()
-                              }}
-                            />
-                          </div>
-                        )
-                      }
-
-                      return (
-                        <ul class="menu w-full p-2 sm:w-64" role="menu" aria-label="更多操作">
-                          <li>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                actions.newFolder()
-                                done()
-                              }}
-                            >
-                              <Icon class="text-lg" name={I.NEW_FOLDER} />
-                              <span class="ml-2">新建文件夹</span>
-                            </button>
-                          </li>
-                          <li>
-                            <button type="button" role="menuitem" onClick={() => more.value = 'sort'}>
-                              <Icon class="text-lg" name={I.SORT} />
-                              <span class="ml-2">排序 / 筛选</span>
-                            </button>
-                          </li>
-                          {paginated.value && (
-                            <li>
-                              <details>
-                                <summary>
-                                  <Icon class="text-lg" name={I.DOCUMENT} />
-                                  <span class="ml-2">每页</span>
-                                </summary>
-                                <ul>
-                                  <PageSizeOptions
-                                    currentPageSize={page.value.currentPageSize}
-                                    onChangePageSize={(size) => {
-                                      page.value.onChangePageSize(size)
-                                      done()
-                                    }}
-                                  />
-                                </ul>
-                              </details>
-                            </li>
-                          )}
-                        </ul>
-                      )
-                    },
-                  }}
-                </ResponsivePanel>
+            <div class="hidden @[480px]:inline-flex">
+              <FileViewType
+                value={viewType.value}
+                onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
+              />
+            </div>
+            <div class="@[480px]:hidden">
+              <Button
+                aria-label="更多操作"
+                aria-expanded={moreOpen.value}
+                aria-haspopup="dialog"
+                variant="glass-floating"
+                shape="circle"
+                onClick={() => {
+                  more.value = 'menu'
+                  moreOpen.value = true
+                }}
+              >
+                <Icon class="text-xl" name={I.MORE} />
+              </Button>
+            </div>
+            <Drawer
+              open={moreOpen.value}
+              label="更多操作"
+              placement="bottom"
+              size="md"
+              onUpdate:open={value => moreOpen.value = value}
+              onClosed={() => more.value = 'menu'}
+            >
+              <div class="flex min-h-0 w-full flex-1">
+                <NavigationStack
+                  class="w-full"
+                  title={moreTitle.value}
+                  pageKey={more.value}
+                  depth={more.value === 'menu' ? 0 : 1}
+                  canGoBack={more.value !== 'menu'}
+                  backLabel="返回更多操作"
+                  closeLabel="关闭更多操作"
+                  onBack={() => more.value = 'menu'}
+                  onDismiss={() => moreOpen.value = false}
+                >
+                  {renderMore()}
+                </NavigationStack>
               </div>
-            )}
+            </Drawer>
           </HeaderEnd>
         </Header>
+      )
+    }
+
+    function renderFilters() {
+      if (store.tagIds.length === 0 && !store.query.type)
+        return
+
+      return (
+        <div
+          class="flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap min-[480px]:hidden"
+          aria-label="已应用筛选"
+        >
+          {store.tagIds.length > 0 && (
+            <span class="bg-primary/10 text-primary inline-flex h-8 shrink-0 items-center rounded-full">
+              <ResponsivePanel title="标签筛选">
+                {{
+                  target: (trigger: ResponsivePanelTrigger) => (
+                    <button
+                      {...trigger}
+                      type="button"
+                      aria-label={`编辑标签筛选，已选${store.tagIds.length}个`}
+                      class="flex h-8 items-center gap-1.5 rounded-l-full pl-3 text-sm font-medium"
+                    >
+                      <Icon name={I.TAG} />
+                      {`标签 ${store.tagIds.length}`}
+                    </button>
+                  ),
+                  default: ({ close }: ResponsivePanelActions) => (
+                    <TagFilterOptions
+                      value={store.tagIds}
+                      onApply={(ids) => {
+                        store.changeTags(ids)
+                        close()
+                      }}
+                      onCancel={close}
+                      onManage={() => {
+                        close()
+                        router.push('/tags')
+                      }}
+                    />
+                  ),
+                }}
+              </ResponsivePanel>
+              <button
+                type="button"
+                aria-label="清除标签筛选"
+                class="hover:bg-primary/10 flex size-8 items-center justify-center rounded-r-full"
+                onClick={() => store.changeTags([])}
+              >
+                <Icon name={I.CLOSE} />
+              </button>
+            </span>
+          )}
+
+          {store.query.type && (
+            <span class="bg-primary/10 text-primary inline-flex h-8 shrink-0 items-center rounded-full">
+              <ResponsivePanel title="文件类型筛选">
+                {{
+                  target: (trigger: ResponsivePanelTrigger) => (
+                    <button
+                      {...trigger}
+                      type="button"
+                      aria-label={`编辑文件类型筛选，当前${filter.value.name}`}
+                      class="flex h-8 items-center gap-1.5 rounded-l-full pl-3 text-sm font-medium"
+                    >
+                      <Icon name={filter.value.icon} />
+                      {filter.value.name}
+                    </button>
+                  ),
+                  default: ({ close }: ResponsivePanelActions) => (
+                    <FilterOptions
+                      value={store.query.type}
+                      onFilter={(value) => {
+                        store.changeType(value)
+                        close()
+                      }}
+                    />
+                  ),
+                }}
+              </ResponsivePanel>
+              <button
+                type="button"
+                aria-label="清除文件类型筛选"
+                class="hover:bg-primary/10 flex size-8 items-center justify-center rounded-r-full"
+                onClick={() => store.changeType('')}
+              >
+                <Icon name={I.CLOSE} />
+              </button>
+            </span>
+          )}
+        </div>
       )
     }
 
@@ -396,6 +610,7 @@ const Drive = defineComponent({
               </Sider>
               <Main ref={mainRef} class="relative flex min-h-screen flex-col">
                 {renderHeader(active)}
+                {renderFilters()}
                 {renderList(active)}
                 {renderBottom()}
               </Main>

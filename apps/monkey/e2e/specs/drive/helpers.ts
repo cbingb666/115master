@@ -41,8 +41,8 @@ export function header(page: Page) {
 }
 
 /**
- * 顶栏按钮序：搜索 / 新建 / 标签 / 排序 / 筛选 / 页大小 / 视图切换
- * （面包屑是 a/span 不是 button；「更多」按钮 @[480px] 下隐藏，getByRole 不计）
+ * 桌面顶栏按钮序：搜索 / 新建 / 标签 / 筛选 / 排序 / 页大小 / 视图切换。
+ * 窄屏只保留搜索 / 新建 / 更多，不使用此序号常量。
  */
 export const HEADER_BTN = { search: 0, newFolder: 1, tags: 2, filter: 3, sort: 4, pageSize: 5, view: 6 } as const
 

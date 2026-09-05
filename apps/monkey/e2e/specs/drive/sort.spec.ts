@@ -42,70 +42,50 @@ test.describe('排序 / 筛选', () => {
     expect(errors).toEqual([])
   })
 
-  test('窄屏更多面板：筛选标题独占一行且排序选项成对排列', async ({ page }) => {
+  test('窄屏更多面板分组显示当前状态并进入独立二级页', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await boot(page)
 
     await page.getByRole('button', { name: '更多操作' }).click()
-    await expect.poll(() => errors).toEqual([])
     const sheet = page.getByRole('dialog', { name: '更多操作' })
-    await sheet.getByText('排序 / 筛选', { exact: true }).click()
-    await expect(sheet.getByRole('heading', { name: '排序 / 筛选' })).toBeVisible()
-    await expect(sheet.getByRole('menu')).toHaveCount(0)
-    await expect(sheet.locator('li')).toHaveCount(0)
+    await expect(sheet.getByRole('heading', { level: 2, name: '更多操作' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: '关闭更多操作' })).toBeVisible()
+    const settings = sheet.getByRole('group', { name: '更多操作设置' })
 
-    const group = sheet.getByRole('radiogroup', { name: '排序方式' })
-    const filters = sheet.getByRole('radiogroup', { name: '文件类型' })
-    const heading = sheet.getByRole('heading', { name: '筛选', exact: true })
-    await expect(group).toBeVisible()
+    const names = await settings.getByRole('button').evaluateAll(buttons => (
+      buttons.map(button => button.getAttribute('aria-label'))
+    ))
+    expect(names).toEqual([
+      '标签筛选，未选择',
+      '排序，当前名称 A–Z',
+      '文件类型，当前全部',
+      '每页数量，当前256项',
+    ])
+    await expect(settings.getByRole('radiogroup', { name: '布局' })).toBeVisible()
+    await expect(settings.getByRole('radio', { name: '卡片' })).toHaveAttribute('aria-checked', 'true')
+    const panel = sheet.locator('[data-ui-drawer-panel]')
+    const widths = await sheet.evaluate(element => ({
+      navigation: Math.round(element.querySelector<HTMLElement>('[data-ui-navigation-stack]')!.getBoundingClientRect().width),
+      panel: Math.round(element.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getBoundingClientRect().width),
+    }))
+    expect(widths.panel - widths.navigation).toBeLessThanOrEqual(2)
+    const height = await panel.evaluate(element => Math.round(element.getBoundingClientRect().height))
 
-    const layout = await sheet.evaluate((element) => {
-      const labels = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="排序方式"] label')]
-      const categories = [...element.querySelectorAll<HTMLElement>('[role="radiogroup"][aria-label="文件类型"] [role="radio"]')]
-      const radios = labels.flatMap(label => [...label.querySelectorAll<HTMLInputElement>('input[type="radio"]')])
-      const toggle = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-      const selected = labels.find(label => label.querySelector<HTMLInputElement>('input[type="radio"]')?.checked)!
+    await settings.getByRole('button', { name: '排序，当前名称 A–Z' }).click()
+    await expect(sheet.getByRole('heading', { level: 2, name: '排序' })).toBeVisible()
+    await expect(sheet.getByRole('radiogroup', { name: '排序方式' })).toBeVisible()
+    await expect.poll(() => panel.evaluate(element => Math.round(element.getBoundingClientRect().height))).toBe(height)
+    await expect(settings).toHaveCount(0)
 
-      return {
-        client: element.clientWidth,
-        scroll: element.scrollWidth,
-        filter: {
-          height: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().height)))],
-          x: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().x)))],
-          y: [...new Set(categories.map(category => Math.round(category.getBoundingClientRect().y)))],
-        },
-        radio: [...new Set(radios.map(radio => Math.round(radio.getBoundingClientRect().width)))],
-        selectedBorder: getComputedStyle(selected).borderTopColor,
-        sort: {
-          height: [...new Set(labels.map(label => Math.round(label.getBoundingClientRect().height)))],
-          x: [...new Set(labels.map(label => Math.round(label.getBoundingClientRect().x)))],
-        },
-        toggle: {
-          height: Math.round(toggle.getBoundingClientRect().height),
-          width: Math.round(toggle.getBoundingClientRect().width),
-        },
-      }
-    })
-
-    expect(layout.scroll).toBeLessThanOrEqual(layout.client)
-    expect(layout.filter.x).toHaveLength(4)
-    expect(layout.filter.y).toHaveLength(2)
-    expect(layout.filter.height).toEqual([44])
-    expect(layout.sort.x).toHaveLength(2)
-    expect(layout.sort.height).toEqual([44])
-    expect(layout.radio).toEqual([18])
-    expect(layout.toggle).toEqual({ height: 20, width: 36 })
-    expect(layout.selectedBorder).toBe('rgba(0, 0, 0, 0)')
-
-    const headingBox = await heading.boundingBox()
-    const filtersBox = await filters.boundingBox()
-    expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(filtersBox!.y)
+    await sheet.getByRole('button', { name: '返回更多操作' }).click()
+    await expect(sheet.getByRole('heading', { level: 2, name: '更多操作' })).toBeVisible()
+    await expect(settings).toBeVisible()
     expect(errors).toEqual([])
   })
 
-  test('窄屏通过独立入口选择多个标签', async ({ page }) => {
+  test('窄屏通过更多选择多个标签并用胶囊编辑或清除', async ({ page }) => {
     const errors = watch(page)
     const searches = record(page, SEARCH_RE)
     await page.setViewportSize({ width: 375, height: 812 })
@@ -122,8 +102,10 @@ test.describe('排序 / 筛选', () => {
       })),
     })
 
-    await page.getByRole('button', { name: '筛选标签，未选择' }).click()
-    const sheet = page.getByRole('dialog', { name: '标签筛选' })
+    await page.getByRole('button', { name: '更多操作' }).click()
+    const more = page.getByRole('dialog', { name: '更多操作' })
+    await more.getByRole('button', { name: '标签筛选，未选择' }).click()
+    const sheet = more
     await sheet.getByRole('checkbox', { name: '电影' }).check()
     await sheet.getByRole('checkbox', { name: '4K' }).check()
     await sheet.getByRole('button', { name: '应用筛选' }).click()
@@ -131,6 +113,17 @@ test.describe('排序 / 筛选', () => {
     await expect(page).toHaveURL(/tags=1,2/)
     await expect.poll(() => searches.length).toBe(1)
     expect(searches[0]!.url.searchParams.get('file_label')).toBe('1,2')
+
+    const chip = page.getByRole('button', { name: '编辑标签筛选，已选2个' })
+    await expect(chip).toHaveText('标签 2')
+    await chip.click()
+    const editor = page.getByRole('dialog', { name: '标签筛选' })
+    await expect(editor.getByRole('checkbox', { name: '电影' })).toBeChecked()
+    await editor.getByRole('button', { name: '取消' }).click()
+
+    await page.getByRole('button', { name: '清除标签筛选' }).click()
+    await expect(page).not.toHaveURL(/tags=/)
+    await expect(chip).toHaveCount(0)
     expect(errors).toEqual([])
   })
 

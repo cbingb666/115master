@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { boot, HEADER_BTN, headerBtn, record, row, rows, watch } from './helpers'
+import { boot, header, HEADER_BTN, headerBtn, record, row, rows, watch } from './helpers'
 
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 
@@ -46,6 +46,28 @@ test.describe('搜索', () => {
     await expect(rows(page)).toHaveCount(0)
     await expect(page.getByText('暂无文件')).toBeVisible()
 
+    expect(errors).toEqual([])
+  })
+
+  test('窄屏搜索结果保留搜索和更多入口', async ({ page }) => {
+    const errors = watch(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await boot(page)
+
+    await headerBtn(page, HEADER_BTN.search).click()
+    await page.getByRole('dialog').getByPlaceholder('搜索文件，按 Enter 查看结果').fill('动漫')
+    await page.keyboard.press('Enter')
+
+    const names = await header(page).getByRole('button').evaluateAll(buttons => (
+      buttons.map(button => button.getAttribute('aria-label'))
+    ))
+    expect(names).toEqual(['搜索', '更多操作'])
+
+    await page.getByRole('button', { name: '更多操作' }).click()
+    const settings = page.getByRole('dialog', { name: '更多操作' }).getByRole('group', { name: '更多操作设置' })
+    await expect(settings.getByRole('button')).toHaveCount(1)
+    await expect(settings.getByRole('button', { name: /^每页数量/ })).toBeVisible()
+    await expect(settings.getByRole('radiogroup', { name: '布局' })).toBeVisible()
     expect(errors).toEqual([])
   })
 })
