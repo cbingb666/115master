@@ -1,16 +1,16 @@
-import { computed, defineComponent } from 'vue'
+import type { PropType } from 'vue'
+import type { PlayerPreferenceSection } from './sections'
+import { defineComponent } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { usePreferencesDialog, usePreferencesDialogState } from './dialog'
+import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
 
-export type PlayerPreferenceTab = 'play' | 'shortcuts'
-
-const TABS: PlayerPreferenceTab[] = ['play', 'shortcuts']
+const TABS: PlayerPreferenceSection[] = ['play', 'shortcuts']
 
 export function usePlayerPreferencesDialog() {
   const open = usePreferencesDialog()
-  return (tab: PlayerPreferenceTab = 'play') => {
-    open({ section: 'player', path: [tab] })
+  return (tab: PlayerPreferenceSection = 'play') => {
+    open(['player', tab])
   }
 }
 
@@ -38,38 +38,51 @@ const NUMBERS: Array<{
 const PlayerPreferences = defineComponent({
   name: 'PlayerPreferences',
 
-  setup() {
+  props: {
+    tab: {
+      type: String as PropType<PlayerPreferenceSection>,
+      default: 'play',
+      validator: (value: PlayerPreferenceSection) => TABS.includes(value),
+    },
+    tabs: {
+      type: Boolean,
+      default: true,
+    },
+  },
+
+  emits: {
+    'update:tab': (_tab: PlayerPreferenceSection) => true,
+  },
+
+  setup(props, { emit }) {
     const preferences = usePlayerPreferences()
-    const state = usePreferencesDialogState()
-    const tab = computed<PlayerPreferenceTab>({
-      get: () => TABS.find(tab => tab === state.path.value[0]) ?? 'play',
-      set: value => state.path.value = [value],
-    })
 
     return () => (
       <div class="flex min-h-0 flex-col gap-5">
-        <div role="tablist" aria-label="播放器偏好分类" class="tabs tabs-border">
-          <button
-            type="button"
-            role="tab"
-            class={['tab', tab.value === 'play' && 'tab-active font-medium']}
-            aria-selected={tab.value === 'play'}
-            onClick={() => tab.value = 'play'}
-          >
-            播放
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class={['tab', tab.value === 'shortcuts' && 'tab-active font-medium']}
-            aria-selected={tab.value === 'shortcuts'}
-            onClick={() => tab.value = 'shortcuts'}
-          >
-            快捷键
-          </button>
-        </div>
+        {props.tabs && (
+          <div role="tablist" aria-label="播放器偏好分类" class="tabs tabs-border">
+            <button
+              type="button"
+              role="tab"
+              class={['tab', props.tab === 'play' && 'tab-active font-medium']}
+              aria-selected={props.tab === 'play'}
+              onClick={() => emit('update:tab', 'play')}
+            >
+              播放
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class={['tab', props.tab === 'shortcuts' && 'tab-active font-medium']}
+              aria-selected={props.tab === 'shortcuts'}
+              onClick={() => emit('update:tab', 'shortcuts')}
+            >
+              快捷键
+            </button>
+          </div>
+        )}
 
-        {tab.value === 'play' && (
+        {props.tab === 'play' && (
           <div class="flex flex-col gap-6">
             <section>
               <h3 class="text-base-content text-sm font-medium">控制</h3>
@@ -151,7 +164,7 @@ const PlayerPreferences = defineComponent({
           </div>
         )}
 
-        {tab.value === 'shortcuts' && <PlayerShortcutsPreferences />}
+        {props.tab === 'shortcuts' && <PlayerShortcutsPreferences />}
       </div>
     )
   },

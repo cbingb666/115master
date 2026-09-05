@@ -72,5 +72,13 @@
     .app-preferences-dialog {
       --app-preferences-height: min(42rem, calc(100dvh - 3rem));
     }
+
+    .app-preferences-dialog .ui-navigation-stack__content {
+      overflow-y: hidden;
+    }
+
+    .app-preferences-dialog .ui-navigation-stack__page {
+      block-size: 100%;
+    }
   }
 }

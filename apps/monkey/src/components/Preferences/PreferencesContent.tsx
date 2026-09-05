@@ -1,5 +1,9 @@
 import type { PropType } from 'vue'
-import type { PreferenceSection } from './dialog'
+import type {
+  PlayerPreferenceSection,
+  PreferenceSection,
+  PreferenceSectionRoot,
+} from './sections'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -9,20 +13,20 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
 import PlayerPreferences from './PlayerPreferences'
+import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
-interface SectionItem {
-  id: PreferenceSection
-  label: string
-  icon: IconValue
-}
+const ICONS = {
+  account: I.ACCOUNT,
+  appearance: I.THEME_LIGHT,
+  files: I.LIST,
+  player: I.PLAY,
+  about: I.ABOUT,
+} satisfies Record<PreferenceSectionRoot, IconValue>
 
-export const PREFERENCE_SECTIONS: SectionItem[] = [
-  { id: 'account', label: '账号', icon: I.ACCOUNT },
-  { id: 'appearance', label: '外观', icon: I.THEME_LIGHT },
-  { id: 'files', label: '文件列表', icon: I.LIST },
-  { id: 'player', label: '播放器', icon: I.PLAY },
-  { id: 'about', label: '关于', icon: I.ABOUT },
-]
+const PLAYER_ICONS = {
+  play: I.PLAY,
+  shortcuts: I.SHORTCUTS,
+} satisfies Record<PlayerPreferenceSection, IconValue>
 
 const DESKTOP_MQ = '(min-width: 640px)'
 
@@ -31,7 +35,7 @@ const PreferencesContent = defineComponent({
 
   props: {
     section: {
-      type: String as PropType<PreferenceSection | null>,
+      type: Array as unknown as PropType<PreferenceSection | null>,
       default: null,
     },
   },
@@ -61,9 +65,9 @@ const PreferencesContent = defineComponent({
     }
 
     /** 桌面端无选中时回退到第一项,移动端保持 null 表示一级菜单 */
-    const display = computed<PreferenceSection | null>(() => {
+    const display = computed<PreferenceSectionRoot | null>(() => {
       if (props.section)
-        return props.section
+        return props.section[0]
       return isDesktop.value ? PREFERENCE_SECTIONS[0].id : null
     })
 
@@ -75,11 +79,11 @@ const PreferencesContent = defineComponent({
       const showMenu = props.section === null
 
       return (
-        <div class="flex flex-col gap-4 sm:min-h-[28rem] sm:flex-row">
+        <div class="flex flex-col gap-4 sm:h-full sm:min-h-0 sm:flex-row">
           {/* 桌面端:始终显示左侧菜单,移动端:仅在 menu 层级显示 */}
           <nav
             class={[
-              'border-base-content/10 flex shrink-0 flex-col gap-1 sm:w-40 sm:border-r sm:pr-3',
+              'border-base-content/10 flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-40 sm:overflow-y-auto sm:border-r sm:pr-3',
               showMenu
                 ? 'w-full'
                 : 'hidden sm:flex',
@@ -95,9 +99,9 @@ const PreferencesContent = defineComponent({
                     ? 'bg-base-content/10 text-base-content font-medium'
                     : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
                 ]}
-                onClick={() => pick(section.id)}
+                onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
               >
-                <Icon name={section.icon} class="text-base" />
+                <Icon name={ICONS[section.id]} class="text-base" />
                 <span>{section.label}</span>
                 <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
               </button>
@@ -107,7 +111,7 @@ const PreferencesContent = defineComponent({
           {/* 移动端 menu 层级不可见、section 层级显示;桌面端反之 */}
           <div
             class={[
-              'flex-1 sm:pr-1 sm:pl-3',
+              'flex-1 sm:min-h-0 sm:overflow-y-auto sm:pr-1 sm:pl-3',
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >
@@ -140,7 +144,30 @@ const PreferencesContent = defineComponent({
               <AccountPreferences onLoggedOut={() => emit('loggedOut')} />
             )}
 
-            {display.value === 'player' && <PlayerPreferences />}
+            {display.value === 'player' && props.section?.length === 1 && !isDesktop.value && (
+              <nav aria-label="播放器偏好分类" class="flex flex-col gap-1">
+                {PLAYER_PREFERENCE_SECTIONS.map(section => (
+                  <button
+                    key={section.id}
+                    type="button"
+                    class="text-base-content hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]"
+                    onClick={() => pick(section.target)}
+                  >
+                    <Icon name={PLAYER_ICONS[section.id]} class="text-base" />
+                    <span>{section.label}</span>
+                    <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base" />
+                  </button>
+                ))}
+              </nav>
+            )}
+
+            {display.value === 'player' && (props.section?.length !== 1 || isDesktop.value) && (
+              <PlayerPreferences
+                tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
+                tabs={isDesktop.value}
+                onUpdate:tab={tab => pick(['player', tab])}
+              />
+            )}
 
             {display.value === 'about' && (
               <div class="flex flex-col gap-4 text-sm">

@@ -197,7 +197,7 @@ test.describe('主题与设置', () => {
     expect(bounds.x).toBe(0)
     expect(bounds.width).toBe(390)
     expect(bounds.y + bounds.height).toBe(844)
-    expect(bounds.height).toBeLessThanOrEqual(633)
+    expect(Math.round(bounds.height / 844 * 100)).toBe(80)
     await expect(panel).toHaveCSS('border-top-left-radius', '32px')
     await expect(panel).toHaveCSS('border-bottom-left-radius', '0px')
 

@@ -1,31 +1,25 @@
-import { ref } from 'vue'
-
-export type PreferenceSection = 'appearance' | 'files' | 'player' | 'account' | 'about'
-
-export interface PreferenceTarget {
-  section?: PreferenceSection
-  path?: readonly string[]
-}
+import type { PreferenceSection } from './sections'
+import { readonly, ref } from 'vue'
 
 const visible = ref(false)
 const section = ref<PreferenceSection | null>(null)
-const path = ref<readonly string[]>([])
 
 export function usePreferencesDialog() {
-  return (target: PreferenceTarget = {}) => {
-    section.value = target.section ?? null
-    path.value = target.path ?? []
+  return (target: PreferenceSection | null = null) => {
+    section.value = target
     visible.value = true
   }
 }
 
 export function usePreferencesDialogState() {
-  return { visible, section, path }
+  return {
+    visible: readonly(visible),
+    section: readonly(section),
+  }
 }
 
 export function selectPreferenceSection(value: PreferenceSection | null) {
   section.value = value
-  path.value = []
 }
 
 export function closePreferencesDialog() {
@@ -34,5 +28,4 @@ export function closePreferencesDialog() {
 
 export function resetPreferencesDialog() {
   section.value = null
-  path.value = []
 }

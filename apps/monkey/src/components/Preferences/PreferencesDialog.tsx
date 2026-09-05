@@ -7,7 +7,8 @@ import {
   selectPreferenceSection,
   usePreferencesDialogState,
 } from './dialog'
-import PreferencesContent, { PREFERENCE_SECTIONS } from './PreferencesContent'
+import PreferencesContent from './PreferencesContent'
+import { parentPreferenceSection, preferenceSectionLabel } from './sections'
 
 export const PreferencesDialog = defineComponent({
   name: 'PreferencesDialog',
@@ -18,14 +19,19 @@ export const PreferencesDialog = defineComponent({
     const title = computed(() => {
       if (desktop.value || state.section.value === null)
         return '偏好设置'
-      return PREFERENCE_SECTIONS.find(item => item.id === state.section.value)?.label ?? '偏好设置'
+      return preferenceSectionLabel(state.section.value)
     })
+    const parent = computed(() => state.section.value === null
+      ? null
+      : parentPreferenceSection(state.section.value))
     const canGoBack = computed(() => !desktop.value && state.section.value !== null)
-    const pageKey = computed(() => desktop.value ? 'desktop' : (state.section.value ?? 'root'))
-    const depth = computed(() => !desktop.value && state.section.value !== null ? 1 : 0)
+    const backLabel = computed(() => `返回${parent.value === null ? '偏好设置' : preferenceSectionLabel(parent.value)}`)
+    const pageKey = computed(() => desktop.value ? 'desktop' : (state.section.value?.join('/') ?? 'root'))
+    const depth = computed(() => desktop.value ? 0 : (state.section.value?.length ?? 0))
 
     function update(value: boolean) {
-      state.visible.value = value
+      if (!value)
+        closePreferencesDialog()
     }
 
     function closed() {
@@ -40,9 +46,9 @@ export const PreferencesDialog = defineComponent({
         pageKey={pageKey.value}
         depth={depth.value}
         canGoBack={canGoBack.value}
-        backLabel="返回偏好设置"
+        backLabel={backLabel.value}
         closeLabel="关闭偏好设置"
-        onBack={() => selectPreferenceSection(null)}
+        onBack={() => selectPreferenceSection(parent.value)}
         onDismiss={closePreferencesDialog}
       >
         <PreferencesContent

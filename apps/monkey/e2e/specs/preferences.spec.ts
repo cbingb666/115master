@@ -15,6 +15,32 @@ test.describe('偏好设置', () => {
     expect(errors).toEqual([])
   })
 
+  test('桌面端分类导航与设置内容独立滚动', async ({ page }) => {
+    const errors = watch(page)
+    await setupHarness(page)
+    await page.goto(MASTER_URL)
+
+    await page.locator('button[title="偏好设置"]:visible').click()
+    const dialog = page.getByRole('dialog', { name: '偏好设置' })
+    await dialog.getByRole('button', { name: '播放器' }).click()
+    await dialog.getByRole('tab', { name: '快捷键' }).click()
+
+    const stack = dialog.locator('.ui-navigation-stack__content')
+    const layout = dialog.locator('.ui-navigation-stack__page > div')
+    const menu = layout.locator(':scope > nav')
+    const content = layout.locator(':scope > div')
+
+    await content.hover()
+    await page.mouse.wheel(0, 2000)
+
+    await expect.poll(() => stack.evaluate(element => element.scrollTop)).toBe(0)
+    await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    await expect(dialog.getByRole('button', { name: '账号' })).toBeVisible()
+    await expect(menu).toHaveCSS('overflow-y', 'auto')
+    await expect(content).toHaveCSS('overflow-y', 'auto')
+    expect(errors).toEqual([])
+  })
+
   test('移动端窗口固定为视口高度的 80%', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 390, height: 844 })
@@ -127,7 +153,7 @@ test.describe('偏好设置', () => {
     expect(errors).toEqual([])
   })
 
-  test('移动端从偏好根菜单进入播放器时回到播放页', async ({ page }) => {
+  test('移动端按多层 section 逐级导航播放器偏好', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await setupVideo(page)
@@ -137,15 +163,24 @@ test.describe('偏好设置', () => {
     const dialog = page.locator('dialog.ui-dialog').filter({
       has: page.locator('[data-ui-navigation-stack]'),
     })
+    await expect(page.getByRole('dialog', { name: '快捷键' })).toBeVisible()
+    await expect(dialog.getByRole('tab')).toHaveCount(0)
+    await expect(dialog.getByText('播放 / 进度', { exact: true })).toBeVisible()
+
+    await dialog.getByRole('button', { name: '返回播放器' }).click()
     await expect(page.getByRole('dialog', { name: '播放器' })).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: '快捷键' })).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.getByRole('button', { name: '播放', exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '快捷键', exact: true })).toBeVisible()
 
     await dialog.getByRole('button', { name: '返回偏好设置' }).click()
     await expect(page.getByRole('dialog', { name: '偏好设置' })).toBeVisible()
-    await dialog.getByRole('button', { name: '播放器' }).click()
+    await dialog.getByRole('button', { name: '播放器', exact: true }).click()
 
     await expect(page.getByRole('dialog', { name: '播放器' })).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: '播放' })).toHaveAttribute('aria-selected', 'true')
+    await dialog.getByRole('button', { name: '播放', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: '播放' })).toBeVisible()
+    await expect(dialog.getByRole('tab')).toHaveCount(0)
+    await expect(dialog.getByRole('checkbox', { name: '自动播放' })).toBeVisible()
     await expect(dialog.locator('.ui-navigation-stack__content')).toHaveCSS('overflow-y', 'auto')
     await expect(dialog.locator('.ui-navigation-stack__content [class~="overflow-y-auto"]')).toHaveCount(0)
     expect(errors).toEqual([])
