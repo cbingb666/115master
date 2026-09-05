@@ -29,6 +29,13 @@ const LocationTrail = defineComponent({
       default: () => {},
     },
     /**
+     * 右键路径项
+     */
+    onItemContextmenu: {
+      type: Function as PropType<(path: Share.Entity.PathItem, event: MouseEvent) => void>,
+      default: () => {},
+    },
+    /**
      * 拖拽移动
      */
     onDragMove: {
@@ -88,7 +95,10 @@ const LocationTrail = defineComponent({
               {path.map((p, i) => (
                 last(i)
                   ? (
-                      <li key={p.cid}>
+                      <li
+                        key={p.cid}
+                        onContextmenu={(event: MouseEvent) => props.onItemContextmenu?.(p, event)}
+                      >
                         <Pill
                           aria-current="page"
                           variant={variant}
@@ -117,6 +127,7 @@ const LocationTrail = defineComponent({
                         floating={props.floating}
                         size={props.size}
                         onDragMove={props.onDragMove}
+                        onItemContextmenu={props.onItemContextmenu}
                         onPathClick={props.onPathClick}
                       />
                     )
@@ -142,7 +153,10 @@ const LocationTrail = defineComponent({
               </Button>
             ),
             default: () => path.map((p, i) => (
-              <li key={p.cid}>
+              <li
+                key={p.cid}
+                onContextmenu={(event: MouseEvent) => props.onItemContextmenu?.(p, event)}
+              >
                 {last(i)
                   ? (
                       <span

@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
-import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
+import { computed, defineComponent, onBeforeMount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
@@ -40,6 +40,37 @@ import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
 import './drive.css'
+
+interface PathMenu {
+  item: Share.Entity.FolderItem
+  parent: string
+  previous?: string
+  x: number
+  y: number
+}
+
+function folder(path: Share.Entity.PathItem, parent: string): Share.Entity.FolderItem {
+  return {
+    cid: path.cid,
+    current_time: 0,
+    fc: 0,
+    ico: '',
+    is_top: 0,
+    iv: 0,
+    m: 0,
+    n: path.name,
+    ns: path.name,
+    pc: '',
+    pid: parent,
+    play_long: 0,
+    s: 0,
+    score: 0,
+    sha: '',
+    t: 0,
+    tu: 0,
+    u: '',
+  }
+}
 
 const Drive = defineComponent({
   name: 'Drive',
@@ -82,12 +113,45 @@ const Drive = defineComponent({
         return I.ALL_FILE
       return undefined
     })
-    const actions = useDrivePageActions(store, useDriveAction(), shortcuts)
+    const action = useDriveAction()
+    const actions = useDrivePageActions(store, action, shortcuts)
+    const pathMenu = shallowRef<PathMenu>()
+    const pathActions = useDrivePageActions(store, action, shortcuts, {
+      values: () => pathMenu.value ? [pathMenu.value.item] : [],
+      parent: () => pathMenu.value?.parent ?? '0',
+      previous: () => pathMenu.value?.previous,
+      afterRemove: cid => router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } }),
+    })
+    const pathMenuShow = computed({
+      get: () => pathMenu.value !== undefined,
+      set: (open) => {
+        if (!open)
+          pathMenu.value = undefined
+      },
+    })
+    const pathMenuPosition = computed(() => pathMenu.value ?? { x: 0, y: 0 })
 
     function handleClickPath(data: Share.Entity.PathItem) {
       if (isSearch.value)
         return
       router.push({ name: 'drive', params: { cid: data.cid === '0' ? '' : data.cid } })
+    }
+
+    function handlePathContextmenu(item: Share.Entity.PathItem, event: MouseEvent) {
+      const index = path.value.findIndex(path => path.cid === item.cid)
+      if (index <= 0) {
+        pathMenu.value = undefined
+        return
+      }
+      event.preventDefault()
+      const parent = path.value[index - 1]?.cid ?? item.pid
+      pathMenu.value = {
+        item: folder(item, parent),
+        parent,
+        previous: path.value[index - 2]?.cid,
+        x: event.clientX,
+        y: event.clientY,
+      }
     }
 
     const mainRef = ref<{ el: HTMLElement | undefined } | null>(null)
@@ -326,6 +390,7 @@ const Drive = defineComponent({
               icon={icon.value}
               path={path.value}
               onDragMove={handleDragMove}
+              onItemContextmenu={handlePathContextmenu}
               onPathClick={handleClickPath}
             />
           </HeaderStart>
@@ -629,6 +694,7 @@ const Drive = defineComponent({
 
     // cid 变化时退出选择模式（清空选中 + 复位 Shift 锚点）
     watch(() => store.nav.cid, () => {
+      pathMenu.value = undefined
       exitSelectMode()
     })
 
@@ -650,6 +716,13 @@ const Drive = defineComponent({
               </Sider>
               <Main ref={mainRef} class="relative flex min-h-screen flex-col">
                 {renderHeader(active)}
+                <ActionMenu
+                  aria-label="文件操作"
+                  groups={pathActions.groups}
+                  open={pathMenuShow.value}
+                  position={pathMenuPosition.value}
+                  onUpdate:open={open => pathMenuShow.value = open}
+                />
                 {renderFilters()}
                 {renderList(active)}
                 {renderBottom()}

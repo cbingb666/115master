@@ -25,6 +25,10 @@ const LocationTrailLink = defineComponent({
       type: Function as PropType<(path: Share.Entity.PathItem) => void>,
       default: () => {},
     },
+    onItemContextmenu: {
+      type: Function as PropType<(path: Share.Entity.PathItem, event: MouseEvent) => void>,
+      default: () => {},
+    },
     onDragMove: {
       type: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
       default: () => {},
@@ -45,7 +49,10 @@ const LocationTrailLink = defineComponent({
         onDrop={items => props.onDragMove?.(props.item.cid, items)}
       >
         {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
-          <li ref={targetProps.ref}>
+          <li
+            ref={targetProps.ref}
+            onContextmenu={(event: MouseEvent) => props.onItemContextmenu?.(props.item, event)}
+          >
             <Pill
               as="a"
               variant={props.floating ? 'glass-floating' : 'soft'}
