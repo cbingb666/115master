@@ -204,7 +204,7 @@ const SiderContent = defineComponent({
                       list.value = value as HTMLElement | undefined
                     }}
                   >
-                    <ul class="bg-base-content/3 flex w-full flex-col gap-0.5 rounded-xl p-1">
+                    <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
                       <TransitionGroup moveClass="transition-transform duration-200 ease-[var(--ui-ease-standard)]">
                         {(active ? projected.value : shortcuts.items).map(item => (
                           <li
@@ -296,7 +296,7 @@ const SiderContent = defineComponent({
                   <Icon name={I.RIGHT} size="sm" />
                 </RouterLink>
               </div>
-              <ul class="bg-base-content/3 flex w-full flex-col gap-0.5 rounded-xl p-1">
+              <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
                 {tags.tags.map(tag => (
                   <li key={tag.id}>
                     <RouterLink

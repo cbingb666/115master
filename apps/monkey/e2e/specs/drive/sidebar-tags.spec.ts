@@ -42,6 +42,7 @@ test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签',
 
   await expect(manage).toHaveAttribute('href', '#/tags')
   await expect(region).toHaveCSS('overflow-y', 'auto')
+  await expect(tags.getByRole('list')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(region.getByRole('link', { name: '全部', exact: true })).toHaveCount(0)
   await expect(region.getByRole('progressbar')).toHaveCount(0)
 

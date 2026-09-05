@@ -50,7 +50,7 @@ test.describe('快捷入口', () => {
       const style = getComputedStyle(element)
       return { background: style.backgroundColor, radius: Number.parseFloat(style.borderRadius) }
     })
-    expect(surface.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(surface.background).toBe('rgba(0, 0, 0, 0)')
     expect(surface.radius).toBeGreaterThanOrEqual(12)
 
     await shortcut.click()
