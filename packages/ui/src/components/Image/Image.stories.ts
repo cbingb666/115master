@@ -1,5 +1,6 @@
 import type { ImageFit, ImageLoader, ImageProps } from '@115master/ui'
 import { Image } from '@115master/ui'
+import { expect, waitFor, within } from 'storybook/test'
 import { h } from 'vue'
 import preview from '../../../.storybook/preview'
 
@@ -140,6 +141,26 @@ export const LoadError = meta.story({
       </div>
     `,
   }),
+})
+
+LoadError.test('centers the default failure feedback inside the image bounds', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const image = await canvas.findByRole('img', { name: 'Abstract landscape加载失败' })
+  const feedback = await canvas.findByRole('alert')
+
+  await waitFor(() => {
+    const imageBox = image.getBoundingClientRect()
+    const feedbackBox = feedback.getBoundingClientRect()
+
+    expect(Math.abs(
+      imageBox.left + imageBox.width / 2
+      - (feedbackBox.left + feedbackBox.width / 2),
+    )).toBeLessThanOrEqual(1)
+    expect(Math.abs(
+      imageBox.top + imageBox.height / 2
+      - (feedbackBox.top + feedbackBox.height / 2),
+    )).toBeLessThanOrEqual(1)
+  })
 })
 
 export const FallbackIcon = meta.story({

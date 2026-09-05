@@ -362,6 +362,25 @@
       ]
     },
     {
+      "id": "ui-image--load-error",
+      "docs": "ui-image--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-image--load-error:centers-the-default-failure-feedback-inside-the-image-bounds"
+      ],
+      "ready": "[role=\"img\"][aria-label=\"Abstract landscape加载失败\"]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-status-feedback]",
+          "text": "图片加载失败"
+        }
+      ]
+    },
+    {
       "id": "ui-popuphost--default",
       "docs": "ui-popuphost--docs",
       "component": true,

@@ -154,7 +154,7 @@ export const Image = defineComponent({
 
     function resolveFallback() {
       if (!props.fallback)
-        return <StatusFeedback status="error" message="图片加载失败" size="xs" padded={false} />
+        return <StatusFeedback class="h-full w-full" status="error" message="图片加载失败" size="xs" padded={false} />
       return typeof props.fallback === 'function' ? props.fallback() : props.fallback
     }
 
