@@ -3,6 +3,9 @@ import type { BaseParams, PaginationParams, Sorter } from '../../share/base.ts'
 /** 获取快捷入口列表 */
 export type GetShortcuts = Partial<PaginationParams>
 
+/** 获取最近移动目标目录 */
+export type GetMoveTargets = Partial<PaginationParams>
+
 /** 设置快捷入口 */
 export interface SetShortcuts {
   /** 一个文件夹 ID，或以逗号分隔的多个文件夹 ID */

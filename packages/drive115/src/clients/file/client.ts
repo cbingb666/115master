@@ -28,6 +28,34 @@ export class FileApiClient extends BaseApiClient {
     )
   }
 
+  /** 获取最近移动目标目录 */
+  async getMoveTargets(params: Req.GetMoveTargets = {}): Promise<Drive115Response<Res.GetMoveTargets>> {
+    return this.handle<Res.GetMoveTargets>(
+      this.fetchRequest.get(
+        new URL('/history/move_target_list', URL_115.WEB_API).href,
+        {
+          params: {
+            aid: 1,
+            cid: '0',
+            max_size: '',
+            offset: params.offset ?? 0,
+            limit: params.limit ?? 50,
+            show_dir: 1,
+            o: '',
+            asc: '',
+            nf: 1,
+            qid: 0,
+            natsort: 1,
+            source: '',
+            format: 'json',
+            type: '',
+            search_value: '',
+          },
+        },
+      ).then(r => r.json()),
+    )
+  }
+
   /** 添加或取消快捷入口 */
   async setShortcuts(params: Req.SetShortcuts): Promise<Drive115Response<Res.SetShortcuts>> {
     return this.updateShortcut(params)

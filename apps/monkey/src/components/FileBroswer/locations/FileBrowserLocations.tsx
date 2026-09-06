@@ -36,13 +36,13 @@ const FileBrowserLocations = defineComponent({
     const opened = ref<string[]>([])
 
     function values(group: LocationGroup) {
-      if (group.key !== 'recent' || opened.value.includes(group.key))
+      if (!['recent', 'moves'].includes(group.key) || opened.value.includes(group.key))
         return group.items
       return group.items.slice(0, 10)
     }
 
     function limited(group: LocationGroup) {
-      return group.key === 'recent' && group.items.length > 10
+      return ['recent', 'moves'].includes(group.key) && group.items.length > 10
     }
 
     function toggle(key: string) {

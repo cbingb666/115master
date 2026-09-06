@@ -39,6 +39,9 @@ export const FILES_RE = /^https:\/\/webapi\.115\.com\/files(\?|$)/
 /** 快捷入口读取与设置路由。 */
 export const SHORTCUTS_RE = /^https:\/\/webapi\.115\.com\/category\/shortcut(?:\?|$)/
 
+/** 最近移动目标目录路由。 */
+export const MOVE_TARGETS_RE = /^https:\/\/webapi\.115\.com\/history\/move_target_list(?:\?|$)/
+
 /** 以 JSON fulfill（带 CORS 头），返回 true */
 export async function json(route: Route, data: unknown, status = 200): Promise<true> {
   await route.fulfill({
@@ -160,6 +163,11 @@ export function defaults() {
     return json(route, request.method() === 'GET'
       ? { state: true, data: { list: [] } }
       : { state: true })
+  })
+
+  /** 最近移动目标目录 */
+  api.use(MOVE_TARGETS_RE, ({ route }) => {
+    return json(route, { state: true, data: { total: 0, list: [] } })
   })
 
   /** 标签目录 */

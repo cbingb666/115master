@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { dirs, FILES_RE, filesRes, json, SHORTCUTS_RE } from '../../support'
+import { dirs, FILES_RE, filesRes, json, MOVE_TARGETS_RE, SHORTCUTS_RE } from '../../support'
 import { boot, menu, record, row, rows, watch } from './helpers'
 
 const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
@@ -13,7 +13,91 @@ async function check(page: Page, name: string) {
   await row(page, name).locator('input[type="checkbox"]').evaluate(input => input.click())
 }
 
+function target(cid: string, name: string, index = 1) {
+  return {
+    history_id: `history-${index}`,
+    type: 1,
+    user_id: 115,
+    cid,
+    aid: '1',
+    pid: '0',
+    n: name,
+    pc: '',
+    s: 0,
+    fc: 0,
+    hdf: 0,
+    sha1: '',
+    t: '1700000000',
+    te: '1700000000',
+    tp: '1700000000',
+  }
+}
+
 test.describe('选择与操作', () => {
+  test('移动文件可以选择最近移动目标目录', async ({ page }) => {
+    const errors = watch(page)
+    const moves = record(page, MOVE_RE)
+    await boot(page, {
+      mocks: (api) => {
+        api.override(MOVE_TARGETS_RE, ({ route }) => json(route, {
+          state: true,
+          data: {
+            total: 1,
+            list: [target('1002', '电影')],
+          },
+        }))
+        api.override(MOVE_RE, ({ route }) => json(route, { state: true }))
+        api.override(MOVE_PROGRESS_RE, ({ route }) => json(route, { state: true, progress: 100 }))
+      },
+    })
+
+    await check(page, '演示视频 01.mp4')
+    await page.getByRole('button', { name: '移动' }).click()
+    const picker = page.getByRole('dialog', { name: '移动到' })
+    await picker.getByRole('navigation', { name: '位置' })
+      .getByRole('button', { name: '最近移动：电影' })
+      .click()
+
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('[data-file-browser-path]')).toContainText('电影')
+    await picker.getByRole('button', { name: '移动到此目录' }).click()
+
+    await expect.poll(() => moves.some(request => request.postData?.includes('pid=1002'))).toBe(true)
+    expect(errors).toEqual([])
+  })
+
+  test('最近移动目录默认显示 10 条并可展开收起', async ({ page }) => {
+    const errors = watch(page)
+    await boot(page, {
+      mocks: api => api.override(MOVE_TARGETS_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 12,
+          list: Array.from({ length: 12 }, (_, index) => target(
+            String(4001 + index),
+            `最近目录 ${String(index + 1).padStart(2, '0')}`,
+            index + 1,
+          )),
+        },
+      })),
+    })
+
+    await check(page, '演示视频 01.mp4')
+    await page.getByRole('button', { name: '移动' }).click()
+    const picker = page.getByRole('dialog', { name: '移动到' })
+    const locations = picker.getByRole('navigation', { name: '位置' })
+    const items = locations.getByRole('button', { name: /^最近移动：/ })
+
+    await expect(items).toHaveCount(10)
+    await locations.getByRole('button', { name: '显示其余 2 个最近移动目录' }).click()
+    await expect(items).toHaveCount(12)
+    await locations.getByRole('button', { name: '收起最近移动目录' }).click()
+    await expect(items).toHaveCount(10)
+
+    await picker.locator('.ui-dialog__actions').getByRole('button', { name: '取消' }).click()
+    expect(errors).toEqual([])
+  })
+
   test('移动文件可以选择快捷入口作为目标目录', async ({ page }) => {
     const errors = watch(page)
     const moves = record(page, MOVE_RE)

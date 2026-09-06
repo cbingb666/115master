@@ -9,7 +9,7 @@ import { useShortcutStore } from '@/store/shortcutList'
 import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
 import { createLocationCatalog } from './locations/locationCatalog'
-import { createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
+import { createMoveLocationSource, createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
 
 export interface FileBrowserPathSelection {
   cid: string
@@ -49,7 +49,7 @@ export function useFileBrowserDialog() {
       createShortcutLocationSource(shortcuts),
       ...(options.intent === 'save'
         ? [createRecentLocationSource(drive115.offline)]
-        : []),
+        : [createMoveLocationSource(drive115.file)]),
     ])
     void locations.load()
 

@@ -19,6 +19,33 @@ export type GetShortcuts = ApiResponseBase<{
   }
 }>
 
+/** 最近移动目标目录 */
+export interface MoveTargetItem {
+  history_id: string
+  type: number
+  user_id: number
+  cid: string
+  aid: string
+  pid: string
+  n: string
+  pc: string
+  s: number
+  fc: number
+  hdf: number
+  sha1: string
+  t: string
+  te: string
+  tp: string
+}
+
+/** 获取最近移动目标目录 */
+export type GetMoveTargets = ApiResponseBase<{
+  data: {
+    total: number
+    list: MoveTargetItem[]
+  }
+}>
+
 /** 设置快捷入口 */
 export type SetShortcuts = ApiResponseBase<{
   errno?: string

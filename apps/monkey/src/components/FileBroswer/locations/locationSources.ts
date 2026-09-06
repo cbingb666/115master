@@ -60,3 +60,25 @@ export function createRecentLocationSource(
     },
   }
 }
+
+export function createMoveLocationSource(
+  file: Pick<Drive115['file'], 'getMoveTargets'>,
+): LocationSource {
+  return {
+    key: 'moves',
+    label: '最近移动',
+    order: 30,
+    async load(signal) {
+      const result = await file.getMoveTargets()
+      if (signal.aborted)
+        return []
+      if (!result.state)
+        throw new Error(result.message || '加载最近移动目录失败')
+      return result.data.list.map(item => ({
+        key: `move:${item.cid}`,
+        label: item.n,
+        cid: item.cid,
+      }))
+    },
+  }
+}
