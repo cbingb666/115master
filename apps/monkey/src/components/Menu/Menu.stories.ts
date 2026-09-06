@@ -36,7 +36,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Basic: Story = {
-  name: '全部（默认高亮）',
+  name: '根目录（默认高亮）',
   render: () => ({
     components: { Menu },
     setup() {

@@ -4,7 +4,7 @@ import { I } from '@/icons'
 export const MENU_CONFIG: MenuItem[] = [
   {
     icon: I.ALL_FILE,
-    name: '全部',
+    name: '根目录',
     to: {
       name: 'drive',
       params: {

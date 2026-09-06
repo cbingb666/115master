@@ -5,12 +5,12 @@ import { boot, menu, record, row, shadowClearance, watch } from './helpers'
 const DELETE_RE = /^https:\/\/webapi\.115\.com\/rb\/delete/
 
 test.describe('目录导航', () => {
-  test('全部页：面包屑显示全部', async ({ page }) => {
+  test('根目录页：面包屑显示根目录', async ({ page }) => {
     const errors = watch(page)
     await boot(page)
 
     const current = page.locator('.breadcrumbs [aria-current="page"]')
-    await expect(current).toHaveText('全部')
+    await expect(current).toHaveText('根目录')
     await expect(current.locator('svg')).toHaveCSS('width', '16px')
     await expect(current.locator('svg')).toHaveCSS('height', '16px')
     expect(errors).toEqual([])
@@ -48,12 +48,12 @@ test.describe('目录导航', () => {
     expect(sub).toBeTruthy()
     expect(sub!.url.searchParams.get('offset')).toBe('0')
 
-    /** 面包屑：全部入口 + 当前目录 Pill */
+    /** 面包屑：根目录入口 + 当前目录 Pill */
     const crumbs = page.locator('.breadcrumbs')
-    const all = crumbs.getByRole('link', { name: '全部' })
-    await expect(all).toHaveAttribute('href', '#/drive')
-    await expect(all.locator('svg')).toHaveCSS('width', '16px')
-    await expect(all.locator('svg')).toHaveCSS('height', '16px')
+    const root = crumbs.getByRole('link', { name: '根目录' })
+    await expect(root).toHaveAttribute('href', '#/drive')
+    await expect(root.locator('svg')).toHaveCSS('width', '16px')
+    await expect(root.locator('svg')).toHaveCSS('height', '16px')
     await expect(crumbs.locator('[aria-current="page"]')).toHaveText('动漫')
 
     expect(errors).toEqual([])
@@ -90,7 +90,7 @@ test.describe('目录导航', () => {
       { file_id: '1001', op: 'add' },
     ])
 
-    await page.locator('.breadcrumbs').getByRole('link', { name: '全部' }).click({ button: 'right' })
+    await page.locator('.breadcrumbs').getByRole('link', { name: '根目录' }).click({ button: 'right' })
     await expect(menu(page).getByRole('menuitem')).toHaveCount(0)
     expect(errors).toEqual([])
   })
@@ -157,7 +157,7 @@ test.describe('目录导航', () => {
     await boot(page)
 
     await row(page, '动漫').click()
-    const crumb = page.locator('.breadcrumbs').getByRole('link', { name: '全部' })
+    const crumb = page.locator('.breadcrumbs').getByRole('link', { name: '根目录' })
     await expect(crumb).toBeVisible()
 
     await expect.poll(() => shadowClearance(crumb)).toBeGreaterThanOrEqual(24)
@@ -174,7 +174,7 @@ test.describe('目录导航', () => {
     await expect(page).toHaveURL(/#\/drive\/1001$/)
     await expect(row(page, '动漫 第01话.mp4')).toBeVisible()
 
-    await page.locator('.breadcrumbs').getByRole('link', { name: '全部' }).click()
+    await page.locator('.breadcrumbs').getByRole('link', { name: '根目录' }).click()
 
     /** handleClickPath 以 cid='' 导航 → #/drive/ */
     await expect(page).toHaveURL(/#\/drive\/?$/)

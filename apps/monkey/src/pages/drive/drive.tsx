@@ -104,7 +104,7 @@ const Drive = defineComponent({
     const path = computed(() => {
       if (store.query.tags || store.nav.area !== 'all')
         return store.path ?? []
-      return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '全部' } : item)
+      return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '根目录' } : item)
     })
     const icon = computed(() => {
       if (store.query.tags)
