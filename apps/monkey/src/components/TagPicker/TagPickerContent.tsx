@@ -27,7 +27,7 @@ export interface TagPickerState {
  * 由调用方在打开时重置，不进 URL（区别于标签管理页的 URL 搜索词）。
  *
  * 取消 / 应用按钮由通用 dialog action 提供（`confirmText` / `cancelText` +
- * `onConfirm`），内容区只渲染列表与搜索。
+ * `onConfirm`），内容区渲染搜索、新建入口与列表。
  */
 const TagPickerContent = defineComponent({
   name: 'TagPickerContent',
@@ -43,6 +43,11 @@ const TagPickerContent = defineComponent({
       required: true,
     },
     onGotoTags: {
+      type: Function as PropType<() => void>,
+      required: true,
+    },
+    /** 在当前 modal stack 顶部打开新建标签表单 */
+    onCreateTag: {
       type: Function as PropType<() => void>,
       required: true,
     },
@@ -64,31 +69,45 @@ const TagPickerContent = defineComponent({
 
       return (
         <div class="flex flex-col py-1">
-          {/* 搜索框：标签库非空时才展示 */}
-          {store.tags.length > 0 && (
-            <div class="bg-base-content/10 mb-3 flex h-9 items-center gap-2 rounded-full px-3">
-              <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
-              <input
-                class="h-full w-full bg-transparent text-sm outline-none"
-                value={store.keyword}
-                placeholder="搜索标签"
-                aria-label="搜索标签"
-                onInput={e => store.setKeyword((e.target as HTMLInputElement).value)}
-              />
-              {store.keyword && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  shape="circle"
-                  class="flex-none"
-                  title="清除"
-                  onClick={() => store.setKeyword('')}
-                >
-                  <Icon name={I.CLOSE} size="xs" />
-                </Button>
-              )}
-            </div>
-          )}
+          <div class="mb-3 flex items-center justify-end gap-2">
+            {/* 搜索框：标签库非空时才展示 */}
+            {store.tags.length > 0 && (
+              <div class="bg-base-content/10 flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full px-3">
+                <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
+                <input
+                  class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  value={store.keyword}
+                  placeholder="搜索标签"
+                  aria-label="搜索标签"
+                  onInput={e => store.setKeyword((e.target as HTMLInputElement).value)}
+                />
+                {store.keyword && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    shape="circle"
+                    class="flex-none"
+                    title="清除"
+                    onClick={() => store.setKeyword('')}
+                  >
+                    <Icon name={I.CLOSE} size="xs" />
+                  </Button>
+                )}
+              </div>
+            )}
+            <Button
+              variant="soft"
+              color="primary"
+              size="sm"
+              shape="circle"
+              class="size-9 flex-none"
+              aria-label="新建标签"
+              title="新建标签"
+              onClick={() => props.onCreateTag()}
+            >
+              <Icon name={I.PLUS} size="sm" />
+            </Button>
+          </div>
 
           {/* 列表区：加载 / 错误 / 空目录 / 无匹配 / 列表 */}
           <div class={[...scrollbar(), 'flex max-h-[45vh] flex-1 flex-col overflow-y-auto']}>

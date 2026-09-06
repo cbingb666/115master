@@ -7,6 +7,7 @@ import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useToast } from '@/components'
 import TagPickerContent from '@/components/TagPicker/TagPickerContent'
+import { useTagManagement } from '@/hooks/useTagManagement'
 import { useDriveStore } from '@/store/driveList'
 import { useTagStore } from '@/store/tagList'
 import { drive115 } from '@/utils/drive115Instance'
@@ -37,6 +38,7 @@ export function useTagAction(options: TagActionOptions = {}) {
   const modal = useAppModal()
   const toast = useToast()
   const tagStore = useTagStore()
+  const commands = useTagManagement()
   const drive = options.onApplied ? undefined : useDriveStore()
 
   /** 单文件写回；失败抛 `Drive115Error`（经 `handle()` 边界归一，保留 action 分类） */
@@ -162,6 +164,7 @@ export function useTagAction(options: TagActionOptions = {}) {
           state={pickerState}
           intersection={intersection}
           onGotoTags={() => router.push('/tags')}
+          onCreateTag={() => commands.open()}
         />
       ),
       onConfirm,

@@ -4,6 +4,7 @@ import { dirs, FILES_RE, filesRes, json, SHORTCUTS_RE } from '../../support'
 import { boot, menu, record, row, rows, watch } from './helpers'
 
 const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
+const LABEL_ADD_RE = /^https:\/\/webapi\.115\.com\/label\/add_multi/
 const MOVE_RE = /^https:\/\/webapi\.115\.com\/files\/move(?:\?|$)/
 const MOVE_PROGRESS_RE = /^https:\/\/webapi\.115\.com\/files\/move_progress/
 
@@ -266,6 +267,42 @@ test.describe('选择与操作', () => {
     await expect(tags).toBeVisible()
     await expect(tags.locator('.ui-scrollbar.ui-scrollbar-md.overflow-y-auto')).toHaveCount(1)
     await tags.getByRole('button', { name: '取消' }).click()
+    expect(errors).toEqual([])
+  })
+
+  test('打标签对话框可通过图标新建标签并继续选择', async ({ page }) => {
+    const errors = watch(page)
+    await boot(page, {
+      mocks: (api) => {
+        api.override(LABEL_RE, ({ route }) => json(route, {
+          state: true,
+          data: {
+            total: 1,
+            list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+          },
+        }))
+        api.override(LABEL_ADD_RE, ({ route }) => json(route, {
+          state: true,
+          data: [{ id: '2', name: '新标签', color: '#2670FC' }],
+        }))
+      },
+    })
+
+    await check(page, '演示视频 01.mp4')
+    await page.getByRole('button', { name: '打标签' }).click()
+    const picker = page.getByRole('dialog', { name: '打标签' })
+    const add = picker.getByRole('button', { name: '新建标签' })
+    await expect(add).toHaveText('')
+    await add.click()
+
+    const form = page.getByRole('dialog', { name: '新建标签' })
+    await form.getByRole('textbox', { name: '名称' }).fill('新标签')
+    await form.getByRole('button', { name: '创建' }).click()
+
+    await expect(form).toBeHidden()
+    await expect(picker.getByRole('checkbox', { name: '新标签' })).toBeVisible()
+    await picker.getByRole('checkbox', { name: '新标签' }).check()
+    await expect(picker.getByRole('checkbox', { name: '新标签' })).toBeChecked()
     expect(errors).toEqual([])
   })
 
