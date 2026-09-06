@@ -8,7 +8,11 @@ const OFFLINE_RE = /^https:\/\/115\.com\/web\/lixian\?/
 const DOWNPATH_RE = /^https:\/\/webapi\.115\.com\/offine\/downpath/
 const CLOUD_CID = '2001'
 
-async function bootWithOffline(page: Parameters<typeof boot>[0], shortcuts = false) {
+async function bootWithOffline(
+  page: Parameters<typeof boot>[0],
+  shortcuts = false,
+  recent: readonly { file_id: string, file_name: string }[] = [],
+) {
   await boot(page, {
     mocks: (api) => {
       if (shortcuts) {
@@ -29,7 +33,10 @@ async function bootWithOffline(page: Parameters<typeof boot>[0], shortcuts = fal
       }))
       api.override(DOWNPATH_RE, ({ route }) => json(route, {
         state: true,
-        data: [{ file_id: CLOUD_CID, file_name: '云下载' }],
+        data: [
+          { file_id: CLOUD_CID, file_name: '云下载' },
+          ...recent,
+        ],
       }))
       api.override(FILES_RE, ({ route, url }) => {
         if (url.searchParams.get('cid') !== CLOUD_CID)
@@ -74,6 +81,56 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
 }
 
 test.describe('保存目录选择器', () => {
+  test('最近保存目录只导航到目标目录，仍由主按钮确认保存', async ({ page }) => {
+    const errors = watch(page)
+    const requests = record(page, FILES_RE)
+    await bootWithOffline(page, false, [
+      { file_id: '1001', file_name: '动漫' },
+      { file_id: '1002', file_name: '电影' },
+    ])
+
+    const picker = await openPicker(page)
+    const recent = picker.getByRole('navigation', { name: '位置' })
+      .getByRole('button', { name: '最近保存：动漫' })
+    await expect(recent).toBeVisible()
+    await recent.click()
+
+    await expect(picker).toBeVisible()
+    await expect(picker.locator('[data-file-browser-path]')).toContainText('动漫')
+    await expect.poll(() => requests.some(request => request.url.searchParams.get('cid') === '1001')).toBe(true)
+    await picker.getByRole('button', { name: '保存到此目录' }).click()
+
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await expect(picker).toHaveCount(0)
+    await expect(offline.getByRole('button', { name: '选择保存目录，当前：动漫' })).toBeVisible()
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('最近保存目录使用标准列表行展开其余项并可收起', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page, false, Array.from({ length: 11 }, (_, index) => ({
+      file_id: String(3001 + index),
+      file_name: `最近目录 ${String(index + 1).padStart(2, '0')}`,
+    })))
+
+    const picker = await openPicker(page)
+    const locations = picker.getByRole('navigation', { name: '位置' })
+    const items = locations.getByRole('button', { name: /^最近保存：/ })
+
+    await expect(items).toHaveCount(10)
+    await expect(locations.getByRole('button', { name: '最近保存：最近目录 10' })).toHaveCount(0)
+    await locations.getByRole('button', { name: '显示其余 2 个最近保存目录' }).click()
+    await expect(items).toHaveCount(12)
+    await expect(locations.getByRole('button', { name: '最近保存：最近目录 11' })).toBeVisible()
+    await locations.getByRole('button', { name: '收起最近保存目录' }).click()
+    await expect(items).toHaveCount(10)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
   test('快捷入口只导航到目标目录，仍由主按钮确认保存', async ({ page }) => {
     const errors = watch(page)
     const requests = record(page, FILES_RE)

@@ -6,9 +6,10 @@ import { router } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
 import { useQueryNav } from '@/hooks/useDriveNav'
 import { useShortcutStore } from '@/store/shortcutList'
+import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
 import { createLocationCatalog } from './locations/locationCatalog'
-import { createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
+import { createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
 
 export interface FileBrowserPathSelection {
   cid: string
@@ -46,6 +47,9 @@ export function useFileBrowserDialog() {
     const locations = createLocationCatalog([
       createRootLocationSource(),
       createShortcutLocationSource(shortcuts),
+      ...(options.intent === 'save'
+        ? [createRecentLocationSource(drive115.offline)]
+        : []),
     ])
     void locations.load()
 

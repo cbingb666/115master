@@ -1,3 +1,4 @@
+import type { Drive115 } from '@115master/drive115'
 import type { LocationSource } from './locationCatalog'
 
 interface ShortcutStore {
@@ -33,6 +34,28 @@ export function createShortcutLocationSource(store: ShortcutStore): LocationSour
         key: `shortcut:${item.id}`,
         label: item.name,
         cid: item.id,
+      }))
+    },
+  }
+}
+
+export function createRecentLocationSource(
+  offline: Pick<Drive115['offline'], 'getOfflineDownloadPath'>,
+): LocationSource {
+  return {
+    key: 'recent',
+    label: '最近保存',
+    order: 30,
+    async load(signal) {
+      const result = await offline.getOfflineDownloadPath()
+      if (signal.aborted)
+        return []
+      if (!result.state)
+        throw new Error(result.message || '加载最近保存目录失败')
+      return result.data.map(item => ({
+        key: `recent:${item.file_id}`,
+        label: item.file_name,
+        cid: item.file_id,
       }))
     },
   }
