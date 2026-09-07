@@ -16,10 +16,7 @@ export default defineComponent({
       type: Array as PropType<Share.Entity.PathItem[]>,
       required: true,
     },
-    fallback: {
-      type: String,
-      default: '正在加载目录…',
-    },
+    fallback: String,
     parent: String,
     dragging: Boolean,
     onDragMove: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
@@ -35,6 +32,12 @@ export default defineComponent({
     const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
     const anchor = shallowRef<HTMLDivElement>()
     const size = useElementSize(anchor)
+    const loading = computed(() => !props.path.length && !props.fallback)
+    const width = shallowRef<number>()
+    watch(loading, (active) => {
+      // 在 DOM 更新前保留目录胶囊的宽度，避免加载占位使头部突然收缩。
+      width.value = active ? anchor.value?.getBoundingClientRect().width : undefined
+    })
     const expanded = shallowRef(false)
     const id = `file-path-${useId()}`
     const sheet = shallowRef<ReturnType<typeof modal.open>>()
@@ -52,7 +55,7 @@ export default defineComponent({
         expanded.value = true
     })
     onBeforeUnmount(() => sheet.value?.close())
-    const current = computed(() => props.path[props.path.length - 1]?.name ?? props.fallback)
+    const current = computed(() => props.path[props.path.length - 1]?.name ?? props.fallback ?? '正在加载目录…')
     const ancestors = computed(() => {
       const names = props.path.slice(0, -1).map(item => item.name)
       return names.length > 2
@@ -151,22 +154,36 @@ export default defineComponent({
           aria-expanded={mobile.value ? !!sheet.value : expanded.value}
           aria-haspopup="dialog"
           aria-label={`查看路径，当前：${current.value}`}
+          aria-busy={loading.value || undefined}
           variant="glass-floating"
           disabled={!props.path.length}
           class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
           onClick={open}
         >
-          <span class="block min-w-0 flex-1">
-            {ancestors.value && (
-              <span class="text-base-content/55 block truncate text-xs font-normal">
-                {ancestors.value}
-              </span>
-            )}
-            <span class="block truncate text-sm font-medium">
-              {current.value}
-            </span>
-          </span>
-          <Icon class="text-base-content/50 shrink-0" name={I.EXPAND} size="sm" />
+          {loading.value
+            ? (
+                <span aria-hidden="true" class="min-w-0 flex-1 motion-safe:animate-pulse">
+                  <span class="flex h-4 items-center">
+                    <span class="bg-base-content/10 h-1.5 w-full rounded-full" />
+                  </span>
+                  <span class="flex h-5 items-center">
+                    <span class="bg-base-content/15 h-2.5 w-2/3 rounded-full" />
+                  </span>
+                </span>
+              )
+            : (
+                <span class="block min-w-0 flex-1">
+                  {ancestors.value && (
+                    <span class="text-base-content/55 block truncate text-xs font-normal">
+                      {ancestors.value}
+                    </span>
+                  )}
+                  <span class="block truncate text-sm font-medium">
+                    {current.value}
+                  </span>
+                </span>
+              )}
+          <Icon class={['text-base-content/50 shrink-0', loading.value && 'invisible']} name={I.EXPAND} size="sm" />
         </Button>
       )
     }
@@ -220,7 +237,8 @@ export default defineComponent({
           : back()}
         <div
           ref={anchor}
-          class="min-w-0 *:w-full *:max-w-full *:min-w-0"
+          class={['min-w-0 *:w-full *:max-w-full *:min-w-0', loading.value && 'w-48']}
+          style={{ width: width.value === undefined ? undefined : `${width.value}px` }}
           onContextmenu={(event) => {
             close()
             const item = props.path[props.path.length - 1]
