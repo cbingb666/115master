@@ -49,7 +49,7 @@ const PlayerPreferences = defineComponent({
     return () => (
       <div class="flex min-h-0 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class="flex flex-col gap-6 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-3 sm:pl-7 sm:[scrollbar-gutter:stable]">
+          <div class="flex flex-col gap-6 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-19 sm:pr-3 sm:pb-7 sm:pl-7 sm:[scrollbar-gutter:stable]">
             <section>
               <h3 class="text-base-content text-sm font-medium">控制</h3>
               <div class="bg-base-content/5 divide-base-content/10 mt-3 divide-y rounded-xl px-3">

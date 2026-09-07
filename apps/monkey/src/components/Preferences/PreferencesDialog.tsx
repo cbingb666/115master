@@ -42,6 +42,7 @@ export const PreferencesDialog = defineComponent({
 
     const navigation = () => (
       <NavigationStack
+        immersive
         title={title.value}
         pageKey={pageKey.value}
         depth={depth.value}
@@ -65,6 +66,7 @@ export const PreferencesDialog = defineComponent({
         open={state.visible.value}
         label={title.value}
         size="lg"
+        immersive
         onUpdate:open={update}
         onClosed={closed}
       >

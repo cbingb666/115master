@@ -1,6 +1,6 @@
 <template>
   <div class="relative flex min-h-0 flex-col sm:h-full" data-player-shortcuts-preferences>
-    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-3 sm:pb-32 sm:pl-7 sm:[scrollbar-gutter:stable]">
+    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-19 sm:pr-3 sm:pb-32 sm:pl-7 sm:[scrollbar-gutter:stable]">
       <section v-for="group in groups" :key="group.key">
         <h3 class="text-base-content mb-3 text-sm font-medium">
           {{ group.name }}

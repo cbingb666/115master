@@ -83,7 +83,7 @@ const PreferencesContent = defineComponent({
           {/* 桌面端:始终显示左侧菜单,移动端:仅在 menu 层级显示 */}
           <nav
             class={[
-              'border-base-content/10 flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-40 sm:overflow-y-auto sm:border-r sm:pr-3',
+              'border-base-content/10 flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-40 sm:overflow-y-auto sm:border-r sm:pt-19 sm:pr-3 sm:pb-5',
               showMenu
                 ? 'w-full'
                 : 'hidden sm:flex',
@@ -139,7 +139,7 @@ const PreferencesContent = defineComponent({
               'flex-1 sm:min-h-0',
               display.value === 'player'
                 ? 'sm:overflow-hidden'
-                : 'sm:overflow-y-auto sm:px-7 sm:pb-7',
+                : 'sm:overflow-y-auto sm:px-7 sm:pt-19 sm:pb-7',
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >

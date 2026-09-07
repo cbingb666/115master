@@ -68,6 +68,17 @@
     block-size: var(--app-preferences-height);
   }
 
+  @media (width < 40rem) {
+    .app-preferences-dialog .ui-navigation-stack__header {
+      min-height: calc(3.5rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
+      padding-block-start: calc(var(--ui-dialog-handle-size) + env(safe-area-inset-top));
+    }
+
+    .app-preferences-dialog .ui-navigation-stack__page {
+      padding-block-start: calc(4.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
+    }
+  }
+
   @media (width >= 40rem) {
     .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
       left: 13rem;
@@ -83,8 +94,8 @@
 
     .app-preferences-dialog .ui-navigation-stack__page {
       block-size: 100%;
-      padding-block-end: 0;
-      padding-inline-end: 0;
+      /* 留白交给各分栏的滚动容器，让内容从悬浮标题栏下方滚过。 */
+      padding: 0 0 0 1.25rem !important;
     }
   }
 }
