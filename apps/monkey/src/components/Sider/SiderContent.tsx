@@ -66,7 +66,8 @@ const SiderContent = defineComponent({
     const mask = computed(() => {
       if (scroll.arrivedState.top && scroll.arrivedState.bottom)
         return 'none'
-      return `linear-gradient(to bottom, ${scroll.arrivedState.top ? '#000' : 'transparent'}, #000 48px, #000 calc(100% - 48px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
+      // 标题保持清晰，顶部渐变从吸顶标题下方开始。
+      return `linear-gradient(to bottom, #000, #000 var(--sider-heading-height), ${scroll.arrivedState.top ? '#000' : 'transparent'} var(--sider-heading-height), #000 calc(var(--sider-heading-height) + 48px), #000 calc(100% - 48px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
@@ -229,7 +230,7 @@ const SiderContent = defineComponent({
         )}
         <div
           ref={viewport}
-          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [--sider-heading-height:2rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ maskImage: mask.value }}
           role="region"
           aria-label="快捷入口和标签"
@@ -238,7 +239,7 @@ const SiderContent = defineComponent({
           <div ref={content}>
             {shortcuts.items.length > 0 && (
               <nav aria-label="快捷入口">
-                <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
+                <h2 class="ui-z-raised text-base-content/50 sticky top-0 mb-1.5 flex h-(--sider-heading-height) items-center bg-(--ui-glass-opaque-bg) text-xs font-medium">
                   快捷入口
                 </h2>
                 <DndMonitor>
@@ -323,7 +324,7 @@ const SiderContent = defineComponent({
                 class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-3 border-t pt-3' : ''}
                 aria-label="标签"
               >
-                <div class="mb-1.5 flex items-center gap-1">
+                <div class="ui-z-raised sticky top-0 mb-1.5 flex h-(--sider-heading-height) items-center gap-1 bg-(--ui-glass-opaque-bg)">
                   <h2 class="text-base-content/50 flex-1 text-xs font-medium">
                     标签
                   </h2>

@@ -5,6 +5,66 @@ import { boot, menu, watch } from './helpers'
 const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 
+test('快捷入口和标签标题依次吸顶，吸顶后仍可新建标签', async ({ page }, info) => {
+  const errors = watch(page)
+  await boot(page, {
+    mocks: api => api
+      .override(SHORTCUTS_RE, ({ route, request }) => {
+        if (request.method() !== 'GET')
+          return
+        return json(route, {
+          state: true,
+          data: {
+            list: Array.from({ length: 18 }, (_, index) => ({
+              file_id: String(1001 + index),
+              file_name: `文件夹 ${index + 1}`,
+              sort: String(18 - index),
+            })),
+          },
+        })
+      })
+      .override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 20,
+          list: Array.from({ length: 20 }, (_, index) => ({
+            id: String(index + 1),
+            name: `标签 ${index + 1}`,
+            color: '#2670FC',
+          })),
+        },
+      })),
+  })
+
+  const region = page.locator('.ui-glass-panel').getByRole('region', { name: '快捷入口和标签' })
+  const shortcuts = region.getByRole('navigation', { name: '快捷入口' })
+  const heading = shortcuts.getByRole('heading', { name: '快捷入口' })
+  const tags = region.getByRole('navigation', { name: '标签' })
+  const label = tags.getByRole('heading', { name: '标签', exact: true })
+  const add = tags.getByRole('button', { name: '新建标签' })
+  const top = (await region.boundingBox())!.y
+
+  await region.evaluate(element => element.scrollTo({ top: 180 }))
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(top)
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(top + 16)
+  await expect.poll(async () => (await shortcuts.getByRole('link').first().boundingBox())!.y).toBeLessThan(top)
+  await region.screenshot({ path: info.outputPath('shortcuts-sticky.png') })
+
+  await region.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
+  await expect.poll(async () => (await label.boundingBox())!.y).toBeGreaterThanOrEqual(top)
+  await expect.poll(async () => (await label.boundingBox())!.y).toBeLessThan(top + 16)
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(top)
+  expect((await add.boundingBox())!.y).toBeGreaterThanOrEqual(top)
+  expect((await add.boundingBox())!.y).toBeLessThan(top + 16)
+  await region.screenshot({ path: info.outputPath('tags-sticky.png') })
+
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: '新建标签' })
+  await expect(dialog.getByRole('textbox', { name: '名称' })).toBeVisible()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  expect(errors).toEqual([])
+})
+
 test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚动条并按滚动方向渐隐', async ({ page }) => {
   const errors = watch(page)
   const labels = [
@@ -70,10 +130,11 @@ test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚�
 
   await region.focus()
   await page.keyboard.press('PageDown')
-  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgba\(0, 0, 0, 0\), .*rgba\(0, 0, 0, 0\)\)$/)
+  // 顶部 32px 保留给吸顶标题，渐变从标题下方开始。
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 32px, rgba\(0, 0, 0, 0\) 32px, .*rgba\(0, 0, 0, 0\)\)$/)
   await page.keyboard.press('End')
   await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgba\(0, 0, 0, 0\), .*rgb\(0, 0, 0\)\)$/)
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 32px, rgba\(0, 0, 0, 0\) 32px, .*rgb\(0, 0, 0\)\)$/)
   const afterRoot = await root.boundingBox()
   const afterSeparator = await separator.boundingBox()
   const afterProgress = await progress.boundingBox()
