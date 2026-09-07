@@ -144,9 +144,9 @@ new Drive115({
 - `pnpm dev` — **按 git 分支派生 dev server**：用分支名 FNV-1a 哈希映射端口（base 5180），脚本名加分支后缀，多分支可并行不冲突；打开 `https://115.com/?bn=<branch>`。可用 `BRANCH_PORT` 手动覆盖端口（见 `plugins/dev.ts`）。
 - HTTPS dev 由 `vite-plugin-mkcert` 提供（115 要求 https）。
 - `dev:plus` / `build:plus` — 设 `VITE_PLUS_VERSION=true`，实验功能用 `import.meta.env.VITE_PLUS_VERSION` 判断（也等价于 `constants` 里的 `PLUS_VERSION`）。
-- 若开发页面与源码或构建产物表现不一致，先对照当前分支 dev server 实际返回的模块；文件监听失效可能保留旧转换缓存，此时重启该分支的开发服务并重新打开页面验证，不能仅凭构建产物 E2E 通过判定开发页面已更新。
+- 若开发页面与源码或构建产物表现不一致，先对照当前分支 dev server 实际返回的模块；文件监听失效可能保留旧转换缓存，此时重启该分支的开发服务并重新打开页面验证，不能仅凭构建成功判定开发页面已更新。
 - type-check：`vue-tsc`，依赖 `@libmedia/*` 的 ESM 子路径 alias（见 `tsconfig.app.json`）。
-- 测试：`pnpm test`（inertness 检查 + vitest projects：unit / storybook-dark / storybook-light）；单测过滤 `pnpm vitest run <pattern>`。业务 E2E：`pnpm test:e2e`（含构建）/ `pnpm test:e2e:run`（跳过构建，离线 harness，可 `--shard=i/n` 分片）——命令与并行规约详见 `docs/agents/verification.md`。
+- 测试：`pnpm test`（inertness 检查 + vitest projects：unit / storybook-dark / storybook-light）；单测过滤 `pnpm vitest run --project=unit <pattern>`。命令与并行规约详见 `docs/agents/verification.md`。
 
 ## 约定
 
