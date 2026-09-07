@@ -12,11 +12,11 @@ CSF Next 按 Story 文件增量采用，不要求一次迁移所有静态 CSF 3 
 
 | 入口 | 项目 | 职责 |
 | --- | --- | --- |
-| UI 普通 CLI、包级测试与 CI | `storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile` | 四个 Chromium projects 执行同一公共 UI Story suite；reduced-motion 与 mobile 使用 light Theme |
+| UI `test:stories` CLI 与 CI | `storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile` | 四个 Chromium projects 执行同一公共 UI Story suite；reduced-motion 与 mobile 使用 light Theme |
 | UI Storybook Manager | light 项目 | Storybook addon-vitest 10.5.5 对共享 config directory 重写项目名时的兼容 workaround；它不是完整 UI 矩阵 |
-| Monkey 包级测试与 CI | Node unit 项目与单一默认 Theme（dark）Chromium project | 验证应用自有 Story 集成，不复制 UI 的双 Theme、reduced-motion 或 mobile 项目 |
+| Monkey `test:stories` CLI 与 CI | `storybook-dark`、`storybook-light` | 验证应用自有 Story 集成，不复制 UI 的 reduced-motion 或 mobile 项目 |
 
-包级 `test` 同时覆盖各自的 Node 与 Storybook projects；`build-storybook` 验证静态产物和索引。UI 与 Monkey Storybook 分别使用 6006 与 6007，根 `storybook` 通过 Turbo 同时启动，并保留定向启动脚本；根静态构建同时构建两套产物。
+包级 `test` 仅运行 Node unit project；`test:stories` 运行完整 Storybook projects；`test:inertness` 独立验证父 Canvas；`build-storybook` 验证静态产物和索引。根 `verify` 覆盖所有验证阶段；CI 分开运行单测与 Storybook 验证。UI 与 Monkey Storybook 分别使用 6006 与 6007，根 `storybook` 通过 Turbo 同时启动，并保留定向启动脚本；根静态构建同时构建两套产物。
 
 ## 运行时与回归边界
 

@@ -9,7 +9,9 @@ pnpm dev:plus             # VITE_PLUS_VERSION=true — monkey plus 版
 pnpm build                # turbo 并行 build
 pnpm build:plus           # plus 版 build
 pnpm type-check           # vue-tsc / tsc --noEmit (全包)
-pnpm test                 # vitest run (全包)
+pnpm test                 # 单元测试 (全包；UI / monkey 仅 unit project)
+pnpm test:stories         # Storybook 浏览器测试 (完整矩阵)
+pnpm test:inertness       # Storybook 父 Canvas 无交互副作用检查
 pnpm lint                 # eslint
 pnpm lint:fix             # eslint --fix
 pnpm lint:inspector       # @eslint/config-inspector (调试规则冲突)
@@ -18,7 +20,7 @@ pnpm storybook            # 并行启动 UI Foundation (6006) 与 Monkey 集成 
 pnpm storybook:ui         # 仅启动 UI Foundation Storybook
 pnpm storybook:monkey     # 仅启动 Monkey 集成 Storybook
 pnpm build-storybook      # 构建两套静态 Storybook
-pnpm verify               # 总闸门：type-check && test && build-storybook
+pnpm verify               # 总闸门：type-check && test && test:stories && test:inertness && build-storybook
 pnpm changeset            # 新建 changeset (仅用户执行)
 pnpm clean:cache          # 清理 Turbo / Vite / Rollup / TypeScript 构建缓存
 pnpm clean                # 清理所有 dist、构建缓存及根目录 node_modules
@@ -128,7 +130,7 @@ Multi-context —— 根目录 `CONTEXT-MAP.md` 指向各 package/app 的 `CONTE
 
 ### Verification
 
-验证平台（单测/Storybook、静态 Storybook 构建）的命令、并行 agent 规约与扩展指南。详见 `docs/agents/verification.md`。
+验证平台（单测、Storybook 浏览器测试、父 Canvas 检查、静态 Storybook 构建）的命令、并行 agent 规约与扩展指南。日常迭代默认运行定向单测；完整验证使用 `pnpm verify`。详见 `docs/agents/verification.md`。
 
 新增或改变可通过公共接口观察的行为，或修复可通过公共接口复现的缺陷时，必须遵循 Red-Green-Refactor；测试接缝、循环与断言规则见 `docs/agents/verification.md`。
 

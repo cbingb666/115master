@@ -271,7 +271,7 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 - [ ] 键盘、焦点、label、busy/disabled 和装饰语义按契约覆盖
 - [ ] Theme、背景、Overlay、容器宽度等上下文真实且最小
 - [ ] Story ID 变更已同步 inertness 清单与静态索引
-- [ ] 受影响包的 type-check、lint、test 和 Storybook 静态构建通过
+- [ ] 受影响包的 type-check、lint、test、test:stories、test:inertness 和 Storybook 静态构建通过
 
 ## 验证
 
@@ -281,10 +281,14 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 pnpm --filter @115master/ui type-check     # UI Foundation Story
 pnpm --filter @115master/ui lint
 pnpm --filter @115master/ui test
+pnpm --filter @115master/ui test:stories
+pnpm --filter @115master/ui test:inertness
 
 pnpm --filter @115master/monkey type-check # Monkey Story
 pnpm --filter @115master/monkey lint
 pnpm --filter @115master/monkey test
+pnpm --filter @115master/monkey test:stories
+pnpm --filter @115master/monkey test:inertness
 
 pnpm build-storybook                       # 静态索引与两套 Storybook
 ```

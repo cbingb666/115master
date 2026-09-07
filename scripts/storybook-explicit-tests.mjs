@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const signals = [
   'click',
@@ -24,8 +25,6 @@ const signals = [
   'submit',
   'focusin',
 ]
-
-const sleep = delay => new Promise(resolve => setTimeout(resolve, delay))
 
 async function findPort() {
   return new Promise((resolve, reject) => {
@@ -64,7 +63,7 @@ async function stop(child, closed) {
   }
 
   kill('SIGTERM')
-  await Promise.race([closed, sleep(5_000)])
+  await Promise.race([closed, sleep(5_000, undefined, { ref: false })])
 
   if (running(child))
     kill('SIGKILL')
@@ -253,7 +252,10 @@ async function inertness(require, base, index, config) {
     )
 
     await batches.reduce(
-      (run, batch) => run.then(() => Promise.all(batch.map(check => observe(browser, base, check.story, check.next)))),
+      (run, batch, index) => run.then(async () => {
+        await Promise.all(batch.map(check => observe(browser, base, check.story, check.next)))
+        console.log(`✓ ${config.name}: ${Math.min((index + 1) * 4, checks.length)}/${checks.length} parent Canvas checked`)
+      }),
       Promise.resolve(),
     )
     console.log(`✓ ${config.name}: ${config.stories.length} parent Canvas remained inert`)

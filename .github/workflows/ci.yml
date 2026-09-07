@@ -34,6 +34,16 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm test
 
+  storybook-tests:
+    name: Storybook Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
+      - run: pnpm test:stories
+      - run: pnpm test:inertness
+
   build:
     name: Build
     runs-on: ubuntu-latest

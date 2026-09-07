@@ -36,11 +36,38 @@
     },
     "@115master/ui#test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-explicit-tests.mjs"]
+      "inputs": ["$TURBO_DEFAULT$"]
     },
-    "@115master/monkey#test": {
+    "test:stories": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/ui#test:stories": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "test:inertness": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-explicit-tests.mjs"]
+    },
+    "@115master/ui#test:inertness": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-explicit-tests.mjs"]
+    },
+    "test:watch": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "@115master/ui#test:watch": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true
+    },
+    "test:ui": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
     },
     "@115master/ui#lint": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-explicit-tests.mjs"]

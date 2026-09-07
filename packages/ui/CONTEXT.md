@@ -53,7 +53,7 @@ _Avoid_: 测试后 Canvas、自动演示
 _Avoid_: 状态改变型 play、平行测试 Story
 
 **Storybook 测试矩阵**：
-按所有权区分的真实浏览器门；UI CLI／CI 覆盖 light、dark、reduced-motion 与 mobile，UI Manager 的 light-only 是版本兼容入口，Monkey 只运行应用默认 Theme 项目。
+按所有权区分的真实浏览器门；独立的 `test:stories` CLI／CI 入口中，UI 覆盖 light、dark、reduced-motion 与 mobile，Monkey 覆盖应用 light / dark 集成。UI Manager 的 light-only 是版本兼容入口。日常 `test` 只运行单测，父 Canvas 检查独立为 `test:inertness`。
 _Avoid_: Manager 完整矩阵、Monkey 基础矩阵
 
 **集成 Story**：

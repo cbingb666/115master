@@ -12,14 +12,18 @@ flowchart LR
   end
 
   TC["类型检查<br/>vue-tsc / tsc --noEmit"]
-  T1["单元 + Storybook 浏览器测试<br/>vitest projects + inertness"]
+  T1["单元测试<br/>unit project"]
+  STORIES["Storybook 浏览器测试<br/>完整主题与设备矩阵"]
+  INERT["父 Canvas 检查<br/>inertness"]
   SB["storybook-static × 2<br/>packages/ui + apps/monkey<br/>显式测试索引校验"]
-  GATE["pnpm verify 总闸门<br/>type-check && test && build-storybook"]
+  GATE["pnpm verify 总闸门<br/>type-check && test && test:stories && test:inertness && build-storybook"]
 
   M & P -- "pnpm type-check" --> TC
   M & P -- "pnpm test" --> T1
+  M & P -- "pnpm test:stories" --> STORIES
+  M & P -- "pnpm test:inertness" --> INERT
   M & P -- "pnpm build-storybook" --> SB
-  TC & T1 & SB --> GATE
+  TC & T1 & STORIES & INERT & SB --> GATE
 ```
 
 ## 并行 agent 工作流
@@ -30,9 +34,9 @@ flowchart TD
 
   PRE --> GO{"按包分工"}
 
-  subgraph TESTS[单测 / Storybook]
-    UI["UI：pnpm --filter @115master/ui test"]
-    MONKEY["Monkey：pnpm --filter @115master/monkey test"]
+  subgraph TESTS[按需选择测试阶段]
+    UI["UI：test / test:stories / test:inertness"]
+    MONKEY["Monkey：test / test:stories / test:inertness"]
     OTHER["其他包：pnpm --filter &lt;pkg&gt; test"]
   end
 
@@ -47,6 +51,7 @@ flowchart TD
 
 要点：
 
-- 单测与 Storybook 浏览器测试按包分工，避免重复执行相同矩阵。
+- 日常默认只运行单测；Storybook 浏览器矩阵和父 Canvas 检查使用独立命令、独立缓存。
+- 单测与 Storybook 验证按包分工，避免重复执行相同矩阵；完整 `verify` 与 CI 保留浏览器验证。
 - 根 `pnpm test` 通过 Turbo 准备依赖；直接按包运行时，先准备测试需要的 workspace 构建产物。
 - 构建产物（workspace dist、storybook-static）共享，同一输出目录不可并行写入。
