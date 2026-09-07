@@ -69,7 +69,7 @@ test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚�
   const errors = watch(page)
   const labels = [
     { id: '1', name: '电影', color: '#FF4B30' },
-    ...Array.from({ length: 20 }, (_, index) => ({
+    ...Array.from({ length: 30 }, (_, index) => ({
       id: String(index + 2),
       name: `标签 ${index + 2}`,
       color: '#2670FC',
@@ -98,7 +98,7 @@ test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚�
   const tags = region.getByRole('navigation', { name: '标签' })
   const root = sidebar.getByRole('link', { name: '根目录', exact: true })
   const progress = sidebar.getByRole('progressbar')
-  const last = tags.getByRole('link', { name: '标签 21', exact: true })
+  const last = tags.getByRole('link', { name: '标签 31', exact: true })
 
   await expect(tags.getByRole('link', { name: '管理标签' })).toHaveCount(0)
   await expect(region).toHaveCSS('overflow-y', 'auto')
@@ -130,11 +130,11 @@ test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚�
 
   await region.focus()
   await page.keyboard.press('PageDown')
-  // 顶部 32px 保留给吸顶标题，渐变从标题下方开始。
-  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 32px, rgba\(0, 0, 0, 0\) 32px, .*rgba\(0, 0, 0, 0\)\)$/)
+  // 桌面顶部 24px 保留给吸顶标题，渐变从标题下方开始。
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 24px, rgba\(0, 0, 0, 0\) 24px, .*rgba\(0, 0, 0, 0\)\)$/)
   await page.keyboard.press('End')
   await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 32px, rgba\(0, 0, 0, 0\) 32px, .*rgb\(0, 0, 0\)\)$/)
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), rgb\(0, 0, 0\) 24px, rgba\(0, 0, 0, 0\) 24px, .*rgb\(0, 0, 0\)\)$/)
   const afterRoot = await root.boundingBox()
   const afterSeparator = await separator.boundingBox()
   const afterProgress = await progress.boundingBox()

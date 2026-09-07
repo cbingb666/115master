@@ -67,7 +67,7 @@ const SiderContent = defineComponent({
       if (scroll.arrivedState.top && scroll.arrivedState.bottom)
         return 'none'
       // 标题保持清晰，顶部渐变从吸顶标题下方开始。
-      return `linear-gradient(to bottom, #000, #000 var(--sider-heading-height), ${scroll.arrivedState.top ? '#000' : 'transparent'} var(--sider-heading-height), #000 calc(var(--sider-heading-height) + 48px), #000 calc(100% - 48px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
+      return `linear-gradient(to bottom, #000, #000 var(--sider-heading-height), ${scroll.arrivedState.top ? '#000' : 'transparent'} var(--sider-heading-height), #000 calc(var(--sider-heading-height) + 24px), #000 calc(100% - 24px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
@@ -210,15 +210,20 @@ const SiderContent = defineComponent({
 
     return () => (
       <>
-        <div class="flex items-center justify-center pt-7 pb-4">
-          <LogoWordmark role="img" aria-label="115Master" class="text-base-content h-10 w-auto" />
+        <div class="flex flex-none items-center justify-between gap-3 px-1 pt-4 pb-3">
+          <LogoWordmark role="img" aria-label="115Master" class="text-base-content h-8 w-auto" />
+          <Button
+            variant="ghost"
+            size="sm"
+            shape="circle"
+            class="text-base-content/60 size-9 flex-none sm:size-8"
+            aria-label="离线下载"
+            title="离线下载"
+            onClick={() => cloudDownload()}
+          >
+            <Icon size="sm" name={I.ADD_LINK} aria-hidden="true" />
+          </Button>
         </div>
-        <div class="bg-base-content/5 mb-3 h-px w-full" />
-        <Button color="primary" onClick={() => cloudDownload()}>
-          <Icon class="text-xl" name={I.ADD_LINK} />
-          离线下载
-        </Button>
-        <div class="bg-base-content/5 my-3 h-px w-full" />
         <div class="flex-none">
           <Menu />
         </div>
@@ -230,7 +235,7 @@ const SiderContent = defineComponent({
         )}
         <div
           ref={viewport}
-          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [--sider-heading-height:2rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [--sider-heading-height:2rem] [scrollbar-width:none] sm:[--sider-heading-height:1.5rem] [&::-webkit-scrollbar]:hidden"
           style={{ maskImage: mask.value }}
           role="region"
           aria-label="快捷入口和标签"
@@ -239,7 +244,7 @@ const SiderContent = defineComponent({
           <div ref={content}>
             {shortcuts.items.length > 0 && (
               <nav aria-label="快捷入口">
-                <h2 class="ui-z-raised text-base-content/50 sticky top-0 mb-1.5 flex h-(--sider-heading-height) items-center bg-(--ui-glass-opaque-bg) text-xs font-medium">
+                <h2 class="ui-z-raised text-base-content/50 sticky top-0 mb-1 flex h-(--sider-heading-height) items-center border border-transparent bg-(--ui-glass-opaque-bg) px-4 text-xs font-medium">
                   快捷入口
                 </h2>
                 <DndMonitor>
@@ -273,9 +278,9 @@ const SiderContent = defineComponent({
                                       onDrop={files => props.onDragMove(item.id, files)}
                                     >
                                       {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
-                                        <div ref={fileTarget.ref} class="relative h-9">
+                                        <div ref={fileTarget.ref} class="relative h-9 sm:h-8">
                                           <RouterLink
-                                            class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
+                                            class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
                                             activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                             data-drop-zone={fileHovering}
                                             title={item.name}
@@ -297,7 +302,7 @@ const SiderContent = defineComponent({
                                   ),
                                   ghost: () => (
                                     <div
-                                      class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md"
+                                      class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md sm:h-8"
                                       style={`width:${dragWidth.value}px`}
                                     >
                                       <span class="flex h-full items-center pr-3 pl-9">
@@ -321,10 +326,10 @@ const SiderContent = defineComponent({
             )}
             {tags.tags.length > 0 && (
               <nav
-                class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-3 border-t pt-3' : ''}
+                class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-2 border-t pt-2' : ''}
                 aria-label="标签"
               >
-                <div class="ui-z-raised sticky top-0 mb-1.5 flex h-(--sider-heading-height) items-center gap-1 bg-(--ui-glass-opaque-bg)">
+                <div class="ui-z-raised sticky top-0 mb-1 flex h-(--sider-heading-height) items-center gap-1 border border-transparent bg-(--ui-glass-opaque-bg) pr-1 pl-4">
                   <h2 class="text-base-content/50 flex-1 text-xs font-medium">
                     标签
                   </h2>
@@ -345,7 +350,7 @@ const SiderContent = defineComponent({
                     <li key={tag.id}>
                       <RouterLink
                         class={[
-                          'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
+                          'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
                           store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
                         ]}
                         activeClass=""
@@ -357,12 +362,16 @@ const SiderContent = defineComponent({
                       >
                         <span
                           aria-hidden="true"
-                          class={[
-                            'size-3 flex-none rounded-full',
-                            tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
-                          ]}
-                          style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
-                        />
+                          class="flex size-4.5 flex-none items-center"
+                        >
+                          <span
+                            class={[
+                              'size-2.5 rounded-full',
+                              tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                            ]}
+                            style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
+                          />
+                        </span>
                         <span class="truncate">{tag.name}</span>
                       </RouterLink>
                     </li>
@@ -373,7 +382,7 @@ const SiderContent = defineComponent({
           </div>
         </div>
         <div class="bg-base-content/5 my-3 h-px w-full" />
-        <div class="mt-2 flex flex-none flex-col gap-1.5" v-show={spaceInfo.state?.state === true}>
+        <div class="mb-3 flex flex-none flex-col gap-1.5" v-show={spaceInfo.state?.state === true}>
           <div class="text-base-content/60 flex items-baseline gap-1.5 text-xs">
             <span class="text-base-content/85 font-medium">
               {format.fileSize(spaceInfo?.state?.data?.space_info?.all_use?.size ?? 0)}
@@ -381,9 +390,8 @@ const SiderContent = defineComponent({
             <span>/</span>
             <span>{format.fileSize(spaceInfo?.state?.data?.space_info?.all_total?.size ?? 0)}</span>
           </div>
-          <progress class="progress progress-sm progress-primary w-38" max={100} value={percent.value} />
+          <progress class="progress progress-primary h-1.5 w-full" max={100} value={percent.value} />
         </div>
-        <div class="bg-base-content/5 my-3 h-px w-full" />
         <ActionMenu
           aria-label="快捷入口操作"
           groups={shortcutActions}

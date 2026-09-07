@@ -17,8 +17,8 @@ test.describe('快捷入口', () => {
           data: {
             list: [
               { file_id: '1001', file_name: '云下载', sort: '3' },
-              { file_id: '1002', file_name: '1. 🇨🇳 - Chinese', sort: '2' },
-              { file_id: '1003', file_name: '2. 🇯🇵 - Japanese', sort: '1' },
+              { file_id: '1002', file_name: '示例目录 A', sort: '2' },
+              { file_id: '1003', file_name: '示例目录 B', sort: '1' },
             ],
           },
         })
@@ -44,8 +44,12 @@ test.describe('快捷入口', () => {
       range.selectNodeContents(element)
       return range.getBoundingClientRect().left
     })
-    const listLeft = await list.evaluate(element => element.getBoundingClientRect().left)
-    expect(Math.abs(headingLeft - listLeft)).toBeLessThanOrEqual(1)
+    const textLeft = await shortcut.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element)
+      return range.getBoundingClientRect().left
+    })
+    expect(Math.abs(headingLeft - textLeft)).toBeLessThanOrEqual(1)
     const surface = await list.evaluate((element) => {
       const style = getComputedStyle(element)
       return { background: style.backgroundColor, radius: Number.parseFloat(style.borderRadius) }

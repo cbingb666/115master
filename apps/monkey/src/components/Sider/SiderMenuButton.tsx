@@ -29,7 +29,7 @@ const SiderMenuButton = defineComponent({
         class="self-start"
         onClick={show}
       >
-        <Icon name={I.SETTINGS} class="text-xl" />
+        <Icon name={I.SETTINGS} size="custom" class="size-4.5" />
       </Button>
     )
   },
