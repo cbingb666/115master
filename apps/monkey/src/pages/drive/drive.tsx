@@ -13,12 +13,12 @@ import {
   FileList,
   FileNewFolderButton,
   FilePageSizeSelector,
+  FilePath,
   FileSortSelector,
   FileViewType,
   FILTER_OPTIONS,
   FilterOptions,
   Layout,
-  LocationTrail,
   Main,
   PageSizeOptions,
   Sider,
@@ -106,14 +106,10 @@ const Drive = defineComponent({
         return store.path ?? []
       return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '根目录' } : item)
     })
-    const icon = computed(() => {
-      if (store.query.tags)
-        return I.TAG
-      if (store.nav.area === 'star')
-        return I.STAR
-      if (store.nav.area === 'all')
-        return I.ALL_FILE
-      return undefined
+    const parent = computed(() => {
+      if (store.nav.area !== 'all' || store.query.tags || path.value[path.value.length - 1]?.cid !== store.nav.cid)
+        return
+      return path.value[path.value.length - 2]?.cid
     })
     const action = useDriveAction()
     const actions = useDrivePageActions(store, action, shortcuts)
@@ -133,10 +129,10 @@ const Drive = defineComponent({
     })
     const pathMenuPosition = computed(() => pathMenu.value ?? { x: 0, y: 0 })
 
-    function handleClickPath(data: Share.Entity.PathItem) {
+    function handleClickPath(cid: string) {
       if (isSearch.value)
         return
-      router.push({ name: 'drive', params: { cid: data.cid === '0' ? '' : data.cid } })
+      router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
     }
 
     function handlePathContextmenu(item: Share.Entity.PathItem, event: MouseEvent) {
@@ -367,7 +363,7 @@ const Drive = defineComponent({
     }
 
     function renderHeader(dragging: boolean) {
-      // 拖拽期间冻结在多选头部之外：保住面包屑投放目标
+      // 拖拽期间保留目录导航，提供上级目录投放目标。
       if (selectMode.value && !dragging) {
         return (
           <SelectionHeader
@@ -388,12 +384,13 @@ const Drive = defineComponent({
       return (
         <Header>
           <HeaderStart>
-            <LocationTrail
-              icon={icon.value}
+            <FilePath
               path={path.value}
+              parent={parent.value}
+              dragging={dragging}
               onDragMove={handleDragMove}
               onItemContextmenu={handlePathContextmenu}
-              onPathClick={handleClickPath}
+              onNavigate={handleClickPath}
             />
           </HeaderStart>
           <HeaderEnd>

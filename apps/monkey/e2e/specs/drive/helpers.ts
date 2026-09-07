@@ -47,7 +47,8 @@ export function header(page: Page) {
 export const HEADER_BTN = { search: 0, newFolder: 1, tags: 2, filter: 3, sort: 4, pageSize: 5, view: 6 } as const
 
 export function headerBtn(page: Page, index: number) {
-  return header(page).getByRole('button').nth(index)
+  /** 前两个按钮为返回上级目录和路径入口。 */
+  return header(page).getByRole('button').nth(index + 2)
 }
 
 /** 元素下方到最近垂直裁切边界的可绘制空间 */

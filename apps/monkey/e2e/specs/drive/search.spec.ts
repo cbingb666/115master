@@ -17,9 +17,9 @@ test.describe('搜索', () => {
     await dialog.getByPlaceholder('搜索文件，按 Enter 查看结果').fill('动漫')
     await page.keyboard.press('Enter')
 
-    /** 路由进 /drive/search/0?keyword=动漫，面包屑显示搜索词 */
+    /** 路由进 /drive/search/0?keyword=动漫，目录入口显示搜索词 */
     await expect(page).toHaveURL(/#\/drive\/search\/0\?keyword=/)
-    await expect(page.locator('.breadcrumbs')).toContainText('搜索: 动漫')
+    await expect(header(page).getByRole('group', { name: '目录导航', exact: true })).toContainText('搜索: 动漫')
 
     /** /files/search 请求：search_value + 分页参数 */
     await expect.poll(() => reqs.length).toBeGreaterThan(0)
@@ -61,7 +61,7 @@ test.describe('搜索', () => {
     const names = await header(page).getByRole('button').evaluateAll(buttons => (
       buttons.map(button => button.getAttribute('aria-label'))
     ))
-    expect(names).toEqual(['搜索', '更多操作'])
+    expect(names).toEqual(['返回上级目录', '查看路径，当前：搜索: 动漫', '搜索', '更多操作'])
 
     await page.getByRole('button', { name: '更多操作' }).click()
     const settings = page.getByRole('dialog', { name: '更多操作' }).getByRole('group', { name: '更多操作设置' })

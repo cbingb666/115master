@@ -66,7 +66,7 @@ test.describe('选择与操作', () => {
       await page.getByRole('button', { name: '移动', exact: true }).click()
       const picker = page.getByRole('dialog', { name: '移动到' })
       const parent = picker.getByRole('button', { name: '返回上级目录', exact: true })
-      await expect(picker.getByRole('button', { name: '查看完整路径，当前：根目录' })).toBeVisible()
+      await expect(picker.getByRole('button', { name: '查看路径，当前：根目录' })).toBeVisible()
       await expect(parent).toBeVisible()
       await expect(parent).toBeDisabled()
       if (width < 640)

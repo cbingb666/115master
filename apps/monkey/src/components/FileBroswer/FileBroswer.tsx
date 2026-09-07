@@ -14,6 +14,7 @@ import {
   FileMenu,
   FileNewFolderButton,
   FilePageSizeSelector,
+  FilePath,
   FileSortSelector,
   FileViewType,
   PageSizeOptions,
@@ -27,7 +28,6 @@ import { useStackNav } from '@/hooks/useDriveNav'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
-import FileBrowserPath from './FileBrowserPath'
 import FileBrowserLocations from './locations/FileBrowserLocations'
 
 type ThumbnailProps = InstanceType<typeof FileItemThumbnail>['$props']
@@ -412,33 +412,14 @@ const FileBroswer = defineComponent({
 
     function trail() {
       return (
-        <div
-          role="group"
-          aria-label="目录导航"
-          class={[
-            'ui-z-raised relative flex min-w-0 items-center gap-2',
-            isMobile.value ? 'px-4 pb-2' : 'flex-1',
-          ]}
+        <FilePath
+          class={isMobile.value ? 'px-4 pb-2' : 'flex-1'}
+          path={explorer.path.value}
+          parent={parent.value?.cid}
+          fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
+          onNavigate={handleClickLocation}
           data-file-browser-path
         >
-          <Tooltip content="返回上级目录">
-            <Button
-              aria-label="返回上级目录"
-              variant="glass-floating"
-              shape="circle"
-              class="shrink-0"
-              disabled={!parent.value}
-              onClick={() => parent.value && handleClickLocation(parent.value.cid)}
-            >
-              <Icon class="text-xl" name={I.LEFT} />
-            </Button>
-          </Tooltip>
-          <FileBrowserPath
-            class="max-w-full"
-            path={explorer.path.value}
-            fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
-            onNavigate={handleClickLocation}
-          />
           {isMobile.value && (
             <Tooltip content="选择位置">
               <Button
@@ -453,7 +434,7 @@ const FileBroswer = defineComponent({
               </Button>
             </Tooltip>
           )}
-        </div>
+        </FilePath>
       )
     }
 

@@ -14,6 +14,8 @@ test.describe('列表渲染', () => {
     ))
 
     expect(names).toEqual([
+      '返回上级目录',
+      '查看路径，当前：根目录',
       '搜索',
       '新建文件夹',
       '筛选标签，未选择',
@@ -25,7 +27,7 @@ test.describe('列表渲染', () => {
     expect(errors).toEqual([])
   })
 
-  test('窄屏头部只保留搜索、新建文件夹和更多', async ({ page }) => {
+  test('窄屏头部保留目录导航、搜索、新建文件夹和更多', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 375, height: 812 })
     await boot(page)
@@ -35,6 +37,8 @@ test.describe('列表渲染', () => {
     ))
 
     expect(names).toEqual([
+      '返回上级目录',
+      '查看路径，当前：根目录',
       '搜索',
       '新建文件夹',
       '更多操作',

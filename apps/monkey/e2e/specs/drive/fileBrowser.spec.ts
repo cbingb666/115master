@@ -117,14 +117,14 @@ test.describe('保存目录选择器', () => {
       await expect(actions.getByRole('button', { name: '取消' })).toBeVisible()
       await expect(actions.getByRole('button', { name: '保存到此目录', exact: true })).toBeVisible()
       await expect(actions.getByRole('button', { name: '下一页' })).toBeVisible()
-      await expect(picker.getByRole('button', { name: '查看完整路径，当前：云下载' })).toBeVisible()
+      await expect(picker.getByRole('button', { name: '查看路径，当前：云下载' })).toBeVisible()
       await closePicker(page)
       expect(errors).toEqual([])
     })
   }
 
   for (const width of [1440, 900, 375]) {
-    test(`长路径优先显示当前目录并可通过完整路径跳转（${width}px）`, async ({ page }) => {
+    test(`长路径优先显示当前目录并可通过路径跳转（${width}px）`, async ({ page }) => {
       const errors = watch(page)
       const name = '地球脉动 第二季（2016）2160p 中文字幕 完整收藏版'.repeat(3)
       await page.setViewportSize({ width, height: 900 })
@@ -138,7 +138,7 @@ test.describe('保存目录选择器', () => {
         await page.getByRole('button', { name: '打开菜单' }).click()
       const picker = await openPicker(page)
       const path = picker.locator('[data-file-browser-path]')
-      const trigger = path.getByRole('button', { name: `查看完整路径，当前：${name}` })
+      const trigger = path.getByRole('button', { name: `查看路径，当前：${name}` })
 
       await expect(trigger).toBeVisible()
       await expect(path.getByRole('button', { name: '返回上级目录' })).toBeVisible()
@@ -147,7 +147,7 @@ test.describe('保存目录选择器', () => {
       await trigger.focus()
       await trigger.press('Enter')
 
-      const panel = page.getByRole('dialog', { name: '完整路径', exact: true })
+      const panel = page.getByRole('dialog', { name: '路径', exact: true })
       const hierarchy = panel.getByRole('navigation', { name: '目录层级' })
       await expect(hierarchy).toBeVisible()
       if (width >= 640) {
@@ -164,7 +164,7 @@ test.describe('保存目录选择器', () => {
 
       await expect(panel).toBeHidden()
       await expect(picker).toBeVisible()
-      await expect(path.getByRole('button', { name: '查看完整路径，当前：动漫', exact: true })).toBeVisible()
+      await expect(path.getByRole('button', { name: '查看路径，当前：动漫', exact: true })).toBeVisible()
       await picker.getByRole('button', { name: '搜索', exact: true }).click()
       const toolbar = picker.locator('[data-file-browser-toolbar]')
       await expect(picker.getByPlaceholder('搜索目录')).toBeVisible()
@@ -186,13 +186,13 @@ test.describe('保存目录选择器', () => {
       const picker = await openPicker(page)
       const navigation = picker.getByRole('group', { name: '目录导航', exact: true })
       const parent = navigation.getByRole('button', { name: '返回上级目录', exact: true })
-      await expect(navigation.getByRole('button', { name: '查看完整路径，当前：云下载' })).toBeVisible()
+      await expect(navigation.getByRole('button', { name: '查看路径，当前：云下载' })).toBeVisible()
       await expect(parent).toBeVisible()
       await expect(parent).toBeEnabled()
       await parent.click()
 
       await expect(picker).toBeVisible()
-      await expect(page.getByRole('dialog', { name: '完整路径', exact: true })).toBeHidden()
+      await expect(page.getByRole('dialog', { name: '路径', exact: true })).toBeHidden()
       await expect(picker.locator('[data-file-browser-path]')).toContainText('根目录')
       await expect(parent).toBeVisible()
       await expect(parent).toBeDisabled()
@@ -621,17 +621,17 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
-  test('完整路径弹层与紧凑目录入口左对齐并可用 Escape 关闭', async ({ page }) => {
+  test('路径弹层与紧凑目录入口左对齐并可用 Escape 关闭', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 1920, height: 900 })
     await bootWithOffline(page)
     const picker = await openPicker(page)
     await picker.getByRole('button', { name: '返回上级目录' }).click()
-    const trigger = picker.getByRole('button', { name: '查看完整路径，当前：根目录' })
+    const trigger = picker.getByRole('button', { name: '查看路径，当前：根目录' })
     await expect(trigger).toBeVisible()
     await expect.poll(async () => (await trigger.boundingBox())?.width ?? Number.POSITIVE_INFINITY).toBeLessThan(200)
     await trigger.click()
-    const panel = page.getByRole('dialog', { name: '完整路径', exact: true })
+    const panel = page.getByRole('dialog', { name: '路径', exact: true })
     await expect(panel).toBeVisible()
     await expect.poll(async () => {
       const anchor = await trigger.boundingBox()
