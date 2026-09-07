@@ -81,6 +81,33 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
 }
 
 test.describe('保存目录选择器', () => {
+  for (const width of [1440, 375]) {
+    test(`保存目录可返回上级并在根目录禁用按钮（${width}px）`, async ({ page }) => {
+      const errors = watch(page)
+      await page.setViewportSize({ width, height: 900 })
+      await bootWithOffline(page)
+      if (width < 640)
+        await page.getByRole('button', { name: '打开菜单' }).click()
+
+      const picker = await openPicker(page)
+      const parent = picker.getByRole('button', { name: '返回上级目录', exact: true })
+      await expect(parent).toBeVisible()
+      await expect(parent).toBeEnabled()
+      await parent.click()
+
+      await expect(picker).toBeVisible()
+      await expect(picker.locator('[data-file-browser-path]')).toContainText('根目录')
+      await expect(parent).toBeDisabled()
+      await expect(picker.getByRole('listitem').filter({ hasText: '动漫' })).toBeVisible()
+      await picker.getByRole('button', { name: '保存', exact: true }).click()
+
+      const offline = page.getByRole('dialog', { name: '离线下载' })
+      await expect(offline.getByRole('button', { name: '选择保存目录，当前：根目录' })).toBeVisible()
+      await closePicker(page)
+      expect(errors).toEqual([])
+    })
+  }
+
   test('最近保存目录只导航到目标目录，仍由主按钮确认保存', async ({ page }) => {
     const errors = watch(page)
     const requests = record(page, FILES_RE)
@@ -140,7 +167,7 @@ test.describe('保存目录选择器', () => {
     const locations = picker.getByRole('navigation', { name: '位置' })
     const shortcut = locations.getByRole('button', { name: '快捷入口：电影' })
     await expect(shortcut).toBeVisible()
-    await picker.locator('[data-file-browser-toolbar]').getByRole('button').first().click()
+    await picker.getByRole('button', { name: '搜索', exact: true }).click()
     const search = picker.getByPlaceholder('搜索目录')
     await search.fill('动漫')
     await shortcut.click()
@@ -301,7 +328,7 @@ test.describe('保存目录选择器', () => {
     const title = picker.getByRole('heading', { name: '保存到' })
     const toolbar = picker.locator('[data-file-browser-toolbar]')
     const path = picker.locator('[data-file-browser-path]')
-    const search = toolbar.locator('button').first()
+    const search = toolbar.getByRole('button', { name: '搜索', exact: true })
 
     await expect(title).toBeVisible()
     await expect(search).toBeVisible()
@@ -348,7 +375,7 @@ test.describe('保存目录选择器', () => {
     const rail = picker.getByRole('navigation', { name: '位置' })
     const path = picker.locator('[data-file-browser-path]')
     const list = picker.locator('.file-browser__list')
-    const search = picker.locator('[data-file-browser-toolbar]').getByRole('button').first()
+    const search = picker.getByRole('button', { name: '搜索', exact: true })
 
     await expect(title).toBeVisible()
     await expect(rail).toHaveAttribute('data-file-browser-locations', 'rail')
@@ -539,7 +566,7 @@ test.describe('保存目录选择器', () => {
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    await picker.locator('button').nth(0).click()
+    await picker.getByRole('button', { name: '搜索', exact: true }).click()
     await picker.getByPlaceholder('搜索目录').fill('演示视频 01.mp4')
     await expect(picker.locator('[data-file-list-total="1"]')).toBeVisible()
 
@@ -555,7 +582,7 @@ test.describe('保存目录选择器', () => {
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    await picker.locator('button').nth(0).click()
+    await picker.getByRole('button', { name: '搜索', exact: true }).click()
     await picker.getByPlaceholder('搜索目录').fill('不存在的目录')
     const empty = picker.locator('[data-ui-empty]')
     const content = picker.locator('.file-browser__list')
@@ -599,7 +626,7 @@ test.describe('保存目录选择器', () => {
     }
 
     await expect.poll(ratio).toBeCloseTo(1, 2)
-    await picker.locator('button').nth(4).click()
+    await picker.getByRole('button', { name: '切换布局，当前列表' }).click()
     await expect(scroll.locator(':scope > [data-view-type="card"]')).toBeVisible()
     await expect(first).toBeVisible()
     await expect.poll(ratio).toBeCloseTo(1, 2)
@@ -640,7 +667,7 @@ test.describe('保存目录选择器', () => {
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    await picker.locator('button').nth(0).click()
+    await picker.getByRole('button', { name: '搜索', exact: true }).click()
     await picker.getByPlaceholder('搜索目录').fill('动漫')
 
     await expect.poll(() => requests.some(request => request.url.searchParams.get('search_value') === '动漫')).toBe(true)
@@ -655,7 +682,7 @@ test.describe('保存目录选择器', () => {
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
-    await picker.locator('button').nth(1).click()
+    await picker.getByRole('button', { name: '新建文件夹' }).click()
 
     const prompt = page.getByRole('dialog').filter({ hasText: '新建文件夹' })
     await expect(prompt).toBeVisible()

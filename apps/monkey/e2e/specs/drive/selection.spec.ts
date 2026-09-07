@@ -34,6 +34,61 @@ function target(cid: string, name: string, index = 1) {
 }
 
 test.describe('选择与操作', () => {
+  for (const width of [1440, 375]) {
+    test(`最近移动目标可返回实际父目录并确认移动（${width}px）`, async ({ page }) => {
+      const errors = watch(page)
+      const moves = record(page, MOVE_RE)
+      await page.setViewportSize({ width, height: 900 })
+      await boot(page, {
+        mocks: (api) => {
+          api.override(MOVE_TARGETS_RE, ({ route }) => json(route, {
+            state: true,
+            data: { total: 1, list: [{ ...target('1003', '连载'), pid: '1001' }] },
+          }))
+          api.override(FILES_RE, ({ route, url }) => {
+            if (url.searchParams.get('cid') !== '1003')
+              return
+            return json(route, {
+              ...filesRes({ cid: '1003', name: '连载', items: [] }, 0, 20),
+              path: [
+                { cid: '0', name: '根目录' },
+                { cid: '1001', name: '动漫' },
+                { cid: '1003', name: '连载' },
+              ],
+            })
+          })
+          api.override(MOVE_RE, ({ route }) => json(route, { state: true }))
+          api.override(MOVE_PROGRESS_RE, ({ route }) => json(route, { state: true, progress: 100 }))
+        },
+      })
+
+      await check(page, '演示视频 01.mp4')
+      await page.getByRole('button', { name: '移动', exact: true }).click()
+      const picker = page.getByRole('dialog', { name: '移动到' })
+      const parent = picker.getByRole('button', { name: '返回上级目录', exact: true })
+      await expect(parent).toBeVisible()
+      await expect(parent).toBeDisabled()
+      if (width < 640)
+        await picker.getByRole('button', { name: '切换保存位置，当前：根目录' }).click()
+      await page.getByRole('navigation', { name: '位置', exact: true })
+        .getByRole('button', { name: '最近移动：连载' })
+        .click()
+
+      await expect(picker.locator('[data-file-browser-path]')).toContainText('连载')
+      await expect(parent).toBeEnabled()
+      await parent.click()
+      await expect(picker).toBeVisible()
+      await expect(picker.locator('[data-file-browser-path]')).toContainText('动漫')
+      await expect(picker.locator('[data-file-browser-path]')).not.toContainText('连载')
+      await expect(parent).toBeEnabled()
+      await picker.getByRole('button', { name: '移动到此目录' }).click()
+
+      await expect(picker).toBeHidden()
+      await expect.poll(() => moves.some(request => request.postData?.includes('pid=1001'))).toBe(true)
+      expect(errors).toEqual([])
+    })
+  }
+
   test('移动文件可以选择最近移动目标目录', async ({ page }) => {
     const errors = watch(page)
     const moves = record(page, MOVE_RE)

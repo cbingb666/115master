@@ -178,6 +178,12 @@ const FileBroswer = defineComponent({
     /** 搜索默认收起为纯 icon 按钮，点击展开；移动端展开时隐藏操作按钮 */
     const showSearchBox = computed(() => searchExpanded.value)
     const showActions = computed(() => !isMobile.value || !searchExpanded.value)
+    const parent = computed(() => {
+      const path = explorer.path.value
+      if (keyword.value.trim() || nav.cid.value === '0' || path[path.length - 1]?.cid !== nav.cid.value)
+        return
+      return path[path.length - 2]
+    })
     const currentLocation = computed(() => {
       const path = explorer.path.value
       if (path?.length)
@@ -408,6 +414,23 @@ const FileBroswer = defineComponent({
       await explorer.changeSort(order, asc, fc_mix)
     }
 
+    function parentButton() {
+      return (
+        <Tooltip content="返回上级目录">
+          <Button
+            aria-label="返回上级目录"
+            variant="glass-floating"
+            shape="circle"
+            class="shrink-0"
+            disabled={!parent.value}
+            onClick={() => parent.value && handleClickLocation(parent.value.cid)}
+          >
+            <Icon class="text-xl" name={I.BACK_DIR} />
+          </Button>
+        </Tooltip>
+      )
+    }
+
     function trail(desktop = false) {
       return (
         <div
@@ -418,6 +441,7 @@ const FileBroswer = defineComponent({
           data-file-browser-path
         >
           <div class="flex min-w-0 items-center gap-3">
+            {parentButton()}
             <div class="min-w-0 flex-1 overflow-x-clip overflow-y-visible">
               <LocationTrail
                 floating
@@ -577,12 +601,13 @@ const FileBroswer = defineComponent({
           </div>
 
           {isMobile.value && (
-            <div class="px-4 pb-2" data-file-browser-path>
+            <div class="flex items-center gap-3 px-4 pb-2" data-file-browser-path>
+              {parentButton()}
               <Button
                 aria-haspopup="dialog"
                 aria-label={`切换保存位置，当前：${currentLocation.value}`}
                 variant="ghost"
-                class="bg-base-content/5 hover:bg-base-content/10 h-10 w-full justify-between rounded-xl px-3"
+                class="bg-base-content/5 hover:bg-base-content/10 h-10 min-w-0 flex-1 justify-between rounded-xl px-3"
                 data-file-browser-location-trigger
                 onClick={openLocations}
               >
