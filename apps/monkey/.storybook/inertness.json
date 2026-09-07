@@ -116,6 +116,94 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "app-recycleitem--default",
+      "docs": "app-recycleitem--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-recycleitem--default:selects-an-entry-with-the-keyboard"
+      ],
+      "ready": "[data-app-recycle-item-result]",
+      "outcomes": [
+        {
+          "selector": "[data-app-recycle-item-result]",
+          "text": "未选择"
+        }
+      ]
+    },
+    {
+      "id": "app-recycledialog--default",
+      "docs": "app-recycledialog--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-recycledialog--default:confirms-the-selected-restore-scope"
+      ],
+      "ready": "[data-app-recycle-dialog-result]",
+      "outcomes": [
+        {
+          "selector": "[data-app-recycle-dialog-result]",
+          "text": "已提交 0 次"
+        },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "app-recycledialog--delete",
+      "docs": "app-recycledialog--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-recycledialog--delete:requires-a-key-for-each-deletion"
+      ],
+      "ready": "[data-app-recycle-dialog-result]",
+      "outcomes": [
+        {
+          "selector": "[data-app-recycle-dialog-result]",
+          "text": "已提交 0 次"
+        },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "app-recycledialog--pending",
+      "docs": "app-recycledialog--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-recycledialog--pending:keeps-a-submitted-dialog-open"
+      ],
+      "ready": "[data-app-recycle-dialog-result]",
+      "outcomes": [
+        {
+          "selector": "[data-app-recycle-dialog-result]",
+          "text": "已提交 0 次"
+        },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
     }
   ]
 }

@@ -6,6 +6,8 @@
 import type { RouteRecordInfo } from 'vue-router'
 
 export interface RouteNamedMap {
+  /** 回收站 */
+  recycle: RouteRecordInfo<'recycle', '/drive/trash', Record<never, never>, Record<never, never>>
   /** 登录页 */
   login: RouteRecordInfo<
     'login',

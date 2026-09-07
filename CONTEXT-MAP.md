@@ -2,6 +2,7 @@
 
 ## Contexts
 
+- [Monkey](./apps/monkey/CONTEXT.md) — 115Master 网盘界面与页面增强的领域语言
 - [Drive115](./packages/drive115/CONTEXT.md) — 封装并统一暴露 115 网盘领域能力
 - [UI Foundation](./packages/ui/CONTEXT.md) — 提供应用无关的视觉语义与 UI 契约
 
