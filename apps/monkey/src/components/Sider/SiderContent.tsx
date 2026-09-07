@@ -216,7 +216,7 @@ const SiderContent = defineComponent({
             variant="ghost"
             size="sm"
             shape="circle"
-            class="text-base-content/60 size-9 flex-none sm:size-8"
+            class="text-primary size-9 flex-none sm:size-8"
             aria-label="离线下载"
             title="离线下载"
             onClick={() => cloudDownload()}
