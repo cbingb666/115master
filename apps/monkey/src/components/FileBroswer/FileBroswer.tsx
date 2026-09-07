@@ -21,7 +21,7 @@ import {
   SORT_OPTIONS,
   SortOptions,
 } from '@/components'
-import { useActressAvatar } from '@/hooks/useActressAvatar'
+import { useActressAvatar, useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useDriveList } from '@/hooks/useDriveList'
@@ -188,6 +188,9 @@ const FileBroswer = defineComponent({
     const avatar = useActressAvatar(() => keyword.value.trim() || nav.cid.value === '0'
       ? undefined
       : explorer.path.value[explorer.path.value.length - 1]?.name)
+    const avatars = useActressAvatars(() => props.locations.groups.value
+      .filter(group => group.key === 'shortcuts')
+      .flatMap(group => group.items.map(item => item.label)))
     const currentLocation = computed(() => {
       const path = explorer.path.value
       if (path?.length)
@@ -243,6 +246,7 @@ const FileBroswer = defineComponent({
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
                 groups={props.locations.groups.value}
+                avatars={avatars.value}
                 variant="sheet"
                 onOpen={(cid) => {
                   handleClickLocation(cid)
@@ -596,6 +600,7 @@ const FileBroswer = defineComponent({
           class="ui-z-raised hidden overflow-y-auto sm:sticky sm:top-[calc(var(--ui-dialog-handle-size)+3.75rem)] sm:col-start-1 sm:row-start-2 sm:block sm:h-full"
           activeCid={keyword.value ? '' : nav.cid.value}
           groups={props.locations.groups.value}
+          avatars={avatars.value}
           variant="rail"
           onOpen={handleClickLocation}
           onRetry={key => void props.locations.retry(key)}

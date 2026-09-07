@@ -12,6 +12,7 @@ import { RouterLink } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
+import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
@@ -21,6 +22,7 @@ import { useShortcutStore } from '@/store/shortcutList'
 import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
+import LocationIcon from '../LocationIcon/LocationIcon'
 
 const { LabelColor } = Api.TagApi.Req
 
@@ -57,6 +59,7 @@ const SiderContent = defineComponent({
     const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
+    const avatars = useActressAvatars(() => shortcuts.items.map(item => item.name))
     const tags = useTagStore()
     const viewport = ref<HTMLElement>()
     const content = ref<HTMLElement>()
@@ -280,13 +283,14 @@ const SiderContent = defineComponent({
                                       {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                         <div ref={fileTarget.ref} class="relative h-9 sm:h-8">
                                           <RouterLink
-                                            class="hover:bg-primary/10 hover:border-primary/10 hover:text-primary data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9"
+                                            class="hover:bg-primary/10 hover:border-primary/10 hover:text-primary data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9"
                                             activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                             data-drop-zone={fileHovering}
                                             title={item.name}
                                             to={{ name: 'drive', params: { cid: item.id } }}
                                           >
-                                            <span class="truncate">{item.name}</span>
+                                            <LocationIcon avatar={avatars.value[item.name.trim()]} />
+                                            <span class="min-w-0 truncate">{item.name}</span>
                                           </RouterLink>
                                           <button
                                             type="button"
@@ -305,8 +309,9 @@ const SiderContent = defineComponent({
                                       class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md sm:h-8"
                                       style={`width:${dragWidth.value}px`}
                                     >
-                                      <span class="flex h-full items-center pr-3 pl-9">
-                                        <span class="truncate">{item.name}</span>
+                                      <span class="flex h-full items-center gap-2 pr-3 pl-9">
+                                        <LocationIcon avatar={avatars.value[item.name.trim()]} />
+                                        <span class="min-w-0 truncate">{item.name}</span>
                                       </span>
                                       <span class="text-base-content/50 absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center">
                                         <Icon name={I.DRAG_HANDLE} size="lg" />

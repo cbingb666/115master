@@ -1,6 +1,7 @@
 import type { ExtractPublicPropTypes, PropType } from 'vue'
 import type { LocationGroup, LocationItem } from './locationCatalog'
 import { computed, defineComponent, ref } from 'vue'
+import LocationIcon from '@/components/LocationIcon/LocationIcon'
 import { I, Icon } from '@/icons'
 
 const props = {
@@ -12,6 +13,8 @@ const props = {
     type: Array as PropType<readonly LocationGroup[]>,
     required: true,
   },
+  /** 头像以目录名为键，由调用方查询，位置列表不发起网络请求。 */
+  avatars: Object as PropType<Readonly<Record<string, string | undefined>>>,
   variant: {
     type: String as PropType<'rail' | 'sheet' | 'strip'>,
     required: true,
@@ -73,6 +76,7 @@ const FileBrowserLocations = defineComponent({
             onClick={() => open(value.cid)}
           >
             {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
+            {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} />}
             <span class="min-w-0 truncate">{value.label}</span>
           </button>
         </li>
@@ -91,6 +95,7 @@ const FileBrowserLocations = defineComponent({
           onClick={() => open(value.cid)}
         >
           {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
+          {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} size="sm" />}
           <span class="max-w-28 truncate">{value.label}</span>
         </button>
       )

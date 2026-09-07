@@ -2,12 +2,13 @@ import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
-import { Button, Image, Popup, Tooltip } from '@115master/ui'
+import { Button, Popup, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useElementSize, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import { FileDndTarget } from '../FileDnd'
+import LocationIcon from '../LocationIcon/LocationIcon'
 
 /** Drive 与目录选择器共用的上级导航、当前位置和完整层级入口。 */
 export default defineComponent({
@@ -69,26 +70,6 @@ export default defineComponent({
         : names.join(' / ')
     })
 
-    function thumbnail(size: 'sm' | 'lg') {
-      const icon = () => <Icon name={props.icon} size={size} class={props.icon === I.FILE_FOLDER ? 'text-primary/80 drop-shadow-md' : undefined} />
-      return (
-        <span aria-hidden="true" class={['block shrink-0', size === 'sm' ? 'size-4' : 'size-6']}>
-          {props.avatar
-            ? (
-                <Image
-                  src={props.avatar}
-                  class="border-base-content/10 size-full rounded-full border"
-                  imgClass="object-top"
-                  fit="cover"
-                  draggable={false}
-                  fallback={icon}
-                />
-              )
-            : icon()}
-        </span>
-      )
-    }
-
     function entry(item: Share.Entity.PathItem, index: number, close: () => void, target?: FileDndTargetBindings, hovering = false) {
       return (
         <li
@@ -106,7 +87,7 @@ export default defineComponent({
                   aria-current="location"
                   class="bg-base-content/5 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm sm:min-h-10 sm:py-2"
                 >
-                  {thumbnail('sm')}
+                  <LocationIcon icon={props.icon} avatar={props.avatar} size="sm" />
                   <span class="min-w-0 flex-1 break-all">{item.name}</span>
                   <span class="text-base-content/55 shrink-0 text-xs">当前</span>
                 </div>
@@ -190,7 +171,7 @@ export default defineComponent({
             aria-hidden="true"
             class={['size-6 shrink-0', loading.value && 'bg-base-content/10 rounded-md motion-safe:animate-pulse']}
           >
-            {!loading.value && thumbnail('lg')}
+            {!loading.value && <LocationIcon icon={props.icon} avatar={props.avatar} size="lg" />}
           </span>
           {loading.value
             ? (

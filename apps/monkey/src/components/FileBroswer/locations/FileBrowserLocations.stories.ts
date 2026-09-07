@@ -90,6 +90,15 @@ export const MobileOverflow = meta.story({
   },
 })
 
+export const Avatars = meta.story({
+  name: '演员头像快捷入口',
+  args: {
+    avatars: {
+      动漫: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><path d="M12 30a20 20 0 0 1 40 0v26H12z" fill="#334155"/><path d="M10 64c0-22 44-22 44 0" fill="#60a5fa"/><ellipse cx="32" cy="29" rx="13" ry="17" fill="#f5d0b5"/><path d="M18 27c-1-22 30-24 29 0-12-2-18-13-18-13s-2 10-11 13" fill="#334155"/></svg>')}`,
+    },
+  },
+})
+
 export const RefreshError = meta.story({
   name: '快捷入口刷新失败',
   args: {

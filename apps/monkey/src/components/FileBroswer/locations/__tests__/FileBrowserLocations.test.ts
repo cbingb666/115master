@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
 vi.mock('@/icons', () => ({
-  I: { ALL_FILE: 'all', SHORTCUT: 'shortcut' },
+  I: { ALL_FILE: 'all', FILE_FOLDER: 'folder', SHORTCUT: 'shortcut' },
   Icon: defineComponent({ setup: () => () => h('i') }),
 }))
 
@@ -33,7 +33,7 @@ const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => apps.splice(0).forEach(app => app.unmount()))
 
 describe('file browser locations', () => {
-  it('仅为系统位置显示图标', () => {
+  it('系统位置与文件夹快捷入口都显示图标', () => {
     const host = document.createElement('div')
     const app = createApp(FileBrowserLocations, {
       activeCid: '0',
@@ -46,7 +46,7 @@ describe('file browser locations', () => {
     const root = host.querySelector<HTMLButtonElement>('button[aria-label="位置：根目录"]')
     const shortcut = host.querySelector<HTMLButtonElement>('button[aria-label="快捷入口：电影"]')
     expect(root?.querySelector('i')).not.toBeNull()
-    expect(shortcut?.querySelector('i')).toBeNull()
+    expect(shortcut?.querySelector('i')).not.toBeNull()
   })
 
   it('opens a location without exposing a submit action', () => {

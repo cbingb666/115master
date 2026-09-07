@@ -22,3 +22,28 @@ export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
 
   return avatar.state
 }
+
+/** 列表按名称批量查询，排序或刷新时保留已经显示的头像。 */
+export function useActressAvatars(names: MaybeRefOrGetter<readonly string[]>) {
+  const initial: Record<string, string | undefined> = Object.create(null)
+  const avatars = useAsyncState(async (values: string[]) => {
+    const result: Record<string, string | undefined> = Object.create(null)
+    if (!values.length)
+      return result
+    await actressFaceDB.init()
+    await Promise.all(values.map(async (value) => {
+      result[value] = (await actressFaceDB.findActress(value))?.url
+    }))
+    return result
+  }, initial, {
+    immediate: false,
+    resetOnExecute: false,
+    onError: error => appLogger.warn('演员头像加载失败', error),
+  })
+
+  watch(() => [...new Set(toValue(names).map(name => name.trim()).filter(Boolean))], (values) => {
+    void avatars.execute(0, values)
+  }, { immediate: true, flush: 'sync' })
+
+  return avatars.state
+}
