@@ -5,7 +5,7 @@ import { boot, menu, watch } from './helpers'
 const LABEL_RE = /^https:\/\/webapi\.115\.com\/label\/list/
 const SEARCH_RE = /^https:\/\/webapi\.115\.com\/files\/search/
 
-test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签', async ({ page }) => {
+test('侧边栏固定主导航和容量信息，快捷入口与标签隐藏滚动条并按滚动方向渐隐', async ({ page }) => {
   const errors = watch(page)
   const labels = [
     { id: '1', name: '电影', color: '#FF4B30' },
@@ -42,6 +42,8 @@ test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签',
 
   await expect(tags.getByRole('link', { name: '管理标签' })).toHaveCount(0)
   await expect(region).toHaveCSS('overflow-y', 'auto')
+  await expect(region).toHaveCSS('scrollbar-width', 'none')
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), .*rgba\(0, 0, 0, 0\)\)$/)
   await expect(region.getByRole('separator', { name: '快捷入口和标签' })).toHaveCount(0)
   await expect(tags.getByRole('list')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(region.getByRole('link', { name: '根目录', exact: true })).toHaveCount(0)
@@ -66,8 +68,12 @@ test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签',
   expect(Math.abs(panelBox!.x + panelBox!.width - regionBox!.x - regionBox!.width - 8)).toBeLessThanOrEqual(1)
   expect(shortcutsBox!.y).toBeLessThan(tagsBox!.y)
 
-  await region.evaluate(element => element.scrollTo({ top: element.scrollHeight }))
+  await region.focus()
+  await page.keyboard.press('PageDown')
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgba\(0, 0, 0, 0\), .*rgba\(0, 0, 0, 0\)\)$/)
+  await page.keyboard.press('End')
   await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgba\(0, 0, 0, 0\), .*rgb\(0, 0, 0\)\)$/)
   const afterRoot = await root.boundingBox()
   const afterSeparator = await separator.boundingBox()
   const afterProgress = await progress.boundingBox()
@@ -76,6 +82,11 @@ test('侧边栏固定主导航和容量信息，仅滚动快捷入口与标签',
   expect(afterSeparator!.y).toBe(separatorBox!.y)
   expect(afterProgress!.y).toBe(progressBox!.y)
   expect(afterLast!.y).toBeLessThan(lastBox!.y)
+
+  await page.setViewportSize({ width: 1440, height: 1800 })
+  await expect(region).toHaveCSS('mask-image', 'none')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(region).toHaveCSS('mask-image', /linear-gradient\(rgb\(0, 0, 0\), .*rgba\(0, 0, 0, 0\)\)$/)
   expect(errors).toEqual([])
 })
 

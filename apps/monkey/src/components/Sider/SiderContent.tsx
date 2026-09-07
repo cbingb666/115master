@@ -4,8 +4,9 @@ import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { Tag } from '@/store/tagList'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, DndMonitor, DndSource, scrollbar } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, DndSource } from '@115master/ui'
 import { format } from '@115master/utils'
+import { useResizeObserver, useScroll } from '@vueuse/core'
 import { computed, defineComponent, ref, TransitionGroup } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAppModal } from '@/app/modal'
@@ -57,6 +58,16 @@ const SiderContent = defineComponent({
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
     const tags = useTagStore()
+    const viewport = ref<HTMLElement>()
+    const content = ref<HTMLElement>()
+    const scroll = useScroll(viewport)
+    // 列表异步加载、增删以及侧栏尺寸变化后，重新判断可滚动方向。
+    useResizeObserver([viewport, content], scroll.measure)
+    const mask = computed(() => {
+      if (scroll.arrivedState.top && scroll.arrivedState.bottom)
+        return 'none'
+      return `linear-gradient(to bottom, ${scroll.arrivedState.top ? '#000' : 'transparent'}, #000 48px, #000 calc(100% - 48px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
+    })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
     const dragging = ref('')
@@ -217,144 +228,148 @@ const SiderContent = defineComponent({
           />
         )}
         <div
-          class={[...scrollbar('xs'), '-mr-2 min-h-0 flex-1 overflow-y-auto pr-2']}
+          ref={viewport}
+          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{ maskImage: mask.value }}
           role="region"
           aria-label="快捷入口和标签"
           tabindex={0}
         >
-          {shortcuts.items.length > 0 && (
-            <nav aria-label="快捷入口">
-              <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
-                快捷入口
-              </h2>
-              <DndMonitor>
-                {{ default: ({ active }: { active: boolean }) => (
-                  <div
-                    ref={(value) => {
-                      list.value = value as HTMLElement | undefined
-                    }}
-                  >
-                    <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
-                      <TransitionGroup moveClass="transition-transform duration-200 ease-[var(--ui-ease-standard)]">
-                        {(active ? projected.value : shortcuts.items).map(item => (
-                          <li
-                            key={item.id}
-                            class={[
-                              'group transition-[opacity,transform] duration-200 ease-[var(--ui-ease-standard)]',
-                              active && dragging.value === item.id ? 'opacity-0' : 'opacity-100',
-                            ]}
-                            data-app-shortcut-id={item.id}
-                            data-app-shortcut-sort-source={active && dragging.value === item.id}
-                            onContextmenu={event => openShortcutMenu(item.id, item.name, event)}
-                          >
-                            <DndSource
-                              payload={() => ({ id: item.id, type: 'shortcut' } satisfies ShortcutDrag)}
-                              offset={dragOffset}
-                            >
-                              {{
-                                default: ({ sourceProps }: { sourceProps: DndSourceBindings }) => (
-                                  <FileDndTarget
-                                    cid={item.id}
-                                    onDrop={files => props.onDragMove(item.id, files)}
-                                  >
-                                    {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
-                                      <div ref={fileTarget.ref} class="relative h-9">
-                                        <RouterLink
-                                          class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
-                                          activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
-                                          data-drop-zone={fileHovering}
-                                          title={item.name}
-                                          to={{ name: 'drive', params: { cid: item.id } }}
-                                        >
-                                          <span class="truncate">{item.name}</span>
-                                        </RouterLink>
-                                        <button
-                                          type="button"
-                                          aria-label={`拖动快捷入口：${item.name}`}
-                                          class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                                          onPointerdown={event => start(item.id, event, sourceProps)}
-                                        >
-                                          <Icon name={I.DRAG_HANDLE} size="lg" />
-                                        </button>
-                                      </div>
-                                    ) }}
-                                  </FileDndTarget>
-                                ),
-                                ghost: () => (
-                                  <div
-                                    class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md"
-                                    style={`width:${dragWidth.value}px`}
-                                  >
-                                    <span class="flex h-full items-center pr-3 pl-9">
-                                      <span class="truncate">{item.name}</span>
-                                    </span>
-                                    <span class="text-base-content/50 absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center">
-                                      <Icon name={I.DRAG_HANDLE} size="lg" />
-                                    </span>
-                                  </div>
-                                ),
-                              }}
-                            </DndSource>
-                          </li>
-                        ))}
-                      </TransitionGroup>
-                    </ul>
-                  </div>
-                ) }}
-              </DndMonitor>
-            </nav>
-          )}
-          {tags.tags.length > 0 && (
-            <nav
-              class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-3 border-t pt-3' : ''}
-              aria-label="标签"
-            >
-              <div class="mb-1.5 flex items-center gap-1">
-                <h2 class="text-base-content/50 flex-1 text-xs font-medium">
-                  标签
+          <div ref={content}>
+            {shortcuts.items.length > 0 && (
+              <nav aria-label="快捷入口">
+                <h2 class="text-base-content/50 mb-1.5 text-xs font-medium">
+                  快捷入口
                 </h2>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  shape="circle"
-                  class="text-base-content/40"
-                  aria-label="新建标签"
-                  title="新建标签"
-                  onClick={() => commands.open()}
-                >
-                  <Icon name={I.PLUS} size="sm" />
-                </Button>
-              </div>
-              <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
-                {tags.tags.map(tag => (
-                  <li key={tag.id}>
-                    <RouterLink
-                      class={[
-                        'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
-                        store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
-                      ]}
-                      activeClass=""
-                      exactActiveClass=""
-                      ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
-                      title={tag.name}
-                      to={{ name: 'drive', query: { tags: tag.id } }}
-                      onContextmenu={event => openTagMenu(tag, event)}
+                <DndMonitor>
+                  {{ default: ({ active }: { active: boolean }) => (
+                    <div
+                      ref={(value) => {
+                        list.value = value as HTMLElement | undefined
+                      }}
                     >
-                      <span
-                        aria-hidden="true"
+                      <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
+                        <TransitionGroup moveClass="transition-transform duration-200 ease-[var(--ui-ease-standard)]">
+                          {(active ? projected.value : shortcuts.items).map(item => (
+                            <li
+                              key={item.id}
+                              class={[
+                                'group transition-[opacity,transform] duration-200 ease-[var(--ui-ease-standard)]',
+                                active && dragging.value === item.id ? 'opacity-0' : 'opacity-100',
+                              ]}
+                              data-app-shortcut-id={item.id}
+                              data-app-shortcut-sort-source={active && dragging.value === item.id}
+                              onContextmenu={event => openShortcutMenu(item.id, item.name, event)}
+                            >
+                              <DndSource
+                                payload={() => ({ id: item.id, type: 'shortcut' } satisfies ShortcutDrag)}
+                                offset={dragOffset}
+                              >
+                                {{
+                                  default: ({ sourceProps }: { sourceProps: DndSourceBindings }) => (
+                                    <FileDndTarget
+                                      cid={item.id}
+                                      onDrop={files => props.onDragMove(item.id, files)}
+                                    >
+                                      {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
+                                        <div ref={fileTarget.ref} class="relative h-9">
+                                          <RouterLink
+                                            class="hover:bg-base-content/5 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset md:pl-3 md:group-focus-within:pl-9 md:group-hover:pl-9"
+                                            activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
+                                            data-drop-zone={fileHovering}
+                                            title={item.name}
+                                            to={{ name: 'drive', params: { cid: item.id } }}
+                                          >
+                                            <span class="truncate">{item.name}</span>
+                                          </RouterLink>
+                                          <button
+                                            type="button"
+                                            aria-label={`拖动快捷入口：${item.name}`}
+                                            class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                            onPointerdown={event => start(item.id, event, sourceProps)}
+                                          >
+                                            <Icon name={I.DRAG_HANDLE} size="lg" />
+                                          </button>
+                                        </div>
+                                      ) }}
+                                    </FileDndTarget>
+                                  ),
+                                  ghost: () => (
+                                    <div
+                                      class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md"
+                                      style={`width:${dragWidth.value}px`}
+                                    >
+                                      <span class="flex h-full items-center pr-3 pl-9">
+                                        <span class="truncate">{item.name}</span>
+                                      </span>
+                                      <span class="text-base-content/50 absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center">
+                                        <Icon name={I.DRAG_HANDLE} size="lg" />
+                                      </span>
+                                    </div>
+                                  ),
+                                }}
+                              </DndSource>
+                            </li>
+                          ))}
+                        </TransitionGroup>
+                      </ul>
+                    </div>
+                  ) }}
+                </DndMonitor>
+              </nav>
+            )}
+            {tags.tags.length > 0 && (
+              <nav
+                class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-3 border-t pt-3' : ''}
+                aria-label="标签"
+              >
+                <div class="mb-1.5 flex items-center gap-1">
+                  <h2 class="text-base-content/50 flex-1 text-xs font-medium">
+                    标签
+                  </h2>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    shape="circle"
+                    class="text-base-content/40"
+                    aria-label="新建标签"
+                    title="新建标签"
+                    onClick={() => commands.open()}
+                  >
+                    <Icon name={I.PLUS} size="sm" />
+                  </Button>
+                </div>
+                <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
+                  {tags.tags.map(tag => (
+                    <li key={tag.id}>
+                      <RouterLink
                         class={[
-                          'size-3 flex-none rounded-full',
-                          tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                          'hover:bg-base-content/5 flex h-9 w-full items-center justify-start gap-3 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)]',
+                          store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
                         ]}
-                        style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
-                      />
-                      <span class="truncate">{tag.name}</span>
-                    </RouterLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
+                        activeClass=""
+                        exactActiveClass=""
+                        ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
+                        title={tag.name}
+                        to={{ name: 'drive', query: { tags: tag.id } }}
+                        onContextmenu={event => openTagMenu(tag, event)}
+                      >
+                        <span
+                          aria-hidden="true"
+                          class={[
+                            'size-3 flex-none rounded-full',
+                            tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                          ]}
+                          style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
+                        />
+                        <span class="truncate">{tag.name}</span>
+                      </RouterLink>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </div>
         </div>
         <div class="bg-base-content/5 my-3 h-px w-full" />
         <div class="mt-2 flex flex-none flex-col gap-1.5" v-show={spaceInfo.state?.state === true}>
