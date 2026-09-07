@@ -16,7 +16,6 @@ import {
   FilePageSizeSelector,
   FileSortSelector,
   FileViewType,
-  LocationTrail,
   PageSizeOptions,
   SORT_OPTIONS,
   SortOptions,
@@ -28,6 +27,7 @@ import { useStackNav } from '@/hooks/useDriveNav'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
+import FileBrowserPath from './FileBrowserPath'
 import FileBrowserLocations from './locations/FileBrowserLocations'
 
 type ThumbnailProps = InstanceType<typeof FileItemThumbnail>['$props']
@@ -216,10 +216,6 @@ const FileBroswer = defineComponent({
       if (props.total)
         props.total.value = total
     }, { immediate: true })
-
-    function handleClickPath(data: Share.Entity.PathItem) {
-      nav.push(data.cid)
-    }
 
     function handleClickLocation(cid: string) {
       const searching = !!keywordInput.value.trim() || !!keyword.value.trim()
@@ -414,43 +410,49 @@ const FileBroswer = defineComponent({
       await explorer.changeSort(order, asc, fc_mix)
     }
 
-    function parentButton() {
-      return (
-        <Tooltip content="返回上级目录">
-          <Button
-            aria-label="返回上级目录"
-            variant="glass-floating"
-            shape="circle"
-            class="shrink-0"
-            disabled={!parent.value}
-            onClick={() => parent.value && handleClickLocation(parent.value.cid)}
-          >
-            <Icon class="text-xl" name={I.BACK_DIR} />
-          </Button>
-        </Tooltip>
-      )
-    }
-
-    function trail(desktop = false) {
+    function trail() {
       return (
         <div
+          role="group"
+          aria-label="目录导航"
           class={[
-            'ui-z-raised relative min-w-0',
-            desktop ? '-ml-6 flex-1 pl-6' : 'px-6 py-2',
+            'ui-z-raised relative flex min-w-0 items-center gap-2',
+            isMobile.value ? 'px-4 pb-2' : 'flex-1',
           ]}
           data-file-browser-path
         >
-          <div class="flex min-w-0 items-center gap-3">
-            {parentButton()}
-            <div class="min-w-0 flex-1 overflow-x-clip overflow-y-visible">
-              <LocationTrail
-                floating
-                path={explorer.path.value ?? []}
-                size="sm"
-                onPathClick={handleClickPath}
-              />
-            </div>
-          </div>
+          <Tooltip content="返回上级目录">
+            <Button
+              aria-label="返回上级目录"
+              variant="glass-floating"
+              shape="circle"
+              class="shrink-0"
+              disabled={!parent.value}
+              onClick={() => parent.value && handleClickLocation(parent.value.cid)}
+            >
+              <Icon class="text-xl" name={I.LEFT} />
+            </Button>
+          </Tooltip>
+          <FileBrowserPath
+            class="max-w-full"
+            path={explorer.path.value}
+            fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
+            onNavigate={handleClickLocation}
+          />
+          {isMobile.value && (
+            <Tooltip content="选择位置">
+              <Button
+                aria-haspopup="dialog"
+                aria-label="选择位置"
+                variant="ghost"
+                shape="circle"
+                class="ml-auto shrink-0"
+                onClick={openLocations}
+              >
+                <Icon name={I.ALL_FILE} size="sm" />
+              </Button>
+            </Tooltip>
+          )}
         </div>
       )
     }
@@ -490,7 +492,7 @@ const FileBroswer = defineComponent({
               ]}
               data-file-browser-toolbar
             >
-              {!isMobile.value && trail(true)}
+              {!isMobile.value && trail()}
 
               <div
                 class={[
@@ -600,25 +602,7 @@ const FileBroswer = defineComponent({
             </div>
           </div>
 
-          {isMobile.value && (
-            <div class="flex items-center gap-3 px-4 pb-2" data-file-browser-path>
-              {parentButton()}
-              <Button
-                aria-haspopup="dialog"
-                aria-label={`切换保存位置，当前：${currentLocation.value}`}
-                variant="ghost"
-                class="bg-base-content/5 hover:bg-base-content/10 h-10 min-w-0 flex-1 justify-between rounded-xl px-3"
-                data-file-browser-location-trigger
-                onClick={openLocations}
-              >
-                <span class="flex min-w-0 items-center gap-2">
-                  <Icon class="text-base-content/60 shrink-0" name={I.ALL_FILE} size="sm" />
-                  <span class="truncate text-sm font-medium">{currentLocation.value}</span>
-                </span>
-                <Icon class="text-base-content/50 shrink-0" name={I.CHEVRON_DOWN} size="sm" />
-              </Button>
-            </div>
-          )}
+          {isMobile.value && trail()}
         </DialogHeader>
 
         <FileBrowserLocations
@@ -644,7 +628,7 @@ const FileBroswer = defineComponent({
             [&>[data-file-list-empty]]:pt-0
             [&>[role=list]]:pt-4
             [&>[role=list]]:pb-48
-            sm:[&>[role=list]]:pb-36
+            lg:[&>[role=list]]:pb-36
           "
           loading={explorer.loading.value}
           refreshing={explorer.refreshing.value}

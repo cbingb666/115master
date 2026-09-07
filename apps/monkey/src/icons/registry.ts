@@ -35,6 +35,7 @@ export const I = {
   RESET_ALL: 'ion:refresh-circle',
   BACK_DIR: 'ion:arrow-back',
   CHEVRON_DOWN: 'ion:caret-down-circle-outline',
+  EXPAND: 'ion:chevron-down',
   EMPTY: 'ion:cube',
 
   // === 媒体控制 ===

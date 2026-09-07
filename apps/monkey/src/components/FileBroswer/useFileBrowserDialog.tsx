@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { Pagination, Pill } from '@115master/ui'
-import { computed, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
@@ -37,14 +37,13 @@ export function useFileBrowserDialog() {
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
     const copy = options.intent === 'move'
       ? { title: '移动到', confirm: '移动到此目录' }
-      : { title: '保存到', confirm: '保存' }
+      : { title: '保存到', confirm: '保存到此目录' }
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
     const page = shallowRef(1)
     const size = shallowRef(20)
     const total = shallowRef(0)
-    const targetPath = computed(() => path.value?.map(item => item.name).join(' / '))
     const locations = createLocationCatalog([
       createRootLocationSource(),
       createShortcutLocationSource(shortcuts),
@@ -65,28 +64,15 @@ export function useFileBrowserDialog() {
       instance = modal.open({
         label: copy.title,
         confirmText: copy.confirm,
+        confirmOnEnter: false,
         closeOnBackdrop: true,
         size: 'xl',
         immersive: true,
         actions: () => (
           <>
-            {options.intent === 'save' && targetPath.value && (
-              <div
-                class="mr-auto hidden max-w-[min(22rem,30vw)] min-w-0 sm:block"
-                role="status"
-                aria-label="当前保存位置"
-                aria-live="polite"
-                data-file-browser-target
-              >
-                <span class="text-base-content/50 block text-xs">保存位置</span>
-                <span class="block truncate text-sm font-medium" title={targetPath.value}>
-                  {targetPath.value}
-                </span>
-              </div>
-            )}
             {total.value > size.value && (
               <div
-                class="flex w-full basis-full justify-center sm:absolute sm:left-1/2 sm:block sm:w-auto sm:basis-auto sm:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
+                class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
                 data-file-browser-pagination
               >
                 <Pill as="div" variant="glass-floating" size="sm" class="h-auto justify-center p-0 sm:p-1">

@@ -1,0 +1,169 @@
+import type { Share } from '@115master/drive115'
+import type { PropType } from 'vue'
+import { Button, Popup } from '@115master/ui'
+import { breakpointsTailwind, useBreakpoints, useElementSize } from '@vueuse/core'
+import { computed, defineComponent, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
+import { useAppModal } from '@/app/modal'
+import { I, Icon } from '@/icons'
+
+/** 目录选择器的当前位置与完整层级入口。 */
+export default defineComponent({
+  name: 'FileBrowserPath',
+  props: {
+    path: {
+      type: Array as PropType<Share.Entity.PathItem[]>,
+      required: true,
+    },
+    fallback: {
+      type: String,
+      default: '正在加载目录…',
+    },
+    onNavigate: {
+      type: Function as PropType<(cid: string) => void>,
+      required: true,
+    },
+  },
+  setup(props) {
+    const modal = useAppModal()
+    const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
+    const anchor = shallowRef<HTMLDivElement>()
+    const size = useElementSize(anchor)
+    const expanded = shallowRef(false)
+    const id = `file-browser-path-${useId()}`
+    const sheet = shallowRef<ReturnType<typeof modal.open>>()
+    watch(mobile, close)
+    onBeforeUnmount(() => sheet.value?.close())
+    const current = computed(() => props.path[props.path.length - 1]?.name ?? props.fallback)
+    const ancestors = computed(() => {
+      const names = props.path.slice(0, -1).map(item => item.name)
+      return names.length > 2
+        ? `${names[0]} / … / ${names[names.length - 1]}`
+        : names.join(' / ')
+    })
+
+    function hierarchy(close: () => void) {
+      return (
+        <div class="w-full p-2">
+          <h3 class="text-base-content/55 hidden px-3 py-2 text-xs font-medium sm:block">完整路径</h3>
+          <nav aria-label="目录层级">
+            <ol class="space-y-1">
+              {props.path.map((item, index) => (
+                <li key={item.cid}>
+                  {index === props.path.length - 1
+                    ? (
+                        <div
+                          aria-current="location"
+                          class="bg-base-content/5 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm sm:min-h-10 sm:py-2"
+                        >
+                          <Icon name={I.FILE_FOLDER} size="sm" class="shrink-0" />
+                          <span class="min-w-0 flex-1 break-all">{item.name}</span>
+                          <span class="text-base-content/55 shrink-0 text-xs">当前</span>
+                        </div>
+                      )
+                    : (
+                        <button
+                          type="button"
+                          class="hover:bg-base-content/5 focus-visible:ring-primary flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:ring-2 sm:min-h-10 sm:py-2"
+                          onClick={() => {
+                            close()
+                            props.onNavigate(item.cid)
+                          }}
+                        >
+                          <Icon name={index === 0 ? I.ALL_FILE : I.FILE_FOLDER} size="sm" class="shrink-0" />
+                          <span class="min-w-0 flex-1 break-all">{item.name}</span>
+                        </button>
+                      )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </div>
+      )
+    }
+
+    function target() {
+      return (
+        <Button
+          aria-controls={id}
+          aria-expanded={mobile.value ? !!sheet.value : expanded.value}
+          aria-haspopup="dialog"
+          aria-label={`查看完整路径，当前：${current.value}`}
+          variant="glass-floating"
+          disabled={!props.path.length}
+          class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
+          onClick={open}
+        >
+          <span class="block min-w-0 flex-1">
+            {ancestors.value && (
+              <span class="text-base-content/55 block truncate text-xs font-normal">
+                {ancestors.value}
+              </span>
+            )}
+            <span class="block truncate text-sm font-medium" data-file-browser-current>
+              {current.value}
+            </span>
+          </span>
+          <Icon class="text-base-content/50 shrink-0" name={I.EXPAND} size="sm" />
+        </Button>
+      )
+    }
+
+    function close() {
+      expanded.value = false
+    }
+
+    function open() {
+      if (!mobile.value) {
+        expanded.value = !expanded.value
+        return
+      }
+      if (sheet.value)
+        return
+      /** 服务将抽屉挂到共享 Host，避免继承被挂起的父 Dialog 的 inert 状态。 */
+      const instance = modal.open({
+        surface: 'drawer',
+        label: '完整路径',
+        placement: 'bottom',
+        size: 'md',
+        content: () => (
+          <section id={id} class="flex min-h-0 flex-1 flex-col">
+            <header class="flex items-center justify-between gap-3 px-5 py-2">
+              <h2 class="text-lg font-semibold">完整路径</h2>
+              <Button aria-label="关闭完整路径" variant="ghost" shape="circle" size="sm" onClick={instance.close}>
+                <Icon name={I.CLOSE} />
+              </Button>
+            </header>
+            <div class="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {hierarchy(instance.close)}
+            </div>
+          </section>
+        ),
+      })
+      sheet.value = instance
+      void instance.closed.then(() => {
+        if (sheet.value === instance)
+          sheet.value = undefined
+      })
+    }
+
+    return () => (
+      <div ref={anchor} class="min-w-0 *:w-full *:max-w-full *:min-w-0">
+        {target()}
+        <Popup
+          open={expanded.value && !mobile.value}
+          anchor={anchor.value}
+          placement="bottom-start"
+          aria-label="完整路径"
+          class="max-h-[min(24rem,calc(100dvh-2rem))] w-max overflow-auto"
+          style={{
+            minWidth: `${size.width.value}px`,
+            maxWidth: `min(max(24rem, ${size.width.value}px), calc(100dvw - 2rem))`,
+          }}
+          onUpdate:open={value => expanded.value = value}
+        >
+          <div id={id}>{hierarchy(close)}</div>
+        </Popup>
+      </div>
+    )
+  },
+})
