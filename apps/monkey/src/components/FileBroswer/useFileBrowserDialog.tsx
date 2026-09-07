@@ -67,7 +67,7 @@ export function useFileBrowserDialog() {
         confirmOnEnter: false,
         closeOnBackdrop: true,
         size: 'xl',
-        immersive: true,
+        inset: false,
         actions: () => (
           <>
             {total.value > size.value && (

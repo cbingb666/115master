@@ -163,8 +163,17 @@
     block-size: var(--ui-dialog-handle-size);
   }
 
-  .ui-dialog--immersive .ui-dialog__content {
+  .ui-dialog--immersive .ui-dialog__content:not(:has(> .ui-navigation-stack)) {
+    --ui-dialog-inset-start: calc(max(var(--ui-dialog-header-height, 0px), var(--ui-dialog-handle-size)) + 1.25rem);
+    --ui-dialog-inset-end: calc(var(--ui-dialog-actions-height, 0px) + 1.25rem);
+
+    padding: var(--ui-dialog-inset-start) 1.25rem var(--ui-dialog-inset-end);
+    scroll-padding-block: var(--ui-dialog-inset-start) var(--ui-dialog-inset-end);
+  }
+
+  .ui-dialog--flush .ui-dialog__content:not(:has(> .ui-navigation-stack)) {
     padding: 0;
+    scroll-padding-block: 0;
   }
 
   .ui-dialog--immersive .ui-dialog__immersive-header {

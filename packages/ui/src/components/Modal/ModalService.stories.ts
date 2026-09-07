@@ -71,7 +71,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Modal Service 将配置对象转换为由 ModalHost 承载的命令式 Dialog 流程，适合应用级 alert、confirm、prompt 与自定义协调。每个应用、Story 或测试拥有隔离实例；它不是全局单例，也不负责路由弹窗语义。',
+          'Modal Service 将配置对象转换为由 ModalHost 承载的命令式 Dialog 流程，alert、confirm、prompt 和自定义 Dialog 默认采用沉浸式布局、悬浮操作按钮与自动内容留白。自带滚动布局的内容可设置 inset=false；immersive=false 可恢复普通布局。每个应用、Story 或测试拥有隔离实例，不负责路由弹窗语义。',
       },
     },
   },
@@ -331,10 +331,22 @@ Outcomes.test('returns alert, confirm, and prompt outcomes', async ({ canvasElem
     throw new Error('Modal Service outcome story did not render its output')
 
   await userEvent.click(canvas.getByRole('button', { name: 'Run alert' }))
+  const alert = canvas.getByRole('dialog', { name: 'Alert outcome' })
+  await expect(alert).toHaveAttribute('data-ui-dialog-immersive', 'true')
+  await waitFor(() => {
+    const range = document.createRange()
+    range.selectNodeContents(within(alert).getByText('Alert resolves without a value.'))
+    const content = range.getBoundingClientRect()
+    const title = within(alert).getByRole('heading').getBoundingClientRect()
+    const action = within(alert).getByRole('button', { name: 'Acknowledge alert' }).getBoundingClientRect()
+    expect(content.top).toBeGreaterThanOrEqual(title.bottom)
+    expect(content.bottom).toBeLessThanOrEqual(action.top)
+  })
   await userEvent.click(canvas.getByRole('button', { name: 'Acknowledge alert' }))
   await waitFor(() => expect(result).toHaveTextContent('alert:void'))
 
   await userEvent.click(canvas.getByRole('button', { name: 'Run confirm' }))
+  await expect(canvas.getByRole('dialog', { name: 'Confirm outcome' })).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await userEvent.click(canvas.getByRole('button', { name: 'Decline choice' }))
   await waitFor(() => expect(result).toHaveTextContent('confirm:false'))
 
@@ -343,6 +355,7 @@ Outcomes.test('returns alert, confirm, and prompt outcomes', async ({ canvasElem
   await waitFor(() => expect(result).toHaveTextContent('confirm:true'))
 
   await userEvent.click(canvas.getByRole('button', { name: 'Run prompt' }))
+  await expect(canvas.getByRole('dialog', { name: 'Prompt outcome' })).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(result).toHaveTextContent('prompt:null'))
 
@@ -732,6 +745,7 @@ export const PromptValidation = meta.story({
       const open = () => settle(
         dialog.prompt({
           title: 'Required text',
+          content: () => h('p', 'Use a descriptive file name.'),
           inputLabel: 'File name',
           required: true,
           requiredError: 'Enter a file name.',
@@ -761,10 +775,17 @@ PromptValidation.test('announces a required error and submits the corrected valu
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open required Prompt' }))
   const input = canvas.getByRole('textbox', { name: 'File name' })
-  await expect(getComputedStyle(input.parentElement!).marginTop).toBe('0px')
+  const dialog = canvas.getByRole('dialog', { name: 'Required text' })
+  await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await userEvent.type(input, '{Enter}')
   await expect(canvas.getByRole('alert')).toHaveTextContent('Enter a file name.')
   await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await waitFor(() => {
+    const instructions = canvas.getByText('Use a descriptive file name.').getBoundingClientRect()
+    expect(instructions.top).toBeGreaterThanOrEqual(within(dialog).getByRole('heading').getBoundingClientRect().bottom)
+    expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(instructions.bottom)
+    expect(canvas.getByRole('alert').getBoundingClientRect().bottom).toBeLessThanOrEqual(within(dialog).getByRole('button', { name: 'Confirm' }).getBoundingClientRect().top)
+  })
   await userEvent.type(input, 'video.mp4{Enter}')
   await waitFor(() => expect(result).toHaveTextContent('text:video.mp4'))
 })

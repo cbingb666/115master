@@ -134,10 +134,8 @@ export function useCloudDownloadAction() {
         closeOnBackdrop: true,
         history: true,
         size: 'lg',
-        immersive: true,
         content: () => (
           <CloudDownload
-            class="px-5 pt-20 pb-24 sm:pt-18"
             path={directory.value.path}
             inputValue={input.value}
             onSelectDirectory={() => picker(directory.value.cid, directory)}

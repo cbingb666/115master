@@ -125,7 +125,7 @@ _Avoid_: 转发壳迁移、少改文件
 _Avoid_: Dialog、Drawer、Popup、全局 Modal 管理器
 
 **Dialog**：
-带标题、内容与操作结构的任务表面，适合命令、确认、输入、选择或聚焦流程；概念上不等同于 Modal，公共受控组件与 Modal 服务默认组合 Modal 行为，紧凑视口内部呈现为 bottom sheet，非阻塞临时交互使用 Popup 组合对应内容。自定义沉浸式头部通过 Dialog Header 组合，不复用内部结构类。
+带标题、内容与操作结构的任务表面，适合命令、确认、输入、选择或聚焦流程；公共受控组件与 Modal 服务默认组合 Modal 行为和沉浸式头尾渐变，按标题、描述与操作区的实际高度自动预留内容空间，紧凑视口内部呈现为 bottom sheet。`immersive=false` 恢复普通布局；`inset=false` 将滚动与留白交给自带布局的内容。自定义沉浸式头部通过 Dialog Header 组合，不复用内部结构类；非阻塞临时交互使用 Popup 组合对应内容。
 _Avoid_: Modal、Drawer、Modal 服务、路由弹窗
 
 **Dialog Header**：
@@ -149,7 +149,7 @@ _Avoid_: Navigation Stack、Popup Stack、调用方层级
 _Avoid_: Modal Stack、设置面板、路由容器、模态外壳
 
 **Modal 服务**：
-由 UI 基础包提供的应用无关命令式协调层，将配置对象形式的 alert、confirm、prompt、自定义 Dialog 或显式 Drawer 流程转换为同一 Modal Stack 中的条目。
+由 UI 基础包提供的应用无关命令式协调层，将配置对象形式的 alert、confirm、prompt、自定义 Dialog 或显式 Drawer 流程转换为同一 Modal Stack 中的条目。Dialog 流程默认采用沉浸式布局、自动内容留白与悬浮操作按钮，遵循公共 Dialog 的 `immersive` 和 `inset` 选项。
 _Avoid_: Popup 服务、Dialog Host、路由弹窗服务
 
 **Modal 服务实例**：

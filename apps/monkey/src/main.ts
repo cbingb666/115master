@@ -1,5 +1,6 @@
 /* eslint-disable perfectionist/sort-imports */
 import '@115master/shared/115polyfills'
+import './styles/layers.css'
 
 import globToRegex from 'glob-to-regexp'
 import { createMasterApp } from './app/index'

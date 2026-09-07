@@ -96,7 +96,6 @@ export function useFileAction() {
   async function newFolder(pid: string = '0', defaultValue: string = ''): Promise<boolean> {
     const dialogRes = await modal.prompt({
       title: '新建文件夹',
-      immersive: true,
       inputLabel: '文件夹名称',
       defaultValue,
       placeholder: '请输入文件夹名称',

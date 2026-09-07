@@ -51,8 +51,10 @@ export interface DialogOptions {
   showCancel?: boolean
   confirmOnEnter?: boolean
   size?: DialogSize
-  /** Removes the content inset and fades the fixed header and footer into the content. */
+  /** Fades the fixed header and footer into the content. Defaults to true. */
   immersive?: boolean
+  /** Automatically reserves content space; disable for layouts that own their spacing. */
+  inset?: boolean
   closeOnEscape?: boolean
   closeOnBackdrop?: boolean
   closeOnSwipe?: boolean
@@ -615,6 +617,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
     }
 
     const options = entry.options as DialogAlertOptions | DialogConfirmOptions | DialogPromptOptions | DialogOpenOptions
+    const immersive = options.immersive ?? true
     const prompt = entry.kind === 'prompt'
       ? options as DialogPromptOptions
       : undefined
@@ -694,7 +697,8 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
         open={entry.open}
         label={options.label}
         size={options.size}
-        immersive={options.immersive}
+        immersive={immersive}
+        inset={options.inset}
         closeOnEscape={closeOnEscape}
         closeOnBackdrop={closeOnBackdrop}
         closeOnSwipe={closeOnSwipe}
@@ -728,7 +732,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
             <>
               {content ? render(runtime, entry, entry.options.content) : undefined}
               {prompt && (
-                <div class={options.immersive && 'px-5 pt-20 pb-24 sm:pt-18'}>
+                <div>
                   <label for={inputId} class="sr-only">
                     {inputLabelNode}
                   </label>
@@ -796,8 +800,8 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {actions ? render(runtime, entry, options.actions) : undefined}
                   {showCancel && (
                     <Button
-                      color={options.immersive ? 'default' : 'neutral'}
-                      variant={options.immersive ? 'glass-floating' : undefined}
+                      color={immersive ? 'default' : 'neutral'}
+                      variant={immersive ? 'glass-floating' : undefined}
                       disabled={!top || entry.pending}
                       onClick={() => cancel(runtime, entry, 'cancel')}
                     >
@@ -807,7 +811,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {showConfirm && (
                     <Button
                       color="primary"
-                      variant={options.immersive ? 'glass-floating' : undefined}
+                      variant={immersive ? 'glass-floating' : undefined}
                       disabled={!top}
                       loading={entry.pending}
                       onClick={() => void confirm(runtime, entry)}

@@ -481,7 +481,7 @@ const Drive = defineComponent({
             <Dialog
               open={moreOpen.value}
               label="更多操作"
-              immersive
+              inset={false}
               size="lg"
               onUpdate:open={value => moreOpen.value = value}
               onClosed={() => more.value = 'menu'}

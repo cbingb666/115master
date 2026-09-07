@@ -15,7 +15,6 @@ export function useTagManagement() {
   const toast = useToast()
 
   function open(tag?: Tag) {
-    const immersive = !tag
     const form = reactive<TagFormState>({
       name: tag?.name ?? '',
       color: tag?.color ?? LabelColor.Blank,
@@ -24,12 +23,7 @@ export function useTagManagement() {
     })
     modal.open({
       title: tag ? '编辑标签' : '新建标签',
-      immersive,
-      content: () => h(
-        'div',
-        { class: immersive && 'px-5 pt-20 pb-24 sm:pt-18' },
-        h(TagFormContent, { form }),
-      ),
+      content: () => h(TagFormContent, { form }),
       confirmText: tag ? '保存' : '创建',
       cancelText: '取消',
       closeOnBackdrop: true,

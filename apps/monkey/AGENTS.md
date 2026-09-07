@@ -144,6 +144,7 @@ new Drive115({
 - `pnpm dev` — **按 git 分支派生 dev server**：用分支名 FNV-1a 哈希映射端口（base 5180），脚本名加分支后缀，多分支可并行不冲突；打开 `https://115.com/?bn=<branch>`。可用 `BRANCH_PORT` 手动覆盖端口（见 `plugins/dev.ts`）。
 - HTTPS dev 由 `vite-plugin-mkcert` 提供（115 要求 https）。
 - `dev:plus` / `build:plus` — 设 `VITE_PLUS_VERSION=true`，实验功能用 `import.meta.env.VITE_PLUS_VERSION` 判断（也等价于 `constants` 里的 `PLUS_VERSION`）。
+- 若开发页面与源码或构建产物表现不一致，先对照当前分支 dev server 实际返回的模块；文件监听失效可能保留旧转换缓存，此时重启该分支的开发服务并重新打开页面验证，不能仅凭构建产物 E2E 通过判定开发页面已更新。
 - type-check：`vue-tsc`，依赖 `@libmedia/*` 的 ESM 子路径 alias（见 `tsconfig.app.json`）。
 - 测试：`pnpm test`（inertness 检查 + vitest projects：unit / storybook-dark / storybook-light）；单测过滤 `pnpm vitest run <pattern>`。业务 E2E：`pnpm test:e2e`（含构建）/ `pnpm test:e2e:run`（跳过构建，离线 harness，可 `--shard=i/n` 分片）——命令与并行规约详见 `docs/agents/verification.md`。
 
@@ -156,7 +157,9 @@ new Drive115({
   - `full` — 仅沉浸式场景，目前无业务使用。
   - 注意：size 仅在 ≥640px 断点生效，移动端各档渲染一致（Dialog 内部 bottom sheet）。
 - **Popup / Modal Host**：MASTER 与独立 Vue 挂载各自提供 Popup Host；阻塞流程只放一个 `ModalHost`，命令式 `ModalService`、声明式 `Modal`、`Dialog` 和 `Drawer` 共享严格 LIFO Stack。
-- **NavigationStack 组合**：NavigationStack 只负责受控内容导航，不拥有 open 状态或模态外壳；偏好设置组合 `Dialog size="lg" immersive` 与 `NavigationStack immersive`，由 Dialog 内部选择桌面 panel 或移动 bottom sheet。桌面端顶部留白放在各分栏滚动容器内，让内容滚过悬浮标题栏下方；移动端标题栏预留拖拽把手空间。调用方拥有页面标识、层级和关闭状态。
+- **Dialog 默认布局**：Dialog 与 Modal 服务的 alert / confirm / prompt / open 默认采用沉浸式头尾渐变；服务操作按钮默认使用悬浮材质。普通内容直接渲染，由 Dialog 按标题与操作区实际高度自动留白，不再手写顶部和底部补偿。自带滚动布局的窗口通过 `inset: false`（组件为 `inset={false}`）管理自身留白；需要普通布局时显式设置 `immersive: false`。
+- **CSS 层顺序**：`main.ts` 优先导入 `styles/layers.css`，在 userscript 注入组件样式前注册 `properties / theme / base / components / utilities` 顺序，避免后加载的基础重置覆盖组件布局。
+- **NavigationStack 组合**：NavigationStack 只负责受控内容导航，不拥有 open 状态或模态外壳；偏好设置组合 `Dialog size="lg" inset={false}` 与 `NavigationStack immersive`，由 Dialog 内部选择桌面 panel 或移动 bottom sheet。桌面端顶部留白放在各分栏滚动容器内，让内容滚过悬浮标题栏下方；移动端标题栏预留拖拽把手空间。调用方拥有页面标识、层级和关闭状态。
 - **Drawer 尺寸**：优先使用 `sm / md / lg / full` 语义档；确有连续响应宽度时只覆盖公共 `--ui-drawer-size`，不依赖 UI 内部 panel 类或自定义 z-index。
 - **TSX + SFC 混用**：App 骨架、drive 页用 `.tsx`（`defineComponent` + JSX）；UI 组件多用 `.vue` SFC。
 - **路径别名**：`@/` → `src/`。

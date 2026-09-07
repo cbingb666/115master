@@ -134,7 +134,7 @@
     </div>
 
     <template #actions>
-      <Button @click="statistics.visible.value = false">
+      <Button variant="glass-floating" @click="statistics.visible.value = false">
         关闭
       </Button>
     </template>

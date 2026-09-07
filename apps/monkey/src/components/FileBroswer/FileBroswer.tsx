@@ -178,7 +178,7 @@ const FileBroswer = defineComponent({
 
     /** 搜索默认收起为纯 icon 按钮，点击展开；移动端展开时隐藏操作按钮 */
     const showSearchBox = computed(() => searchExpanded.value)
-    const showActions = computed(() => !isMobile.value || !searchExpanded.value)
+    const showActions = computed(() => !searchExpanded.value)
     const parent = computed(() => {
       const path = explorer.path.value
       if (keyword.value.trim() || nav.cid.value === '0' || path[path.length - 1]?.cid !== nav.cid.value)
@@ -488,20 +488,20 @@ const FileBroswer = defineComponent({
               <div
                 class={[
                   'ml-auto flex min-w-0 items-center gap-2',
-                  isMobile.value && searchExpanded.value ? 'flex-1' : 'shrink-0',
+                  searchExpanded.value ? 'flex-1' : 'shrink-0',
                 ]}
               >
                 {showSearchBox.value && (
                   <label
                     class={[
-                      'input input-ghost bg-base-content/10 focus-within:bg-base-content/15 h-9 rounded-full',
+                      'input input-ghost bg-base-content/10 focus-within:bg-base-content/15 h-9 min-w-0 rounded-full',
                       isMobile.value ? 'flex-1' : 'w-sm max-w-[60vw]',
                     ]}
                   >
                     <Icon class="text-base-content/55 shrink-0 text-2xl" name={I.SEARCH} />
                     <input
                       ref={searchInputRef}
-                      class="grow bg-transparent text-sm"
+                      class="min-w-0 grow bg-transparent text-sm"
                       value={keywordInput.value}
                       type="text"
                       placeholder="搜索目录"

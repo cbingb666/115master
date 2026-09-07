@@ -22,6 +22,8 @@ const meta = preview.meta({
   args: {
     open: false,
     size: 'md',
+    immersive: true,
+    inset: true,
     closeOnEscape: true,
     closeOnBackdrop: true,
   },
@@ -31,6 +33,8 @@ const meta = preview.meta({
     description: { control: 'text' },
     label: { control: 'text' },
     size: { control: 'inline-radio', options: sizes },
+    immersive: { control: 'boolean' },
+    inset: { control: 'boolean' },
     closeOnEscape: { control: 'boolean' },
     closeOnBackdrop: { control: 'boolean' },
     initialFocus: { control: false },
@@ -62,7 +66,7 @@ const meta = preview.meta({
             <p>Use the controls to explore the Dialog contract.</p>
 
             <template #actions>
-              <Button color="primary" @click="set(false)">Close Dialog</Button>
+              <Button color="primary" :variant="args.immersive ? 'glass-floating' : undefined" @click="set(false)">Close Dialog</Button>
             </template>
           </Dialog>
         </main>
@@ -73,7 +77,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '结构化任务表面，用于确认、输入、选择与聚焦流程；默认通过共享 Modal Stack 阻断外部操作，并在紧凑视口内部呈现为 bottom sheet。业务文案、操作语义和命令式编排由应用或 Modal Service 提供。',
+          '结构化任务表面，用于确认、输入、选择与聚焦流程；默认使用沉浸式头尾渐变，并按标题和操作区的实际高度预留内容空间。紧凑视口呈现为 bottom sheet。自带滚动布局的内容可设置 inset=false；immersive=false 可恢复普通布局。业务文案、操作语义和命令式编排由应用或 Modal Service 提供。',
       },
     },
   },
@@ -208,6 +212,7 @@ export const Content = meta.story({
 
         <Dialog
           :open="open === 'props'"
+          :immersive="false"
           title="Prop title"
           description="Prop description"
           @update:open="open = $event ? 'props' : ''"
@@ -258,6 +263,7 @@ Content.test('proves prop, slot, and label-only accessible names', async ({ canv
 
   await expect(dialog).toHaveAttribute('aria-labelledby', title.id)
   await expect(dialog).toHaveAttribute('aria-describedby', description.id)
+  await expect(dialog).not.toHaveAttribute('data-ui-dialog-immersive')
   await expect(getComputedStyle(title.parentElement!).marginBlockEnd).toBe('0px')
   await userEvent.click(canvas.getByRole('button', { name: 'Close prop content' }))
   await hidden(dialog)
@@ -267,8 +273,14 @@ Content.test('proves prop, slot, and label-only accessible names', async ({ canv
   title = canvas.getByRole('heading', { name: 'Slot title' })
   description = canvas.getByText('Slot description')
 
+  await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await expect(dialog).toHaveAttribute('aria-labelledby', title.id)
   await expect(dialog).toHaveAttribute('aria-describedby', description.id)
+  await waitFor(() => {
+    const content = within(dialog).getByText('Default slot content.').getBoundingClientRect()
+    expect(content.top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
+    expect(content.bottom).toBeLessThanOrEqual(within(dialog).getByRole('button', { name: 'Close slot content' }).getBoundingClientRect().top)
+  })
   await userEvent.click(canvas.getByRole('button', { name: 'Close slot content' }))
   await hidden(dialog)
 
@@ -277,6 +289,7 @@ Content.test('proves prop, slot, and label-only accessible names', async ({ canv
 
   await expect(dialog).toHaveAttribute('aria-label', 'Label-only Dialog')
   await expect(dialog).not.toHaveAttribute('aria-labelledby')
+  await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await expect(within(dialog).queryByRole('heading')).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('button', { name: 'Close label-only Dialog' }))
   await hidden(dialog)
@@ -292,8 +305,9 @@ export const Overflow = meta.story({
     setup() {
       const open = ref(false)
       const items = Array.from({ length: 40 }, (_, index) => index + 1)
+      const expanded = ref(false)
 
-      return { items, open }
+      return { expanded, items, open }
     },
     template: `
       <main
@@ -309,13 +323,16 @@ export const Overflow = meta.story({
           <Dialog
             :open="open"
             title="Overflow Dialog"
+            :description="expanded ? 'A longer description that wraps across multiple lines on compact screens, while the first and last content items remain reachable without being covered by the fixed header and actions.' : undefined"
             @update:open="open = $event"
           >
             <a href="#overflow-end">Jump to end</a>
+            <Button @click="expanded = true">Expand description</Button>
             <p v-for="item in items" :key="item">Scrollable item {{ item }}</p>
             <span id="overflow-end">End of scrollable content</span>
 
             <template #actions>
+              <p v-if="expanded" class="w-full">Additional actions can wrap onto another row.</p>
               <Button @click="open = false">Close overflow Dialog</Button>
             </template>
           </Dialog>
@@ -339,6 +356,24 @@ Overflow.test('contains boundary scrolling inside the Dialog', async ({ canvasEl
   await expect(getComputedStyle(title.parentElement!).marginBlockEnd).toBe('8px')
   await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
   await expect(getComputedStyle(scroller).overscrollBehavior).toBe('contain')
+  await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Expand description' }))
+  const start = within(dialog).getByRole('link', { name: 'Jump to end' })
+  const end = within(dialog).getByText('End of scrollable content')
+  const description = within(dialog).getByText(/A longer description/)
+  const actions = within(dialog).getByText('Additional actions can wrap onto another row.')
+  await waitFor(() => {
+    expect(start.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
+    expect(start.getBoundingClientRect().left).toBeCloseTo(title.getBoundingClientRect().left, 0)
+  })
+  await Promise.all(dialog.getAnimations({ subtree: true }).map(animation => animation.finished))
+  const position = title.getBoundingClientRect().top
+  await waitFor(() => {
+    scroller.scrollTop = scroller.scrollHeight
+    expect(end.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions.getBoundingClientRect().top)
+    expect(end.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
+    expect(title.getBoundingClientRect().top).toBeCloseTo(position, 0)
+  })
 })
 
 export const Lifecycle = meta.story({
@@ -615,7 +650,7 @@ export const ImmersiveHeader = meta.story({
         <Dialog
           v-model:open="open"
           label="Immersive custom header Dialog"
-          immersive
+          :inset="false"
           size="lg"
         >
           <div class="h-72 overflow-y-auto" data-ui-dialog-immersive-scroll>

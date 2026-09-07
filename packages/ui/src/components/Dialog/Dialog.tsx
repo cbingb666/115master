@@ -8,6 +8,7 @@ import type {
   ModalDismissReason,
   ModalInitialFocus,
 } from '../Modal/ModalRoot'
+import { useElementSize } from '@vueuse/core'
 import {
   computed,
   defineComponent,
@@ -62,9 +63,15 @@ const props = {
     type: String as PropType<DialogSize>,
     default: 'md',
   },
+  /** Fade the fixed header and actions into the scrolling content. */
   immersive: {
     type: Boolean,
-    default: false,
+    default: true,
+  },
+  /** Reserve content space for the header and actions; disable for self-contained layouts. */
+  inset: {
+    type: Boolean,
+    default: true,
   },
   closeOnEscape: {
     type: Boolean,
@@ -137,6 +144,10 @@ export const Dialog = defineComponent({
       return typeof value === 'string' && value.trim() ? value.trim() : undefined
     })
     const panel = shallowRef<HTMLElement>()
+    const header = shallowRef<HTMLElement>()
+    const actions = shallowRef<HTMLElement>()
+    const top = useElementSize(header, undefined, { box: 'border-box' })
+    const bottom = useElementSize(actions, undefined, { box: 'border-box' })
     let media: MediaQueryList | undefined
     const gesture = useSheetGesture({
       dismiss: () => {
@@ -179,7 +190,7 @@ export const Dialog = defineComponent({
         closeOnBackdrop={props.closeOnBackdrop}
         initialFocus={props.initialFocus}
         {...mergeProps(attrs, {
-          'class': ['ui-dialog', sizes[props.size], props.immersive && 'ui-dialog--immersive'],
+          'class': ['ui-dialog', sizes[props.size], props.immersive && 'ui-dialog--immersive', !props.inset && 'ui-dialog--flush'],
           'aria-label': titled.value ? undefined : label.value,
           'aria-labelledby': titled.value ? titleId : attrs['aria-labelledby'],
           'aria-describedby': described.value ? descriptionId : attrs['aria-describedby'],
@@ -194,7 +205,17 @@ export const Dialog = defineComponent({
         })}
       >
         {(options: { interactive: boolean }) => (
-          <div ref={panel} class={['ui-dialog__panel', 'ui-glass-panel']} data-ui-dialog-panel="">
+          <div
+            ref={panel}
+            class={['ui-dialog__panel', 'ui-glass-panel']}
+            style={props.immersive && props.inset
+              ? {
+                  '--ui-dialog-header-height': `${top.height.value}px`,
+                  '--ui-dialog-actions-height': `${bottom.height.value}px`,
+                }
+              : undefined}
+            data-ui-dialog-panel=""
+          >
             <div
               class="ui-dialog__handle"
               aria-hidden="true"
@@ -205,7 +226,7 @@ export const Dialog = defineComponent({
               onPointercancel={gesture.cancel}
             />
             {(titled.value || described.value) && (
-              <div class="ui-dialog__top">
+              <div ref={header} class="ui-dialog__top">
                 {titled.value && (
                   <header class={['ui-dialog__header px-5 pt-5', !described.value && 'mb-2']}>
                     <h2 id={titleId} class="ui-dialog__title m-0 text-lg leading-[1.4] font-semibold">
@@ -222,10 +243,13 @@ export const Dialog = defineComponent({
               </div>
             )}
 
-            {slots.default && <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default()}</div>}
+            {(slots.default || (props.immersive && props.inset)) && (
+              <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default?.()}</div>
+            )}
 
             {slots.actions && (
               <footer
+                ref={actions}
                 class="ui-dialog__actions pt-4 pe-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] ps-[max(1.25rem,env(safe-area-inset-left))]"
               >
                 {slots.actions()}

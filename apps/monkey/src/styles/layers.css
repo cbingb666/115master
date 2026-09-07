@@ -1,0 +1,2 @@
+/* Userscript CSS is injected before the app stylesheet; establish its cascade first. */
+@layer properties, theme, base, components, utilities;

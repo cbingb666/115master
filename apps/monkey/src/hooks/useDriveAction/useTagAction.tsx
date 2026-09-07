@@ -155,7 +155,7 @@ export function useTagAction(options: TagActionOptions = {}) {
     modal.open({
       title: '打标签',
       size: 'lg',
-      immersive: true,
+      inset: false,
       closeOnBackdrop: true,
       history: true,
       confirmText: '应用',

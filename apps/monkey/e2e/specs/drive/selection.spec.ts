@@ -430,6 +430,11 @@ test.describe('选择与操作', () => {
     await expect(tags).toHaveAttribute('data-ui-dialog-immersive', 'true')
     await expect(tags.getByRole('button', { name: '应用' })).toHaveClass(/ui-glass-floating/)
     await expect.poll(async () => {
+      const title = await tags.getByRole('heading', { name: '打标签', exact: true }).boundingBox()
+      const input = await tags.getByRole('textbox', { name: '搜索标签' }).boundingBox()
+      return title && input ? input.y - title.y - title.height : Number.POSITIVE_INFINITY
+    }).toBeLessThanOrEqual(48)
+    await expect.poll(async () => {
       const box = await tags.locator('[data-ui-dialog-panel]').boundingBox()
       return Math.round(box?.height ?? 0)
     }).toBe(642)

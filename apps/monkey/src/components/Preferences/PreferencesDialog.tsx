@@ -66,7 +66,7 @@ export const PreferencesDialog = defineComponent({
         open={state.visible.value}
         label={title.value}
         size="lg"
-        immersive
+        inset={false}
         onUpdate:open={update}
         onClosed={closed}
       >
