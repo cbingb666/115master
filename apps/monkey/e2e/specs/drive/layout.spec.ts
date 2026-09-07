@@ -12,9 +12,9 @@ test('卡片网格使用紧凑间距', async ({ page }) => {
     Number.parseFloat(getComputedStyle(item.parentElement!).columnGap),
   )
 
-  expect(await gap()).toBe(16)
+  await expect.poll(gap).toBe(16)
   await page.setViewportSize({ width: 500, height: 720 })
-  expect(await gap()).toBe(8)
+  await expect.poll(gap).toBe(8)
   expect(errors).toEqual([])
 })
 
