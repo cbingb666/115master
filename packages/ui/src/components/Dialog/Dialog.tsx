@@ -207,8 +207,8 @@ export const Dialog = defineComponent({
             {(titled.value || described.value) && (
               <div class="ui-dialog__top">
                 {titled.value && (
-                  <header class="ui-dialog__header">
-                    <h2 id={titleId} class="ui-dialog__title">
+                  <header class={['ui-dialog__header px-5 pt-5', !described.value && 'mb-2']}>
+                    <h2 id={titleId} class="ui-dialog__title m-0 text-lg leading-[1.4] font-semibold">
                       {title.value}
                     </h2>
                   </header>

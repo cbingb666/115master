@@ -81,6 +81,94 @@ async function closePicker(page: Parameters<typeof boot>[0]) {
     await offline.getByRole('button', { name: '取消' }).click()
 }
 
+test.describe('离线下载', () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 375, height: 667 },
+    { width: 375, height: 440 },
+  ]) {
+    test(`沉浸式表单无遮挡且可选择目录并提交（${viewport.width}×${viewport.height}）`, async ({ page }) => {
+      const errors = watch(page)
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: viewport.height === 667 ? 'dark' : 'light', reducedMotion: 'reduce' })
+      await bootWithOffline(page)
+      await page.route(/^https:\/\/115\.com\/web\/lixian\/space\?/, route => json(route, {
+        state: true,
+        sign: 'offline-test-sign',
+        time: 1,
+      }))
+      const requests = record(page, /^https:\/\/115\.com\/web\/lixian\/\?.*ac=add_task_urls/)
+      await page.route(/^https:\/\/115\.com\/web\/lixian\/\?.*ac=add_task_urls/, route => json(route, {
+        state: true,
+        result: [{ state: true }, { state: true }],
+      }))
+
+      if (viewport.width < 640)
+        await page.getByRole('button', { name: '打开菜单' }).click()
+      await page.getByRole('button', { name: '离线下载' }).click()
+      const offline = page.getByRole('dialog', { name: '离线下载' })
+      const title = offline.getByRole('heading', { name: '离线下载' })
+      const input = offline.getByRole('textbox')
+      const directory = offline.getByRole('button', { name: '选择保存目录，当前：云下载' })
+      const confirm = offline.getByRole('button', { name: '确认', exact: true })
+
+      await expect(offline).toHaveAttribute('data-ui-dialog-immersive', 'true')
+      await expect(offline).toHaveAttribute('aria-labelledby', /.+/)
+      await expect(title).toHaveAttribute('id', (await offline.getAttribute('aria-labelledby'))!)
+      await expect(title).toHaveCSS('font-size', '18px')
+      await expect(title).toHaveCSS('font-weight', '600')
+      await expect(confirm).toHaveClass(/ui-glass-floating/)
+      await expect(offline.getByRole('button', { name: '取消' })).toHaveClass(/ui-glass-floating/)
+      await expect.poll(async () => {
+        const heading = await title.boundingBox()
+        const textbox = await input.boundingBox()
+        return heading && textbox ? Math.abs(heading.x - textbox.x) : Number.POSITIVE_INFINITY
+      }).toBeLessThanOrEqual(1)
+      if (viewport.width < 640) {
+        const handle = await offline.locator('[data-ui-dialog-drag-handle]').boundingBox()
+        const heading = await title.boundingBox()
+        expect(heading!.y).toBeGreaterThanOrEqual(handle!.y + handle!.height)
+      }
+      await expect.poll(async () => {
+        const heading = await title.boundingBox()
+        const textbox = await input.boundingBox()
+        return !!heading && !!textbox && textbox.y >= heading.y + heading.height
+      }).toBe(true)
+      await input.fill('https://example.com/first.zip\nhttps://example.com/second.zip')
+
+      const heading = await title.boundingBox()
+      const action = await confirm.boundingBox()
+      await offline.getByRole('link', { name: '购买配额' }).hover()
+      await page.mouse.wheel(0, 600)
+      await expect.poll(async () => {
+        const folder = await directory.boundingBox()
+        const button = await confirm.boundingBox()
+        return !!folder && !!button && folder.y + folder.height <= button.y
+      }).toBe(true)
+      expect((await title.boundingBox())?.y).toBeCloseTo(heading!.y, 0)
+      expect((await confirm.boundingBox())?.y).toBeCloseTo(action!.y, 0)
+      await offline.screenshot({ path: test.info().outputPath('offline-immersive.png') })
+
+      await directory.click()
+      const picker = page.getByRole('dialog', { name: '保存到' })
+      await expect(picker.getByRole('list', { name: '文件列表' })).toBeVisible()
+      await picker.getByRole('button', { name: '保存到此目录', exact: true }).click()
+      await expect(offline).toBeVisible()
+      await expect(input).toHaveValue('https://example.com/first.zip\nhttps://example.com/second.zip')
+      await confirm.click()
+
+      await expect(page.getByText('成功添加 2 个离线下载任务', { exact: true })).toBeVisible()
+      await expect(offline).toHaveCount(0)
+      await expect.poll(() => requests.length).toBe(1)
+      const form = new URLSearchParams(requests[0]!.postData ?? '')
+      expect(form.get('wp_path_id')).toBe(CLOUD_CID)
+      expect(form.get('url[0]')).toBe('https://example.com/first.zip')
+      expect(form.get('url[1]')).toBe('https://example.com/second.zip')
+      expect(errors).toEqual([])
+    })
+  }
+})
+
 test.describe('保存目录选择器', () => {
   test('空保存目录使用原有空态且仍可确认', async ({ page }) => {
     const errors = watch(page)
@@ -392,9 +480,7 @@ test.describe('保存目录选择器', () => {
     await expect(menu).toHaveAttribute('open')
     await menu.getByRole('button', { name: '离线下载' }).click()
 
-    const offline = page.locator('dialog[data-ui-modal-root]').filter({
-      has: page.locator('.ui-dialog__title', { hasText: '离线下载' }),
-    })
+    const offline = page.getByRole('dialog', { name: '离线下载', includeHidden: true })
 
     await expect(offline).toHaveAttribute('open')
     await expect(menu).not.toHaveAttribute('open')
