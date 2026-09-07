@@ -33,16 +33,18 @@ test.describe('目录导航', () => {
     expect(errors).toEqual([])
   })
 
-  test('星标页：目录入口显示星标，返回不可用', async ({ page }) => {
+  test('星标页仅显示信息胶囊，不提供目录导航', async ({ page }) => {
     const errors = watch(page)
     await boot(page)
 
     await page.getByRole('link', { name: '星标', exact: true }).click()
 
     await expect(page).toHaveURL(/#\/drive\/star$/)
-    const current = header(page).getByRole('button', { name: /^查看路径/ })
-    await expect(current).toHaveText('星标')
-    await expect(header(page).getByRole('button', { name: '返回上级目录' })).toBeDisabled()
+    await expect(header(page).getByText('星标', { exact: true })).toBeVisible()
+    await expect(header(page).getByRole('group', { name: '目录导航', exact: true })).toHaveCount(0)
+    await expect(header(page).getByRole('button', { name: '返回上级目录' })).toHaveCount(0)
+    await expect(header(page).getByRole('button', { name: /^查看路径/ })).toHaveCount(0)
+    await expect(header(page).getByRole('button', { name: '星标', exact: true })).toHaveCount(0)
     expect(errors).toEqual([])
   })
 

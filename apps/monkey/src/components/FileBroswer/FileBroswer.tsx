@@ -21,6 +21,7 @@ import {
   SORT_OPTIONS,
   SortOptions,
 } from '@/components'
+import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useDriveList } from '@/hooks/useDriveList'
@@ -184,6 +185,9 @@ const FileBroswer = defineComponent({
         return
       return path[path.length - 2]
     })
+    const avatar = useActressAvatar(() => keyword.value.trim() || nav.cid.value === '0'
+      ? undefined
+      : explorer.path.value[explorer.path.value.length - 1]?.name)
     const currentLocation = computed(() => {
       const path = explorer.path.value
       if (path?.length)
@@ -415,6 +419,8 @@ const FileBroswer = defineComponent({
         <FilePath
           class={isMobile.value ? 'px-4 pb-2' : 'flex-1'}
           path={explorer.path.value}
+          icon={keyword.value.trim() ? I.SEARCH : nav.cid.value === '0' ? I.ALL_FILE : I.FILE_FOLDER}
+          avatar={avatar.value}
           parent={parent.value?.cid}
           fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
           onNavigate={handleClickLocation}

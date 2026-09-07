@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -31,6 +31,7 @@ import {
   useFileSelection,
 } from '@/components'
 import { PAGINATION_LABELS } from '@/constants'
+import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
@@ -106,6 +107,16 @@ const Drive = defineComponent({
         return store.path ?? []
       return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '根目录' } : item)
     })
+    const icon = computed(() => {
+      if (store.query.tags)
+        return I.TAG
+      if (isSearch.value)
+        return I.SEARCH
+      if (store.nav.area === 'star')
+        return I.STAR
+      return store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER
+    })
+    const avatar = useActressAvatar(() => icon.value === I.FILE_FOLDER ? path.value[path.value.length - 1]?.name : undefined)
     const parent = computed(() => {
       if (store.nav.area !== 'all' || store.query.tags || path.value[path.value.length - 1]?.cid !== store.nav.cid)
         return
@@ -384,14 +395,25 @@ const Drive = defineComponent({
       return (
         <Header>
           <HeaderStart>
-            <FilePath
-              path={path.value}
-              parent={parent.value}
-              dragging={dragging}
-              onDragMove={handleDragMove}
-              onItemContextmenu={handlePathContextmenu}
-              onNavigate={handleClickPath}
-            />
+            {icon.value === I.STAR
+              ? (
+                  <Pill variant="glass-floating" class="gap-2 px-4 font-medium">
+                    <Icon name={I.STAR} size="lg" aria-hidden="true" />
+                    <span>星标</span>
+                  </Pill>
+                )
+              : (
+                  <FilePath
+                    path={path.value}
+                    icon={icon.value}
+                    avatar={avatar.value}
+                    parent={parent.value}
+                    dragging={dragging}
+                    onDragMove={handleDragMove}
+                    onItemContextmenu={handlePathContextmenu}
+                    onNavigate={handleClickPath}
+                  />
+                )}
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content={searchTooltip.value}>
