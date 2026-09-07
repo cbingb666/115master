@@ -666,7 +666,7 @@ ImmersiveHeader.test('owns the compact handle safe area and immersive header fad
   }
   else {
     await expect(handle).not.toBeVisible()
-    await expect(content.getBoundingClientRect().y - header.getBoundingClientRect().y).toBeCloseTo(20, 0)
+    await expect(content.getBoundingClientRect().y - header.getBoundingClientRect().y).toBeCloseTo(0, 0)
   }
 
   await userEvent.click(within(dialog).getByRole('button', { name: 'Close immersive Dialog' }))

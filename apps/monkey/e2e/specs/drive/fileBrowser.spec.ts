@@ -503,7 +503,7 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
-  test('标题和工具按钮显示在同一行', async ({ page }) => {
+  test('桌面标题和工具按钮共用紧凑头部', async ({ page }) => {
     const errors = watch(page)
     await bootWithOffline(page)
 
@@ -526,7 +526,7 @@ test.describe('保存目录选择器', () => {
       if (!headerBox || !toolbarBox)
         return Number.POSITIVE_INFINITY
       return toolbarBox.y - headerBox.y
-    }).toBeCloseTo(20, 0)
+    }).toBeCloseTo(0, 0)
     await expect.poll(async () => {
       const toolbarBox = await toolbar.boundingBox()
       const pathBox = await path.boundingBox()
@@ -546,6 +546,7 @@ test.describe('保存目录选择器', () => {
       )
     }).toBeLessThanOrEqual(1)
 
+    await picker.screenshot({ path: test.info().outputPath('compact-desktop-header.png') })
     await closePicker(page)
     expect(errors).toEqual([])
   })

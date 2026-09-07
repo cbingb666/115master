@@ -242,6 +242,8 @@
 
   @media (width >= 40rem) {
     .ui-dialog {
+      --ui-dialog-handle-size: 0px;
+
       align-items: center;
       padding: 1.5rem;
     }
