@@ -270,6 +270,31 @@ test.describe('选择与操作', () => {
     expect(errors).toEqual([])
   })
 
+  test('打标签窗口保持固定高度并使用沉浸式布局', async ({ page }) => {
+    const errors = watch(page)
+    await boot(page, {
+      mocks: api => api.override(LABEL_RE, ({ route }) => json(route, {
+        state: true,
+        data: {
+          total: 1,
+          list: [{ id: '1', name: '电影', color: '#FF4B30' }],
+        },
+      })),
+    })
+
+    await check(page, '演示视频 01.mp4')
+    await page.getByRole('button', { name: '打标签' }).click()
+    const tags = page.getByRole('dialog', { name: '打标签' })
+
+    await expect(tags).toHaveAttribute('data-ui-dialog-immersive', 'true')
+    await expect(tags.getByRole('button', { name: '应用' })).toHaveClass(/ui-glass-floating/)
+    await expect.poll(async () => {
+      const box = await tags.locator('[data-ui-dialog-panel]').boundingBox()
+      return Math.round(box?.height ?? 0)
+    }).toBe(642)
+    expect(errors).toEqual([])
+  })
+
   test('打标签对话框可通过图标新建标签并继续选择', async ({ page }) => {
     const errors = watch(page)
     await boot(page, {
@@ -296,6 +321,8 @@ test.describe('选择与操作', () => {
     await add.click()
 
     const form = page.getByRole('dialog', { name: '新建标签' })
+    await expect(form).toHaveAttribute('data-ui-dialog-immersive', 'true')
+    await expect(form.getByRole('button', { name: '创建' })).toHaveClass(/ui-glass-floating/)
     await form.getByRole('textbox', { name: '名称' }).fill('新标签')
     await form.getByRole('button', { name: '创建' }).click()
 

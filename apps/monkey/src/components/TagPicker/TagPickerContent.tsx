@@ -68,8 +68,8 @@ const TagPickerContent = defineComponent({
       const list = store.filtered
 
       return (
-        <div class="flex flex-col py-1">
-          <div class="mb-3 flex items-center justify-end gap-2">
+        <div class="flex h-[min(40rem,calc(100dvh-1rem))] min-h-0 flex-col pt-20 sm:h-[min(40rem,calc(100dvh-3rem))] sm:pt-18">
+          <div class="mb-3 flex items-center justify-end gap-2 px-5">
             {/* 搜索框：标签库非空时才展示 */}
             {store.tags.length > 0 && (
               <div class="bg-base-content/10 flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full px-3">
@@ -110,7 +110,7 @@ const TagPickerContent = defineComponent({
           </div>
 
           {/* 列表区：加载 / 错误 / 空目录 / 无匹配 / 列表 */}
-          <div class={[...scrollbar(), 'flex max-h-[45vh] flex-1 flex-col overflow-y-auto']}>
+          <div class={[...scrollbar(), 'flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-24']}>
             {store.error
               ? (
                   <div class="flex items-center justify-center py-10">
