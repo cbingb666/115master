@@ -66,7 +66,7 @@ async function openPicker(page: Parameters<typeof boot>[0]) {
   const picker = page.getByRole('dialog', { name: '保存到' })
   await expect(picker).toBeVisible()
   await expect(picker.getByRole('list', { name: '文件列表' })).toBeVisible()
-  await expect(picker.getByRole('button', { name: '保存到此目录' })).toBeVisible()
+  await expect(picker.getByRole('button', { name: '保存', exact: true })).toBeVisible()
   return picker
 }
 
@@ -98,7 +98,7 @@ test.describe('保存目录选择器', () => {
     await expect(picker).toBeVisible()
     await expect(picker.locator('[data-file-browser-path]')).toContainText('动漫')
     await expect.poll(() => requests.some(request => request.url.searchParams.get('cid') === '1001')).toBe(true)
-    await picker.getByRole('button', { name: '保存到此目录' }).click()
+    await picker.getByRole('button', { name: '保存', exact: true }).click()
 
     const offline = page.getByRole('dialog', { name: '离线下载' })
     await expect(picker).toHaveCount(0)
@@ -149,7 +149,7 @@ test.describe('保存目录选择器', () => {
     await expect(search).toHaveValue('')
     await expect(picker.locator('[data-file-browser-path]')).toContainText('电影')
     await expect.poll(() => requests.some(request => request.url.searchParams.get('cid') === '1002')).toBe(true)
-    await picker.getByRole('button', { name: '保存到此目录' }).click()
+    await picker.getByRole('button', { name: '保存', exact: true }).click()
 
     const offline = page.getByRole('dialog', { name: '离线下载' })
     await expect(picker).toHaveCount(0)
@@ -159,7 +159,7 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
-  test('移动端使用紧凑的位置入口条', async ({ page }) => {
+  test('移动端通过当前位置按钮在底部抽屉切换位置', async ({ page }) => {
     const errors = watch(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await bootWithOffline(page, true)
@@ -172,11 +172,57 @@ test.describe('保存目录选择器', () => {
     await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
     const picker = page.getByRole('dialog', { name: '保存到' })
     await expect(picker).toBeVisible()
-    const locations = picker.getByRole('navigation', { name: '位置' })
-    await expect(locations).toHaveAttribute('data-file-browser-locations', 'strip')
-    await expect(locations.getByRole('button', { name: '位置：根目录' })).toBeVisible()
-    await expect(locations.getByRole('button', { name: '快捷入口：电影' })).toBeVisible()
+    await expect(picker.locator('[data-file-browser-locations="strip"]')).toHaveCount(0)
+    const pickerBox = await picker.locator('[data-ui-dialog-panel]').boundingBox()
+    if (!pickerBox)
+      throw new Error('保存目录选择器面板未渲染')
 
+    await picker.getByRole('button', { name: '切换保存位置，当前：云下载' }).click()
+    const drawer = page.getByRole('dialog', { name: '选择位置' })
+    await expect(drawer).toHaveAttribute('data-ui-drawer-placement', 'bottom')
+    await expect.poll(async () => {
+      const drawerBox = await drawer.locator('[data-ui-drawer-panel]').boundingBox()
+      return drawerBox
+        ? Math.abs(drawerBox.height - pickerBox.height)
+        : Number.POSITIVE_INFINITY
+    }).toBeLessThanOrEqual(1)
+
+    const locations = drawer.getByRole('navigation', { name: '位置' })
+    await expect(locations.getByRole('button', { name: '位置：根目录' })).toBeVisible()
+    await locations.getByRole('button', { name: '快捷入口：电影' }).click()
+
+    await expect(drawer).toHaveCount(0)
+    await expect(picker.locator('[data-file-browser-path]')).toContainText('电影')
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('移动端工具栏只保留搜索和更多操作', async ({ page }) => {
+    const errors = watch(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await bootWithOffline(page)
+
+    await page.getByRole('button', { name: '打开菜单' }).click()
+    await page.getByRole('dialog', { name: '导航菜单' })
+      .getByRole('button', { name: '离线下载' })
+      .click()
+    const offline = page.getByRole('dialog', { name: '离线下载' })
+    await offline.getByRole('button', { name: '选择保存目录，当前：云下载' }).click()
+
+    const picker = page.getByRole('dialog', { name: '保存到' })
+    const toolbar = picker.locator('[data-file-browser-toolbar]')
+    await expect(toolbar.getByRole('button')).toHaveCount(2)
+    await expect(toolbar.getByRole('button', { name: '搜索' })).toBeVisible()
+    await toolbar.getByRole('button', { name: '更多操作' }).click()
+
+    const drawer = page.getByRole('dialog', { name: '目录操作' })
+    await expect(drawer).toHaveAttribute('data-ui-drawer-placement', 'bottom')
+    await expect(drawer.getByRole('button', { name: '新建文件夹' })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /^排序，当前/ })).toBeVisible()
+    await expect(drawer.getByRole('radiogroup', { name: '布局' })).toBeVisible()
+
+    await drawer.getByRole('button', { name: '关闭目录操作' }).click()
     await closePicker(page)
     expect(errors).toEqual([])
   })
@@ -275,7 +321,9 @@ test.describe('保存目录选择器', () => {
       const pathBox = await path.boundingBox()
       if (!toolbarBox || !pathBox)
         return Number.POSITIVE_INFINITY
-      return Math.abs(pathBox.y - toolbarBox.y - toolbarBox.height)
+      return Math.abs(
+        pathBox.y + pathBox.height / 2 - toolbarBox.y - toolbarBox.height / 2,
+      )
     }).toBeLessThanOrEqual(1)
     await expect.poll(async () => {
       const titleBox = await title.boundingBox()
@@ -286,6 +334,72 @@ test.describe('保存目录选择器', () => {
         titleBox.y + titleBox.height / 2 - searchBox.y - searchBox.height / 2,
       )
     }).toBeLessThanOrEqual(1)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('桌面以位置导航和目录内容组成稳定双栏', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page)
+
+    const picker = await openPicker(page)
+    const title = picker.getByRole('heading', { name: '保存到' })
+    const rail = picker.getByRole('navigation', { name: '位置' })
+    const path = picker.locator('[data-file-browser-path]')
+    const list = picker.locator('.file-browser__list')
+    const search = picker.locator('[data-file-browser-toolbar]').getByRole('button').first()
+
+    await expect(title).toBeVisible()
+    await expect(rail).toHaveAttribute('data-file-browser-locations', 'rail')
+    await expect(path).toBeVisible()
+    await expect(list).toBeVisible()
+
+    await expect.poll(async () => {
+      const titleBox = await title.boundingBox()
+      const railBox = await rail.boundingBox()
+      const pathBox = await path.boundingBox()
+      const listBox = await list.boundingBox()
+      const searchBox = await search.boundingBox()
+      if (!titleBox || !railBox || !pathBox || !listBox || !searchBox)
+        return false
+
+      const titleInLocationColumn = titleBox.x >= railBox.x
+        && titleBox.x + titleBox.width <= railBox.x + railBox.width
+      const contentAfterLocationColumn = pathBox.x >= railBox.x + railBox.width
+        && listBox.x >= railBox.x + railBox.width
+      const headerAligned = Math.abs(
+        titleBox.y + titleBox.height / 2 - pathBox.y - pathBox.height / 2,
+      ) <= 1 && Math.abs(
+        searchBox.y + searchBox.height / 2 - pathBox.y - pathBox.height / 2,
+      ) <= 1
+
+      return titleInLocationColumn && contentAfterLocationColumn && headerAligned
+    }).toBe(true)
+
+    await closePicker(page)
+    expect(errors).toEqual([])
+  })
+
+  test('桌面底部显示当前目标且保存按钮保持简洁', async ({ page }) => {
+    const errors = watch(page)
+    await bootWithOffline(page, false, [
+      { file_id: '1001', file_name: '动漫' },
+    ])
+
+    const picker = await openPicker(page)
+    const actions = picker.locator('.ui-dialog__actions')
+    const target = actions.getByRole('status', { name: '当前保存位置' })
+
+    await expect(target).toContainText('根目录 / 云下载')
+    await expect(actions.getByRole('button', { name: '保存', exact: true })).toBeVisible()
+
+    await picker.getByRole('navigation', { name: '位置' })
+      .getByRole('button', { name: '最近保存：动漫' })
+      .click()
+
+    await expect(target).toContainText('根目录 / 动漫')
+    await expect(actions.getByRole('button', { name: '保存', exact: true })).toBeVisible()
 
     await closePicker(page)
     expect(errors).toEqual([])
@@ -315,14 +429,13 @@ test.describe('保存目录选择器', () => {
     expect(errors).toEqual([])
   })
 
-  test('桌面位置侧栏从面包屑行铺到底部且不侵入标题头部', async ({ page }) => {
+  test('桌面位置侧栏从统一头部下方铺到底部', async ({ page }) => {
     const errors = watch(page)
     await bootWithOffline(page)
 
     const picker = await openPicker(page)
     const scroll = picker.locator('[data-file-browser-scroll]')
     const header = picker.locator('[data-ui-dialog-header]')
-    const path = picker.locator('[data-file-browser-path]')
     const backdrop = picker.locator('[data-app-file-browser-location-backdrop]')
     const rail = picker.locator('[data-file-browser-locations="rail"]')
     await expect(backdrop).toBeVisible()
@@ -331,10 +444,9 @@ test.describe('保存目录选择器', () => {
     await expect.poll(async () => {
       const scrollBox = await scroll.boundingBox()
       const headerBox = await header.boundingBox()
-      const pathBox = await path.boundingBox()
       const backdropBox = await backdrop.boundingBox()
       const railBox = await rail.boundingBox()
-      if (!scrollBox || !headerBox || !pathBox || !backdropBox || !railBox)
+      if (!scrollBox || !headerBox || !backdropBox || !railBox)
         return Number.POSITIVE_INFINITY
       return Math.max(
         Math.abs(backdropBox.x - railBox.x),
@@ -342,7 +454,6 @@ test.describe('保存目录选择器', () => {
         Math.abs(backdropBox.y - scrollBox.y),
         Math.abs(backdropBox.y + backdropBox.height - headerBox.y - headerBox.height),
         Math.abs(railBox.y - headerBox.y - headerBox.height),
-        Math.abs(railBox.y - pathBox.y),
         Math.abs(railBox.y + railBox.height - scrollBox.y - scrollBox.height),
       )
     }).toBeLessThanOrEqual(1)
@@ -472,7 +583,6 @@ test.describe('保存目录选择器', () => {
     const picker = await openPicker(page)
     const header = picker.locator('.file-browser__header')
     const first = picker.locator('[data-file-list-index="0"]')
-    const path = picker.locator('[data-file-browser-path]')
     const scroll = picker.locator('[data-file-browser-scroll]')
     await scroll.evaluate((element) => {
       element.scrollTop = 0
@@ -481,11 +591,11 @@ test.describe('保存目录选择器', () => {
 
     const ratio = async () => {
       const firstBox = await first.boundingBox()
-      const pathBox = await path.boundingBox()
+      const headerBox = await header.boundingBox()
       const fade = await header.evaluate(element => Math.abs(Number.parseFloat(getComputedStyle(element, '::before').bottom)))
-      if (!firstBox || !pathBox)
+      if (!firstBox || !headerBox)
         return Number.POSITIVE_INFINITY
-      return (firstBox.y - pathBox.y - pathBox.height) / fade
+      return (firstBox.y - headerBox.y - headerBox.height) / fade
     }
 
     await expect.poll(ratio).toBeCloseTo(1, 2)
@@ -582,7 +692,7 @@ test.describe('保存目录选择器', () => {
     const pagination = actions.locator('[data-file-browser-pagination]')
     const surface = pagination.locator('.ui-glass-floating')
     const cancel = actions.getByRole('button', { name: '取消' })
-    const confirm = actions.getByRole('button', { name: '保存到此目录' })
+    const confirm = actions.getByRole('button', { name: '保存', exact: true })
 
     await expect(pagination.locator('[data-ui-pagination]')).toBeVisible()
     await expect(surface).toBeVisible()
@@ -622,7 +732,7 @@ test.describe('保存目录选择器', () => {
     const pagination = actions.locator('[data-file-browser-pagination]')
     const surface = pagination.locator('.ui-glass-floating')
     const cancel = actions.getByRole('button', { name: '取消' })
-    const confirm = actions.getByRole('button', { name: '保存到此目录' })
+    const confirm = actions.getByRole('button', { name: '保存', exact: true })
 
     await expect(pagination.locator('[data-ui-pagination]')).toBeVisible()
     await expect(surface).toBeVisible()

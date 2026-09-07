@@ -13,7 +13,7 @@ const props = {
     required: true,
   },
   variant: {
-    type: String as PropType<'rail' | 'strip'>,
+    type: String as PropType<'rail' | 'sheet' | 'strip'>,
     required: true,
   },
   onOpen: {
@@ -65,7 +65,10 @@ const FileBrowserLocations = defineComponent({
             type="button"
             aria-current={props.activeCid === value.cid ? 'location' : undefined}
             aria-label={`${group.label}：${value.label}`}
-            class="hover:bg-base-content/5 aria-[current=location]:bg-primary/10 aria-[current=location]:text-primary focus-visible:ring-primary flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            class={[
+              'hover:bg-base-content/5 aria-[current=location]:bg-primary/10 aria-[current=location]:text-primary focus-visible:ring-primary flex w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none',
+              props.variant === 'sheet' ? 'h-11' : 'h-9',
+            ]}
             title={value.label}
             onClick={() => open(value.cid)}
           >
@@ -162,8 +165,13 @@ const FileBrowserLocations = defineComponent({
       return (
         <nav
           aria-label="位置"
-          class="bg-base-200 border-base-content/5 w-52 shrink-0 border-r px-3 py-4"
-          data-file-browser-locations="rail"
+          class={[
+            'shrink-0 px-3 py-4',
+            props.variant === 'sheet'
+              ? 'w-full bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))]'
+              : 'bg-base-200 border-base-content/5 w-52 border-r',
+          ]}
+          data-file-browser-locations={props.variant}
         >
           {props.groups.filter(group => group.items.length > 0 || group.state !== 'ready').map(group => (
             <section key={group.key} class="mb-4 last:mb-0">
