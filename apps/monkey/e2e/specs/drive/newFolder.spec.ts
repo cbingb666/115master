@@ -15,6 +15,53 @@ async function fillPrompt(page: Page, name: string) {
 }
 
 test.describe('新建文件夹', () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 375, height: 667 },
+    { width: 375, height: 440 },
+  ]) {
+    test(`沉浸式输入与必填提示无遮挡且可取消（${viewport.width}×${viewport.height}）`, async ({ page }) => {
+      const errors = watch(page)
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: viewport.height === 667 ? 'dark' : 'light', reducedMotion: 'reduce' })
+      await boot(page)
+      const requests = record(page, ADD_RE)
+
+      await page.getByRole('button', { name: '新建文件夹', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '新建文件夹' })
+      const input = dialog.getByRole('textbox', { name: '文件夹名称' })
+      const confirm = dialog.getByRole('button', { name: '确认', exact: true })
+      const cancel = dialog.getByRole('button', { name: '取消', exact: true })
+
+      await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
+      await expect(confirm).toHaveClass(/ui-glass-floating/)
+      await expect(cancel).toHaveClass(/ui-glass-floating/)
+      await expect(input).toBeFocused()
+      await expect(input).toBeInViewport()
+      await expect(confirm).toBeInViewport()
+      await expect(cancel).toBeInViewport()
+      const heading = await dialog.getByRole('heading', { name: '新建文件夹' }).boundingBox()
+      const textbox = await input.boundingBox()
+      const button = await confirm.boundingBox()
+      expect(textbox!.x).toBeCloseTo(heading!.x, 0)
+      expect(textbox!.y).toBeGreaterThanOrEqual(heading!.y + heading!.height)
+      expect(textbox!.y + textbox!.height).toBeLessThanOrEqual(button!.y)
+
+      await confirm.click()
+      const error = dialog.getByRole('alert')
+      await expect(error).toHaveText('此项为必填。')
+      await expect(error).toBeInViewport()
+      const message = await error.boundingBox()
+      expect(message!.y + message!.height).toBeLessThanOrEqual((await confirm.boundingBox())!.y)
+      await page.screenshot({ path: test.info().outputPath('new-folder-immersive.png') })
+
+      await cancel.click()
+      await expect(dialog).toBeHidden()
+      expect(requests).toEqual([])
+      expect(errors).toEqual([])
+    })
+  }
+
   test('提交后 POST /files/add 请求体正确并刷新列表', async ({ page }) => {
     const errors = watch(page)
     const gets = record(page, FILES_RE)

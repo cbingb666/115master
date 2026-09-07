@@ -728,7 +728,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
             <>
               {content ? render(runtime, entry, entry.options.content) : undefined}
               {prompt && (
-                <div>
+                <div class={options.immersive && 'px-5 pt-20 pb-24 sm:pt-18'}>
                   <label for={inputId} class="sr-only">
                     {inputLabelNode}
                   </label>
