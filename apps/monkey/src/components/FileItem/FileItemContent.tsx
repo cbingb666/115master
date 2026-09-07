@@ -53,9 +53,9 @@ const FileItemContent = defineComponent({
                 text-primary hidden shrink-0
                 group-data-[view-type=list]:-mr-1
                 group-data-[view-type=list]:inline-flex
-                group-data-[view-type=list]:size-4
               "
               name={I.TOP_SOLID}
+              size="sm"
             />
           )}
           {/* 文件名 */}
@@ -77,10 +77,10 @@ const FileItemContent = defineComponent({
                   text-primary hidden
                   group-data-[view-type=card]:mr-0.5
                   group-data-[view-type=card]:inline-block
-                  group-data-[view-type=card]:size-4
                   group-data-[view-type=card]:align-[-0.125em]
                 "
                 name={I.TOP_SOLID}
+                size="sm"
               />
             )}
             <span
@@ -94,10 +94,10 @@ const FileItemContent = defineComponent({
                   text-primary hidden
                   group-data-[view-type=card]:ml-1
                   group-data-[view-type=card]:inline-block
-                  group-data-[view-type=card]:size-4
                   group-data-[view-type=card]:align-[-0.125em]
                 "
                 name={I.STAR_FILL}
+                size="sm"
               />
             )}
           </span>
@@ -107,9 +107,9 @@ const FileItemContent = defineComponent({
               class="
                 text-primary hidden shrink-0
                 group-data-[view-type=list]:inline-flex
-                group-data-[view-type=list]:size-5
               "
               name={I.STAR_FILL}
+              size="sm"
             />
           )}
         </span>
