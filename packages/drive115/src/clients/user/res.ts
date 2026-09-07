@@ -1,13 +1,5 @@
 import type { ApiResponseBase } from '../../share/base.ts'
 
-/** 安全密钥状态；旧接口可能用 0 / 1 表示布尔值 */
-export interface SecurityKeyStatus {
-  data: {
-    is_new: boolean | 0 | 1
-    is_set?: boolean | 0 | 1
-  }
-}
-
 /** 获取用户信息 */
 export type UserAq = ApiResponseBase<{
   data: {

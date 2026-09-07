@@ -6,7 +6,6 @@ import Menu from './Menu'
 const routes = [
   { path: '/drive', name: 'drive', component: { template: '<div />' } },
   { path: '/drive/star', name: 'drive-star', component: { template: '<div />' } },
-  { path: '/drive/trash', name: 'recycle', component: { template: '<div />' } },
 ]
 
 /** 创建 router 并安装到当前 app，然后导航到指定路径 */

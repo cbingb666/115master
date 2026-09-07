@@ -163,11 +163,7 @@ export interface PostFilesAdd {
 }
 
 /** 获取回收站列表 */
-export interface GetRbList extends BaseParams {
-  /** 回收站按删除时间排序 */
-  o?: 'dtime'
-  /** 是否升序 */
-  asc?: 0 | 1
+export interface GetRbList extends BaseParams, Sorter {
   /** 空间ID，回收站固定为 7 */
   aid: number
   /** 原目录ID */
