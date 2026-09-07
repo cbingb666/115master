@@ -3,7 +3,7 @@ import { Button, Drawer, scrollbar } from '@115master/ui'
 import { defineComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { I, Icon } from '@/icons'
-import SiderMenuButton from './SiderMenuButton'
+import SiderFooter from './SiderFooter'
 
 const MobileSider = defineComponent({
   name: 'MobileSider',
@@ -69,7 +69,7 @@ const MobileSider = defineComponent({
             {slots.default?.()}
             <div class="mt-auto flex flex-col gap-4">
               {slots.left?.()}
-              <SiderMenuButton beforeOpen={prepare} />
+              <SiderFooter beforeOpen={prepare} />
             </div>
           </div>
         </Drawer>

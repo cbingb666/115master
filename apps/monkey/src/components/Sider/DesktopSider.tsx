@@ -1,6 +1,6 @@
 import type { SlotsType } from 'vue'
 import { defineComponent } from 'vue'
-import SiderMenuButton from './SiderMenuButton'
+import SiderFooter from './SiderFooter'
 
 const DesktopSider = defineComponent({
   name: 'DesktopSider',
@@ -29,7 +29,7 @@ const DesktopSider = defineComponent({
         {slots.default?.()}
         <div class="mt-auto flex flex-col gap-4">
           {slots.left?.()}
-          <SiderMenuButton />
+          <SiderFooter />
         </div>
       </div>
     )
