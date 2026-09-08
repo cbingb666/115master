@@ -22,9 +22,14 @@ const files: Share.Entity.RbItem[] = [
   { id: 'rb-3', file_name: '正在还原的目录', type: '2', file_size: '0', dtime: '1788825600', status: '-1', cid: 0, parent_name: '' },
 ]
 const apps: ReturnType<typeof createApp>[] = []
+let bottom = 10000
+
+function batch(start: number, count: number) {
+  return Array.from({ length: count }, (_, index) => ({ ...files[0]!, id: `file-${start + index}`, file_name: `文件${start + index}.txt` }))
+}
 
 function response(data = files, count = String(data.length)) {
-  return { state: true, message: '', count, rb_pass: 1, offset: 0, page_size: 115, data }
+  return { state: true, message: '', count, rb_pass: 1, offset: 0, page_size: 256, data }
 }
 
 function mount() {
@@ -114,6 +119,13 @@ async function verification() {
 beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
+  bottom = 10000
+  const rectangle = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('aria-label') === '文件加载状态'
+      ? new DOMRect(0, bottom, 100, 64)
+      : rectangle.call(this)
+  })
   vi.stubGlobal('scrollTo', vi.fn())
   document.elementFromPoint ??= () => document.body
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -134,11 +146,179 @@ beforeEach(() => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 
 describe('回收站页面', () => {
+  it('遵循滚动无限加载偏好，滚动追加下一批并保留已选项目', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    api.getRbList.mockImplementation(async (params: { offset: number }) => response(params.offset === 0 ? batch(1, 30) : batch(30, 3), '32'))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
+    expect(root.querySelector('[aria-label^="每页数量"]')).toBeNull()
+    button('更多操作').click()
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).not.toBeNull())
+    expect(document.querySelector('select[aria-label="每页数量"]')).toBeNull()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).toBeNull())
+    await select('文件1.txt')
+    vi.mocked(window.scrollTo).mockClear()
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(row('文件32.txt')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 30, limit: 30, format: 'json' })
+    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(32)
+    expect(checkbox('选择 文件1.txt').checked).toBe(true)
+    expect(window.scrollTo).not.toHaveBeenCalled()
+    expect(root.textContent).toContain('已加载全部 32 项')
+  })
+
+  it('无限加载失败保留已有列表与选择，重试仍读取同一批', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    api.getRbList.mockResolvedValueOnce(response(batch(1, 30), '31')).mockRejectedValueOnce(new Error('网络中断')).mockResolvedValue(response(batch(31, 1), '31'))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    await select('文件1.txt')
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(button('加载失败，点击重试')).toBeDefined())
+    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(30)
+    expect(checkbox('选择 文件1.txt').checked).toBe(true)
+    expect(api.getRbList).toHaveBeenCalledTimes(2)
+    button('加载失败，点击重试').click()
+    await vi.waitFor(() => expect(row('文件31.txt')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 30, limit: 30, format: 'json' })
+    expect(checkbox('选择 文件1.txt').checked).toBe(true)
+    expect(root.textContent).not.toContain('加载失败，点击重试')
+  })
+
+  it('无限模式刷新失败后保留列表，停止自动追加并等待重试', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    api.getRbList.mockResolvedValue(response(batch(1, 30), '31'))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    api.getRbList.mockRejectedValueOnce(new Error('刷新失败'))
+    button('刷新回收站', root).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('刷新失败'))
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    expect(api.getRbList).toHaveBeenCalledTimes(2)
+    expect(row('文件1.txt')).toBeDefined()
+    bottom = 10000
+    button('重试').click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('刷新失败'))
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
+  })
+
+  it('加载更多期间切回分页，迟到的数据不会混入新列表', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    let finish!: (value: ReturnType<typeof response>) => void
+    api.getRbList.mockImplementation(async (params: { offset: number }) => params.offset === 0
+      ? response(batch(1, 30), '31')
+      : new Promise<ReturnType<typeof response>>((resolve) => { finish = resolve }))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(root.textContent).toContain('正在加载更多'))
+    window.dispatchEvent(new Event('scroll'))
+    expect(api.getRbList).toHaveBeenCalledTimes(2)
+    localStorage.setItem('115Master_drive_list_load_mode', 'pagination')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_drive_list_load_mode', oldValue: 'infinite', newValue: 'pagination', storageArea: localStorage }))
+    await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"]')).not.toBeNull())
+    expect(button('每页数量，当前30项')).toBeDefined()
+    finish(response(batch(31, 1), '31'))
+    await Promise.resolve()
+    await nextTick()
+    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(30)
+    expect(root.textContent).not.toContain('文件31.txt')
+    expect(root.querySelector('[aria-label="文件加载状态"]')).toBeNull()
+  })
+
+  it('从分页切换到无限加载时从头开始，继续同步 Drive 的每批数量', async () => {
+    localStorage.setItem('115Master_pageSize', '30')
+    api.getRbList.mockImplementation(async (params: { offset: number, limit: number }) => response(batch(1, 60).slice(params.offset, params.offset + params.limit), '60'))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    button('下一页').click()
+    await vi.waitFor(() => expect(row('文件31.txt')).toBeDefined())
+    await select('文件31.txt')
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_drive_list_load_mode', oldValue: 'pagination', newValue: 'infinite', storageArea: localStorage }))
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    expect(root.textContent).not.toContain('文件31.txt')
+    await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull())
+    expect(checkbox('选择 文件1.txt').checked).toBe(false)
+    localStorage.setItem('115Master_pageSize', '50')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_pageSize', oldValue: '30', newValue: '50', storageArea: localStorage }))
+    await vi.waitFor(() => expect(row('文件50.txt')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 50, format: 'json' })
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(row('文件60.txt')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 50, limit: 50, format: 'json' })
+  })
+
+  it('无限加载后的还原刷新所有已加载批次，补齐移动后的边界项目', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    let removed = false
+    api.getRbList.mockImplementation(async (params: { offset: number, limit: number }) => {
+      const values = removed ? batch(2, 34) : batch(1, 35)
+      return response(values.slice(params.offset, params.offset + params.limit), String(values.length))
+    })
+    api.restoreRbFiles.mockImplementation(async () => {
+      removed = true
+      return { state: true }
+    })
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(row('文件35.txt')).toBeDefined())
+    await select('文件1.txt')
+    button('还原').click()
+    const confirmation = await dialog()
+    api.getRbList.mockClear()
+    button('确认还原', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('文件1.txt'))
+    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(34)
+    expect(row('文件31.txt')).toBeDefined()
+    expect(row('文件35.txt')).toBeDefined()
+    expect(api.getRbList).toHaveBeenNthCalledWith(1, { aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
+    expect(api.getRbList).toHaveBeenNthCalledWith(2, { aid: 7, cid: 0, offset: 30, limit: 30, format: 'json' })
+    expect(root.textContent).toContain('已加载全部 34 项')
+  })
+
+  it('无限加载后清空回收站，缺失 data 的响应仍显示完整空状态', async () => {
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    localStorage.setItem('115Master_pageSize', '30')
+    api.getRbList.mockImplementation(async (params: { offset: number, limit: number }) => response(batch(1, 31).slice(params.offset, params.offset + params.limit), '31'))
+    const root = mount()
+    await vi.waitFor(() => expect(row('文件1.txt')).toBeDefined())
+    bottom = 500
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(row('文件31.txt')).toBeDefined())
+    await globalAction('清空回收站')
+    const confirmation = await dialog()
+    await password('012345')
+    api.cleanAllRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue({ state: true, count: '0', rb_pass: 0 })
+    button('确认清空', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('回收站为空'))
+    expect(root.querySelector('h1')?.textContent).toBe('回收站')
+    expect(root.querySelector('[aria-label="文件加载状态"]')).toBeNull()
+    expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
+    expect(button('清空回收站', root).disabled).toBe(true)
+  })
+
   it('先确认删除目标，再读取当前安全密钥状态并进入验证', async () => {
     mount()
     await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
@@ -282,11 +462,12 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
     expect(button('刷新回收站', root)).toBeDefined()
     expect(button('清空回收站', root)).toBeDefined()
-    expect(button('每页数量，当前115项', root)).toBeDefined()
+    expect(button('每页数量，当前256项', root)).toBeDefined()
+    expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 256, format: 'json' })
   })
 
   it('像 Drive 一样在选择时切换顶部状态与底部操作，退出后恢复分页', async () => {
-    api.getRbList.mockResolvedValue(response(files, '116'))
+    api.getRbList.mockResolvedValue(response(files, '257'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.querySelector('[aria-label="回收站分页"]')).not.toBeNull()
@@ -342,42 +523,84 @@ describe('回收站页面', () => {
     button('更多操作').click()
     await vi.waitFor(() => expect(document.querySelector('select[aria-label="每页数量"]')).not.toBeNull())
     const size = document.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
-    size.value = '30'
+    expect(size.value).toBe('256')
+    expect([...size.options].filter(option => !option.disabled).map(option => option.value)).toEqual(['30', '50', '100', '300', '500', '1000'])
+    size.value = '300'
     size.dispatchEvent(new Event('change', { bubbles: true }))
-    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' }))
+    await vi.waitFor(() => expect(button('每页数量，当前300项')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 300, format: 'json' })
+    await vi.waitFor(() => expect(localStorage.getItem('115Master_pageSize')).toBe('300'))
     apps.pop()!.unmount()
     root.remove()
     const reopened = mount()
     await vi.waitFor(() => expect(reopened.textContent).toContain('旅行笔记.txt'))
     expect(button('切换布局，当前列表')).toBeDefined()
+    expect(button('每页数量，当前300项')).toBeDefined()
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 300, format: 'json' })
+  })
+
+  it('读取 Drive 已保存的每页数量，从下一页切换档位后回到第一页', async () => {
+    localStorage.setItem('115Master_pageSize', '500')
+    api.getRbList.mockResolvedValue(response(files, '2000'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 500, format: 'json' })
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 500, limit: 500, format: 'json' }))
+    await vi.waitFor(() => expect(button('更多操作').disabled).toBe(false))
+    button('更多操作').click()
+    await vi.waitFor(() => expect(document.querySelector('select[aria-label="每页数量"]')).not.toBeNull())
+    const size = document.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    size.value = '1000'
+    size.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(button('每页数量，当前1000项')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 1000, format: 'json' })
+    expect(button('上一页', root).disabled).toBe(true)
+    await vi.waitFor(() => expect(localStorage.getItem('115Master_pageSize')).toBe('1000'))
+  })
+
+  it('其他页面更新每页数量偏好后，重新加载第一页并清除旧选择', async () => {
+    localStorage.setItem('115Master_pageSize', '500')
+    api.getRbList.mockResolvedValue(response(files, '2000'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 500, limit: 500, format: 'json' }))
+    await vi.waitFor(() => expect(button('更多操作').disabled).toBe(false))
+    await select('旅行笔记.txt')
+    localStorage.setItem('115Master_pageSize', '300')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_pageSize', oldValue: '500', newValue: '300', storageArea: localStorage }))
+    await vi.waitFor(() => expect(button('每页数量，当前300项')).toBeDefined())
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 300, format: 'json' })
+    expect(button('上一页', root).disabled).toBe(true)
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(false)
   })
 
   it('展示文件原位置与还原状态，翻页后展示下一页', async () => {
-    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    api.getRbList.mockResolvedValueOnce(response(files, '257'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.textContent).toContain('文档')
     expect(root.textContent).toContain('根目录')
     expect(root.textContent).toContain('还原中')
     expect(root.querySelector('time')?.getAttribute('datetime')).toBe('2026-09-08T00:00:00.000Z')
-    expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 115, format: 'json' })
+    expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 256, format: 'json' })
 
-    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-4', file_name: '下一页.txt' }], '116'))
+    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-4', file_name: '下一页.txt' }], '257'))
     button('下一页', root).click()
     await vi.waitFor(() => expect(root.textContent).toContain('下一页.txt'))
     expect(root.textContent).not.toContain('旅行笔记.txt')
-    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 115, limit: 115, format: 'json' })
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 256, limit: 256, format: 'json' })
   })
 
   it('翻页成功后像 Drive 一样回到列表顶部', async () => {
-    api.getRbList.mockResolvedValue(response(files, '230'))
+    api.getRbList.mockResolvedValue(response(files, '512'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     vi.mocked(window.scrollTo).mockClear()
     button('下一页').click()
-    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 115, limit: 115, format: 'json' }))
-    await nextTick()
-    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 256, limit: 256, format: 'json' }))
+    await vi.waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' }))
   })
 
   it('全选当前页可操作的项目，确认后批量还原并刷新列表', async () => {
@@ -437,12 +660,12 @@ describe('回收站页面', () => {
     { name: '空值', data: null },
     { name: '缺失列表', data: undefined },
   ])('清空明确作用于全部页面，返回$name后仍显示完整空状态', async ({ data }) => {
-    api.getRbList.mockResolvedValue(response(files, '116'))
+    api.getRbList.mockResolvedValue(response(files, '257'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     await globalAction('清空回收站')
     const confirmation = await dialog()
-    expect(confirmation.textContent).toContain('全部 116 项')
+    expect(confirmation.textContent).toContain('全部 257 项')
     expect(confirmation.textContent).toContain('包括其他页面')
     expect(confirmation.textContent).toContain('无法恢复')
     await password('012345')
@@ -470,26 +693,26 @@ describe('回收站页面', () => {
   })
 
   it('末页最后一项还原后回到仍有文件的上一页', async () => {
-    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    api.getRbList.mockResolvedValueOnce(response(files, '257'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
-    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-last', file_name: '末页文件.txt' }], '116'))
+    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-last', file_name: '末页文件.txt' }], '257'))
     button('下一页').click()
     await vi.waitFor(() => expect(root.textContent).toContain('末页文件.txt'))
     await select('末页文件.txt')
     button('还原').click()
     const confirmation = await dialog()
     api.restoreRbFiles.mockResolvedValue({ state: true })
-    api.getRbList.mockResolvedValueOnce(response([], '115')).mockResolvedValue(response(files, '115'))
+    api.getRbList.mockResolvedValueOnce(response([], '256')).mockResolvedValue(response(files, '256'))
     button('确认还原', confirmation).click()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.textContent).not.toContain('回收站为空')
-    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 115, format: 'json' })
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 256, format: 'json' })
     expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
   })
 
   it('翻页失败后仍可选择当前列表，重试继续请求目标页', async () => {
-    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    api.getRbList.mockResolvedValueOnce(response(files, '257'))
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     api.getRbList.mockRejectedValueOnce(new Error('网络断开'))
@@ -498,9 +721,9 @@ describe('回收站页面', () => {
     await select('旅行笔记.txt')
     expect(root.textContent).toContain('旅行笔记.txt')
     expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
-    api.getRbList.mockImplementation(async (params: { offset: number }) => params.offset === 115
-      ? response([{ ...files[0]!, id: 'rb-next', file_name: '下一页文件.txt' }], '116')
-      : response(files, '116'))
+    api.getRbList.mockImplementation(async (params: { offset: number }) => params.offset === 256
+      ? response([{ ...files[0]!, id: 'rb-next', file_name: '下一页文件.txt' }], '257')
+      : response(files, '257'))
     button('重试').click()
     await vi.waitFor(() => expect(root.textContent).toContain('下一页文件.txt'))
     expect(root.textContent).not.toContain('旅行笔记.txt')

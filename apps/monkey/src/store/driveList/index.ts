@@ -1,15 +1,14 @@
 import type { Share } from '@115master/drive115'
 import { Core } from '@115master/drive115'
-import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 import { router } from '@/app/router'
-import { PAGINATION_DEFAULT_PAGE_SIZE } from '@/constants'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useTagStore } from '@/store/tagList'
 import { appLogger } from '@/utils/logger'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
@@ -25,7 +24,7 @@ export const useDriveStore = defineStore('drive', () => {
     type: useRouteQuery<string>('type', ''),
     tags: useRouteQuery<string>('tags', ''),
     page: useRouteQuery<number>('page', 1, { transform: Number }),
-    size: useStorage('115Master_pageSize', PAGINATION_DEFAULT_PAGE_SIZE),
+    size: useFilePageSize(),
   }
   const nav = usePathNav(router)
   const selection = useDriveSelection()

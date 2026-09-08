@@ -1,19 +1,19 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Pagination, Pill, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
-import { useStorage } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FilePageSizeSelector from '@/components/FilePageSizeSelector/FilePageSizeSelector'
 import FileViewType from '@/components/FileViewType/FileViewType'
-import { PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, PAGINATION_LABELS } from '@/constants'
+import { useDriveListMode } from '@/hooks/useDriveListMode'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { drive115 } from '@/utils/drive115Instance'
 import TrashItem from './TrashItem'
 import '../drive/drive.css'
-
-const sizes = [30, 50, 115]
 
 const TrashContent = defineComponent({
   name: 'TrashContent',
@@ -21,10 +21,17 @@ const TrashContent = defineComponent({
     const items = shallowRef<Share.Entity.RbItem[]>([])
     const total = ref(0)
     const page = ref(1)
-    const size = ref(115)
+    const preference = useFilePageSize()
+    const size = ref(preference.value)
+    const mode = useDriveListMode()
+    const paginated = computed(() => mode.value === 'pagination')
     const view = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
     const loading = ref(true)
     const error = ref('')
+    const loadingMore = ref(false)
+    const moreError = ref('')
+    const sentinel = ref<HTMLElement>()
+    const hasMore = computed(() => !paginated.value && page.value * size.value < total.value)
     const selected = ref<string[]>([])
     const selectable = computed(() => items.value.filter(item => item.id && item.status !== '-1'))
     const chosen = computed(() => selectable.value.filter(item => selected.value.includes(item.id)))
@@ -79,11 +86,11 @@ const TrashContent = defineComponent({
         onSelect: () => confirm('delete', chosen.value),
       },
     ]])
-    const bottom = computed(() => selection.active.value ? 'actions' : !loading.value && total.value > size.value ? 'pagination' : null)
+    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && !loading.value && total.value > size.value ? 'pagination' : null)
     let generation = 0
     let disposed = false
     let verification = 0
-    let attempted = { number: 1, limit: 115 }
+    let attempted = { number: 1, limit: size.value }
 
     onBeforeUnmount(() => {
       generation++
@@ -91,30 +98,63 @@ const TrashContent = defineComponent({
       disposed = true
     })
     onMounted(() => load())
+    watch([preference, mode], ([limit, current], [, previous]) => {
+      if (current !== previous) {
+        items.value = []
+        total.value = 0
+        page.value = 1
+        selection.clear()
+      }
+      if (current !== previous || limit !== size.value || loading.value)
+        void load(1, limit)
+    })
 
-    async function load(number = page.value, limit = size.value): Promise<void> {
+    async function fetch(number: number, limit: number) {
+      const result = await drive115.file.getRbList({ aid: 7, cid: 0, offset: (number - 1) * limit, limit, format: 'json' })
+      if (!result.state)
+        throw new Error(result.message || '回收站加载失败，请重试。')
+      return result
+    }
+
+    function unique(values: Share.Entity.RbItem[]) {
+      const seen = new Set<string>()
+      return values.filter((item) => {
+        if (!item.id)
+          return true
+        if (seen.has(item.id))
+          return false
+        seen.add(item.id)
+        return true
+      })
+    }
+
+    async function load(number = page.value, limit = preference.value): Promise<void> {
       const token = ++generation
+      const infinite = !paginated.value
       attempted = { number, limit }
       loading.value = true
+      loadingMore.value = false
       error.value = ''
+      moreError.value = ''
       try {
-        const result = await drive115.file.getRbList({ aid: 7, cid: 0, offset: (number - 1) * limit, limit, format: 'json' })
+        const numbers = infinite ? Array.from({ length: number }, (_, index) => index + 1) : [number]
+        const results = await Promise.all(numbers.map(value => fetch(value, limit)))
         if (token !== generation)
           return
-        if (!result.state)
-          throw new Error(result.message || '回收站加载失败，请重试。')
+        const result = results[0]!
         const count = Math.max(0, Number(result.count) || 0)
         const last = Math.max(1, Math.ceil(count / limit))
-        if (number > last)
+        if (!infinite && number > last)
           return await load(last, limit)
         if (number !== page.value || limit !== size.value || items.value.length === 0)
           window.scrollTo({ top: 0, behavior: 'auto' })
         // 空回收站的成功响应可能省略 data，始终保持页面列表为数组。
-        items.value = Array.isArray(result.data) ? result.data : []
+        items.value = unique(results.slice(0, last).flatMap(value => Array.isArray(value.data) ? value.data : []))
         total.value = count
         configured.value = Number(result.rb_pass) > 0
-        page.value = number
+        page.value = Math.min(number, last)
         size.value = limit
+        preference.value = limit
         selection.clear()
       }
       catch (cause) {
@@ -126,6 +166,46 @@ const TrashContent = defineComponent({
           loading.value = false
       }
     }
+
+    async function loadMore() {
+      if (paginated.value || locked.value || loadingMore.value || modal.active.value || !hasMore.value)
+        return
+      const token = generation
+      const number = page.value + 1
+      loadingMore.value = true
+      moreError.value = ''
+      try {
+        const result = await fetch(number, size.value)
+        if (token !== generation)
+          return
+        items.value = unique([...items.value, ...(Array.isArray(result.data) ? result.data : [])])
+        total.value = Math.max(0, Number(result.count) || 0)
+        page.value = number
+      }
+      catch (cause) {
+        if (token === generation)
+          moreError.value = cause instanceof Error ? cause.message : '加载更多失败，请重试。'
+      }
+      finally {
+        if (token === generation)
+          loadingMore.value = false
+      }
+    }
+
+    function checkMore() {
+      if (locked.value || error.value || loadingMore.value || moreError.value || !hasMore.value || !sentinel.value || modal.active.value)
+        return
+      if (sentinel.value.getBoundingClientRect().top <= window.innerHeight + 480)
+        void loadMore()
+    }
+
+    useEventListener(window, 'scroll', useThrottleFn(checkMore, 50), { passive: true })
+    useEventListener(window, 'resize', checkMore)
+    watch(
+      [() => items.value.length, loadingMore, hasMore, locked, () => modal.active.value],
+      () => void nextTick(checkMore),
+      { flush: 'post' },
+    )
 
     function confirm(action: typeof kind.value, values: Share.Entity.RbItem[] = []) {
       if (locked.value || (action === 'clear' ? total.value === 0 : values.length === 0))
@@ -255,9 +335,11 @@ const TrashContent = defineComponent({
                         <Icon name={I.DELETE} class="text-xl" aria-hidden="true" />
                       </Button>
                     </Tooltip>
-                    <fieldset disabled={locked.value} class="contents">
-                      <FilePageSizeSelector currentPageSize={size.value} options={sizes} onChangePageSize={limit => load(1, limit)} />
-                    </fieldset>
+                    {paginated.value && (
+                      <fieldset disabled={locked.value} class="contents">
+                        <FilePageSizeSelector currentPageSize={size.value} onChangePageSize={limit => load(1, limit)} />
+                      </fieldset>
+                    )}
                     <FileViewType value={view.value} onUpdateValue={value => view.value = value} />
                   </div>
                   <div class="@[480px]:hidden">
@@ -282,21 +364,24 @@ const TrashContent = defineComponent({
                               <Icon name={I.RESTART} aria-hidden="true" />
                               刷新回收站
                             </Button>
-                            <label class="flex min-h-12 items-center justify-between gap-4 px-4 text-sm">
-                              每页数量
-                              <select
-                                aria-label="每页数量"
-                                class="select select-sm w-24 appearance-none"
-                                value={size.value}
-                                disabled={locked.value}
-                                onChange={(event) => {
-                                  panel.close()
-                                  void load(1, Number((event.target as HTMLSelectElement).value))
-                                }}
-                              >
-                                {sizes.map(value => <option value={value}>{`${value} 项`}</option>)}
-                              </select>
-                            </label>
+                            {paginated.value && (
+                              <label class="flex min-h-12 items-center justify-between gap-4 px-4 text-sm">
+                                每页数量
+                                <select
+                                  aria-label="每页数量"
+                                  class="select select-sm w-24 appearance-none"
+                                  value={size.value}
+                                  disabled={locked.value}
+                                  onChange={(event) => {
+                                    panel.close()
+                                    void load(1, Number((event.target as HTMLSelectElement).value))
+                                  }}
+                                >
+                                  {!PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS.includes(size.value) && <option value={size.value} disabled>{`${size.value} 项`}</option>}
+                                  {PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS.map(value => <option value={value}>{`${value} 项`}</option>)}
+                                </select>
+                              </label>
+                            )}
                             <div class="bg-base-content/5 flex min-h-14 items-center gap-4 rounded-xl px-4">
                               <span class="text-sm">布局</span>
                               <div class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1" role="radiogroup" aria-label="布局">
@@ -366,6 +451,18 @@ const TrashContent = defineComponent({
                 />
               ))}
             </ul>
+          )}
+          {!paginated.value && !loading.value && !error.value && items.value.length > 0 && (
+            <div ref={sentinel} role="status" aria-label="文件加载状态" class="text-base-content/50 flex h-16 items-center justify-center text-xs">
+              {loadingMore.value && (
+                <span class="flex items-center gap-2">
+                  <span class="loading loading-spinner loading-sm" aria-hidden="true" />
+                  正在加载更多
+                </span>
+              )}
+              {moreError.value && <button type="button" class="btn btn-ghost btn-sm" title={moreError.value} onClick={loadMore}>加载失败，点击重试</button>}
+              {!hasMore.value && !loadingMore.value && !moreError.value && `已加载全部 ${items.value.length} 项`}
+            </div>
           )}
         </div>
         <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center">
