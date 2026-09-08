@@ -1,5 +1,6 @@
 import { useCloudDownloadAction } from './useCloudDownloadAction'
 import { useDeleteAction } from './useDeleteAction'
+import { useDownloadAction } from './useDownloadAction'
 import { useFileAction } from './useFileAction'
 import { useMoveAction } from './useMoveAction'
 import { useShortcutAction } from './useShortcutAction'
@@ -11,6 +12,7 @@ export function useDriveAction() {
   const { moveBatch, dragMove, improve } = useMoveAction()
   const { deleteBatch } = useDeleteAction()
   const { cloudDownload } = useCloudDownloadAction()
+  const { downloadBatch } = useDownloadAction()
   const { tagBatch } = useTagAction()
   const { setShortcut } = useShortcutAction()
 
@@ -24,6 +26,7 @@ export function useDriveAction() {
     renameItem,
     newFolder,
     cloudDownload,
+    downloadBatch,
     tagBatch,
     setShortcut,
   }

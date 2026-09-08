@@ -102,6 +102,13 @@ export function useDrivePageActions(
     : undefined)
   const shortcutActive = computed(() => shortcutItem.value ? shortcuts.has(shortcutItem.value.cid) : false)
   const atoms = {
+    download: {
+      id: 'download',
+      label: '下载',
+      leading: actionIcon(I.DOWNLOAD),
+      visible: computed(() => values.value.some(item => item.fc === 1)),
+      onSelect: () => action.downloadBatch(values.value),
+    },
     top: {
       id: 'top',
       label: () => topActive.value ? '取消置顶' : '置顶',
@@ -160,7 +167,7 @@ export function useDrivePageActions(
 
   const groups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
-    [atoms.move, atoms.improve, atoms.rename],
+    [atoms.download, atoms.move, atoms.improve, atoms.rename],
     [atoms.delete],
   ]
 

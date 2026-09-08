@@ -37,6 +37,11 @@ const ActionBar = defineComponent({
       }
     }
 
+    function focus(event: FocusEvent) {
+      if (event.target instanceof HTMLElement)
+        event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+
     return () => {
       const groups = props.groups
         .map(group => group.filter(item =>
@@ -45,10 +50,13 @@ const ActionBar = defineComponent({
         .filter(group => group.length > 0)
 
       return (
-        <div class="pointer-events-auto inline-flex min-h-10 items-center justify-center gap-1.5 p-1 text-sm leading-none font-semibold whitespace-nowrap">
+        <div
+          class="pointer-events-auto inline-flex min-h-10 max-w-[min(100%,calc(100vw-1rem))] items-center justify-start gap-1.5 overflow-x-auto p-1 text-sm leading-none font-semibold whitespace-nowrap"
+          onFocusin={focus}
+        >
           {groups.map((group, groupIndex) => (
             <Fragment key={group.map(item => item.id).join(':')}>
-              <div class="flex items-center justify-center">
+              <div class="flex shrink-0 items-center justify-center">
                 {group.map((item) => {
                   const isLoading = loading.value.has(item.id)
                   const label = toValue(item.label)
@@ -97,7 +105,7 @@ const ActionBar = defineComponent({
                 })}
               </div>
               {groupIndex < groups.length - 1 && (
-                <div class="bg-base-content/20 mx-1 h-8 w-px" />
+                <div class="bg-base-content/20 mx-1 h-8 w-px shrink-0" />
               )}
             </Fragment>
           ))}

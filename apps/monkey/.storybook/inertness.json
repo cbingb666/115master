@@ -2,6 +2,29 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "ui-actionbar--overflow",
+      "docs": "ui-actionbar--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["ui-actionbar--overflow:keeps-every-file-action-reachable-in-a-narrow-container"],
+      "ready": "[data-app-action-bar-result]",
+      "outcomes": [
+        { "selector": "[data-app-action-bar-result]", "text": "尚未操作" }
+      ]
+    },
+    {
+      "id": "app-filedownload--batch",
+      "docs": "app-filedownload--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-filedownload--batch:retries-failed-files-without-downloading-successful-files-again"],
+      "ready": "[data-app-download-sent]",
+      "outcomes": [
+        { "selector": "[data-app-download-sent]", "text": "已发起 0 个下载" },
+        { "selector": "dialog[open]", "count": 0 }
+      ]
+    },
+    {
       "id": "app-filebrowserlocations--default",
       "docs": "app-filebrowserlocations--docs",
       "component": true,

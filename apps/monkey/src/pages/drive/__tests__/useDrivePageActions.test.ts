@@ -40,6 +40,7 @@ function setup() {
     deleteBatch: vi.fn(() => Promise.resolve(true)),
     renameItem: vi.fn(() => Promise.resolve('renamed.mp4')),
     cloudDownload: vi.fn(() => Promise.resolve(true)),
+    downloadBatch: vi.fn(),
     tagBatch: vi.fn(() => Promise.resolve()),
     setShortcut: vi.fn(() => Promise.resolve(true)),
   }
@@ -61,7 +62,7 @@ describe('useDrivePageActions', () => {
 
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
       ['top', 'star', 'tag', 'shortcut'],
-      ['move', 'improve', 'rename'],
+      ['download', 'move', 'improve', 'rename'],
       ['delete'],
     ])
     expect(toValue(action('top').label)).toBe('取消置顶')

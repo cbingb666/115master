@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 
 import { PopupHost } from '@115master/ui'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import ActionBar from '../ActionBar'
 
 const apps: ReturnType<typeof createApp>[] = []
+
+beforeEach(() => {
+  HTMLElement.prototype.scrollIntoView = () => {}
+})
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
