@@ -12,6 +12,10 @@ const PageSizeOptions = defineComponent({
       type: Number,
       required: true,
     },
+    options: {
+      type: Array as PropType<readonly number[]>,
+      default: () => PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS,
+    },
     onChangePageSize: {
       type: Function as PropType<(size: number) => void>,
       default: () => {},
@@ -25,7 +29,7 @@ const PageSizeOptions = defineComponent({
 
     return () => (
       <>
-        {PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS.map(option => (
+        {props.options.map(option => (
           <li key={option} class="w-full">
             <a
               class={{ 'bg-primary text-primary-content': props.currentPageSize === option }}

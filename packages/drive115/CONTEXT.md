@@ -56,6 +56,10 @@ WebCaptcha 与登录流程共用四字点选挑战和 `Captcha` 票据结构，�
 
 ## 认证
 
+### SecurityKeyStatus
+
+由 `Drive115.user.getSecurityKeyStatus()` 读取的关键操作密钥状态。`is_new` 表示可进入新版密钥输入，`is_set` 保留旧密钥设置标记；列表的 `rb_pass` 只作为旧账号需要重置的兼容线索。Monkey 在用户确认删除/清空目标后检查状态，负责设置/升级引导和最终提交。
+
 ### AuthApiClient
 
 115 网页认证客户端，由 `Drive115.auth` 暴露。负责扫码登录、动态公钥账号登录、退出登录、中文点选验证码、登录短信码、二次验证、绑定手机跳转信息和撤销注销；认证挑战作为 `LoginOutcome` 返回，只有网络、解码等客户端失败才抛异常。

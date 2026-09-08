@@ -153,8 +153,8 @@ export interface GetRbList {
   order: string
   /** 是否升序 */
   is_asc: number
-  /** 数据 */
-  data: RbItem[]
+  /** 列表；回收站为空时接口可能省略此字段。 */
+  data?: RbItem[]
 }
 
 /** 还原回收站文件 */

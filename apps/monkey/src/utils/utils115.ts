@@ -40,13 +40,13 @@ export class Utils115 {
     return map[ico] ?? `${ASSETS_URL}/other/unknown.png?_vh=f0a959d_88`
   }
 
-  static getFolderIcon(data: Api.FileApi.Res.Files['data'][number]): IconValue | undefined {
+  static getFolderIcon(data: Pick<Api.FileApi.Res.Files['data'][number], 'fc'>): IconValue | undefined {
     if (Utils115.isFolder(data.fc)) {
       return I.FILE_FOLDER
     }
   }
 
-  static getFileIcon(data: Api.FileApi.Res.Files['data'][number]): FileIcon {
+  static getFileIcon(data: Pick<Api.FileApi.Res.Files['data'][number], 'fc' | 'iv' | 'ico' | 'vdi'>): FileIcon {
     if (Utils115.isVideo(data.iv)) {
       return Utils115.getVideoIcon(data.vdi ?? 0)
     }

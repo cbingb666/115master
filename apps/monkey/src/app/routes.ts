@@ -14,6 +14,12 @@ export const routes: RouteRecordRaw[] = [
   },
 
   {
+    name: 'trash',
+    path: '/drive/trash',
+    component: () => import('../pages/trash/trash'),
+  },
+
+  {
     name: 'drive',
     path: '/drive/:area?/:cid?',
     component: async () => import('../pages/drive/drive'),

@@ -1,0 +1,612 @@
+// @vitest-environment jsdom
+
+import type { Share } from '@115master/drive115'
+import { ModalHost, PopupHost } from '@115master/ui'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import TrashContent from '../TrashContent'
+
+const api = vi.hoisted(() => ({
+  getRbList: vi.fn(),
+  restoreRbFiles: vi.fn(),
+  cleanRbFiles: vi.fn(),
+  cleanAllRbFiles: vi.fn(),
+  getSecurityKeyStatus: vi.fn(),
+}))
+
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: api, user: { getSecurityKeyStatus: api.getSecurityKeyStatus } } }))
+
+const files: Share.Entity.RbItem[] = [
+  { id: 'rb-1', file_name: '旅行笔记.txt', type: '1', file_size: '2048', dtime: '1788825600', status: '0', cid: 10, parent_name: '文档' },
+  { id: 'rb-2', file_name: '旅行照片', type: '2', file_size: '4096', dtime: '1788825600', status: '0', cid: 0, parent_name: '' },
+  { id: 'rb-3', file_name: '正在还原的目录', type: '2', file_size: '0', dtime: '1788825600', status: '-1', cid: 0, parent_name: '' },
+]
+const apps: ReturnType<typeof createApp>[] = []
+
+function response(data = files, count = String(data.length)) {
+  return { state: true, message: '', count, rb_pass: 1, offset: 0, page_size: 115, data }
+}
+
+function mount() {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    setup: () => () => h(PopupHost, null, { default: () => h(ModalHost, null, { default: () => h(TrashContent) }) }),
+  })
+  app.mount(root)
+  apps.push(app)
+  return root
+}
+
+function button(name: string, root: ParentNode = document.body) {
+  const target = [...root.querySelectorAll<HTMLButtonElement>('button')]
+    .find(item => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name)
+  if (!target)
+    throw new Error(`未找到按钮：${name}`)
+  return target
+}
+
+function checkbox(name: string) {
+  const target = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    .find(item => item.getAttribute('aria-label') === name)
+  if (!target)
+    throw new Error(`未找到复选框：${name}`)
+  return target
+}
+
+function row(name: string) {
+  const target = [...document.querySelectorAll<HTMLElement>('ul[aria-label="回收站文件"] > li')]
+    .find(item => item.textContent?.includes(name))
+  if (!target)
+    throw new Error(`未找到文件：${name}`)
+  return target
+}
+
+async function select(name: string) {
+  row(name).click()
+  await nextTick()
+}
+
+async function all() {
+  await select('旅行笔记.txt')
+  button('全选').click()
+  await nextTick()
+}
+
+async function globalAction(name: string) {
+  button('更多操作').click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).not.toBeNull())
+  button(name, document.querySelector('[role="dialog"][aria-label="更多操作"]')!).click()
+}
+
+async function act(name: string) {
+  if (name === '清空回收站')
+    return globalAction(name)
+  if (name.startsWith('彻底删除 ')) {
+    await select(name.slice('彻底删除 '.length))
+    button('彻底删除').click()
+    return
+  }
+  button(name).click()
+}
+
+async function dialog() {
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  return document.querySelector<HTMLDialogElement>('dialog[open]')!
+}
+
+async function password(value: string) {
+  if (!document.querySelector('input[aria-label="安全密钥"]'))
+    await verification()
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="安全密钥"]')
+  if (!input)
+    throw new Error('未找到安全密钥输入框')
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+}
+
+async function verification() {
+  button('继续验证').click()
+  await vi.waitFor(() => expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull())
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  vi.stubGlobal('scrollTo', vi.fn())
+  document.elementFromPoint ??= () => document.body
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width') || query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  api.getRbList.mockResolvedValue(response())
+  api.getSecurityKeyStatus.mockResolvedValue({ state: true, data: { is_new: true, is_set: true } })
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function () {
+    this.removeAttribute('open')
+  }
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+describe('回收站页面', () => {
+  it('先确认删除目标，再读取当前安全密钥状态并进入验证', async () => {
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('旅行笔记.txt')
+    expect(confirmation.querySelector('input[type="password"]')).toBeNull()
+    expect(api.getSecurityKeyStatus).not.toHaveBeenCalled()
+    button('继续验证', confirmation).click()
+    await vi.waitFor(() => expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull())
+    expect(document.activeElement).toBe(document.querySelector('input[aria-label="安全密钥"]'))
+    expect(api.getSecurityKeyStatus).toHaveBeenCalledOnce()
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { is_set: true, message: '安全密钥需要升级', url: 'https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd' },
+    { is_set: false, message: '尚未设置安全密钥', url: 'https://115.com/?nav=safe&child=user&mode=my_set&type=superpwd' },
+  ])('按当前密钥状态引导：$message，完成后重新检查', async ({ is_set, message, url }) => {
+    api.getRbList.mockResolvedValue({ ...response(), rb_pass: is_set ? 1 : 0 })
+    api.getSecurityKeyStatus.mockResolvedValueOnce({ state: true, data: { is_new: false, is_set } })
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    button('继续验证', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.textContent).toContain(message))
+    expect(confirmation.querySelector('input[type="password"]')).toBeNull()
+    expect(confirmation.querySelector('a')?.getAttribute('href')).toBe(url)
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    button('我已完成，重新检查', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.querySelector('input[type="password"]')).not.toBeNull())
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+  })
+
+  it('已配置的旧账号仍需重置密钥，即使新接口未标记 is_set', async () => {
+    api.getSecurityKeyStatus.mockResolvedValue({ state: true, data: { is_new: false, is_set: false } })
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    button('继续验证', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.textContent).toContain('安全密钥需要升级'))
+    expect(confirmation.querySelector('a')?.getAttribute('href')).toBe('https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd')
+    expect(confirmation.querySelector('input[type="password"]')).toBeNull()
+  })
+
+  it.each(['state', 'throw'])('安全状态检查发生 %s 失败时可重试，且不会提交删除', async (failure) => {
+    if (failure === 'state')
+      api.getSecurityKeyStatus.mockResolvedValueOnce({ state: false, message: '状态检查失败' })
+    if (failure === 'throw')
+      api.getSecurityKeyStatus.mockRejectedValueOnce(new Error('状态检查失败'))
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    button('继续验证', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.textContent).toContain('状态检查失败'))
+    expect(confirmation.querySelector('input[type="password"]')).toBeNull()
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    button('重试验证', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.querySelector('input[type="password"]')).not.toBeNull())
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+  })
+
+  it('使用当前新版密钥状态，不因列表旧 rb_pass 标记而阻止验证', async () => {
+    api.getRbList.mockResolvedValue({ ...response(), rb_pass: 0 })
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    await dialog()
+    await verification()
+    expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull()
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+  })
+
+  it('密钥输入框回车仅提交一次，输入法组合按键不提交', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    await dialog()
+    await password('012345')
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="安全密钥"]')!
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true }))
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    api.cleanRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue(response(files.slice(1)))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat: true }))
+    await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
+    expect(api.cleanRbFiles).toHaveBeenCalledOnce()
+    expect(api.cleanRbFiles).toHaveBeenCalledWith({ 'rid[0]': 'rb-1', 'password': '012345' })
+  })
+
+  it('取消状态检查后，迟到的响应不会覆盖下一次验证', async () => {
+    let complete!: (value: { state: boolean, data: { is_new: boolean, is_set: boolean } }) => void
+    api.getSecurityKeyStatus.mockImplementationOnce(() => new Promise((resolve) => {
+      complete = resolve
+    }))
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    const proceed = button('继续验证', confirmation)
+    proceed.click()
+    proceed.click()
+    await nextTick()
+    expect(api.getSecurityKeyStatus).toHaveBeenCalledOnce()
+    expect(button('取消', confirmation).disabled).toBe(false)
+    button('取消', confirmation).click()
+    await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    button('彻底删除').click()
+    await dialog()
+    await verification()
+    complete({ state: true, data: { is_new: false, is_set: true } })
+    await nextTick()
+    expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('安全密钥需要升级')
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+  })
+
+  it('按 Drive 的文件类型图标显示文档和视频清晰度', async () => {
+    api.getRbList.mockResolvedValue(response([
+      { ...files[0]!, ico: 'txt' },
+      { ...files[0]!, id: 'video', file_name: '视频.mp4', ico: 'mp4', iv: 1, vdi: 5 },
+    ]))
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt').querySelector('img')?.getAttribute('src')).toContain('/document/txt.svg'))
+    expect(row('视频.mp4').querySelector('img')?.getAttribute('src')).toContain('/video_quality/4k.svg')
+  })
+
+  it('在头部提供独立的刷新、清空和每页数量操作', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    expect(button('刷新回收站', root)).toBeDefined()
+    expect(button('清空回收站', root)).toBeDefined()
+    expect(button('每页数量，当前115项', root)).toBeDefined()
+  })
+
+  it('像 Drive 一样在选择时切换顶部状态与底部操作，退出后恢复分页', async () => {
+    api.getRbList.mockResolvedValue(response(files, '116'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(root.querySelector('[aria-label="回收站分页"]')).not.toBeNull()
+    row('旅行笔记.txt').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+    await nextTick()
+    expect(button('退出多选').textContent).toContain('1 项')
+    expect(button('还原')).toBeDefined()
+    await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull())
+    expect(row('旅行笔记.txt').querySelector('button')).toBeNull()
+    button('全选').click()
+    await nextTick()
+    expect(button('退出多选').textContent).toContain('2 项')
+    expect(checkbox('选择 正在还原的目录').checked).toBe(false)
+    button('退出多选').click()
+    await nextTick()
+    expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
+    expect(root.querySelector('[aria-label="回收站分页"]')).not.toBeNull()
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(false)
+  })
+
+  it('沿用 Drive 的 Ctrl/Shift 选择，右键操作当前选择且弹窗中保留选择', async () => {
+    api.getRbList.mockResolvedValue(response([...files, { ...files[0]!, id: 'rb-unselected', file_name: '未选择的文件.txt' }]))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    row('旅行笔记.txt').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+    row('旅行照片').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await nextTick()
+    expect(button('退出多选').textContent).toContain('2 项')
+    row('旅行笔记.txt').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 120 }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站操作"]')).not.toBeNull())
+    const menu = document.querySelector('[role="menu"][aria-label="回收站操作"]')!
+    button('还原', menu).click()
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('将 2 项还原')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }))
+    expect(checkbox('选择 正在还原的目录').checked).toBe(false)
+    expect(checkbox('选择 未选择的文件.txt').checked).toBe(false)
+    button('取消', confirmation).click()
+    await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
+    expect(checkbox('选择 旅行照片').checked).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
+  })
+
+  it('使用 Drive 的布局切换并记住偏好，从更多操作调整每页数量', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    button('切换布局，当前卡片').click()
+    await nextTick()
+    expect(button('切换布局，当前列表')).toBeDefined()
+    button('更多操作').click()
+    await vi.waitFor(() => expect(document.querySelector('select[aria-label="每页数量"]')).not.toBeNull())
+    const size = document.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    size.value = '30'
+    size.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' }))
+    apps.pop()!.unmount()
+    root.remove()
+    const reopened = mount()
+    await vi.waitFor(() => expect(reopened.textContent).toContain('旅行笔记.txt'))
+    expect(button('切换布局，当前列表')).toBeDefined()
+  })
+
+  it('展示文件原位置与还原状态，翻页后展示下一页', async () => {
+    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(root.textContent).toContain('文档')
+    expect(root.textContent).toContain('根目录')
+    expect(root.textContent).toContain('还原中')
+    expect(root.querySelector('time')?.getAttribute('datetime')).toBe('2026-09-08T00:00:00.000Z')
+    expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 115, format: 'json' })
+
+    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-4', file_name: '下一页.txt' }], '116'))
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('下一页.txt'))
+    expect(root.textContent).not.toContain('旅行笔记.txt')
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 115, limit: 115, format: 'json' })
+  })
+
+  it('翻页成功后像 Drive 一样回到列表顶部', async () => {
+    api.getRbList.mockResolvedValue(response(files, '230'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    vi.mocked(window.scrollTo).mockClear()
+    button('下一页').click()
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 115, limit: 115, format: 'json' }))
+    await nextTick()
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+  })
+
+  it('全选当前页可操作的项目，确认后批量还原并刷新列表', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(checkbox('选择 正在还原的目录').disabled).toBe(true)
+    await all()
+    await nextTick()
+    expect(button('退出多选').textContent).toContain('2 项')
+    button('还原').click()
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('2 项')
+    expect(confirmation.textContent).toContain('旅行笔记.txt')
+    expect(confirmation.textContent).toContain('旅行照片')
+    expect(api.restoreRbFiles).not.toHaveBeenCalled()
+
+    api.restoreRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue(response([files[2]!]))
+    button('确认还原', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
+    expect(api.restoreRbFiles).toHaveBeenCalledWith({ 'rid[0]': 'rb-1', 'rid[1]': 'rb-2' })
+    expect(root.textContent).toContain('已提交还原 2 项')
+    expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
+  })
+
+  it('彻底删除仅发送确认项目的 ID，并校验密钥且保留前导零', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await select('旅行笔记.txt')
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('旅行笔记.txt')
+    expect(confirmation.textContent).not.toContain('旅行照片')
+    expect(confirmation.textContent).toContain('无法恢复')
+    await verification()
+    expect(button('确认彻底删除', confirmation).disabled).toBe(true)
+    await password('12345')
+    expect(button('确认彻底删除', confirmation).disabled).toBe(true)
+    await password('abcdef')
+    expect(button('确认彻底删除', confirmation).disabled).toBe(true)
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+
+    await password('012345')
+    api.cleanRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue(response(files.slice(1)))
+    button('确认彻底删除', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
+    expect(api.cleanRbFiles).toHaveBeenCalledWith({ 'rid[0]': 'rb-1', 'password': '012345' })
+    expect(api.cleanAllRbFiles).not.toHaveBeenCalled()
+    expect(root.textContent).toContain('旅行照片')
+    expect(root.textContent).not.toContain('已彻底删除 1 项')
+  })
+
+  it.each([
+    { name: '空数组', data: [] },
+    { name: '空对象', data: {} },
+    { name: '空值', data: null },
+    { name: '缺失列表', data: undefined },
+  ])('清空明确作用于全部页面，返回$name后仍显示完整空状态', async ({ data }) => {
+    api.getRbList.mockResolvedValue(response(files, '116'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await globalAction('清空回收站')
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('全部 116 项')
+    expect(confirmation.textContent).toContain('包括其他页面')
+    expect(confirmation.textContent).toContain('无法恢复')
+    await password('012345')
+    api.cleanAllRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue({ ...response([]), data })
+    button('确认清空', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('回收站为空'))
+    expect(root.querySelector('h1')?.textContent).toBe('回收站')
+    expect(button('刷新回收站', root).disabled).toBe(false)
+    expect(api.cleanAllRbFiles).toHaveBeenCalledWith({ password: '012345' })
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    button('更多操作').click()
+    await vi.waitFor(() => expect(button('清空回收站').disabled).toBe(true))
+  })
+
+  it('直接进入空回收站时兼容真实响应缺失 data，且刷新后仍可查看文件', async () => {
+    api.getRbList.mockResolvedValueOnce({ count: '0', rb_pass: 0, state: true, error: '', offset: 0, page_size: 115, order: 'dtime', is_asc: 0 })
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('回收站为空'))
+    expect(root.querySelector('h1')?.textContent).toBe('回收站')
+    expect(button('清空回收站', root).disabled).toBe(true)
+    button('刷新回收站', root).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(root.textContent).not.toContain('回收站为空')
+  })
+
+  it('末页最后一项还原后回到仍有文件的上一页', async () => {
+    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    api.getRbList.mockResolvedValueOnce(response([{ ...files[0]!, id: 'rb-last', file_name: '末页文件.txt' }], '116'))
+    button('下一页').click()
+    await vi.waitFor(() => expect(root.textContent).toContain('末页文件.txt'))
+    await select('末页文件.txt')
+    button('还原').click()
+    const confirmation = await dialog()
+    api.restoreRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValueOnce(response([], '115')).mockResolvedValue(response(files, '115'))
+    button('确认还原', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    expect(root.textContent).not.toContain('回收站为空')
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 115, format: 'json' })
+    expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
+  })
+
+  it('翻页失败后仍可选择当前列表，重试继续请求目标页', async () => {
+    api.getRbList.mockResolvedValueOnce(response(files, '116'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    api.getRbList.mockRejectedValueOnce(new Error('网络断开'))
+    button('下一页').click()
+    await vi.waitFor(() => expect(root.textContent).toContain('网络断开'))
+    await select('旅行笔记.txt')
+    expect(root.textContent).toContain('旅行笔记.txt')
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
+    api.getRbList.mockImplementation(async (params: { offset: number }) => params.offset === 115
+      ? response([{ ...files[0]!, id: 'rb-next', file_name: '下一页文件.txt' }], '116')
+      : response(files, '116'))
+    button('重试').click()
+    await vi.waitFor(() => expect(root.textContent).toContain('下一页文件.txt'))
+    expect(root.textContent).not.toContain('旅行笔记.txt')
+    expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
+  })
+
+  it('初次加载失败不显示空回收站，重试后可以查看文件', async () => {
+    api.getRbList.mockResolvedValueOnce({ state: false, message: '暂时无法读取回收站' })
+    const root = mount()
+    expect(root.textContent).toContain('正在加载回收站')
+    await vi.waitFor(() => expect(root.textContent).toContain('暂时无法读取回收站'))
+    expect(root.textContent).not.toContain('回收站为空')
+    button('重试').click()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+  })
+
+  it.each(['还原', '彻底删除', '清空回收站'])('取消%s后保留选择与数据，并清除已输入的密钥', async (action) => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    if (action !== '清空回收站')
+      await select('旅行笔记.txt')
+    await act(action)
+    const confirmation = await dialog()
+    if (action !== '还原')
+      await password('012345')
+    button('取消', confirmation).click()
+    await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(action !== '清空回收站')
+    expect(root.textContent).toContain('旅行照片')
+    expect(api.restoreRbFiles).not.toHaveBeenCalled()
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    expect(api.cleanAllRbFiles).not.toHaveBeenCalled()
+    await act(action)
+    await dialog()
+    if (action !== '还原') {
+      await verification()
+      expect(document.querySelector<HTMLInputElement>('input[aria-label="安全密钥"]')?.value).toBe('')
+    }
+  })
+
+  it.each(['state', 'throw'])('批量删除发生 %s 失败时保留数据和选择，可在原弹窗重试', async (failure) => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await all()
+    await nextTick()
+    button('彻底删除').click()
+    const confirmation = await dialog()
+    await password('012345')
+    if (failure === 'state')
+      api.cleanRbFiles.mockResolvedValueOnce({ state: false, message: '安全密钥错误' })
+    if (failure === 'throw')
+      api.cleanRbFiles.mockRejectedValueOnce(new Error('网络断开'))
+    button('确认彻底删除', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.querySelector('[role="alert"]')?.textContent).toBe(failure === 'state' ? '安全密钥错误' : '网络断开'))
+    expect(root.textContent).toContain('旅行笔记.txt')
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
+    expect(checkbox('选择 旅行照片').checked).toBe(true)
+    expect(root.textContent).not.toContain('已彻底删除')
+    api.cleanRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue(response([files[2]!]))
+    button('确认彻底删除', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
+    expect(api.cleanRbFiles).toHaveBeenLastCalledWith({ 'rid[0]': 'rb-1', 'rid[1]': 'rb-2', 'password': '012345' })
+    expect(api.cleanAllRbFiles).not.toHaveBeenCalled()
+  })
+
+  it.each(['彻底删除 旅行笔记.txt', '清空回收站'])('未设置密钥时阻止%s并提供安全设置入口', async (action) => {
+    api.getRbList.mockResolvedValue({ ...response(), rb_pass: 0 })
+    api.getSecurityKeyStatus.mockResolvedValue({ state: true, data: { is_new: false, is_set: false } })
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await act(action)
+    const confirmation = await dialog()
+    button('继续验证', confirmation).click()
+    await vi.waitFor(() => expect(confirmation.textContent).toContain('尚未设置安全密钥'))
+    expect(confirmation.querySelector('input[type="password"]')).toBeNull()
+    expect(confirmation.textContent).not.toContain(action === '清空回收站' ? '确认清空' : '确认彻底删除')
+    expect(confirmation.querySelector('a')?.getAttribute('href')).toBe('https://115.com/?nav=safe&child=user&mode=my_set&type=superpwd')
+    expect(api.cleanRbFiles).not.toHaveBeenCalled()
+    expect(api.cleanAllRbFiles).not.toHaveBeenCalled()
+  })
+
+  it('还原提交期间禁用重复提交和取消，成功后只刷新列表', async () => {
+    let complete!: (value: { state: boolean }) => void
+    api.restoreRbFiles.mockImplementation(() => new Promise((resolve) => {
+      complete = resolve
+    }))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await select('旅行笔记.txt')
+    button('还原').click()
+    const confirmation = await dialog()
+    button('确认还原', confirmation).click()
+    button('确认还原', confirmation).click()
+    await nextTick()
+    expect(button('确认还原', confirmation).disabled).toBe(true)
+    expect(button('取消', confirmation).disabled).toBe(true)
+    expect(checkbox('选择 旅行笔记.txt').disabled).toBe(true)
+    expect(api.restoreRbFiles).toHaveBeenCalledOnce()
+    api.getRbList.mockRejectedValueOnce(new Error('刷新失败'))
+    complete({ state: true })
+    await vi.waitFor(() => expect(root.textContent).toContain('刷新失败'))
+    expect(root.textContent).toContain('已提交还原 1 项')
+    api.getRbList.mockResolvedValue(response(files.slice(1)))
+    button('重试').click()
+    await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
+    expect(api.restoreRbFiles).toHaveBeenCalledOnce()
+  })
+})

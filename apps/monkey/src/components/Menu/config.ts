@@ -36,9 +36,10 @@ export const MENU_CONFIG: MenuItem[] = [
   //   name: '分享',
   //   to: '/drive/share',
   // },
-  // {
-  //   icon: 'material-icon-theme:folder-trash',
-  //   name: '回收站',
-  //   to: '/drive/trash',
-  // },
+  {
+    icon: I.DELETE,
+    name: '回收站',
+    to: { name: 'trash' },
+    activeMatch: { name: 'trash' },
+  },
 ]

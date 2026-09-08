@@ -1,12 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import type { IconValue } from '@/icons'
-import type { FileIcon, IconUrl } from '@/utils/utils115'
 import { Image } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
-import { I, Icon } from '@/icons'
-import { Utils115 } from '@/utils/utils115'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
 
 const FileItemThumbnail = defineComponent({
@@ -71,10 +68,6 @@ const FileItemThumbnail = defineComponent({
       imageReady.value = false
       imageError.value = undefined
     })
-
-    function isIconUrl(icon: FileIcon): icon is IconUrl {
-      return icon.startsWith('https://')
-    }
 
     function renderActressCover() {
       return (
@@ -194,70 +187,8 @@ const FileItemThumbnail = defineComponent({
       )
     }
 
-    function renderOfficialIcon(iconUrl: string, fill = false) {
-      return (
-        <Image
-          class={[
-            'relative cursor-grab',
-            fill
-              ? 'h-full w-full'
-              : 'group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%] group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-14',
-          ]}
-          src={iconUrl}
-          fit="contain"
-          fallback={<Icon name={I.DOCUMENT} class="text-base-content/40 h-full w-full" />}
-          draggable={false}
-          {...{ onMousedown: props.onMouseDown }}
-        />
-      )
-    }
-
-    function renderFolderCover(icon: IconValue, fill = false) {
-      return (
-        <div
-          class={[
-            'relative cursor-grab',
-            fill
-              ? 'h-full w-full'
-              : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-14',
-          ]}
-          onMousedown={props.onMouseDown}
-        >
-          <Icon
-            class="text-primary/80 h-full w-auto drop-shadow-md"
-            name={icon}
-          />
-        </div>
-      )
-    }
-
-    function renderFileIcon(icon: IconValue, fill = false) {
-      return (
-        <div
-          class={[
-            'relative cursor-grab object-contain',
-            fill
-              ? 'h-full w-full'
-              : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-14',
-          ]}
-          onMousedown={props.onMouseDown}
-        >
-          <Icon
-            class="h-full w-full"
-            name={icon}
-          />
-        </div>
-      )
-    }
-
     function renderFallback(fill = false) {
-      const icon = Utils115.getFileIcon(props.data)
-
-      if (isIconUrl(icon))
-        return renderOfficialIcon(icon, fill)
-      if (props.isFolder)
-        return renderFolderCover(icon, fill)
-      return renderFileIcon(icon, fill)
+      return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
     }
 
     function renderErrorFallback() {

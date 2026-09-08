@@ -13,6 +13,13 @@ export interface RouteNamedMap {
     Record<never, never>,
     Record<never, never>
   >
+  /** 回收站 */
+  trash: RouteRecordInfo<
+    'trash',
+    '/drive/trash',
+    Record<never, never>,
+    Record<never, never>
+  >
   /** 网盘页 */
   drive: RouteRecordInfo<
     'drive',

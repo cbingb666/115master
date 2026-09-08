@@ -1,5 +1,13 @@
 import type { ApiResponseBase } from '../../share/base.ts'
 
+/** 关键操作使用的安全密钥状态；is_set 标记旧密钥，is_new 标记新版密钥。 */
+export type SecurityKeyStatus = ApiResponseBase<{
+  data: {
+    is_new: boolean | 0 | 1
+    is_set: boolean | 0 | 1
+  }
+}>
+
 /** 获取用户信息 */
 export type UserAq = ApiResponseBase<{
   data: {
