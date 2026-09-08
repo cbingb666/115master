@@ -74,6 +74,10 @@ const FileItem = defineComponent({
       type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
       default: () => {},
     },
+    onExtract: {
+      type: Function as PropType<(data: Share.Entity.FilesItem) => void | Promise<void>>,
+      default: undefined,
+    },
     /** 文件夹 CID（用于图片预览） */
     cid: {
       type: String,
@@ -109,6 +113,7 @@ const FileItem = defineComponent({
       order: props.order,
       asc: props.asc,
       onPreview: props.onPreview,
+      onExtract: props.onExtract,
     })
     const inViewport = useViewportVisibility(itemRef)
 

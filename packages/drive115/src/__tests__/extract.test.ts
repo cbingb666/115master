@@ -1,4 +1,5 @@
 import type { IRequest } from '@115master/shared'
+import { FetchRequest } from '@115master/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { ExtractApiClient } from '../clients/extract/client.ts'
 import { Crypto115 } from '../core/crypto.ts'
@@ -173,6 +174,36 @@ describe('extractApiClient', () => {
   })
 
   describe('addExtractFile', () => {
+    it('encodes each selected name as a separate form field without splitting commas', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({
+        state: true,
+        data: { extract_id: 'task' },
+      })))
+      try {
+        const request = new FetchRequest()
+        const client = new ExtractApiClient({
+          fetchRequest: request,
+          proApiRequest: request,
+          crypto115: new Crypto115(),
+        })
+        await client.addExtractFile({
+          pick_code: pickCode,
+          extract_file: ['第一章,第二章.txt', 'a&b.txt'],
+          extract_dir: ['资料'],
+          to_pid: '20',
+          paths: '文件/文档',
+        })
+        const body = new URLSearchParams(String(fetch.mock.calls[0]?.[1]?.body))
+        expect(body.getAll('extract_file[]')).toEqual(['第一章,第二章.txt', 'a&b.txt'])
+        expect(body.getAll('extract_dir[]')).toEqual(['资料'])
+        expect(body.get('paths')).toBe('文件/文档')
+        expect(body.get('to_pid')).toBe('20')
+      }
+      finally {
+        fetch.mockRestore()
+      }
+    })
+
     it('saves files to drive directory', async () => {
       const { client, post } = createClient(
         vi.fn(),

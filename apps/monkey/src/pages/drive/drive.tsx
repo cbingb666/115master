@@ -170,6 +170,7 @@ const Drive = defineComponent({
         router,
         alert: opts => modal.alert(opts),
         onPreview: preview,
+        onExtract: actions.extract,
       })
     }
 
@@ -665,6 +666,7 @@ const Drive = defineComponent({
                 asc={store.asc}
                 {...itemProps(item, dragging)}
                 onPreview={() => preview(item)}
+                onExtract={actions.extract}
               />
             ),
             overlay: () => (

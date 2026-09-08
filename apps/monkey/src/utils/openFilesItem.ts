@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import { isExtractable } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 
 /** 文件项的可打开链接：路由跳转 / 外链 / 无（图片预览或不支持） */
@@ -38,6 +39,7 @@ export interface OpenFilesItemCtx {
   alert: (opts: { title?: string, content: string, confirmText?: string }) => void
   folderPreview?: { open: (item: Share.Entity.FilesItem) => Promise<void> } | null
   onPreview?: (item: Share.Entity.FilesItem) => void
+  onExtract?: (item: Share.Entity.FilesItem) => void | Promise<void>
 }
 
 /** 打开文件项：路由跳转 / 外链 / 图片预览 / 不支持提示。供 useFileItem.open 与列表层 onOpen 共用 */
@@ -45,6 +47,10 @@ export async function openFilesItem(
   item: Share.Entity.FilesItem,
   ctx: OpenFilesItemCtx,
 ): Promise<void> {
+  if (isExtractable(item) && ctx.onExtract) {
+    await ctx.onExtract(item)
+    return
+  }
   const link = resolveFileLink(item)
   if (link) {
     if (link.to) {

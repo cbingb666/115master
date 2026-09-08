@@ -39,10 +39,17 @@ export class ExtractApiClient extends BaseApiClient {
 
   /** 保存解压文件到网盘目录 */
   async addExtractFile(params: Req.AddExtractFile): Promise<Drive115Response<Res.AddExtractFile>> {
+    const data = new URLSearchParams({
+      pick_code: params.pick_code,
+      to_pid: params.to_pid,
+      paths: params.paths,
+    })
+    params.extract_file?.forEach(name => data.append('extract_file[]', name))
+    params.extract_dir?.forEach(name => data.append('extract_dir[]', name))
     return this.handle<Res.AddExtractFile>(
       this.fetchRequest.post(
         new URL('/files/add_extract_file', URL_115.WEB_API).href,
-        { data: params },
+        { data: data.toString() },
       ).then(r => r.json()),
     )
   }

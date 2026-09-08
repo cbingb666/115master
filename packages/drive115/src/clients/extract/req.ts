@@ -10,9 +10,9 @@ export interface PushExtract {
 export interface ExtractInfo {
   /** 文件提取码 */
   pick_code: string
-  /** 文件名（子目录时传入，根目录为空） */
+  /** 包内完整相对目录路径（如 资料/文档，根目录为空） */
   file_name?: string
-  /** 路径（根目录为 "文件"） */
+  /** 固定为 "文件"，目录路径通过 file_name 传入 */
   paths?: string
   /** 分页游标 */
   next_marker?: string

@@ -63,7 +63,7 @@ describe('useDrivePageActions', () => {
 
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
       ['top', 'star', 'tag', 'shortcut'],
-      ['download', 'move', 'improve', 'rename'],
+      ['download', 'extract', 'move', 'improve', 'rename'],
       ['delete'],
     ])
     expect(toValue(action('top').label)).toBe('取消置顶')
@@ -72,6 +72,17 @@ describe('useDrivePageActions', () => {
     expect(toValue(action('star').tone)).toBe('primary')
     expect(toValue(action('improve').visible)).toBe(true)
     expect(toValue(action('rename').visible)).toBe(true)
+  })
+
+  it.each([
+    { fc: 1 as const, ico: 'ZIP', pc: 'pick', visible: true },
+    { fc: 1 as const, ico: 'mp4', pc: 'pick', visible: false },
+    { fc: 0 as const, ico: 'zip', pc: 'pick', visible: false },
+    { fc: 1 as const, ico: 'zip', pc: '', visible: false },
+  ])('解压菜单根据压缩文件类型与提取码显示：$ico / $fc / $pc', (file) => {
+    const { action, selected } = setup()
+    selected[0] = item(file)
+    expect(toValue(action('extract').visible)).toBe(file.visible)
   })
 
   it('把当前目录和选择态传给页面操作', async () => {

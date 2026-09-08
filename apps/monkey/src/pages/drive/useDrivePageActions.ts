@@ -6,7 +6,7 @@ import type { useShortcutStore } from '@/store/shortcutList'
 import { computed } from 'vue'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
-import { getFilesItemId } from '@/utils/filesItem'
+import { getFilesItemId, isExtractable } from '@/utils/filesItem'
 
 type DriveAction = ReturnType<typeof useDriveAction>
 type DriveStore = ReturnType<typeof useDriveStore>
@@ -85,6 +85,11 @@ export function useDrivePageActions(
       await commit([{ id: getFilesItemId(item), patch: { n } }])
   }
 
+  async function extract(item: Share.Entity.FilesItem) {
+    if (isExtractable(item) && await action.extract(item))
+      await store.afterAction()
+  }
+
   async function remove() {
     const cid = parent.value
     const items = [...values.value]
@@ -135,6 +140,16 @@ export function useDrivePageActions(
       leading: actionIcon(I.DOWNLOAD),
       visible: computed(() => values.value.some(item => item.fc === 1)),
       onSelect: () => action.downloadBatch(values.value),
+    },
+    extract: {
+      id: 'extract',
+      label: '解压缩',
+      leading: actionIcon(I.FILE_ARCHIVE),
+      visible: computed(() => values.value.length === 1 && isExtractable(values.value[0])),
+      onSelect: async () => {
+        if (values.value.length === 1)
+          await extract(values.value[0])
+      },
     },
     top: {
       id: 'top',
@@ -194,7 +209,7 @@ export function useDrivePageActions(
 
   const groups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
-    [atoms.download, atoms.move, atoms.improve, atoms.rename],
+    [atoms.download, atoms.extract, atoms.move, atoms.improve, atoms.rename],
     [atoms.delete],
   ]
 
@@ -203,5 +218,6 @@ export function useDrivePageActions(
     newFolder,
     cloudDownload,
     dragMove,
+    extract,
   }
 }

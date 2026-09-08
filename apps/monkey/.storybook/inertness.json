@@ -139,6 +139,48 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "app-extractcontent--default",
+      "docs": "app-extractcontent--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-extractcontent--default:selects-archive-contents-with-the-keyboard-and-saves-them"
+      ],
+      "ready": "[aria-label=\"压缩包内容\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"status\"]",
+          "text": "已选 0 项"
+        }
+      ]
+    },
+    {
+      "id": "app-extractcontent--password",
+      "docs": "app-extractcontent--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-extractcontent--password:submits-the-password-with-enter-and-shows-the-archive-contents"
+      ],
+      "ready": "input[type=\"password\"]",
+      "outcomes": [
+        {
+          "selector": "input[type=\"password\"]",
+          "count": 1
+        },
+        {
+          "selector": "[aria-label=\"解压文件列表\"]",
+          "count": 0
+        }
+      ]
     }
   ]
 }

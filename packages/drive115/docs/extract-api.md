@@ -9,6 +9,7 @@
 ## 文件分类标识
 
 文件列表（`/files`）响应中的 `class` 字段：
+
 - `"RAR"` — 未解压的压缩包
 - `"RAR_EXTRACT"` — 已解压或解压中的压缩包
 
@@ -26,16 +27,16 @@ GET/POST https://webapi.115.com/files/push_extract
 
 **GET** — 查询解压状态：
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `pick_code` | string | 是 | 文件提取码 |
+| 参数        | 类型   | 必填 | 说明       |
+| ----------- | ------ | ---- | ---------- |
+| `pick_code` | string | 是   | 文件提取码 |
 
 **POST** — 发起解压 / 提交密码：
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `pick_code` | string | 是 | 文件提取码 |
-| `secret` | string | 否 | 压缩包密码（加密文件时必须） |
+| 参数        | 类型   | 必填 | 说明                         |
+| ----------- | ------ | ---- | ---------------------------- |
+| `pick_code` | string | 是   | 文件提取码                   |
+| `secret`    | string | 否   | 压缩包密码（加密文件时必须） |
 
 **响应**:
 
@@ -55,20 +56,20 @@ GET/POST https://webapi.115.com/files/push_extract
 
 **`unzip_status` 状态码**:
 
-| 值 | 含义 | 后续操作 |
-|----|------|----------|
-| `0` | 未开始 | POST 发起解压 |
-| `1` | 解压中 | 轮询 GET，`progress` 为 0-100 |
-| `2` | 压缩包异常 | 解压失败，不可恢复 |
-| `3` | 解压失败 | 可重试 |
-| `4` | 已解压完成 | 调用 `extract_info` 浏览文件 |
-| `6` | 需要密码 | POST 附带 `secret` |
-| `7` | 不支持的格式 | - |
+| 值  | 含义         | 后续操作                      |
+| --- | ------------ | ----------------------------- |
+| `0` | 未开始       | POST 发起解压                 |
+| `1` | 解压中       | 轮询 GET，`progress` 为 0-100 |
+| `2` | 压缩包异常   | 解压失败，不可恢复            |
+| `3` | 解压失败     | 可重试                        |
+| `4` | 已解压完成   | 调用 `extract_info` 浏览文件  |
+| `6` | 需要密码     | POST 附带 `secret`            |
+| `7` | 不支持的格式 | -                             |
 
 **错误码**:
 
-| code | 含义 |
-|------|------|
+| code    | 含义               |
+| ------- | ------------------ |
 | `51001` | 非会员，无解压权限 |
 
 ---
@@ -79,13 +80,13 @@ GET/POST https://webapi.115.com/files/push_extract
 GET https://webapi.115.com/files/extract_info
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `pick_code` | string | 文件提取码 |
-| `file_name` | string | 文件/目录名（根目录为空） |
-| `paths` | string | 路径（根目录为 `"文件"`） |
-| `next_marker` | string | 分页游标 |
-| `page_count` | number | 每页数量（最大 999） |
+| 参数          | 类型   | 说明                                               |
+| ------------- | ------ | -------------------------------------------------- |
+| `pick_code`   | string | 文件提取码                                         |
+| `file_name`   | string | 包内完整相对目录路径，如 `资料/文档`（根目录为空） |
+| `paths`       | string | 固定为 `"文件"`                                    |
+| `next_marker` | string | 分页游标                                           |
+| `page_count`  | number | 每页数量（最大 999）                               |
 
 **响应**:
 
@@ -126,13 +127,18 @@ GET https://webapi.115.com/files/extract_info
 POST https://webapi.115.com/files/add_extract_file
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `pick_code` | string | 原始压缩包的提取码 |
-| `extract_file` | string[] | 选中的文件列表 |
-| `extract_dir` | string[] | 选中的目录列表 |
-| `to_pid` | string | 目标网盘目录 cid |
-| `paths` | string | 当前浏览路径 |
+| 参数           | 类型     | 说明               |
+| -------------- | -------- | ------------------ |
+| `pick_code`    | string   | 原始压缩包的提取码 |
+| `extract_file` | string[] | 选中的文件列表     |
+| `extract_dir`  | string[] | 选中的目录列表     |
+| `to_pid`       | string   | 目标网盘目录 cid   |
+| `paths`        | string   | 当前浏览路径       |
+
+保存时 `paths` 为 `文件` 或 `文件/资料/文档`，所选名称相对于该路径。
+客户端接收数组，发送表单时编码为重复的 `extract_file[]` / `extract_dir[]` 字段，不能将数组转为逗号分隔字符串。
+
+参数细节参考 [p115client 原始实现](https://github.com/ChenyangGao/p115client/blob/main/p115client/client.py)。
 
 **响应**:
 
@@ -174,10 +180,10 @@ GET https://webapi.115.com/files/add_extract_file?extract_id=xxx
 GET https://webapi.115.com/files/extract_folders
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `pick_code` | string | 原始压缩包提取码 |
-| `full_dir_name` | string | 文件夹完整路径 |
+| 参数            | 类型   | 说明             |
+| --------------- | ------ | ---------------- |
+| `pick_code`     | string | 原始压缩包提取码 |
+| `full_dir_name` | string | 文件夹完整路径   |
 
 **响应**:
 
@@ -196,10 +202,10 @@ POST 方法用于验证文件数量：
 POST https://webapi.115.com/files/extract_folders
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `pick_code` | string | 原始压缩包提取码 |
-| `full_dir_name` | string | 逗号分隔的目录列表 |
+| 参数             | 类型   | 说明               |
+| ---------------- | ------ | ------------------ |
+| `pick_code`      | string | 原始压缩包提取码   |
+| `full_dir_name`  | string | 逗号分隔的目录列表 |
 | `full_file_name` | string | 逗号分隔的文件列表 |
 
 **响应**: `{state: true, data: {limit_state: true}}` — 超过 1 万文件则 `code=51008`
@@ -212,10 +218,10 @@ POST https://webapi.115.com/files/extract_folders
 GET https://webapi.115.com/files/extract_down_file
 ```
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `dl` | number | 固定为 `1` |
-| `pick_code` | string | 原始压缩包提取码 |
+| 参数        | 类型   | 说明                     |
+| ----------- | ------ | ------------------------ |
+| `dl`        | number | 固定为 `1`               |
+| `pick_code` | string | 原始压缩包提取码         |
 | `full_name` | string | 文件在压缩包内的完整路径 |
 
 **响应**:
@@ -260,7 +266,7 @@ GET push_extract           // 查询状态
 
 解压进度轮询和文件保存进度轮询通过 Web Worker (`bg_unzip.js`) 实现：
 
-```javascript
+```text
 // 轮询解压进度
 worker.postMessage({ type: "start", data: { pick_code } })
 worker.onmessage → { type: "update", data: { unzip_status, progress } }
