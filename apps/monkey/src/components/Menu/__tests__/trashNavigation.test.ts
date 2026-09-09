@@ -10,7 +10,7 @@ it('用户从侧栏进入回收站，显示独立页面并保持当前入口标�
   const history = createMemoryHistory()
   const router = createRouter({
     history,
-    routes: routes.map(route => ({
+    routes: createRouter({ history: createMemoryHistory(), routes }).getRoutes().filter(route => route.name).map(route => ({
       path: route.path,
       name: route.name,
       component: {

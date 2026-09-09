@@ -7,7 +7,7 @@ import { Api } from '@115master/drive115'
 import { ActionMenu, Button, DndMonitor, DndSource } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver, useScroll } from '@vueuse/core'
-import { computed, defineComponent, ref, TransitionGroup } from 'vue'
+import { computed, defineComponent, onBeforeMount, ref, TransitionGroup } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
@@ -61,6 +61,12 @@ const SiderContent = defineComponent({
     const shortcuts = useShortcutStore()
     const avatars = useActressAvatars(() => shortcuts.items.map(item => item.name))
     const tags = useTagStore()
+    onBeforeMount(() => {
+      if (shortcuts.items.length === 0 && !shortcuts.loading)
+        void shortcuts.load()
+      if (tags.tags.length === 0 && !tags.loading)
+        void tags.load()
+    })
     const viewport = ref<HTMLElement>()
     const content = ref<HTMLElement>()
     const scroll = useScroll(viewport)

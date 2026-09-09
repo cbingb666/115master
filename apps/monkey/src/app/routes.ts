@@ -14,15 +14,25 @@ export const routes: RouteRecordRaw[] = [
   },
 
   {
-    name: 'trash',
-    path: '/drive/trash',
-    component: () => import('../pages/trash/trash'),
-  },
-
-  {
-    name: 'drive',
-    path: '/drive/:area?/:cid?',
-    component: async () => import('../pages/drive/drive'),
+    path: '/',
+    component: () => import('./DriveLayout'),
+    children: [
+      {
+        name: 'trash',
+        path: '/drive/trash',
+        component: () => import('../pages/trash/trash'),
+      },
+      {
+        name: 'drive',
+        path: '/drive/:area?/:cid?',
+        component: () => import('../pages/drive/drive'),
+      },
+      {
+        name: 'tags',
+        path: '/tags',
+        component: () => import('../pages/tags/tags'),
+      },
+    ],
   },
 
   {
@@ -35,11 +45,6 @@ export const routes: RouteRecordRaw[] = [
     },
   },
 
-  {
-    name: 'tags',
-    path: '/tags',
-    component: () => import('../pages/tags/tags'),
-  },
   {
     name: 'video',
     path: '/video/:pickCode',

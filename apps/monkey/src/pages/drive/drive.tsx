@@ -4,6 +4,7 @@ import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useSiderDragMove } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import {
@@ -18,11 +19,8 @@ import {
   FileViewType,
   FILTER_OPTIONS,
   FilterOptions,
-  Layout,
   Main,
   PageSizeOptions,
-  Sider,
-  SiderContent,
   SORT_OPTIONS,
   SortOptions,
   TagFilterOptions,
@@ -37,7 +35,6 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
-import { useTagStore } from '@/store/tagList'
 import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
@@ -81,7 +78,6 @@ const Drive = defineComponent({
 
     const store = useDriveStore()
     const shortcuts = useShortcutStore()
-    const tags = useTagStore()
     const modal = useAppModal()
     const search = useGlobalSearch()
     const bp = useBreakpoints(breakpointsTailwind)
@@ -199,6 +195,8 @@ const Drive = defineComponent({
     function handleDragMove(cid: string, originItems: Share.Entity.FilesItem[]) {
       return actions.dragMove(cid, originItems, exitSelectMode)
     }
+
+    useSiderDragMove(handleDragMove)
 
     const sorter = computed(() => ({
       asc: store.asc ?? 0,
@@ -720,9 +718,6 @@ const Drive = defineComponent({
     })
 
     onBeforeMount(() => {
-      shortcuts.load()
-      if (tags.tags.length === 0 && !tags.loading)
-        tags.load()
       if (route.query.offline_url)
         actions.cloudDownload(route.query.offline_url as string)
     })
@@ -730,28 +725,19 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <div
-            class="drive-page flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)]"
-          >
-            <Layout class="[--navbar-frosted-glass-height:var(--navbar-height)]">
-              <Sider>
-                <SiderContent onDragMove={handleDragMove} />
-              </Sider>
-              <Main ref={mainRef} class="relative flex min-h-screen flex-col">
-                {renderHeader(active)}
-                <ActionMenu
-                  aria-label="文件操作"
-                  groups={pathActions.groups}
-                  open={pathMenuShow.value}
-                  position={pathMenuPosition.value}
-                  onUpdate:open={open => pathMenuShow.value = open}
-                />
-                {renderFilters()}
-                {renderList(active)}
-                {renderBottom()}
-              </Main>
-            </Layout>
-          </div>
+          <Main ref={mainRef} class="drive-page relative flex min-h-screen flex-col">
+            {renderHeader(active)}
+            <ActionMenu
+              aria-label="文件操作"
+              groups={pathActions.groups}
+              open={pathMenuShow.value}
+              position={pathMenuPosition.value}
+              onUpdate:open={open => pathMenuShow.value = open}
+            />
+            {renderFilters()}
+            {renderList(active)}
+            {renderBottom()}
+          </Main>
         ) }}
       </DndMonitor>
     )

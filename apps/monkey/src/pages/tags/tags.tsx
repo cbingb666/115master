@@ -7,10 +7,7 @@ import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import {
   ActionBar,
-  Layout,
   Main,
-  Sider,
-  SiderContent,
   useToast,
 } from '@/components'
 import { useTagManagement } from '@/hooks/useTagManagement'
@@ -36,7 +33,10 @@ const Tags = defineComponent({
     const keyword = useRouteQuery<string>('keyword', '', { mode: 'push' })
     watch(keyword, v => store.setKeyword(v), { immediate: true })
 
-    onBeforeMount(() => store.load())
+    onBeforeMount(() => {
+      if (!store.loading)
+        void store.load()
+    })
 
     /** 框选 / 点空白容器：列表可视区（不含 SelectionHeader，避免点头部按钮被误判为点空白） */
     const listRef = ref<HTMLElement>()
@@ -250,32 +250,25 @@ const Tags = defineComponent({
     }
 
     return () => (
-      <div class="flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]">
-        <Layout class="[--navbar-frosted-glass-height:var(--navbar-height)]">
-          <Sider>
-            <SiderContent />
-          </Sider>
-          <Main class="relative flex min-h-screen flex-col">
-            <ListHeader />
-            <ListArea />
-            <div class="ui-z-elevated pointer-events-none fixed right-0 bottom-16 left-(--sider-width) flex items-center justify-center">
-              <FloatingDock contentKey={multi.selectMode.value && store.selectedCount > 0 ? 'actions' : null}>
-                <ActionBar groups={batchActions.value} />
-              </FloatingDock>
-            </div>
-            <ActionMenu
-              aria-label="标签操作"
-              groups={contextActions.value}
-              open={multi.contextmenuShow.value}
-              position={multi.contextmenuPosition.value}
-              onUpdate:open={(open) => {
-                if (!open)
-                  multi.closeContextmenu()
-              }}
-            />
-          </Main>
-        </Layout>
-      </div>
+      <Main class="relative flex min-h-screen flex-col">
+        <ListHeader />
+        <ListArea />
+        <div class="ui-z-elevated pointer-events-none fixed right-0 bottom-16 left-(--sider-width) flex items-center justify-center">
+          <FloatingDock contentKey={multi.selectMode.value && store.selectedCount > 0 ? 'actions' : null}>
+            <ActionBar groups={batchActions.value} />
+          </FloatingDock>
+        </div>
+        <ActionMenu
+          aria-label="标签操作"
+          groups={contextActions.value}
+          open={multi.contextmenuShow.value}
+          position={multi.contextmenuPosition.value}
+          onUpdate:open={(open) => {
+            if (!open)
+              multi.closeContextmenu()
+          }}
+        />
+      </Main>
     )
   },
 })
