@@ -227,7 +227,7 @@ const FileItem = defineComponent({
                 {{ default: ({ sourceProps }: { sourceProps: FileDndSourceBindings }) => (
                   <span
                     class="
-                  group-data-[view-type=card]:bg-base-content/3 flex items-center
+                  group-data-[view-type=card]:bg-base-content/10 flex items-center
                   justify-center group-data-[select-mode=true]:touch-none
                   group-data-[view-type=card]:relative group-data-[view-type=card]:aspect-video
                   group-data-[view-type=card]:w-full
