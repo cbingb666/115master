@@ -69,8 +69,7 @@ const SiderContent = defineComponent({
     const mask = computed(() => {
       if (scroll.arrivedState.top && scroll.arrivedState.bottom)
         return 'none'
-      // 标题保持清晰，顶部渐变从吸顶标题下方开始。
-      return `linear-gradient(to bottom, #000, #000 var(--sider-heading-height), ${scroll.arrivedState.top ? '#000' : 'transparent'} var(--sider-heading-height), #000 calc(var(--sider-heading-height) + 24px), #000 calc(100% - 24px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
+      return `linear-gradient(to bottom, ${scroll.arrivedState.top ? '#000' : 'transparent'}, #000 24px, #000 calc(100% - 24px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
@@ -247,7 +246,7 @@ const SiderContent = defineComponent({
           <div ref={content}>
             {shortcuts.items.length > 0 && (
               <nav aria-label="快捷入口">
-                <h2 class="ui-z-raised text-base-content/50 sticky top-0 mb-1 flex h-(--sider-heading-height) items-center border border-transparent bg-(--ui-glass-opaque-bg) px-4 text-xs font-medium">
+                <h2 class="text-base-content/50 mb-1 flex h-(--sider-heading-height) items-center border border-transparent px-4 text-xs font-medium">
                   快捷入口
                 </h2>
                 <DndMonitor>
@@ -334,7 +333,7 @@ const SiderContent = defineComponent({
                 class={shortcuts.items.length > 0 ? 'border-base-content/5 mt-2 border-t pt-2' : ''}
                 aria-label="标签"
               >
-                <div class="ui-z-raised sticky top-0 mb-1 flex h-(--sider-heading-height) items-center gap-1 border border-transparent bg-(--ui-glass-opaque-bg) pr-1 pl-4">
+                <div class="mb-1 flex h-(--sider-heading-height) items-center gap-1 border border-transparent pr-1 pl-4">
                   <h2 class="text-base-content/50 flex-1 text-xs font-medium">
                     标签
                   </h2>
