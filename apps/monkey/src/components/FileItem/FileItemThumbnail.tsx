@@ -100,7 +100,7 @@ const FileItemThumbnail = defineComponent({
               group-data-[view-type=card]:overflow-hidden group-data-[view-type=card]:rounded-lg
               group-data-[view-type=list]:rounded-md
             `,
-            !coverLoading.value && 'border-base-content/5 border bg-black',
+            !coverLoading.value && 'bg-black',
           ]}
           aria-busy={coverLoading.value ? 'true' : undefined}
           data-video-cover=""
