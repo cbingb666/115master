@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import { useCollectionSelection } from '@115master/ui'
+import { useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { computed } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 
@@ -14,6 +14,7 @@ export interface FileSelectionOptions {
 }
 
 export function useFileSelection(options: FileSelectionOptions) {
+  const modal = useModalMonitor()
   const selection = useCollectionSelection<Share.Entity.FilesItem>({
     items: () => options.items,
     key: getFilesItemId,
@@ -23,7 +24,10 @@ export function useFileSelection(options: FileSelectionOptions) {
       clear: options.clear,
       size: () => options.selected.size,
     },
-    container: options.container,
+    container: () => {
+      const element = options.container()
+      return modal.active.value && (!element || !modal.element.value?.contains(element)) ? undefined : element
+    },
     onActivate: options.onActivate,
   })
 

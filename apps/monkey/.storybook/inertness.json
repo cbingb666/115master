@@ -149,13 +149,34 @@
         "test"
       ],
       "tests": [
-        "app-extractcontent--default:selects-archive-contents-with-the-keyboard-and-saves-them"
+        "app-extractcontent--default:selects-archive-contents-with-the-keyboard-and-saves-them",
+        "app-extractcontent--default:switches-layout-and-navigates-folders-using-the-drive-controls",
+        "app-extractcontent--default:selects-an-archive-file-with-the-context-menu-and-saves-it"
       ],
       "ready": "[aria-label=\"压缩包内容\"]",
       "outcomes": [
         {
           "selector": "[role=\"status\"]",
-          "text": "已选 0 项"
+          "text": "共 3 项"
+        }
+      ]
+    },
+    {
+      "id": "app-extractcontent--in-dialog",
+      "docs": "app-extractcontent--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-extractcontent--in-dialog:keeps-the-menu-in-the-dialog-and-exits-selection-before-closing"
+      ],
+      "ready": "[data-app-extract-open]",
+      "outcomes": [
+        {
+          "selector": "dialog[open]",
+          "count": 0
         }
       ]
     },
@@ -179,6 +200,44 @@
         {
           "selector": "[aria-label=\"解压文件列表\"]",
           "count": 0
+        }
+      ]
+    },
+    {
+      "id": "app-extractcontent--overflow",
+      "docs": "app-extractcontent--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-extractcontent--overflow:virtualizes-archive-rows-and-reaches-the-last-file-by-scrolling"
+      ],
+      "ready": "[aria-label=\"解压文件列表\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"status\"]",
+          "text": "共 500 项"
+        }
+      ]
+    },
+    {
+      "id": "app-extractcontent--paged",
+      "docs": "app-extractcontent--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-extractcontent--paged:retries-the-next-page-and-preserves-deselected-files"
+      ],
+      "ready": "[aria-label=\"解压文件列表\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"status\"]",
+          "text": "已加载 100 项"
         }
       ]
     }

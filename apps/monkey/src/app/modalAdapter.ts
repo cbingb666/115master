@@ -222,7 +222,8 @@ export function createAppModalService(
 
   const modal = service as AppModalService
   modal.open = (options) => {
-    const ui = { ...options }
+    /** 保留动态尺寸等选项的 getter，避免历史适配器将其冻结为打开时的值。 */
+    const ui = Object.defineProperties({ ...options }, Object.getOwnPropertyDescriptors(options))
     delete ui.history
     const handle = open(ui)
 

@@ -67,6 +67,8 @@ export interface FileItemBase {
 export interface FileItem extends FileItemBase {
   fc: 1
   fid: string
+  /** Web 文件列表返回的所在目录 ID；部分接口使用 pid。 */
+  cid?: string
 }
 
 /** 目录项 */

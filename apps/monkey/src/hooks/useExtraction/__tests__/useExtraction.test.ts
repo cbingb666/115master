@@ -29,7 +29,6 @@ describe('云解压流程', () => {
   it('保存提交结果不明时保留提示，阻止重试造成重复保存', async () => {
     const { api, extraction } = setup()
     await extraction.start()
-    extraction.selectAll()
     api.addExtractFile.mockRejectedValueOnce(new Error('连接已断开'))
     await extraction.save('20')
     expect(extraction.state.error).toContain('请刷新目标目录确认')
@@ -49,7 +48,6 @@ describe('云解压流程', () => {
     }
     await extraction.start()
     if (stage === '保存') {
-      extraction.selectAll()
       api.getAddExtractProgress.mockResolvedValue({ state: true, data: { percent: 10 } })
       await extraction.save('20')
     }
@@ -109,7 +107,6 @@ describe('云解压流程', () => {
       api.getExtractInfo.mockResolvedValueOnce(failure)
     await extraction.start()
     if (stage === '保存') {
-      extraction.selectAll()
       api.addExtractFile.mockResolvedValueOnce(failure)
       await extraction.save('20')
     }
@@ -149,7 +146,6 @@ describe('云解压流程', () => {
     vi.useFakeTimers()
     const { api, extraction } = setup()
     await extraction.start()
-    extraction.selectAll()
     api.getAddExtractProgress.mockRejectedValueOnce(new Error('网络中断'))
     await extraction.save('20')
     expect(extraction.state.phase).toBe('saving')
@@ -168,8 +164,6 @@ describe('云解压流程', () => {
     const { api, extraction } = setup()
     await extraction.start()
     await extraction.browse(['资料'])
-    await extraction.save('20')
-    expect(api.addExtractFile).not.toHaveBeenCalled()
     extraction.selectAll()
     api.getAddExtractProgress.mockResolvedValueOnce({ state: true, data: { percent: 25 } })
     await extraction.save('20')
@@ -192,25 +186,29 @@ describe('云解压流程', () => {
     extraction.close()
   })
 
-  it('按完整相对路径浏览目录，加载后续页并在切换目录时清空选择', async () => {
+  it('目录及新加载条目默认不选中，保留当前目录内手动选择', async () => {
     const { api, extraction } = setup()
     await extraction.start()
     api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[1]], has_file: 'true', next_marker: 'page2' } })
     await extraction.browse(['资料', '文档'])
     expect(api.getExtractInfo).toHaveBeenLastCalledWith({ pick_code: 'pick', paths: '文件', file_name: '资料/文档', page_count: 100, next_marker: '' })
+    expect(extraction.state.selected.size).toBe(0)
     extraction.toggle(files[1])
-    expect(extraction.state.selected.size).toBe(1)
+    expect([...extraction.state.selected]).toEqual(['1:说明.txt'])
     const extra = { ...files[1], file_name: '补充.txt' }
     api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [extra], has_file: 'false', next_marker: '' } })
     await extraction.loadMore()
     expect(extraction.state.items.map(file => file.file_name)).toEqual(['说明.txt', '补充.txt'])
     expect(extraction.state.more).toBe(false)
+    expect([...extraction.state.selected]).toEqual(['1:说明.txt'])
     expect(api.getExtractInfo).toHaveBeenLastCalledWith(expect.objectContaining({ file_name: '资料/文档', next_marker: 'page2' }))
     extraction.selectAll()
     expect(extraction.state.selected.size).toBe(2)
+    extraction.selectAll()
+    expect(extraction.state.selected.size).toBe(0)
     await extraction.browse([])
     expect(extraction.state.path).toEqual([])
-    expect(extraction.state.selected.size).toBe(0)
+    expect([...extraction.state.selected]).toEqual([])
     extraction.close()
   })
 
@@ -234,7 +232,7 @@ describe('云解压流程', () => {
     extraction.close()
   })
 
-  it('打开未处理压缩包后显示进度，完成时提供可浏览的文件', async () => {
+  it('打开未处理压缩包后显示进度，完成时默认不选择并可全部保存', async () => {
     vi.useFakeTimers()
     const { api, extraction } = setup()
     api.getExtractStatus.mockResolvedValueOnce(status(0)).mockResolvedValueOnce(status(1, 65))
@@ -245,7 +243,62 @@ describe('云解压流程', () => {
     await vi.advanceTimersByTimeAsync(2000)
     expect(extraction.state.phase).toBe('ready')
     expect(extraction.state.items).toEqual(files)
+    expect([...extraction.state.selected]).toEqual([])
     expect(api.startExtract).toHaveBeenCalledWith({ pick_code: 'pick' })
+    await extraction.save('20')
+    expect(api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ extract_dir: ['资料'], extract_file: ['说明.txt'] }))
     extraction.close()
   })
+})
+
+it('默认不选择，全部解压会补齐当前目录的剩余页后保存所有条目', async () => {
+  const { api, extraction } = setup()
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[0]], has_file: 'true', next_marker: 'next' } })
+  await extraction.start()
+  expect(extraction.state.selected.size).toBe(0)
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[1]], has_file: 'false', next_marker: '' } })
+  await extraction.save('20')
+  expect(api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ extract_dir: ['资料'], extract_file: ['说明.txt'] }))
+  expect(extraction.state.phase).toBe('done')
+  extraction.close()
+})
+
+it('全部解压补页失败时不提交部分内容，补页完成后才允许完整保存', async () => {
+  const { api, extraction } = setup()
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[0]], has_file: 'true', next_marker: 'next' } })
+  await extraction.start()
+  api.getExtractInfo.mockRejectedValueOnce(new Error('分页失败'))
+  await extraction.save('20')
+  expect(extraction.state.error).toBe('分页失败')
+  expect(api.addExtractFile).not.toHaveBeenCalled()
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[1]], has_file: 'false', next_marker: '' } })
+  await extraction.retry()
+  await extraction.save('20')
+  expect(api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ extract_dir: ['资料'], extract_file: ['说明.txt'] }))
+  extraction.close()
+})
+
+it('已选择时只保存所选条目，不额外加载后续页', async () => {
+  const { api, extraction } = setup()
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: files, has_file: 'true', next_marker: 'next' } })
+  await extraction.start()
+  extraction.toggle(files[1])
+  await extraction.save('20')
+  expect(api.getExtractInfo).toHaveBeenCalledTimes(1)
+  expect(api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ extract_dir: [], extract_file: ['说明.txt'] }))
+  extraction.close()
+})
+
+it('全部解压补页期间关闭窗口，不提交保存任务', async () => {
+  const { api, extraction } = setup()
+  api.getExtractInfo.mockResolvedValueOnce({ state: true, data: { list: [files[0]], has_file: 'true', next_marker: 'next' } })
+  await extraction.start()
+  let resolve!: (value: unknown) => void
+  api.getExtractInfo.mockImplementationOnce(() => new Promise(done => resolve = done))
+  const pending = extraction.save('20')
+  extraction.close()
+  resolve({ state: true, data: { list: [files[1]], has_file: 'false', next_marker: '' } })
+  await pending
+  expect(api.addExtractFile).not.toHaveBeenCalled()
+  expect(extraction.state.phase).toBe('closed')
 })

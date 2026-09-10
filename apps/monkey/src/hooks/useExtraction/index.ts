@@ -241,9 +241,18 @@ export function createExtraction(api: ExtractClient, pickCode: string) {
   }
 
   async function save(cid: string) {
-    if (state.phase !== 'ready' || state.loading || !state.selected.size)
+    if (state.phase !== 'ready' || state.loading || !state.items.length)
       return
-    const selected = state.items.filter(item => state.selected.has(extractKey(item)))
+    const all = !state.selected.size
+    const version = generation
+    if (all) {
+      while (state.more) {
+        await listing(true)
+        if (version !== generation || state.error)
+          return
+      }
+    }
+    const selected = all ? state.items : state.items.filter(item => state.selected.has(extractKey(item)))
     const token = ++generation
     deadline = Date.now() + 5 * 60 * 1000
     state.phase = 'saving'
