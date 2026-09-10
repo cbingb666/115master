@@ -1,10 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { Range } from '@tanstack/vue-virtual'
-import type { MaybeElement } from '@vueuse/core'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Empty, Progress, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
-import { breakpointsTailwind, unrefElement, useBreakpoints, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import {
   computed,
   defineComponent,
@@ -91,8 +90,7 @@ const FileList = defineComponent({
     const rows = computed(() => group(props.items, columns.value))
 
     function key(index: number) {
-      const item = rows.value[index]?.[0]
-      return item ? `${columns.value}:${getFilesItemId(item)}` : `${columns.value}:${index}`
+      return `${columns.value}:${index}`
     }
 
     function range(value: Range) {
@@ -123,7 +121,7 @@ const FileList = defineComponent({
       count: rows.value.length,
       estimateSize: () => props.viewType === 'list' ? 64 : 320,
       gap: gap.value,
-      getItemKey: key,
+      getItemKey: (index: number) => key(index),
       overscan: props.viewType === 'list' ? 8 : 3,
       rangeExtractor: range,
       scrollMargin: margin.value,
@@ -138,6 +136,20 @@ const FileList = defineComponent({
       getScrollElement: () => props.getScrollElement?.() ?? null,
     })))
     const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
+
+    const visible = computed(() => virtualizer().getVirtualItems())
+    /** 用空白轨道表示未渲染的行，让文件节点始终共享父节点，跨行移动也不会重挂载封面。 */
+    const tracks = computed(() => {
+      const rendered = visible.value
+      const last = rendered[rendered.length - 1]
+      return [
+        ...rendered.flatMap((row, index) => [
+          `${Math.max(0, row.start - (rendered[index - 1]?.end ?? margin.value))}px`,
+          'auto',
+        ]),
+        `${Math.max(0, virtualizer().getTotalSize() - (last ? last.end - margin.value : 0))}px`,
+      ].join(' ')
+    })
 
     function start() {
       const scroll = props.getScrollElement?.()
@@ -244,29 +256,33 @@ const FileList = defineComponent({
           >
             <div
               ref={track}
-              class="relative w-full"
-              style={{ height: `${virtualizer().getTotalSize()}px` }}
+              class="relative grid w-full items-stretch"
+              style={{
+                columnGap: `${gap.value}px`,
+                gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
+                gridTemplateRows: tracks.value,
+              }}
             >
-              {virtualizer().getVirtualItems().map(row => (
+              {visible.value.flatMap((row, index) => [
+                /** 测量节点属于行，文件节点属于文件；两者都平铺，换行不改变文件的父节点。 */
                 <div
-                  key={String(row.key)}
-                  ref={value => virtualizer().measureElement(
-                    (unrefElement(value as MaybeElement) as HTMLElement | null | undefined) ?? null,
-                  )}
-                  class="absolute top-0 left-0 grid w-full items-stretch"
+                  key={`row:${row.key}`}
+                  ref={element => virtualizer().measureElement(element instanceof HTMLElement ? element : null)}
                   data-index={row.index}
-                  style={{
-                    columnGap: `${gap.value}px`,
-                    gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
-                    transform: `translateY(${row.start - margin.value}px)`,
-                  }}
-                >
-                  {rows.value[row.index]?.map((item, column) => slots.item?.({
-                    item,
-                    index: row.index * columns.value + column,
-                  }))}
-                </div>
-              ))}
+                  aria-hidden="true"
+                  class="pointer-events-none"
+                  style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }}
+                />,
+                ...(rows.value[row.index]?.map((item, column) => (
+                  <div
+                    key={`file:${getFilesItemId(item)}`}
+                    class="grid min-w-0 items-stretch"
+                    style={{ gridRow: index * 2 + 2, gridColumn: column + 1 }}
+                  >
+                    {slots.item?.({ item, index: row.index * columns.value + column })}
+                  </div>
+                )) ?? []),
+              ])}
             </div>
             {slots.overlay?.()}
           </div>
