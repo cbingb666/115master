@@ -104,7 +104,7 @@ const FileItem = defineComponent({
       videoCoverResult,
       open,
     } = useFileItem({
-      data: props.data,
+      data: () => props.data,
       cid: props.cid,
       order: props.order,
       asc: props.asc,

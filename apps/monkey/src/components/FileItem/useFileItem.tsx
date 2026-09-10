@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
+import type { MaybeRefOrGetter } from 'vue'
 import { useAsyncState } from '@vueuse/core'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, toValue, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useFolderImagePreview } from '@/hooks/useFolderImagePreview'
@@ -17,7 +18,7 @@ interface ActressFaceDBActress {
 }
 
 interface UseFileItemOptions {
-  data: Share.Entity.FilesItem
+  data: MaybeRefOrGetter<Share.Entity.FilesItem>
   cid?: string
   order?: Share.Base.Sorter['o']
   asc?: Share.Base.Sorter['asc']
@@ -25,7 +26,7 @@ interface UseFileItemOptions {
 }
 
 export function useFileItem(options: UseFileItemOptions) {
-  const { data, onPreview } = options
+  const data = computed(() => toValue(options.data))
   const modal = useAppModal()
   const itemRef = shallowRef<HTMLElement>()
 
@@ -38,32 +39,37 @@ export function useFileItem(options: UseFileItemOptions) {
       })
     : null
 
-  const isVideo = computed(() => data.iv === 1)
-  const isFolder = computed(() => data.fc === 0)
+  const isVideo = computed(() => data.value.iv === 1)
+  const isFolder = computed(() => data.value.fc === 0)
 
   const actressAsyncState = useAsyncState(async () => {
     if (!isFolder.value) {
       return null
     }
     await actressFaceDB.init()
-    const actress = await actressFaceDB.findActress(data.n.trim())
+    const actress = await actressFaceDB.findActress(data.value.n.trim())
     return actress as ActressFaceDBActress | null
   }, null, {
     immediate: true,
   })
 
+  watch(() => data.value.n, () => {
+    if (isFolder.value)
+      void actressAsyncState.execute()
+  })
+
   const coverOptions = computed(() => ({
-    pickCode: data.pc,
-    sha1: data.sha,
+    pickCode: data.value.pc,
+    sha1: data.value.sha,
     coverNum: 1,
-    duration: data.play_long,
+    duration: data.value.play_long,
   }))
 
   const videoCoverResult = isVideo.value
     ? useSmartVideoCover(coverOptions, { elementRef: itemRef })
     : null
 
-  const link = computed(() => resolveFileLink(data))
+  const link = computed(() => resolveFileLink(data.value))
 
   const hasActressCover = computed(() =>
     actressAsyncState.isReady.value && !!actressAsyncState.state.value,
@@ -82,18 +88,18 @@ export function useFileItem(options: UseFileItemOptions) {
     && !videoCoverResult.videoCover.error,
   )
 
-  const hasImagePreview = computed(() => !!data.u)
+  const hasImagePreview = computed(() => !!data.value.u)
 
   function isIconUrl(icon: string): boolean {
     return icon.startsWith('https://')
   }
 
   function open(): Promise<void> {
-    return openFilesItem(data, {
+    return openFilesItem(data.value, {
       router,
       alert: opts => modal.alert(opts),
       folderPreview,
-      onPreview,
+      onPreview: options.onPreview,
     })
   }
 

@@ -130,16 +130,19 @@ const FileBroswer = defineComponent({
       if (!contextmenuItem.value)
         return
       const item = contextmenuItem.value
-      const newName = await renameItem(item)
-      if (newName)
-        await explorer.refresh()
+      const commit = explorer.beginMutation()
+      const n = await renameItem(item)
+      if (n)
+        await commit([{ id: getFilesItemId(item), patch: { n } }])
     }
 
     async function handleDelete() {
       if (!contextmenuItem.value)
         return
-      if (await deleteBatch(nav.cid.value || '0', [contextmenuItem.value]))
-        await explorer.refresh()
+      const item = contextmenuItem.value
+      const commit = explorer.beginMutation()
+      if (await deleteBatch(nav.cid.value || '0', [item]))
+        await commit([{ id: getFilesItemId(item), remove: true }])
     }
 
     const contextmenuActions = computed<ActionMenuGroup[]>(() => [

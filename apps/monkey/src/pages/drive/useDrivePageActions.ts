@@ -6,6 +6,7 @@ import type { useShortcutStore } from '@/store/shortcutList'
 import { computed } from 'vue'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
+import { getFilesItemId } from '@/utils/filesItem'
 
 type DriveAction = ReturnType<typeof useDriveAction>
 type DriveStore = ReturnType<typeof useDriveStore>
@@ -18,7 +19,7 @@ interface ActionSource {
   afterRemove?: (parent: string) => void | Promise<unknown>
 }
 
-/** Drive 页面操作：绑定当前目录与选择态，并统一处理操作后的列表刷新。 */
+/** Drive 页面操作：绑定当前目录与选择态，并按操作结果更新受影响的列表条目。 */
 export function useDrivePageActions(
   store: DriveStore,
   action: DriveAction,
@@ -35,40 +36,63 @@ export function useDrivePageActions(
   }
 
   async function top() {
-    if (await action.topBatch(values.value))
-      store.afterAction()
+    const items = [...values.value]
+    const is_top = items.some(item => item.is_top === 1) ? 0 : 1
+    const commit = store.beginMutation()
+    if (await action.topBatch(items))
+      await commit(items.map(item => ({ id: getFilesItemId(item), patch: { is_top } })))
   }
 
   async function star() {
-    if (await action.starBatch(values.value))
-      store.afterAction()
+    const items = [...values.value]
+    const m = items.some(item => Number(item.m) === 1) ? 0 : 1
+    const commit = store.beginMutation()
+    if (await action.starBatch(items))
+      await commit(items.map(item => ({ id: getFilesItemId(item), patch: { m } })))
   }
 
   async function move() {
-    const res = await action.moveBatch(parent.value, values.value)
-    if (res.success)
-      await store.afterAction()
+    const items = [...values.value]
+    const cid = parent.value
+    const commit = store.beginMutation()
+    const res = await action.moveBatch(cid, items)
+    if (res.success) {
+      const applied = await commit(items.map(item => ({ id: getFilesItemId(item), destination: res.pid })))
+      if (applied && res.pid !== cid)
+        await source?.afterRemove?.(cid)
+    }
   }
 
   async function improve() {
-    if (await action.improve(values.value, previous.value ?? '0'))
-      await store.afterAction()
+    const items = [...values.value]
+    const cid = parent.value
+    const destination = previous.value ?? '0'
+    const commit = store.beginMutation()
+    if (await action.improve(items, destination)) {
+      const applied = await commit(items.map(item => ({ id: getFilesItemId(item), destination })))
+      if (applied && destination !== cid)
+        await source?.afterRemove?.(cid)
+    }
   }
 
   async function rename() {
-    if (await action.renameItem(values.value[0]))
-      store.afterAction()
+    const item = values.value[0]
+    if (!item)
+      return
+    const commit = store.beginMutation()
+    const n = await action.renameItem(item)
+    if (n)
+      await commit([{ id: getFilesItemId(item), patch: { n } }])
   }
 
   async function remove() {
     const cid = parent.value
-    if (!await action.deleteBatch(cid, values.value))
+    const items = [...values.value]
+    const commit = store.beginMutation()
+    if (!await action.deleteBatch(cid, items))
       return
-    if (source?.afterRemove) {
-      await source.afterRemove(cid)
-      return
-    }
-    store.afterAction()
+    if (await commit(items.map(item => ({ id: getFilesItemId(item), remove: true }))))
+      await source?.afterRemove?.(cid)
   }
 
   async function cloudDownload(defaultUrls = '') {
@@ -84,19 +108,22 @@ export function useDrivePageActions(
     const item = values.value[0]
     if (values.value.length !== 1 || item?.fc !== 0)
       return
+    const commit = store.beginMutation()
     if (await action.setShortcut(item.cid, !shortcuts.has(item.cid)))
-      await store.afterAction()
+      await commit([])
   }
 
   async function dragMove(cid: string, items: Share.Entity.FilesItem[], onConfirm?: () => void) {
-    const success = await action.dragMove(cid, items, onConfirm)
+    const targets = [...items]
+    const commit = store.beginMutation()
+    const success = await action.dragMove(cid, targets, onConfirm)
     if (success)
-      await store.afterAction()
+      await commit(targets.map(item => ({ id: getFilesItemId(item), destination: cid })))
     return success
   }
 
   const topActive = computed(() => values.value.some(item => item.is_top))
-  const starActive = computed(() => values.value.some(item => item.m))
+  const starActive = computed(() => values.value.some(item => Number(item.m) === 1))
   const shortcutItem = computed(() => values.value.length === 1 && values.value[0]?.fc === 0
     ? values.value[0]
     : undefined)

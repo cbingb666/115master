@@ -94,7 +94,7 @@ useDriveStore
 - `useDriveList` 是文件列表的数据接口，内部统一管理请求、分页/无限加载、排序与并发取消；Drive 页与 FileBrowser 都只提供导航和筛选状态。
 - 文件列表结果不缓存；目录、搜索、分页、排序或筛选条件变化时清空当前数据并重新请求。无限模式仅保留当前视图已经加载的页。
 - 文件列表不记录滚动位置；查询条件变化或重新进入 Drive 路由时从顶部开始。
-- `useDriveAction` 聚合文件操作（newFolder/top/star/move/delete/cloudDownload…），每个 action 拆到子 hook；store 的 `afterAction()` 统一清选并重新请求当前列表，不做本地增量更新或目标目录失效。
+- `useDriveAction` 聚合文件操作（newFolder/top/star/move/delete/cloudDownload…），每个 action 拆到子 hook；置顶、星标、标签、重命名、删除和移动通过 `beginMutation()` 捕获当前视图并局部更新，保留无关条目引用；跨页排序、搜索匹配和分页补齐按需校正受影响的已加载页。快捷入口只更新自身数据。新建目录与云下载仍走 `afterAction()` 清选并刷新。文件浏览器复用同一局部更新接口。
 - URL 状态走 `@vueuse/router`，UI 偏好走 `@vueuse/core` `useStorage`，跨会话持久。
 
 ### drive115 集成

@@ -108,6 +108,17 @@ export const useDriveStore = defineStore('drive', () => {
     })
   }
 
+  function beginMutation() {
+    const commit = list.beginMutation()
+    const selected = [...selection.values.value]
+    return async (changes: Parameters<typeof commit>[0]) => {
+      const applied = await commit(changes)
+      if (applied)
+        selected.forEach(item => selection.toggle(item, false))
+      return applied
+    }
+  }
+
   function afterAction() {
     selection.clear()
     return refresh()
@@ -164,6 +175,7 @@ export const useDriveStore = defineStore('drive', () => {
     changeSort,
     changeType,
     changeTags,
+    beginMutation,
     afterAction,
   }
 })

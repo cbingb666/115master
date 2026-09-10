@@ -26,6 +26,7 @@ function setup() {
       values: selected,
     },
     afterAction,
+    beginMutation: () => vi.fn(async () => true),
   } as unknown as DriveStore
   const mocks = {
     newFolder: vi.fn(() => Promise.resolve(true)),
@@ -89,11 +90,11 @@ describe('useDrivePageActions', () => {
     expect(mocks.renameItem).toHaveBeenCalledWith(selected[0])
   })
 
-  it('仅在操作成功时刷新，标签操作沿用自身刷新事务', async () => {
+  it('局部操作不刷新，标签操作沿用自身事务', async () => {
     const { action, afterAction, mocks } = setup()
 
     await action('top').onSelect()
-    expect(afterAction).toHaveBeenCalledTimes(1)
+    expect(afterAction).not.toHaveBeenCalled()
 
     afterAction.mockClear()
     mocks.topBatch.mockResolvedValue(false)
@@ -105,14 +106,14 @@ describe('useDrivePageActions', () => {
     expect(afterAction).not.toHaveBeenCalled()
   })
 
-  it('拖拽移动成功后刷新并透传结果', async () => {
+  it('拖拽移动成功后局部更新并透传结果', async () => {
     const { actions, afterAction, mocks, selected } = setup()
     const onConfirm = vi.fn()
 
     await expect(actions.dragMove('20', selected, onConfirm)).resolves.toBe(true)
     expect(mocks.dragMove).toHaveBeenCalledWith('20', selected, onConfirm)
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(afterAction).toHaveBeenCalledTimes(1)
+    expect(afterAction).not.toHaveBeenCalled()
 
     afterAction.mockClear()
     mocks.dragMove.mockResolvedValue(false)
@@ -133,6 +134,6 @@ describe('useDrivePageActions', () => {
     await action('shortcut').onSelect()
 
     expect(mocks.setShortcut).toHaveBeenCalledWith('1001', false)
-    expect(afterAction).toHaveBeenCalledTimes(1)
+    expect(afterAction).not.toHaveBeenCalled()
   })
 })
