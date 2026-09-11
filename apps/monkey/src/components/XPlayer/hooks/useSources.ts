@@ -1,8 +1,9 @@
+import type { Events } from '../events'
 import type { PlayerContext } from './usePlayerProvide'
 import type { VideoSource } from '@/components/XPlayer/types'
 import { useDebounceFn } from '@vueuse/core'
 import { minBy } from 'lodash'
-import { ref, shallowRef, toValue, watch } from 'vue'
+import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { AVPLAYER_ENABLED_EXTENSIONS } from '@/components/XPlayer/index.const'
 import { PlayerCoreType } from './playerCore/types'
@@ -22,6 +23,9 @@ export function useSources(ctx: PlayerContext) {
   const list = ctx.rootProps.sources
   /** 当前视频源 */
   const current = ref<VideoSource | null>(null)
+  /** 自动降级提示，由用户主动查看 */
+  const warning = shallowRef('')
+  let degrading = false
   /** 是否中断 */
   const isInterrupt = shallowRef(false)
   /** 是否正在切换播放器核心 */
@@ -63,36 +67,9 @@ export function useSources(ctx: PlayerContext) {
         throw new Error('playerElementRef is not found')
       }
 
-      ctx.eventMitt.on(EVENTS.ERROR, ([_, err]) => {
-        if (err === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS) {
-          logger.error('视频轨道丢失')
-          if (
-            hlsSource
-            && playerCore?.value?.type !== PlayerCoreType.Hls
-          ) {
-            if (confirm('检测到视频轨道丢失，是否切换到 HLS 视频源？\nTips：实验性功能，目前算法可能不准确！')) {
-              initializeVideo(hlsSource, undefined, lastTime ?? 0)
-            }
-          }
-          else if (playerCore.value) {
-            playerCore.value.loadError = err
-          }
-        }
-        if (err === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
-          logger.error('视频严重丢帧')
-          if (
-            hlsSource
-            && playerCore?.value?.type !== PlayerCoreType.Hls
-          ) {
-            if (confirm('检测到视频严重丢帧，是否切换到 HLS 视频源？\nTips：实验性功能，目前算法可能不准确！')) {
-              initializeVideo(hlsSource, undefined, lastTime ?? 0)
-            }
-          }
-          else if (playerCore.value) {
-            playerCore.value.loadError = err
-          }
-        }
-      })
+      // 驱动销毁会清空事件总线，每次切换后恢复唯一的检测监听。
+      ctx.eventMitt.off(EVENTS.ERROR, handleError)
+      ctx.eventMitt.on(EVENTS.ERROR, handleError)
 
       // 初始化播放器
       await playerCore.value.init(playerElementRef.value)
@@ -112,11 +89,40 @@ export function useSources(ctx: PlayerContext) {
     }
   }
 
+  async function handleError([_, error]: Events[typeof EVENTS.ERROR]) {
+    const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
+      ? '视频轨道丢失'
+      : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
+    if (!reason || degrading)
+      return
+
+    const hls = getHlsSource()
+    if (!hls || playerCore.value?.type === PlayerCoreType.Hls) {
+      if (playerCore.value)
+        playerCore.value.loadError = error
+      return
+    }
+
+    const playing = playerCore.value?.paused === false
+    degrading = true
+    warning.value = `检测到${reason}`
+    try {
+      await initializeVideo(hls, undefined, playerCore.value?.currentTime ?? 0)
+      if (playing && playerCore.value?.paused)
+        await playerCore.value.play()
+    }
+    finally {
+      degrading = false
+    }
+  }
+  onScopeDispose(() => ctx.eventMitt.off(EVENTS.ERROR, handleError))
+
   /** 切换视频源 */
   const changeQuality = async (source: VideoSource) => {
     if (!playerCore.value) {
       throw new Error('player is not found')
     }
+    warning.value = ''
     /** 记住当前播放时间和播放状态 */
     const currentTime = playerCore.value.currentTime || 0
 
@@ -248,6 +254,7 @@ export function useSources(ctx: PlayerContext) {
   /** 监听视频源列表变化 */
   async function watchListCallback() {
     isInterrupt.value = false
+    warning.value = ''
     if (list.value.length === 0) {
       await ctx.playerCore.value?.destroy()
       return
@@ -271,6 +278,7 @@ export function useSources(ctx: PlayerContext) {
   return {
     list,
     current,
+    warning,
     changeQuality,
     cycleQualityUp,
     cycleQualityDown,
