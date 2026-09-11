@@ -114,7 +114,8 @@
             </Transition>
             <a
               href="#"
-              class="focus-visible:outline-primary flex min-w-0 flex-1 cursor-pointer rounded-lg text-left outline-offset-2 focus-visible:outline-2"
+              :draggable="false"
+              class="focus-visible:outline-primary flex min-w-0 flex-1 cursor-pointer rounded-lg text-left outline-offset-2 focus:outline-none focus-visible:outline-2 focus-visible:outline-solid"
               :class="[view === 'card' ? 'flex-col' : 'min-h-16 items-center gap-3 transition-[padding-left] duration-300 motion-reduce:transition-none', selection.active.value && view === 'list' ? 'pl-9' : '']"
               :aria-label="`${item.file_category === 0 ? '打开文件夹' : '选择文件'} ${item.file_name}`"
               :title="item.file_name"
@@ -122,7 +123,7 @@
               @keydown.space.prevent="selection.set(item, !state.selected.has(extractKey(item)))"
             >
               <span class="relative flex shrink-0 items-center justify-center" :class="view === 'card' ? 'bg-base-content/3 aspect-video w-full rounded-lg' : 'size-14'">
-                <img v-if="String(icon(item)).startsWith('https://')" :src="String(icon(item))" alt="" class="object-contain drop-shadow-md" :class="view === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12'">
+                <img v-if="String(icon(item)).startsWith('https://')" :src="String(icon(item))" :draggable="false" alt="" class="object-contain drop-shadow-md" :class="view === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12'">
                 <Icon v-else :name="item.file_category === 0 ? I.FILE_FOLDER : I.FILE_IMAGE" size="custom" class="text-primary/80 drop-shadow-md" :class="view === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12'" />
               </span>
               <span class="flex min-w-0 flex-1 gap-2" :class="view === 'card' ? 'w-full flex-col p-3' : 'flex-col justify-center gap-0.5 sm:flex-row sm:items-center sm:gap-4'">

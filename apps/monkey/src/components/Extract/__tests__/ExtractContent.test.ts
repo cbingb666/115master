@@ -139,3 +139,29 @@ it('多选时通过文件夹入口浏览，进入后清空当前选择', async (
   expect(host.querySelector('button[aria-label="查看路径，当前：文档"]')).not.toBeNull()
   extraction.close()
 })
+
+it.each(['list', 'card'])('在 %s 布局中从文件名和图标起拖时不会启用浏览器原生拖动', async (view) => {
+  const api = {
+    getExtractStatus: vi.fn().mockResolvedValue({ state: true, data: { extract_status: { unzip_status: 4, progress: 100 } } }),
+    getExtractInfo: vi.fn().mockResolvedValue({ state: true, data: {
+      list: [{ file_name: '说明.txt', file_category: 1, size: 10, time: '' }],
+      has_file: 'false',
+      next_marker: '',
+    } }),
+  }
+  const extraction = createExtraction(api as unknown as Drive115['extract'], 'pick')
+  await extraction.start()
+  const host = await mount(extraction)
+  if (view === 'card') {
+    host.querySelector<HTMLButtonElement>('button[aria-label="切换布局，当前列表"]')!.click()
+    await nextTick()
+  }
+  const file = host.querySelector<HTMLAnchorElement>('a[aria-label="选择文件 说明.txt"]')!
+  expect(file.draggable).toBe(false)
+  expect(file.querySelector('img')).not.toBeNull()
+  expect(file.querySelector('img')!.draggable).toBe(false)
+  file.click()
+  await nextTick()
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="选择 说明.txt"]')!.checked).toBe(true)
+  extraction.close()
+})
