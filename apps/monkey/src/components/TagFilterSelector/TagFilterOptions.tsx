@@ -5,6 +5,7 @@ import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } f
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { errorFeedback } from '@/utils/errorFeedback'
+import './TagFilterOptions.css'
 
 const { LabelColor } = Api.TagApi.Req
 
@@ -79,37 +80,41 @@ const TagFilterOptions = defineComponent({
     watch(() => props.value, value => selected.value = new Set(value))
 
     return () => (
-      <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
-        <div class="flex items-start justify-between gap-3 pb-2">
-          <div>
-            <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
+      <section
+        class={[
+          'tag-filter w-full sm:w-96',
+          props.scrollable && ['tag-filter--immersive', ...scrollbar()],
+        ]}
+        aria-labelledby={label}
+      >
+        <div class="tag-filter__header px-4 pt-3 pb-2">
+          <div class="flex items-start justify-between gap-3 pb-2">
+            <div>
+              <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
+            </div>
+            {selected.value.size > 0 && (
+              <Button variant="ghost" size="xs" onClick={() => update(new Set())}>
+                清除
+              </Button>
+            )}
           </div>
-          {selected.value.size > 0 && (
-            <Button variant="ghost" size="xs" onClick={() => update(new Set())}>
-              清除
-            </Button>
+
+          {store.tags.length > 0 && (
+            <label class="bg-base-content/10 flex h-9 items-center gap-2 rounded-full px-3">
+              <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
+              <span class="sr-only">搜索标签</span>
+              <input
+                class="h-full w-full bg-transparent text-sm outline-none"
+                value={keyword.value}
+                placeholder="搜索标签"
+                onInput={event => keyword.value = (event.target as HTMLInputElement).value}
+              />
+            </label>
           )}
+
         </div>
 
-        {store.tags.length > 0 && (
-          <label class="bg-base-content/10 mb-2 flex h-9 items-center gap-2 rounded-full px-3">
-            <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
-            <span class="sr-only">搜索标签</span>
-            <input
-              class="h-full w-full bg-transparent text-sm outline-none"
-              value={keyword.value}
-              placeholder="搜索标签"
-              onInput={event => keyword.value = (event.target as HTMLInputElement).value}
-            />
-          </label>
-        )}
-
-        <div class={[
-          ...(props.scrollable ? scrollbar() : []),
-          'flex min-h-20 flex-col',
-          props.scrollable && 'max-h-[35vh] overflow-y-auto',
-        ]}
-        >
+        <div class="flex min-h-20 flex-col px-4 pb-3">
           {store.error
             ? (
                 <div class="flex items-center justify-center py-6">
@@ -172,17 +177,18 @@ const TagFilterOptions = defineComponent({
         </div>
 
         {props.actions && (
-          <div class="border-base-content/10 mt-2 flex items-center justify-between gap-3 border-t pt-3">
+          <div class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
             <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
             <div class="flex items-center gap-2">
               {props.onCancel && (
-                <Button data-cancel-tags="" variant="ghost" size="sm" onClick={() => props.onCancel?.()}>
+                <Button data-cancel-tags="" variant="glass-floating" size="sm" onClick={() => props.onCancel?.()}>
                   取消
                 </Button>
               )}
               {props.onApply && (
                 <Button
                   data-apply-tags=""
+                  variant="glass-floating"
                   color="primary"
                   size="sm"
                   onClick={() => props.onApply?.(ids.value)}
