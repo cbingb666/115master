@@ -77,7 +77,10 @@ const meta = preview.type<{ args: { phase: ExtractionState['phase'], progress: n
         }
         flow.close()
       }
-      return { args, flow, opened, close }
+      async function quick() {
+        await flow.save('30', { path: [], items: files })
+      }
+      return { args, flow, opened, close, quick }
     },
     template: `
       <div class="mx-auto max-w-3xl">
@@ -86,13 +89,13 @@ const meta = preview.type<{ args: { phase: ExtractionState['phase'], progress: n
           <ExtractContent
             :name="args.name" :picking="args.picking" :state="flow.state" :error="args.error"
             @toggle="flow.toggle" @navigate="flow.browse"
-            @more="flow.loadMore" @unlock="flow.unlock" @retry="flow.retry" @save="flow.save('20')"
+            @more="flow.loadMore" @unlock="flow.unlock" @retry="flow.retry" @quick="quick"
           />
           <template v-if="args.modal" #actions>
-            <ExtractActions :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" />
+            <ExtractActions :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
           </template>
         </component>
-        <ExtractActions v-if="!args.modal" :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" />
+        <ExtractActions v-if="!args.modal" :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
       </div>
     `,
   }),
@@ -159,7 +162,7 @@ Default.test('selects an archive file with the context menu and saves it', async
   const menu = within(canvasElement.ownerDocument.body).getByRole('menu', { name: '解压文件操作' })
   await waitFor(() => expect(menu).toBeVisible())
   await expect(canvas.getByRole('button', { name: '退出多选' })).toHaveTextContent('1 项')
-  await userEvent.click(within(menu).getByRole('menuitem', { name: '解压到…' }))
+  await userEvent.click(within(menu).getByRole('menuitem', { name: '解压到当前' }))
   await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('已保存到网盘'))
 })
 
@@ -174,6 +177,12 @@ Password.test('submits the password with Enter and shows the archive contents', 
 export const Extracting = meta.story({ name: '解压进度', args: { phase: 'extracting' } })
 export const Saving = meta.story({ name: '保存进度', args: { phase: 'saving', progress: 25 } })
 export const Failed = meta.story({ name: '解压失败', args: { phase: 'error' } })
+
+Default.test('extracts the whole archive with the shortcut', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '解压到当前' }))
+  await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('已保存到网盘'))
+})
 
 export const InDialog = meta.story({ name: '解压弹窗', args: { modal: true } })
 

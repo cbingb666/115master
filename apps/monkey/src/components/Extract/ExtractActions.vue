@@ -8,12 +8,23 @@
     </Button>
     <Button
       v-if="state.phase === 'ready'"
+      variant="glass-floating"
+      class="max-sm:order-last max-sm:w-full"
+      title="解压到当前"
+      :disabled="state.loading || picking || !state.items.length"
+      :loading="picking && quick"
+      @click="emit('quick')"
+    >
+      解压到当前
+    </Button>
+    <Button
+      v-if="state.phase === 'ready'"
       :aria-label="state.selected.size ? '解压到…' : '全部解压'"
       variant="glass-floating"
       color="primary"
       class="max-sm:flex-1 max-sm:basis-0"
       :disabled="state.loading || picking || !state.items.length"
-      :loading="picking"
+      :loading="picking && !quick"
       @click="emit('save')"
     >
       {{ state.selected.size ? '解压到…' : '全部解压' }}
@@ -28,10 +39,12 @@ import { Button } from '@115master/ui'
 withDefaults(defineProps<{
   state: ExtractionState
   picking?: boolean
-}>(), { picking: false })
+  quick?: boolean
+}>(), { picking: false, quick: false })
 
 const emit = defineEmits<{
   close: []
   save: []
+  quick: []
 }>()
 </script>

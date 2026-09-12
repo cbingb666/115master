@@ -240,10 +240,10 @@ export function createExtraction(api: ExtractClient, pickCode: string) {
     }
   }
 
-  async function save(cid: string) {
-    if (state.phase !== 'ready' || state.loading || !state.items.length)
+  async function save(cid: string, source?: { path: string[], items: ExtractFile[] }) {
+    if (state.phase !== 'ready' || state.loading || !(source?.items ?? state.items).length)
       return
-    const all = !state.selected.size
+    const all = !source && !state.selected.size
     const version = generation
     if (all) {
       while (state.more) {
@@ -252,7 +252,7 @@ export function createExtraction(api: ExtractClient, pickCode: string) {
           return
       }
     }
-    const selected = all ? state.items : state.items.filter(item => state.selected.has(extractKey(item)))
+    const selected = source?.items ?? (all ? state.items : state.items.filter(item => state.selected.has(extractKey(item))))
     const token = ++generation
     deadline = Date.now() + 5 * 60 * 1000
     state.phase = 'saving'
@@ -262,7 +262,7 @@ export function createExtraction(api: ExtractClient, pickCode: string) {
     try {
       const response = await api.addExtractFile({
         pick_code: pickCode,
-        paths: ['文件', ...state.path].join('/'),
+        paths: ['文件', ...(source?.path ?? state.path)].join('/'),
         to_pid: cid,
         extract_file: selected.filter(item => item.file_category === 1).map(item => item.file_name),
         extract_dir: selected.filter(item => item.file_category === 0).map(item => item.file_name),
@@ -280,7 +280,7 @@ export function createExtraction(api: ExtractClient, pickCode: string) {
         return
       if (rejected) {
         state.phase = 'ready'
-        fail(cause, () => save(cid), token)
+        fail(cause, () => save(cid, source), token)
         return
       }
       fail(new Error(`保存结果尚未确认，请刷新目标目录确认${cause instanceof Error ? `：${cause.message}` : ''}`), undefined, token)

@@ -173,7 +173,7 @@ const emit = defineEmits<{
   more: []
   unlock: [secret: string]
   retry: []
-  save: []
+  quick: []
 }>()
 
 const modal = useModalMonitor()
@@ -242,11 +242,11 @@ const selection = useCollectionSelection({
   },
 })
 const actions = computed<ActionMenuGroup[]>(() => [[{
-  id: 'save',
-  label: '解压到…',
+  id: 'quick',
+  label: '解压到当前',
   leading: actionIcon(I.DOWNLOAD),
   disabled: busy.value || !props.state.selected.size,
-  onSelect: () => emit('save'),
+  onSelect: () => emit('quick'),
 }]])
 
 /** 在弹窗内消费选择快捷键，避免同时改变底层 Drive 的选择或关闭弹窗。 */

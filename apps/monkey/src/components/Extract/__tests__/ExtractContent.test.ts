@@ -29,7 +29,7 @@ async function mount(extraction: ReturnType<typeof createExtraction>) {
       state: extraction.state,
       onToggle: extraction.toggle,
       onNavigate: extraction.browse,
-      onSave: () => extraction.save('20'),
+      onQuick: () => extraction.save('20'),
     }), h(ExtractActions, { state: extraction.state, onSave: () => extraction.save('20'), onClose: extraction.close })])),
   })
   app.mount(host)

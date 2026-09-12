@@ -18,6 +18,7 @@ export function useExtractAction() {
       const saved = await openExtraction({
         file,
         api: drive115.extract,
+        folders: drive115.file,
         modal,
         pick: cid => browser.pick({ intent: 'save', initialCid: cid }),
       })
