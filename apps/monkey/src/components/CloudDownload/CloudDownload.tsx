@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import { scrollbar } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
-import { computed, defineComponent, useTemplateRef, watch } from 'vue'
+import { computed, defineComponent, ref, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import { I, Icon } from '@/icons'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
@@ -37,6 +37,43 @@ const CloudDownload = defineComponent({
     const quotaStore = useOfflineQuotaPackageInfoStore()
 
     const textareaRef = useTemplateRef<HTMLTextAreaElement>('textareaRef')
+    const message = ref('')
+    const reading = ref(false)
+
+    async function paste() {
+      if (reading.value)
+        return
+      reading.value = true
+      message.value = ''
+      try {
+        const text = await navigator.clipboard.readText()
+        if (!text.trim()) {
+          message.value = '剪贴板中没有文本'
+          return
+        }
+        const links = text.split(/\s+/).filter(value => /^(?:https?:\/\/|ftp:\/\/|magnet:\?|ed2k:\/\/).+/i.test(value))
+        if (links.length === 0) {
+          message.value = '未识别到支持的下载链接'
+          return
+        }
+        const existing = new Set(props.inputValue.split('\n').map(value => value.trim()).filter(Boolean))
+        const added = links.filter((value) => {
+          if (existing.has(value))
+            return false
+          existing.add(value)
+          return true
+        })
+        if (added.length > 0)
+          props.onInput([props.inputValue, ...added].filter(Boolean).join('\n'))
+      }
+      catch {
+        message.value = '无法读取剪贴板，请在输入框内粘贴（⌘V / Ctrl+V）'
+        textareaRef.value?.focus()
+      }
+      finally {
+        reading.value = false
+      }
+    }
 
     const pathParts = computed(() => {
       const [restPath, lastPath] = [props.path.slice(0, -1), props.path[props.path.length - 1]]
@@ -99,15 +136,26 @@ const CloudDownload = defineComponent({
         <div class="flex flex-col">
           {/* 链接输入区域 */}
           <div>
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <span class="font-medium">下载链接</span>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={reading.value} aria-busy={reading.value} onClick={paste}>
+                {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
+              </button>
+            </div>
             <textarea
               ref="textareaRef"
+              aria-label="下载链接"
               class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 w-full']}
               autofocus
               placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"
               rows={5}
               value={props.inputValue}
-              onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)}
+              onInput={(e) => {
+                message.value = ''
+                props.onInput((e.target as HTMLTextAreaElement).value)
+              }}
             />
+            <div role="status" class={message.value ? 'text-base-content/60 mt-2 text-sm' : ''}>{message.value}</div>
           </div>
 
           {/* 配额信息 */}
