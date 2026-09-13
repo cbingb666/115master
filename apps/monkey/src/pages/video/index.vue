@@ -56,6 +56,12 @@
             <div class="flex items-center gap-2">
               <FileActionMenu :actions="ToolbarActions" :ctx="ctx" />
 
+              <MagnetDownload
+                v-if="DataFileInfo.isReady"
+                :cid="DataFileInfo.state.parent_id"
+                :path="DataPlaylist.state?.path ?? []"
+              />
+
               <PlayerControlSurface v-if="isMac && DataFileInfo.isReady">
                 <!-- IINA 播放按钮 -->
                 <Button
@@ -162,6 +168,7 @@ import { goToPlayer } from '@/utils/route'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import { FileActionMenu } from './components/FileActionMenu'
 import HeaderInfo from './components/HeaderInfo/index.vue'
+import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'
 import Playlist from './components/Playlist'
 import { useDataFileInfo } from './data/useDataFileInfo'
