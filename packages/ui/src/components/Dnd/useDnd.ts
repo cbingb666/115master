@@ -82,13 +82,14 @@ function createDnd(): DndContext {
   let pending: (() => void) | null = null
 
   function hit(x: number, y: number, payload: unknown) {
-    for (const target of targets) {
-      const el = target.el()
-      if (!el?.isConnected)
-        continue
-      const rect = el.getBoundingClientRect()
-      if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom && target.accept(payload))
+    /** 按浏览器实际层叠命中，只跳过本模块的光标层；浮层空白也不能穿透投放。 */
+    let el: Element | null | undefined = document.elementsFromPoint(x, y)
+      .find(element => !element.closest('[data-ui-dnd-cursor]'))
+    while (el) {
+      const target = Array.from(targets).find(target => target.el() === el)
+      if (target?.accept(payload))
         return target
+      el = el.parentElement
     }
     return null
   }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { App } from 'vue'
 import { DndMonitor, DndRoot, DndSource, DndTarget } from '@115master/ui'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
 interface FixtureOptions {
@@ -73,6 +73,17 @@ function start(root: Element, x = 50, y = 50, pointerType = 'mouse') {
 beforeAll(() => {
   globalThis.requestAnimationFrame = callback => setTimeout(callback, 16) as unknown as number
   globalThis.cancelAnimationFrame = id => clearTimeout(id as unknown as ReturnType<typeof setTimeout>)
+})
+
+/** jsdom 不做布局与绘制；仅模拟浏览器的坐标命中边界。 */
+beforeEach(() => {
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: (x: number, y: number) => Array.from(document.querySelectorAll('#target')).filter((el) => {
+      const bounds = el.getBoundingClientRect()
+      return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom
+    }),
+  })
 })
 
 afterEach(() => {

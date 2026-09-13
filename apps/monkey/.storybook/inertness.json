@@ -2,6 +2,25 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-filepath--drag-path",
+      "docs": "app-filepath--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-filepath--drag-path:highlights-and-drops-on-the-visible-path-instead-of-the-covered-list"
+      ],
+      "ready": "[data-app-path-drop]",
+      "outcomes": [
+        {
+          "selector": "[data-app-path-drop]",
+          "text": "尚未移动"
+        }
+      ]
+    },
+    {
       "id": "ui-actionbar--overflow",
       "docs": "ui-actionbar--docs",
       "component": true,
