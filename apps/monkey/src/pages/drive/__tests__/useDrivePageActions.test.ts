@@ -1,7 +1,12 @@
 import type { Share } from '@115master/drive115'
 import { describe, expect, it, vi } from 'vitest'
 import { toValue } from 'vue'
+import { router } from '@/app/router'
 import { useDrivePageActions } from '../useDrivePageActions'
+
+vi.mock('@/app/router', () => ({
+  router: { currentRoute: { value: { name: 'drive' } }, push: vi.fn() },
+}))
 
 type DriveAction = Parameters<typeof useDrivePageActions>[1]
 type DriveStore = Parameters<typeof useDrivePageActions>[0]
@@ -15,6 +20,7 @@ function item(values: Partial<Share.Entity.FilesItem> = {}) {
 }
 
 function setup() {
+  vi.mocked(router.push).mockClear()
   const selected = [item({ is_top: 1, m: 1 })]
   const afterAction = vi.fn(() => Promise.resolve())
   const store = {
@@ -37,7 +43,7 @@ function setup() {
       onConfirm?.()
       return Promise.resolve(true)
     }),
-    improve: vi.fn(() => Promise.resolve(true)),
+    improve: vi.fn(() => Promise.resolve({ success: true, removed: false })),
     deleteBatch: vi.fn(() => Promise.resolve(true)),
     renameItem: vi.fn(() => Promise.resolve('renamed.mp4')),
     cloudDownload: vi.fn(() => Promise.resolve(true)),
@@ -97,7 +103,7 @@ describe('useDrivePageActions', () => {
     expect(mocks.newFolder).toHaveBeenCalledWith('10')
     expect(mocks.cloudDownload).toHaveBeenCalledWith('10', store.path, 'magnet:?xt=test')
     expect(mocks.moveBatch).toHaveBeenCalledWith('10', selected)
-    expect(mocks.improve).toHaveBeenCalledWith(selected, '5')
+    expect(mocks.improve).toHaveBeenCalledWith(selected, '5', store.path[0])
     expect(mocks.renameItem).toHaveBeenCalledWith(selected[0])
   })
 
@@ -146,5 +152,30 @@ describe('useDrivePageActions', () => {
 
     expect(mocks.setShortcut).toHaveBeenCalledWith('1001', false)
     expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it('提升后原目录已删除时跳转上级，不再请求已删除目录的局部更新', async () => {
+    const { action, mocks, store } = setup()
+    mocks.improve.mockResolvedValue({ success: true, removed: true })
+    const commit = vi.fn()
+    store.beginMutation = () => commit
+
+    await action('improve').onSelect()
+
+    expect(router.push).toHaveBeenCalledWith({ name: 'drive', params: { cid: '5' } })
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('提升期间已切换至其他目录时不强制跳转', async () => {
+    const { action, mocks, store } = setup()
+    mocks.improve.mockImplementation(async () => {
+      store.nav.cid = '20'
+      store.path.splice(0)
+      return { success: true, removed: true }
+    })
+
+    await action('improve').onSelect()
+
+    expect(router.push).not.toHaveBeenCalled()
   })
 })

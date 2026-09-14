@@ -4,6 +4,7 @@ import type { useDriveAction } from '@/hooks/useDriveAction'
 import type { useDriveStore } from '@/store/driveList'
 import type { useShortcutStore } from '@/store/shortcutList'
 import { computed } from 'vue'
+import { router } from '@/app/router'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId, isExtractable } from '@/utils/filesItem'
@@ -68,7 +69,13 @@ export function useDrivePageActions(
     const cid = parent.value
     const destination = previous.value ?? '0'
     const commit = store.beginMutation()
-    if (await action.improve(items, destination)) {
+    const result = await action.improve(items, destination, store.path.find(folder => folder.cid === cid))
+    if (result.removed) {
+      if (router.currentRoute.value.name === 'drive' && (store.nav.cid === cid || store.path.some(folder => folder.cid === cid)))
+        await router.push({ name: 'drive', params: { cid: destination === '0' ? '' : destination } })
+      return
+    }
+    if (result.success) {
       const applied = await commit(items.map(item => ({ id: getFilesItemId(item), destination })))
       if (applied && destination !== cid)
         await source?.afterRemove?.(cid)

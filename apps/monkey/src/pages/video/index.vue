@@ -371,7 +371,8 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
       const prev = path[path.length - 2]
       if (!currentItem.value || !prev)
         return
-      if (!await moveAction.improve([currentItem.value], prev.cid))
+      const result = await moveAction.improve([currentItem.value], prev.cid, path[path.length - 1])
+      if (!result.success)
         return
       await refreshFile()
       ctx.hud?.show({ title: '已提到上级', icon: I.FILE_IMPROVE })

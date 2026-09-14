@@ -1,5 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { promise } from '@115master/utils'
+import { ref } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { useFileBrowserDialog, useToast } from '@/components'
 import { drive115 } from '@/utils/drive115Instance'
@@ -98,17 +99,55 @@ export function useMoveAction() {
   }
 
   /** 提到上级 */
-  async function improve(items: Share.Entity.FilesItem[], prevLevelId: string): Promise<boolean> {
-    const dialogRes = await modal.confirm({
-      title: '提到上级',
-      content: '将文件提升到上级目录，确定提升吗？',
-    })
-    if (!dialogRes) {
-      return false
-    }
+  async function improve(
+    items: Share.Entity.FilesItem[],
+    prevLevelId: string,
+    folder?: Pick<Share.Entity.PathItem, 'cid' | 'name'>,
+  ): Promise<{ success: boolean, removed: boolean }> {
+    if (!items.length)
+      return { success: false, removed: false }
 
-    const moveRes = await moveCore(prevLevelId, items)
-    return moveRes
+    /** 现有目录数据没有官方特殊目录标记，按名称保守保护。 */
+    const special = folder && ['云下载', '最近接收'].includes(folder.name)
+    const disabled = !folder?.name || folder.cid === '0' || folder.cid === prevLevelId || special
+    const remove = ref(!disabled)
+    const confirmed = await modal.confirm({
+      title: '提到上级',
+      content: () => (
+        <div class="space-y-5">
+          <p class="text-base-content/80">将所选文件提升到上级目录，确定提升吗？</p>
+          <div class="border-base-content/10 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 border-t pt-4">
+            <label class="contents">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm mt-0.5 rounded-sm"
+                checked={remove.value}
+                disabled={disabled}
+                onChange={event => remove.value = (event.target as HTMLInputElement).checked}
+              />
+              <span class="min-w-0 space-y-1">
+                <span class="block font-medium">提升成功后删除原文件夹</span>
+                {folder?.name && <span class="text-base-content/60 block text-sm break-words">{folder.name}</span>}
+              </span>
+            </label>
+            {disabled
+              ? <p class="text-base-content/50 col-start-2 text-xs leading-relaxed">{special ? '115 特殊文件夹不允许自动删除。' : '无法确认可删除的原文件夹，已禁用自动删除。'}</p>
+              : <p class="text-warning col-start-2 text-xs leading-relaxed">勾选后，原文件夹及其中的剩余内容将一并移入回收站。</p>}
+          </div>
+        </div>
+      ),
+    })
+    if (!confirmed || !await moveCore(prevLevelId, items))
+      return { success: false, removed: false }
+
+    if (disabled || !remove.value || !folder)
+      return { success: true, removed: false }
+
+    const removed = await drive115.file.deleteFiles({ 'pid': prevLevelId, 'fid[0]': folder.cid })
+      .then(result => result.state, () => false)
+    if (!removed)
+      toast.error('文件已提到上级，但原文件夹删除失败，请刷新确认')
+    return { success: true, removed }
   }
 
   return {
