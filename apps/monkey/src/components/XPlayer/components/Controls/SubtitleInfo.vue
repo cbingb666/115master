@@ -11,21 +11,21 @@
       v-if="currentSubtitle"
       :class="[styles.root]"
     >
-      <Icon :name="I.SUBTITLES" :class="[styles.icon]" />
-      <SubtitleDisplay
-        :label="currentSubtitle.label"
-        :format="currentSubtitle.format"
-        :source="currentSubtitle.source"
-        :subtitle-index="subtitles.currentIndex.value"
-        :total="subtitles.total.value"
-      />
+      <div :class="styles.heading">
+        <Icon :name="I.SUBTITLES" :class="styles.icon" />
+        <span :class="styles.label" :title="currentSubtitle.label">
+          {{ currentSubtitle.label }}
+        </span>
+      </div>
+      <div :class="styles.details">
+        {{ details }}
+      </div>
     </div>
   </transition>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
@@ -34,14 +34,15 @@ const { subtitles, controls, progressBar } = usePlayerContext()
 
 const styles = clsx({
   root: [
-    'absolute bottom-20 left-5',
-    'inline-flex items-center gap-3 px-5 py-2',
-    'rounded-3xl',
-    'text-base-content text-sm',
+    'absolute right-6 bottom-20 left-9 z-10',
+    'flex max-w-xl items-center gap-3 py-1',
+    'text-sm leading-5 drop-shadow-sm',
     'pointer-events-none',
-    'ui-glass-panel',
   ],
-  icon: 'size-8 opacity-80',
+  heading: 'flex min-w-0 items-center gap-2',
+  icon: 'size-4.5 shrink-0 text-white/60',
+  label: 'truncate font-normal text-white/75',
+  details: 'shrink-0 border-l border-white/20 pl-3 text-xs leading-4 text-white/55',
 })
 
 /** 当前字幕 */
@@ -56,4 +57,10 @@ const currentSubtitle = computed(() => {
   }
   return subtitles.current.value
 })
+
+const details = computed(() => [
+  subtitles.currentIndex.value !== null ? `No.${subtitles.currentIndex.value}` : null,
+  currentSubtitle.value?.format?.toUpperCase(),
+  currentSubtitle.value?.source,
+].filter(Boolean).join(' · '))
 </script>
