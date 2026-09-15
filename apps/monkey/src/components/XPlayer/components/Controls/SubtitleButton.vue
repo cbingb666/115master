@@ -17,7 +17,7 @@
     <Icon
       v-else
       :name="subtitles.current.value ? I.SUBTITLES : I.SUBTITLES_OFF"
-      :class="styles.btn.icon"
+      :class="[styles.btn.icon, !subtitles.current.value && 'opacity-40']"
       :disabled="subtitles.list.value?.length === 0"
     />
   </Button>
