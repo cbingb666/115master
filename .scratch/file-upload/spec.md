@@ -1,6 +1,6 @@
 # 文件上传
 
-Status: needs-triage
+Status: needs-info
 
 ## 目标与已确认范围
 

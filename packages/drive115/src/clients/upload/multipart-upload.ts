@@ -111,15 +111,15 @@ export class MultipartUpload {
     return this.running
   }
 
-  pause() {
+  async pause() {
     this.controller.abort()
     if (!this.running && this.status !== 'completed' && this.status !== 'aborted')
       this.stateChanged('paused')
+    await this.running?.catch(() => undefined)
   }
 
   async abort() {
-    this.pause()
-    await this.running?.catch(() => undefined)
+    await this.pause()
     if (this.status === 'completed')
       return
     if (this.checkpoint) {
@@ -227,6 +227,8 @@ export class MultipartUpload {
       await this.save()
     }
     this.stateChanged('uploading')
+    const confirmed = session.parts.reduce((sum, part) => sum + part.size, 0)
+    this.onProgress?.({ completed: confirmed, total: session.filesize, percent: session.filesize ? confirmed / session.filesize * 100 : 0 })
     const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
     for (let number = 1; number <= count; number++) {
       signal.throwIfAborted()

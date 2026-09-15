@@ -5,12 +5,35 @@ import { expect, it, vi } from 'vitest'
 import { UploadApiClient } from '../clients/upload/client.ts'
 import { BlobFileSource, MultipartUpload } from '../clients/upload/multipart-upload.ts'
 
+const initialized = { status: 1, pickcode: 'pending-pick', bucket: 'bucket', object: 'server/object', callback: { callback: '{"callbackUrl":"https://115.com/callback"}', callback_var: '{"x:pick_code":"pending-pick"}' } }
+const credentials = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
+
 function server() {
   const request = vi.fn<IRequest['request']>()
   const transport = { request, get: request, post: request }
-  const client = new UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null! })
-  return { client, request }
+  const onError = vi.fn()
+  const client = new UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null!, onError })
+  return { client, request, onError }
 }
+
+it('intercepts account and transport failures once at the public upload boundary', async () => {
+  const { client, request, onError } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '2', userkey: 'key' }))
+  await expect(client.initialize({ filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', fileid: 'hash' })).rejects.toThrow('账号')
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(onError.mock.calls[0][0]).toMatchObject({ action: 'relogin' })
+  request.mockRejectedValueOnce(new TypeError('network unavailable'))
+  await expect(client.credentials()).rejects.toThrow('network unavailable')
+  expect(onError).toHaveBeenCalledTimes(2)
+})
+
+it('explains when a server upload session has expired instead of silently restarting', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(new Response('<Error><Code>NoSuchUpload</Code></Error>', { status: 404 }))
+  await expect(client.transfer({ bucket: 'bucket', object: 'object' }, credentials, 'GET', { uploadId: 'expired' })).rejects.toThrow('重新添加')
+  request.mockResolvedValueOnce(new Response('<Error><Code>NoSuchUpload</Code></Error>', { status: 404 }))
+  expect((await client.transfer({ bucket: 'bucket', object: 'object' }, credentials, 'DELETE', { uploadId: 'expired' })).ok).toBe(true)
+})
 
 it('uploads by digest when the server confirms an instant upload', async () => {
   const { client, request } = server()
@@ -38,9 +61,6 @@ it('answers the requested range challenge before declaring an instant upload', a
   expect(fields.get('sign_val')).toBe('5B2505039AC5AF9E197F5DAD04113906A9CF9A2A')
 })
 
-const initialized = { status: 1, pickcode: 'pending-pick', bucket: 'bucket', object: 'server/object', callback: { callback: '{"callbackUrl":"https://115.com/callback"}', callback_var: '{"x:pick_code":"pending-pick"}' } }
-const credentials = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
-
 it('transfers parts to the server-assigned object and waits for registration', async () => {
   const { client, request } = server()
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
@@ -49,8 +69,10 @@ it('transfers parts to the server-assigned object and waits for registration', a
   request.mockResolvedValueOnce(new Response('<InitiateMultipartUploadResult><UploadId>session</UploadId></InitiateMultipartUploadResult>'))
   request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
   request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
-  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  const progress: { state: string, completed: number }[] = []
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client, onProgress: value => progress.push({ state: upload.state, completed: value.completed }) })
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
+  expect(progress).toEqual([{ state: 'hashing', completed: 3 }, { state: 'uploading', completed: 0 }, { state: 'uploading', completed: 3 }])
   expect(request.mock.calls[4][0]).toContain('/server/object?')
   expect(new Headers(request.mock.calls[5][1]?.headers).get('x-oss-callback')).toBe(btoa(initialized.callback.callback))
 })

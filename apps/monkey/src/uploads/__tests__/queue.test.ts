@@ -31,6 +31,8 @@ it('preserves nested and empty directories and keeps a colliding top-level folde
   const { queue, request, directory } = fixture()
   directory.list.mockImplementation(async cid => cid === '42' ? [{ id: 'existing', name: 'folder', directory: true }] : [])
   directory.create.mockImplementation(async (_cid, name) => name === 'folder (1)' ? 'parent' : 'child')
+  for (let i = 0; i < 3; i++)
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
   request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'uploaded' }))
   await queue.load()
@@ -78,7 +80,8 @@ it('can pause all queued files, continue one, and cancel the other independently
 })
 
 it('reconciles a folder created before a lost response instead of creating it again', async () => {
-  const { queue, directory } = fixture()
+  const { queue, directory, request } = fixture()
+  request.mockImplementation(async () => Response.json({ user_id: '1', userkey: 'key' }))
   let created = false
   directory.list.mockImplementation(async () => created ? [{ id: 'server-folder', name: 'folder', directory: true }] : [])
   directory.create.mockImplementation(async () => {
@@ -132,4 +135,63 @@ it('matches duplicate names by content when files are reselected in a different 
   await restored.load()
   await restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }, { path: 'a.txt', file: new File(['abc'], 'a.txt') }])
   expect(restored.tasks.map(task => task.status)).toEqual(['queued', 'queued'])
+})
+
+it('does not create a directory cancelled while its destination is being read', async () => {
+  const { queue, directory } = fixture()
+  let release!: (value: RemoteEntry[]) => void
+  directory.list.mockImplementationOnce(() => new Promise(resolve => release = resolve))
+  await queue.enqueue([{ path: 'folder' }], '42')
+  const running = queue.run()
+  await queue.cancel(queue.tasks[0].id)
+  release([])
+  await running
+  expect(directory.create).not.toHaveBeenCalled()
+  expect(queue.tasks[0].status).toBe('cancelled')
+})
+
+it('does not create folders in another account after the login changes', async () => {
+  const { queue, directory, request } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '2', userkey: 'key' }))
+  await queue.enqueue([{ path: 'folder/empty' }], '42')
+  await queue.run()
+  expect(directory.create).not.toHaveBeenCalled()
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', error: expect.stringContaining('账号') })
+})
+
+it('requires a new task when a refreshed file has no saved content identity', async () => {
+  const { queue, client, storage, directory } = fixture()
+  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory })
+  await restored.load()
+  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }])).rejects.toThrow('重新添加')
+  expect(restored.tasks[0].status).toBe('needs-file')
+})
+
+it('settles the paused request before allowing an immediate continue', async () => {
+  const { queue, request } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'object', callback: { callback: '{}', callback_var: '{}' } }))
+  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  let entered!: () => void
+  const sending = new Promise<void>(resolve => entered = resolve)
+  let finish!: () => void
+  request.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+    finish = () => reject(new DOMException('paused', 'AbortError'))
+    entered()
+  }))
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  const running = queue.run()
+  await sending
+  let settled = false
+  const paused = queue.pause().then(() => settled = true)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  const early = settled
+  finish()
+  await paused
+  await queue.resume()
+  await running
+  expect(early).toBe(false)
+  expect(queue.tasks[0].status).toBe('queued')
 })

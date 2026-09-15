@@ -42,7 +42,7 @@ export async function folder(): Promise<UploadEntry[] | null> {
   const picker = (window as unknown as { showDirectoryPicker?: () => Promise<Handle> }).showDirectoryPicker
   if (!picker)
     return null
-  const root = await picker()
+  const root = await picker.call(window)
   const result: UploadEntry[] = []
   async function visit(handle: Handle, prefix: string) {
     const path = `${prefix}${handle.name}`

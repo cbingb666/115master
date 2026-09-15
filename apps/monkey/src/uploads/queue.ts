@@ -97,10 +97,10 @@ export class UploadQueue {
       const sized = candidates.filter(task => task.size === entry.file!.size)
       if (!sized.length)
         throw new Error(`${entry.path}：文件大小与原文件不一致`)
-      const hash = sized.some(task => task.session?.sha1 || task.sha1)
-        ? await DriveApi.UploadApi.MultipartUpload.fingerprint(new DriveApi.UploadApi.BlobFileSource(entry.file))
-        : undefined
-      const task = sized.find(task => (task.session?.sha1 ?? task.sha1) === hash) ?? sized.find(task => !task.session?.sha1 && !task.sha1)
+      if (!sized.some(task => task.session?.sha1 || task.sha1))
+        throw new Error(`${entry.path}：原任务尚未完成内容校验，请取消后重新添加文件`)
+      const hash = await DriveApi.UploadApi.MultipartUpload.fingerprint(new DriveApi.UploadApi.BlobFileSource(entry.file))
+      const task = sized.find(task => (task.session?.sha1 ?? task.sha1) === hash)
       if (!task)
         throw new Error(`${entry.path}：文件内容与原文件不一致`)
       matches.push({ task, file: entry.file })
@@ -117,14 +117,18 @@ export class UploadQueue {
   }
 
   async pause(id?: string) {
+    const pending: Promise<void>[] = []
     for (const task of this.records) {
       if ((id && task.id !== id) || ['completed', 'cancelled', 'needs-file', 'failed'].includes(task.status))
         continue
       this.intent.set(task.id, 'paused')
-      this.active.get(task.id)?.pause()
+      const upload = this.active.get(task.id)
+      if (upload)
+        pending.push(upload.pause())
       task.status = 'paused'
       task.speed = 0
     }
+    await Promise.all(pending)
     await this.save()
   }
 
@@ -142,7 +146,12 @@ export class UploadQueue {
   }
 
   async cancel(id?: string) {
-    const tasks = this.records.filter(task => (!id || task.id === id || (this.records.find(item => item.id === id)?.directory && task.batch === this.records.find(item => item.id === id)?.batch && task.path.startsWith(`${this.records.find(item => item.id === id)?.path}/`))) && !['completed', 'cancelled'].includes(task.status))
+    const selected = this.records.find(task => task.id === id)
+    const tasks = this.records.filter((task) => {
+      if (['completed', 'cancelled'].includes(task.status))
+        return false
+      return !id || task.id === id || (selected?.directory && task.batch === selected.batch && task.path.startsWith(`${selected.path}/`))
+    })
     for (const task of tasks) {
       this.intent.set(task.id, 'cancelled')
       const upload = this.active.get(task.id) ?? (task.session
@@ -215,8 +224,16 @@ export class UploadQueue {
           const existing = task.attempted ? (await this.dependencies.directory.list(cid)).filter(entry => entry.directory && entry.name === task.name) : []
           if (existing.length > 1)
             throw new Error('同名目录不唯一，无法确定恢复目标')
+          if (!this.intent.has(task.id))
+            await this.dependencies.client.account(this.dependencies.account)
           task.attempted = true
           await this.save()
+          const intent = this.intent.get(task.id)
+          if (intent) {
+            task.status = intent
+            await this.save()
+            continue
+          }
           task.remoteId = existing[0]?.id ?? await this.dependencies.directory.create(cid, task.name)
           task.status = 'completed'
           await this.save()
