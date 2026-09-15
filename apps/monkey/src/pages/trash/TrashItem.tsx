@@ -62,7 +62,7 @@ export default defineComponent({
             }
           }}
         >
-          <span class="group-data-[view-type=card]:bg-base-content/10 flex shrink-0 items-center justify-center group-data-[view-type=card]:aspect-video group-data-[view-type=card]:w-full group-data-[view-type=card]:rounded-lg group-data-[view-type=list]:size-14">
+          <span class="group-data-[view-type=card]:bg-base-content/10 flex shrink-0 items-center justify-center group-data-[view-type=card]:aspect-video group-data-[view-type=card]:min-h-0 group-data-[view-type=card]:w-full group-data-[view-type=card]:rounded-lg group-data-[view-type=list]:size-14">
             <FileIcon
               data={{
                 fc: props.item.type === '2' ? 0 : 1,

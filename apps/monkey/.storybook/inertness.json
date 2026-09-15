@@ -2,6 +2,17 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-trashitem--cards",
+      "docs": "app-trashitem--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-trashitem--cards:keeps-image-placeholders-aligned-with-folders"],
+      "ready": "[aria-label=\"回收站卡片\"]:has(svg)",
+      "outcomes": [
+        { "selector": "[aria-label=\"回收站卡片\"] > li", "count": 3 }
+      ]
+    },
+    {
       "id": "app-filepath--drag-path",
       "docs": "app-filepath--docs",
       "component": true,
