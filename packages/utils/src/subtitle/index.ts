@@ -4,7 +4,7 @@
 export function srtToVtt(srt: string): string {
   let vtt = 'WEBVTT\n\n'
 
-  const blocks = srt.split(/\n\s*\n/)
+  const blocks = srt.replace(/\r\n/g, '\n').split(/\n\s*\n/)
 
   blocks.forEach((block) => {
     if (!block.trim())
