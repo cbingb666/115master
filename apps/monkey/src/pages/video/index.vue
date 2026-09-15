@@ -54,7 +54,7 @@
           </template>
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
-              <FileActionMenu :actions="ToolbarActions" :ctx="ctx" />
+              <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
 
               <MagnetDownload
                 v-if="DataFileInfo.isReady"
@@ -167,6 +167,7 @@ import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import { FileActionMenu } from './components/FileActionMenu'
+import { groupFileActions } from './components/FileActionMenu/groups'
 import HeaderInfo from './components/HeaderInfo/index.vue'
 import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'
@@ -438,28 +439,19 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
 ])
 
-const ToolbarActions = computed(() => FileActions.value.filter(
-  action => ['move', 'star', 'tag', 'rename', 'delete'].includes(action.id),
+const FileActionGroups = computed(() => groupFileActions(
+  FileActions.value,
+  (DataPlaylist.state?.path.length ?? 0) > 1,
 ))
 
 function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
-  const path = DataPlaylist.state?.path ?? []
-  return [
-    ['top', 'star', 'tag'],
-    ['move', ...(path.length > 1 ? ['improve'] : []), 'rename'],
-    ['delete'],
-  ].map(group => group.flatMap((id) => {
-    const action = FileActions.value.find(item => item.id === id)
-    if (!action)
-      return []
-    return [{
-      id: action.id,
-      label: action.label,
-      leading: actionIcon(action.icon),
-      tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
-      onSelect: () => action.onAction(ctx),
-    }]
-  }))
+  return FileActionGroups.value.map(group => group.map(action => ({
+    id: action.id,
+    label: action.label,
+    leading: actionIcon(action.icon),
+    tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
+    onSelect: () => action.onAction(ctx),
+  })))
 }
 
 /** 动作映射 */

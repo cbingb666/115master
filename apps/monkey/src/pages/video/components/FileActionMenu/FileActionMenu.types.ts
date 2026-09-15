@@ -12,6 +12,6 @@ export interface FileAction {
 }
 
 export interface FileActionMenuProps {
-  actions: FileAction[]
+  groups: FileAction[][]
   ctx: PlayerContext
 }
