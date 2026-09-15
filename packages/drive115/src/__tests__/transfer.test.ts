@@ -1,0 +1,161 @@
+import type { IRequest } from '@115master/shared'
+import { Buffer } from 'node:buffer'
+import { createDecipheriv } from 'node:crypto'
+import { expect, it, vi } from 'vitest'
+import { UploadApiClient } from '../clients/upload/client.ts'
+import { BlobFileSource, MultipartUpload } from '../clients/upload/multipart-upload.ts'
+
+function server() {
+  const request = vi.fn<IRequest['request']>()
+  const transport = { request, get: request, post: request }
+  const client = new UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null! })
+  return { client, request }
+}
+
+it('uploads by digest when the server confirms an instant upload', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'instant-pick' }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  const result = await upload.start()
+  expect(result).toMatchObject({ pickcode: 'instant-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', instant: true })
+  expect(upload.state).toBe('completed')
+  expect(request.mock.calls.map(([url]) => new URL(url).hostname)).not.toContain('bucket.oss-cn-shenzhen.aliyuncs.com')
+})
+
+it('answers the requested range challenge before declaring an instant upload', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 7, sign_key: 'challenge', sign_check: '1-2' }))
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'verified' }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  expect(await upload.start()).toMatchObject({ pickcode: 'verified', instant: true })
+  const cipher = request.mock.calls[3][1]?.body as ArrayBuffer
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from([251, 26, 25, 214, 82, 245, 170, 247, 188, 101, 29, 15, 105, 191, 66, 47]), 'AES-CBC', false, ['decrypt'])
+  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: Uint8Array.from([105, 191, 66, 47, 73, 150, 5, 80, 160, 173, 68, 236, 52, 70, 203, 76]) }, key, cipher)
+  const fields = new URLSearchParams(new TextDecoder().decode(plain))
+  expect(fields.get('sign_val')).toBe('5B2505039AC5AF9E197F5DAD04113906A9CF9A2A')
+})
+
+const initialized = { status: 1, pickcode: 'pending-pick', bucket: 'bucket', object: 'server/object', callback: { callback: '{"callbackUrl":"https://115.com/callback"}', callback_var: '{"x:pick_code":"pending-pick"}' } }
+const credentials = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
+
+it('transfers parts to the server-assigned object and waits for registration', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<InitiateMultipartUploadResult><UploadId>session</UploadId></InitiateMultipartUploadResult>'))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
+  expect(request.mock.calls[4][0]).toContain('/server/object?')
+  expect(new Headers(request.mock.calls[5][1]?.headers).get('x-oss-callback')).toBe(btoa(initialized.callback.callback))
+})
+
+it('aborts an in-flight part on pause and restores only server-confirmed parts', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  let entered!: () => void
+  const sending = new Promise<void>(resolve => entered = resolve)
+  request.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+    options?.signal?.addEventListener('abort', () => reject(new DOMException('paused', 'AbortError')))
+    entered()
+  }))
+  const source = new BlobFileSource(new Blob(['abc']))
+  const upload = new MultipartUpload({ source, filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  const pending = upload.start().catch(e => e)
+  await sending
+  upload.pause()
+  await pending
+  expect(upload.state).toBe('paused')
+  expect(upload.session).toMatchObject({ uploadId: 'session', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D' })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  const restored = await MultipartUpload.resume(upload.session!, source, client)
+  expect(await restored.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
+})
+
+it('recovers a lost registration response without uploading the file again', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
+  const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
+  expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
+  expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
+it('cancels the saved multipart session without restarting it', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [], phase: 'uploading' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
+  await upload.abort()
+  expect(upload.state).toBe('aborted')
+  expect(request.mock.calls[2][1]?.method).toBe('DELETE')
+  await expect(upload.start()).rejects.toThrow('重复启动')
+})
+
+it('refreshes expired credentials and retries the failed part', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { status: 403 }))
+  request.mockResolvedValueOnce(Response.json({ ...credentials, AccessKeyId: 'renewed' }))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick' })
+  expect(new Headers(request.mock.calls[6][1]?.headers).get('authorization')).toMatch(/^OSS renewed:/)
+})
+
+it('refuses to resume a session under another account', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [], phase: 'uploading' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '2', userkey: 'different-key' }))
+  const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
+  await expect(upload.start()).rejects.toThrow('账号')
+  expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
+it('encodes aligned requests without an extra full padding block', async () => {
+  const { client, request } = server()
+  for (let length = 1; length <= 16; length++) {
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+    request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'instant' }))
+    await client.initialize({ filename: 'a'.repeat(length), userid: '1', target: 'U_1_42', filesize: 3, fileid: 'A9993E364706816ABA3E25717850C26C9CD0D89D' })
+    const cipher = request.mock.calls[request.mock.calls.length - 1][1]?.body as ArrayBuffer
+    const decipher = createDecipheriv('aes-128-cbc', Buffer.from('fb1a19d652f5aaf7bc651d0f69bf422f', 'hex'), Buffer.from('69bf422f49960550a0ad44ec3446cb4c', 'hex')).setAutoPadding(false)
+    const plain = Buffer.concat([decipher.update(Buffer.from(cipher)), decipher.final()])
+    expect(plain[plain.length - 1]).not.toBe(16)
+  }
+})
+
+it('decodes an encrypted and compressed initialization response', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  // Fixed AES-CBC + literal LZ4 fixture generated independently with OpenSSL.
+  request.mockResolvedValueOnce(new Response(Buffer.from('BTtDdv10nPjYM9uauq5GBDHsuecs48cCCKU4iUhQHf9xQyiMXlGhajqY+Q+elbIp', 'base64')))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  expect(await upload.start()).toMatchObject({ pickcode: 'encrypted-pick', instant: true })
+  expect(request.mock.calls[1][1]?.responseType).toBe('arraybuffer')
+})
+
+it('does not send credentials to a malformed bucket destination', async () => {
+  const { client, request } = server()
+  await expect(client.transfer({ bucket: 'attacker@evil.example/path', object: 'file' }, credentials, 'PUT', {})).rejects.toThrow('目标')
+  expect(request).not.toHaveBeenCalled()
+})

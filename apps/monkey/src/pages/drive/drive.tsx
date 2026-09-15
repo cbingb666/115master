@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
-import { computed, defineComponent, onBeforeMount, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSiderDragMove } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
@@ -28,6 +28,7 @@ import {
   useFilePreview,
   useFileSelection,
 } from '@/components'
+import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -35,6 +36,8 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import { dropped } from '@/uploads/entries'
+import { uploads } from '@/uploads/runtime'
 import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
@@ -77,6 +80,59 @@ const Drive = defineComponent({
     useTitle('115Master')
 
     const store = useDriveStore()
+    const browser = useFileBrowserDialog()
+    async function uploadTarget() {
+      if (store.nav.area === 'all' && !store.isSearch) {
+        uploads.label.value = store.path?.map(item => item.name).join(' / ') || '当前目录'
+        return store.nav.cid
+      }
+      const result = await browser.pick({ intent: 'save', initialCid: store.nav.cid })
+      if (result)
+        uploads.label.value = result.path.map(item => item.name).join(' / ') || '根目录'
+      return result ? result.cid : undefined
+    }
+    async function openUpload() {
+      try {
+        const cid = await uploadTarget()
+        if (cid === undefined)
+          return
+        uploads.target.value = cid
+        uploads.open.value = true
+      }
+      catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
+    }
+    async function dropFiles(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes('Files'))
+        return
+      event.preventDefault()
+      const entries = dropped(event.dataTransfer)
+      // The destination picker can remain open while traversal finishes.
+      void entries.catch(() => undefined)
+      try {
+        const cid = await uploadTarget()
+        if (cid === undefined)
+          return
+        uploads.target.value = cid
+        uploads.open.value = true
+        await uploads.enqueue(await entries, cid)
+      }
+      catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
+    }
+    let refresh: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = uploads.onCompleted((cid) => {
+      if (cid !== store.nav.cid)
+        return
+      clearTimeout(refresh)
+      refresh = setTimeout(() => {
+        if (cid === store.nav.cid)
+          void store.refresh()
+      }, 400)
+    })
+    onUnmounted(() => {
+      unsubscribe()
+      clearTimeout(refresh)
+    })
+
     const shortcuts = useShortcutStore()
     const modal = useAppModal()
     const search = useGlobalSearch()
@@ -415,6 +471,11 @@ const Drive = defineComponent({
                 )}
           </HeaderStart>
           <HeaderEnd>
+            <Tooltip content="上传文件与管理任务">
+              <Button aria-label="上传" variant="glass-floating" shape="circle" onClick={openUpload}>
+                <Icon class="text-xl" name={I.FILE_UPLOAD} />
+              </Button>
+            </Tooltip>
             <Tooltip content={searchTooltip.value}>
               <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={() => search.open()}>
                 <Icon class="text-xl" name={I.SEARCH} />
@@ -728,17 +789,26 @@ const Drive = defineComponent({
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
           <Main ref={mainRef} class="drive-page relative flex min-h-screen flex-col">
-            {renderHeader(active)}
-            <ActionMenu
-              aria-label="文件操作"
-              groups={pathActions.groups}
-              open={pathMenuShow.value}
-              position={pathMenuPosition.value}
-              onUpdate:open={open => pathMenuShow.value = open}
-            />
-            {renderFilters()}
-            {renderList(active)}
-            {renderBottom()}
+            <div
+              class="flex min-h-screen flex-col"
+              onDragover={(event: DragEvent) => {
+                if (event.dataTransfer?.types.includes('Files'))
+                  event.preventDefault()
+              }}
+              onDrop={dropFiles}
+            >
+              {renderHeader(active)}
+              <ActionMenu
+                aria-label="文件操作"
+                groups={pathActions.groups}
+                open={pathMenuShow.value}
+                position={pathMenuPosition.value}
+                onUpdate:open={open => pathMenuShow.value = open}
+              />
+              {renderFilters()}
+              {renderList(active)}
+              {renderBottom()}
+            </div>
           </Main>
         ) }}
       </DndMonitor>

@@ -1,41 +1,27 @@
 import type { UploadApiClient } from './client.ts'
-import type { Res } from './index.ts'
-import type { OssCredentials, UploadedPart } from './oss-multipart.ts'
-import * as Oss from './oss-multipart.ts'
+import type { Initialized, RegisteredUpload } from './res.ts'
+import { sha1 } from '@noble/hashes/sha1'
+import { bytesToHex } from '@noble/hashes/utils'
+import { Drive115Error, Drive115ErrorCode, toDrive115Error } from '../../core/error.ts'
 
-/** 分片上传状态 */
-export type UploadState = 'idle' | 'uploading' | 'paused' | 'completed' | 'aborted'
-
-/** 进度信息 */
-export interface Progress {
-  completed: number
-  total: number
-  percent: number
-}
-
-/** 分片状态 */
-export interface PartState {
-  partNumber: number
-  start: number
-  size: number
-  status: 'pending' | 'uploading' | 'done' | 'failed'
-  etag?: string
-  retries: number
-}
-
-/** 可序列化的上传会话 */
+export type UploadState = 'idle' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'failed' | 'completed' | 'aborted'
+export interface Progress { completed: number, total: number, percent: number }
+export interface PartState { partNumber: number, size: number, etag: string }
 export interface UploadSession {
+  version: 1
   filename: string
   filesize: number
   userid: string
   target: string
-  hostname: string
-  objectKey: string
-  uploadId: string
-  token: Res.StsToken
+  sha1: string
+  bucket: string
+  object: string
   pickcode: string
+  callback: { callback: string, callback_var: string }
+  uploadId: string
   partSize: number
   parts: PartState[]
+  phase: 'uploading' | 'registering' | 'completed'
 }
 
 /** 文件数据源 */
@@ -61,296 +47,242 @@ export class BlobFileSource implements FileSource {
   }
 }
 
-/**
- * OSS 分片上传管理器
- *
- * 支持暂停/恢复/断点续传的大文件上传。
- *
- * @example
- * ```ts
- * const upload = new MultipartUpload({
- *   source: new NodeFileSource('/path/to/large.rar'),
- *   filename: 'large.rar',
- *   userid: '340263991',
- *   target: uploadTarget(1, 0),
- *   client: drive115.upload,
- * })
- * upload.onProgress = (p) => console.log(`${p.percent}%`)
- * const result = await upload.start()
- * ```
- */
+interface Options {
+  source: FileSource
+  filename: string
+  userid: string
+  target: string
+  client: UploadApiClient
+  onProgress?: (progress: Progress) => void
+  onState?: (state: UploadState) => void
+  onCheckpoint?: (session: UploadSession) => Promise<void> | void
+  onFingerprint?: (hash: string) => Promise<void> | void
+  expectedSha1?: string
+}
+
 export class MultipartUpload {
   onProgress?: (progress: Progress) => void
-  onPartComplete?: (part: PartState) => void
-  onPartFailed?: (part: PartState, error: Error) => void
+  private status: UploadState = 'idle'
+  private checkpoint?: UploadSession
+  private controller = new AbortController()
+  private running?: Promise<RegisteredUpload>
 
-  private source: FileSource
-  private client: UploadApiClient
-  private params: { filename: string, filesize: number, userid: string, target: string }
-  private partSize: number
-  private concurrency: number
-  private maxRetries: number
-
-  private _state: UploadState = 'idle'
-  private _token?: Res.StsToken
-  private _hostname?: string
-  private _objectKey?: string
-  private _uploadId?: string
-  private _pickcode?: string
-  private _parts: PartState[] = []
-  private _abort?: AbortController
-
-  constructor(opts: {
-    source: FileSource
-    filename: string
-    userid: string
-    target: string
-    client: UploadApiClient
-    partSize?: number
-    concurrency?: number
-    maxRetries?: number
-    onProgress?: (progress: Progress) => void
-    onPartComplete?: (part: PartState) => void
-    onPartFailed?: (part: PartState, error: Error) => void
-  }) {
-    this.source = opts.source
-    this.client = opts.client
-    this.params = {
-      filename: opts.filename,
-      filesize: opts.source.size,
-      userid: opts.userid,
-      target: opts.target,
-    }
-    this.partSize = opts.partSize ?? 10 * 1024 * 1024 // 10MB
-    this.concurrency = opts.concurrency ?? 3
-    this.maxRetries = opts.maxRetries ?? 3
-    this.onProgress = opts.onProgress
-    this.onPartComplete = opts.onPartComplete
-    this.onPartFailed = opts.onPartFailed
+  constructor(private options: Options) {
+    this.onProgress = options.onProgress
   }
 
-  get state(): UploadState { return this._state }
+  get state() { return this.status }
+  get session(): UploadSession | null { return this.checkpoint ? structuredClone(this.checkpoint) : null }
+  get parts(): readonly PartState[] { return this.session?.parts ?? [] }
 
-  get parts(): readonly PartState[] { return this._parts }
-
-  /** 导出会话（用于持久化断点续传） */
-  get session(): UploadSession | null {
-    if (!this._token || !this._hostname || !this._objectKey || !this._uploadId || !this._pickcode)
-      return null
-    return {
-      ...this.params,
-      hostname: this._hostname,
-      objectKey: this._objectKey,
-      uploadId: this._uploadId,
-      token: this._token,
-      pickcode: this._pickcode,
-      partSize: this.partSize,
-      parts: this._parts,
+  /** 分块摘要也用于刷新后重新选择文件的完整内容校验。 */
+  static async fingerprint(source: FileSource, signal?: AbortSignal, progress?: (progress: Progress) => void): Promise<string> {
+    const digest = sha1.create()
+    for (let offset = 0; offset < source.size; offset += 1024 * 1024) {
+      signal?.throwIfAborted()
+      const length = Math.min(1024 * 1024, source.size - offset)
+      const data = await source.read(offset, length)
+      if (data.length !== length)
+        throw new Drive115Error('本地文件读取不完整', Drive115ErrorCode.DecodeError)
+      digest.update(data)
+      progress?.({ completed: offset + length, total: source.size, percent: (offset + length) / source.size * 100 })
     }
+    signal?.throwIfAborted()
+    return bytesToHex(digest.digest()).toUpperCase()
   }
 
-  /** 从会话恢复 */
-  static async resume(
-    session: UploadSession,
-    source: FileSource,
-    client: UploadApiClient,
-    opts?: { concurrency?: number, maxRetries?: number },
-  ): Promise<MultipartUpload> {
-    const upload = new MultipartUpload({
-      source,
-      filename: session.filename,
-      userid: session.userid,
-      target: session.target,
-      client,
-      partSize: session.partSize,
-      concurrency: opts?.concurrency,
-      maxRetries: opts?.maxRetries,
-    })
-    upload._token = session.token
-    upload._hostname = session.hostname
-    upload._objectKey = session.objectKey
-    upload._uploadId = session.uploadId
-    upload._pickcode = session.pickcode
-    upload._parts = session.parts
-    upload._state = 'paused'
+  static async resume(session: UploadSession, source: FileSource, client: UploadApiClient, options: Partial<Pick<Options, 'onProgress' | 'onState' | 'onCheckpoint' | 'onFingerprint' | 'expectedSha1'>> = {}) {
+    if (session.version !== 1 || source.size !== session.filesize || !session.uploadId || !session.pickcode || !Number.isSafeInteger(session.partSize) || session.partSize < 100 * 1024)
+      throw new Drive115Error('上传记录无效或文件大小不匹配', Drive115ErrorCode.DecodeError)
+    const upload = new MultipartUpload({ ...session, source, client, ...options })
+    upload.checkpoint = structuredClone(session)
+    upload.status = 'paused'
     return upload
   }
 
-  /** 开始上传 */
-  async start(): Promise<Res.SampleCompleteUpload> {
-    if (this._state === 'uploading')
-      throw new Error('Upload is already in progress')
-    if (this._state === 'completed')
-      throw new Error('Upload is already completed')
-
-    this._state = 'uploading'
-    this._abort = new AbortController()
-
-    // Step 1: 获取 STS 凭证
-    if (!this._token)
-      this._token = await this.client.getToken(this.params)
-
-    // Step 2: 获取 OSS 配置
-    if (!this._hostname) {
-      const info = await this.client.getUploadInfo({ userid: this.params.userid })
-      this._hostname = Oss.ossHostname(info)
-    }
-
-    const creds: OssCredentials = {
-      accessKeyId: this._token.AccessKeyId,
-      accessKeySecret: this._token.AccessKeySecret,
-      securityToken: this._token.SecurityToken,
-    }
-
-    // Step 3: 初始化分片上传
-    if (!this._uploadId) {
-      this._objectKey = this._objectKey || `${this.params.filename}.${Date.now()}`
-      this._uploadId = await Oss.initMultipart(this._hostname, this._objectKey, creds)
-    }
-
-    // 初始化分片列表
-    if (this._parts.length === 0)
-      this._parts = this.buildParts()
-
-    /** Step 4: 上传分片 */
-    const pending = this._parts.filter(p => p.status === 'pending' || p.status === 'failed')
-    await this.uploadParts(pending, creds)
-
-    /** 检查是否全部完成 */
-    const allDone = this._parts.every(p => p.status === 'done')
-    if (!allDone) {
-      this._state = 'paused'
-      throw new Error('Upload paused, not all parts completed')
-    }
-
-    // Step 5: 合并分片
-    if (!this._hostname || !this._objectKey || !this._uploadId)
-      throw new Error('Upload state corrupted: missing hostname/objectKey/uploadId')
-    const hostname = this._hostname
-    const objectKey = this._objectKey
-    const uploadId = this._uploadId
-
-    const uploaded: UploadedPart[] = this._parts.map(p => ({
-      partNumber: p.partNumber,
-      etag: p.etag!,
-    }))
-    await Oss.completeMultipart(hostname, objectKey, uploadId, uploaded, creds)
-
-    /** Step 6: 通知 115 */
-    const result = await this.client.resumeUpload({
-      ...this.params,
-      pickcode: this._pickcode || objectKey,
-      object: objectKey,
-      uploadId,
-    })
-
-    this._state = 'completed'
-    return result
+  start(): Promise<RegisteredUpload> {
+    if (this.running || this.status === 'completed' || this.status === 'aborted')
+      return Promise.reject(new Drive115Error('任务不能重复启动', Drive115ErrorCode.Unknown))
+    this.controller = new AbortController()
+    this.running = this.run().catch((error) => {
+      this.stateChanged(this.controller.signal.aborted ? 'paused' : 'failed')
+      throw toDrive115Error(error)
+    }).finally(() => { this.running = undefined })
+    return this.running
   }
 
-  /** 暂停上传 */
-  pause(): void {
-    if (this._state !== 'uploading')
-      return
-    this._abort?.abort()
-    this._state = 'paused'
+  pause() {
+    this.controller.abort()
+    if (!this.running && this.status !== 'completed' && this.status !== 'aborted')
+      this.stateChanged('paused')
   }
 
-  /** 取消上传 */
-  async abort(): Promise<void> {
+  async abort() {
     this.pause()
-    if (this._hostname && this._objectKey && this._uploadId && this._token) {
-      const creds: OssCredentials = {
-        accessKeyId: this._token.AccessKeyId,
-        accessKeySecret: this._token.AccessKeySecret,
-        securityToken: this._token.SecurityToken,
-      }
-      await Oss.abortMultipart(this._hostname, this._objectKey, this._uploadId, creds)
-    }
-    this._state = 'aborted'
-  }
-
-  private buildParts(): PartState[] {
-    const parts: PartState[] = []
-    const count = Math.ceil(this.params.filesize / this.partSize)
-    for (let i = 0; i < count; i++) {
-      parts.push({
-        partNumber: i + 1,
-        start: i * this.partSize,
-        size: Math.min(this.partSize, this.params.filesize - i * this.partSize),
-        status: 'pending',
-        retries: 0,
-      })
-    }
-    return parts
-  }
-
-  private async uploadParts(parts: PartState[], creds: OssCredentials): Promise<void> {
-    const signal = this._abort?.signal
-    let cursor = 0
-
-    const next = async (): Promise<void> => {
-      while (cursor < parts.length) {
-        if (signal?.aborted)
-          return
-        const part = parts[cursor++]
-        await this.uploadOnePart(part, creds)
-      }
-    }
-
-    const workers = Array.from({ length: this.concurrency }, () => next())
-    await Promise.all(workers)
-  }
-
-  private async uploadOnePart(
-    part: PartState,
-    creds: OssCredentials,
-  ): Promise<void> {
-    const hostname = this._hostname
-    const objectKey = this._objectKey
-    const uploadId = this._uploadId
-    if (!hostname || !objectKey || !uploadId)
+    await this.running?.catch(() => undefined)
+    if (this.status === 'completed')
       return
-
-    while (part.retries <= this.maxRetries) {
-      try {
-        part.status = 'uploading'
-        this.emitProgress()
-
-        const data = await this.source.read(part.start, part.size)
-        const etag = await Oss.uploadPart(
-          hostname,
-          objectKey,
-          uploadId,
-          part.partNumber,
-          data,
-          creds,
-        )
-
-        part.status = 'done'
-        part.etag = etag
-        this.emitProgress()
-        this.onPartComplete?.(part)
-        return
-      }
-      catch (e) {
-        part.retries++
-        if (part.retries > this.maxRetries) {
-          part.status = 'failed'
-          this.emitProgress()
-          this.onPartFailed?.(part, e instanceof Error ? e : new Error(String(e)))
+    if (this.checkpoint) {
+      await this.options.client.account(this.options.userid)
+      if (this.checkpoint.phase !== 'uploading') {
+        if (await this.options.client.registered(this.checkpoint)) {
+          this.checkpoint.phase = 'completed'
+          await this.save()
+          this.stateChanged('completed')
           return
         }
+        throw new Drive115Error('登记结果尚未确认，请核对后重试', Drive115ErrorCode.DecodeError)
       }
+      const credentials = await this.options.client.credentials()
+      await this.options.client.transfer(this.checkpoint, credentials, 'DELETE', { uploadId: this.checkpoint.uploadId })
     }
+    this.stateChanged('aborted')
   }
 
-  private emitProgress(): void {
-    const done = this._parts.filter(p => p.status === 'done').length
-    this.onProgress?.({
-      completed: done,
-      total: this._parts.length,
-      percent: Math.round((done / this._parts.length) * 100),
+  private stateChanged(state: UploadState) {
+    this.status = state
+    this.options.onState?.(state)
+  }
+
+  private async save() {
+    if (this.checkpoint)
+      await this.options.onCheckpoint?.(structuredClone(this.checkpoint))
+  }
+
+  private async run(): Promise<RegisteredUpload> {
+    const signal = this.controller.signal
+    this.stateChanged('hashing')
+    const hash = await MultipartUpload.fingerprint(this.options.source, signal, this.onProgress)
+    if ((this.checkpoint && this.checkpoint.sha1 !== hash) || (this.options.expectedSha1 && this.options.expectedSha1 !== hash))
+      throw new Drive115Error('所选文件内容与原上传文件不一致', Drive115ErrorCode.DecodeError)
+    await this.options.onFingerprint?.(hash)
+    signal.throwIfAborted()
+    if (!this.checkpoint) {
+      const params = { filename: this.options.filename, userid: this.options.userid, target: this.options.target, filesize: this.options.source.size, fileid: hash }
+      let result: Initialized = await this.options.client.initialize(params)
+      if (result.status === 7) {
+        signal.throwIfAborted()
+        const range = /^(\d+)-(\d+)$/.exec(result.sign_check ?? '')
+        const start = Number(range?.[1])
+        const end = Number(range?.[2])
+        if (!range || !result.sign_key || !Number.isSafeInteger(end) || start > end || end >= this.options.source.size)
+          throw new Drive115Error('上传摘要校验范围无效', Drive115ErrorCode.DecodeError)
+        const challenge: FileSource = { size: end + 1 - start, read: (offset, length) => this.options.source.read(start + offset, length) }
+        result = await this.options.client.initialize({ ...params, sign_key: result.sign_key, sign_val: await MultipartUpload.fingerprint(challenge, signal) })
+      }
+      if (result.status === 2 && result.pickcode) {
+        this.stateChanged('completed')
+        return { pickcode: result.pickcode, sha1: hash, instant: true }
+      }
+      if (result.status !== 1 || !result.pickcode || !result.bucket || !result.object || !result.callback)
+        throw new Drive115Error('上传初始化未成功', Drive115ErrorCode.Unknown)
+      const credentials = await this.options.client.credentials()
+      const info = { bucket: result.bucket, object: result.object }
+      const response = await this.options.client.transfer(info, credentials, 'POST', { uploads: '' })
+      const id = (await response.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1]
+      if (!id)
+        throw new Drive115Error('缺少分片会话标识', Drive115ErrorCode.DecodeError)
+      this.checkpoint = { version: 1, ...params, sha1: hash, ...info, pickcode: result.pickcode, callback: result.callback, uploadId: id, partSize: Math.max(8 * 1024 * 1024, Math.ceil(params.filesize / 10000)), parts: [], phase: 'uploading' }
+      await this.save()
+      signal.throwIfAborted()
+      return this.send(credentials, false)
+    }
+    signal.throwIfAborted()
+    await this.options.client.account(this.options.userid, signal)
+    if (this.checkpoint.phase !== 'uploading') {
+      this.stateChanged('registering')
+      if (await this.options.client.registered(this.checkpoint, signal)) {
+        this.checkpoint.phase = 'completed'
+        await this.save()
+        this.stateChanged('completed')
+        return { pickcode: this.checkpoint.pickcode, sha1: hash, instant: false }
+      }
+    }
+    return this.send(await this.options.client.credentials(signal), true)
+  }
+
+  private async send(credentials: Awaited<ReturnType<UploadApiClient['credentials']>>, restore: boolean): Promise<RegisteredUpload> {
+    const session = this.checkpoint!
+    const signal = this.controller.signal
+    if (restore) {
+      const parts: PartState[] = []
+      let marker = ''
+      do {
+        const response = await this.options.client.transfer(session, credentials, 'GET', { uploadId: session.uploadId, ...(marker ? { 'part-number-marker': marker } : {}) }, { signal })
+        const xml = await response.text()
+        for (const match of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
+          const number = Number(match[1].match(/<PartNumber>(\d+)<\/PartNumber>/)?.[1])
+          const size = Number(match[1].match(/<Size>(\d+)<\/Size>/)?.[1])
+          const etag = match[1].match(/<ETag>([^<]+)<\/ETag>/)?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+          if (!Number.isSafeInteger(number) || number < 1 || size !== Math.min(session.partSize, session.filesize - (number - 1) * session.partSize) || !etag)
+            throw new Drive115Error('服务端分片记录无效', Drive115ErrorCode.DecodeError)
+          parts.push({ partNumber: number, size, etag })
+        }
+        const next = xml.includes('<IsTruncated>true</IsTruncated>') ? xml.match(/<NextPartNumberMarker>(\d+)<\/NextPartNumberMarker>/)?.[1] : ''
+        if (next === undefined || (next && Number(next) <= Number(marker)))
+          throw new Drive115Error('分片分页响应无效', Drive115ErrorCode.DecodeError)
+        marker = next
+      } while (marker)
+      session.parts = parts
+      await this.save()
+    }
+    this.stateChanged('uploading')
+    const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
+    for (let number = 1; number <= count; number++) {
+      signal.throwIfAborted()
+      if (session.parts.some(part => part.partNumber === number))
+        continue
+      const offset = (number - 1) * session.partSize
+      const length = Math.min(session.partSize, session.filesize - offset)
+      const data = await this.options.source.read(offset, length)
+      signal.throwIfAborted()
+      if (data.length !== length)
+        throw new Drive115Error('本地文件读取不完整', Drive115ErrorCode.DecodeError)
+      const send = async (): Promise<Response> => {
+        for (let attempt = 0; ; attempt++) {
+          signal.throwIfAborted()
+          if (Date.parse(credentials.Expiration) < Date.now() + 60000)
+            credentials = await this.options.client.credentials(signal)
+          try {
+            return await this.options.client.transfer(session, credentials, 'PUT', { partNumber: String(number), uploadId: session.uploadId }, { signal, body: new Blob([data as BlobPart]), headers: { 'Content-Type': 'application/octet-stream' } })
+          }
+          catch (error) {
+            signal.throwIfAborted()
+            const failure = toDrive115Error(error)
+            if (attempt >= 2 || (failure.statusCode && !failure.retryable))
+              throw failure
+            if (failure.statusCode === 403)
+              credentials = await this.options.client.credentials(signal)
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, 250 * 2 ** attempt)
+            })
+          }
+        }
+      }
+      const response = await send()
+      const etag = response.headers.get('etag')
+      if (!etag)
+        throw new Drive115Error('分片响应缺少 ETag', Drive115ErrorCode.DecodeError)
+      session.parts.push({ partNumber: number, size: data.length, etag })
+      await this.save()
+      const completed = session.parts.reduce((sum, part) => sum + part.size, 0)
+      this.onProgress?.({ completed, total: session.filesize, percent: session.filesize ? completed / session.filesize * 100 : 100 })
+    }
+    signal.throwIfAborted()
+    this.stateChanged('registering')
+    session.phase = 'registering'
+    await this.save()
+    const base64 = (value: string) => btoa(String.fromCharCode(...new TextEncoder().encode(value)))
+    const complete = await this.options.client.transfer(session, credentials, 'POST', { uploadId: session.uploadId }, {
+      headers: { 'Content-Type': 'application/xml', 'x-oss-callback': base64(session.callback.callback), 'x-oss-callback-var': base64(session.callback.callback_var) },
+      body: `<CompleteMultipartUpload>${session.parts.sort((a, b) => a.partNumber - b.partNumber).map(part => `<Part><PartNumber>${part.partNumber}</PartNumber><ETag>${part.etag.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`,
     })
+    const registered = await complete.json()
+    if (!registered.state || registered.data?.pick_code !== session.pickcode)
+      throw new Drive115Error('网盘登记未确认，请核对目标目录', Drive115ErrorCode.DecodeError)
+    session.phase = 'completed'
+    await this.save()
+    this.stateChanged('completed')
+    return { pickcode: session.pickcode, sha1: session.sha1, instant: false }
   }
 }

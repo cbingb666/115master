@@ -117,9 +117,16 @@ describe('uploadApiClient', () => {
       return Promise.resolve(new Response(ossXml, { status: 200 }))
     }
 
-    it('pOSTs to OSS and parses XML response', async () => {
+    it('does not invent a registered file from an OSS XML response', async () => {
+      const { client } = createClient(vi.fn(), vi.fn(() => jsonResponse(mockUploadInfo)), vi.fn(xmlResponse))
+      await expect(client.upload({ file: new Blob(['hello']), filename: 'test.txt', userid: '1', target: 'U_1_42' }))
+        .rejects
+        .toThrow('登记')
+    })
+
+    it('returns the server registered file identity', async () => {
       const initPost = vi.fn().mockImplementation(() => jsonResponse(mockUploadInfo))
-      const ossReq = vi.fn().mockImplementation(() => xmlResponse())
+      const ossReq = vi.fn().mockImplementation(() => jsonResponse({ state: true, data: { file_id: '900', pick_code: 'registered-pick', cid: '42' } }))
       const { client } = createClient(
         vi.fn(),
         vi.fn().mockImplementation((url: string, opts: unknown) => {
@@ -149,14 +156,14 @@ describe('uploadApiClient', () => {
       const ossBody = ossReq.mock.calls[0][1].body as FormData
       expect(ossBody).toBeInstanceOf(FormData)
 
-      // result parsed from XML
+      // Identity comes from the registration response
       expect(result.state).toBe(true)
-      expect(result.data.pick_code).toBe('abc123def456')
+      expect(result.data.pick_code).toBe('registered-pick')
     })
 
     it('supports ReadableStream file with streaming upload', async () => {
       const initPost = vi.fn().mockImplementation(() => jsonResponse(mockUploadInfo))
-      const ossReq = vi.fn().mockImplementation(() => xmlResponse())
+      const ossReq = vi.fn().mockImplementation(() => jsonResponse({ state: true, data: { file_id: '900', pick_code: 'registered-pick', cid: '42' } }))
       const { client } = createClient(
         vi.fn(),
         vi.fn().mockImplementation((url: string, opts: unknown) => {

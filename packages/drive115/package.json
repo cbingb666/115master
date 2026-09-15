@@ -40,6 +40,7 @@
   },
   "dependencies": {
     "@115master/shared": "workspace:*",
+    "@noble/hashes": "1.8.0",
     "big-integer": "^1.6.52",
     "blueimp-md5": "^2.19.0",
     "zod": "^3.24.1"

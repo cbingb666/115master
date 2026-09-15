@@ -65,6 +65,11 @@ vi.mock('@/components/Preferences', async () => {
     PreferencesDialog: defineComponent({ setup: () => () => null }),
   }
 })
+// This suite isolates the application shell's watermark from feature hosts.
+vi.mock('@/components/Uploads/UploadHost.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
 vi.mock('@/utils/logger', () => ({ appLogger: { error: vi.fn() } }))
 vi.mock('vue-router', async () => {
   const { defineComponent } = await import('vue')

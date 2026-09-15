@@ -9,6 +9,7 @@ import {
   useSponsorBoot,
 } from '@/components'
 import { PreferencesDialog } from '@/components/Preferences'
+import UploadHost from '@/components/Uploads/UploadHost.vue'
 import { appLogger } from '@/utils/logger'
 
 const Boot = defineComponent({
@@ -37,6 +38,7 @@ const App = defineComponent({
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
+                <UploadHost />
                 <RouterView />
               </ToastContainer>
               {import.meta.env.DEV && route.name !== 'video' && (

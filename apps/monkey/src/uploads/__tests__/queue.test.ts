@@ -1,0 +1,135 @@
+import type { IRequest } from '@115master/shared'
+import type { RemoteEntry } from '../queue'
+import { Api } from '@115master/drive115'
+import { expect, it, vi } from 'vitest'
+import { UploadQueue } from '../queue'
+
+function fixture() {
+  const request = vi.fn<IRequest['request']>()
+  const transport = { request, get: request, post: request }
+  const client = new Api.UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null! })
+  let saved: unknown = null
+  const storage = { load: async () => structuredClone(saved), save: async (value: unknown) => {
+    saved = structuredClone(value)
+  } }
+  const directory = { list: vi.fn<(_cid: string) => Promise<RemoteEntry[]>>(async (_cid: string) => [{ id: 'old', name: 'a.txt', directory: false }]), create: vi.fn(async (_cid: string, _name: string) => 'new-folder') }
+  const queue = new UploadQueue({ account: '1', client, storage, directory })
+  return { queue, request, directory, storage, client }
+}
+
+it('keeps both same-name files and freezes the destination at enqueue time', async () => {
+  const { queue, request } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'uploaded' }))
+  await queue.load()
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.run()
+  expect(queue.tasks).toMatchObject([{ name: 'a (1).txt', cid: '42', status: 'completed', pickcode: 'uploaded' }])
+})
+
+it('preserves nested and empty directories and keeps a colliding top-level folder separate', async () => {
+  const { queue, request, directory } = fixture()
+  directory.list.mockImplementation(async cid => cid === '42' ? [{ id: 'existing', name: 'folder', directory: true }] : [])
+  directory.create.mockImplementation(async (_cid, name) => name === 'folder (1)' ? 'parent' : 'child')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'uploaded' }))
+  await queue.load()
+  await queue.enqueue([{ path: 'folder/nested/a.txt', file: new File(['abc'], 'a.txt') }, { path: 'folder/empty' }], '42')
+  await queue.run()
+  expect(queue.tasks.find(task => task.path === 'folder/nested/a.txt')).toMatchObject({ cid: 'child', status: 'completed' })
+  expect(queue.tasks.find(task => task.path === 'folder/empty')).toMatchObject({ directory: true, status: 'completed' })
+  expect(directory.create.mock.calls).toContainEqual(['42', 'folder (1)'])
+  expect(directory.create.mock.calls).toContainEqual(['parent', 'nested'])
+})
+
+it('persists unfinished sessions and rejects a same-size replacement with different content', async () => {
+  const { queue, request, storage, client, directory } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'server-object', callback: { callback: '{}', callback_var: '{}' } }))
+  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
+  request.mockResolvedValueOnce(new Response('<UploadId>saved-session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { status: 400 }))
+  await queue.load()
+  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.run()
+  const restored = new UploadQueue({ account: '1', client, storage, directory })
+  await restored.load()
+  expect(restored.tasks).toMatchObject([{ status: 'needs-file', session: { uploadId: 'saved-session' } }])
+  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }])).rejects.toThrow('不一致')
+  expect(restored.tasks[0].status).toBe('needs-file')
+  await restored.reselect(batch, [{ path: 'a.txt', file: new File(['abc'], 'a.txt') }])
+  expect(restored.tasks[0].status).toBe('queued')
+})
+
+it('can pause all queued files, continue one, and cancel the other independently', async () => {
+  const { queue, request } = fixture()
+  await queue.load()
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }, { path: 'b.txt', file: new File(['def'], 'b.txt') }], '42')
+  await queue.pause()
+  await queue.run()
+  expect(queue.tasks.map(task => task.status)).toEqual(['paused', 'paused'])
+  const [first, second] = queue.tasks
+  await queue.cancel(second.id)
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'first' }))
+  await queue.resume(first.id)
+  await queue.run()
+  expect(queue.tasks.map(task => task.status)).toEqual(['completed', 'cancelled'])
+})
+
+it('reconciles a folder created before a lost response instead of creating it again', async () => {
+  const { queue, directory } = fixture()
+  let created = false
+  directory.list.mockImplementation(async () => created ? [{ id: 'server-folder', name: 'folder', directory: true }] : [])
+  directory.create.mockImplementation(async () => {
+    created = true
+    throw new Error('response lost')
+  })
+  await queue.load()
+  await queue.enqueue([{ path: 'folder' }], '42')
+  await queue.run()
+  expect(queue.tasks[0].status).toBe('failed')
+  await queue.resume(queue.tasks[0].id)
+  await queue.run()
+  expect(queue.tasks[0]).toMatchObject({ status: 'completed', remoteId: 'server-folder', name: 'folder' })
+})
+
+it('keeps two local files with the same path and isolates a failed file', async () => {
+  const { queue, request } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 0 }))
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'second' }))
+  await queue.load()
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }, { path: 'a.txt', file: new File(['xyz'], 'a.txt') }], '42')
+  await queue.run()
+  expect(queue.tasks.map(task => [task.name, task.status])).toEqual([['a (1).txt', 'failed'], ['a (2).txt', 'completed']])
+})
+
+it('checks the destination after a lost instant-upload response before retrying', async () => {
+  const { queue, request, directory } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockRejectedValueOnce(new Error('response lost'))
+  await queue.load()
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.run()
+  directory.list.mockResolvedValue([{ id: '900', name: 'a (1).txt', directory: false, sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', size: 3, pickcode: 'registered' }])
+  await queue.resume(queue.tasks[0].id)
+  await queue.run()
+  expect(queue.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'registered' })
+})
+
+it('matches duplicate names by content when files are reselected in a different order', async () => {
+  const { queue, request, storage, directory, client } = fixture()
+  for (let i = 0; i < 2; i++) {
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+    request.mockResolvedValueOnce(Response.json({ status: 0 }))
+  }
+  await queue.load()
+  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }, { path: 'a.txt', file: new File(['xyz'], 'a.txt') }], '42')
+  await queue.run()
+  const restored = new UploadQueue({ account: '1', client, storage, directory })
+  await restored.load()
+  await restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }, { path: 'a.txt', file: new File(['abc'], 'a.txt') }])
+  expect(restored.tasks.map(task => task.status)).toEqual(['queued', 'queued'])
+})

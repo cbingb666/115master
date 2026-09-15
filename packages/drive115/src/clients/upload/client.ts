@@ -1,7 +1,13 @@
+import type { RequestOptions } from '@115master/shared'
 import type { Req, Res } from './index.ts'
+import type { UploadSession } from './multipart-upload.ts'
+import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
+import { normalizeResponse } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { multipartBodySize, multipartStream } from './multipart.ts'
+import { ossSign } from './oss-multipart.ts'
+import { decode, encode } from './protocol.ts'
 
 /**
  * 文件上传 API
@@ -20,6 +26,78 @@ import { multipartBodySize, multipartStream } from './multipart.ts'
  * 6. POST resumeupload.php     → 通知 115 上传完成
  */
 export class UploadApiClient extends BaseApiClient {
+  /** 分片请求使用与应用相同的跨域传输边界。 */
+  async transfer(info: { bucket: string, object: string }, credentials: Res.StsToken, method: string, params: Record<string, string>, options: RequestOptions = {}) {
+    if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(info.bucket) || !info.object || info.object.split('/').some(part => part === '.' || part === '..'))
+      throw new Drive115Error('上传目标无效', Drive115ErrorCode.DecodeError)
+    const date = new Date().toUTCString()
+    const headers = { ...Object.fromEntries(new Headers(options.headers).entries()), 'x-oss-date': date, 'x-oss-security-token': credentials.SecurityToken }
+    const signature = await ossSign(method, info.bucket, info.object, credentials.AccessKeySecret, date, Object.fromEntries(Object.entries(params).filter(([name]) => name !== 'part-number-marker')), {
+      ...headers,
+      'Content-Type': headers['content-type' as keyof typeof headers] || '',
+    })
+    const response = await this.proApiRequest.request(`https://${info.bucket}.oss-cn-shenzhen.aliyuncs.com/${info.object.split('/').map(encodeURIComponent).join('/')}?${new URLSearchParams(params)}`, {
+      ...options,
+      method,
+      timeout: 120000,
+      headers: { ...headers, Authorization: `OSS ${credentials.AccessKeyId}:${signature}` },
+    })
+    if (!response.ok)
+      throw new Drive115Error(`分片上传失败（HTTP ${response.status}）`, Drive115ErrorCode.NetworkError, { statusCode: response.status, retryable: response.status >= 500 || response.status === 403 })
+    return response
+  }
+
+  async registered(session: Pick<UploadSession, 'target' | 'pickcode' | 'sha1' | 'filesize'>, signal?: AbortSignal) {
+    const cid = /^U_1_(\d+)$/.exec(session.target)?.[1]
+    if (!cid)
+      throw new Drive115Error('无效的上传目标', Drive115ErrorCode.Unknown)
+    let offset = 0
+    while (true) {
+      const result = await this.handle<{ count: number, data: { fid?: string, pc?: string, sha?: string, s?: number | string }[] }>(this.proApiRequest.get(`${URL_115.WEB_API}/files`, { signal, params: { aid: 1, cid, offset, limit: 1150, show_dir: 0, o: 'file_name', asc: 1, custom_order: 1 } }).then(r => r.json()))
+      if (!result.state || !Array.isArray(result.data) || !Number.isSafeInteger(Number(result.count)))
+        throw new Drive115Error(result.message || '无法核对上传结果', Drive115ErrorCode.DecodeError)
+      if (result.data.some(item => item.fid && item.pc === session.pickcode && item.sha?.toUpperCase() === session.sha1 && Number(item.s) === session.filesize))
+        return true
+      offset += result.data.length
+      if (offset >= Number(result.count))
+        return false
+      if (!result.data.length)
+        throw new Drive115Error('文件列表分页不完整', Drive115ErrorCode.DecodeError)
+    }
+  }
+
+  async credentials(signal?: AbortSignal): Promise<Res.StsToken> {
+    const response = await this.proApiRequest.get(`${URL_115.UPLB}/3.0/gettoken.php`, { signal })
+    const token = await response.json() as Res.StsToken
+    if (!response.ok || !token.AccessKeyId || !token.AccessKeySecret || !token.SecurityToken)
+      throw new Drive115Error('无法获取上传凭证', Drive115ErrorCode.DecodeError)
+    return token
+  }
+
+  async account(userid: string, signal?: AbortSignal) {
+    const response = await this.proApiRequest.get(`${URL_115.WEB_API}/files/uploadinfo`, { signal })
+    const account = await response.json()
+    if (!response.ok || String(account.user_id) !== userid || typeof account.userkey !== 'string')
+      throw new Drive115Error('上传账号已变化，请重新登录', Drive115ErrorCode.SessionExpired)
+    return { userkey: account.userkey as string }
+  }
+
+  async initialize(params: Req.SampleInitUpload & { fileid: string, sign_key?: string, sign_val?: string }, signal?: AbortSignal) {
+    const account = await this.account(params.userid, signal)
+    const encoded = await encode({ ...params, userkey: account.userkey })
+    return this.handle<Res.Initialized>((async () => {
+      const response = await this.proApiRequest.post(`${URL_115.UPLB}/4.0/initupload.php?k_ec=${encodeURIComponent(encoded.ticket)}`, {
+        signal,
+        body: encoded.body,
+        responseType: 'arraybuffer',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': encoded.agent },
+      })
+      if (!response.ok)
+        throw new Drive115Error(`上传初始化失败（HTTP ${response.status}）`, Drive115ErrorCode.NetworkError)
+      return decode(response)
+    })())
+  }
+
   /**
    * 初始化上传，获取 OSS 临时凭证
    *
@@ -251,36 +329,21 @@ export class UploadApiClient extends BaseApiClient {
   }
 }
 
-/** 解析 OSS PostResponse XML，构造上传结果 */
-async function parseOssResponse(resp: Response, info: Res.SampleInitUpload): Promise<Res.SampleCompleteUpload> {
-  const xml = await resp.text()
+/** 只有服务端回调返回的网盘身份才代表登记成功。 */
+async function parseOssResponse(resp: Response, _info: Res.SampleInitUpload): Promise<Res.SampleCompleteUpload> {
   if (!resp.ok)
-    throw new Error(`OSS upload failed: ${resp.status} ${xml}`)
-
-  const etag = xml.match(/<ETag>(.+?)<\/ETag>/)?.[1] || ''
-  const key = xml.match(/<Key>(.+?)<\/Key>/)?.[1] || info.object
-  const loc = xml.match(/<Location>(.+?)<\/Location>/)?.[1] || ''
-
-  return {
-    state: true,
-    message: '',
-    code: 0,
-    data: {
-      aid: 1,
-      area_id: 1,
-      cid: '0',
-      file_name: '',
-      file_ptime: Math.floor(Date.now() / 1000),
-      file_status: 1,
-      file_id: key,
-      file_size: '0',
-      pick_code: etag.replace(/"/g, ''),
-      sha1: key,
-      sp: 0,
-      file_type: 0,
-      object_id: loc,
-      user_id: '',
-      is_video: 0,
-    },
+    throw new Drive115Error(`上传失败（HTTP ${resp.status}）`, Drive115ErrorCode.NetworkError)
+  let raw: unknown
+  try {
+    raw = await resp.json()
   }
+  catch {
+    throw new Drive115Error('未取得网盘登记结果，请核对目标目录后重试', Drive115ErrorCode.DecodeError)
+  }
+  const result = normalizeResponse<Res.SampleCompleteUpload>(raw)
+  if (!result.state)
+    throw new Drive115Error(result.message || '网盘登记失败', result.code)
+  if (!result.data?.file_id || !result.data.pick_code)
+    throw new Drive115Error('网盘登记响应缺少文件身份', Drive115ErrorCode.DecodeError)
+  return result
 }

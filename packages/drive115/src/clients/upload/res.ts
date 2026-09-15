@@ -94,3 +94,20 @@ export interface PartState {
   etag?: string
   retries: number
 }
+
+/** 正式上传初始化，7 表示需要文件范围摘要挑战。 */
+export interface Initialized {
+  status: number
+  pickcode?: string
+  sign_key?: string
+  sign_check?: string
+  bucket?: string
+  object?: string
+  callback?: { callback: string, callback_var: string }
+}
+
+export interface RegisteredUpload {
+  pickcode: string
+  sha1: string
+  instant: boolean
+}

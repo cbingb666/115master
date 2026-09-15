@@ -1,0 +1,303 @@
+import type { Api } from '@115master/drive115'
+import { Api as DriveApi } from '@115master/drive115'
+
+export interface UploadEntry { path: string, file?: File }
+export interface RemoteEntry { id: string, name: string, directory: boolean, sha1?: string, size?: number, pickcode?: string }
+export type TaskStatus = 'queued' | 'preparing' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'needs-file' | 'failed' | 'completed' | 'cancelled'
+export interface UploadTask {
+  id: string
+  batch: string
+  path: string
+  name: string
+  target: string
+  cid?: string
+  remoteId?: string
+  prepared?: boolean
+  attempted?: boolean
+  size: number
+  directory: boolean
+  status: TaskStatus
+  completed: number
+  speed: number
+  error?: string
+  pickcode?: string
+  sha1?: string
+  session?: Api.UploadApi.UploadSession
+}
+interface Dependencies {
+  account: string
+  client: Api.UploadApiClient
+  storage: { load: () => Promise<unknown>, save: (value: unknown) => Promise<void> }
+  directory: { list: (cid: string) => Promise<RemoteEntry[]>, create: (cid: string, name: string) => Promise<string> }
+  changed?: () => void
+  completed?: (cid: string) => void
+}
+
+/** 应用级任务队列，不依赖页面或 Vue 组件生命周期。 */
+export class UploadQueue {
+  private records: UploadTask[] = []
+  private sources = new Map<string, File>()
+  private active = new Map<string, Api.UploadApi.MultipartUpload>()
+  private intent = new Map<string, 'paused' | 'cancelled'>()
+  private running?: Promise<void>
+  private saving: Promise<void> = Promise.resolve()
+
+  constructor(private dependencies: Dependencies) {}
+  get tasks(): readonly UploadTask[] { return structuredClone(this.records) }
+
+  async load() {
+    const value = await this.dependencies.storage.load()
+    if (value === null || value === undefined)
+      return
+    if (typeof value !== 'object' || !('version' in value) || value.version !== 1 || !('account' in value) || value.account !== this.dependencies.account || !('tasks' in value) || !Array.isArray(value.tasks))
+      throw new Error('上传记录无效，未覆盖已有记录')
+    const statuses = new Set(['queued', 'preparing', 'hashing', 'uploading', 'registering', 'paused', 'needs-file', 'failed', 'completed', 'cancelled'])
+    for (const task of value.tasks as UploadTask[]) {
+      if (!task || typeof task.id !== 'string' || typeof task.batch !== 'string' || typeof task.path !== 'string' || typeof task.name !== 'string' || !/^\d+$/.test(task.target) || !Number.isSafeInteger(task.size) || task.size < 0 || !statuses.has(task.status))
+        throw new Error('上传记录损坏，未覆盖已有记录')
+    }
+    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, status: task.status === 'completed' || task.status === 'cancelled' ? task.status : task.directory ? 'paused' : 'needs-file' }))
+    this.dependencies.changed?.()
+  }
+
+  async enqueue(entries: UploadEntry[], target: string) {
+    if (!/^\d+$/.test(target))
+      throw new Error('请选择上传目标目录')
+    const batch = crypto.randomUUID()
+    const expanded = new Map<string, UploadEntry>()
+    for (const entry of entries) {
+      const segments = entry.path.split('/')
+      if (segments.some(segment => !segment || segment === '.' || segment === '..'))
+        throw new Error('文件路径无效')
+      for (let depth = 1; depth < segments.length; depth++) {
+        const path = segments.slice(0, depth).join('/')
+        expanded.set(path, { path })
+      }
+      if (!entry.file)
+        expanded.set(entry.path, entry)
+    }
+    for (const entry of [...expanded.values(), ...entries.filter(entry => entry.file)].sort((a, b) => a.path.split('/').length - b.path.split('/').length)) {
+      const id = crypto.randomUUID()
+      if (entry.file)
+        this.sources.set(id, entry.file)
+      this.records.push({ id, batch, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 })
+    }
+    await this.save()
+    return batch
+  }
+
+  async reselect(batch: string, entries: UploadEntry[]) {
+    const matches: { task: UploadTask, file: File }[] = []
+    for (const entry of entries) {
+      if (!entry.file)
+        continue
+      const candidates = this.records.filter(task => task.batch === batch && task.status === 'needs-file' && !matches.some(match => match.task.id === task.id) && (task.path === entry.path || (!entry.path.includes('/') && task.path.endsWith(`/${entry.path}`))))
+      if (!candidates.length)
+        continue
+      const sized = candidates.filter(task => task.size === entry.file!.size)
+      if (!sized.length)
+        throw new Error(`${entry.path}：文件大小与原文件不一致`)
+      const hash = sized.some(task => task.session?.sha1 || task.sha1)
+        ? await DriveApi.UploadApi.MultipartUpload.fingerprint(new DriveApi.UploadApi.BlobFileSource(entry.file))
+        : undefined
+      const task = sized.find(task => (task.session?.sha1 ?? task.sha1) === hash) ?? sized.find(task => !task.session?.sha1 && !task.sha1)
+      if (!task)
+        throw new Error(`${entry.path}：文件内容与原文件不一致`)
+      matches.push({ task, file: entry.file })
+    }
+    if (!matches.length)
+      throw new Error('未找到匹配的文件，请选择原文件或原文件夹')
+    for (const { task, file } of matches) {
+      this.sources.set(task.id, file)
+      task.status = 'queued'
+      task.error = undefined
+    }
+    this.records.filter(task => task.batch === batch && task.directory && task.status === 'paused').forEach(task => task.status = 'queued')
+    await this.save()
+  }
+
+  async pause(id?: string) {
+    for (const task of this.records) {
+      if ((id && task.id !== id) || ['completed', 'cancelled', 'needs-file', 'failed'].includes(task.status))
+        continue
+      this.intent.set(task.id, 'paused')
+      this.active.get(task.id)?.pause()
+      task.status = 'paused'
+      task.speed = 0
+    }
+    await this.save()
+  }
+
+  async resume(id?: string) {
+    for (const task of this.records) {
+      if ((id && task.id !== id) || !['paused', 'failed'].includes(task.status))
+        continue
+      if (this.active.has(task.id))
+        continue
+      this.intent.delete(task.id)
+      task.status = task.directory || this.sources.has(task.id) ? 'queued' : 'needs-file'
+      task.error = undefined
+    }
+    await this.save()
+  }
+
+  async cancel(id?: string) {
+    const tasks = this.records.filter(task => (!id || task.id === id || (this.records.find(item => item.id === id)?.directory && task.batch === this.records.find(item => item.id === id)?.batch && task.path.startsWith(`${this.records.find(item => item.id === id)?.path}/`))) && !['completed', 'cancelled'].includes(task.status))
+    for (const task of tasks) {
+      this.intent.set(task.id, 'cancelled')
+      const upload = this.active.get(task.id) ?? (task.session
+        ? await DriveApi.UploadApi.MultipartUpload.resume(task.session, { size: task.size, read: async () => { throw new Error('取消不读取文件') } }, this.dependencies.client)
+        : undefined)
+      try {
+        if (upload)
+          await upload.abort()
+        if (upload?.state === 'completed') {
+          task.status = 'completed'
+          task.pickcode = upload.session?.pickcode ?? task.pickcode
+        }
+        else {
+          task.status = 'cancelled'
+        }
+        this.sources.delete(task.id)
+      }
+      catch (error) {
+        task.status = 'failed'
+        task.error = error instanceof Error ? error.message : String(error)
+      }
+      task.speed = 0
+      await this.save()
+    }
+  }
+
+  run(): Promise<void> {
+    if (this.running)
+      return this.running
+    this.running = this.drain().finally(() => {
+      this.running = undefined
+    })
+    return this.running
+  }
+
+  private async save() {
+    this.dependencies.changed?.()
+    const snapshot = structuredClone({ version: 1, account: this.dependencies.account, tasks: this.records })
+    this.saving = this.saving.catch(() => undefined).then(() => this.dependencies.storage.save(snapshot))
+    await this.saving
+  }
+
+  private async drain() {
+    for (const task of this.records) {
+      if (task.status !== 'queued')
+        continue
+      try {
+        task.status = 'preparing'
+        const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
+        if (parent && (!parent.remoteId || parent.status !== 'completed'))
+          throw new Error('父目录尚未创建，请先重试父目录')
+        const cid = parent?.remoteId ?? task.target
+        if (!task.prepared) {
+          const names = new Set([
+            ...(await this.dependencies.directory.list(cid)).map(entry => entry.name),
+            ...this.records.filter(entry => entry.id !== task.id && entry.cid === cid).map(entry => entry.name),
+          ])
+          const index = task.directory ? -1 : task.name.lastIndexOf('.')
+          const stem = index > 0 ? task.name.slice(0, index) : task.name
+          const suffix = index > 0 ? task.name.slice(index) : ''
+          let name = task.name
+          for (let n = 1; names.has(name); n++)
+            name = `${stem} (${n})${suffix}`
+          task.name = name
+          task.cid = cid
+          task.prepared = true
+          await this.save()
+        }
+        if (task.directory) {
+          const existing = task.attempted ? (await this.dependencies.directory.list(cid)).filter(entry => entry.directory && entry.name === task.name) : []
+          if (existing.length > 1)
+            throw new Error('同名目录不唯一，无法确定恢复目标')
+          task.attempted = true
+          await this.save()
+          task.remoteId = existing[0]?.id ?? await this.dependencies.directory.create(cid, task.name)
+          task.status = 'completed'
+          await this.save()
+          this.dependencies.completed?.(cid)
+          continue
+        }
+        const intent = this.intent.get(task.id)
+        if (intent) {
+          task.status = intent
+          await this.save()
+          continue
+        }
+        const file = this.sources.get(task.id)
+        if (!file) {
+          task.status = 'needs-file'
+          continue
+        }
+        if (task.attempted && !task.session && task.sha1) {
+          const found = (await this.dependencies.directory.list(cid)).filter(entry => !entry.directory && entry.name === task.name)
+          const registered = found.find(entry => entry.sha1?.toUpperCase() === task.sha1 && entry.size === task.size && entry.pickcode)
+          if (registered) {
+            task.status = 'completed'
+            task.pickcode = registered.pickcode
+            task.completed = task.size
+            this.sources.delete(task.id)
+            await this.save()
+            this.dependencies.completed?.(cid)
+            continue
+          }
+          if (found.length)
+            throw new Error('目标同名文件内容不同，请重新添加任务以保留两份')
+        }
+        const source = new DriveApi.UploadApi.BlobFileSource(file)
+        let sample = { time: performance.now(), bytes: 0 }
+        const callbacks = {
+          expectedSha1: task.sha1,
+          onFingerprint: async (hash: string) => {
+            task.sha1 = hash
+            task.attempted = true
+            await this.save()
+          },
+          onCheckpoint: async (session: Api.UploadApi.UploadSession) => {
+            task.session = session
+            task.sha1 = session.sha1
+            await this.save()
+          },
+          onState: (state: Api.UploadApi.UploadState) => {
+            if (state !== 'idle' && state !== 'aborted' && (!this.intent.has(task.id) || state === 'completed'))
+              task.status = state
+            this.dependencies.changed?.()
+          },
+          onProgress: (progress: Api.UploadApi.Progress) => {
+            const now = performance.now()
+            task.completed = progress.completed
+            if (task.status === 'uploading')
+              task.speed = Math.max(0, (progress.completed - sample.bytes) / Math.max(0.001, (now - sample.time) / 1000))
+            sample = { time: now, bytes: progress.completed }
+            this.dependencies.changed?.()
+          },
+        }
+        const upload = task.session
+          ? await DriveApi.UploadApi.MultipartUpload.resume(task.session, source, this.dependencies.client, callbacks)
+          : new DriveApi.UploadApi.MultipartUpload({ source, filename: task.name, userid: this.dependencies.account, target: `U_1_${task.cid}`, client: this.dependencies.client, ...callbacks })
+        this.active.set(task.id, upload)
+        const result = await upload.start()
+        task.status = 'completed'
+        task.pickcode = result.pickcode
+        task.sha1 = result.sha1
+        task.completed = task.size
+        this.sources.delete(task.id)
+        this.dependencies.completed?.(task.cid!)
+      }
+      catch (error) {
+        task.status = this.intent.get(task.id) ?? 'failed'
+        task.error = task.status === 'failed' ? error instanceof Error ? error.message : String(error) : undefined
+      }
+      finally {
+        this.active.delete(task.id)
+        task.speed = 0
+      }
+      await this.save()
+    }
+  }
+}

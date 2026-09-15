@@ -281,6 +281,25 @@
           "text": "已加载 100 项"
         }
       ]
+    },
+    {
+      "id": "app-uploadpanel--transfer",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploadpanel--transfer:pauses-a-file-and-offers-recovery-for-a-missing-local-file"
+      ],
+      "ready": "[aria-label=\"上传任务\"]",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未操作"
+        }
+      ]
     }
   ]
 }
