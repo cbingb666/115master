@@ -300,6 +300,44 @@
           "text": "尚未操作"
         }
       ]
+    },
+    {
+      "id": "app-uploaddropzone--default",
+      "docs": "app-uploaddropzone--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploaddropzone--default:ignores-text-drags-and-clears-a-cancelled-file-drag"
+      ],
+      "ready": "[aria-label=\"文件上传拖放区域\"]",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未接收文件"
+        }
+      ]
+    },
+    {
+      "id": "app-uploaddropzone--directory",
+      "docs": "app-uploaddropzone--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploaddropzone--directory:shows-the-destination-across-child-transitions-and-clears-feedback-on-exit-or-drop"
+      ],
+      "ready": "[aria-label=\"文件上传拖放区域\"]",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未接收文件"
+        }
+      ]
     }
   ]
 }

@@ -29,6 +29,7 @@ import {
   useFileSelection,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
 import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -789,13 +790,10 @@ const Drive = defineComponent({
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
           <Main ref={mainRef} class="drive-page relative flex min-h-screen flex-col">
-            <div
+            <UploadDropzone
               class="flex min-h-screen flex-col"
-              onDragover={(event: DragEvent) => {
-                if (event.dataTransfer?.types.includes('Files'))
-                  event.preventDefault()
-              }}
-              onDrop={dropFiles}
+              destination={store.nav.area === 'all' && !store.isSearch ? store.path?.map(item => item.name).join(' / ') || '当前目录' : undefined}
+              onFiles={dropFiles}
             >
               {renderHeader(active)}
               <ActionMenu
@@ -808,7 +806,7 @@ const Drive = defineComponent({
               {renderFilters()}
               {renderList(active)}
               {renderBottom()}
-            </div>
+            </UploadDropzone>
           </Main>
         ) }}
       </DndMonitor>
