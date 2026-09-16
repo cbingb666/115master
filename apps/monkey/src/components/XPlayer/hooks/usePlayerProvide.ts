@@ -29,6 +29,7 @@ import { usePictureInPicture } from './usePictureInPicture'
 import { usePlaybackRate } from './usePlaybackRate'
 import { usePlaySettings } from './usePlaySettings'
 import { useProgressBar } from './useProgressBar'
+import { useSeekFeedback } from './useSeekFeedback'
 import { useSources } from './useSources'
 import { useStatistics } from './useStatistics'
 import { useSubtitles } from './useSubtitles'
@@ -82,6 +83,8 @@ export interface PlayerContext {
   thumbnailSettings: ReturnType<typeof useThumbnailSettings>
   /** HUD显示 */
   hud: ReturnType<typeof useHud>
+  /** 快进 / 快退画面反馈 */
+  seekFeedback: ReturnType<typeof useSeekFeedback>
   /** 变量 */
   cssVar: ReturnType<typeof useCssVar>
   /** 视频增强 */
@@ -187,6 +190,7 @@ export function usePlayerProvide(
   /** HUD显示 */
   const hud = useHud(context)
   context.hud = hud
+  context.seekFeedback = useSeekFeedback()
 
   /** 变量 */
   const cssVar = useCssVar(context)

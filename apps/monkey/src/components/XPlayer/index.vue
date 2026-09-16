@@ -23,6 +23,8 @@
       <!-- 播放/暂停动画 -->
       <PlayAnimation />
 
+      <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
+
       <!-- 字幕 -->
       <Subtitle />
 
@@ -102,6 +104,7 @@ import SubtitleInfo from './components/Controls/SubtitleInfo.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
+import SeekAnimation from './components/SeekAnimation/index.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'

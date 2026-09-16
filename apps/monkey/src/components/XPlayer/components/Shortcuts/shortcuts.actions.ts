@@ -53,7 +53,7 @@ const PLAY_ACTION_MAP = withGroup({
       }
       const value = getSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
     keyup: async (ctx) => {
       if (ctx.playbackRate?.fastForward.value) {
@@ -72,7 +72,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = -getSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -85,7 +85,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = getHighSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -98,7 +98,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = -getHighSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -113,9 +113,8 @@ const PLAY_ACTION_MAP = withGroup({
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      console.log('[percentageFastForward]', { percentage, duration, seconds, finalSeconds })
       ctx.playerCore.value?.skip(finalSeconds)
-      ctx.hud?.showFastJumpHud(percentage, true)
+      ctx.seekFeedback?.show(finalSeconds)
     },
   },
 
@@ -130,9 +129,8 @@ const PLAY_ACTION_MAP = withGroup({
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      console.log('[percentageFastBackward]', { percentage, duration, seconds, finalSeconds })
       ctx.playerCore.value?.skip(-finalSeconds)
-      ctx.hud?.showFastJumpHud(-percentage, true)
+      ctx.seekFeedback?.show(-finalSeconds)
     },
   },
 

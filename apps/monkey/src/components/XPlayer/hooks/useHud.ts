@@ -7,8 +7,6 @@ import { I } from '@/icons'
 
 /** 消息持续时间选项 */
 const DurationOptions = {
-  // 快速
-  Fast: 500,
   // 正常
   Normal: 1500,
   // 长
@@ -190,31 +188,6 @@ export function useHud(ctx: PlayerContext) {
     })
   }
 
-  /** 显示快进 / 后退HUD */
-  const showFastJumpHud = (value: number, isPercent = false) => {
-    /** 计算当前进度百分比 */
-    const currentProgress = getCurrentProgressPercentage()
-    const isForward = value > 0
-    const dirText = isForward ? '+' : '-'
-    const absValue = Math.abs(value)
-    /** 如果是百分比模式，value 已经是百分比值（例如 1），直接使用 */
-    const title = isPercent ? `${dirText}${absValue}%` : `${dirText}${(absValue)}s`
-    const icon = isForward ? I.FAST_FORWARD : I.FAST_REWIND
-
-    // 创建消息并添加进度信息
-    show({
-      title,
-      value: formatTime(ctx.playerCore.value?.currentTime || 0),
-      icon,
-      progress: {
-        max: 100,
-        min: 0,
-        value: currentProgress,
-      },
-      duration: DurationOptions.Fast,
-    })
-  }
-
   /** 显示长按快进HUD */
   const showLongPressFastForward = () => {
     const rate = ctx.playbackRate.longPressRate
@@ -245,7 +218,6 @@ export function useHud(ctx: PlayerContext) {
     show,
     clear,
     showProgressJump,
-    showFastJumpHud,
     showMute,
     showPlaybackRate,
     showVolume,
