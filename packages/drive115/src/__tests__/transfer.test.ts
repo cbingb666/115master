@@ -68,13 +68,65 @@ it('transfers parts to the server-assigned object and waits for registration', a
   request.mockResolvedValueOnce(Response.json(credentials))
   request.mockResolvedValueOnce(new Response('<InitiateMultipartUploadResult><UploadId>session</UploadId></InitiateMultipartUploadResult>'))
   request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
-  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   const progress: { state: string, completed: number }[] = []
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client, onProgress: value => progress.push({ state: upload.state, completed: value.completed }) })
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
   expect(progress).toEqual([{ state: 'hashing', completed: 3 }, { state: 'uploading', completed: 0 }, { state: 'uploading', completed: 3 }])
   expect(request.mock.calls[4][0]).toContain('/server/object?')
   expect(new Headers(request.mock.calls[5][1]?.headers).get('x-oss-callback')).toBe(btoa(initialized.callback.callback))
+})
+
+it('enables server SHA-1 verification before transferring sequential parts', async () => {
+  const { client, request } = server()
+  let verifiable = false
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockImplementationOnce(async (url) => {
+    const params = new URL(url).searchParams
+    verifiable = params.has('sequential') && params.has('x-oss-enable-sha1')
+    return new Response('<UploadId>session</UploadId>')
+  })
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockImplementationOnce(async () => Response.json(verifiable
+    ? { state: true, data: { pick_code: 'pending-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }
+    : { state: false, code: 10002, message: '校验文件失败，请重新上传。' }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'pending-pick', instant: false })
+  expect(upload.state).toBe('completed')
+})
+
+it('uses the final registered identity when it differs from the initialization ticket', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'final-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'final-pick', instant: false })
+  expect(upload.session).toMatchObject({ phase: 'completed', pickcode: 'final-pick' })
+})
+
+it.each([
+  { sha1: 'different-content' },
+  { file_size: '4' },
+  { cid: '43' },
+  { file_id: '' },
+  { pick_code: '' },
+])('rejects a successful callback with an unrelated or incomplete identity: %j', async (mismatch) => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'final-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42', ...mismatch } }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).rejects.toThrow('登记未确认')
+  expect(upload.state).toBe('failed')
 })
 
 it('aborts an in-flight part on pause and restores only server-confirmed parts', async () => {
@@ -101,7 +153,7 @@ it('aborts an in-flight part on pause and restores only server-confirmed parts',
   request.mockResolvedValueOnce(Response.json(credentials))
   request.mockResolvedValueOnce(new Response('<ListPartsResult><IsTruncated>false</IsTruncated></ListPartsResult>'))
   request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
-  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   const restored = await MultipartUpload.resume(upload.session!, source, client)
   expect(await restored.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
 })
@@ -114,6 +166,25 @@ it('recovers a lost registration response without uploading the file again', asy
   const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
   expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
+it('recovers the final identity by unique filename and content after a lost callback', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', n: 'other.txt', pc: 'unrelated', sha: session.sha1, s: 3 }, { fid: '900', n: 'a.txt', pc: 'final-pick', sha: session.sha1, s: 3 }] }))
+  const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'final-pick', instant: false })
+  expect(upload.session).toMatchObject({ phase: 'completed', pickcode: 'final-pick' })
+  expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
+it('does not guess a final identity when matching files span multiple directory pages', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '900', n: 'a.txt', pc: 'first', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', n: 'a.txt', pc: 'second', sha: session.sha1, s: 3 }] }))
+  expect(await client.registered(session)).toBe(false)
 })
 
 it('cancels the saved multipart session without restarting it', async () => {
@@ -138,7 +209,7 @@ it('refreshes expired credentials and retries the failed part', async () => {
   request.mockResolvedValueOnce(new Response('', { status: 403 }))
   request.mockResolvedValueOnce(Response.json({ ...credentials, AccessKeyId: 'renewed' }))
   request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
-  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900' } }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick' })
   expect(new Headers(request.mock.calls[6][1]?.headers).get('authorization')).toMatch(/^OSS renewed:/)

@@ -125,7 +125,9 @@ export class MultipartUpload {
     if (this.checkpoint) {
       await this.options.client.account(this.options.userid)
       if (this.checkpoint.phase !== 'uploading') {
-        if (await this.options.client.registered(this.checkpoint)) {
+        const pickcode = await this.options.client.registered(this.checkpoint)
+        if (pickcode) {
+          this.checkpoint.pickcode = pickcode
           this.checkpoint.phase = 'completed'
           await this.save()
           this.stateChanged('completed')
@@ -178,7 +180,8 @@ export class MultipartUpload {
         throw new Drive115Error('上传初始化未成功', Drive115ErrorCode.Unknown)
       const credentials = await this.options.client.credentials()
       const info = { bucket: result.bucket, object: result.object }
-      const response = await this.options.client.transfer(info, credentials, 'POST', { uploads: '' })
+      /** 115 登记回调依赖 OSS 计算整文件 SHA-1，分片必须按顺序上传。 */
+      const response = await this.options.client.transfer(info, credentials, 'POST', { 'uploads': '', 'sequential': '', 'x-oss-enable-sha1': '' })
       const id = (await response.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1]
       if (!id)
         throw new Drive115Error('缺少分片会话标识', Drive115ErrorCode.DecodeError)
@@ -191,7 +194,9 @@ export class MultipartUpload {
     await this.options.client.account(this.options.userid, signal)
     if (this.checkpoint.phase !== 'uploading') {
       this.stateChanged('registering')
-      if (await this.options.client.registered(this.checkpoint, signal)) {
+      const pickcode = await this.options.client.registered(this.checkpoint, signal)
+      if (pickcode) {
+        this.checkpoint.pickcode = pickcode
         this.checkpoint.phase = 'completed'
         await this.save()
         this.stateChanged('completed')
@@ -280,8 +285,12 @@ export class MultipartUpload {
       body: `<CompleteMultipartUpload>${session.parts.sort((a, b) => a.partNumber - b.partNumber).map(part => `<Part><PartNumber>${part.partNumber}</PartNumber><ETag>${part.etag.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`,
     })
     const registered = await complete.json()
-    if (!registered.state || registered.data?.pick_code !== session.pickcode)
+    if (!registered.state || !registered.data?.file_id || !registered.data.pick_code
+      || registered.data.sha1?.toUpperCase() !== session.sha1 || Number(registered.data.file_size) !== session.filesize
+      || `U_1_${registered.data.cid}` !== session.target) {
       throw new Drive115Error('网盘登记未确认，请核对目标目录', Drive115ErrorCode.DecodeError)
+    }
+    session.pickcode = registered.data.pick_code
     session.phase = 'completed'
     await this.save()
     this.stateChanged('completed')

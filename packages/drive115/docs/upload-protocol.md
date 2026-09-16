@@ -6,11 +6,13 @@
 
 - 分块计算完整 SHA-1，调用正式初始化接口，处理范围摘要挑战。
 - 秒传成功直接返回服务端 pickcode；未命中时使用服务端分配的 bucket、object 与 callback。
+- 创建分片会话时启用 `sequential` 和 `x-oss-enable-sha1`，按顺序传输分片，让 OSS 计算登记所需的整文件 SHA-1。
 - 分片完成通过 OSS 合并请求携带 callback 登记。`resumeupload.php` 的语义是恢复信息获取，不能当作完成通知。
+- 初始化的 pickcode 是上传票据，可能与登记响应中的最终 `pick_code` 不同。完成时核对文件身份、SHA-1、大小和目标目录，保存并返回最终文件码。
 - 会话不持久化 STS 密钥；恢复时更新凭证、核对服务端分片，并验证重新选择文件的完整摘要。
 - 刷新前尚未保存完整摘要的任务不能验证原文件身份，须取消后重新添加；已有摘要的任务支持内容验证后续传。
 - OSS 明确返回 `NoSuchUpload` 时提示取消旧任务并重新添加，不把重新上传伪装成续传。
-- 合并响应丢失时先核对网盘中的 pickcode、摘要及大小，再决定后续动作。
+- 合并响应丢失时先在目标目录核对网盘中的 pickcode、摘要及大小；票据不同则要求文件名、摘要、大小唯一匹配，取得最终文件码，不猜测多条匹配结果。
 
 ## 编码
 
@@ -20,6 +22,8 @@
 
 OSS 合并使用分片编号、ETag 和回调头；恢复查询处理 ListParts 的分页。
 依据：[OSS ListParts](https://help.aliyun.com/en/oss/developer-reference/listparts)和[OSS multipart upload](https://help.aliyun.com/en/oss/developer-reference/multipart-upload-6)。
+
+顺序上传与 SHA-1 参数依据：[阿里云 SDK 参数定义](https://github.com/aliyun/aliyun-oss-go-sdk/blob/master/oss/option.go)和[115driver 分片实现](https://github.com/sheltonzhu/115driver/blob/main/pkg/driver/upload.go)，并通过合成测试文件确认启用后登记回调不再返回校验失败。
 
 ## 验证限制
 

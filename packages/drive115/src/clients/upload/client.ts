@@ -54,21 +54,28 @@ export class UploadApiClient extends BaseApiClient {
     })
   }
 
-  async registered(session: Pick<UploadSession, 'target' | 'pickcode' | 'sha1' | 'filesize'>, signal?: AbortSignal) {
+  async registered(session: Pick<UploadSession, 'target' | 'pickcode' | 'sha1' | 'filesize' | 'filename'>, signal?: AbortSignal) {
     return this.checked(async () => {
       const cid = /^U_1_(\d+)$/.exec(session.target)?.[1]
       if (!cid)
         throw new Drive115Error('无效的上传目标', Drive115ErrorCode.Unknown)
       let offset = 0
+      const matches: string[] = []
       while (true) {
-        const result = normalizeResponse<{ count: number, data: { fid?: string, pc?: string, sha?: string, s?: number | string }[] }>(await this.proApiRequest.get(`${URL_115.WEB_API}/files`, { signal, params: { aid: 1, cid, offset, limit: 1150, show_dir: 0, o: 'file_name', asc: 1, custom_order: 1 } }).then(r => r.json()))
+        const result = normalizeResponse<{ count: number, data: { fid?: string, n?: string, pc?: string, sha?: string, s?: number | string }[] }>(await this.proApiRequest.get(`${URL_115.WEB_API}/files`, { signal, params: { aid: 1, cid, offset, limit: 1150, show_dir: 0, o: 'file_name', asc: 1, custom_order: 1 } }).then(r => r.json()))
         if (!result.state || !Array.isArray(result.data) || !Number.isSafeInteger(Number(result.count)))
           throw new Drive115Error(result.message || '无法核对上传结果', Drive115ErrorCode.DecodeError)
-        if (result.data.some(item => item.fid && item.pc === session.pickcode && item.sha?.toUpperCase() === session.sha1 && Number(item.s) === session.filesize))
-          return true
+        for (const item of result.data) {
+          if (!item.fid || !item.pc || item.sha?.toUpperCase() !== session.sha1 || Number(item.s) !== session.filesize)
+            continue
+          if (item.pc === session.pickcode)
+            return item.pc
+          if (item.n === session.filename)
+            matches.push(item.pc)
+        }
         offset += result.data.length
         if (offset >= Number(result.count))
-          return false
+          return matches.length === 1 ? matches[0] : false
         if (!result.data.length)
           throw new Drive115Error('文件列表分页不完整', Drive115ErrorCode.DecodeError)
       }
