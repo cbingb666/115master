@@ -87,3 +87,16 @@ export const Timing = meta.story({
 Timing.test('estimates only remaining scheduled bytes after fresh transfer samples', async ({ canvasElement }) => {
   await expect(within(canvasElement).getByText('预计剩余 2 分钟')).toBeVisible()
 })
+
+export const Unfinished = meta.story({
+  args: { tasks: [
+    { id: 'restore', batch: 'restore', path: 'example.zip', name: 'example.zip', target: '0', destination: '根目录', size: 307, completed: 307, speed: 0, directory: false, status: 'needs-file', sha1: 'saved' },
+  ] },
+})
+Unfinished.test('does not present transferred bytes as a completed upload', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByText('待处理', { exact: true })).toBeVisible()
+  await expect(canvas.getByText('数据已传输，仍有任务未保存到网盘。')).toBeVisible()
+  await expect(canvas.queryByText('100%', { exact: true })).not.toBeInTheDocument()
+  await expect(canvas.getByText('0 / 1 个文件已完成', { exact: true })).toBeVisible()
+})

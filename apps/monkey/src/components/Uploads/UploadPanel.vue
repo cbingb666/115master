@@ -44,14 +44,17 @@
     </p>
     <div v-if="tasks.length" class="bg-base-200/60 rounded-xl p-3">
       <div class="flex justify-between gap-2 text-sm">
-        <span>{{ totals.completed }} / {{ totals.count }} 个文件已完成</span><span>{{ totals.percent }}%</span>
+        <span>{{ totals.completed }} / {{ totals.count }} 个文件已完成</span><span>{{ transferred ? totals.issues ? '待处理' : '等待完成' : `${totals.percent}%` }}</span>
       </div>
       <progress class="progress progress-primary mt-2 w-full" aria-label="总上传进度" :value="totals.percent" :max="100" />
       <div class="text-base-content/60 mt-1 flex flex-wrap gap-x-3 text-xs">
-        <span>{{ format.fileSize(totals.bytes) }} / {{ format.fileSize(totals.total) }}</span>
+        <span>已传输 {{ format.fileSize(totals.bytes) }} / {{ format.fileSize(totals.total) }}</span>
         <span v-if="totals.speed > 0">{{ format.fileSize(totals.speed) }}/s</span>
         <span v-if="totals.seconds">预计剩余 {{ Math.max(1, Math.ceil(totals.seconds / 60)) }} 分钟</span>
       </div>
+      <p v-if="transferred" class="text-warning mt-2 text-xs">
+        数据已传输，仍有任务未保存到网盘。
+      </p>
     </div>
     <div class="tabs tabs-border" role="tablist" aria-label="任务状态">
       <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50">
@@ -223,10 +226,11 @@ const id = useId()
 const cancelling = ref<{ batch: string, id?: string } | null>(null)
 const limit = ref(50)
 const totals = computed(() => summarize(props.tasks))
+const transferred = computed(() => totals.value.total > 0 && totals.value.count > totals.value.completed && totals.value.bytes >= totals.value.total)
 const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))].map((id) => {
   const items = props.tasks.filter(task => task.batch === id)
   const names = [...new Set(items.map(task => task.path.split('/')[0]))]
-  return { id, items, name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`, target: items[0].target, destination: items[0].destination || `目录 ${items[0].target}`, summary: summarize(items) }
+  return { id, items, name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`, target: items[0].target, destination: items[0].destination || (items[0].target === '0' ? '根目录' : `目录 ${items[0].target}`), summary: summarize(items) }
 }))
 const groups = computed(() => batches.value.map(group => ({ ...group, visible: group.items.filter(tabs.find(option => option.id === tab.value)!.match).sort((a, b) => Number(active(b)) - Number(active(a))) })).filter(group => group.visible.length))
 const settled = computed(() => batches.value.some(group => group.items.every(finished)))
