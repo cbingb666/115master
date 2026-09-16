@@ -7,7 +7,7 @@
       title="返回视频所在目录"
       @click="router.replace({ name: 'drive', params: { cid: cid || '0' } })"
     >
-      <Icon :name="I.BACK_DIR" :class="controlStyles.btn.icon" />
+      <Icon :name="I.LEFT" :class="controlStyles.btn.icon" />
     </Button>
   </PlayerControlSurface>
 </template>
