@@ -9,16 +9,16 @@
         选择文件
       </Button>
     </div>
-    <div role="group" aria-label="上传位置" class="flex flex-col gap-3">
-      <h3 class="text-lg font-medium">
+    <div role="group" aria-label="上传位置" class="flex flex-col gap-2">
+      <h3 class="font-medium">
         上传到
       </h3>
-      <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="bg-base-content/5 hover:bg-base-content/10 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="busy" @click="emit('target')">
-        <span class="bg-primary/10 text-primary flex size-14 shrink-0 items-center justify-center rounded-xl">
-          <Icon :name="I.LOCATION" size="md" aria-hidden="true" />
+      <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="busy" @click="emit('target')">
+        <span class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
+          <Icon :name="I.LOCATION" size="sm" aria-hidden="true" />
         </span>
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="text-md truncate font-medium">{{ destinationParts.current }}</span>
+          <span class="truncate text-sm font-medium">{{ destinationParts.current }}</span>
           <span v-if="destinationParts.parents" class="text-base-content/30 truncate text-sm">{{ destinationParts.parents }}</span>
         </span>
         <Icon :name="I.RIGHT" size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />

@@ -70,6 +70,18 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   expect(select).toHaveBeenCalledOnce()
 })
 
+it('uses the same compact destination size as offline downloads', () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({ render: () => h(UploadPanel, { tasks: [], destination: '根目录 / 工作' }) })
+  app.mount(host)
+  const destination = host.querySelector<HTMLButtonElement>('button[aria-label^="选择上传目录"]')!
+  expect(destination.querySelector('.size-10')).not.toBeNull()
+  expect(destination.querySelector('.size-14')).toBeNull()
+  const name = [...destination.querySelectorAll('span')].find(item => item.textContent === '工作')!
+  expect([...name.classList]).toContain('text-sm')
+})
+
 it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriate action for a %s source', async (status) => {
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -105,11 +117,11 @@ it('uses the same current or explicitly selected directory for picking and dropp
     default: () => h(UploadPanel, { tasks: [], destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }),
   }) })
   app.mount(host)
-  expect(host.textContent).toContain('上传到：根目录/工作')
+  expect(host.querySelector('button[aria-label="选择上传目录，当前：工作"]')).not.toBeNull()
   destination.selected.value = { cid: '43', label: '根目录 / 归档' }
   destination.current.value = { cid: '44', label: '根目录 / 生活' }
   await nextTick()
-  expect(host.textContent).toContain('上传到：根目录/归档')
+  expect(host.querySelector('button[aria-label="选择上传目录，当前：归档"]')).not.toBeNull()
   const drag = new Event('dragenter', { bubbles: true, cancelable: true })
   Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } })
   host.querySelector('[aria-label="文件上传拖放区域"]')!.dispatchEvent(drag)
@@ -119,6 +131,6 @@ it('uses the same current or explicitly selected directory for picking and dropp
   expect(follow).toBeTruthy()
   follow!.click()
   await nextTick()
-  expect(host.textContent).toContain('上传到：根目录/生活')
+  expect(host.querySelector('button[aria-label="选择上传目录，当前：生活"]')).not.toBeNull()
   expect(host.textContent).toContain('上传到 根目录 / 生活')
 })
