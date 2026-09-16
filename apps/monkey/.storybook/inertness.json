@@ -391,7 +391,8 @@
         "test"
       ],
       "tests": [
-        "app-uploadwindow--default:keeps-browsing-available-and-preserves-the-task-when-collapsed"
+        "app-uploadwindow--default:keeps-browsing-available-and-preserves-the-task-when-collapsed",
+        "app-uploadwindow--default:keeps-a-fixed-height-and-the-header-visible-while-tasks-scroll"
       ],
       "ready": "#storybook-root output",
       "outcomes": [
