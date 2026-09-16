@@ -221,7 +221,7 @@ const SiderContent = defineComponent({
 
     return () => (
       <>
-        <div class="flex flex-none items-center justify-between gap-3 px-1 pt-4 pb-3">
+        <div class="flex flex-none items-center justify-between gap-3 pt-4 pr-1 pb-3 pl-4">
           <LogoWordmark role="img" aria-label="115Master" class="text-base-content h-8 w-auto" />
           <Button
             variant="ghost"
