@@ -58,7 +58,7 @@
         </Button>
       </div>
       <p v-if="!tasks.length" class="text-base-content/50 py-8 text-center text-sm">
-        暂无上传任务<br>同名文件保留两份
+        暂无上传任务
       </p>
       <p v-else-if="!groups.length" class="text-base-content/50 py-6 text-center text-sm">
         此分类暂无任务

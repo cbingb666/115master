@@ -22,7 +22,7 @@
             {{ destination ? `上传到 ${destination}` : '松开后选择上传目录' }}
           </p>
           <p class="text-base-content/60 text-sm">
-            支持多个文件和文件夹 · 同名文件保留两份
+            支持多个文件和文件夹
           </p>
         </div>
       </div>
