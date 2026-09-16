@@ -49,7 +49,7 @@ export const Transfer = meta.story({
             task.status = 'queued'
         })
       }
-      const clear = (status: 'completed' | 'cancelled') => {
+      const clear = (status: 'completed' | 'failed' | 'cancelled') => {
         records.value = records.value.filter(task => task.status !== status)
         action.value = '记录已清除'
       }
@@ -60,7 +60,7 @@ export const Transfer = meta.story({
 })
 Transfer.test('pauses a file and requests source permission without selecting files', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByRole('group', { name: '上传位置' })).toHaveTextContent('上传到：根目录/新目录')
+  await expect(canvas.getByRole('button', { name: '选择上传目录，当前：新目录' })).toHaveTextContent('新目录根目录')
   await expect(canvas.getByText('根目录/旅行')).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '展开 旅行' }))
   await userEvent.click(canvas.getByRole('button', { name: '暂停 video.mp4' }))
@@ -79,6 +79,15 @@ Transfer.test('pauses a file and requests source permission without selecting fi
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '已完成 1' })).toHaveFocus()
   await expect(canvas.getByRole('tab', { name: '已完成 1' })).toHaveAttribute('aria-selected', 'true')
+})
+
+Transfer.test('clears failed uploads without removing other categories', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('tab', { name: '已失败 1' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await expect(canvas.getByRole('tab', { name: '已失败 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByText('暂无已失败')).toBeVisible()
+  await expect(canvas.getByRole('tab', { name: '已完成 1' })).toBeVisible()
 })
 Transfer.test('confirms batch cancellation and keeps completed results accessible', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
@@ -107,11 +116,19 @@ Transfer.test('confirms the descendant files before cancelling a directory', asy
   await expect(canvas.getByRole('status')).toHaveTextContent('已取消')
 })
 export const Timing = meta.story({
-  args: { tasks: [
-    { id: 'live', batch: 'live', path: 'video.mp4', name: 'video.mp4', target: '42', size: 180000000, completed: 60000000, speed: 1000000, samples: 2, directory: false, status: 'uploading' },
-    { id: 'history', batch: 'history', path: 'old.zip', name: 'old.zip', target: '42', size: 1800000000, completed: 1800000000, speed: 0, directory: false, status: 'completed' },
-    { id: 'cancelled', batch: 'cancelled', path: 'old.mp4', name: 'old.mp4', target: '42', size: 3000000000, completed: 0, speed: 0, directory: false, status: 'cancelled' },
-  ] },
+  render: () => ({
+    components: { UploadPanel },
+    setup() {
+      const records = ref<UploadTask[]>([
+        { id: 'live', batch: 'live', path: 'video.mp4', name: 'video.mp4', target: '42', size: 180000000, completed: 60000000, speed: 1000000, samples: 2, directory: false, status: 'uploading' },
+        { id: 'history', batch: 'history', path: 'old.zip', name: 'old.zip', target: '42', size: 1800000000, completed: 1800000000, speed: 0, directory: false, status: 'completed' },
+        { id: 'cancelled', batch: 'cancelled', path: 'old.mp4', name: 'old.mp4', target: '42', size: 3000000000, completed: 0, speed: 0, directory: false, status: 'cancelled' },
+      ])
+      const clear = (status: 'completed' | 'failed' | 'cancelled') => records.value = records.value.filter(task => task.status !== status)
+      return { records, clear }
+    },
+    template: '<UploadPanel :tasks="records" @clear="clear" />',
+  }),
 })
 export const Unfinished = meta.story({
   args: { tasks: [
@@ -155,14 +172,18 @@ Timing.test('separates completed and cancelled uploads with keyboard navigation'
   await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '已失败 0' })).toHaveFocus()
-  await expect(canvas.getByText('暂无失败的上传任务')).toBeVisible()
+  await expect(canvas.getByText('暂无已失败')).toBeVisible()
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveFocus()
   await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.queryByRole('button', { name: /清空|清除.*记录/ })).not.toBeInTheDocument()
+  await expect(canvas.getByRole('button', { name: '清空' })).toBeVisible()
   await expect(canvas.getByText('old.mp4', { exact: true })).toBeVisible()
   await expect(canvas.queryByText('old.zip', { exact: true })).not.toBeInTheDocument()
   await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await expect(canvas.getByRole('tab', { name: '已取消 0' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByText('暂无已取消')).toBeVisible()
+  canvas.getByRole('tab', { name: '已取消 0' }).focus()
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '进行中 1' })).toHaveFocus()
   await expect(canvas.getByText('video.mp4', { exact: true })).toBeVisible()
@@ -202,7 +223,7 @@ Transfer.test('shows failed uploads separately and returns retried files to ongo
   await expect(canvas.queryByText('a (1).txt', { exact: true })).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('button', { name: '重试' }))
   await expect(canvas.getByRole('tab', { name: '已失败 0' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByText('暂无失败的上传任务')).toBeVisible()
+  await expect(canvas.getByText('暂无已失败')).toBeVisible()
   await userEvent.click(canvas.getByRole('tab', { name: '进行中 4' }))
   await expect(canvas.getByText('failed.txt', { exact: true })).toBeVisible()
   await expect(canvas.getByText('排队中', { exact: true })).toBeVisible()

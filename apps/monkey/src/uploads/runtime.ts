@@ -1,4 +1,4 @@
-import type { RemoteEntry, UploadEntry, UploadTask } from './queue'
+import type { ClearableTaskStatus, RemoteEntry, UploadEntry, UploadTask } from './queue'
 import type { UploadSource } from './sources'
 import localforage from 'localforage'
 import { computed, ref, shallowRef } from 'vue'
@@ -161,7 +161,7 @@ export const uploads = {
   retry: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.resume(id, 'failed', batch, ids)),
   restart: (id: string, acknowledged?: boolean) => act(queue => queue.restart(id, acknowledged)),
   forget: (id: string) => act(queue => queue.forget(id)),
-  clear: (status?: 'completed' | 'cancelled') => act(queue => queue.clear(status)),
+  clear: (status?: ClearableTaskStatus) => act(queue => queue.clear(status)),
   cancel: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.cancel(id, batch, ids)),
   onCompleted(listener: (cid: string) => void) {
     listeners.add(listener)

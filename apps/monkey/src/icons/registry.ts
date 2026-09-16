@@ -25,6 +25,7 @@ export const I = {
   MOVE: 'ion:arrow-forward',
   DRAG_HANDLE: 'ion:reorder-two-outline',
   SHORTCUT: 'ion:navigate-outline',
+  LOCATION: 'ion:location-outline',
   RENAME: 'ion:create-outline',
   EXPORT: 'ion:exit',
   IMPORT: 'ion:enter',

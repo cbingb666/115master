@@ -203,6 +203,30 @@ it('clears finished records and keeps directory mappings for unfinished files', 
   expect(queue.tasks).toEqual([])
 })
 
+it('clears failed, cancelled, and completed records independently', async () => {
+  const { queue, request } = fixture()
+  await queue.enqueue([{ path: 'failed.txt', file: new File(['failed'], 'failed.txt') }], '42')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 0 }))
+  await queue.run()
+
+  const cancelledBatch = await queue.enqueue([{ path: 'cancelled.txt', file: new File(['cancelled'], 'cancelled.txt') }], '42')
+  await queue.cancel(undefined, cancelledBatch)
+
+  await queue.enqueue([{ path: 'completed.txt', file: new File(['completed'], 'completed.txt') }], '42')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'completed' }))
+  await queue.run()
+  expect(queue.tasks.map(task => task.status)).toEqual(['failed', 'cancelled', 'completed'])
+
+  await queue.clear('failed')
+  expect(queue.tasks.map(task => task.status)).toEqual(['cancelled', 'completed'])
+  await queue.clear('cancelled')
+  expect(queue.tasks.map(task => task.status)).toEqual(['completed'])
+  await queue.clear('completed')
+  expect(queue.tasks).toEqual([])
+})
+
 it('restarts using the retained source and keeps the nested destination readable', async () => {
   const { queue, request, directory } = fixture()
   directory.create.mockResolvedValue('900')

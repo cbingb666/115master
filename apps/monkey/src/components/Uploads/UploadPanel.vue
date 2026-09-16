@@ -9,17 +9,21 @@
         选择文件
       </Button>
     </div>
-    <div role="group" aria-label="上传位置" class="border-base-content/10 bg-base-200/50 flex flex-wrap items-center gap-3 rounded-xl border p-3">
-      <span class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
-        <Icon :name="I.NEW_FOLDER" size="sm" aria-hidden="true" />
-      </span>
-      <p class="min-w-0 flex-1 text-sm break-words">
-        <span class="text-base-content/60">上传到：</span><span class="font-medium">{{ destination.split(' / ').join('/') }}</span>
-      </p>
-      <Button variant="ghost" size="sm" class="shrink-0" :disabled="busy" @click="emit('target')">
-        更改
-      </Button>
-      <div v-if="customTarget" class="border-base-content/10 flex w-full items-center justify-between gap-2 border-t pt-2 text-xs">
+    <div role="group" aria-label="上传位置" class="flex flex-col gap-3">
+      <h3 class="text-lg font-medium">
+        上传到
+      </h3>
+      <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="bg-base-content/5 hover:bg-base-content/10 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="busy" @click="emit('target')">
+        <span class="bg-primary/10 text-primary flex size-14 shrink-0 items-center justify-center rounded-xl">
+          <Icon :name="I.LOCATION" size="md" aria-hidden="true" />
+        </span>
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="text-md truncate font-medium">{{ destinationParts.current }}</span>
+          <span v-if="destinationParts.parents" class="text-base-content/30 truncate text-sm">{{ destinationParts.parents }}</span>
+        </span>
+        <Icon :name="I.RIGHT" size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
+      </button>
+      <div v-if="customTarget" class="border-base-content/10 flex items-center justify-between gap-2 border-t pt-2 text-xs">
         <span class="text-base-content/60">已指定位置</span>
         <Button variant="ghost" size="xs" :disabled="busy" @click="emit('follow')">
           跟随当前目录
@@ -53,7 +57,7 @@
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="ghost" size="sm" :disabled="busy" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试失败任务
         </Button>
-        <Button v-if="settled" variant="ghost" size="sm" class="ml-auto" :disabled="busy" @click="emit('clear', 'completed')">
+        <Button v-if="clearable" variant="ghost" size="sm" class="ml-auto" :disabled="busy" @click="emit('clear', clearable)">
           清空
         </Button>
       </div>
@@ -188,7 +192,7 @@
         <div v-if="group.items.every(finished)" class="border-base-content/10 mt-2 flex items-center justify-between gap-3 border-t pt-2">
           <span class="text-base-content/50 text-xs tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
           <Button variant="ghost" size="sm" @click="emit('open', group.target)">
-            打开目标目录
+            打开目录
           </Button>
         </div>
       </article>
@@ -197,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-import type { TaskStatus, UploadTask } from '@/uploads/queue'
+import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
 import { Button, Empty } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, nextTick, ref, useId, watch } from 'vue'
@@ -217,17 +221,21 @@ const emit = defineEmits<{
   files: []
   target: []
   follow: []
-  clear: [status: 'completed' | 'cancelled']
+  clear: [status: ClearableTaskStatus]
   check: []
 }>()
 const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
 const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '校验中', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '本地来源不可用', 'needs-permission': '等待授权', 'failed': '已失败', 'completed': '已完成', 'cancelled': '已取消' }
 const tabs = [
-  { id: 'active', label: '进行中', empty: '暂无进行中的上传任务', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
-  { id: 'completed', label: '已完成', empty: '暂无已完成的上传任务', match: (task: UploadTask) => task.status === 'completed' },
-  { id: 'failed', label: '已失败', empty: '暂无失败的上传任务', match: (task: UploadTask) => task.status === 'failed' },
-  { id: 'cancelled', label: '已取消', empty: '暂无已取消的上传任务', match: (task: UploadTask) => task.status === 'cancelled' },
+  { id: 'active', label: '进行中', empty: '暂无进行中任务', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
+  { id: 'completed', label: '已完成', empty: '暂无已完成任务', match: (task: UploadTask) => task.status === 'completed' },
+  { id: 'failed', label: '已失败', empty: '暂无已失败', match: (task: UploadTask) => task.status === 'failed' },
+  { id: 'cancelled', label: '已取消', empty: '暂无已取消', match: (task: UploadTask) => task.status === 'cancelled' },
 ]
+const destinationParts = computed(() => {
+  const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
+  return { current: parts[parts.length - 1] ?? '根目录', parents: parts.slice(0, -1).join(' / ') }
+})
 const tab = ref('active')
 const category = computed(() => tabs.find(option => option.id === tab.value)!)
 watch(() => props.tasks.length, (count, previous) => {
@@ -249,7 +257,7 @@ const groups = computed(() => batches.value.map((group) => {
   const items = group.items.filter(task => scoped.value.includes(task)).sort((a, b) => Number(active(b)) - Number(active(a)))
   return { ...group, items, visible: items, summary: summarize(items) }
 }).filter(group => group.items.length))
-const settled = computed(() => tab.value === 'completed' && scoped.value.length > 0)
+const clearable = computed(() => scoped.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
 function navigate(event: KeyboardEvent, index: number) {
   const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined
   if (target === undefined)

@@ -92,7 +92,7 @@ const Drive = defineComponent({
     async function uploadTarget() {
       if (uploads.location.value.value)
         return uploads.location.value.value
-      const result = await browser.pick({ intent: 'save', initialCid: store.nav.cid })
+      const result = await browser.pick({ intent: 'upload', initialCid: store.nav.cid })
       if (!result)
         return
       uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }

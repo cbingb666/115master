@@ -128,7 +128,7 @@ async function drop(event: DragEvent) {
   catch (error) { fail(error) }
 }
 async function changeTarget() {
-  const selection = await act(() => browser.pick({ intent: 'save', initialCid: uploads.target.value }))
+  const selection = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
   const result = selection?.value
   if (result) {
     uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }

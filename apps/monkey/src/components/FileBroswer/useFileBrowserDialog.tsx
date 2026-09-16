@@ -26,7 +26,12 @@ export interface FileBrowserSaveOptions {
   initialCid: string
 }
 
-export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions
+export interface FileBrowserUploadOptions {
+  intent: 'upload'
+  initialCid: string
+}
+
+export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions | FileBrowserUploadOptions
 export interface FileBrowserMoveSelection { cid: string }
 
 /** 文件浏览器对话框 */
@@ -37,7 +42,9 @@ export function useFileBrowserDialog() {
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
     const copy = options.intent === 'move'
       ? { title: '移动到', confirm: '移动到此目录' }
-      : { title: '保存到', confirm: '保存到此目录' }
+      : options.intent === 'upload'
+        ? { title: '上传到', confirm: '上传到此目录' }
+        : { title: '保存到', confirm: '保存到此目录' }
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
@@ -47,7 +54,7 @@ export function useFileBrowserDialog() {
     const locations = createLocationCatalog([
       createRootLocationSource(),
       createShortcutLocationSource(shortcuts),
-      ...(options.intent === 'save'
+      ...(options.intent !== 'move'
         ? [createRecentLocationSource(drive115.offline)]
         : [createMoveLocationSource(drive115.file)]),
     ])
@@ -104,14 +111,14 @@ export function useFileBrowserDialog() {
               total={total}
               keyword={keyword}
               defaultCid={options.initialCid || '0'}
-              currentPathRef={options.intent === 'save' ? path : undefined}
+              currentPathRef={options.intent !== 'move' ? path : undefined}
               nav={nav}
               locations={locations}
             />
           </div>
         ),
         onConfirm: () => {
-          if (options.intent === 'save' && (
+          if (options.intent !== 'move' && (
             !path.value?.length
             || path.value[path.value.length - 1]?.cid !== cid.value
           )) {
@@ -140,7 +147,7 @@ export function useFileBrowserDialog() {
   }
 
   function pick(options: FileBrowserMoveOptions): Promise<FileBrowserMoveSelection | false>
-  function pick(options: FileBrowserSaveOptions): Promise<FileBrowserPathSelection | false>
+  function pick(options: FileBrowserSaveOptions | FileBrowserUploadOptions): Promise<FileBrowserPathSelection | false>
   async function pick(options: FileBrowserPickOptions): Promise<FileBrowserMoveSelection | FileBrowserPathSelection | false> {
     const result = await open(options)
     if (!result)

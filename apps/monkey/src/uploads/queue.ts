@@ -5,6 +5,7 @@ import { Core, Api as DriveApi } from '@115master/drive115'
 export interface UploadEntry { path: string, root?: string, file?: File, source?: UploadSource }
 export interface RemoteEntry { id: string, name: string, directory: boolean, sha1?: string, size?: number, pickcode?: string }
 export type TaskStatus = 'queued' | 'preparing' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'needs-file' | 'needs-permission' | 'failed' | 'completed' | 'cancelled'
+export type ClearableTaskStatus = Extract<TaskStatus, 'completed' | 'failed' | 'cancelled'>
 export interface UploadTask {
   id: string
   batch: string
@@ -318,13 +319,14 @@ export class UploadQueue {
     return true
   }
 
-  async clear(status?: 'completed' | 'cancelled') {
+  async clear(status?: ClearableTaskStatus) {
+    const statuses = new Set<ClearableTaskStatus>(status ? [status] : ['completed', 'cancelled'])
     for (const task of this.records) {
-      if (['completed', 'cancelled'].includes(task.status) && (!status || task.status === status))
+      if (statuses.has(task.status as ClearableTaskStatus))
         task.hidden = true
     }
     this.records = this.records.filter((task) => {
-      if (!task.hidden || (task.directory && this.records.some(entry => !['completed', 'cancelled'].includes(entry.status) && entry.batch === task.batch && entry.root === task.root && entry.path.startsWith(`${task.path}/`))))
+      if (!task.hidden || (task.directory && this.records.some(entry => !entry.hidden && !['completed', 'cancelled'].includes(entry.status) && entry.batch === task.batch && entry.root === task.root && entry.path.startsWith(`${task.path}/`))))
         return true
       this.sources.delete(task.id)
       this.intent.delete(task.id)
