@@ -41,20 +41,21 @@
       <div
         v-if="tags.length > 0"
         data-app-video-tags
+        data-theme="dark"
         :class="styles.fileInfo.tags"
         aria-label="文件标签"
       >
-        <RouterLink
+        <FileTag
           v-for="tag in tags"
           :key="tag.id"
+          :as="RouterLink"
           data-app-video-tag
-          class="badge badge-sm border-none text-white"
-          :style="{ backgroundColor: tag.color }"
+          :color="tag.color"
           :to="{ name: 'drive', query: { tags: tag.id } }"
           :aria-label="`筛选标签：${tag.name}`"
         >
           {{ tag.name }}
-        </RouterLink>
+        </FileTag>
       </div>
     </div>
   </div>
@@ -66,6 +67,7 @@ import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
 import { format } from '@115master/utils'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
@@ -90,7 +92,7 @@ const styles = clsx({
     name: 'app-text-shadow-dark line-clamp-2 text-xl font-semibold text-white',
     position: 'mr-2 inline-block rounded-md bg-white px-1.5 py-0.5 align-baseline text-sm font-medium tracking-normal whitespace-nowrap text-black/70',
     size: 'app-text-shadow-dark flex-shrink-0 text-xs font-medium tracking-wide whitespace-nowrap text-white',
-    tags: 'mt-1 flex flex-wrap items-center gap-1',
+    tags: 'mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-transparent',
     path: {
       container: [
         'breadcrumbs',

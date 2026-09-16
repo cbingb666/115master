@@ -55,7 +55,27 @@ FilenameLengths.test('keeps tags close to stars across filename lengths', async 
   })
   await expect(gaps[0]).toBeCloseTo(gaps[1]!, 0)
   for (const gap of gaps) {
-    await expect(gap).toBeGreaterThanOrEqual(3)
-    await expect(gap).toBeLessThanOrEqual(5)
+    await expect(gap).toBeGreaterThanOrEqual(1)
+    await expect(gap).toBeLessThanOrEqual(3)
   }
+})
+
+export const ListMetadata = meta.story({
+  name: '列表状态与标签同行',
+  args: { data: { ...data, is_top: 1 } },
+  render: args => ({
+    components: { FileItemContent },
+    setup: () => ({ args }),
+    template: '<div class="group w-[34rem]" data-view-type="list"><FileItemContent v-bind="args" /></div>',
+  }),
+})
+
+ListMetadata.test('keeps status and tags on the same list row', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const top = canvas.getByText('已置顶').getBoundingClientRect()
+  const star = canvas.getByText('已星标').getBoundingClientRect()
+  const tag = canvas.getByRole('button', { name: '筛选标签：旅行' }).getBoundingClientRect()
+  await expect(top.top).toBeCloseTo(star.top, 0)
+  await expect(tag.top).toBeCloseTo(star.top, 0)
+  await expect(tag.left).toBeGreaterThan(star.right)
 })

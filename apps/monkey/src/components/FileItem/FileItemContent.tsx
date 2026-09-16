@@ -3,6 +3,7 @@ import type { PropType } from 'vue'
 import { format } from '@115master/utils'
 import { computed, defineComponent } from 'vue'
 import { router } from '@/app/router'
+import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
 
 const FileItemContent = defineComponent({
@@ -31,7 +32,7 @@ const FileItemContent = defineComponent({
           group-data-[view-type=card]:min-w-0
           group-data-[view-type=card]:grid-cols-[1fr_auto]
           group-data-[view-type=card]:grid-rows-[auto_1fr_auto]
-          group-data-[view-type=card]:gap-1 group-data-[view-type=card]:p-3
+          group-data-[view-type=card]:gap-x-1 group-data-[view-type=card]:gap-y-0.5 group-data-[view-type=card]:p-3
           group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-col
           group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-4
           sm:group-data-[view-type=list]:flex sm:group-data-[view-type=list]:flex-row
@@ -64,65 +65,60 @@ const FileItemContent = defineComponent({
               >
               </span>
             </span>
-            {(isTop.value || isStarred.value) && (
-              <span class="mt-2 flex flex-wrap items-center gap-1.5">
-                {isTop.value && (
-                  <span class="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs">
-                    <Icon name={I.TOP_SOLID} size="xs" aria-hidden="true" />
-                    已置顶
-                  </span>
-                )}
-                {isStarred.value && (
-                  <span class="text-base-content/65 inline-flex items-center gap-1 rounded-full bg-yellow-400/10 px-2 py-1 text-xs">
-                    <Icon name={I.STAR_FILL} size="xs" class="text-yellow-400" aria-hidden="true" />
-                    已星标
-                  </span>
-                )}
-              </span>
-            )}
           </span>
 
-          {/* 标签 */}
-          <span
-            class="
-              flex flex-wrap items-center gap-1
-              group-data-[view-type=card]:col-span-2
-              group-data-[view-type=card]:row-start-2
-              group-data-[view-type=card]:self-start
-              group-data-[view-type=list]:mt-2
-              group-data-[view-type=list]:justify-start
-            "
-            v-show={(props.data.fl?.length ?? 0) > 0}
-          >
-            {
-              props.data.fl?.map(tag => props.pathSelect
-                ? (
-                    <span
-                      key={tag.id}
-                      class="badge bg-base-content/5 text-base-content/80 badge-sm rounded-full border-none text-xs font-normal"
-                      style={{ backgroundColor: tag.color ? `color-mix(in srgb, ${tag.color} 24%, transparent)` : undefined }}
-                    >
-                      { tag.name }
+          {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && (
+            <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5 group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:flex-col group-data-[view-type=card]:items-start group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-2">
+              {(isTop.value || isStarred.value) && (
+                <span class="flex flex-wrap items-center gap-x-3 gap-y-0.5 group-data-[view-type=list]:contents">
+                  {isTop.value && (
+                    <span class="text-base-content/80 inline-flex items-center gap-1.5 py-0.5 text-xs font-normal">
+                      <Icon name={I.TOP_SOLID} size="xs" class="text-primary" aria-hidden="true" />
+                      已置顶
                     </span>
-                  )
-                : (
-                    <button
-                      key={tag.id}
-                      data-file-tag
-                      class="badge bg-base-content/5 text-base-content/80 badge-sm hover:text-base-content/85 cursor-pointer rounded-full border-none text-xs font-normal"
-                      style={{ backgroundColor: tag.color ? `color-mix(in srgb, ${tag.color} 24%, transparent)` : undefined }}
-                      type="button"
-                      aria-label={`筛选标签：${tag.name}`}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        router.push({ name: 'drive', query: { tags: tag.id } })
-                      }}
-                    >
-                      { tag.name }
-                    </button>
-                  ))
-            }
-          </span>
+                  )}
+                  {isStarred.value && (
+                    <span class="text-base-content/80 inline-flex items-center gap-1.5 py-0.5 text-xs font-normal">
+                      <Icon name={I.STAR_FILL} size="xs" class="text-yellow-400" aria-hidden="true" />
+                      已星标
+                    </span>
+                  )}
+                </span>
+              )}
+              {/* 标签 */}
+              <span
+                class="
+              flex flex-wrap items-center gap-x-3 gap-y-0.5
+              group-data-[view-type=list]:contents
+            "
+                v-show={(props.data.fl?.length ?? 0) > 0}
+              >
+                {
+                  props.data.fl?.map(tag => props.pathSelect
+                    ? (
+                        <FileTag key={tag.id} color={tag.color}>
+                          { tag.name }
+                        </FileTag>
+                      )
+                    : (
+                        <FileTag
+                          key={tag.id}
+                          as="button"
+                          data-file-tag
+                          color={tag.color}
+                          aria-label={`筛选标签：${tag.name}`}
+                          onClick={(event: MouseEvent) => {
+                            event.stopPropagation()
+                            router.push({ name: 'drive', query: { tags: tag.id } })
+                          }}
+                        >
+                          { tag.name }
+                        </FileTag>
+                      ))
+                }
+              </span>
+            </span>
+          )}
         </div>
 
         {/* 文件大小 */}
