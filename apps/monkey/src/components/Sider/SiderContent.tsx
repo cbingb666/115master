@@ -132,6 +132,7 @@ const SiderContent = defineComponent({
 
     function openShortcutMenu(id: string, name: string, event: MouseEvent) {
       event.preventDefault()
+      context.value = undefined
       shortcutContext.value = { id, name, x: event.clientX, y: event.clientY }
     }
 
@@ -159,6 +160,7 @@ const SiderContent = defineComponent({
 
     function openTagMenu(tag: Tag, event: MouseEvent) {
       event.preventDefault()
+      shortcutContext.value = undefined
       context.value = { tag, x: event.clientX, y: event.clientY }
     }
 
@@ -289,7 +291,10 @@ const SiderContent = defineComponent({
                                       {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                         <div ref={fileTarget.ref} class="relative h-9 sm:h-8">
                                           <RouterLink
-                                            class="hover:bg-primary/10 hover:border-primary/10 hover:text-primary data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9"
+                                            class={[
+                                              'hover:bg-primary/10 hover:border-primary/10 hover:text-primary data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9',
+                                              shortcutContext.value?.id === item.id && 'bg-primary/10 text-primary ring-primary/40 ring-1 ring-inset',
+                                            ]}
                                             activeClass="bg-primary/10 border-primary/10 text-primary font-medium"
                                             data-drop-zone={fileHovering}
                                             title={item.name}
@@ -363,6 +368,7 @@ const SiderContent = defineComponent({
                         class={[
                           'hover:bg-primary/10 hover:border-primary/10 hover:text-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
                           store.query.tags === tag.id && 'bg-primary/10 border-primary/10 text-primary font-medium',
+                          context.value?.tag.id === tag.id && 'bg-primary/10 text-primary ring-primary/40 ring-1 ring-inset',
                         ]}
                         activeClass=""
                         exactActiveClass=""
