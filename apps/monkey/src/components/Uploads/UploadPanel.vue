@@ -1,11 +1,11 @@
 <template>
   <section aria-label="上传任务" class="flex flex-col gap-4">
     <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center">
-      <Icon :name="I.FILE_UPLOAD" class="text-primary" aria-hidden="true" />
+      <Icon :name="I.FILE_UPLOAD" size="custom" class="text-primary size-8" aria-hidden="true" />
       <p class="text-sm font-medium">
         拖入文件或文件夹
       </p>
-      <Button color="primary" variant="solid" size="sm" class="px-5" :disabled="busy" @click="emit('files')">
+      <Button color="primary" variant="solid" size="xs" class="px-4" :disabled="busy" @click="emit('files')">
         选择文件
       </Button>
     </div>
@@ -45,7 +45,7 @@
     <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-3" tabindex="0">
       <div class="flex flex-wrap gap-2 empty:hidden" role="group" aria-label="批量上传操作">
         <Button v-if="scoped.some(active)" variant="ghost" size="sm" :disabled="busy" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
-          暂停当前分类
+          全部暂停
         </Button>
         <Button v-if="scoped.some(task => task.status === 'paused')" variant="ghost" size="sm" :disabled="busy" @click="emit('resume', undefined, undefined, scoped.map(task => task.id))">
           继续已暂停
@@ -57,12 +57,7 @@
           清空
         </Button>
       </div>
-      <p v-if="!tasks.length" class="text-base-content/50 py-8 text-center text-sm">
-        暂无上传任务
-      </p>
-      <p v-else-if="!groups.length" class="text-base-content/50 py-6 text-center text-sm">
-        此分类暂无任务
-      </p>
+      <Empty v-if="!groups.length" :description="category.empty" size="lg" class="py-8" />
       <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border px-4 py-3" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2.5">
           <span class="bg-base-100/80 text-base-content/60 flex size-10 shrink-0 items-center justify-center rounded-xl">
@@ -203,7 +198,7 @@
 
 <script setup lang="ts">
 import type { TaskStatus, UploadTask } from '@/uploads/queue'
-import { Button } from '@115master/ui'
+import { Button, Empty } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
@@ -228,12 +223,13 @@ const emit = defineEmits<{
 const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
 const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '校验中', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '本地来源不可用', 'needs-permission': '等待授权', 'failed': '已失败', 'completed': '已完成', 'cancelled': '已取消' }
 const tabs = [
-  { id: 'active', label: '进行中', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
-  { id: 'completed', label: '已完成', match: (task: UploadTask) => task.status === 'completed' },
-  { id: 'failed', label: '已失败', match: (task: UploadTask) => task.status === 'failed' },
-  { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
+  { id: 'active', label: '进行中', empty: '暂无进行中的上传任务', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
+  { id: 'completed', label: '已完成', empty: '暂无已完成的上传任务', match: (task: UploadTask) => task.status === 'completed' },
+  { id: 'failed', label: '已失败', empty: '暂无失败的上传任务', match: (task: UploadTask) => task.status === 'failed' },
+  { id: 'cancelled', label: '已取消', empty: '暂无已取消的上传任务', match: (task: UploadTask) => task.status === 'cancelled' },
 ]
 const tab = ref('active')
+const category = computed(() => tabs.find(option => option.id === tab.value)!)
 watch(() => props.tasks.length, (count, previous) => {
   if (count && !previous)
     tab.value = tabs.find(option => props.tasks.some(option.match))?.id ?? 'active'
@@ -248,7 +244,7 @@ const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))]
   const names = [...new Set(items.map(task => task.path.split('/')[0]))]
   return { id, items, single: items.length === 1 && !items[0].directory, name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`, target: items[0].target, destination: items[0].destination || (items[0].target === '0' ? '根目录' : '原上传目录（点击查看）'), summary: summarize(items) }
 }))
-const scoped = computed(() => props.tasks.filter(tabs.find(option => option.id === tab.value)!.match))
+const scoped = computed(() => props.tasks.filter(category.value.match))
 const groups = computed(() => batches.value.map((group) => {
   const items = group.items.filter(task => scoped.value.includes(task)).sort((a, b) => Number(active(b)) - Number(active(a)))
   return { ...group, items, visible: items, summary: summarize(items) }

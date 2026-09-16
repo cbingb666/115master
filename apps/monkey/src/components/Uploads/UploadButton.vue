@@ -1,7 +1,7 @@
 <template>
   <component :is="player ? PlayerControlSurface : 'div'" class="inline-flex">
     <Tooltip :content="summary" :placement="player ? 'bottom' : 'left'">
-      <Button :variant="player ? 'ghost' : 'glass-floating'" shape="circle" class="relative" aria-label="打开上传任务" @click="emit('open')">
+      <Button :color="player ? 'default' : 'primary'" :variant="player ? 'ghost' : 'glass-floating'" shape="circle" class="relative" aria-label="打开上传任务" @click="emit('open')">
         <Icon :name="I.FILE_UPLOAD" :class="player ? controlStyles.btn.icon : 'text-xl'" aria-hidden="true" />
         <span v-if="count || scanning" aria-hidden="true" class="badge badge-sm absolute -top-1 -right-1 min-w-5 border-0 px-1" :class="totals.issues ? 'badge-warning' : player ? 'bg-base-content/15 text-base-content' : 'badge-primary'">{{ scanning && !count ? '…' : count > 99 ? '99+' : count }}</span>
       </Button>
