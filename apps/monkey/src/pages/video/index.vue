@@ -61,6 +61,13 @@
                 :path="DataPlaylist.state?.path ?? []"
               />
 
+              <UploadButton
+                :tasks="uploads.tasks.value"
+                :scanning="uploads.scanning.value"
+                player
+                @open="uploads.open.value = true"
+              />
+
               <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
 
               <PlayerControlSurface v-if="isMac && DataFileInfo.isReady">
@@ -78,13 +85,6 @@
                   >
                 </Button>
               </PlayerControlSurface>
-
-              <UploadButton
-                :tasks="uploads.tasks.value"
-                :scanning="uploads.scanning.value"
-                player
-                @open="uploads.open.value = true"
-              />
 
               <PlayerControlSurface>
                 <!-- 播放列表切换按钮 -->
