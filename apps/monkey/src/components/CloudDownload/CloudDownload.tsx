@@ -1,17 +1,18 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import { scrollbar } from '@115master/ui'
+import { Button, scrollbar } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
 import { computed, defineComponent, ref, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import { I, Icon } from '@/icons'
-import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 
 const CloudDownload = defineComponent({
   name: 'CloudDownload',
 
   props: {
+    disabled: Boolean,
+    hasTorrent: Boolean,
     inputValue: {
       type: String,
       required: true,
@@ -33,9 +34,7 @@ const CloudDownload = defineComponent({
       required: true,
     },
   },
-  setup(props) {
-    const quotaStore = useOfflineQuotaPackageInfoStore()
-
+  setup(props, { slots }) {
     const textareaRef = useTemplateRef<HTMLTextAreaElement>('textareaRef')
     const message = ref('')
     const reading = ref(false)
@@ -132,58 +131,47 @@ const CloudDownload = defineComponent({
     })
 
     return () => (
-      <div class="flex flex-col gap-8">
-        <div class="flex flex-col">
-          {/* 链接输入区域 */}
-          <div>
-            <div class="mb-2 flex items-center justify-between gap-2">
-              <span class="font-medium">下载链接</span>
-              <button type="button" class="btn btn-ghost btn-sm" disabled={reading.value} aria-busy={reading.value} onClick={paste}>
-                {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
-              </button>
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-col gap-4">
+          {/* 链接和种子共用同一表单 */}
+          {!props.hasTorrent && (
+            <div>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="font-medium">下载链接</span>
+                <Button variant="glass-floating" size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
+                  {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
+                </Button>
+              </div>
+              <textarea
+                ref="textareaRef"
+                aria-label="下载链接"
+                class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 rounded-field w-full border-0 p-3']}
+                autofocus
+                disabled={props.disabled}
+                placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"
+                rows={5}
+                value={props.inputValue}
+                onInput={(e) => {
+                  message.value = ''
+                  props.onInput((e.target as HTMLTextAreaElement).value)
+                }}
+              />
+              <div role="status" class={message.value ? 'text-error mt-2 text-sm' : ''}>{message.value}</div>
             </div>
-            <textarea
-              ref="textareaRef"
-              aria-label="下载链接"
-              class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 w-full']}
-              autofocus
-              placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"
-              rows={5}
-              value={props.inputValue}
-              onInput={(e) => {
-                message.value = ''
-                props.onInput((e.target as HTMLTextAreaElement).value)
-              }}
-            />
-            <div role="status" class={message.value ? 'text-base-content/60 mt-2 text-sm' : ''}>{message.value}</div>
-          </div>
-
-          {/* 配额信息 */}
-          <div class="text-base-content/60 mt-2 flex items-center gap-2 text-sm">
-            本月配额：剩
-            {quotaStore.state?.surplus}
-            /总
-            {quotaStore.state?.count}
-            个
-            <a
-              class="link link-primary"
-              href="https://vip.115.com/?c=601"
-              target="_blank"
-            >
-              购买配额
-            </a>
-          </div>
+          )}
+          {!props.inputValue.trim() && slots.torrent?.()}
         </div>
 
         {/* 保存目录显示和选择 */}
-        <div class="flex flex-col gap-3">
-          <h3 class="text-lg font-medium">保存到</h3>
+        <div class="flex flex-col gap-2">
+          <h3 class="font-medium">保存到</h3>
 
           {/* 当前选中的路径 */}
           <button
             aria-label={`选择保存目录，当前：${pathParts.value.lastPath?.name ?? '未选择'}`}
-            class="bg-base-content/5 hover:bg-base-content/10 focus-visible:outline-primary flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
             type="button"
+            disabled={props.disabled}
             onClick={props.onSelectDirectory}
           >
             <div class="size-14 shrink-0">

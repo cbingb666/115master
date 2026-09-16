@@ -113,8 +113,8 @@ export interface OfflineTorrentFile {
   path: string
   /** 文件大小 */
   size: number
-  /** 是否默认选中：1 选中，0 未选中 */
-  wanted: 0 | 1
+  /** 是否默认选中：1 选中，0 / -1 未选中（历史接口可能返回 -1） */
+  wanted: -1 | 0 | 1
 }
 
 /** 解析种子 */

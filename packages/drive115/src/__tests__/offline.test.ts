@@ -26,6 +26,20 @@ function createClient(get = vi.fn(), post = vi.fn()) {
 
 const SIGN = { uid: '123', sign: 'sign-abc', time: 1700000000 }
 
+it('通过当前云下载路由解析种子，避开旧路由的 undefined action 响应', async () => {
+  const fixture = { state: true, info_hash: 'hash', torrent_name: 'movie', torrent_filelist_web: [{ path: 'movie.mp4', size: 2048, wanted: 1 }] }
+  const { client, get } = createClient(
+    vi.fn().mockImplementation(() => jsonResponse(fixture)),
+    vi.fn().mockImplementation(() => Promise.resolve(new Response('undefined action!'))),
+  )
+  const result = await client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })
+  expect(result.torrent_filelist_web).toEqual(fixture.torrent_filelist_web)
+  expect(get).toHaveBeenCalledWith('https://clouddownload.115.com/web/', {
+    params: { ac: 'torrent', sha1: 'sha' },
+    credentials: 'include',
+  })
+})
+
 describe('offlineApiClient', () => {
   describe('getOfflineDownloadPath', () => {
     it('gets /offine/downpath on webapi with default limit', async () => {
@@ -133,9 +147,8 @@ describe('offlineApiClient', () => {
   })
 
   describe('postOfflineTorrent', () => {
-    it('posts to ac=torrent with pickcode and sha1', async () => {
-      const { client, post } = createClient(
-        vi.fn(),
+    it('gets ac=torrent with sha1 through the legacy entry point', async () => {
+      const { client, get } = createClient(
         vi.fn().mockImplementation(() => jsonResponse({
           state: true,
           info_hash: 'abc123',
@@ -160,10 +173,8 @@ describe('offlineApiClient', () => {
       expect(res.torrent_filelist_web).toHaveLength(2)
       expect(res.torrent_filelist_web?.[1]?.wanted).toBe(0)
 
-      const options = post.mock.calls[0][1] as { params: Record<string, unknown>, data: Record<string, unknown> }
-      expect(options.params).toEqual({ ct: 'lixian', ac: 'torrent' })
-      expect(options.data.pickcode).toBe('pc123')
-      expect(options.data.sha1).toBe('sha123')
+      const options = get.mock.calls[0][1] as { params: Record<string, unknown>, data: Record<string, unknown> }
+      expect(options.params).toEqual({ ac: 'torrent', sha1: 'sha123' })
     })
   })
 
@@ -184,8 +195,9 @@ describe('offlineApiClient', () => {
       expect(res.state).toBe(true)
 
       const options = post.mock.calls[0][1] as { params: Record<string, unknown>, data: Record<string, unknown> }
-      expect(options.params).toEqual({ ct: 'lixian', ac: 'add_task_bt' })
+      expect(post.mock.calls[0][0]).toBe('https://clouddownload.115.com/web/')
       expect(options.data).toMatchObject({
+        ac: 'add_task_bt',
         info_hash: 'abc123',
         wanted: '0,2,3',
         savepath: 'movie',
@@ -233,4 +245,29 @@ describe('offlineApiClient', () => {
       expect(options.data.flag).toBe(1)
     })
   })
+})
+
+describe('种子解析契约', () => {
+  it('拒绝成功响应中缺少路径的清单，避免提交错误的文件索引', async () => {
+    const { client } = createClient(vi.fn().mockImplementation(() => jsonResponse({
+      state: true,
+      info_hash: 'hash',
+      torrent_name: 'movie',
+      torrent_filelist_web: [{ size: 1024, wanted: 1 }],
+    })))
+    await expect(client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })).rejects.toMatchObject({ code: 2 })
+  })
+})
+
+it('保留历史未选中标记及文件顺序，并将目标父目录与保存路径分别提交', async () => {
+  const { client, post } = createClient(vi.fn().mockImplementation(() => jsonResponse({
+    state: true,
+    info_hash: 'hash',
+    torrent_name: 'archive',
+    torrent_filelist_web: [{ path: 'readme.txt', size: '12', wanted: '-1' }, { path: 'video.mp4', size: 2048, wanted: 1 }],
+  })), vi.fn().mockImplementation(() => jsonResponse({ state: true })))
+  const result = await client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })
+  expect(result.torrent_filelist_web).toEqual([{ path: 'readme.txt', size: 12, wanted: -1 }, { path: 'video.mp4', size: 2048, wanted: 1 }])
+  await client.postOfflineAddTaskBt({ ...SIGN, info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })
+  expect(post.mock.calls[0][1].data).toEqual({ ...SIGN, ac: 'add_task_bt', info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })
 })

@@ -7,10 +7,14 @@ import {
   useFileBrowserDialog,
   useToast,
 } from '@/components'
+import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota.vue'
+import TorrentDownload from '@/components/CloudDownload/TorrentDownload.vue'
+import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { useOfflineSpaceStore } from '@/store/offlineSpace'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
+import { useTorrentDownload } from './useTorrentDownload'
 
 type Path = InstanceType<typeof CloudDownload>['$props']['path']
 
@@ -95,6 +99,9 @@ export function useCloudDownloadAction() {
   /** 离线下载 */
   async function cloudDownload(pid: string = '', path: Share.Entity.PathItem[] = [], urls: string = ''): Promise<boolean> {
     const input = ref(urls)
+    const busy = ref(false)
+    const torrent = useTorrentDownload()
+    const quota = useOfflineQuotaPackageInfoStore()
 
     // 打开后如果是根目录则默认选择云下载目录，否则保持原目录
     pid = pid === '0' ? '' : pid
@@ -128,14 +135,38 @@ export function useCloudDownloadAction() {
 
     return new Promise<boolean>((resolve) => {
       let resolved = false
+      let completed = false
 
       const instance = modal.open({
         title: '离线下载',
         closeOnBackdrop: true,
         history: true,
         size: 'lg',
+        confirmOnEnter: false,
+        onCancel: torrent.dispose,
+        get showConfirm() { return !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting' },
+        confirmText: '开始下载',
+        actions: () => <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />,
         content: () => (
           <CloudDownload
+            disabled={busy.value}
+            hasTorrent={!!torrent.state.filename}
+            v-slots={{ torrent: () => (
+              <TorrentDownload
+                state={torrent.state}
+                disabled={busy.value}
+                onSelect={(file: File) => {
+                  if (input.value.trim())
+                    return
+                  torrent.select(file)
+                  void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')
+                }}
+                onRemove={() => torrent.select()}
+                onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')}
+                onSelection={(value: number[]) => torrent.state.selected = value}
+                onName={(value: string) => torrent.state.savepath = value}
+              />
+            ) }}
             path={directory.value.path}
             inputValue={input.value}
             onSelectDirectory={() => picker(directory.value.cid, directory)}
@@ -150,7 +181,10 @@ export function useCloudDownloadAction() {
                     }],
               }
             }}
-            onInput={value => input.value = value}
+            onInput={(value) => {
+              if (!torrent.state.filename)
+                input.value = value
+            }}
           />
         ),
         onConfirm: async () => {
@@ -159,15 +193,26 @@ export function useCloudDownloadAction() {
             .map(url => url.trim())
             .filter(url => url.length > 0)
 
-          if (parsed.length === 0) {
-            await modal.alert({ title: '提示', content: '请输入下载链接' })
+          if (parsed.length === 0 && !torrent.state.filename) {
+            await modal.alert({ title: '提示', content: '请输入下载链接或选择种子文件' })
             return false
           }
 
+          busy.value = true
           try {
-            const ok = await feedback(await submit(parsed, directory.value.cid))
-            if (!ok)
-              return false
+            if (torrent.state.filename) {
+              if (!await torrent.submit(directory.value.cid))
+                return false
+              completed = true
+              torrent.select()
+              toast.success('成功添加 1 个离线下载任务')
+              void quota.execute()
+            }
+            if (parsed.length > 0) {
+              if (!await feedback(await submit(parsed, directory.value.cid)))
+                return false
+              completed = true
+            }
             if (resolved)
               return
             resolved = true
@@ -181,19 +226,24 @@ export function useCloudDownloadAction() {
             })
             return false
           }
+          finally {
+            busy.value = false
+          }
         },
       })
 
       void instance.closed.then(() => {
+        torrent.dispose()
         if (resolved)
           return
         resolved = true
-        resolve(false)
+        resolve(completed)
       }, () => {
+        torrent.dispose()
         if (resolved)
           return
         resolved = true
-        resolve(false)
+        resolve(completed)
       })
     })
   }

@@ -1,0 +1,324 @@
+// @vitest-environment jsdom
+
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h, nextTick, ref } from 'vue'
+import { ToastContainer } from '@/components/Toast'
+import { useCloudDownloadAction } from '../useCloudDownloadAction'
+
+const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
+vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
+vi.mock('@/utils/drive115Instance', async () => {
+  const { Crypto115, Drive115 } = await import('@115master/drive115')
+  return { drive115: new Drive115({ fetchRequest: http, proApiRequest: http, crypto115: new Crypto115() }) }
+})
+
+vi.mock('$', async original => ({
+  ...await original<typeof import('$')>(),
+  GM_getValue: vi.fn(),
+  GM_setValue: vi.fn(),
+}))
+
+const apps: ReturnType<typeof createApp>[] = []
+const torrent = {
+  state: true,
+  info_hash: 'bt-hash',
+  torrent_name: '测试影片',
+  file_size: 4096,
+  file_count: 3,
+  torrent_filelist_web: [
+    { path: '影片.mp4', size: 2048, wanted: 1 },
+    { path: '说明.txt', size: 1024, wanted: 0 },
+    { path: '字幕.srt', size: 1024, wanted: 1 },
+  ],
+}
+const response = (data: unknown) => new Response(JSON.stringify(data))
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  http.get.mockImplementation(async (url: string, options: { params?: { ac: string } }) => response(options.params?.ac === 'torrent'
+    ? torrent
+    : url.includes('/space')
+      ? { state: true, sign: 'server-sign', time: 1234567890 }
+      : url.includes('my.115.com')
+        ? { state: true, data: { uid: '123' } }
+        : { state: true, surplus: 10, count: 20, data: [] }))
+  http.post.mockImplementation(async (url: string) => {
+    if (url.includes('sampleinitupload'))
+      return response({ object: 'key', host: 'https://example.oss-cn-shenzhen.aliyuncs.com', policy: 'policy', accessid: 'id', signature: 'signature', callback: 'callback' })
+    return response({ state: true, info_hash: 'bt-hash', result: [{ state: true, url: 'magnet:?xt=urn:btih:existing' }] })
+  })
+  http.request.mockResolvedValue(response({ state: true, data: { file_id: '7', pick_code: 'uploaded-pickcode', sha1: 'file-sha1' } }))
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+  }
+  document.elementFromPoint = () => null
+  HTMLElement.prototype.scrollIntoView = () => {}
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+async function mount() {
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  const child = defineComponent({
+    setup() {
+      const action = useCloudDownloadAction()
+      const outcome = ref('未完成')
+      return () => h('div', [
+        h('button', { onClick: async () => { outcome.value = String(await action.cloudDownload('42', [{ cid: '42', name: '', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }])) } }, '打开云下载'),
+        h('output', outcome.value),
+      ])
+    },
+  })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastContainer, null, { default: () => h(ModalHost, { service }, { default: () => h(child) }) }) }) })
+  app.use(createPinia())
+  app.mount(root)
+  apps.push(app)
+  button('打开云下载').click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+}
+
+function button(name: string) {
+  const found = [...document.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === name || item.textContent?.trim() === name)
+  expect(found, `按钮：${name}`).toBeDefined()
+  return found!
+}
+
+async function select(name = 'example.torrent') {
+  await vi.waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull())
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['torrent'], name)] })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+it('上传种子后选择原清单中的文件并下载到指定目录', async () => {
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  expect(http.get.mock.calls.find(([, options]) => options.params?.ac === 'torrent')?.[1].params).toMatchObject({
+    sha1: 'file-sha1',
+  })
+  const checkbox = document.querySelector<HTMLInputElement>('input[aria-label="下载 影片.mp4"]')!
+  checkbox.click()
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.find(([, options]) => options.data?.ac === 'add_task_bt')?.[1].data).toMatchObject({
+    info_hash: 'bt-hash',
+    wanted: '2',
+    savepath: '测试影片',
+    wp_path_id: '42',
+  })
+  expect(document.body.textContent).toContain('成功添加 1 个离线下载任务')
+})
+
+it.each(['取消', '换文件'])('%s后不继续解析旧上传结果', async (action) => {
+  let finish!: (response: Response) => void
+  const uploaded = response({ state: true, data: { file_id: '7', pick_code: 'old-pickcode', sha1: 'old-sha1' } })
+  http.request.mockImplementationOnce(() => new Promise<Response>(resolve => finish = resolve))
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(http.request).toHaveBeenCalledOnce())
+  if (action === '取消') {
+    button('取消').click()
+    await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('false'))
+  }
+  else {
+    await select('new.torrent')
+  }
+  expect(http.request.mock.calls[0][1].signal?.aborted).toBe(true)
+  finish(uploaded)
+  await vi.waitFor(() => expect(uploaded.bodyUsed).toBe(true))
+  expect(http.get.mock.calls.some(([, options]) => options.params?.sha1 === 'old-sha1')).toBe(false)
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
+  if (action === '换文件') {
+    await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+    expect(document.body.textContent).toContain('new.torrent')
+  }
+})
+
+it('解析失败后复用已上传的种子，重试成功前不提交任务', async () => {
+  const get = http.get.getMockImplementation()!
+  let failed = false
+  http.get.mockImplementation(async (...args) => {
+    if (args[1].params?.ac === 'torrent' && !failed) {
+      failed = true
+      return response({ state: false, error_msg: '暂时无法解析' })
+    }
+    return get(...args)
+  })
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('暂时无法解析'))
+  button('重新解析').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  expect(http.request).toHaveBeenCalledOnce()
+  expect(http.get.mock.calls.filter(([, options]) => options.params?.ac === 'torrent')).toHaveLength(2)
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
+})
+
+it.each(['notes.txt', 'empty.torrent'])('拒绝非种子或空文件：%s', async (name) => {
+  await mount()
+  await vi.waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull())
+  const input = document.querySelector<HTMLInputElement>('input[type=file]')!
+  Object.defineProperty(input, 'files', { value: [new File(name === 'empty.torrent' ? [] : ['text'], name)] })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain(name === 'empty.torrent' ? '空文件' : '.torrent'))
+  expect(http.request).not.toHaveBeenCalled()
+  expect(http.get.mock.calls.some(([, options]) => options.params?.ac === 'torrent')).toBe(false)
+})
+
+it('提交结果不明时先核对任务，发现已创建则不重复提交', async () => {
+  const get = http.get.getMockImplementation()!
+  http.get.mockImplementation(async (...args) => {
+    if (args[0].includes('/space'))
+      return new Response('undefined action!')
+    if (args[1].params?.ac === 'task_lists')
+      return response({ state: true, page_count: 1, tasks: [{ info_hash: 'bt-hash' }] })
+    return get(...args)
+  })
+  const post = http.post.getMockImplementation()!
+  http.post.mockImplementation(async (...args) => {
+    if (args[1].data?.ac === 'add_task_bt')
+      throw new Error('请求超时')
+    return post(...args)
+  })
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('结果未确认'))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.filter(([, options]) => options.data?.ac === 'add_task_bt')).toHaveLength(1)
+  expect(http.get.mock.calls.filter(([, options]) => options.params?.ac === 'task_lists')).toEqual([
+    ['https://clouddownload.115.com/web/', { params: { ac: 'task_lists', page: 1 }, credentials: 'include' }],
+  ])
+  expect(http.request).toHaveBeenCalledOnce()
+})
+
+it.each(['清空选择', '空目录名', '父级路径'])('提交前校验%s并保留种子清单', async (scenario) => {
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  if (scenario === '清空选择') {
+    button('清空').click()
+  }
+  else {
+    const label = [...document.querySelectorAll('label')].find(label => label.textContent?.includes('下载文件夹名称'))!
+    const input = label.querySelector('input')!
+    input.value = scenario === '空目录名' ? '  ' : '../outside'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain(scenario === '清空选择' ? '至少选择一个文件' : '文件夹名称'))
+  expect(document.body.textContent).toContain('字幕.srt')
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
+})
+
+it('取消原生种子文件选择时保留云下载弹窗和两个输入入口', async () => {
+  await mount()
+  const input = document.querySelector('input[type=file]')!
+  input.dispatchEvent(new Event('cancel', { bubbles: true }))
+  await nextTick()
+  await nextTick()
+  expect(document.querySelector('dialog')?.getAttribute('data-ui-modal-state')).toBe('open')
+  expect(document.querySelector('output')?.textContent).toBe('未完成')
+  expect(document.querySelector('textarea')?.value).toBe('')
+  expect(document.querySelector('input[type=file]')).not.toBeNull()
+})
+
+it('选中种子后隐藏链接区域，移除种子后恢复链接输入', async () => {
+  await mount()
+  await select()
+  await nextTick()
+  expect(document.querySelector('textarea')).toBeNull()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  button('移除种子').click()
+  await nextTick()
+  expect(document.querySelector('textarea')?.value).toBe('')
+  expect(document.querySelector('input[type=file]')).not.toBeNull()
+})
+
+it('已有种子清单时取消选择保留文件，移除种子后仍可提交链接', async () => {
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  document.querySelector('input[type=file]')!.dispatchEvent(new Event('cancel', { bubbles: true }))
+  await nextTick()
+  await nextTick()
+  expect(document.querySelector('dialog')?.getAttribute('data-ui-modal-state')).toBe('open')
+  expect(document.querySelector<HTMLInputElement>('input[aria-label="下载 字幕.srt"]')?.checked).toBe(true)
+  expect(document.querySelector('textarea')).toBeNull()
+  button('移除种子').click()
+  await nextTick()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'magnet:?xt=urn:btih:existing'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  expect(document.body.textContent).not.toContain('字幕.srt')
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
+})
+
+it('自动上传失败后保留种子文件并可重试', async () => {
+  http.request.mockRejectedValueOnce(new Error('上传连接中断'))
+  await mount()
+  await select()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('上传连接中断'))
+  button('重试上传').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  expect(document.querySelector('textarea')).toBeNull()
+  expect(document.body.textContent).toContain('example.torrent')
+  expect(http.request).toHaveBeenCalledTimes(2)
+})
+
+it('输入链接后隐藏种子区域，清空链接后恢复种子选择', async () => {
+  await mount()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'magnet:?xt=urn:btih:existing'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  expect(document.querySelector('input[type=file]')).toBeNull()
+  textarea.value = '  '
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  expect(document.querySelector('input[type=file]')).not.toBeNull()
+  textarea.value = 'magnet:?xt=urn:btih:existing'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.request).not.toHaveBeenCalled()
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
+  expect(http.post.mock.calls.find(([, options]) => options.params?.ac === 'add_task_urls')?.[1].data).toMatchObject({
+    'url[0]': 'magnet:?xt=urn:btih:existing',
+  })
+})
+
+it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子或一并提交', async () => {
+  let finish!: (value: string) => void
+  vi.stubGlobal('navigator', { clipboard: { readText: () => new Promise<string>(resolve => finish = resolve) } })
+  await mount()
+  button('从剪贴板粘贴').click()
+  await select()
+  finish('magnet:?xt=urn:btih:late')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
+  expect(document.querySelector('textarea')).toBeNull()
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.filter(([, options]) => options.data?.ac === 'add_task_bt')).toHaveLength(1)
+  expect(http.post.mock.calls.some(([, options]) => options.params?.ac === 'add_task_urls')).toBe(false)
+})

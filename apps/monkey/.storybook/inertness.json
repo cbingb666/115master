@@ -2,6 +2,36 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-torrentdownload--default",
+      "docs": "app-torrentdownload--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-torrentdownload--default:keeps-the-dialog-open-when-cancelling-the-native-file-picker"],
+      "ready": "#storybook-root button",
+      "outcomes": [
+        { "selector": "dialog[open]", "count": 0 }
+      ]
+    },
+    {
+      "id": "app-torrentdownload--files",
+      "docs": "app-torrentdownload--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-torrentdownload--files:selects-torrent-files-with-keyboard-and-preserves-the-folder-name"
+      ],
+      "ready": "#storybook-root button",
+      "outcomes": [
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
+    },
+    {
       "id": "app-fileitemcontent--list-metadata",
       "docs": "app-fileitemcontent--docs",
       "component": true,

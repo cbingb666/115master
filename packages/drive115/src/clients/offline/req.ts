@@ -44,11 +44,13 @@ export interface OfflineTorrent extends OfflineSign {
 }
 
 /** 添加 BT 离线任务 */
-export interface OfflineAddTaskBt extends OfflineSign {
+export interface OfflineAddTaskBt extends Partial<OfflineSign> {
   info_hash: string
   /** 要下载的文件索引（对应解析种子返回的顺序），逗号分隔 */
   wanted: string
-  /** 保存目录名 */
+  /** 目标父目录 ID */
+  wp_path_id?: string
+  /** 目标父目录下的相对路径 */
   savepath: string
 }
 

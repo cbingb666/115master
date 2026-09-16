@@ -1,5 +1,6 @@
 export const HOST_115 = {
   NORMAL: '115.com',
+  CLOUD_DOWNLOAD: 'clouddownload.115.com',
   MY: 'my.115.com',
   WEB_API: 'webapi.115.com',
   PRO_API: 'proapi.115.com',
@@ -17,6 +18,7 @@ export const HOST_115 = {
 
 export const URL_115 = {
   NORMAL: `https://${HOST_115.NORMAL}`,
+  CLOUD_DOWNLOAD: `https://${HOST_115.CLOUD_DOWNLOAD}`,
   MY: `https://${HOST_115.MY}`,
   WEB_API: `https://${HOST_115.WEB_API}`,
   PRO_API: `https://${HOST_115.PRO_API}`,

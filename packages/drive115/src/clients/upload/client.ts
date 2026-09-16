@@ -135,7 +135,7 @@ export class UploadApiClient extends BaseApiClient {
    * await fetch(ossInfo.data.host, { method: 'POST', body: form })
    * ```
    */
-  async initUpload(params: Req.SampleInitUpload): Promise<Res.SampleInitUpload> {
+  async initUpload(params: Req.SampleInitUpload, signal?: AbortSignal): Promise<Res.SampleInitUpload> {
     const body = new URLSearchParams()
     body.append('userid', params.userid)
     body.append('filename', params.filename)
@@ -147,6 +147,7 @@ export class UploadApiClient extends BaseApiClient {
       {
         body: body.toString(),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal,
       },
     )
     return resp.json()
@@ -286,7 +287,8 @@ export class UploadApiClient extends BaseApiClient {
    * // result.data.file_id, result.data.pick_code, result.data.sha1
    * ```
    */
-  async upload(params: Req.UploadFile): Promise<Res.SampleCompleteUpload> {
+  async upload(params: Req.UploadFile, signal?: AbortSignal): Promise<Res.SampleCompleteUpload> {
+    signal?.throwIfAborted()
     const fs = params.filesize ?? (params.file instanceof Blob ? params.file.size : undefined)
     if (fs === undefined)
       throw new Error('filesize is required when file is a ReadableStream')
@@ -296,7 +298,8 @@ export class UploadApiClient extends BaseApiClient {
       filename: params.filename,
       filesize: fs,
       target: params.target,
-    })
+    }, signal)
+    signal?.throwIfAborted()
 
     /** 表单中携带 115 回调，完成后必须取得实际登记结果。 */
     function buildForm(file: Blob | File) {
@@ -313,7 +316,7 @@ export class UploadApiClient extends BaseApiClient {
 
     if (params.file instanceof Blob) {
       const form = buildForm(params.file)
-      const resp = await this.proApiRequest.request(info.host, { method: 'POST', body: form })
+      const resp = await this.proApiRequest.request(info.host, { method: 'POST', body: form, signal })
       return parseOssResponse(resp, info)
     }
 
@@ -333,6 +336,7 @@ export class UploadApiClient extends BaseApiClient {
     const resp = await this.proApiRequest.request(info.host, {
       method: 'POST',
       body,
+      signal,
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`,
         'Content-Length': String(cl),

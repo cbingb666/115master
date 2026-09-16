@@ -2,6 +2,7 @@ import type { Drive115Response } from '../../core/response.ts'
 import type { Req, Res } from './index.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
+import { parseTorrent } from './schema.ts'
 
 /**
  * 离线下载（云下载）相关 API
@@ -55,7 +56,20 @@ export class OfflineApiClient extends BaseApiClient {
     )
   }
 
-  /** 获取离线任务列表 */
+  /** 获取当前云下载任务列表（用于核对不确定的提交结果）。 */
+  async getOfflineTaskLists(data: Pick<Req.OfflineTaskLists, 'page'> = {}): Promise<Drive115Response<Res.OfflineTaskLists>> {
+    return this.handle<Res.OfflineTaskLists>(
+      this.fetchRequest.get(
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
+        {
+          params: { ac: 'task_lists', page: 1, ...data },
+          credentials: 'include',
+        },
+      ).then(r => r.json()),
+    )
+  }
+
+  /** 获取离线任务列表（旧签名接口） */
   async postOfflineTaskLists(data: Req.OfflineTaskLists): Promise<Drive115Response<Res.OfflineTaskLists>> {
     return this.handle<Res.OfflineTaskLists>(
       this.fetchRequest.post(
@@ -109,34 +123,37 @@ export class OfflineApiClient extends BaseApiClient {
     )
   }
 
-  /** 解析种子（种子文件需先上传到网盘，取回 pickcode 与 sha1） */
-  async postOfflineTorrent(data: Req.OfflineTorrent): Promise<Drive115Response<Res.OfflineTorrent>> {
+  /** 解析已上传种子，使用整个种子文件的 SHA1（不是 info_hash）。 */
+  async getOfflineTorrent(data: Pick<Req.OfflineTorrent, 'sha1'>): Promise<Drive115Response<Res.OfflineTorrent>> {
     return this.handle<Res.OfflineTorrent>(
-      this.fetchRequest.post(
-        new URL('/web/lixian/', URL_115.NORMAL).href,
+      this.fetchRequest.get(
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
         {
           params: {
-            ct: 'lixian',
             ac: 'torrent',
+            sha1: data.sha1,
           },
-          data,
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ).then(r => r.json()).then(parseTorrent),
     )
+  }
+
+  /** @deprecated 使用 getOfflineTorrent；保留旧入口并转发到当前解析接口。 */
+  async postOfflineTorrent(data: Req.OfflineTorrent): Promise<Drive115Response<Res.OfflineTorrent>> {
+    return this.getOfflineTorrent(data)
   }
 
   /** 添加 BT 离线任务 */
   async postOfflineAddTaskBt(data: Req.OfflineAddTaskBt): Promise<Drive115Response<Res.OfflineAddTaskBt>> {
     return this.handle<Res.OfflineAddTaskBt>(
       this.fetchRequest.post(
-        new URL('/web/lixian/', URL_115.NORMAL).href,
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
         {
-          params: {
-            ct: 'lixian',
+          data: {
+            ...data,
             ac: 'add_task_bt',
           },
-          data,
           credentials: 'include',
         },
       ).then(r => r.json()),

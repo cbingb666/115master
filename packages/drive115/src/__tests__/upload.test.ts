@@ -476,3 +476,13 @@ describe('blobFileSource', () => {
     expect(chunk[0]).toBe(42)
   })
 })
+
+describe('种子上传的取消', () => {
+  it('将取消信号传到初始化和 OSS 请求', async () => {
+    const { client, post, req } = createClient(vi.fn(), vi.fn().mockImplementation(() => jsonResponse(mockUploadInfo)), vi.fn().mockImplementation(() => jsonResponse({ state: true, data: { file_id: '1', pick_code: 'pc', sha1: 'hash' } })))
+    const controller = new AbortController()
+    await client.upload({ file: new Blob(['torrent']), filename: 'a.torrent', userid: '1', target: 'U_1_0' }, controller.signal)
+    expect(post.mock.calls[0][1].signal).toBe(controller.signal)
+    expect(req.mock.calls[0][1].signal).toBe(controller.signal)
+  })
+})
