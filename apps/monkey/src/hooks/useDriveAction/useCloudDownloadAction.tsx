@@ -58,13 +58,14 @@ export function useCloudDownloadAction() {
   }
 
   /** 处理提交结果反馈 */
-  async function feedback(res: Awaited<ReturnType<typeof submit>>): Promise<boolean> {
+  function feedback(res: Awaited<ReturnType<typeof submit>>) {
     if (!res.state || !res.result || res.result.length === 0) {
-      await modal.alert({
-        title: '错误',
-        content: res.message || '添加离线下载任务失败',
-      })
-      return false
+      return {
+        close: false,
+        completed: false,
+        message: res.message || '添加离线下载任务失败',
+        urls: [] as string[],
+      }
     }
 
     const success = res.result.filter(r => r.state).length
@@ -72,34 +73,35 @@ export function useCloudDownloadAction() {
 
     if (success === total) {
       toast.success(`成功添加 ${success} 个离线下载任务`)
-      return true
+      return { close: true, completed: true, message: '', urls: [] as string[] }
     }
 
     if (success > 0) {
       toast.success(`成功添加 ${success}/${total} 个离线下载任务`)
       const failed = res.result.filter(r => !r.state)
-      if (failed.length > 0) {
-        await modal.alert({
-          title: '部分任务添加失败',
-          // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
-          content: summarizeErrors(failed.map(r => r.error_msg)),
-        })
+      return {
+        close: false,
+        completed: true,
+        // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
+        message: `部分任务添加失败：${summarizeErrors(failed.map(r => r.error_msg))}`,
+        urls: failed.map(r => r.url),
       }
-      return true
     }
 
-    await modal.alert({
-      title: '添加任务失败',
+    return {
+      close: false,
+      completed: false,
       // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
-      content: summarizeErrors(res.result.map(r => r.error_msg)),
-    })
-    return false
+      message: `添加任务失败：${summarizeErrors(res.result.map(r => r.error_msg))}`,
+      urls: [] as string[],
+    }
   }
 
   /** 离线下载 */
   async function cloudDownload(pid: string = '', path: Share.Entity.PathItem[] = [], urls: string = ''): Promise<boolean> {
     const input = ref(urls)
     const busy = ref(false)
+    const error = ref('')
     const torrent = useTorrentDownload()
     const quota = useOfflineQuotaPackageInfoStore()
 
@@ -150,6 +152,7 @@ export function useCloudDownloadAction() {
         content: () => (
           <CloudDownload
             disabled={busy.value}
+            error={error.value}
             hasTorrent={!!torrent.state.filename}
             v-slots={{ torrent: () => (
               <TorrentDownload
@@ -158,10 +161,14 @@ export function useCloudDownloadAction() {
                 onSelect={(file: File) => {
                   if (input.value.trim())
                     return
+                  error.value = ''
                   torrent.select(file)
                   void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')
                 }}
-                onRemove={() => torrent.select()}
+                onRemove={() => {
+                  error.value = ''
+                  torrent.select()
+                }}
                 onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')}
                 onSelection={(value: number[]) => torrent.state.selected = value}
                 onName={(value: string) => torrent.state.savepath = value}
@@ -182,19 +189,22 @@ export function useCloudDownloadAction() {
               }
             }}
             onInput={(value) => {
-              if (!torrent.state.filename)
+              if (!torrent.state.filename) {
+                error.value = ''
                 input.value = value
+              }
             }}
           />
         ),
         onConfirm: async () => {
+          error.value = ''
           const parsed = input.value
             .split('\n')
             .map(url => url.trim())
             .filter(url => url.length > 0)
 
           if (parsed.length === 0 && !torrent.state.filename) {
-            await modal.alert({ title: '提示', content: '请输入下载链接或选择种子文件' })
+            error.value = '请输入下载链接或选择种子文件'
             return false
           }
 
@@ -209,21 +219,23 @@ export function useCloudDownloadAction() {
               void quota.execute()
             }
             if (parsed.length > 0) {
-              if (!await feedback(await submit(parsed, directory.value.cid)))
+              const result = feedback(await submit(parsed, directory.value.cid))
+              completed ||= result.completed
+              if (!result.close) {
+                error.value = result.message
+                if (result.urls.length > 0)
+                  input.value = result.urls.join('\n')
                 return false
-              completed = true
+              }
             }
             if (resolved)
               return
             resolved = true
             resolve(true)
           }
-          catch (error) {
-            const result = Core.toResult(Core.toDrive115Error(error))
-            await modal.alert({
-              title: '提示',
-              content: `添加离线下载任务失败: ${result.message}`,
-            })
+          catch (failure) {
+            const result = Core.toResult(Core.toDrive115Error(failure))
+            error.value = `添加离线下载任务失败: ${result.message}`
             return false
           }
           finally {

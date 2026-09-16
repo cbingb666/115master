@@ -13,6 +13,10 @@ const CloudDownload = defineComponent({
   props: {
     disabled: Boolean,
     hasTorrent: Boolean,
+    error: {
+      type: String,
+      default: '',
+    },
     inputValue: {
       type: String,
       required: true,
@@ -156,7 +160,9 @@ const CloudDownload = defineComponent({
                   props.onInput((e.target as HTMLTextAreaElement).value)
                 }}
               />
-              <div role="status" class={message.value ? 'text-error mt-2 text-sm' : ''}>{message.value}</div>
+              {(message.value || props.error) && (
+                <div role="alert" class="text-error mt-2 text-sm">{message.value || props.error}</div>
+              )}
             </div>
           )}
           {!props.inputValue.trim() && slots.torrent?.()}

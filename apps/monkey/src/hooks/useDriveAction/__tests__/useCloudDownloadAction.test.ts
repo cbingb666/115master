@@ -308,6 +308,52 @@ it('输入链接后隐藏种子区域，清空链接后恢复种子选择', asyn
   })
 })
 
+it('链接任务创建失败时在原离线下载弹窗内提示错误', async () => {
+  http.post.mockResolvedValueOnce(response({ state: false, message: '下载链接已失效' }))
+  await mount()
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  const textarea = dialog.querySelector('textarea')!
+  textarea.value = 'https://example.com/expired'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('下载链接已失效'))
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+  expect(document.querySelector('output')?.textContent).toBe('未完成')
+})
+
+it('部分链接创建失败时仅保留失败链接供重试', async () => {
+  http.post.mockResolvedValueOnce(response({
+    state: true,
+    result: [
+      { state: true, url: 'https://example.com/created' },
+      { state: false, url: 'https://example.com/failed', error_msg: '链接格式错误' },
+    ],
+  }))
+  await mount()
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  const textarea = dialog.querySelector('textarea')!
+  textarea.value = 'https://example.com/created\nhttps://example.com/failed'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('部分任务添加失败：链接格式错误'))
+  expect(textarea.value).toBe('https://example.com/failed')
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+  button('取消').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+})
+
+it('链接请求异常时在原离线下载弹窗内提示错误', async () => {
+  http.post.mockRejectedValueOnce(new Error('网络连接中断'))
+  await mount()
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  const textarea = dialog.querySelector('textarea')!
+  textarea.value = 'https://example.com/interrupted'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线下载任务失败: 网络连接中断'))
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
+})
+
 it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子或一并提交', async () => {
   let finish!: (value: string) => void
   vi.stubGlobal('navigator', { clipboard: { readText: () => new Promise<string>(resolve => finish = resolve) } })
