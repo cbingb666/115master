@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -39,6 +39,7 @@ import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
+import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { useDrivePageActions } from './useDrivePageActions'
@@ -254,6 +255,45 @@ const Drive = defineComponent({
       onDragMove: handleDragMove,
       container: () => mainRef.value?.el,
     })
+
+    const blankMenu = shallowRef<{ x: number, y: number }>()
+    const blankActions: ActionMenuGroup[] = [
+      [{
+        id: 'new-folder',
+        label: '新建文件夹',
+        leading: actionIcon(I.NEW_FOLDER),
+        visible: () => !isSearch.value,
+        onSelect: actions.newFolder,
+      }],
+      [{
+        id: 'refresh',
+        label: '刷新',
+        leading: actionIcon(I.RESTART),
+        onSelect: async () => { await store.refresh() },
+      }],
+      [{
+        id: 'select-all',
+        label: '全选',
+        leading: actionIcon(I.SELECT_ALL),
+        disabled: () => items.value.length === 0,
+        onSelect: selectAll,
+      }],
+    ]
+
+    function handleBlankContextmenu(event: MouseEvent) {
+      if (event.defaultPrevented || !(event.target instanceof Element)
+        || event.target.closest('[role="listitem"], button, a, input, textarea, select, [contenteditable], [role="menu"]')) {
+        return
+      }
+      event.preventDefault()
+      contextmenuShow.value = false
+      pathMenu.value = undefined
+      blankMenu.value = { x: event.clientX, y: event.clientY }
+    }
+
+    watch([contextmenuShow, pathMenuShow, () => route.fullPath], () => {
+      blankMenu.value = undefined
+    }, { flush: 'sync' })
 
     /** 确认移动后退出多选，取消时保留当前选择 */
     function handleDragMove(cid: string, originItems: Share.Entity.FilesItem[]) {
@@ -810,7 +850,19 @@ const Drive = defineComponent({
                 onUpdate:open={open => pathMenuShow.value = open}
               />
               {renderFilters()}
-              {renderList(active)}
+              <section class="flex-1" aria-label="文件内容" onContextmenu={handleBlankContextmenu}>
+                {renderList(active)}
+              </section>
+              <ActionMenu
+                aria-label="目录操作"
+                groups={blankActions}
+                open={blankMenu.value !== undefined}
+                position={blankMenu.value ?? { x: 0, y: 0 }}
+                onUpdate:open={(open) => {
+                  if (!open)
+                    blankMenu.value = undefined
+                }}
+              />
               {renderBottom()}
             </UploadDropzone>
           </Main>
