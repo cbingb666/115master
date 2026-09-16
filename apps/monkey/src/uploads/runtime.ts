@@ -11,6 +11,7 @@ const ready = ref(false)
 const error = ref('')
 const target = ref('0')
 const label = ref('根目录')
+const scanning = ref<{ files: number, folders: number } | null>(null)
 let account = ''
 let queue: UploadQueue | undefined
 let release: (() => void) | undefined
@@ -105,15 +106,16 @@ async function connect(userid: string) {
   connecting = undefined
 }
 
-async function act(action: (queue: UploadQueue) => Promise<unknown>) {
+async function act<T>(action: (queue: UploadQueue) => Promise<T>) {
   if (!ready.value)
     await connect(account)
   if (!queue || !ready.value)
     throw new Error(error.value || '上传任务尚未就绪')
   error.value = ''
   try {
-    await action(queue)
+    const result = await action(queue)
     void queue.run().catch(cause => error.value = cause instanceof Error ? cause.message : String(cause))
+    return result
   }
   catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -128,12 +130,25 @@ export const uploads = {
   error,
   target,
   label,
+  scanning,
+  async scan(read: (progress: (value: { files: number, folders: number }) => void) => Promise<UploadEntry[] | null>) {
+    if (scanning.value)
+      throw new Error('正在读取上一批文件，请稍候')
+    scanning.value = { files: 0, folders: 0 }
+    try {
+      return await read(value => scanning.value = value)
+    }
+    finally { scanning.value = null }
+  },
   connect,
-  enqueue: (entries: UploadEntry[], cid: string) => act(queue => queue.enqueue(entries, cid)),
+  enqueue: (entries: UploadEntry[], cid: string, destination = label.value) => act(queue => queue.enqueue(entries, cid, destination)),
   reselect: (batch: string, entries: UploadEntry[]) => act(queue => queue.reselect(batch, entries)),
-  pause: (id?: string) => act(queue => queue.pause(id)),
-  resume: (id?: string) => act(queue => queue.resume(id)),
-  cancel: (id?: string) => act(queue => queue.cancel(id)),
+  pause: (id?: string, batch?: string) => act(queue => queue.pause(id, batch)),
+  resume: (id?: string, batch?: string) => act(queue => queue.resume(id, 'paused', batch)),
+  retry: (id?: string, batch?: string) => act(queue => queue.resume(id, 'failed', batch)),
+  restart: (id: string, file?: File) => act(queue => queue.restart(id, file)),
+  clear: () => act(queue => queue.clear()),
+  cancel: (id?: string, batch?: string) => act(queue => queue.cancel(id, batch)),
   onCompleted(listener: (cid: string) => void) {
     listeners.add(listener)
     return () => listeners.delete(listener)

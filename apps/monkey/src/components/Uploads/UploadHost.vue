@@ -1,80 +1,79 @@
 <template>
-  <Button v-if="!uploads.open.value && uploads.tasks.value.some(task => !['completed', 'cancelled'].includes(task.status))" class="ui-z-fab fixed right-4 bottom-24" size="sm" variant="glass-floating" @click="uploads.open.value = true">
-    上传任务
+  <Button v-if="!uploads.open.value && (uploads.tasks.value.length || uploads.scanning.value)" class="ui-z-fab fixed right-4 bottom-24 max-w-xs" size="sm" variant="glass-floating" aria-label="打开上传任务" @click="uploads.open.value = true">
+    <Icon :name="I.FILE_UPLOAD" aria-hidden="true" />{{ indicator }}
   </Button>
-  <Dialog :open="uploads.open.value" label="上传" size="lg" @update:open="uploads.open.value = $event">
-    <div
-      :class="selecting ? 'outline-primary outline-2 outline-dashed' : ''"
-      @dragover="event => { if (event.dataTransfer?.types.includes('Files')) { event.preventDefault(); selecting = true } }"
-      @dragleave="selecting = false"
-      @drop="drop"
-    >
-      <p class="text-base-content/60 mb-4 text-sm">
-        上传到：{{ uploads.label.value }}
-      </p>
-      <div v-if="recovery" class="bg-base-200 mb-4 flex flex-wrap items-center gap-2 rounded-xl p-3">
-        <span class="text-sm">请选择这一批任务的原文件或原文件夹</span>
-        <Button size="sm" @click="chooseFiles">
-          选择原文件
-        </Button>
-        <Button size="sm" @click="chooseFolder">
-          选择原文件夹
-        </Button>
-        <Button size="sm" @click="recovery = false; batch = ''">
-          返回
-        </Button>
-      </div>
+  <UploadWindow :open="uploads.open.value" @update:open="uploads.open.value = $event">
+    <UploadDropzone :destination="recovery ? '原任务（校验后继续）' : uploads.label.value" @files="drop">
       <UploadPanel
-        :tasks="uploads.tasks.value" :busy="busy" :error="uploads.error.value"
-        @files="recovery = false; chooseFiles()" @folder="recovery = false; chooseFolder()"
-        @pause="id => act(() => uploads.pause(id))" @resume="id => act(() => uploads.resume(id))" @cancel="id => act(() => uploads.cancel(id))"
-        @reselect="id => { batch = id; recovery = true }"
+        :tasks="uploads.tasks.value" :busy="busy" :ready="uploads.ready.value" :error="uploads.error.value"
+        :destination="uploads.label.value" :scanning="uploads.scanning.value" :recovery="recovery" :notice="notice"
+        @files="newFiles" @folder="newFolder" @target="changeTarget"
+        @pause="(id, batch) => act(() => uploads.pause(id, batch))"
+        @resume="(id, batch) => act(() => uploads.resume(id, batch))"
+        @retry="retry" @cancel="(id, batch) => act(() => uploads.cancel(id, batch))"
+        @restart="restart" @clear="act(() => uploads.clear())" @check="act(() => uploads.connect(uid))"
+        @reselect="id => { recovery = { batch: id }; notice = ''; uploads.error.value = '' }"
+        @recover-files="chooseFiles" @recover-folder="chooseFolder" @dismiss-recovery="recovery = null"
         @open="cid => { uploads.open.value = false; router.push(`/drive/${cid}`) }"
       />
-      <input ref="files" type="file" multiple class="hidden" aria-label="选择上传文件" @change="changed">
-      <input ref="directories" type="file" multiple webkitdirectory class="hidden" aria-label="选择上传文件夹" @change="changed">
-    </div>
-  </Dialog>
+    </UploadDropzone>
+  </UploadWindow>
+  <input ref="files" type="file" multiple class="hidden" aria-label="选择上传文件" @change="changed" @cancel="replacement = ''">
+  <input ref="directories" type="file" multiple webkitdirectory class="hidden" aria-label="选择上传文件夹" @change="changed" @cancel="replacement = ''">
 </template>
 
 <script setup lang="ts">
 import type { UploadEntry } from '@/uploads/queue'
-import { Button, Dialog } from '@115master/ui'
+import { Button } from '@115master/ui'
+import { useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { showLogin } from '@/app/login'
+import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import { I, Icon } from '@/icons'
 import { useUserAqStore } from '@/store/userAq'
 import { dropped, folder } from '@/uploads/entries'
+import { active, summarize } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
+import UploadDropzone from './UploadDropzone.vue'
 import UploadPanel from './UploadPanel.vue'
+import UploadWindow from './UploadWindow.vue'
 
 const router = useRouter()
+const browser = useFileBrowserDialog()
 const user = useUserAqStore()
 const uid = computed(() => String(user.state?.data?.uid ?? ''))
 const files = ref<HTMLInputElement>()
 const directories = ref<HTMLInputElement>()
-const batch = ref('')
 const working = ref(false)
-const selecting = ref(false)
-const destination = ref('0')
-const recovery = ref(false)
-const busy = computed(() => working.value || !uploads.ready.value)
+const destination = ref({ cid: '0', label: '根目录' })
+const recovery = ref<{ batch: string, result?: string } | null>(null)
+const replacement = ref('')
+const notice = ref('')
+const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
+const totals = computed(() => summarize(uploads.tasks.value))
+const indicator = computed(() => uploads.scanning.value ? `正在读取 · ${uploads.scanning.value.files} 个文件` : `${totals.value.pending ? `上传中 · ${totals.value.percent}%` : '上传任务'}${totals.value.issues ? ` · ${totals.value.issues} 项待处理` : ` · 已完成 ${totals.value.completed} 个`}`)
 
-watch(uid, (value) => {
-  void uploads.connect(value).catch(fail)
-}, { immediate: true })
+watch(uid, value => void uploads.connect(value).catch(fail), { immediate: true })
 watch(uploads.open, (value) => {
   if (value && !uploads.ready.value)
     void uploads.connect(uid.value).catch(fail)
+})
+useEventListener(window, 'beforeunload', (event) => {
+  if (!uploads.scanning.value && !uploads.tasks.value.some(active))
+    return
+  event.preventDefault()
+  event.returnValue = ''
 })
 function fail(error: unknown) {
   if (error instanceof DOMException && error.name === 'AbortError')
     return
   uploads.error.value = error instanceof Error ? error.message : String(error)
 }
-async function act(action: () => Promise<unknown>) {
+async function act<T>(action: () => Promise<T>): Promise<{ value: T } | undefined> {
   working.value = true
   try {
-    await action()
+    return { value: await action() }
   }
   catch (error) { fail(error) }
   finally { working.value = false }
@@ -82,22 +81,49 @@ async function act(action: () => Promise<unknown>) {
 async function accept(entries: UploadEntry[]) {
   if (!entries.length)
     return
-  await act(() => batch.value ? uploads.reselect(batch.value, entries) : uploads.enqueue(entries, destination.value))
-  batch.value = ''
-  recovery.value = false
+  const context = recovery.value
+  const id = replacement.value
+  const target = destination.value
+  const result = await act(async () => {
+    if (id) {
+      const selected = entries.filter(entry => entry.file)
+      if (selected.length !== 1)
+        throw new Error('请为此任务选择一个文件')
+      await uploads.restart(id, selected[0].file)
+      replacement.value = ''
+      notice.value = '已创建新的上传任务，目标目录保持不变。'
+      return
+    }
+    if (context) {
+      const matched = await uploads.reselect(context.batch, entries)
+      const message = `已匹配 ${matched.matched} 个文件，${matched.remaining} 个仍待选择。${matched.issues.join('；')}`
+      if (matched.remaining) {
+        recovery.value = { batch: context.batch, result: message }
+      }
+      else {
+        recovery.value = null
+        notice.value = message
+      }
+      return
+    }
+    await uploads.enqueue(entries, target.cid, target.label)
+    notice.value = `已添加 ${entries.filter(entry => entry.file).length} 个文件到上传队列。`
+  })
+  if (result)
+    uploads.error.value = ''
+}
+function snapshot() {
+  destination.value = { cid: uploads.target.value, label: uploads.label.value }
+  notice.value = ''
 }
 function chooseFiles() {
-  if (!recovery.value)
-    batch.value = ''
-  destination.value = uploads.target.value
+  snapshot()
   files.value?.click()
 }
 async function chooseFolder() {
-  if (!recovery.value)
-    batch.value = ''
-  destination.value = uploads.target.value
+  snapshot()
   try {
-    const entries = await folder()
+    const entries = await uploads.scan(progress => folder(progress))
     if (!entries) {
       directories.value?.click()
       return
@@ -106,6 +132,16 @@ async function chooseFolder() {
   }
   catch (error) { fail(error) }
 }
+function newFiles() {
+  recovery.value = null
+  replacement.value = ''
+  chooseFiles()
+}
+function newFolder() {
+  recovery.value = null
+  replacement.value = ''
+  void chooseFolder()
+}
 function changed(event: Event) {
   const input = event.target as HTMLInputElement
   const entries = Array.from(input.files ?? []).map(file => ({ path: file.webkitRelativePath || file.name, file }))
@@ -113,15 +149,39 @@ function changed(event: Event) {
   void accept(entries)
 }
 async function drop(event: DragEvent) {
-  if (!event.dataTransfer?.types.includes('Files'))
+  if (busy.value)
     return
-  event.preventDefault()
-  selecting.value = false
-  destination.value = uploads.target.value
+  replacement.value = ''
+  snapshot()
   try {
-    const entries = await dropped(event.dataTransfer)
-    await accept(entries)
+    const entries = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
+    if (entries)
+      await accept(entries)
   }
   catch (error) { fail(error) }
+}
+async function changeTarget() {
+  const selection = await act(() => browser.pick({ intent: 'save', initialCid: uploads.target.value }))
+  const result = selection?.value
+  if (result) {
+    uploads.target.value = result.cid
+    uploads.label.value = result.path.map(item => item.name).join(' / ') || '根目录'
+  }
+}
+async function retry(id?: string, batch?: string) {
+  const task = uploads.tasks.value.find(task => task.id === id)
+  if (task?.remedy === 'relogin') {
+    showLogin(task.error || '请重新登录后重试上传')
+    return
+  }
+  await act(() => uploads.retry(id, batch))
+}
+async function restart(id: string) {
+  const result = await act(() => uploads.restart(id))
+  if (result?.value === false) {
+    recovery.value = null
+    replacement.value = id
+    chooseFiles()
+  }
 }
 </script>

@@ -106,7 +106,10 @@ const Drive = defineComponent({
       if (!event.dataTransfer?.types.includes('Files'))
         return
       event.preventDefault()
-      const entries = dropped(event.dataTransfer)
+      if (uploads.scanning.value)
+        return
+      uploads.open.value = true
+      const entries = uploads.scan(progress => dropped(event.dataTransfer!, progress))
       // The destination picker can remain open while traversal finishes.
       void entries.catch(() => undefined)
       try {
@@ -115,7 +118,10 @@ const Drive = defineComponent({
           return
         uploads.target.value = cid
         uploads.open.value = true
-        await uploads.enqueue(await entries, cid)
+        const destination = uploads.label.value
+        const selected = await entries
+        if (selected)
+          await uploads.enqueue(selected, cid, destination)
       }
       catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
     }

@@ -5,14 +5,15 @@ import preview from '../../../.storybook/preview'
 import UploadPanel from './UploadPanel.vue'
 
 const tasks: UploadTask[] = [
-  { id: 'first', batch: 'batch', path: '旅行/video.mp4', name: 'video.mp4', target: '42', cid: '43', size: 104857600, directory: false, status: 'uploading', completed: 52428800, speed: 1048576 },
-  { id: 'second', batch: 'batch', path: '旅行/a.txt', name: 'a (1).txt', target: '42', cid: '43', size: 3, directory: false, status: 'needs-file', completed: 0, speed: 0 },
+  { id: 'first', batch: 'batch', path: '旅行/video.mp4', name: 'video.mp4', target: '42', destination: '根目录 / 旅行', cid: '43', size: 104857600, directory: false, status: 'uploading', completed: 52428800, speed: 1048576 },
+  { id: 'second', batch: 'batch', path: '旅行/a.txt', name: 'a (1).txt', target: '42', destination: '根目录 / 旅行', cid: '43', size: 3, sha1: 'saved', directory: false, status: 'needs-file', completed: 0, speed: 0 },
+  { id: 'third', batch: 'other', path: '报告.pdf', name: '报告 (1).pdf', target: '50', destination: '根目录 / 工作', cid: '50', size: 300, directory: false, status: 'completed', instant: true, completed: 300, speed: 0 },
 ]
 const meta = preview.meta({
   title: 'App/UploadPanel',
   component: UploadPanel,
   tags: ['autodocs', 'test'],
-  args: { tasks: [], busy: false, error: '' },
+  args: { tasks: [], busy: false, error: '', destination: '根目录' },
   render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<UploadPanel v-bind="args" />' }),
 })
 export const Default = meta.story({})
@@ -25,26 +26,40 @@ export const Transfer = meta.story({
       const action = ref('尚未操作')
       const pause = (id?: string) => {
         records.value.forEach((task) => {
-          if (!id || task.id === id)
+          if (task.status === 'uploading' && (!id || task.id === id))
             task.status = 'paused'
         })
         action.value = '已暂停'
       }
-      const resume = () => action.value = '已继续'
-      const reselect = () => action.value = '重新选择原文件'
-      return { records, action, pause, resume, reselect }
+      return { records, action, pause }
     },
-    template: '<div class="mx-auto max-w-3xl p-4"><UploadPanel :tasks="records" @pause="pause" @resume="resume" @reselect="reselect" /><output aria-live="polite">{{ action }}</output></div>',
+    template: '<div class="mx-auto max-w-xl p-4"><UploadPanel :tasks="records" destination="根目录 / 新目录" @pause="pause" @resume="action = \'已继续\'" @reselect="action = \'重新选择原文件\'" @cancel="action = \'已取消\'" @clear="action = \'记录已清除\'" /><output aria-live="polite">{{ action }}</output></div>',
   }),
 })
 Transfer.test('pauses a file and offers recovery for a missing local file', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  await expect(canvas.getByText('新增文件上传到：根目录 / 新目录')).toBeVisible()
+  await expect(canvas.getByText('根目录 / 旅行')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '展开 旅行' }))
   await userEvent.click(canvas.getByRole('button', { name: '暂停 video.mp4' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已暂停')
-  const resume = canvas.getByRole('button', { name: '继续 video.mp4' })
-  resume.focus()
-  await userEvent.keyboard('{Enter}')
+  await userEvent.click(canvas.getByRole('button', { name: '继续 video.mp4' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已继续')
-  await userEvent.click(canvas.getByRole('button', { name: '重新选择 旅行/a.txt' }))
+  await userEvent.click(canvas.getByRole('tab', { name: /需要处理/ }))
+  await userEvent.click(canvas.getByRole('button', { name: '恢复 旅行' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('重新选择原文件')
+})
+Transfer.test('confirms batch cancellation and keeps completed results accessible', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '取消 旅行 的未完成任务' }))
+  await expect(canvas.getByText('已完成文件将保留在网盘。')).toBeVisible()
+  await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
+  await userEvent.click(canvas.getByRole('button', { name: '确认取消' }))
+  await expect(canvas.getByRole('status')).toHaveTextContent('已取消')
+  await userEvent.click(canvas.getByRole('tab', { name: /已结束/ }))
+  await expect(canvas.getByText('根目录 / 工作')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '展开 报告.pdf' }))
+  await expect(canvas.getByText('已完成 · 秒传')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '清除已结束记录' }))
+  await expect(canvas.getByRole('status')).toHaveTextContent('记录已清除')
 })

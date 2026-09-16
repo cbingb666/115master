@@ -291,7 +291,8 @@
         "test"
       ],
       "tests": [
-        "app-uploadpanel--transfer:pauses-a-file-and-offers-recovery-for-a-missing-local-file"
+        "app-uploadpanel--transfer:pauses-a-file-and-offers-recovery-for-a-missing-local-file",
+        "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
@@ -336,6 +337,25 @@
         {
           "selector": "output",
           "text": "尚未接收文件"
+        }
+      ]
+    },
+    {
+      "id": "app-uploadwindow--default",
+      "docs": "app-uploadwindow--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploadwindow--default:keeps-browsing-available-and-preserves-the-task-when-collapsed"
+      ],
+      "ready": "button",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "页面操作 0 次"
         }
       ]
     }
