@@ -88,6 +88,7 @@ const FileItemContent = defineComponent({
               flex flex-wrap items-center gap-1
               group-data-[view-type=card]:col-span-2
               group-data-[view-type=card]:row-start-2
+              group-data-[view-type=card]:self-start
               group-data-[view-type=list]:mt-2
               group-data-[view-type=list]:justify-start
             "
