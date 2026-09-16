@@ -288,7 +288,8 @@ it('restores a registered file without asking for its local source', async () =>
     session: { version: 1, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'object', pickcode: 'pending', callback: { callback: '{}', callback_var: '{}' }, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: 'part' }], phase: 'registering' },
   }] })
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', n: 'a.txt', pc: 'final', sha: 'A9993E364706816ABA3E25717850C26C9CD0D89D', s: '3' }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: 'A9993E364706816ABA3E25717850C26C9CD0D89D', s: '3' }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [] }))
   await queue.load()
   await queue.run()
   expect(queue.tasks).toMatchObject([{ status: 'completed', pickcode: 'final', completed: 3 }])

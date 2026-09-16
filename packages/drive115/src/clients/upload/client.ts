@@ -1,4 +1,5 @@
 import type { RequestOptions } from '@115master/shared'
+import type { Drive115Response } from '../../core/response.ts'
 import type { Req, Res } from './index.ts'
 import type { UploadSession } from './multipart-upload.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
@@ -61,12 +62,26 @@ export class UploadApiClient extends BaseApiClient {
         throw new Drive115Error('无效的上传目标', Drive115ErrorCode.Unknown)
       let offset = 0
       const matches: string[] = []
+      const seen = new Set<string>()
       while (true) {
-        const result = normalizeResponse<{ count: number, data: { fid?: string, n?: string, pc?: string, sha?: string, s?: number | string }[] }>(await this.proApiRequest.get(`${URL_115.WEB_API}/files`, { signal, params: { aid: 1, cid, offset, limit: 1150, show_dir: 0, o: 'file_name', asc: 1, custom_order: 1 } }).then(r => r.json()))
+        const result: Drive115Response<{ count: number, offset?: number, data: { fid?: string, cid?: string | number, n?: string, pc?: string, sha?: string, s?: number | string }[] }> = normalizeResponse(await this.proApiRequest.get(`${URL_115.WEB_API}/files/search`, { signal, params: { aid: 1, cid, search_value: session.sha1, offset, limit: 100, type: 0, show_dir: 0 } }).then(r => r.json()))
         if (!result.state || !Array.isArray(result.data) || !Number.isSafeInteger(Number(result.count)))
           throw new Drive115Error(result.message || '无法核对上传结果', Drive115ErrorCode.DecodeError)
+        // 搜索 count 可能不准确；越界时服务端也可能重置到首页，需核对是否全是已读结果。
+        if (offset > 0 && result.offset === 0 && offset >= Number(result.count) && result.data.every(item => item.fid && seen.has(item.fid)))
+          return matches.length === 1 ? matches[0] : false
+        if (!result.data.length) {
+          if (offset < Number(result.count))
+            throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
+          return matches.length === 1 ? matches[0] : false
+        }
         for (const item of result.data) {
-          if (!item.fid || !item.pc || item.sha?.toUpperCase() !== session.sha1 || Number(item.s) !== session.filesize)
+          if (item.fid) {
+            if (seen.has(item.fid))
+              throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
+            seen.add(item.fid)
+          }
+          if (!item.fid || !item.pc || String(item.cid) !== cid || item.sha?.toUpperCase() !== session.sha1 || Number(item.s) !== session.filesize)
             continue
           if (item.pc === session.pickcode)
             return item.pc
@@ -74,10 +89,9 @@ export class UploadApiClient extends BaseApiClient {
             matches.push(item.pc)
         }
         offset += result.data.length
-        if (offset >= Number(result.count))
-          return matches.length === 1 ? matches[0] : false
-        if (!result.data.length)
-          throw new Drive115Error('文件列表分页不完整', Drive115ErrorCode.DecodeError)
+        // 搜索只提供前 10,000 条，达到上限不能据此认定候选唯一。
+        if (offset >= 10000)
+          throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
       }
     })
   }

@@ -162,17 +162,38 @@ it('recovers a lost registration response without uploading the file again', asy
   const { client, request } = server()
   const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', cid: '42', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
   const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
   expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
+it('confirms a recovered upload by digest without enumerating its destination', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_0', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
+  request.mockImplementation(async (url, options) => {
+    if (new URL(url).pathname === '/files/uploadinfo')
+      return Response.json({ user_id: '1', userkey: 'key' })
+    if (new URL(url).pathname !== '/files/search' || options?.params?.search_value !== session.sha1)
+      throw new Error('Full directory enumeration is unavailable')
+    return Response.json({ state: true, count: 1, data: options.params.offset === 0 ? [{ fid: '900', cid: '0', n: 'a.txt', pc: 'final-pick', sha: session.sha1, s: 3 }] : [] })
+  })
+  await expect(MultipartUpload.confirm(session, client)).resolves.toMatchObject({ pickcode: 'final-pick', sha1: session.sha1, instant: false })
+})
+
+it.each(['pending-pick', 'other-pick'])('does not confirm a file in a child directory even with matching content and code %s', async (pickcode) => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_0', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: pickcode, sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [] }))
+  await expect(client.registered(session)).resolves.toBe(false)
 })
 
 it('confirms registration before requiring access to the original file', async () => {
   const { client, request } = server()
   const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', cid: '42', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
   const upload = await MultipartUpload.resume(session, { size: 3, read: async () => {
     throw new Error('original file unavailable')
   } }, client)
@@ -184,19 +205,58 @@ it('recovers the final identity by unique filename and content after a lost call
   const { client, request } = server()
   const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', n: 'other.txt', pc: 'unrelated', sha: session.sha1, s: 3 }, { fid: '900', n: 'a.txt', pc: 'final-pick', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', cid: '42', n: 'other.txt', pc: 'unrelated', sha: session.sha1, s: 3 }, { fid: '900', cid: '42', n: 'a.txt', pc: 'final-pick', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [] }))
   const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
   await expect(upload.start()).resolves.toMatchObject({ pickcode: 'final-pick', instant: false })
   expect(upload.session).toMatchObject({ phase: 'completed', pickcode: 'final-pick' })
   expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
 })
 
-it('does not guess a final identity when matching files span multiple directory pages', async () => {
+it('does not guess a final identity when matching files span multiple search pages', async () => {
   const { client, request } = server()
   const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '900', n: 'a.txt', pc: 'first', sha: session.sha1, s: 3 }] }))
-  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', n: 'a.txt', pc: 'second', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'first', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '901', cid: '42', n: 'a.txt', pc: 'second', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [] }))
   expect(await client.registered(session)).toBe(false)
+})
+
+it('checks further search pages when the reported count understates matching files', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'first', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '901', cid: '42', n: 'a.txt', pc: 'second', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [] }))
+  await expect(client.registered(session)).resolves.toBe(false)
+})
+
+it('stops an incomplete search instead of looping over a repeated page', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 2, data: [] }))
+  await expect(client.registered(session)).rejects.toThrow('搜索不完整')
+})
+
+it('recognizes the search endpoint resetting an exhausted offset to its first page', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockImplementation(async () => Response.json({ state: true, offset: 0, count: 1, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: session.sha1, s: 3 }] }))
+  await expect(client.registered(session)).resolves.toBe('final')
+})
+
+it('leaves a capped search unconfirmed instead of assuming its only match is unique', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockImplementation(async (_url, options) => {
+    const offset = Number(options?.params?.offset)
+    return Response.json({ state: true, count: 10000, data: offset < 10000
+      ? Array.from({ length: 100 }, (_, index) => ({ fid: String(offset + index + 1), cid: '42', n: offset + index === 0 ? 'a.txt' : 'copy.txt', pc: `pick-${offset + index}`, sha: session.sha1, s: 3 }))
+      : [] })
+  })
+  await expect(client.registered(session)).rejects.toThrow('搜索不完整')
 })
 
 it('cancels the saved multipart session without restarting it', async () => {
