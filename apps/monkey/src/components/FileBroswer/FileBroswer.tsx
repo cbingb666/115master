@@ -148,7 +148,7 @@ const FileBroswer = defineComponent({
     const contextmenuActions = computed<ActionMenuGroup[]>(() => [
       [
         { id: 'rename', label: '重命名', leading: actionIcon(I.RENAME), onSelect: handleRename },
-        { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), onSelect: handleDelete },
+        { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: handleDelete },
       ],
     ])
 

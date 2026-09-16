@@ -12,7 +12,7 @@
           <Button
             variant="ghost"
             shape="circle"
-            :class="styles.button"
+            :color="action.tone === 'destructive' ? 'error' : 'default'"
             :aria-label="action.label"
             :title="action.label"
             @click="() => action.onAction(props.ctx)"
@@ -42,7 +42,6 @@ const groups = computed(() => props.groups
 const styles = clsx({
   root: 'flex items-center',
   item: 'flex items-center',
-  button: 'text-base-content',
   icon: 'size-7',
 })
 </script>

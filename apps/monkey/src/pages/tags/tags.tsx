@@ -64,6 +64,7 @@ const Tags = defineComponent({
         title: '批量删除标签',
         content: `将删除 ${ids.length} 个标签，并从所有关联文件移除，且不可恢复。`,
         confirmText: '删除',
+        confirmColor: 'error',
         cancelText: '取消',
       })
       if (!confirmed)

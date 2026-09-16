@@ -210,6 +210,7 @@ export function useDrivePageActions(
       id: 'delete',
       label: '删除',
       leading: actionIcon(I.DELETE),
+      tone: 'destructive',
       onSelect: remove,
     },
   } satisfies Record<string, ActionMenuItem>

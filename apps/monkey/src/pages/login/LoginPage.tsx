@@ -634,7 +634,7 @@ const LoginPage = defineComponent({
               : <span class="text-base-content/40 px-2 text-sm">尚未选择</span>}
             <button
               type="button"
-              class="text-base-content/55 hover:text-base-content ml-auto px-2 text-sm"
+              class="text-error hover:text-error/80 ml-auto px-2 text-sm"
               disabled={!selected.value.length}
               onClick={() => selected.value = selected.value.slice(0, -1)}
             >

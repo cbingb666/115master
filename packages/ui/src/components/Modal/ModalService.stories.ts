@@ -299,6 +299,15 @@ export const Outcomes = meta.story({
         }),
         value => result.value = `confirm:${value}`,
       )
+      const remove = () => settle(
+        dialog.confirm({
+          title: 'Delete item',
+          content: 'This action cannot be undone.',
+          confirmText: 'Delete',
+          confirmColor: 'error',
+        }),
+        value => result.value = `delete:${value}`,
+      )
       const prompt = () => settle(
         dialog.prompt({
           title: 'Prompt outcome',
@@ -308,13 +317,16 @@ export const Outcomes = meta.story({
         value => result.value = `prompt:${value ?? 'null'}`,
       )
 
-      return { alert, confirm, dialog, prompt, result }
+      return { alert, confirm, dialog, prompt, remove, result }
     },
     template: `
       <ModalHost :service="dialog">
         <main aria-label="Modal Service outcomes" class="flex flex-wrap items-center gap-3 p-6">
           <Button @click="alert">Run alert</Button>
           <Button @click="confirm">Run confirm</Button>
+          <Button color="error" @click="remove">Delete item</Button>
+          <span class="text-error text-2xl">Destructive action</span>
+          <span class="text-primary text-2xl">Standard action</span>
           <Button @click="prompt">Run prompt</Button>
           <output aria-live="polite" data-ui-dialog-outcome>{{ result }}</output>
         </main>
@@ -365,6 +377,27 @@ Outcomes.test('returns alert, confirm, and prompt outcomes', async ({ canvasElem
   await userEvent.type(input, 'UI package')
   await userEvent.click(canvas.getByRole('button', { name: 'Confirm' }))
   await waitFor(() => expect(result).toHaveTextContent('prompt:UI package'))
+})
+
+Outcomes.test('uses the requested confirmation color and preserves boolean outcomes', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-dialog-outcome]')
+
+  for (const action of ['Cancel', 'Delete']) {
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete item' }))
+    const dialog = within(canvas.getByRole('dialog', { name: 'Delete item' }))
+    await expect(getComputedStyle(dialog.getByRole('button', { name: 'Delete' })).color)
+      .toBe(getComputedStyle(canvas.getByText('Destructive action')).color)
+    await userEvent.click(dialog.getByRole('button', { name: action }))
+    await waitFor(() => expect(result).toHaveTextContent(`delete:${action === 'Delete'}`))
+  }
+
+  await userEvent.click(canvas.getByRole('button', { name: 'Run confirm' }))
+  const dialog = within(canvas.getByRole('dialog', { name: 'Confirm outcome' }))
+  await expect(getComputedStyle(dialog.getByRole('button', { name: 'Accept choice' })).color)
+    .toBe(getComputedStyle(canvas.getByText('Standard action')).color)
+  await userEvent.click(dialog.getByRole('button', { name: 'Accept choice' }))
+  await waitFor(() => expect(result).toHaveTextContent('confirm:true'))
 })
 
 export const EnterConfirmation = meta.story({

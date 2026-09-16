@@ -158,7 +158,7 @@ const GlobalSearchDialog = defineComponent({
                         <span class="line-clamp-1">{item}</span>
                       </button>
                       <button
-                        class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content grid size-6 place-items-center rounded-full opacity-0 transition ease-[var(--ui-ease-standard)] group-hover:opacity-100 max-sm:opacity-100"
+                        class="text-error hover:bg-error/10 grid size-6 place-items-center rounded-full opacity-0 transition ease-[var(--ui-ease-standard)] group-hover:opacity-100 max-sm:opacity-100"
                         type="button"
                         title="删除"
                         onClick={(e) => {

@@ -2,6 +2,7 @@ import type {
   InjectionKey,
   VNodeChild,
 } from 'vue'
+import type { ButtonColor } from '../Button/Button'
 import type {
   DialogCloseReason,
   DialogSize,
@@ -45,6 +46,8 @@ export interface DialogOptions {
   /** Leading footer content rendered before the standard cancel and confirm actions. */
   actions?: DialogRenderable
   confirmText?: DialogRenderable
+  /** Semantic color of the confirm action. Defaults to primary. */
+  confirmColor?: ButtonColor
   cancelText?: DialogRenderable
   messages?: Partial<ModalServiceMessages>
   showConfirm?: boolean
@@ -810,7 +813,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   )}
                   {showConfirm && (
                     <Button
-                      color="primary"
+                      color={options.confirmColor ?? 'primary'}
                       variant={immersive ? 'glass-floating' : undefined}
                       disabled={!top}
                       loading={entry.pending}

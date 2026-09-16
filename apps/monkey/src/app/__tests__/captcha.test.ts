@@ -190,7 +190,7 @@ describe('captcha dialog', { timeout: 30_000 }, () => {
     expect(anchor?.classList.contains('sm:size-14')).toBe(true)
     expect(anchor?.classList.contains('border-transparent')).toBe(true)
     expect(selected?.classList.contains('btn')).toBe(true)
-    expect(selected?.classList.contains('btn-neutral')).toBe(true)
+    expect(selected?.classList.contains('btn-error')).toBe(true)
     expect(selected?.classList.contains('btn-sm')).toBe(true)
     expect(selected?.classList.contains('btn-ghost')).toBe(false)
     chosen?.click()

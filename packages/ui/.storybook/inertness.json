@@ -979,7 +979,8 @@
         "test"
       ],
       "tests": [
-        "ui-modal-service--outcomes:returns-alert-confirm-and-prompt-outcomes"
+        "ui-modal-service--outcomes:returns-alert-confirm-and-prompt-outcomes",
+        "ui-modal-service--outcomes:uses-the-requested-confirmation-color-and-preserves-boolean-outcomes"
       ],
       "ready": "main[aria-label=\"Modal Service outcomes\"]",
       "outcomes": [

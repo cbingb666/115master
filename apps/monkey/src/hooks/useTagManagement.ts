@@ -58,6 +58,7 @@ export function useTagManagement() {
       title: '删除标签',
       content: `确定删除「${tag.name}」吗？该标签会从所有关联文件移除，且不可恢复。`,
       confirmText: '删除',
+      confirmColor: 'error',
       cancelText: '取消',
     })
     if (!confirmed)

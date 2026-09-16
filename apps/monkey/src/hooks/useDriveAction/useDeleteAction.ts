@@ -12,6 +12,7 @@ export function useDeleteAction() {
     return modal.confirm({
       title: '提示',
       content: '确定删除吗？',
+      confirmColor: 'error',
     })
   }
 

@@ -355,7 +355,7 @@ const CaptchaChallenge = defineComponent({
                                 />
                               </motion.div>
                               <Button
-                                color="neutral"
+                                color="error"
                                 size="sm"
                                 shape="circle"
                                 class={[
@@ -383,7 +383,8 @@ const CaptchaChallenge = defineComponent({
                             variant="ghost"
                             size="md"
                             shape="square"
-                            class="text-base-content/65 hover:text-error absolute right-3"
+                            color="error"
+                            class="absolute right-3"
                             title="删除全部已选文字"
                             aria-label="删除全部已选文字"
                             data-captcha-remove-all

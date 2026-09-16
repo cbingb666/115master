@@ -112,6 +112,7 @@ const SiderContent = defineComponent({
         title: '删除快捷入口',
         content: `确定删除快捷入口“${name}”吗？文件夹本身不会被删除。`,
         confirmText: '删除',
+        confirmColor: 'error',
         cancelText: '取消',
       })
       if (confirmed)
