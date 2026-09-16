@@ -98,8 +98,8 @@ const FileItemContent = defineComponent({
                 ? (
                     <span
                       key={tag.id}
-                      class="badge bg-base-content/10 badge-sm rounded-full border-none"
-                      style={{ backgroundColor: tag.color }}
+                      class="badge bg-base-content/5 text-base-content/80 badge-sm rounded-full border-none text-xs font-normal"
+                      style={{ backgroundColor: tag.color ? `color-mix(in srgb, ${tag.color} 24%, transparent)` : undefined }}
                     >
                       { tag.name }
                     </span>
@@ -108,8 +108,8 @@ const FileItemContent = defineComponent({
                     <button
                       key={tag.id}
                       data-file-tag
-                      class="badge bg-base-content/10 badge-sm cursor-pointer rounded-full border-none"
-                      style={{ backgroundColor: tag.color }}
+                      class="badge bg-base-content/5 text-base-content/80 badge-sm hover:text-base-content/85 cursor-pointer rounded-full border-none text-xs font-normal"
+                      style={{ backgroundColor: tag.color ? `color-mix(in srgb, ${tag.color} 24%, transparent)` : undefined }}
                       type="button"
                       aria-label={`筛选标签：${tag.name}`}
                       onClick={(event) => {
