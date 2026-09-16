@@ -411,7 +411,8 @@
         "test"
       ],
       "tests": [
-        "app-uploadpanel--timing:estimates-only-remaining-scheduled-bytes-after-fresh-transfer-samples"
+        "app-uploadpanel--timing:estimates-only-remaining-scheduled-bytes-after-fresh-transfer-samples",
+        "app-uploadpanel--timing:excludes-finished-history-from-the-current-transfer-progress"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
@@ -431,7 +432,8 @@
       ],
       "tests": [
         "app-uploadpanel--unfinished:does-not-present-transferred-bytes-as-a-completed-upload",
-        "app-uploadpanel--unfinished:opens-the-category-that-contains-restored-tasks"
+        "app-uploadpanel--unfinished:opens-the-category-that-contains-restored-tasks",
+        "app-uploadpanel--unfinished:shows-the-file-problem-without-expanding-a-single-file-batch"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
@@ -477,6 +479,17 @@
           "selector": "output",
           "text": "尚未打开"
         }
+      ]
+    },
+    {
+      "id": "app-uploadpanel--verifying",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-uploadpanel--verifying:keeps-verification-progress-visible-and-allows-stopping-while-other-actions-are-busy"],
+      "ready": "[aria-label=\"校验原文件\"]",
+      "outcomes": [
+        { "selector": "[aria-label=\"校验原文件\"]", "count": 1 }
       ]
     }
   ]

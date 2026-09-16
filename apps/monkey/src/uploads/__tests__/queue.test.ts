@@ -269,3 +269,88 @@ it('validates restart files before cancellation and keeps the nested destination
   await queue.restart(original.id)
   expect(queue.tasks[queue.tasks.length - 1]).toMatchObject({ status: 'queued', target: '900', destination: '根目录 / folder (1)', path: 'a.txt' })
 })
+
+it('restores a registered file without asking for its local source', async () => {
+  const { queue, storage, request } = fixture()
+  await storage.save({ version: 1, account: '1', tasks: [{
+    id: 'saved',
+    batch: 'batch',
+    path: 'a.txt',
+    name: 'a.txt',
+    target: '42',
+    cid: '42',
+    prepared: true,
+    size: 3,
+    directory: false,
+    status: 'registering',
+    completed: 3,
+    speed: 0,
+    session: { version: 1, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'object', pickcode: 'pending', callback: { callback: '{}', callback_var: '{}' }, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: 'part' }], phase: 'registering' },
+  }] })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', n: 'a.txt', pc: 'final', sha: 'A9993E364706816ABA3E25717850C26C9CD0D89D', s: '3' }] }))
+  await queue.load()
+  await queue.run()
+  expect(queue.tasks).toMatchObject([{ status: 'completed', pickcode: 'final', completed: 3 }])
+})
+
+it('reports recovery verification progress and cancels without accepting the selected file', async () => {
+  const { queue, request, storage, directory, client } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 0 }))
+  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.run()
+  const restored = new UploadQueue({ account: '1', client, storage, directory })
+  await restored.load()
+  const controller = new AbortController()
+  const progress: number[] = []
+  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], {
+    signal: controller.signal,
+    progress: (value) => {
+      progress.push(value.completed)
+      if (value.completed)
+        controller.abort()
+    },
+  })).rejects.toThrow()
+  expect(progress).toEqual([0, 3])
+  expect(restored.tasks[0].status).toBe('needs-file')
+})
+
+it('pauses remote confirmation before continuing a restored task', async () => {
+  const { queue, storage, request } = fixture()
+  await storage.save({ version: 1, account: '1', tasks: [{
+    id: 'saved',
+    batch: 'batch',
+    path: 'a.txt',
+    name: 'a.txt',
+    target: '42',
+    cid: '42',
+    prepared: true,
+    size: 3,
+    directory: false,
+    status: 'registering',
+    completed: 3,
+    speed: 0,
+    session: { version: 1, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'object', pickcode: 'pending', callback: { callback: '{}', callback_var: '{}' }, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: 'part' }], phase: 'registering' },
+  }] })
+  let entered!: () => void
+  const checking = new Promise<void>(resolve => entered = resolve)
+  let signal: AbortSignal | undefined
+  request.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+    signal = options?.signal ?? undefined
+    signal?.addEventListener('abort', () => reject(new DOMException('paused', 'AbortError')))
+    entered()
+  }))
+  await queue.load()
+  const running = queue.run()
+  await checking
+  await queue.pause()
+  expect(signal?.aborted).toBe(true)
+  await running
+  expect(queue.tasks[0].status).toBe('paused')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 0, data: [] }))
+  await queue.resume()
+  await queue.run()
+  expect(queue.tasks[0].status).toBe('needs-file')
+})

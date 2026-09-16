@@ -16,7 +16,7 @@ import { computed } from 'vue'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
-import { finished, summarize } from '@/uploads/presentation'
+import { current, finished, summarize } from '@/uploads/presentation'
 
 const props = defineProps<{ tasks: readonly UploadTask[], player?: boolean, scanning?: { files: number, folders: number } | null }>()
 const emit = defineEmits<{ open: [] }>()
@@ -28,7 +28,7 @@ const summary = computed(() => {
   if (!props.tasks.length)
     return '上传文件与管理任务'
   return [
-    totals.value.pending && `进行中 ${totals.value.pending} · ${totals.value.percent}%`,
+    totals.value.pending && `进行中 ${totals.value.pending} · ${summarize(current(props.tasks)).percent}%`,
     props.tasks.some(task => task.status === 'paused') && `已暂停 ${props.tasks.filter(task => task.status === 'paused').length}`,
     totals.value.issues && `待处理 ${totals.value.issues}`,
     `已完成 ${totals.value.completed}`,

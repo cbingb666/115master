@@ -1,7 +1,8 @@
 import type { RemoteEntry, UploadEntry, UploadTask } from './queue'
 import localforage from 'localforage'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
+import { createDestination } from './destination'
 import { UploadQueue } from './queue'
 
 const database = localforage.createInstance({ name: '115master-uploads' })
@@ -9,8 +10,9 @@ const tasks = shallowRef<readonly UploadTask[]>([])
 const open = ref(false)
 const ready = ref(false)
 const error = ref('')
-const target = ref('0')
-const label = ref('根目录')
+const location = createDestination()
+const target = computed(() => location.value.value?.cid ?? '0')
+const label = computed(() => location.value.value?.label ?? '请选择上传目录')
 const scanning = ref<{ files: number, folders: number } | null>(null)
 let account = ''
 let queue: UploadQueue | undefined
@@ -94,6 +96,7 @@ async function connect(userid: string) {
       queue = local
       tasks.value = local.tasks
       ready.value = true
+      void local.run().catch(cause => error.value = cause instanceof Error ? cause.message : String(cause))
       const held = new Promise<void>(done => release = done)
       resolve()
       await held
@@ -128,6 +131,7 @@ export const uploads = {
   open,
   ready,
   error,
+  location,
   target,
   label,
   scanning,
@@ -142,7 +146,7 @@ export const uploads = {
   },
   connect,
   enqueue: (entries: UploadEntry[], cid: string, destination = label.value) => act(queue => queue.enqueue(entries, cid, destination)),
-  reselect: (batch: string, entries: UploadEntry[]) => act(queue => queue.reselect(batch, entries)),
+  reselect: (batch: string, entries: UploadEntry[], options?: Parameters<UploadQueue['reselect']>[2]) => act(queue => queue.reselect(batch, entries, options)),
   pause: (id?: string, batch?: string) => act(queue => queue.pause(id, batch)),
   resume: (id?: string, batch?: string) => act(queue => queue.resume(id, 'paused', batch)),
   retry: (id?: string, batch?: string) => act(queue => queue.resume(id, 'failed', batch)),

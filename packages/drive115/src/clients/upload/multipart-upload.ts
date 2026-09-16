@@ -32,8 +32,8 @@ export interface FileSource {
 
 /** 浏览器端 Blob 数据源（通过 Blob.slice 实现随机读取） */
 export class BlobFileSource implements FileSource {
-  size: number
-  private blob: Blob
+  readonly size: number
+  private readonly blob: Blob
 
   constructor(blob: Blob) {
     this.blob = blob
@@ -61,6 +61,7 @@ interface Options {
 }
 
 export class MultipartUpload {
+  private static fingerprints = new WeakMap<BlobFileSource, string>()
   onProgress?: (progress: Progress) => void
   private status: UploadState = 'idle'
   private checkpoint?: UploadSession
@@ -77,6 +78,13 @@ export class MultipartUpload {
 
   /** 分块摘要也用于刷新后重新选择文件的完整内容校验。 */
   static async fingerprint(source: FileSource, signal?: AbortSignal, progress?: (progress: Progress) => void): Promise<string> {
+    signal?.throwIfAborted()
+    const cached = source instanceof BlobFileSource ? MultipartUpload.fingerprints.get(source) : undefined
+    if (cached) {
+      progress?.({ completed: source.size, total: source.size, percent: 100 })
+      signal?.throwIfAborted()
+      return cached
+    }
     const digest = sha1.create()
     for (let offset = 0; offset < source.size; offset += 1024 * 1024) {
       signal?.throwIfAborted()
@@ -88,7 +96,10 @@ export class MultipartUpload {
       progress?.({ completed: offset + length, total: source.size, percent: (offset + length) / source.size * 100 })
     }
     signal?.throwIfAborted()
-    return bytesToHex(digest.digest()).toUpperCase()
+    const hash = bytesToHex(digest.digest()).toUpperCase()
+    if (source instanceof BlobFileSource)
+      MultipartUpload.fingerprints.set(source, hash)
+    return hash
   }
 
   static async resume(session: UploadSession, source: FileSource, client: UploadApiClient, options: Partial<Pick<Options, 'onProgress' | 'onState' | 'onCheckpoint' | 'onFingerprint' | 'expectedSha1'>> = {}) {
@@ -98,6 +109,15 @@ export class MultipartUpload {
     upload.checkpoint = structuredClone(session)
     upload.status = 'paused'
     return upload
+  }
+
+  /** 仅核对远端登记，不读取本地文件或发起补传。 */
+  static async confirm(session: UploadSession, client: UploadApiClient, signal?: AbortSignal): Promise<RegisteredUpload | null> {
+    if (session.phase === 'uploading')
+      return null
+    await client.account(session.userid, signal)
+    const pickcode = await client.registered(session, signal)
+    return pickcode ? { pickcode, sha1: session.sha1, instant: false } : null
   }
 
   start(): Promise<RegisteredUpload> {
@@ -153,6 +173,17 @@ export class MultipartUpload {
 
   private async run(): Promise<RegisteredUpload> {
     const signal = this.controller.signal
+    if (this.checkpoint && this.checkpoint.phase !== 'uploading') {
+      this.stateChanged('registering')
+      const result = await MultipartUpload.confirm(this.checkpoint, this.options.client, signal)
+      if (result) {
+        this.checkpoint.pickcode = result.pickcode
+        this.checkpoint.phase = 'completed'
+        await this.save()
+        this.stateChanged('completed')
+        return result
+      }
+    }
     this.stateChanged('hashing')
     const hash = await MultipartUpload.fingerprint(this.options.source, signal, this.onProgress)
     if ((this.checkpoint && this.checkpoint.sha1 !== hash) || (this.options.expectedSha1 && this.options.expectedSha1 !== hash))
@@ -192,17 +223,6 @@ export class MultipartUpload {
     }
     signal.throwIfAborted()
     await this.options.client.account(this.options.userid, signal)
-    if (this.checkpoint.phase !== 'uploading') {
-      this.stateChanged('registering')
-      const pickcode = await this.options.client.registered(this.checkpoint, signal)
-      if (pickcode) {
-        this.checkpoint.pickcode = pickcode
-        this.checkpoint.phase = 'completed'
-        await this.save()
-        this.stateChanged('completed')
-        return { pickcode: this.checkpoint.pickcode, sha1: hash, instant: false }
-      }
-    }
     return this.send(await this.options.client.credentials(signal), true)
   }
 

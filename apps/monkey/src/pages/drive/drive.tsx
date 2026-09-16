@@ -83,15 +83,20 @@ const Drive = defineComponent({
 
     const store = useDriveStore()
     const browser = useFileBrowserDialog()
+    watch(() => [store.nav.area, store.nav.cid, store.isSearch, store.query.tags, store.path] as const, () => {
+      uploads.location.current.value = store.nav.area === 'all' && !store.isSearch && !store.query.tags
+        ? { cid: store.nav.cid, label: store.path[store.path.length - 1]?.cid === store.nav.cid ? store.path.map(item => item.name).join(' / ') : store.nav.cid === '0' ? '根目录' : '当前目录' }
+        : null
+    }, { immediate: true })
+    onUnmounted(() => uploads.location.current.value = null)
     async function uploadTarget() {
-      if (store.nav.area === 'all' && !store.isSearch) {
-        uploads.label.value = store.path?.map(item => item.name).join(' / ') || '当前目录'
-        return store.nav.cid
-      }
+      if (uploads.location.value.value)
+        return uploads.location.value.value
       const result = await browser.pick({ intent: 'save', initialCid: store.nav.cid })
-      if (result)
-        uploads.label.value = result.path.map(item => item.name).join(' / ') || '根目录'
-      return result ? result.cid : undefined
+      if (!result)
+        return
+      uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
+      return uploads.location.value.value
     }
     async function dropFiles(event: DragEvent) {
       if (!event.dataTransfer?.types.includes('Files'))
@@ -104,15 +109,13 @@ const Drive = defineComponent({
       // The destination picker can remain open while traversal finishes.
       void entries.catch(() => undefined)
       try {
-        const cid = await uploadTarget()
-        if (cid === undefined)
+        const target = await uploadTarget()
+        if (!target)
           return
-        uploads.target.value = cid
         uploads.open.value = true
-        const destination = uploads.label.value
         const selected = await entries
         if (selected)
-          await uploads.enqueue(selected, cid, destination)
+          await uploads.enqueue(selected, target.cid, target.label)
       }
       catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
     }
@@ -823,7 +826,7 @@ const Drive = defineComponent({
           <Main ref={mainRef} class="drive-page relative flex min-h-screen flex-col">
             <UploadDropzone
               class="flex min-h-screen flex-col"
-              destination={store.nav.area === 'all' && !store.isSearch ? store.path?.map(item => item.name).join(' / ') || '当前目录' : undefined}
+              destination={uploads.location.value.value?.label}
               onFiles={dropFiles}
             >
               {renderHeader(active)}

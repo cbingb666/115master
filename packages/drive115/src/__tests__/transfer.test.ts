@@ -168,6 +168,18 @@ it('recovers a lost registration response without uploading the file again', asy
   expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
 })
 
+it('confirms registration before requiring access to the original file', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, data: [{ fid: '900', pc: 'pending-pick', sha: session.sha1, s: 3 }] }))
+  const upload = await MultipartUpload.resume(session, { size: 3, read: async () => {
+    throw new Error('original file unavailable')
+  } }, client)
+  expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
+  expect(request.mock.calls.every(([url]) => new URL(url).hostname === 'webapi.115.com')).toBe(true)
+})
+
 it('recovers the final identity by unique filename and content after a lost callback', async () => {
   const { client, request } = server()
   const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [{ partNumber: 1, size: 3, etag: '"part1"' }], phase: 'registering' as const }
@@ -251,4 +263,17 @@ it('does not send credentials to a malformed bucket destination', async () => {
   const { client, request } = server()
   await expect(client.transfer({ bucket: 'attacker@evil.example/path', object: 'file' }, credentials, 'PUT', {})).rejects.toThrow('目标')
   expect(request).not.toHaveBeenCalled()
+})
+
+it('reuses a verified immutable Blob source without reading its contents twice', async () => {
+  const { client, request } = server()
+  const blob = new Blob(['abc'])
+  const read = vi.spyOn(blob, 'slice')
+  const source = new BlobFileSource(blob)
+  await MultipartUpload.fingerprint(source)
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'instant' }))
+  const upload = new MultipartUpload({ source, filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'instant' })
+  expect(read).toHaveBeenCalledTimes(1)
 })

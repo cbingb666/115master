@@ -3,17 +3,17 @@
     <UploadButton :tasks="uploads.tasks.value" :scanning="uploads.scanning.value" @open="uploads.open.value = true" />
   </div>
   <UploadWindow :open="uploads.open.value" @update:open="uploads.open.value = $event">
-    <UploadDropzone :destination="recovery ? '原任务（校验后继续）' : uploads.label.value" @files="drop">
+    <UploadDropzone :destination="recovery ? '原任务（校验后继续）' : uploads.location.value.value?.label" @files="drop">
       <UploadPanel
         :tasks="uploads.tasks.value" :busy="busy" :ready="uploads.ready.value" :error="uploads.error.value"
-        :destination="uploads.label.value" :scanning="uploads.scanning.value" :recovery="recovery" :notice="notice"
-        @files="newFiles" @folder="newFolder" @target="changeTarget"
+        :destination="uploads.label.value" :custom-target="!!uploads.location.selected.value" :scanning="uploads.scanning.value" :recovery="recovery" :notice="notice"
+        @files="newFiles" @folder="newFolder" @target="changeTarget" @follow="uploads.location.selected.value = null"
         @pause="(id, batch) => act(() => uploads.pause(id, batch))"
         @resume="(id, batch) => act(() => uploads.resume(id, batch))"
         @retry="retry" @cancel="(id, batch) => act(() => uploads.cancel(id, batch))"
         @restart="restart" @clear="act(() => uploads.clear())" @check="act(() => uploads.connect(uid))"
         @reselect="id => { recovery = { batch: id }; notice = ''; uploads.error.value = '' }"
-        @recover-files="chooseFiles" @recover-folder="chooseFolder" @dismiss-recovery="recovery = null"
+        @cancel-recovery="verification?.abort()" @recover-files="chooseFiles" @recover-folder="chooseFolder" @dismiss-recovery="recovery = null"
         @open="cid => { uploads.open.value = false; router.push(`/drive/${cid}`) }"
       />
     </UploadDropzone>
@@ -47,7 +47,8 @@ const files = ref<HTMLInputElement>()
 const directories = ref<HTMLInputElement>()
 const working = ref(false)
 const destination = ref({ cid: '0', label: '根目录' })
-const recovery = ref<{ batch: string, result?: string } | null>(null)
+const recovery = ref<{ batch: string, result?: string, error?: string, progress?: { name: string, completed: number, total: number } } | null>(null)
+let verification: AbortController | undefined
 const replacement = ref('')
 const notice = ref('')
 const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
@@ -58,7 +59,7 @@ watch(uploads.open, (value) => {
     void uploads.connect(uid.value).catch(fail)
 })
 useEventListener(window, 'beforeunload', (event) => {
-  if (!uploads.scanning.value && !uploads.tasks.value.some(active))
+  if (!working.value && !uploads.scanning.value && !uploads.tasks.value.some(active))
     return
   event.preventDefault()
   event.returnValue = ''
@@ -93,15 +94,28 @@ async function accept(entries: UploadEntry[]) {
       return
     }
     if (context) {
-      const matched = await uploads.reselect(context.batch, entries)
-      const message = `已匹配 ${matched.matched} 个文件，${matched.remaining} 个仍待选择。${matched.issues.join('；')}`
-      if (matched.remaining) {
-        recovery.value = { batch: context.batch, result: message }
+      const controller = new AbortController()
+      verification = controller
+      try {
+        const matched = await uploads.reselect(context.batch, entries, {
+          signal: controller.signal,
+          progress: (value) => { recovery.value = { batch: context.batch, progress: value } },
+        })
+        const message = `已匹配 ${matched.matched} 个文件，${matched.remaining} 个仍待选择。${matched.issues.join('；')}`
+        if (matched.remaining) {
+          recovery.value = { batch: context.batch, result: message }
+        }
+        else {
+          recovery.value = null
+          notice.value = message
+        }
       }
-      else {
-        recovery.value = null
-        notice.value = message
+      catch (error) {
+        recovery.value = controller.signal.aborted
+          ? { batch: context.batch, result: '已停止校验，原任务保留。' }
+          : { batch: context.batch, error: error instanceof Error ? error.message : String(error) }
       }
+      finally { verification = undefined }
       return
     }
     await uploads.enqueue(entries, target.cid, target.label)
@@ -114,11 +128,19 @@ function snapshot() {
   destination.value = { cid: uploads.target.value, label: uploads.label.value }
   notice.value = ''
 }
-function chooseFiles() {
+async function chooseFiles() {
+  if (!recovery.value && !replacement.value && !uploads.location.value.value)
+    await changeTarget()
+  if (!recovery.value && !replacement.value && !uploads.location.value.value)
+    return
   snapshot()
   files.value?.click()
 }
 async function chooseFolder() {
+  if (!recovery.value && !uploads.location.value.value)
+    await changeTarget()
+  if (!recovery.value && !uploads.location.value.value)
+    return
   snapshot()
   try {
     const entries = await uploads.scan(progress => folder(progress))
@@ -153,6 +175,12 @@ async function drop(event: DragEvent) {
   snapshot()
   try {
     const entries = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
+    if (!recovery.value && !uploads.location.value.value) {
+      await changeTarget()
+      if (!uploads.location.value.value)
+        return
+      snapshot()
+    }
     if (entries)
       await accept(entries)
   }
@@ -162,8 +190,7 @@ async function changeTarget() {
   const selection = await act(() => browser.pick({ intent: 'save', initialCid: uploads.target.value }))
   const result = selection?.value
   if (result) {
-    uploads.target.value = result.cid
-    uploads.label.value = result.path.map(item => item.name).join(' / ') || '根目录'
+    uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
   }
 }
 async function retry(id?: string, batch?: string) {
