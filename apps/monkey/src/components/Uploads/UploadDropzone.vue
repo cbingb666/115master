@@ -13,7 +13,7 @@
       <div class="sticky top-0 flex h-dvh max-h-full items-center justify-center p-6 text-center">
         <div class="flex max-w-lg flex-col items-center gap-4">
           <span class="bg-primary/10 text-primary flex size-20 items-center justify-center rounded-2xl">
-            <Icon :name="I.FILE_UPLOAD" class="text-4xl" aria-hidden="true" />
+            <Icon :name="I.FILE_UPLOAD" size="custom" class="size-10" aria-hidden="true" />
           </span>
           <p class="text-base-content text-xl font-semibold">
             松开以上传文件或文件夹
