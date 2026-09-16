@@ -217,7 +217,8 @@ const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing':
 const tabs = [
   { id: 'active', label: '进行中', match: (task: UploadTask) => active(task) || task.status === 'paused' },
   { id: 'attention', label: '需要处理', match: attention },
-  { id: 'finished', label: '已结束', match: finished },
+  { id: 'completed', label: '已完成', match: (task: UploadTask) => task.status === 'completed' },
+  { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
 ]
 const tab = ref('active')
 watch(() => props.tasks.length, (count, previous) => {

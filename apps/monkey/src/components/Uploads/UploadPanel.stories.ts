@@ -62,7 +62,7 @@ Transfer.test('confirms batch cancellation and keeps completed results accessibl
   await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
   await userEvent.click(canvas.getByRole('button', { name: '确认取消' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已取消')
-  await userEvent.click(canvas.getByRole('tab', { name: /已结束/ }))
+  await userEvent.click(canvas.getByRole('tab', { name: /已完成/ }))
   await expect(canvas.getByText('根目录 / 工作')).toBeVisible()
   await expect(canvas.getByText('已完成 · 秒传')).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '清除已结束记录' }))
@@ -120,6 +120,23 @@ Timing.test('excludes finished history from the current transfer progress', asyn
   await expect(canvas.getByRole('progressbar', { name: '数据传输进度' })).toHaveAttribute('value', '33')
   await expect(canvas.getByText('0 / 1 个文件已完成', { exact: true })).toBeVisible()
   await expect(canvas.getByText('当前任务')).toBeVisible()
+})
+
+Timing.test('separates completed and cancelled uploads with keyboard navigation', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('tab', { name: '已完成 1' }))
+  await expect(canvas.getByText('old.zip', { exact: true })).toBeVisible()
+  await expect(canvas.queryByText('old.mp4', { exact: true })).not.toBeInTheDocument()
+  await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByText('old.mp4', { exact: true })).toBeVisible()
+  await expect(canvas.queryByText('old.zip', { exact: true })).not.toBeInTheDocument()
+  await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect(canvas.getByRole('tab', { name: '进行中 1' })).toHaveFocus()
+  await expect(canvas.getByText('video.mp4', { exact: true })).toBeVisible()
 })
 
 export const Verifying = meta.story({

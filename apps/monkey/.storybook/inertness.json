@@ -412,7 +412,8 @@
       ],
       "tests": [
         "app-uploadpanel--timing:estimates-only-remaining-scheduled-bytes-after-fresh-transfer-samples",
-        "app-uploadpanel--timing:excludes-finished-history-from-the-current-transfer-progress"
+        "app-uploadpanel--timing:excludes-finished-history-from-the-current-transfer-progress",
+        "app-uploadpanel--timing:separates-completed-and-cancelled-uploads-with-keyboard-navigation"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
