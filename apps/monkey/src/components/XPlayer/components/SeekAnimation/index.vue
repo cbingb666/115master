@@ -11,7 +11,7 @@
       role="status"
       :aria-label="label"
     >
-      <div class="flex flex-col items-center gap-1">
+      <div class="seek-content flex flex-col items-center gap-1">
         <div class="seek-arrows flex gap-px" :class="feedback.direction === 'backward' ? 'rotate-180' : ''" aria-hidden="true">
           <svg
             v-for="index in 3"
@@ -24,7 +24,10 @@
             <path d="M 1.5 2 L 11.5 8 L 1.5 14 Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
           </svg>
         </div>
-        <span class="text-[13px] leading-4 font-medium tabular-nums">{{ value }} <span class="text-[11px]">{{ unit }}</span></span>
+        <span class="inline-flex items-baseline justify-center gap-1 text-[13px] leading-4 font-medium tabular-nums">
+          <span>{{ value }}</span>
+          <span class="text-[11px]">{{ unit }}</span>
+        </span>
       </div>
     </div>
   </div>
@@ -47,7 +50,8 @@ const label = computed(() => props.feedback?.kind === 'rate'
 <style scoped>
 .seek-feedback {
   --seek-offset: -6px;
-  --seek-arrow-offset: -1px;
+  --seek-content-offset: -12%;
+  --seek-optical-offset: -1.5px;
   isolation: isolate;
   text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
   transform: translateX(0);
@@ -57,7 +61,8 @@ const label = computed(() => props.feedback?.kind === 'rate'
 
 .seek-feedback[data-direction='forward'] {
   --seek-offset: 6px;
-  --seek-arrow-offset: 1px;
+  --seek-content-offset: 12%;
+  --seek-optical-offset: 1.5px;
 }
 
 .seek-feedback[data-fading='true'] {
@@ -73,12 +78,19 @@ const label = computed(() => props.feedback?.kind === 'rate'
   height: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(
+  /* A faint grain breaks up alpha quantization on flat, light video frames. */
+  background-color: rgb(0 0 0 / 46%);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' opacity='.025' filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(
     circle closest-side,
-    rgb(0 0 0 / 36%) 0%,
-    rgb(0 0 0 / 34%) 50%,
-    rgb(0 0 0 / 24%) 72%,
-    rgb(0 0 0 / 10%) 88%,
+    #000 0%,
+    #000 30%,
+    rgb(0 0 0 / 94.5%) 40%,
+    rgb(0 0 0 / 80.2%) 50%,
+    rgb(0 0 0 / 60.6%) 60%,
+    rgb(0 0 0 / 39.4%) 70%,
+    rgb(0 0 0 / 19.8%) 80%,
+    rgb(0 0 0 / 5.5%) 90%,
     transparent 100%
   );
   content: '';
@@ -89,8 +101,14 @@ const label = computed(() => props.feedback?.kind === 'rate'
   left: 0;
 }
 
+.seek-content {
+  position: relative;
+  left: var(--seek-content-offset);
+}
+
 .seek-arrows {
-  translate: var(--seek-arrow-offset) 0;
+  /* Triangle tips carry less visual weight than their bases. */
+  translate: var(--seek-optical-offset) 0;
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 55%));
 }
 
