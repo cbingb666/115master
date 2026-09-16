@@ -34,6 +34,18 @@ it('duration', () => {
 
 it('fileSize', () => {
   expect(fileSize(0)).toBe('未知')
-  expect(fileSize(1024)).toBe('1.00 KB')
-  expect(fileSize(1024 ** 2)).toBe('1.00 MB')
+  expect(fileSize(1024)).toBe('1 KB')
+  expect(fileSize(1024 ** 2)).toBe('1 MB')
+})
+
+it('fileSize adapts decimal precision to the size and removes trailing zeros', () => {
+  expect(fileSize(1014.44 * 1024 ** 2)).toBe('1014 MB')
+  expect(fileSize(125.68 * 1024 ** 2)).toBe('126 MB')
+  expect(fileSize(12.34 * 1024 ** 2)).toBe('12.3 MB')
+  expect(fileSize(1.25 * 1024 ** 3)).toBe('1.25 GB')
+  expect(fileSize(1.2 * 1024 ** 3)).toBe('1.2 GB')
+  expect(fileSize(1 * 1024 ** 3)).toBe('1 GB')
+  expect(fileSize(10 * 1024 ** 2)).toBe('10 MB')
+  expect(fileSize(100 * 1024 ** 2)).toBe('100 MB')
+  expect(fileSize(512)).toBe('512 B')
 })

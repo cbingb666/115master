@@ -128,12 +128,12 @@ const FileItemContent = defineComponent({
                 <span
                   class="
                     app-font-file-size
-                    text-base-content/50
+                    text-base-content/50 shrink-0 whitespace-nowrap
                     group-data-[view-type=card]:col-start-2
                     group-data-[view-type=card]:row-start-3
                     group-data-[view-type=card]:hidden
                     group-data-[view-type=card]:text-xs
-                    group-data-[view-type=list]:w-20
+                    group-data-[view-type=list]:w-24
                     group-data-[view-type=list]:text-xs
                     sm:group-data-[view-type=list]:text-sm
                   "
