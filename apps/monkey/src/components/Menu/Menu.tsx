@@ -48,8 +48,8 @@ const Menu = defineComponent({
             <li key={menu.name}>
               <RouterLink
                 class={[
-                  'hover:bg-primary/10 hover:border-primary/10 hover:text-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
-                  isActive(menu) && 'bg-primary/10 border-primary/10 text-primary font-medium',
+                  'hover:bg-primary/10 hover:border-primary/10 flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
+                  isActive(menu) && 'bg-primary/10 border-primary/10 font-medium',
                 ]}
                 to={menu.to}
               >
