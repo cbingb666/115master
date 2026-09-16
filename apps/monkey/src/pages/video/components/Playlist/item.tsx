@@ -97,7 +97,7 @@ const PlaylistItem = defineComponent({
 
           {!!props.item.m && (
             <div class="absolute top-1.5 left-1.5 p-0.5">
-              <Icon name={I.STAR_FILL} class="text-primary size-6 drop-shadow-xs/50" />
+              <Icon name={I.STAR_FILL} class="size-6 text-yellow-400 drop-shadow-xs/50" />
             </div>
           )}
 

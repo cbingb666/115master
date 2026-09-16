@@ -37,123 +37,92 @@ const FileItemContent = defineComponent({
           sm:group-data-[view-type=list]:flex sm:group-data-[view-type=list]:flex-row
         "
       >
-        {/* 文件名区域 */}
-        <span
-          class="
-            relative min-w-0 flex-1
-            group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-1
-            group-data-[view-type=list]:flex
-            group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-2
-          "
-        >
-          {/* 置顶（list 视图内联在文件名前） */}
-          {isTop.value && (
-            <Icon
-              class="
-                text-primary hidden shrink-0
-                group-data-[view-type=list]:-mr-1
-                group-data-[view-type=list]:inline-flex
-              "
-              name={I.TOP_SOLID}
-              size="sm"
-            />
-          )}
-          {/* 文件名 */}
+        <div class="contents group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1 group-data-[view-type=list]:flex-col">
+          {/* 文件名区域 */}
           <span
             class="
-              text-base-content min-w-0 wrap-anywhere
-              group-data-[view-type=card]:line-clamp-4
-              group-data-[view-type=card]:text-sm
-              group-data-[view-type=card]:font-medium
-              group-data-[view-type=list]:shrink
-              group-data-[view-type=list]:truncate
-              group-data-[view-type=list]:text-sm
+              relative min-w-0 text-left
+              group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-1
+              group-data-[view-type=list]:flex group-data-[view-type=list]:flex-col
             "
           >
-            {/* 置顶（card 视图内联在文件名前） */}
-            {isTop.value && (
-              <Icon
-                class="
-                  text-primary hidden
-                  group-data-[view-type=card]:mr-0.5
-                  group-data-[view-type=card]:inline-block
-                  group-data-[view-type=card]:align-[-0.125em]
-                "
-                name={I.TOP_SOLID}
-                size="sm"
-              />
-            )}
+            {/* 文件名 */}
             <span
-              title={props.data.ns || props.data.n}
-              v-html={props.data.ns || props.data.n}
+              class="
+                text-base-content min-w-0 wrap-anywhere
+                group-data-[view-type=card]:line-clamp-4
+                group-data-[view-type=card]:text-sm
+                group-data-[view-type=card]:font-medium
+                group-data-[view-type=list]:shrink
+                group-data-[view-type=list]:truncate
+                group-data-[view-type=list]:text-sm
+              "
             >
+              <span
+                title={props.data.ns || props.data.n}
+                v-html={props.data.ns || props.data.n}
+              >
+              </span>
             </span>
-            {isStarred.value && (
-              <Icon
-                class="
-                  text-primary hidden
-                  group-data-[view-type=card]:ml-1
-                  group-data-[view-type=card]:inline-block
-                  group-data-[view-type=card]:align-[-0.125em]
-                "
-                name={I.STAR_FILL}
-                size="sm"
-              />
+            {(isTop.value || isStarred.value) && (
+              <span class="mt-2 flex flex-wrap items-center gap-1.5">
+                {isTop.value && (
+                  <span class="bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs">
+                    <Icon name={I.TOP_SOLID} size="xs" aria-hidden="true" />
+                    已置顶
+                  </span>
+                )}
+                {isStarred.value && (
+                  <span class="text-base-content/65 inline-flex items-center gap-1 rounded-full bg-yellow-400/10 px-2 py-1 text-xs">
+                    <Icon name={I.STAR_FILL} size="xs" class="text-yellow-400" aria-hidden="true" />
+                    已星标
+                  </span>
+                )}
+              </span>
             )}
           </span>
-          {/* 星标 */}
-          {isStarred.value && (
-            <Icon
-              class="
-                text-primary hidden shrink-0
-                group-data-[view-type=list]:inline-flex
-              "
-              name={I.STAR_FILL}
-              size="sm"
-            />
-          )}
-        </span>
 
-        {/* 标签 */}
-        <span
-          class="
-            flex flex-wrap items-center gap-1
-            group-data-[view-type=card]:col-span-2
-            group-data-[view-type=card]:row-start-2
-            group-data-[view-type=list]:max-w-50
-            group-data-[view-type=list]:justify-end
-          "
-          v-show={(props.data.fl?.length ?? 0) > 0}
-        >
-          {
-            props.data.fl?.map(tag => props.pathSelect
-              ? (
-                  <span
-                    key={tag.id}
-                    class="badge bg-base-content/10 badge-sm border-none"
-                    style={{ backgroundColor: tag.color }}
-                  >
-                    { tag.name }
-                  </span>
-                )
-              : (
-                  <button
-                    key={tag.id}
-                    data-file-tag
-                    class="badge bg-base-content/10 badge-sm cursor-pointer border-none"
-                    style={{ backgroundColor: tag.color }}
-                    type="button"
-                    aria-label={`筛选标签：${tag.name}`}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      router.push({ name: 'drive', query: { tags: tag.id } })
-                    }}
-                  >
-                    { tag.name }
-                  </button>
-                ))
-          }
-        </span>
+          {/* 标签 */}
+          <span
+            class="
+              flex flex-wrap items-center gap-1
+              group-data-[view-type=card]:col-span-2
+              group-data-[view-type=card]:row-start-2
+              group-data-[view-type=list]:mt-2
+              group-data-[view-type=list]:justify-start
+            "
+            v-show={(props.data.fl?.length ?? 0) > 0}
+          >
+            {
+              props.data.fl?.map(tag => props.pathSelect
+                ? (
+                    <span
+                      key={tag.id}
+                      class="badge bg-base-content/10 badge-sm rounded-full border-none"
+                      style={{ backgroundColor: tag.color }}
+                    >
+                      { tag.name }
+                    </span>
+                  )
+                : (
+                    <button
+                      key={tag.id}
+                      data-file-tag
+                      class="badge bg-base-content/10 badge-sm cursor-pointer rounded-full border-none"
+                      style={{ backgroundColor: tag.color }}
+                      type="button"
+                      aria-label={`筛选标签：${tag.name}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        router.push({ name: 'drive', query: { tags: tag.id } })
+                      }}
+                    >
+                      { tag.name }
+                    </button>
+                  ))
+            }
+          </span>
+        </div>
 
         {/* 文件大小 */}
         {
