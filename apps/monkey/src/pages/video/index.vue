@@ -55,13 +55,13 @@
           </template>
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
-              <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
-
               <MagnetDownload
                 v-if="DataFileInfo.isReady"
                 :cid="DataFileInfo.state.parent_id"
                 :path="DataPlaylist.state?.path ?? []"
               />
+
+              <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
 
               <PlayerControlSurface v-if="isMac && DataFileInfo.isReady">
                 <!-- IINA 播放按钮 -->
