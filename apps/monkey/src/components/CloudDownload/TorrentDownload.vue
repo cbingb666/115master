@@ -3,23 +3,26 @@
     <div class="flex flex-col gap-2">
       <label :for="id" class="font-medium">种子文件</label>
       <input :id="id" ref="picker" class="hidden" type="file" accept=".torrent,application/x-bittorrent" :disabled="disabled || state.phase === 'submitting'" @change="select" @cancel.stop>
-      <div class="bg-base-content/10 rounded-field flex min-w-0 items-center gap-3 border-0 p-3">
-        <span class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
-          <Icon :name="state.filename ? I.DOCUMENT : I.FILE_UPLOAD" size="lg" />
-        </span>
-        <div class="min-w-0 flex-1" aria-live="polite">
-          <p class="truncate text-sm font-medium" :title="state.filename">
+      <div class="relative min-w-0">
+        <button
+          type="button"
+          class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          :aria-label="state.filename ? '更换种子文件' : '选择种子文件'"
+          :disabled="disabled || state.phase === 'submitting'"
+          @click="picker?.click()"
+        >
+          <span class="text-primary/80 flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
+            <Icon :name="state.filename ? I.DOCUMENT : I.FILE_UPLOAD" class="size-10 drop-shadow-md" size="custom" />
+          </span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium" :title="state.filename" aria-live="polite">
             {{ state.filename || '选择 .torrent 文件' }}
-          </p>
-        </div>
-        <div class="flex shrink-0 items-center gap-1">
-          <Button variant="glass-floating" size="sm" :aria-label="state.filename ? '更换种子文件' : '选择种子文件'" :disabled="disabled || state.phase === 'submitting'" @click="picker?.click()">
-            {{ state.filename ? '更换' : '选择文件' }}
-          </Button>
-          <Button v-if="state.filename" variant="ghost" size="sm" shape="circle" aria-label="移除种子" title="移除种子" :disabled="disabled || state.phase === 'submitting'" @click="emit('remove')">
-            <Icon :name="I.CLOSE" size="sm" />
-          </Button>
-        </div>
+          </span>
+          <span v-if="state.filename" class="size-8 shrink-0" aria-hidden="true" />
+          <Icon class="text-base-content/40 shrink-0" :name="I.RIGHT" size="sm" />
+        </button>
+        <Button v-if="state.filename" class="absolute top-1/2 right-10 -translate-y-1/2" variant="ghost" size="sm" shape="circle" aria-label="移除种子" title="移除种子" :disabled="disabled || state.phase === 'submitting'" @click="emit('remove')">
+          <Icon :name="I.CLOSE" size="sm" />
+        </Button>
       </div>
     </div>
     <div v-if="state.phase === 'uploading' || state.phase === 'parsing'" class="text-primary flex justify-center py-2" role="status" aria-live="polite" :aria-label="state.phase === 'uploading' ? '正在上传种子' : '正在解析种子'">
@@ -36,10 +39,10 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span role="status" class="text-base-content/70 text-sm tabular-nums">已选 {{ state.selected.length }} / {{ state.files.length }} 个文件</span>
         <div class="flex gap-2">
-          <Button variant="glass-floating" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', state.files.map((_, index) => index))">
+          <Button variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', state.files.map((_, index) => index))">
             全选
           </Button>
-          <Button variant="glass-floating" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', [])">
+          <Button variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', [])">
             清空
           </Button>
         </div>

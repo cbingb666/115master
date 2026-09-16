@@ -138,7 +138,7 @@ const CloudDownload = defineComponent({
             <div>
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span class="font-medium">下载链接</span>
-                <Button variant="glass-floating" size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
+                <Button size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
                   {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
                 </Button>
               </div>
@@ -174,7 +174,7 @@ const CloudDownload = defineComponent({
             disabled={props.disabled}
             onClick={props.onSelectDirectory}
           >
-            <div class="size-14 shrink-0">
+            <div class="size-10 shrink-0">
               {thumbnailData.value && (
                 <FileItemThumbnail
                   {...thumbnailData.value}
@@ -182,7 +182,7 @@ const CloudDownload = defineComponent({
               )}
             </div>
             <div class="flex min-w-0 flex-1 flex-col">
-              <span class="text-md font-medium">{pathParts.value.lastPath?.name}</span>
+              <span class="text-sm font-medium">{pathParts.value.lastPath?.name}</span>
               <span class="text-base-content/30 truncate text-sm">
                 {pathParts.value.restPath.map((p, i) => i === 0 ? [p.name] : [' / ', p.name])}
               </span>
