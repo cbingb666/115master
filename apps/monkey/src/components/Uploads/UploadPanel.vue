@@ -46,7 +46,7 @@
         {{ option.label }} {{ tasks.filter(option.match).length }}
       </button>
     </div>
-    <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-3" tabindex="0">
+    <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-2" tabindex="0">
       <div class="flex flex-wrap gap-2 empty:hidden" role="group" aria-label="批量上传操作">
         <Button v-if="scoped.some(active)" variant="ghost" size="sm" :disabled="busy" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
           全部暂停
@@ -57,13 +57,13 @@
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="ghost" size="sm" :disabled="busy" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试失败任务
         </Button>
-        <Button v-if="clearable" variant="ghost" size="sm" class="ml-auto" :disabled="busy" @click="emit('clear', clearable)">
+        <Button v-if="clearable" variant="solid" size="sm" class="ml-auto" :disabled="busy" @click="emit('clear', clearable)">
           清空
         </Button>
       </div>
       <Empty v-if="!groups.length" :description="category.empty" size="lg" class="py-8" />
-      <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border px-4 py-3" :aria-label="`上传批次 ${group.name}`">
-        <div class="flex items-start gap-2.5">
+      <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3" :aria-label="`上传批次 ${group.name}`">
+        <div class="flex items-start gap-2">
           <span class="bg-base-100/80 text-base-content/60 flex size-10 shrink-0 items-center justify-center rounded-xl">
             <Icon :name="group.single ? I.FILE_UPLOAD : I.NEW_FOLDER" size="sm" aria-hidden="true" />
           </span>
@@ -126,7 +126,7 @@
           本批有 {{ group.items.filter(task => task.status === 'needs-file').length }} 项本地来源不可用，无法继续。可展开查看原因或放弃任务。
         </p>
         <ul v-if="group.single || expanded[group.id]" class="divide-base-content/10 divide-y" :class="!group.single && 'mt-3'" aria-label="上传文件列表">
-          <li v-for="task in group.visible.slice(0, limit)" :key="task.id" class="empty:hidden" :class="group.single ? 'pt-2' : 'py-3'">
+          <li v-for="task in group.visible.slice(0, limit)" :key="task.id" class="empty:hidden" :class="group.single ? 'pt-1' : 'py-3'">
             <div v-if="!group.single" class="flex justify-between gap-2">
               <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="text-base-content/60 shrink-0 text-xs">{{ label(task) }}</span>
             </div>
@@ -189,9 +189,9 @@
             </Button>
           </li>
         </ul>
-        <div v-if="group.items.every(finished)" class="border-base-content/10 mt-2 flex items-center justify-between gap-3 border-t pt-2">
+        <div v-if="group.items.every(finished)" class="border-base-content/10 mt-1 flex items-center justify-between gap-3 border-t pt-1">
           <span class="text-base-content/50 text-xs tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
-          <Button variant="ghost" size="sm" @click="emit('open', group.target)">
+          <Button variant="solid" size="sm" @click="emit('open', group.target)">
             打开目录
           </Button>
         </div>

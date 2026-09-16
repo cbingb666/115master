@@ -23,11 +23,32 @@ export const Completed = meta.story({
   args: {
     destination: '根目录 / 云下载',
     tasks: [
-      { id: 'archive', batch: 'archive', path: '加密示例.zip', name: '加密示例.zip', target: '42', destination: '根目录 / 云下载', size: 307, completed: 307, speed: 0, directory: false, status: 'completed', instant: true },
+      { id: 'archive', batch: 'archive', path: '加密示例.zip', name: '加密示例 (1).zip', target: '42', destination: '根目录 / 云下载', size: 307, completed: 307, speed: 0, directory: false, status: 'completed', instant: true },
       { id: 'document', batch: 'document', path: '旅行照片与行程整理.pdf', name: '旅行照片与行程整理.pdf', target: '42', destination: '根目录 / 云下载', size: 2400000, completed: 2400000, speed: 0, directory: false, status: 'completed' },
     ],
   },
   render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto max-w-xl"><UploadPanel v-bind="args" /></div>' }),
+})
+Completed.test('uses solid actions for completed uploads', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const actions = [canvas.getByRole('button', { name: '清空' }), ...canvas.getAllByRole('button', { name: '打开目录' })]
+  for (const action of actions) {
+    await expect(action).toHaveClass('btn')
+    await expect(action).not.toHaveClass('btn-ghost')
+  }
+})
+Completed.test('keeps completed task spacing compact', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const clear = canvas.getByRole('button', { name: '清空' }).parentElement!
+  const cards = canvas.getAllByRole('article')
+  expect(Math.round(cards[0].getBoundingClientRect().top - clear.getBoundingClientRect().bottom)).toBe(8)
+  expect(Math.round(cards[1].getBoundingClientRect().top - cards[0].getBoundingClientRect().bottom)).toBe(8)
+  expect(getComputedStyle(cards[0]).paddingLeft).toBe('12px')
+  expect(getComputedStyle(cards[0]).paddingRight).toBe('12px')
+  expect(getComputedStyle(canvas.getByText('原路径：加密示例.zip').parentElement!).paddingTop).toBe('4px')
+  const footer = canvas.getAllByRole('button', { name: '打开目录' })[0].parentElement!
+  expect(getComputedStyle(footer).marginTop).toBe('4px')
+  expect(getComputedStyle(footer).paddingTop).toBe('4px')
 })
 export const Transfer = meta.story({
   parameters: { controls: { disable: true } },
