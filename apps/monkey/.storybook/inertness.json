@@ -391,7 +391,7 @@
         "test"
       ],
       "tests": [
-        "app-uploadwindow--default:keeps-browsing-available-and-preserves-the-task-when-collapsed",
+        "app-uploadwindow--default:returns-to-browsing-after-dismissing-the-upload-drawer",
         "app-uploadwindow--default:keeps-a-fixed-height-and-the-header-visible-while-tasks-scroll"
       ],
       "ready": "#storybook-root output",
@@ -438,6 +438,44 @@
         {
           "selector": "[role=\"tab\"][aria-selected=\"true\"]",
           "text": "需要处理 1"
+        }
+      ]
+    },
+    {
+      "id": "app-uploadbutton--default",
+      "docs": "app-uploadbutton--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploadbutton--default:opens-uploads-even-when-no-tasks-exist"
+      ],
+      "ready": "#storybook-root output",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未打开"
+        }
+      ]
+    },
+    {
+      "id": "app-uploadbutton--tasks",
+      "docs": "app-uploadbutton--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploadbutton--tasks:shows-an-unfinished-count-and-a-status-summary-on-hover"
+      ],
+      "ready": "#storybook-root output",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未打开"
         }
       ]
     }

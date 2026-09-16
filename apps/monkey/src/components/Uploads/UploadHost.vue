@@ -1,7 +1,7 @@
 <template>
-  <Button v-if="!uploads.open.value && (uploads.tasks.value.length || uploads.scanning.value)" class="ui-z-fab fixed right-4 bottom-24 max-w-xs" size="sm" variant="glass-floating" aria-label="打开上传任务" @click="uploads.open.value = true">
-    <Icon :name="I.FILE_UPLOAD" aria-hidden="true" />{{ indicator }}
-  </Button>
+  <div v-if="route.name !== 'video' && !uploads.open.value" class="ui-z-fab fixed right-4 bottom-24">
+    <UploadButton :tasks="uploads.tasks.value" :scanning="uploads.scanning.value" @open="uploads.open.value = true" />
+  </div>
   <UploadWindow :open="uploads.open.value" @update:open="uploads.open.value = $event">
     <UploadDropzone :destination="recovery ? '原任务（校验后继续）' : uploads.label.value" @files="drop">
       <UploadPanel
@@ -24,22 +24,22 @@
 
 <script setup lang="ts">
 import type { UploadEntry } from '@/uploads/queue'
-import { Button } from '@115master/ui'
 import { useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
-import { I, Icon } from '@/icons'
 import { useUserAqStore } from '@/store/userAq'
 import { dropped, folder } from '@/uploads/entries'
-import { active, summarize } from '@/uploads/presentation'
+import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
+import UploadButton from './UploadButton.vue'
 import UploadDropzone from './UploadDropzone.vue'
 import UploadPanel from './UploadPanel.vue'
 import UploadWindow from './UploadWindow.vue'
 
 const router = useRouter()
+const route = useRoute()
 const browser = useFileBrowserDialog()
 const user = useUserAqStore()
 const uid = computed(() => String(user.state?.data?.uid ?? ''))
@@ -51,8 +51,6 @@ const recovery = ref<{ batch: string, result?: string } | null>(null)
 const replacement = ref('')
 const notice = ref('')
 const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
-const totals = computed(() => summarize(uploads.tasks.value))
-const indicator = computed(() => uploads.scanning.value ? `正在读取 · ${uploads.scanning.value.files} 个文件` : `${totals.value.pending ? `上传中 · ${totals.value.percent}%` : '上传任务'}${totals.value.issues ? ` · ${totals.value.issues} 项待处理` : ` · 已完成 ${totals.value.completed} 个`}`)
 
 watch(uid, value => void uploads.connect(value).catch(fail), { immediate: true })
 watch(uploads.open, (value) => {

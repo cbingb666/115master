@@ -79,6 +79,13 @@
                 </Button>
               </PlayerControlSurface>
 
+              <UploadButton
+                :tasks="uploads.tasks.value"
+                :scanning="uploads.scanning.value"
+                player
+                @open="uploads.open.value = true"
+              />
+
               <PlayerControlSurface>
                 <!-- 播放列表切换按钮 -->
                 <Button
@@ -146,6 +153,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from '
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
+import UploadButton from '@/components/Uploads/UploadButton.vue'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import XPlayer from '@/components/XPlayer/index.vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
@@ -158,6 +166,7 @@ import { useLockFn } from '@/hooks/useLockFn'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
+import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { clsx } from '@/utils/clsx'

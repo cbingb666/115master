@@ -8,7 +8,7 @@ const meta = preview.meta({
   component: UploadWindow,
   tags: ['autodocs', 'test'],
   args: { open: false },
-  parameters: { docs: { description: { component: '桌面端非模态上传面板，允许继续浏览文件；窄屏使用底部弹层。收起只改变可见性。' } } },
+  parameters: { docs: { description: { component: '桌面端右侧上传抽屉，窄屏使用底部弹层；收起后上传任务继续运行。' } } },
   render: args => ({
     components: { UploadWindow },
     setup() {
@@ -23,30 +23,37 @@ const meta = preview.meta({
 })
 export const Default = meta.story({})
 export const Open = meta.story({ args: { open: true } })
-Default.test('keeps browsing available and preserves the task when collapsed', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
+Default.test('returns to browsing after dismissing the upload drawer', async ({ canvasElement }) => {
+  const canvas = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('button', { name: '查看上传' }))
-  await expect(canvas.findByText('视频.mp4 · 上传中')).resolves.toBeVisible()
-  await userEvent.click(canvas.getByRole('button', { name: '浏览文件' }))
-  await expect(canvas.getByRole('status')).toHaveTextContent('页面操作 1 次')
+  await waitFor(() => expect(canvas.getByText('视频.mp4 · 上传中')).toBeVisible())
+  await expect(canvas.getByRole('dialog', { name: '上传任务中心' })).toHaveAttribute('aria-modal', 'true')
   await userEvent.type(canvas.getByRole('textbox', { name: '筛选任务' }), 'video')
   const filename = canvas.getByText('视频.mp4 · 上传中')
   await userEvent.click(canvas.getByRole('button', { name: '收起上传任务' }))
   await waitFor(() => expect(filename).not.toBeVisible())
+  await waitFor(() => expect(canvas.queryByRole('dialog', { name: '上传任务中心' })).not.toBeInTheDocument())
   await userEvent.click(canvas.getByRole('button', { name: '查看上传' }))
-  await expect(canvas.findByText('视频.mp4 · 上传中')).resolves.toBeVisible()
-  await expect(canvas.getByRole('textbox', { name: '筛选任务' })).toHaveValue('video')
+  await waitFor(() => expect(canvas.getByText('视频.mp4 · 上传中')).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '收起上传任务' }))
+  await waitFor(() => expect(canvas.queryByRole('dialog', { name: '上传任务中心' })).not.toBeInTheDocument())
+  await userEvent.click(canvas.getByRole('button', { name: '浏览文件' }))
+  await expect(canvas.getByRole('status')).toHaveTextContent('页面操作 1 次')
 })
 
 Default.test('keeps a fixed height and the header visible while tasks scroll', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
+  const canvas = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('button', { name: '查看上传' }))
-  const panel = canvas.getByRole('region', { name: '上传任务中心' })
+  const panel = canvas.getByRole('dialog', { name: '上传任务中心' })
+  await waitFor(() => expect(canvas.getByRole('button', { name: '收起上传任务' })).toBeVisible())
+  await waitFor(() => expect(panel.getBoundingClientRect().height).toBe(panel.offsetHeight))
   const height = panel.getBoundingClientRect().height
   await userEvent.click(canvas.getByRole('button', { name: '切换任务详情' }))
   await expect(panel.getBoundingClientRect().height).toBe(height)
-  const content = canvas.getByRole('region', { name: '上传任务内容' })
+  const content = [...panel.querySelectorAll<HTMLElement>('*')].find(element => getComputedStyle(element).overflowY === 'auto')!
+  await expect(content).toBeDefined()
   const header = canvas.getByRole('heading', { name: '上传任务' })
+  await waitFor(() => expect(header.getBoundingClientRect().top).toBeLessThan(80))
   const top = header.getBoundingClientRect().top
   content.scrollTop = content.scrollHeight
   await waitFor(() => expect(content.scrollTop).toBeGreaterThan(0))

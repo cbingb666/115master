@@ -93,16 +93,6 @@ const Drive = defineComponent({
         uploads.label.value = result.path.map(item => item.name).join(' / ') || '根目录'
       return result ? result.cid : undefined
     }
-    async function openUpload() {
-      try {
-        const cid = await uploadTarget()
-        if (cid === undefined)
-          return
-        uploads.target.value = cid
-        uploads.open.value = true
-      }
-      catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
-    }
     async function dropFiles(event: DragEvent) {
       if (!event.dataTransfer?.types.includes('Files'))
         return
@@ -518,11 +508,6 @@ const Drive = defineComponent({
                 )}
           </HeaderStart>
           <HeaderEnd>
-            <Tooltip content="上传文件与管理任务">
-              <Button aria-label="上传" variant="glass-floating" shape="circle" onClick={openUpload}>
-                <Icon class="text-xl" name={I.FILE_UPLOAD} />
-              </Button>
-            </Tooltip>
             <Tooltip content={searchTooltip.value}>
               <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={() => search.open()}>
                 <Icon class="text-xl" name={I.SEARCH} />
