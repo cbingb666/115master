@@ -47,6 +47,7 @@
           @open-preferences="openPreferences"
         >
           <template #headerLeft>
+            <BackButton :cid="DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined" />
             <HeaderInfo
               :file-info="DataFileInfo"
               :playlist="DataPlaylist"
@@ -166,6 +167,7 @@ import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
+import BackButton from './components/BackButton.vue'
 import { FileActionMenu } from './components/FileActionMenu'
 import { groupFileActions } from './components/FileActionMenu/groups'
 import HeaderInfo from './components/HeaderInfo/index.vue'
