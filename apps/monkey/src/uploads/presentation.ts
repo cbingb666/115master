@@ -1,7 +1,7 @@
 import type { UploadTask } from './queue'
 
 export const active = (task: UploadTask) => ['queued', 'preparing', 'hashing', 'uploading', 'registering'].includes(task.status)
-export const attention = (task: UploadTask) => ['failed', 'needs-file'].includes(task.status)
+export const attention = (task: UploadTask) => ['failed', 'needs-file', 'needs-permission'].includes(task.status)
 export const finished = (task: UploadTask) => ['completed', 'cancelled'].includes(task.status)
 /** 保留未结束批次中的成功项，排除完整结束的历史批次。 */
 export function current(tasks: readonly UploadTask[]) {

@@ -1,4 +1,5 @@
 import type { RemoteEntry, UploadEntry, UploadTask } from './queue'
+import type { UploadSource } from './sources'
 import localforage from 'localforage'
 import { computed, ref, shallowRef } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
@@ -6,6 +7,7 @@ import { createDestination } from './destination'
 import { UploadQueue } from './queue'
 
 const database = localforage.createInstance({ name: '115master-uploads' })
+const sources = localforage.createInstance({ name: '115master-upload-sources', driver: localforage.INDEXEDDB })
 const tasks = shallowRef<readonly UploadTask[]>([])
 const open = ref(false)
 const ready = ref(false)
@@ -70,6 +72,11 @@ async function connect(userid: string) {
     client: drive115.upload,
     directory: { list, create },
     storage: { load: () => database.getItem(`queue:${userid}`), save: async (value) => { await database.setItem(`queue:${userid}`, value) } },
+    sources: {
+      load: async id => (await sources.getItem<UploadSource>(`${userid}:${id}`)) ?? undefined,
+      save: async (id, source) => { await sources.setItem(`${userid}:${id}`, source) },
+      remove: id => sources.removeItem(`${userid}:${id}`),
+    },
     changed: () => {
       if (account === userid)
         tasks.value = local.tasks
@@ -81,9 +88,11 @@ async function connect(userid: string) {
   })
   if (!open.value) {
     await local.load()
-    if (!open.value)
-      tasks.value = local.tasks
-    return
+    if (open.value || account !== userid)
+      return
+    tasks.value = local.tasks
+    if (!local.tasks.some(task => task.status === 'queued'))
+      return
   }
   connecting = new Promise<void>((resolve) => {
     void navigator.locks.request(`115master-uploads:${userid}`, { ifAvailable: true }, async (lock) => {
@@ -146,11 +155,11 @@ export const uploads = {
   },
   connect,
   enqueue: (entries: UploadEntry[], cid: string, destination = label.value) => act(queue => queue.enqueue(entries, cid, destination)),
-  reselect: (batch: string, entries: UploadEntry[], options?: Parameters<UploadQueue['reselect']>[2]) => act(queue => queue.reselect(batch, entries, options)),
+  authorize: (batch: string) => act(queue => queue.authorize(batch)),
   pause: (id?: string, batch?: string) => act(queue => queue.pause(id, batch)),
   resume: (id?: string, batch?: string) => act(queue => queue.resume(id, 'paused', batch)),
   retry: (id?: string, batch?: string) => act(queue => queue.resume(id, 'failed', batch)),
-  restart: (id: string, file?: File) => act(queue => queue.restart(id, file)),
+  restart: (id: string) => act(queue => queue.restart(id)),
   clear: () => act(queue => queue.clear()),
   cancel: (id?: string, batch?: string) => act(queue => queue.cancel(id, batch)),
   onCompleted(listener: (cid: string) => void) {

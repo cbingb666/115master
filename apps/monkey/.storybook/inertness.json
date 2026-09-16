@@ -332,7 +332,7 @@
         "test"
       ],
       "tests": [
-        "app-uploadpanel--transfer:pauses-a-file-and-offers-recovery-for-a-missing-local-file",
+        "app-uploadpanel--transfer:pauses-a-file-and-requests-source-permission-without-selecting-files",
         "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible",
         "app-uploadpanel--transfer:confirms-the-descendant-files-before-cancelling-a-directory"
       ],
@@ -486,10 +486,10 @@
       "docs": "app-uploadpanel--docs",
       "component": true,
       "tags": ["autodocs", "test"],
-      "tests": ["app-uploadpanel--verifying:keeps-verification-progress-visible-and-allows-stopping-while-other-actions-are-busy"],
-      "ready": "[aria-label=\"校验原文件\"]",
+      "tests": ["app-uploadpanel--verifying:shows-automatic-source-verification-progress-and-allows-pausing"],
+      "ready": "[aria-label=\"正在准备文件 example.zip\"]",
       "outcomes": [
-        { "selector": "[aria-label=\"校验原文件\"]", "count": 1 }
+        { "selector": "[aria-label=\"正在准备文件 example.zip\"]", "count": 1 }
       ]
     }
   ]

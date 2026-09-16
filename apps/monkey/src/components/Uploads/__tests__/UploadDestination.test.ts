@@ -71,24 +71,30 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   expect(select).toHaveBeenCalledOnce()
 })
 
-it('recovers an upload without asking users to choose between files and folders', async () => {
+it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriate action for a %s source', async (status) => {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  const select = vi.fn()
+  const authorize = vi.fn()
+  const cancel = vi.fn()
   app = createApp({ render: () => h(UploadPanel, {
-    tasks: [{ id: 'photo', batch: 'trip', path: '旅行/照片.jpg', name: '照片.jpg', target: '0', size: 5, directory: false, status: 'needs-file', sha1: 'saved', completed: 0, speed: 0 }],
-    recovery: { batch: 'trip' },
-    onRecoverFiles: select,
+    tasks: [{ id: 'photo', batch: 'trip', path: '旅行/照片.jpg', name: '照片.jpg', target: '0', size: 5, directory: false, status, sha1: 'saved', completed: 0, speed: 0 }],
+    onAuthorize: authorize,
+    onCancel: cancel,
   }) })
   app.mount(host)
-  const panel = host.querySelector<HTMLElement>('[aria-label="恢复上传：旅行"]')!
-  panel.scrollIntoView = vi.fn()
   await nextTick()
-  expect(panel.textContent).toContain('拖入原文件或文件夹，自动匹配并校验后继续上传。')
-  const buttons = Array.from(panel.querySelectorAll('button'))
-  expect(buttons.some(button => button.textContent?.includes('选择原文件夹'))).toBe(false)
-  buttons.find(button => button.textContent?.trim() === '选择原文件')!.click()
-  expect(select).toHaveBeenCalledOnce()
+  expect(host.textContent).not.toMatch(/选择原文件|重新拖入|等待选择|重新上传/)
+  const buttons = Array.from(host.querySelectorAll('button'))
+  if (status === 'needs-permission') {
+    expect(host.textContent).toContain('等待授权')
+    buttons.find(button => button.textContent?.trim() === '继续上传')!.click()
+    expect(authorize).toHaveBeenCalledWith('trip')
+    return
+  }
+  expect(host.textContent).toContain('本地来源不可用')
+  expect(buttons.some(button => button.textContent?.trim() === '继续上传')).toBe(false)
+  buttons.find(button => button.textContent?.trim() === '放弃任务')!.click()
+  expect(cancel).toHaveBeenCalledWith('photo')
 })
 
 it('uses the same current or explicitly selected directory for picking and dropping files', async () => {

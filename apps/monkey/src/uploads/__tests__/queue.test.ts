@@ -1,5 +1,6 @@
 import type { IRequest } from '@115master/shared'
 import type { RemoteEntry } from '../queue'
+import type { UploadSource } from '../sources'
 import { Api } from '@115master/drive115'
 import { expect, it, vi } from 'vitest'
 import { UploadQueue } from '../queue'
@@ -13,8 +14,14 @@ function fixture() {
     saved = structuredClone(value)
   } }
   const directory = { list: vi.fn<(_cid: string) => Promise<RemoteEntry[]>>(async (_cid: string) => [{ id: 'old', name: 'a.txt', directory: false }]), create: vi.fn(async (_cid: string, _name: string) => 'new-folder') }
-  const queue = new UploadQueue({ account: '1', client, storage, directory })
-  return { queue, request, directory, storage, client }
+  const handles = new Map<string, UploadSource>()
+  const sources = {
+    load: async (id: string) => handles.get(id),
+    save: async (id: string, source: UploadSource) => { handles.set(id, source) },
+    remove: async (id: string) => { handles.delete(id) },
+  }
+  const queue = new UploadQueue({ account: '1', client, storage, directory, sources })
+  return { queue, request, directory, storage, client, sources }
 }
 
 it('keeps both same-name files and freezes the destination at enqueue time', async () => {
@@ -42,25 +49,6 @@ it('preserves nested and empty directories and keeps a colliding top-level folde
   expect(queue.tasks.find(task => task.path === 'folder/empty')).toMatchObject({ directory: true, status: 'completed' })
   expect(directory.create.mock.calls).toContainEqual(['42', 'folder (1)'])
   expect(directory.create.mock.calls).toContainEqual(['parent', 'nested'])
-})
-
-it('persists unfinished sessions and rejects a same-size replacement with different content', async () => {
-  const { queue, request, storage, client, directory } = fixture()
-  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'server-object', callback: { callback: '{}', callback_var: '{}' } }))
-  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
-  request.mockResolvedValueOnce(new Response('<UploadId>saved-session</UploadId>'))
-  request.mockResolvedValueOnce(new Response('', { status: 400 }))
-  await queue.load()
-  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
-  await queue.run()
-  const restored = new UploadQueue({ account: '1', client, storage, directory })
-  await restored.load()
-  expect(restored.tasks).toMatchObject([{ status: 'needs-file', session: { uploadId: 'saved-session' } }])
-  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }])).rejects.toThrow('不一致')
-  expect(restored.tasks[0].status).toBe('needs-file')
-  await restored.reselect(batch, [{ path: 'a.txt', file: new File(['abc'], 'a.txt') }])
-  expect(restored.tasks[0].status).toBe('queued')
 })
 
 it('can pause all queued files, continue one, and cancel the other independently', async () => {
@@ -122,21 +110,6 @@ it('checks the destination after a lost instant-upload response before retrying'
   expect(queue.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'registered' })
 })
 
-it('matches duplicate names by content when files are reselected in a different order', async () => {
-  const { queue, request, storage, directory, client } = fixture()
-  for (let i = 0; i < 2; i++) {
-    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-    request.mockResolvedValueOnce(Response.json({ status: 0 }))
-  }
-  await queue.load()
-  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }, { path: 'a.txt', file: new File(['xyz'], 'a.txt') }], '42')
-  await queue.run()
-  const restored = new UploadQueue({ account: '1', client, storage, directory })
-  await restored.load()
-  await restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }, { path: 'a.txt', file: new File(['abc'], 'a.txt') }])
-  expect(restored.tasks.map(task => task.status)).toEqual(['queued', 'queued'])
-})
-
 it('does not create a directory cancelled while its destination is being read', async () => {
   const { queue, directory } = fixture()
   let release!: (value: RemoteEntry[]) => void
@@ -159,13 +132,16 @@ it('does not create folders in another account after the login changes', async (
   expect(queue.tasks[0]).toMatchObject({ status: 'failed', error: expect.stringContaining('账号') })
 })
 
-it('requires a new task when a refreshed file has no saved content identity', async () => {
+it('keeps legacy tasks without a saved source unavailable and allows discarding them', async () => {
   const { queue, client, storage, directory } = fixture()
-  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
   const restored = new UploadQueue({ account: '1', client, storage, directory })
   await restored.load()
-  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['xyz'], 'a.txt') }])).rejects.toThrow('重新添加')
+  expect(await restored.restart(restored.tasks[0].id)).toBe(false)
   expect(restored.tasks[0].status).toBe('needs-file')
+  await restored.cancel(restored.tasks[0].id)
+  await restored.clear()
+  expect(restored.tasks).toEqual([])
 })
 
 it('settles the paused request before allowing an immediate continue', async () => {
@@ -212,21 +188,6 @@ it('preserves destinations per batch and resumes paused tasks without retrying f
   expect(restored.tasks.find(task => task.batch === first)?.destination).toBe('根目录 / 工作')
 })
 
-it('recovers matching files while reporting mismatched and missing files in the batch', async () => {
-  const { queue, request, storage, client, directory } = fixture()
-  for (let i = 0; i < 3; i++) {
-    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-    request.mockResolvedValueOnce(Response.json({ status: 0 }))
-  }
-  const batch = await queue.enqueue(['a.txt', 'b.txt', 'c.txt'].map(path => ({ path, file: new File(['abc'], path) })), '42')
-  await queue.run()
-  const restored = new UploadQueue({ account: '1', client, storage, directory })
-  await restored.load()
-  const result = await restored.reselect(batch, [{ path: 'a.txt', file: new File(['abc'], 'a.txt') }, { path: 'b.txt', file: new File(['xyz'], 'b.txt') }])
-  expect(result).toMatchObject({ matched: 1, remaining: 2, issues: [expect.stringContaining('b.txt')] })
-  expect(restored.tasks.map(task => task.status)).toEqual(['queued', 'needs-file', 'needs-file'])
-})
-
 it('clears only settled batches and keeps directory mappings for unfinished files', async () => {
   const { queue, directory, request } = fixture()
   directory.list.mockResolvedValue([])
@@ -242,19 +203,7 @@ it('clears only settled batches and keeps directory mappings for unfinished file
   expect(queue.tasks).toEqual([])
 })
 
-it('restarts an unidentifiable restored task as a new upload with its saved destination', async () => {
-  const { queue, storage, client, directory } = fixture()
-  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42', '工作')
-  const restored = new UploadQueue({ account: '1', client, storage, directory })
-  await restored.load()
-  const id = restored.tasks[0].id
-  expect(await restored.restart(id)).toBe(false)
-  expect(await restored.restart(id, new File(['abc'], 'a.txt'))).toBe(true)
-  expect(restored.tasks).toMatchObject([{ id, status: 'cancelled' }, { target: '42', destination: '工作', status: 'queued' }])
-  expect(restored.tasks[1].id).not.toBe(id)
-})
-
-it('validates restart files before cancellation and keeps the nested destination readable', async () => {
+it('restarts using the retained source and keeps the nested destination readable', async () => {
   const { queue, request, directory } = fixture()
   directory.create.mockResolvedValue('900')
   directory.list.mockImplementation(async cid => cid === '42' ? [{ id: 'old-folder', name: 'folder', directory: true }] : [])
@@ -264,7 +213,6 @@ it('validates restart files before cancellation and keeps the nested destination
   await queue.enqueue([{ path: 'folder/a.txt', file: new File(['abc'], 'a.txt') }], '42', '根目录')
   await queue.run()
   const original = queue.tasks.find(task => !task.directory)!
-  await expect(queue.restart(original.id, new File(['xyz'], 'a.txt'))).rejects.toThrow('内容')
   expect(queue.tasks.find(task => task.id === original.id)?.status).toBe('failed')
   await queue.restart(original.id)
   expect(queue.tasks[queue.tasks.length - 1]).toMatchObject({ status: 'queued', target: '900', destination: '根目录 / folder (1)', path: 'a.txt' })
@@ -293,28 +241,6 @@ it('restores a registered file without asking for its local source', async () =>
   await queue.load()
   await queue.run()
   expect(queue.tasks).toMatchObject([{ status: 'completed', pickcode: 'final', completed: 3 }])
-})
-
-it('reports recovery verification progress and cancels without accepting the selected file', async () => {
-  const { queue, request, storage, directory, client } = fixture()
-  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
-  request.mockResolvedValueOnce(Response.json({ status: 0 }))
-  const batch = await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
-  await queue.run()
-  const restored = new UploadQueue({ account: '1', client, storage, directory })
-  await restored.load()
-  const controller = new AbortController()
-  const progress: number[] = []
-  await expect(restored.reselect(batch, [{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], {
-    signal: controller.signal,
-    progress: (value) => {
-      progress.push(value.completed)
-      if (value.completed)
-        controller.abort()
-    },
-  })).rejects.toThrow()
-  expect(progress).toEqual([0, 3])
-  expect(restored.tasks[0].status).toBe('needs-file')
 })
 
 it('pauses remote confirmation before continuing a restored task', async () => {
@@ -354,4 +280,271 @@ it('pauses remote confirmation before continuing a restored task', async () => {
   await queue.resume()
   await queue.run()
   expect(queue.tasks[0].status).toBe('needs-file')
+})
+
+it('automatically resumes a saved local source after reloading without selecting it again', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: vi.fn(async () => 'granted' as const), requestPermission: vi.fn(async () => 'granted' as const) }
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: file.lastModified } }], '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'restored' }))
+  await restored.run()
+  expect(restored.tasks).toMatchObject([{ status: 'completed', pickcode: 'restored', target: '42' }])
+  expect(handle.requestPermission).not.toHaveBeenCalled()
+})
+
+it('requests permission only on continue and resumes a whole directory after one authorization', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  directory.list.mockResolvedValue([])
+  let permission: PermissionState = 'prompt'
+  const files = ['a.txt', 'b.txt'].map(name => new File(['abc'], name, { lastModified: 100 }))
+  const handle = {
+    kind: 'directory' as const,
+    name: 'folder',
+    queryPermission: vi.fn(async () => permission),
+    requestPermission: vi.fn(async () => permission),
+    async* values() {},
+    getDirectoryHandle: async () => { throw new Error('No nested directory') },
+    getFileHandle: async (name: string) => ({ kind: 'file' as const, name, getFile: async () => files.find(file => file.name === name)!, queryPermission: async () => permission, requestPermission: async () => permission }),
+  }
+  const batch = await queue.enqueue(files.map(file => ({ path: file.name, file, source: { id: 'folder', handle, path: [file.name], modified: 100 } })), '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  await restored.run()
+  expect(restored.tasks.map(task => task.status)).toEqual(['needs-permission', 'needs-permission'])
+  expect(handle.requestPermission).not.toHaveBeenCalled()
+  permission = 'denied'
+  await restored.authorize(batch)
+  expect(restored.tasks.map(task => task.status)).toEqual(['needs-permission', 'needs-permission'])
+  handle.requestPermission.mockImplementationOnce(async () => permission = 'granted')
+  const granting = restored.authorize(batch)
+  expect(handle.requestPermission).toHaveBeenCalledTimes(2)
+  await granting
+  for (let i = 0; i < 2; i++) {
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+    request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: `resumed-${i}` }))
+  }
+  await restored.run()
+  expect(restored.tasks.map(task => task.status)).toEqual(['completed', 'completed'])
+})
+
+it.each(['deleted', 'changed', 'changed-without-hash'] as const)('marks a %s source unavailable instead of retrying or accepting different content', async (reason) => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = {
+    kind: 'file' as const,
+    name: file.name,
+    getFile: async () => {
+      if (reason === 'deleted')
+        throw new DOMException('File removed', 'NotFoundError')
+      return new File(['xyz'], file.name, { lastModified: reason === 'changed' ? 100 : 200 })
+    },
+    queryPermission: async () => 'granted' as const,
+    requestPermission: async () => 'granted' as const,
+  }
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }], '42')
+  if (reason !== 'changed-without-hash') {
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+    request.mockRejectedValueOnce(new Error('response lost'))
+    await queue.run()
+  }
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  request.mockClear()
+  await restored.run()
+  expect(restored.tasks).toMatchObject([{ status: 'needs-file', error: expect.stringContaining(reason === 'deleted' ? '不可用' : '变化') }])
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('preserves an explicit pause across reload and releases the saved source after completion', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }], '42')
+  await queue.pause()
+  const id = queue.tasks[0].id
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  await restored.run()
+  expect(restored.tasks[0].status).toBe('paused')
+  expect(request).not.toHaveBeenCalled()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'resumed' }))
+  await restored.resume()
+  await restored.run()
+  expect(restored.tasks[0].status).toBe('completed')
+  expect(await sources.load(id)).toBeUndefined()
+})
+
+it('checks a lost instant-upload response on reload even without a saved local source', async () => {
+  const { queue, request, directory, storage, client } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockRejectedValueOnce(new Error('response lost'))
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  await queue.run()
+  directory.list.mockResolvedValue([{ id: '900', name: 'a (1).txt', directory: false, sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', size: 3, pickcode: 'registered' }])
+  const restored = new UploadQueue({ account: '1', client, storage, directory })
+  await restored.load()
+  await restored.run()
+  expect(restored.tasks).toMatchObject([{ status: 'completed', pickcode: 'registered' }])
+})
+
+it('checks registration before asking permission when restoring an unfinished multipart upload', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = { kind: 'file' as const, name: file.name, getFile: vi.fn(async () => file), queryPermission: vi.fn(async () => 'prompt' as const), requestPermission: vi.fn(async () => 'granted' as const) }
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }], '42')
+  const task = queue.tasks[0]
+  await storage.save({ version: 1, account: '1', tasks: [{ ...task, status: 'registering', prepared: true, cid: '42', session: {
+    version: 1,
+    filename: file.name,
+    filesize: 3,
+    userid: '1',
+    target: 'U_1_42',
+    sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D',
+    bucket: 'bucket',
+    object: 'object',
+    pickcode: 'pending',
+    callback: { callback: '{}', callback_var: '{}' },
+    uploadId: 'session',
+    partSize: 8388608,
+    parts: [{ partNumber: 1, size: 3, etag: 'part' }],
+    phase: 'registering',
+  } }] })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 0, data: [] }))
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  await restored.run()
+  expect(restored.tasks).toMatchObject([{ status: 'needs-permission', session: { uploadId: 'session', parts: [{ partNumber: 1, size: 3, etag: 'part' }] } }])
+  expect(handle.getFile).not.toHaveBeenCalled()
+  expect(handle.requestPermission).not.toHaveBeenCalled()
+})
+
+it('keeps tasks manageable when the saved local-source storage is unavailable', async () => {
+  const { queue, storage, client, directory, sources } = fixture()
+  await queue.enqueue([{ path: 'a.txt', file: new File(['abc'], 'a.txt') }], '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources: { ...sources, load: async () => {
+    throw new Error('Source database unavailable')
+  } } })
+  await restored.load()
+  expect(restored.tasks).toMatchObject([{ status: 'needs-file', error: expect.stringContaining('本地来源') }])
+  await restored.cancel(restored.tasks[0].id)
+  await restored.clear()
+  expect(restored.tasks).toEqual([])
+})
+
+it('resumes the saved multipart session automatically and reuses server-confirmed parts', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'server-object', callback: { callback: '{}', callback_var: '{}' } }))
+  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
+  request.mockResolvedValueOnce(new Response('<UploadId>saved-session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { status: 400 }))
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }], '42')
+  await queue.run()
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', session: { uploadId: 'saved-session' } })
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  request.mockClear()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>part</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'resumed', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
+  await restored.run()
+  expect(restored.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'resumed', session: { uploadId: 'saved-session' } })
+  expect(request.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+})
+
+it('allows pausing while the remembered file is being opened and never uploads after the pause', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  let opened!: () => void
+  const opening = new Promise<void>(resolve => opened = resolve)
+  let release!: (file: File) => void
+  const handle = { kind: 'file' as const, name: file.name, getFile: () => new Promise<File>((resolve) => {
+    release = resolve
+    opened()
+  }), queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
+  await queue.enqueue([{ path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }], '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  const running = restored.run()
+  await opening
+  const pausing = restored.pause()
+  release(file)
+  await pausing
+  await running
+  expect(restored.tasks[0].status).toBe('paused')
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('does not leave a partial batch when saving a remembered source fails', async () => {
+  const { storage, directory, client, sources } = fixture()
+  const save = vi.fn(sources.save).mockImplementationOnce(sources.save).mockRejectedValueOnce(new Error('Source storage full'))
+  const queue = new UploadQueue({ account: '1', client, storage, directory, sources: { ...sources, save } })
+  await queue.enqueue([{ path: 'existing.txt', file: new File(['existing'], 'existing.txt') }], '42')
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  const handle = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
+  const entry = { path: file.name, file, source: { id: 'origin', handle, path: [], modified: 100 } }
+  await expect(queue.enqueue([entry, entry], '42')).rejects.toThrow('Source storage full')
+  expect(queue.tasks.map(task => task.path)).toEqual(['existing.txt'])
+})
+
+it('runs newly authorized tasks even while another file is still being restored', async () => {
+  const { queue, request, storage, directory, client, sources } = fixture()
+  const file = new File(['abc'], 'b.txt', { lastModified: 100 })
+  let permission: PermissionState = 'prompt'
+  let opened!: () => void
+  const opening = new Promise<void>(resolve => opened = resolve)
+  let release!: (file: File) => void
+  const first = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: async () => permission, requestPermission: async (): Promise<PermissionState> => permission = 'granted' }
+  const second = { ...first, queryPermission: async () => 'granted' as const, getFile: () => new Promise<File>((resolve) => {
+    release = resolve
+    opened()
+  }) }
+  const batch = await queue.enqueue([{ path: file.name, file, source: { id: 'first', handle: first, path: [], modified: 100 } }, { path: file.name, file, source: { id: 'second', handle: second, path: [], modified: 100 } }], '42')
+  const restored = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await restored.load()
+  const running = restored.run()
+  await opening
+  await restored.authorize(batch)
+  const continuing = restored.run()
+  for (let i = 0; i < 2; i++) {
+    request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+    request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: `resumed-${i}` }))
+  }
+  release(file)
+  await Promise.all([running, continuing])
+  expect(restored.tasks.map(task => task.status)).toEqual(['completed', 'completed'])
+})
+
+it('allows abandoning an unavailable legacy source even when the remote upload session has expired', async () => {
+  const { queue, request, storage } = fixture()
+  await storage.save({ version: 1, account: '1', tasks: [{
+    id: 'legacy',
+    batch: 'legacy',
+    path: 'a.txt',
+    name: 'a.txt',
+    target: '42',
+    size: 3,
+    directory: false,
+    status: 'needs-file',
+    completed: 0,
+    speed: 0,
+    session: { version: 1, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'object', pickcode: 'pending', callback: { callback: '{}', callback_var: '{}' }, uploadId: 'expired-session', partSize: 8388608, parts: [], phase: 'uploading' },
+  }] })
+  await queue.load()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
+  request.mockResolvedValueOnce(new Response('', { status: 404 }))
+  await queue.cancel('legacy')
+  expect(queue.tasks[0].status).toBe('cancelled')
+  await queue.clear()
+  expect(queue.tasks).toEqual([])
 })

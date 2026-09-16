@@ -3,22 +3,21 @@
     <UploadButton :tasks="uploads.tasks.value" :scanning="uploads.scanning.value" @open="uploads.open.value = true" />
   </div>
   <UploadWindow :open="uploads.open.value" @update:open="uploads.open.value = $event">
-    <UploadDropzone :destination="recovery ? '原任务（校验后继续）' : uploads.location.value.value?.label" @files="drop">
+    <UploadDropzone :destination="uploads.location.value.value?.label" @files="drop">
       <UploadPanel
         :tasks="uploads.tasks.value" :busy="busy" :ready="uploads.ready.value" :error="uploads.error.value"
-        :destination="uploads.label.value" :custom-target="!!uploads.location.selected.value" :scanning="uploads.scanning.value" :recovery="recovery" :notice="notice"
-        @files="newFiles" @target="changeTarget" @follow="uploads.location.selected.value = null"
+        :destination="uploads.label.value" :custom-target="!!uploads.location.selected.value" :scanning="uploads.scanning.value" :notice="notice"
+        @files="chooseFiles" @target="changeTarget" @follow="uploads.location.selected.value = null"
         @pause="(id, batch) => act(() => uploads.pause(id, batch))"
         @resume="(id, batch) => act(() => uploads.resume(id, batch))"
         @retry="retry" @cancel="(id, batch) => act(() => uploads.cancel(id, batch))"
         @restart="restart" @clear="act(() => uploads.clear())" @check="act(() => uploads.connect(uid))"
-        @reselect="id => { recovery = { batch: id }; notice = ''; uploads.error.value = '' }"
-        @cancel-recovery="verification?.abort()" @recover-files="chooseFiles" @dismiss-recovery="recovery = null"
+        @authorize="batch => act(() => uploads.authorize(batch))"
         @open="cid => { uploads.open.value = false; router.push(`/drive/${cid}`) }"
       />
     </UploadDropzone>
   </UploadWindow>
-  <input ref="files" type="file" multiple class="hidden" aria-label="选择上传文件" @change="changed" @cancel="replacement = ''">
+  <input ref="files" type="file" multiple class="hidden" aria-label="选择上传文件" @change="changed">
 </template>
 
 <script setup lang="ts">
@@ -29,7 +28,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { useUserAqStore } from '@/store/userAq'
-import { dropped } from '@/uploads/entries'
+import { dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
 import UploadButton from './UploadButton.vue'
@@ -45,9 +44,6 @@ const uid = computed(() => String(user.state?.data?.uid ?? ''))
 const files = ref<HTMLInputElement>()
 const working = ref(false)
 const destination = ref({ cid: '0', label: '根目录' })
-const recovery = ref<{ batch: string, result?: string, error?: string, progress?: { name: string, completed: number, total: number } } | null>(null)
-let verification: AbortController | undefined
-const replacement = ref('')
 const notice = ref('')
 const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
 
@@ -78,46 +74,10 @@ async function act<T>(action: () => Promise<T>): Promise<{ value: T } | undefine
 async function accept(entries: UploadEntry[]) {
   if (!entries.length)
     return
-  const context = recovery.value
-  const id = replacement.value
   const target = destination.value
   const result = await act(async () => {
-    if (id) {
-      const selected = entries.filter(entry => entry.file)
-      if (selected.length !== 1)
-        throw new Error('请为此任务选择一个文件')
-      await uploads.restart(id, selected[0].file)
-      replacement.value = ''
-      notice.value = '已创建新的上传任务，目标目录保持不变。'
-      return
-    }
-    if (context) {
-      const controller = new AbortController()
-      verification = controller
-      try {
-        const matched = await uploads.reselect(context.batch, entries, {
-          signal: controller.signal,
-          progress: (value) => { recovery.value = { batch: context.batch, progress: value } },
-        })
-        const message = `已匹配 ${matched.matched} 个文件，${matched.remaining} 个仍待选择。${matched.issues.join('；')}`
-        if (matched.remaining) {
-          recovery.value = { batch: context.batch, result: message }
-        }
-        else {
-          recovery.value = null
-          notice.value = message
-        }
-      }
-      catch (error) {
-        recovery.value = controller.signal.aborted
-          ? { batch: context.batch, result: '已停止校验，原任务保留。' }
-          : { batch: context.batch, error: error instanceof Error ? error.message : String(error) }
-      }
-      finally { verification = undefined }
-      return
-    }
     await uploads.enqueue(entries, target.cid, target.label)
-    notice.value = `已添加 ${entries.filter(entry => entry.file).length} 个文件到上传队列。`
+    notice.value = `已添加 ${entries.filter(entry => entry.file).length} 个文件到上传队列。${entries.some(entry => entry.file && !entry.source) ? '部分文件仅能在当前页面继续上传，请保持页面打开。' : ''}`
   })
   if (result)
     uploads.error.value = ''
@@ -127,39 +87,43 @@ function snapshot() {
   notice.value = ''
 }
 async function chooseFiles() {
-  if (!recovery.value && !replacement.value && !uploads.location.value.value)
-    await changeTarget()
-  if (!recovery.value && !replacement.value && !uploads.location.value.value)
-    return
   snapshot()
-  files.value?.click()
+  try {
+    /** 先打开本地选择器，避免等待目标目录弹窗后丢失用户激活。 */
+    const entries = await picked()
+    if (!entries) {
+      files.value?.click()
+      return
+    }
+    await selected(entries)
+  }
+  catch (error) { fail(error) }
 }
-function newFiles() {
-  recovery.value = null
-  replacement.value = ''
-  chooseFiles()
+async function selected(entries: UploadEntry[]) {
+  if (!entries.length)
+    return
+  if (!uploads.location.value.value) {
+    await changeTarget()
+    if (!uploads.location.value.value)
+      return
+    snapshot()
+  }
+  await accept(entries)
 }
 function changed(event: Event) {
   const input = event.target as HTMLInputElement
   const entries = Array.from(input.files ?? []).map(file => ({ path: file.webkitRelativePath || file.name, file }))
   input.value = ''
-  void accept(entries)
+  void selected(entries).catch(fail)
 }
 async function drop(event: DragEvent) {
   if (busy.value)
     return
-  replacement.value = ''
   snapshot()
   try {
     const entries = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
-    if (!recovery.value && !uploads.location.value.value) {
-      await changeTarget()
-      if (!uploads.location.value.value)
-        return
-      snapshot()
-    }
     if (entries)
-      await accept(entries)
+      await selected(entries)
   }
   catch (error) { fail(error) }
 }
@@ -180,10 +144,7 @@ async function retry(id?: string, batch?: string) {
 }
 async function restart(id: string) {
   const result = await act(() => uploads.restart(id))
-  if (result?.value === false) {
-    recovery.value = null
-    replacement.value = id
-    chooseFiles()
-  }
+  if (result?.value)
+    notice.value = '已创建新的上传任务，目标目录保持不变。'
 }
 </script>

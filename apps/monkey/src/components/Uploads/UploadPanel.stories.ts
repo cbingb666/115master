@@ -7,7 +7,7 @@ import UploadPanel from './UploadPanel.vue'
 const tasks: UploadTask[] = [
   { id: 'directory', batch: 'batch', path: '旅行', name: '旅行', target: '42', destination: '根目录 / 旅行', size: 0, directory: true, status: 'paused', completed: 0, speed: 0 },
   { id: 'first', batch: 'batch', path: '旅行/video.mp4', name: 'video.mp4', target: '42', destination: '根目录 / 旅行', cid: '43', size: 104857600, directory: false, status: 'uploading', completed: 52428800, speed: 1048576 },
-  { id: 'second', batch: 'batch', path: '旅行/a.txt', name: 'a (1).txt', target: '42', destination: '根目录 / 旅行', cid: '43', size: 3, sha1: 'saved', directory: false, status: 'needs-file', completed: 0, speed: 0 },
+  { id: 'second', batch: 'batch', path: '旅行/a.txt', name: 'a (1).txt', target: '42', destination: '根目录 / 旅行', cid: '43', size: 3, sha1: 'saved', directory: false, status: 'needs-permission', completed: 0, speed: 0 },
   { id: 'third', batch: 'other', path: '报告.pdf', name: '报告 (1).pdf', target: '50', destination: '根目录 / 工作', cid: '50', size: 300, directory: false, status: 'completed', instant: true, completed: 300, speed: 0 },
 ]
 const meta = preview.meta({
@@ -25,7 +25,6 @@ export const Transfer = meta.story({
     setup() {
       const records = ref(structuredClone(tasks))
       const action = ref('尚未操作')
-      const recovery = ref<{ batch: string } | null>(null)
       const pause = (id?: string) => {
         records.value.forEach((task) => {
           if (task.status === 'uploading' && (!id || task.id === id))
@@ -33,12 +32,12 @@ export const Transfer = meta.story({
         })
         action.value = '已暂停'
       }
-      return { records, action, pause, recovery }
+      return { records, action, pause }
     },
-    template: '<div class="mx-auto max-w-xl p-4"><UploadPanel :tasks="records" :recovery="recovery" destination="根目录 / 新目录" @pause="pause" @resume="action = \'已继续\'" @reselect="id => { recovery = { batch: id }; action = \'重新选择原文件\' }" @cancel="action = \'已取消\'" @clear="action = \'记录已清除\'" /><output aria-live="polite">{{ action }}</output></div>',
+    template: '<div class="mx-auto max-w-xl p-4"><UploadPanel :tasks="records" destination="根目录 / 新目录" @pause="pause" @resume="action = \'已继续\'" @authorize="action = \'已请求授权\'" @cancel="action = \'已取消\'" @clear="action = \'记录已清除\'" /><output aria-live="polite">{{ action }}</output></div>',
   }),
 })
-Transfer.test('pauses a file and offers recovery for a missing local file', async ({ canvasElement }) => {
+Transfer.test('pauses a file and requests source permission without selecting files', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expect(canvas.getByText('新增文件上传到：根目录 / 新目录')).toBeVisible()
   await expect(canvas.getByText('根目录 / 旅行')).toBeVisible()
@@ -52,11 +51,9 @@ Transfer.test('pauses a file and offers recovery for a missing local file', asyn
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: /需要处理/ })).toHaveFocus()
   await expect(canvas.getByRole('tab', { name: /需要处理/ })).toHaveAttribute('aria-selected', 'true')
-  await userEvent.click(canvas.getByRole('button', { name: '恢复 旅行' }))
-  await expect(canvas.getByRole('status')).toHaveTextContent('重新选择原文件')
-  const recovery = within(canvas.getByRole('group', { name: '恢复上传：旅行' }))
-  await expect(recovery.getByRole('button', { name: '选择原文件' })).toHaveFocus()
-  await expect(recovery.getByText('根目录 / 旅行')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '继续上传 旅行' }))
+  await expect(canvas.getByRole('status')).toHaveTextContent('已请求授权')
+  await expect(canvas.queryByRole('button', { name: /选择原文件/ })).not.toBeInTheDocument()
 })
 Transfer.test('confirms batch cancellation and keeps completed results accessible', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
@@ -108,12 +105,12 @@ Unfinished.test('does not present transferred bytes as a completed upload', asyn
 Unfinished.test('opens the category that contains restored tasks', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expect(canvas.getByRole('tab', { name: '需要处理 1' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByRole('button', { name: '恢复 example.zip' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '放弃 example.zip' })).toBeVisible()
 })
 
 Unfinished.test('shows the file problem without expanding a single-file batch', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByText('本地文件访问已中断，选择原文件后可继续。')).toBeVisible()
+  await expect(canvas.getByText('未保存可恢复的本地来源，无法继续此任务。')).toBeVisible()
   await expect(canvas.queryByRole('button', { name: '展开 example.zip' })).not.toBeInTheDocument()
   await expect(canvas.getByRole('progressbar', { name: '数据传输进度' })).toHaveAttribute('value', '100')
 })
@@ -130,20 +127,17 @@ export const Verifying = meta.story({
   render: () => ({
     components: { UploadPanel },
     setup() {
-      const records = [{ id: 'restore', batch: 'restore', path: 'example.zip', name: 'example.zip', target: '0', destination: '根目录', size: 100, completed: 0, speed: 0, directory: false, status: 'needs-file' as const, sha1: 'saved' }]
-      const recovery = ref<{ batch: string, result?: string, progress?: { name: string, completed: number, total: number } }>({ batch: 'restore', progress: { name: 'example.zip', completed: 50, total: 100 } })
-      const stop = () => recovery.value = { batch: 'restore', result: '已停止校验，原任务保留。' }
-      return { records, recovery, stop }
+      const records = ref<UploadTask[]>([{ id: 'restore', batch: 'restore', path: 'example.zip', name: 'example.zip', target: '0', destination: '根目录', size: 100, completed: 0, preparedBytes: 50, speed: 0, directory: false, status: 'hashing', sha1: 'saved' }])
+      const pause = () => records.value[0].status = 'paused'
+      return { records, pause }
     },
-    template: '<div class="mx-auto max-w-xl p-4"><UploadPanel :tasks="records" :recovery="recovery" :busy="!!recovery.progress" @cancel-recovery="stop" /></div>',
+    template: '<div class="mx-auto max-w-xl p-4"><UploadPanel :tasks="records" @pause="pause" /></div>',
   }),
 })
-Verifying.test('keeps verification progress visible and allows stopping while other actions are busy', async ({ canvasElement }) => {
+Verifying.test('shows automatic source verification progress and allows pausing', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const recovery = within(canvas.getByRole('group', { name: '恢复上传：example.zip' }))
-  await expect(recovery.getByRole('progressbar', { name: '校验原文件' })).toHaveAttribute('value', '50')
-  await expect(recovery.getByRole('button', { name: '选择原文件' })).toBeDisabled()
-  await userEvent.click(recovery.getByRole('button', { name: '停止校验' }))
-  await expect(recovery.getByRole('status')).toHaveTextContent('已停止校验，原任务保留。')
-  await expect(recovery.getByRole('button', { name: '选择原文件' })).toBeEnabled()
+  await expect(canvas.getByRole('progressbar', { name: '正在准备文件 example.zip' })).toHaveAttribute('value', '50')
+  await expect(canvas.queryByRole('button', { name: /选择原文件/ })).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '暂停 example.zip' }))
+  await expect(canvas.getByRole('button', { name: '继续 example.zip' })).toBeVisible()
 })

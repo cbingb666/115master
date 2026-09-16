@@ -95,7 +95,7 @@
           {{ group.summary.completed }} / {{ group.summary.count }} 个文件已完成<span v-if="group.summary.issues"> · {{ group.summary.issues }} 项需要处理</span><span v-if="group.items.every(task => task.status === 'completed')"> · 本批上传完成</span>
         </p>
         <progress v-if="!group.single && group.items.some(active)" class="progress progress-primary mt-2 w-full" :aria-label="`${group.name} 上传进度`" :value="group.summary.percent" :max="100" />
-        <div v-if="!group.single || group.items.every(finished)" class="mt-2 flex flex-wrap gap-2">
+        <div v-if="!group.single || group.items.every(finished) || group.items.some(task => task.status === 'needs-permission')" class="mt-2 flex flex-wrap gap-2">
           <Button v-if="!group.single && group.items.some(active)" size="sm" :disabled="busy" @click="emit('pause', undefined, group.id)">
             暂停本批
           </Button>
@@ -105,11 +105,11 @@
           <Button v-if="!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart')" size="sm" :disabled="busy" @click="emit('retry', undefined, group.id)">
             重试本批失败项
           </Button>
-          <Button v-if="group.items.some(task => task.status === 'needs-file' && (task.sha1 || task.session))" size="sm" :disabled="busy" :aria-label="`恢复 ${group.name}`" @click="emit('reselect', group.id)">
-            选择原文件继续
+          <Button v-if="group.items.some(task => task.status === 'needs-permission')" size="sm" :disabled="busy" :aria-label="`继续上传 ${group.name}`" @click="emit('authorize', group.id)">
+            继续上传
           </Button>
           <Button v-if="!group.single && !group.items.every(finished)" size="sm" :disabled="busy" :aria-label="`取消 ${group.name} 的未完成任务`" @click="ask(group.id)">
-            取消本批
+            {{ group.items.every(task => finished(task) || ['needs-file', 'needs-permission'].includes(task.status)) ? '放弃本批' : '取消本批' }}
           </Button>
           <Button v-if="group.items.every(finished)" size="sm" @click="emit('open', group.target)">
             查看文件
@@ -128,41 +128,12 @@
             </Button>
           </div>
         </div>
-        <div v-if="recovery?.batch === group.id" :id="`${id}-recovery`" class="bg-base-200 flex flex-col gap-2 rounded-xl p-3 text-sm" role="group" :aria-label="`恢复上传：${group.name}`">
-          <p class="font-medium">
-            恢复 {{ group.name }}
-          </p>
-          <p class="text-base-content/70 break-all">
-            {{ group.destination }}
-          </p>
-          <p>拖入原文件或文件夹，自动匹配并校验后继续上传。</p>
-          <div v-if="recovery.progress" class="flex flex-col gap-2">
-            <p role="status" class="break-all">
-              正在校验原文件：{{ recovery.progress.name }}
-            </p>
-            <progress class="progress progress-primary w-full" aria-label="校验原文件" :value="recovery.progress.completed" :max="Math.max(1, recovery.progress.total)" />
-            <p class="text-base-content/70">
-              {{ size(recovery.progress.completed) }} / {{ size(recovery.progress.total) }}
-            </p>
-            <Button size="sm" @click="emit('cancelRecovery')">
-              停止校验
-            </Button>
-          </div>
-          <p v-if="recovery.error" role="alert" class="text-error break-words">
-            {{ recovery.error }}
-          </p>
-          <p v-if="recovery.result" role="status">
-            {{ recovery.result }}
-          </p>
-          <div class="flex flex-wrap gap-2">
-            <Button size="sm" :disabled="busy" @click="emit('recoverFiles')">
-              选择原文件
-            </Button>
-            <Button size="sm" :disabled="busy" @click="emit('dismissRecovery')">
-              收起恢复提示
-            </Button>
-          </div>
-        </div>
+        <p v-if="group.items.some(task => task.status === 'needs-permission')" class="text-warning mt-2 text-sm">
+          需要读取本地来源。点击“继续上传”授权后恢复，即可恢复。
+        </p>
+        <p v-if="!group.single && group.items.some(task => task.status === 'needs-file')" class="text-warning mt-2 text-sm">
+          本批有 {{ group.items.filter(task => task.status === 'needs-file').length }} 项本地来源不可用，无法继续。可展开查看原因或放弃任务。
+        </p>
         <ul v-if="group.single || expanded[group.id]" class="divide-base-content/10 divide-y" :class="!group.single && 'mt-3'" aria-label="上传文件列表">
           <li v-for="task in group.visible.slice(0, limit)" :key="task.id" :class="group.single ? 'pt-2' : 'py-3'">
             <div v-if="!group.single" class="flex justify-between gap-2">
@@ -176,34 +147,31 @@
               {{ task.status === 'hashing' ? '正在校验文件内容，不计入上传进度' : `${size(task.completed)} / ${size(task.size)}` }}
             </p>
             <p v-if="task.status === 'needs-file'" class="text-warning mt-2 text-xs">
-              {{ task.sha1 || task.session ? '本地文件访问已中断，选择原文件后可继续。' : '原任务未完成内容校验，请重新上传。' }}
+              {{ task.error || '未保存可恢复的本地来源，无法继续此任务。' }}
             </p>
             <p v-if="task.status === 'failed'" class="text-error mt-2 text-xs">
               {{ remedy(task) }}
             </p>
-            <details v-if="task.error && ['failed', 'needs-file'].includes(task.status)" class="text-base-content/60 mt-1 text-xs">
+            <details v-if="task.error && task.status === 'failed'" class="text-base-content/60 mt-1 text-xs">
               <summary>错误详情</summary><p class="mt-1 break-words">
                 {{ task.error }}
               </p>
             </details>
             <div v-if="!finished(task)" class="mt-2 flex flex-wrap gap-2">
-              <Button v-if="group.single && task.status === 'needs-file' && (task.sha1 || task.session)" size="sm" :disabled="busy" :aria-label="`恢复 ${group.name}`" @click="emit('reselect', group.id)">
-                选择原文件继续
-              </Button>
               <Button v-if="active(task)" size="sm" :disabled="busy" :aria-label="`暂停 ${task.name}`" @click="emit('pause', task.id)">
                 暂停
               </Button>
               <Button v-if="task.status === 'paused'" size="sm" :disabled="busy" :aria-label="`继续 ${task.name}`" @click="emit('resume', task.id)">
                 继续
               </Button>
-              <Button v-if="(!active(task) && task.remedy === 'restart') || (task.status === 'needs-file' && !task.sha1 && !task.session)" size="sm" :disabled="busy" @click="emit('restart', task.id)">
+              <Button v-if="task.status === 'failed' && task.remedy === 'restart' && task.restartable" size="sm" :disabled="busy" @click="emit('restart', task.id)">
                 重新上传
               </Button>
-              <Button v-else-if="task.status === 'failed'" size="sm" :disabled="busy" @click="emit('retry', task.id)">
+              <Button v-else-if="task.status === 'failed' && task.remedy !== 'restart'" size="sm" :disabled="busy" @click="emit('retry', task.id)">
                 {{ task.remedy === 'relogin' ? '重新登录' : task.remedy === 'verify' ? '去验证' : '重试' }}
               </Button>
-              <Button size="sm" :disabled="busy" :aria-label="`取消 ${task.name}`" @click="task.directory ? ask(group.id, task.id) : emit('cancel', task.id)">
-                取消
+              <Button size="sm" :disabled="busy" :aria-label="`${['needs-file', 'needs-permission'].includes(task.status) ? '放弃' : '取消'} ${task.name}`" @click="task.directory ? ask(group.id, task.id) : emit('cancel', task.id)">
+                {{ ['needs-file', 'needs-permission'].includes(task.status) ? '放弃任务' : '取消' }}
               </Button>
             </div>
           </li>
@@ -229,13 +197,13 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { active, attention, current, finished, summarize } from '@/uploads/presentation'
 
-const props = withDefaults(defineProps<{ tasks: readonly UploadTask[], busy?: boolean, ready?: boolean, error?: string, destination?: string, customTarget?: boolean, scanning?: { files: number, folders: number } | null, recovery?: { batch: string, result?: string, error?: string, progress?: { name: string, completed: number, total: number } } | null, notice?: string }>(), { busy: false, ready: true, error: '', destination: '根目录', customTarget: false, scanning: null, recovery: null, notice: '' })
+const props = withDefaults(defineProps<{ tasks: readonly UploadTask[], busy?: boolean, ready?: boolean, error?: string, destination?: string, customTarget?: boolean, scanning?: { files: number, folders: number } | null, notice?: string }>(), { busy: false, ready: true, error: '', destination: '根目录', customTarget: false, scanning: null, notice: '' })
 const emit = defineEmits<{
   pause: [id?: string, batch?: string]
   resume: [id?: string, batch?: string]
   retry: [id?: string, batch?: string]
   cancel: [id?: string, batch?: string]
-  reselect: [batch: string]
+  authorize: [batch: string]
   restart: [id: string]
   open: [cid: string]
   files: []
@@ -243,12 +211,9 @@ const emit = defineEmits<{
   follow: []
   clear: []
   check: []
-  recoverFiles: []
-  dismissRecovery: []
-  cancelRecovery: []
 }>()
 const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
-const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '正在准备文件', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '等待选择原文件', 'failed': '需要处理', 'completed': '已完成', 'cancelled': '已取消' }
+const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '正在准备文件', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '本地来源不可用', 'needs-permission': '等待授权', 'failed': '需要处理', 'completed': '已完成', 'cancelled': '已取消' }
 const tabs = [
   { id: 'active', label: '进行中', match: (task: UploadTask) => active(task) || task.status === 'paused' },
   { id: 'attention', label: '需要处理', match: attention },
@@ -261,15 +226,6 @@ watch(() => props.tasks.length, (count, previous) => {
 }, { immediate: true })
 const expanded = ref<Record<string, boolean>>({})
 const id = useId()
-watch(() => props.recovery?.batch, async (batch, previous) => {
-  if (!batch || batch === previous)
-    return
-  tab.value = 'attention'
-  await nextTick()
-  const panel = document.getElementById(`${id}-recovery`)
-  panel?.querySelector<HTMLButtonElement>('button')?.focus()
-  panel?.scrollIntoView({ block: 'nearest' })
-})
 const cancelling = ref<{ batch: string, id?: string } | null>(null)
 const limit = ref(50)
 const totals = computed(() => summarize(current(props.tasks)))
