@@ -654,6 +654,19 @@ describe('回收站页面', () => {
     expect(root.textContent).not.toContain('已彻底删除 1 项')
   })
 
+  it('清空成功后立即移除当前列表，即使刷新接口暂时返回旧快照', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    await globalAction('清空回收站')
+    const confirmation = await dialog()
+    await password('012345')
+    api.cleanAllRbFiles.mockResolvedValue({ state: true })
+    api.getRbList.mockResolvedValue(response(files))
+    button('确认清空', confirmation).click()
+    await vi.waitFor(() => expect(root.textContent).toContain('回收站为空'))
+    expect(root.querySelector('[aria-label="回收站文件"]')).toBeNull()
+  })
+
   it.each([
     { name: '空数组', data: [] },
     { name: '空对象', data: {} },

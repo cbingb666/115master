@@ -286,7 +286,19 @@ const TrashContent = defineComponent({
         open.value = false
         password.value = ''
         selection.clear()
-        await load()
+        if (kind.value === 'clear') {
+          generation++
+          items.value = []
+          total.value = 0
+          page.value = 1
+          error.value = ''
+          moreError.value = ''
+          loading.value = false
+          loadingMore.value = false
+        }
+        else {
+          await load()
+        }
       }
       catch (cause) {
         failure.value = cause instanceof Error ? cause.message : '操作失败，请重试。'
