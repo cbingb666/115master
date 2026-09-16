@@ -98,5 +98,11 @@ Unfinished.test('does not present transferred bytes as a completed upload', asyn
   await expect(canvas.getByText('待处理', { exact: true })).toBeVisible()
   await expect(canvas.getByText('数据已传输，仍有任务未保存到网盘。')).toBeVisible()
   await expect(canvas.queryByText('100%', { exact: true })).not.toBeInTheDocument()
-  await expect(canvas.getByText('0 / 1 个文件已完成', { exact: true })).toBeVisible()
+  await expect(canvas.getAllByText('0 / 1 个文件已完成', { exact: true })[0]).toBeVisible()
+})
+
+Unfinished.test('opens the category that contains restored tasks', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('tab', { name: '需要处理 1' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('button', { name: '恢复 example.zip' })).toBeVisible()
 })

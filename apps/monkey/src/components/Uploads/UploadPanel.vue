@@ -192,7 +192,7 @@
 import type { TaskStatus, UploadTask } from '@/uploads/queue'
 import { Button } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { active, attention, finished, summarize } from '@/uploads/presentation'
 
@@ -221,6 +221,10 @@ const tabs = [
   { id: 'finished', label: '已结束', match: finished },
 ]
 const tab = ref('active')
+watch(() => props.tasks.length, (count, previous) => {
+  if (count && !previous)
+    tab.value = tabs.find(option => props.tasks.some(option.match))?.id ?? 'active'
+}, { immediate: true })
 const expanded = ref<Record<string, boolean>>({})
 const id = useId()
 const cancelling = ref<{ batch: string, id?: string } | null>(null)

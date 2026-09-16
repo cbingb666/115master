@@ -388,13 +388,14 @@
         "test"
       ],
       "tests": [
-        "app-uploadpanel--unfinished:does-not-present-transferred-bytes-as-a-completed-upload"
+        "app-uploadpanel--unfinished:does-not-present-transferred-bytes-as-a-completed-upload",
+        "app-uploadpanel--unfinished:opens-the-category-that-contains-restored-tasks"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
         {
           "selector": "[role=\"tab\"][aria-selected=\"true\"]",
-          "text": "进行中 0"
+          "text": "需要处理 1"
         }
       ]
     }
