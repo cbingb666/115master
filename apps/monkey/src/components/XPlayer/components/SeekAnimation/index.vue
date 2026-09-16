@@ -9,7 +9,7 @@
       :data-direction="feedback.direction"
       :data-fading="feedback.fading"
       role="status"
-      :aria-label="`${feedback.direction === 'forward' ? '快进' : '快退'} ${seconds} 秒`"
+      :aria-label="label"
     >
       <div class="flex flex-col items-center gap-1">
         <div class="seek-arrows flex gap-px" :class="feedback.direction === 'backward' ? 'rotate-180' : ''" aria-hidden="true">
@@ -24,7 +24,7 @@
             <path d="M 1.5 2 L 11.5 8 L 1.5 14 Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
           </svg>
         </div>
-        <span class="text-[13px] leading-4 font-medium tabular-nums">{{ seconds }} <span class="text-[11px]">秒</span></span>
+        <span class="text-[13px] leading-4 font-medium tabular-nums">{{ value }} <span class="text-[11px]">{{ unit }}</span></span>
       </div>
     </div>
   </div>
@@ -35,7 +35,13 @@ import type { SeekFeedback } from '../../hooks/useSeekFeedback'
 import { computed } from 'vue'
 
 const props = defineProps<{ feedback: SeekFeedback | null }>()
-const seconds = computed(() => Number((props.feedback?.seconds ?? 0).toFixed(1)))
+const value = computed(() => props.feedback?.kind === 'rate'
+  ? props.feedback.rate
+  : Number((props.feedback?.seconds ?? 0).toFixed(1)))
+const unit = computed(() => props.feedback?.kind === 'rate' ? '×' : '秒')
+const label = computed(() => props.feedback?.kind === 'rate'
+  ? `快速播放 ${value.value} 倍`
+  : `${props.feedback?.direction === 'forward' ? '快进' : '快退'} ${value.value} 秒`)
 </script>
 
 <style scoped>

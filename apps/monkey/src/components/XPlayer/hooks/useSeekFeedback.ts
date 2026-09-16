@@ -1,24 +1,27 @@
 import { onScopeDispose, shallowRef } from 'vue'
 
-export interface SeekFeedback {
+export type SeekFeedback = {
   direction: 'forward' | 'backward'
-  seconds: number
   sequence: number
   fading: boolean
-}
+} & ({ kind: 'seek', seconds: number } | { kind: 'rate', rate: number })
 
-/** 快进 / 快退的独立画面反馈。 */
+/** 快进、快退与长按快速播放的独立画面反馈。 */
 export function useSeekFeedback() {
   const message = shallowRef<SeekFeedback | null>(null)
   let sequence = 0
   let timeout: ReturnType<typeof setTimeout> | undefined
   let fade: ReturnType<typeof setTimeout> | undefined
 
-  function clear() {
+  function cancel() {
     clearTimeout(timeout)
     clearTimeout(fade)
     timeout = undefined
     fade = undefined
+  }
+
+  function clear() {
+    cancel()
     message.value = null
   }
 
@@ -26,11 +29,11 @@ export function useSeekFeedback() {
     if (!Number.isFinite(seconds) || seconds === 0)
       return
     const direction = seconds > 0 ? 'forward' : 'backward'
-    const previous = message.value?.direction === direction ? message.value.seconds : 0
+    const previous = message.value?.kind === 'seek' && message.value.direction === direction ? message.value.seconds : 0
     const current = message.value?.direction === direction ? message.value.sequence : ++sequence
-    clearTimeout(timeout)
-    clearTimeout(fade)
+    cancel()
     message.value = {
+      kind: 'seek',
       direction,
       seconds: previous + Math.abs(seconds),
       sequence: current,
@@ -43,6 +46,29 @@ export function useSeekFeedback() {
     timeout = setTimeout(clear, 700)
   }
 
+  function hold(rate: number) {
+    if (!Number.isFinite(rate) || rate <= 0)
+      return
+    if (message.value?.kind === 'rate' && message.value.rate === rate && !message.value.fading)
+      return
+    cancel()
+    message.value = {
+      kind: 'rate',
+      direction: 'forward',
+      sequence: message.value?.direction === 'forward' ? message.value.sequence : ++sequence,
+      rate,
+      fading: false,
+    }
+  }
+
+  function release() {
+    if (message.value?.kind !== 'rate')
+      return
+    cancel()
+    message.value = { ...message.value, fading: true }
+    timeout = setTimeout(clear, 200)
+  }
+
   onScopeDispose(clear)
-  return { message, show }
+  return { message, show, hold, release }
 }

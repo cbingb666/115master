@@ -2,7 +2,6 @@ import type { PlayerContext } from './usePlayerProvide'
 import type { HudMessage } from '@/components/XPlayer/components/HUD/index'
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import { getVolumeIcon } from '@/components/XPlayer/utils/icon'
-import { formatTime } from '@/components/XPlayer/utils/time'
 import { I } from '@/icons'
 
 /** 消息持续时间选项 */
@@ -58,16 +57,6 @@ export function useHud(ctx: PlayerContext) {
       timeoutId = null
     }
     currentMessage.value = null
-  }
-
-  /** 获取当前播放进度百分比 */
-  const getCurrentProgressPercentage = () => {
-    if (!ctx.playerCore.value)
-      return 0
-
-    return ctx.playerCore.value.duration > 0
-      ? (ctx.playerCore.value.currentTime / ctx.playerCore.value.duration) * 100
-      : 0
   }
 
   /** 显示进度跳转HUD */
@@ -188,23 +177,6 @@ export function useHud(ctx: PlayerContext) {
     })
   }
 
-  /** 显示长按快进HUD */
-  const showLongPressFastForward = () => {
-    const rate = ctx.playbackRate.longPressRate
-    /** 计算当前进度百分比 */
-    const currentProgress = getCurrentProgressPercentage()
-    show({
-      title: `快速播放 ${rate.value}x`,
-      icon: I.ROCKET_LAUNCH,
-      value: `${formatTime(ctx.playerCore.value?.currentTime || 0)}`,
-      progress: {
-        max: 100,
-        min: 0,
-        value: currentProgress,
-      },
-    })
-  }
-
   // 组件卸载时清理定时器
   onUnmounted(() => {
     if (timeoutId !== null) {
@@ -221,7 +193,6 @@ export function useHud(ctx: PlayerContext) {
     showMute,
     showPlaybackRate,
     showVolume,
-    showLongPressFastForward,
     showResumeSuspended,
   }
 }

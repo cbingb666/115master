@@ -48,7 +48,8 @@ const PLAY_ACTION_MAP = withGroup({
         if (!ctx.playbackRate?.fastForward.value) {
           ctx.playbackRate?.startLongPressFastForward()
         }
-        ctx.hud?.showLongPressFastForward()
+        if (ctx.playbackRate?.fastForward.value)
+          ctx.seekFeedback?.hold(ctx.playbackRate.longPressRate.value)
         return
       }
       const value = getSeekSeconds(ctx)
@@ -58,7 +59,7 @@ const PLAY_ACTION_MAP = withGroup({
     keyup: async (ctx) => {
       if (ctx.playbackRate?.fastForward.value) {
         ctx.playbackRate?.stopLongPressFastForward()
-        ctx.hud?.clear()
+        ctx.seekFeedback?.release()
       }
     },
   },
