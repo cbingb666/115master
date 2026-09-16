@@ -47,6 +47,8 @@ const meta = preview.type<{ args: { phase: ExtractionState['phase'], progress: n
     components: { Button, Dialog, ExtractActions, ExtractContent },
     setup() {
       const opened = ref(false)
+      const password = ref('')
+      const form = 'extract-password-story'
       let failed = false
       const flow = createExtraction({
         getExtractStatus: async () => success({ extract_status: { unzip_status: 4, progress: 100 } }),
@@ -80,7 +82,7 @@ const meta = preview.type<{ args: { phase: ExtractionState['phase'], progress: n
       async function quick() {
         await flow.save('30', { path: [], items: files })
       }
-      return { args, flow, opened, close, quick }
+      return { args, flow, opened, password, form, close, quick }
     },
     template: `
       <div class="mx-auto max-w-3xl">
@@ -88,14 +90,15 @@ const meta = preview.type<{ args: { phase: ExtractionState['phase'], progress: n
         <component :is="args.modal ? 'Dialog' : 'div'" v-bind="args.modal ? { open: opened, label: '解压缩', size: flow.state.phase === 'ready' ? 'xl' : 'md', inset: false } : {}" @update:open="opened = $event">
           <ExtractContent
             :name="args.name" :picking="args.picking" :state="flow.state" :error="args.error"
+            v-model:password="password" :form="form"
             @toggle="flow.toggle" @navigate="flow.browse"
             @more="flow.loadMore" @unlock="flow.unlock" @retry="flow.retry" @quick="quick"
           />
           <template v-if="args.modal" #actions>
-            <ExtractActions :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
+            <ExtractActions :state="flow.state" :password="password" :form="form" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
           </template>
         </component>
-        <ExtractActions v-if="!args.modal" :state="flow.state" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
+        <ExtractActions v-if="!args.modal" :state="flow.state" :password="password" :form="form" :picking="args.picking" @close="close" @save="flow.save('20')" @quick="quick" />
       </div>
     `,
   }),
@@ -168,15 +171,39 @@ Default.test('selects an archive file with the context menu and saves it', async
 
 export const Password = meta.story({ name: '输入密码', args: { phase: 'password' } })
 
+Password.test('sizes non-browsing states to their content', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('region', { name: '压缩包内容' }).getBoundingClientRect().height).toBeLessThan(384)
+})
+
 Password.test('submits the password with Enter and shows the archive contents', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await userEvent.type(canvas.getByLabelText('解压密码'), 'sample{Enter}')
   await waitFor(() => expect(canvas.getByRole('list', { name: '解压文件列表' })).toBeVisible())
 })
 
+Password.test('places the extract action after close in the dialog footer', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const footer = within(canvas.getByRole('group', { name: '解压操作' }))
+  const close = footer.getByRole('button', { name: '关闭' })
+  const extract = footer.getByRole('button', { name: '解压' })
+  await expect(canvas.queryByRole('button', { name: '继续解压' })).not.toBeInTheDocument()
+  await expect(extract.getBoundingClientRect().left).toBeGreaterThan(close.getBoundingClientRect().right)
+  await expect(extract).toBeDisabled()
+  await userEvent.type(canvas.getByLabelText('解压密码'), 'sample')
+  await expect(extract).toBeEnabled()
+  await userEvent.click(extract)
+  await waitFor(() => expect(canvas.getByRole('list', { name: '解压文件列表' })).toBeVisible())
+})
+
 export const Extracting = meta.story({ name: '解压进度', args: { phase: 'extracting' } })
 export const Saving = meta.story({ name: '保存进度', args: { phase: 'saving', progress: 25 } })
 export const Failed = meta.story({ name: '解压失败', args: { phase: 'error' } })
+
+Failed.test('sizes the failure state to its content', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('region', { name: '压缩包内容' }).getBoundingClientRect().height).toBeLessThan(384)
+})
 
 Default.test('extracts the whole archive with the shortcut', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

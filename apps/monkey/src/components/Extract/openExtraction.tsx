@@ -17,11 +17,13 @@ interface ExtractOptions {
 /** 弹窗生命周期与目录选择；返回 true 表示文件已保存，可刷新调用方列表。 */
 export async function openExtraction(options: ExtractOptions): Promise<boolean> {
   const extraction = createExtraction(options.api, options.file.pc)
+  const password = ref('')
   const picking = ref(false)
   const preparing = ref(false)
   const error = ref('')
   const parent = options.file.fc === 1 ? options.file.cid ?? options.file.pid ?? '0' : options.file.pid || '0'
   const name = options.file.n.replace(/(?:\.tar)?\.(?:zip|rar|7z|tar|gz|bz2|xz|part)$/i, '') || options.file.n
+  const form = `extract-password-${options.file.pc}`
   let folder: string | undefined
   let saved = false
 
@@ -107,6 +109,8 @@ export async function openExtraction(options: ExtractOptions): Promise<boolean> 
     actions: () => (
       <ExtractActions
         state={extraction.state}
+        form={form}
+        password={password.value}
         picking={picking.value}
         quick={preparing.value}
         onClose={() => {
@@ -121,6 +125,9 @@ export async function openExtraction(options: ExtractOptions): Promise<boolean> 
       <ExtractContent
         name={options.file.n}
         state={extraction.state}
+        form={form}
+        password={password.value}
+        onUpdate:password={(value: string) => password.value = value}
         picking={picking.value}
         error={error.value}
         onToggle={extraction.toggle}

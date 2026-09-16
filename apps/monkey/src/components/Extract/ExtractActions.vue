@@ -7,6 +7,17 @@
       {{ ['idle', 'checking', 'extracting', 'saving'].includes(state.phase) ? '隐藏' : '关闭' }}
     </Button>
     <Button
+      v-if="state.phase === 'password'"
+      type="submit"
+      :form="form"
+      variant="glass-floating"
+      color="primary"
+      class="max-sm:flex-1 max-sm:basis-0"
+      :disabled="!password"
+    >
+      解压
+    </Button>
+    <Button
       v-if="state.phase === 'ready'"
       variant="glass-floating"
       class="max-sm:order-last max-sm:w-full"
@@ -38,9 +49,11 @@ import { Button } from '@115master/ui'
 
 withDefaults(defineProps<{
   state: ExtractionState
+  form?: string
+  password?: string
   picking?: boolean
   quick?: boolean
-}>(), { picking: false, quick: false })
+}>(), { form: 'extract-password', password: '', picking: false, quick: false })
 
 const emit = defineEmits<{
   close: []

@@ -1,5 +1,5 @@
 <template>
-  <section ref="root" class="relative flex max-h-[calc(100dvh-1rem)] min-h-0 min-w-0 flex-col" :class="ready ? 'h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]' : 'h-96'" aria-label="压缩包内容">
+  <section ref="root" class="relative flex max-h-[calc(100dvh-1rem)] min-h-0 min-w-0 flex-col" :class="ready ? 'h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]' : ''" aria-label="压缩包内容">
     <div ref="container" class="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 sm:px-6" :class="[...scrollbar(), ready ? 'pb-36 sm:pb-28' : 'pb-24']" :aria-busy="state.loading" :tabindex="ready ? 0 : undefined" :aria-label="ready ? '压缩包文件浏览' : undefined">
       <DialogHeader class="-mx-4 sm:-mx-6">
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6">
@@ -44,14 +44,11 @@
         </Button>
       </div>
 
-      <form v-if="state.phase === 'password'" class="flex flex-col gap-3 py-4" @submit.prevent="unlock">
+      <form v-if="state.phase === 'password'" :id="form" class="flex flex-col gap-3 py-4" @submit.prevent="unlock">
         <label class="flex flex-col gap-2">
           <span class="font-medium">解压密码</span>
-          <input v-model="secret" type="password" autocomplete="off" class="input w-full" placeholder="请输入压缩包密码" required>
+          <input v-model="password" type="password" autocomplete="off" class="input w-full" placeholder="请输入压缩包密码" required>
         </label>
-        <Button type="submit" color="primary" :disabled="!secret" class="self-end">
-          继续解压
-        </Button>
       </form>
 
       <div v-if="processing" class="flex flex-col gap-3 py-8" role="status" aria-live="polite">
@@ -163,9 +160,10 @@ import { Utils115 } from '@/utils/utils115'
 const props = withDefaults(defineProps<{
   name: string
   state: ExtractionState
+  form?: string
   picking?: boolean
   error?: string
-}>(), { picking: false })
+}>(), { form: 'extract-password', picking: false })
 
 const emit = defineEmits<{
   toggle: [item: Api.ExtractApi.Res.ExtractFileItem]
@@ -176,8 +174,9 @@ const emit = defineEmits<{
   quick: []
 }>()
 
+const password = defineModel<string>('password', { default: '' })
+
 const modal = useModalMonitor()
-const secret = ref('')
 const ready = computed(() => props.state.phase === 'ready')
 const busy = computed(() => props.state.loading || props.picking)
 const processing = computed(() => ['idle', 'checking', 'extracting', 'saving'].includes(props.state.phase))
@@ -288,10 +287,10 @@ watch(() => props.state.path, () => {
 })
 
 function unlock() {
-  if (!secret.value)
+  if (!password.value)
     return
-  const value = secret.value
-  secret.value = ''
+  const value = password.value
+  password.value = ''
   emit('unlock', value)
 }
 </script>
