@@ -23,6 +23,7 @@ export interface UploadTask {
   status: TaskStatus
   completed: number
   speed: number
+  samples?: number
   error?: string
   pickcode?: string
   sha1?: string
@@ -60,7 +61,7 @@ export class UploadQueue {
       if (!task || typeof task.id !== 'string' || typeof task.batch !== 'string' || typeof task.path !== 'string' || typeof task.name !== 'string' || !/^\d+$/.test(task.target) || !Number.isSafeInteger(task.size) || task.size < 0 || !statuses.has(task.status))
         throw new Error('上传记录损坏，未覆盖已有记录')
     }
-    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: task.status === 'completed' || task.status === 'cancelled' ? task.status : task.directory ? 'paused' : 'needs-file' }))
+    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, samples: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: task.status === 'completed' || task.status === 'cancelled' ? task.status : task.directory ? 'paused' : 'needs-file' }))
     this.dependencies.changed?.()
   }
 
@@ -197,12 +198,21 @@ export class UploadQueue {
     const file = replacement ?? this.sources.get(id)
     if (!file)
       return false
+    if (file.size !== task.size || ![task.name, task.path.split('/').pop()].includes(file.name))
+      throw new Error('请选择原任务的文件，名称或大小不一致')
+    const hash = task.session?.sha1 ?? task.sha1
+    if (hash && await DriveApi.UploadApi.MultipartUpload.fingerprint(new DriveApi.UploadApi.BlobFileSource(file)) !== hash)
+      throw new Error('文件内容与原任务不一致，请重新选择')
+    const parents = this.records.filter(entry => entry.batch === task.batch && entry.directory && task.path.startsWith(`${entry.path}/`)).sort((a, b) => a.path.length - b.path.length)
+    const parent = parents[parents.length - 1]
+    const cid = task.cid ?? (parent?.status === 'completed' ? parent.remoteId : undefined)
+    const destination = cid && parents.length ? [task.destination ?? `目录 ${task.target}`, ...parents.map(entry => entry.name)].join(' / ') : task.destination
     await this.cancel(id)
     if (task.status as TaskStatus === 'completed')
       return true
     if (task.status as TaskStatus !== 'cancelled')
       throw new Error(task.error || '旧上传尚未停止，请稍后重试')
-    await this.enqueue([{ path: file.name, file }], task.cid ?? task.target, task.destination)
+    await this.enqueue([{ path: cid ? file.name : task.path, file }], cid ?? task.target, destination)
     return true
   }
 
@@ -319,6 +329,11 @@ export class UploadQueue {
             await this.save()
           },
           onState: (state: Api.UploadApi.UploadState) => {
+            if (state === 'uploading') {
+              sample = { time: performance.now(), bytes: task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0 }
+              task.samples = 0
+              task.speed = 0
+            }
             if (state !== 'idle' && state !== 'aborted' && (!this.intent.has(task.id) || state === 'completed'))
               task.status = state
             this.dependencies.changed?.()
@@ -329,9 +344,11 @@ export class UploadQueue {
               task.preparedBytes = progress.completed
             else
               task.completed = progress.completed
-            if (task.status === 'uploading')
-              task.speed = Math.max(0, (progress.completed - sample.bytes) / Math.max(0.001, (now - sample.time) / 1000))
-            sample = { time: now, bytes: progress.completed }
+            if (task.status === 'uploading' && progress.completed > sample.bytes) {
+              task.speed = (progress.completed - sample.bytes) / Math.max(0.001, (now - sample.time) / 1000)
+              task.samples = (task.samples ?? 0) + 1
+              sample = { time: now, bytes: progress.completed }
+            }
             this.dependencies.changed?.()
           },
         }

@@ -54,129 +54,131 @@
       </div>
     </div>
     <div class="tabs tabs-border" role="tablist" aria-label="任务状态">
-      <button v-for="option in tabs" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" class="tab flex-1 px-2" :class="[tab === option.id && 'tab-active']" @click="tab = option.id; limit = 50">
+      <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50">
         {{ option.label }} {{ tasks.filter(option.match).length }}
       </button>
     </div>
-    <div class="flex flex-wrap gap-2" role="group" aria-label="批量上传操作">
-      <Button v-if="tasks.some(active)" size="sm" :disabled="busy" @click="emit('pause')">
-        全部暂停
-      </Button>
-      <Button v-if="tasks.some(task => task.status === 'paused')" size="sm" :disabled="busy" @click="emit('resume')">
-        继续已暂停
-      </Button>
-      <Button v-if="tasks.some(task => task.status === 'failed' && task.remedy !== 'restart')" size="sm" :disabled="busy" @click="emit('retry')">
-        重试失败任务
-      </Button>
-      <Button v-if="settled" size="sm" :disabled="busy" @click="emit('clear')">
-        清除已结束记录
-      </Button>
-    </div>
-    <p v-if="!tasks.length" class="text-base-content/50 py-8 text-center text-sm">
-      选择文件或拖入此处，开始上传<br>同名文件保留两份
-    </p>
-    <p v-else-if="!groups.length" class="text-base-content/50 py-6 text-center text-sm">
-      此分类暂无任务
-    </p>
-    <article v-for="group in groups" :key="group.id" class="border-base-content/10 rounded-xl border p-3" :aria-label="`上传批次 ${group.name}`">
-      <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <p class="font-medium break-all">
-            {{ group.name }}
-          </p>
-          <button type="button" class="text-primary mt-1 text-left text-xs break-all underline" @click="emit('open', group.target)">
-            {{ group.destination }}
+    <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-4" tabindex="0">
+      <div class="flex flex-wrap gap-2" role="group" aria-label="批量上传操作">
+        <Button v-if="tasks.some(active)" size="sm" :disabled="busy" @click="emit('pause')">
+          全部暂停
+        </Button>
+        <Button v-if="tasks.some(task => task.status === 'paused')" size="sm" :disabled="busy" @click="emit('resume')">
+          继续已暂停
+        </Button>
+        <Button v-if="tasks.some(task => task.status === 'failed' && task.remedy !== 'restart')" size="sm" :disabled="busy" @click="emit('retry')">
+          重试失败任务
+        </Button>
+        <Button v-if="settled" size="sm" :disabled="busy" @click="emit('clear')">
+          清除已结束记录
+        </Button>
+      </div>
+      <p v-if="!tasks.length" class="text-base-content/50 py-8 text-center text-sm">
+        选择文件或拖入此处，开始上传<br>同名文件保留两份
+      </p>
+      <p v-else-if="!groups.length" class="text-base-content/50 py-6 text-center text-sm">
+        此分类暂无任务
+      </p>
+      <article v-for="group in groups" :key="group.id" class="border-base-content/10 rounded-xl border p-3" :aria-label="`上传批次 ${group.name}`">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-medium break-all">
+              {{ group.name }}
+            </p>
+            <button type="button" class="text-primary mt-1 text-left text-xs break-all underline" @click="emit('open', group.target)">
+              {{ group.destination }}
+            </button>
+          </div>
+          <button type="button" class="text-base-content/60 shrink-0 text-xs" :aria-expanded="!!expanded[group.id]" :aria-label="`${expanded[group.id] ? '收起' : '展开'} ${group.name}`" @click="expanded[group.id] = !expanded[group.id]">
+            {{ expanded[group.id] ? '收起' : '详情' }}
           </button>
         </div>
-        <button type="button" class="text-base-content/60 shrink-0 text-xs" :aria-expanded="!!expanded[group.id]" :aria-label="`${expanded[group.id] ? '收起' : '展开'} ${group.name}`" @click="expanded[group.id] = !expanded[group.id]">
-          {{ expanded[group.id] ? '收起' : '详情' }}
-        </button>
-      </div>
-      <p class="text-base-content/60 mt-2 text-xs">
-        {{ group.summary.completed }} / {{ group.summary.count }} 个文件已完成<span v-if="group.summary.issues"> · {{ group.summary.issues }} 项需要处理</span><span v-if="group.items.every(task => task.status === 'completed')"> · 本批上传完成</span>
-      </p>
-      <progress v-if="group.items.some(active)" class="progress progress-primary mt-2 w-full" :aria-label="`${group.name} 上传进度`" :value="group.summary.percent" :max="100" />
-      <div class="mt-3 flex flex-wrap gap-2">
-        <Button v-if="group.items.some(active)" size="sm" :disabled="busy" @click="emit('pause', undefined, group.id)">
-          暂停本批
-        </Button>
-        <Button v-if="group.items.some(task => task.status === 'paused')" size="sm" :disabled="busy" @click="emit('resume', undefined, group.id)">
-          继续本批
-        </Button>
-        <Button v-if="group.items.some(task => task.status === 'failed' && task.remedy !== 'restart')" size="sm" :disabled="busy" @click="emit('retry', undefined, group.id)">
-          重试本批失败项
-        </Button>
-        <Button v-if="group.items.some(task => task.status === 'needs-file' && (task.sha1 || task.session))" size="sm" :disabled="busy" :aria-label="`恢复 ${group.name}`" @click="emit('reselect', group.id)">
-          选择原文件继续
-        </Button>
-        <Button v-if="!group.items.every(finished)" size="sm" :disabled="busy" :aria-label="`取消 ${group.name} 的未完成任务`" @click="cancelling = group.id">
-          取消本批
-        </Button>
-        <Button v-if="group.items.every(finished)" size="sm" @click="emit('open', group.target)">
-          查看文件
-        </Button>
-      </div>
-      <div v-if="cancelling === group.id" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-        <p>停止本批剩余 {{ group.items.filter(task => !finished(task)).length }} 项任务？</p>
-        <p class="text-base-content/60">
-          已完成文件将保留在网盘。
+        <p class="text-base-content/60 mt-2 text-xs">
+          {{ group.summary.completed }} / {{ group.summary.count }} 个文件已完成<span v-if="group.summary.issues"> · {{ group.summary.issues }} 项需要处理</span><span v-if="group.items.every(task => task.status === 'completed')"> · 本批上传完成</span>
         </p>
-        <div class="mt-2 flex gap-2">
-          <Button size="sm" :disabled="busy" @click="emit('cancel', undefined, group.id); cancelling = ''">
-            确认取消
-          </Button><Button size="sm" @click="cancelling = ''">
-            保留任务
+        <progress v-if="group.items.some(active)" class="progress progress-primary mt-2 w-full" :aria-label="`${group.name} 上传进度`" :value="group.summary.percent" :max="100" />
+        <div class="mt-3 flex flex-wrap gap-2">
+          <Button v-if="group.items.some(active)" size="sm" :disabled="busy" @click="emit('pause', undefined, group.id)">
+            暂停本批
+          </Button>
+          <Button v-if="group.items.some(task => task.status === 'paused')" size="sm" :disabled="busy" @click="emit('resume', undefined, group.id)">
+            继续本批
+          </Button>
+          <Button v-if="group.items.some(task => task.status === 'failed' && task.remedy !== 'restart')" size="sm" :disabled="busy" @click="emit('retry', undefined, group.id)">
+            重试本批失败项
+          </Button>
+          <Button v-if="group.items.some(task => task.status === 'needs-file' && (task.sha1 || task.session))" size="sm" :disabled="busy" :aria-label="`恢复 ${group.name}`" @click="emit('reselect', group.id)">
+            选择原文件继续
+          </Button>
+          <Button v-if="!group.items.every(finished)" size="sm" :disabled="busy" :aria-label="`取消 ${group.name} 的未完成任务`" @click="ask(group.id)">
+            取消本批
+          </Button>
+          <Button v-if="group.items.every(finished)" size="sm" @click="emit('open', group.target)">
+            查看文件
           </Button>
         </div>
-      </div>
-      <ul v-if="expanded[group.id]" class="divide-base-content/10 mt-3 divide-y" aria-label="上传文件列表">
-        <li v-for="task in group.visible.slice(0, limit)" :key="task.id" class="py-3">
-          <div class="flex justify-between gap-2">
-            <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="text-base-content/60 shrink-0 text-xs">{{ task.instant && task.status === 'completed' ? '已完成 · 秒传' : labels[task.status] }}</span>
+        <div v-if="cancelling?.batch === group.id" :id="`${id}-cancel`" tabindex="-1" role="group" aria-label="取消确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
+          <p>停止选中的 {{ affected(group.items) }} 项任务（含目录中的文件）？</p>
+          <p class="text-base-content/60">
+            已完成文件将保留在网盘。
+          </p>
+          <div class="mt-2 flex gap-2">
+            <Button size="sm" :disabled="busy" @click="emit('cancel', cancelling?.id, cancelling?.id ? undefined : group.id); cancelling = null">
+              确认取消
+            </Button><Button size="sm" @click="cancelling = null">
+              保留任务
+            </Button>
           </div>
-          <p v-if="task.path !== task.name" class="text-base-content/50 mt-1 text-xs break-all">
-            原路径：{{ task.path }}
-          </p>
-          <progress v-if="['hashing', 'uploading', 'paused'].includes(task.status) && !task.directory" class="progress progress-primary mt-2 w-full" :aria-label="`${labels[task.status]} ${task.name}`" :value="task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed" :max="Math.max(1, task.size)" />
-          <p v-if="!task.directory" class="text-base-content/60 mt-1 text-xs">
-            {{ task.status === 'hashing' ? '正在校验文件内容，不计入上传进度' : `${format.fileSize(task.completed)} / ${format.fileSize(task.size)}` }}
-          </p>
-          <p v-if="task.status === 'needs-file'" class="text-warning mt-2 text-xs">
-            {{ task.sha1 || task.session ? '本地文件访问已中断，选择原文件后可继续。' : '原任务未完成内容校验，请重新上传。' }}
-          </p>
-          <p v-if="task.status === 'failed'" class="text-error mt-2 text-xs">
-            {{ remedy(task) }}
-          </p>
-          <details v-if="task.error" class="text-base-content/60 mt-1 text-xs">
-            <summary>错误详情</summary><p class="mt-1 break-words">
-              {{ task.error }}
+        </div>
+        <ul v-if="expanded[group.id]" class="divide-base-content/10 mt-3 divide-y" aria-label="上传文件列表">
+          <li v-for="task in group.visible.slice(0, limit)" :key="task.id" class="py-3">
+            <div class="flex justify-between gap-2">
+              <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="text-base-content/60 shrink-0 text-xs">{{ task.instant && task.status === 'completed' ? '已完成 · 秒传' : labels[task.status] }}</span>
+            </div>
+            <p v-if="task.path !== task.name" class="text-base-content/50 mt-1 text-xs break-all">
+              原路径：{{ task.path }}
             </p>
-          </details>
-          <div v-if="!finished(task)" class="mt-2 flex flex-wrap gap-2">
-            <Button v-if="active(task)" size="sm" :disabled="busy" :aria-label="`暂停 ${task.name}`" @click="emit('pause', task.id)">
-              暂停
+            <progress v-if="['hashing', 'uploading', 'paused'].includes(task.status) && !task.directory" class="progress progress-primary mt-2 w-full" :aria-label="`${labels[task.status]} ${task.name}`" :value="task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed" :max="Math.max(1, task.size)" />
+            <p v-if="!task.directory" class="text-base-content/60 mt-1 text-xs">
+              {{ task.status === 'hashing' ? '正在校验文件内容，不计入上传进度' : `${format.fileSize(task.completed)} / ${format.fileSize(task.size)}` }}
+            </p>
+            <p v-if="task.status === 'needs-file'" class="text-warning mt-2 text-xs">
+              {{ task.sha1 || task.session ? '本地文件访问已中断，选择原文件后可继续。' : '原任务未完成内容校验，请重新上传。' }}
+            </p>
+            <p v-if="task.status === 'failed'" class="text-error mt-2 text-xs">
+              {{ remedy(task) }}
+            </p>
+            <details v-if="task.error" class="text-base-content/60 mt-1 text-xs">
+              <summary>错误详情</summary><p class="mt-1 break-words">
+                {{ task.error }}
+              </p>
+            </details>
+            <div v-if="!finished(task)" class="mt-2 flex flex-wrap gap-2">
+              <Button v-if="active(task)" size="sm" :disabled="busy" :aria-label="`暂停 ${task.name}`" @click="emit('pause', task.id)">
+                暂停
+              </Button>
+              <Button v-if="task.status === 'paused'" size="sm" :disabled="busy" :aria-label="`继续 ${task.name}`" @click="emit('resume', task.id)">
+                继续
+              </Button>
+              <Button v-if="task.remedy === 'restart' || (task.status === 'needs-file' && !task.sha1 && !task.session)" size="sm" :disabled="busy" @click="emit('restart', task.id)">
+                重新上传
+              </Button>
+              <Button v-else-if="task.status === 'failed'" size="sm" :disabled="busy" @click="emit('retry', task.id)">
+                {{ task.remedy === 'relogin' ? '重新登录' : task.remedy === 'verify' ? '去验证' : '重试' }}
+              </Button>
+              <Button size="sm" :disabled="busy" :aria-label="`取消 ${task.name}`" @click="task.directory ? ask(group.id, task.id) : emit('cancel', task.id)">
+                取消
+              </Button>
+            </div>
+          </li>
+          <li v-if="group.visible.length > limit" class="py-2">
+            <Button size="sm" @click="limit += 50">
+              显示更多文件
             </Button>
-            <Button v-if="task.status === 'paused'" size="sm" :disabled="busy" :aria-label="`继续 ${task.name}`" @click="emit('resume', task.id)">
-              继续
-            </Button>
-            <Button v-if="task.remedy === 'restart' || (task.status === 'needs-file' && !task.sha1 && !task.session)" size="sm" :disabled="busy" @click="emit('restart', task.id)">
-              重新上传
-            </Button>
-            <Button v-else-if="task.status === 'failed'" size="sm" :disabled="busy" @click="emit('retry', task.id)">
-              {{ task.remedy === 'relogin' ? '重新登录' : task.remedy === 'verify' ? '去验证' : '重试' }}
-            </Button>
-            <Button size="sm" :disabled="busy" :aria-label="`取消 ${task.name}`" @click="emit('cancel', task.id)">
-              取消
-            </Button>
-          </div>
-        </li>
-        <li v-if="group.visible.length > limit" class="py-2">
-          <Button size="sm" @click="limit += 50">
-            显示更多文件
-          </Button>
-        </li>
-      </ul>
-    </article>
+          </li>
+        </ul>
+      </article>
+    </div>
     <p v-if="settled" class="text-base-content/50 text-xs">
       清除记录不会删除网盘文件；未完成批次的目录记录会保留。
     </p>
@@ -187,7 +189,7 @@
 import type { TaskStatus, UploadTask } from '@/uploads/queue'
 import { Button } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import { active, attention, finished, summarize } from '@/uploads/presentation'
 
@@ -217,7 +219,8 @@ const tabs = [
 ]
 const tab = ref('active')
 const expanded = ref<Record<string, boolean>>({})
-const cancelling = ref('')
+const id = useId()
+const cancelling = ref<{ batch: string, id?: string } | null>(null)
 const limit = ref(50)
 const totals = computed(() => summarize(props.tasks))
 const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))].map((id) => {
@@ -227,6 +230,24 @@ const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))]
 }))
 const groups = computed(() => batches.value.map(group => ({ ...group, visible: group.items.filter(tabs.find(option => option.id === tab.value)!.match).sort((a, b) => Number(active(b)) - Number(active(a))) })).filter(group => group.visible.length))
 const settled = computed(() => batches.value.some(group => group.items.every(finished)))
+function navigate(event: KeyboardEvent, index: number) {
+  const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined
+  if (target === undefined)
+    return
+  event.preventDefault()
+  tab.value = tabs[target].id
+  limit.value = 50
+  ;(event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
+}
+async function ask(batch: string, selected?: string) {
+  cancelling.value = { batch, id: selected }
+  await nextTick()
+  document.getElementById(`${id}-cancel`)?.focus()
+}
+function affected(items: UploadTask[]) {
+  const selected = items.find(task => task.id === cancelling.value?.id)
+  return items.filter(task => !finished(task) && (!selected || task.id === selected.id || task.path.startsWith(`${selected.path}/`))).length
+}
 function remedy(task: UploadTask) {
   if (task.remedy === 'restart')
     return '上传会话已失效，请重新上传。'

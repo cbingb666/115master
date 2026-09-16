@@ -292,7 +292,8 @@
       ],
       "tests": [
         "app-uploadpanel--transfer:pauses-a-file-and-offers-recovery-for-a-missing-local-file",
-        "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible"
+        "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible",
+        "app-uploadpanel--transfer:confirms-the-descendant-files-before-cancelling-a-directory"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
@@ -351,11 +352,30 @@
       "tests": [
         "app-uploadwindow--default:keeps-browsing-available-and-preserves-the-task-when-collapsed"
       ],
-      "ready": "button",
+      "ready": "#storybook-root output",
       "outcomes": [
         {
           "selector": "output",
           "text": "页面操作 0 次"
+        }
+      ]
+    },
+    {
+      "id": "app-uploadpanel--timing",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-uploadpanel--timing:estimates-only-remaining-scheduled-bytes-after-fresh-transfer-samples"
+      ],
+      "ready": "[aria-label=\"上传任务\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"tab\"][aria-selected=\"true\"]",
+          "text": "进行中 1"
         }
       ]
     }

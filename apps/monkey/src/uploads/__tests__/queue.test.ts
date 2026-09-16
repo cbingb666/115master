@@ -253,3 +253,19 @@ it('restarts an unidentifiable restored task as a new upload with its saved dest
   expect(restored.tasks).toMatchObject([{ id, status: 'cancelled' }, { target: '42', destination: '工作', status: 'queued' }])
   expect(restored.tasks[1].id).not.toBe(id)
 })
+
+it('validates restart files before cancellation and keeps the nested destination readable', async () => {
+  const { queue, request, directory } = fixture()
+  directory.create.mockResolvedValue('900')
+  directory.list.mockImplementation(async cid => cid === '42' ? [{ id: 'old-folder', name: 'folder', directory: true }] : [])
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 0 }))
+  await queue.enqueue([{ path: 'folder/a.txt', file: new File(['abc'], 'a.txt') }], '42', '根目录')
+  await queue.run()
+  const original = queue.tasks.find(task => !task.directory)!
+  await expect(queue.restart(original.id, new File(['xyz'], 'a.txt'))).rejects.toThrow('内容')
+  expect(queue.tasks.find(task => task.id === original.id)?.status).toBe('failed')
+  await queue.restart(original.id)
+  expect(queue.tasks[queue.tasks.length - 1]).toMatchObject({ status: 'queued', target: '900', destination: '根目录 / folder (1)', path: 'a.txt' })
+})
