@@ -7,19 +7,18 @@
       <UploadPanel
         :tasks="uploads.tasks.value" :busy="busy" :ready="uploads.ready.value" :error="uploads.error.value"
         :destination="uploads.label.value" :custom-target="!!uploads.location.selected.value" :scanning="uploads.scanning.value" :recovery="recovery" :notice="notice"
-        @files="newFiles" @folder="newFolder" @target="changeTarget" @follow="uploads.location.selected.value = null"
+        @files="newFiles" @target="changeTarget" @follow="uploads.location.selected.value = null"
         @pause="(id, batch) => act(() => uploads.pause(id, batch))"
         @resume="(id, batch) => act(() => uploads.resume(id, batch))"
         @retry="retry" @cancel="(id, batch) => act(() => uploads.cancel(id, batch))"
         @restart="restart" @clear="act(() => uploads.clear())" @check="act(() => uploads.connect(uid))"
         @reselect="id => { recovery = { batch: id }; notice = ''; uploads.error.value = '' }"
-        @cancel-recovery="verification?.abort()" @recover-files="chooseFiles" @recover-folder="chooseFolder" @dismiss-recovery="recovery = null"
+        @cancel-recovery="verification?.abort()" @recover-files="chooseFiles" @dismiss-recovery="recovery = null"
         @open="cid => { uploads.open.value = false; router.push(`/drive/${cid}`) }"
       />
     </UploadDropzone>
   </UploadWindow>
   <input ref="files" type="file" multiple class="hidden" aria-label="选择上传文件" @change="changed" @cancel="replacement = ''">
-  <input ref="directories" type="file" multiple webkitdirectory class="hidden" aria-label="选择上传文件夹" @change="changed" @cancel="replacement = ''">
 </template>
 
 <script setup lang="ts">
@@ -30,7 +29,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { useUserAqStore } from '@/store/userAq'
-import { dropped, folder } from '@/uploads/entries'
+import { dropped } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
 import UploadButton from './UploadButton.vue'
@@ -44,7 +43,6 @@ const browser = useFileBrowserDialog()
 const user = useUserAqStore()
 const uid = computed(() => String(user.state?.data?.uid ?? ''))
 const files = ref<HTMLInputElement>()
-const directories = ref<HTMLInputElement>()
 const working = ref(false)
 const destination = ref({ cid: '0', label: '根目录' })
 const recovery = ref<{ batch: string, result?: string, error?: string, progress?: { name: string, completed: number, total: number } } | null>(null)
@@ -136,31 +134,10 @@ async function chooseFiles() {
   snapshot()
   files.value?.click()
 }
-async function chooseFolder() {
-  if (!recovery.value && !uploads.location.value.value)
-    await changeTarget()
-  if (!recovery.value && !uploads.location.value.value)
-    return
-  snapshot()
-  try {
-    const entries = await uploads.scan(progress => folder(progress))
-    if (!entries) {
-      directories.value?.click()
-      return
-    }
-    await accept(entries)
-  }
-  catch (error) { fail(error) }
-}
 function newFiles() {
   recovery.value = null
   replacement.value = ''
   chooseFiles()
-}
-function newFolder() {
-  recovery.value = null
-  replacement.value = ''
-  void chooseFolder()
 }
 function changed(event: Event) {
   const input = event.target as HTMLInputElement

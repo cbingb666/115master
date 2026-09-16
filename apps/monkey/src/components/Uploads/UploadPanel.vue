@@ -1,11 +1,15 @@
 <template>
   <section aria-label="上传任务" class="flex flex-col gap-4">
-    <div class="flex flex-wrap gap-2">
-      <Button color="primary" :disabled="busy" @click="emit('files')">
-        <Icon :name="I.FILE_UPLOAD" aria-hidden="true" />上传文件
-      </Button>
-      <Button :disabled="busy" @click="emit('folder')">
-        上传文件夹
+    <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-3 rounded-xl border border-dashed p-6 text-center">
+      <Icon :name="I.FILE_UPLOAD" class="text-primary" aria-hidden="true" />
+      <p class="font-medium">
+        拖入文件或文件夹
+      </p>
+      <p class="text-base-content/60 text-xs">
+        自动识别并保留目录结构 · 支持混合拖入多项
+      </p>
+      <Button :disabled="busy" @click="emit('files')">
+        选择文件
       </Button>
     </div>
     <div class="text-base-content/60 flex flex-wrap items-center gap-2 text-xs">
@@ -67,7 +71,7 @@
         </Button>
       </div>
       <p v-if="!tasks.length" class="text-base-content/50 py-8 text-center text-sm">
-        选择文件或拖入此处，开始上传<br>同名文件保留两份
+        暂无上传任务<br>同名文件保留两份
       </p>
       <p v-else-if="!groups.length" class="text-base-content/50 py-6 text-center text-sm">
         此分类暂无任务
@@ -131,7 +135,7 @@
           <p class="text-base-content/70 break-all">
             {{ group.destination }}
           </p>
-          <p>选择原文件或文件夹，校验后继续上传。</p>
+          <p>拖入原文件或文件夹，自动匹配并校验后继续上传。</p>
           <div v-if="recovery.progress" class="flex flex-col gap-2">
             <p role="status" class="break-all">
               正在校验原文件：{{ recovery.progress.name }}
@@ -153,9 +157,6 @@
           <div class="flex flex-wrap gap-2">
             <Button size="sm" :disabled="busy" @click="emit('recoverFiles')">
               选择原文件
-            </Button>
-            <Button size="sm" :disabled="busy" @click="emit('recoverFolder')">
-              选择原文件夹
             </Button>
             <Button size="sm" :disabled="busy" @click="emit('dismissRecovery')">
               收起恢复提示
@@ -238,13 +239,11 @@ const emit = defineEmits<{
   restart: [id: string]
   open: [cid: string]
   files: []
-  folder: []
   target: []
   follow: []
   clear: []
   check: []
   recoverFiles: []
-  recoverFolder: []
   dismissRecovery: []
   cancelRecovery: []
 }>()

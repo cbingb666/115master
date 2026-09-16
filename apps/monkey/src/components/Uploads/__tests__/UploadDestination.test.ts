@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
+import { dropped } from '@/uploads/entries'
 import UploadDropzone from '../UploadDropzone.vue'
 import UploadPanel from '../UploadPanel.vue'
 
@@ -9,6 +10,85 @@ let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
+})
+
+it('accepts mixed files and folders through the same drop area and preserves their paths', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const loose = new File(['report'], '报告.txt')
+  const nested = new File(['photo'], '照片.jpg')
+  const file = (value: File) => ({ name: value.name, isFile: true, file: (resolve: (file: File) => void) => resolve(value) })
+  const folder = (name: string, children: unknown[]) => ({
+    name,
+    isFile: false,
+    createReader() {
+      let pending = true
+      return { readEntries(resolve: (entries: unknown[]) => void) {
+        resolve(pending ? children : [])
+        pending = false
+      } }
+    },
+  })
+  const receive = vi.fn(async (event: DragEvent) => dropped(event.dataTransfer!))
+  app = createApp({ render: () => h(UploadDropzone, { onFiles: receive }, {
+    default: () => h(UploadPanel, { tasks: [] }),
+  }) })
+  app.mount(host)
+  const event = new Event('drop', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: {
+    types: ['Files'],
+    items: [file(loose), folder('旅行', [folder('相册', [file(nested)]), folder('空目录', [])])].map(entry => ({
+      kind: 'file',
+      webkitGetAsEntry: () => entry,
+      getAsFile: () => null,
+    })),
+  } })
+  host.querySelector('[aria-label="文件上传拖放区域"]')!.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  expect(receive).toHaveBeenCalledOnce()
+  await expect(receive.mock.results[0].value).resolves.toEqual([
+    { path: '报告.txt', file: loose },
+    { path: '旅行' },
+    { path: '旅行/相册' },
+    { path: '旅行/相册/照片.jpg', file: nested },
+    { path: '旅行/空目录' },
+  ])
+})
+
+it('offers a shared drop area and a file picker without asking for the upload kind', () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const select = vi.fn()
+  app = createApp({ render: () => h(UploadPanel, { tasks: [], onFiles: select }) })
+  app.mount(host)
+  expect(host.textContent).toContain('拖入文件或文件夹')
+  expect(host.textContent).toContain('自动识别并保留目录结构')
+  const buttons = Array.from(host.querySelectorAll('button'))
+  expect(buttons.some(button => /上传文件夹|上传文件/.test(button.textContent!))).toBe(false)
+  const picker = buttons.find(button => button.textContent?.trim() === '选择文件')
+  expect(picker).toBeTruthy()
+  picker!.click()
+  expect(select).toHaveBeenCalledOnce()
+})
+
+it('recovers an upload without asking users to choose between files and folders', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const select = vi.fn()
+  app = createApp({ render: () => h(UploadPanel, {
+    tasks: [{ id: 'photo', batch: 'trip', path: '旅行/照片.jpg', name: '照片.jpg', target: '0', size: 5, directory: false, status: 'needs-file', sha1: 'saved', completed: 0, speed: 0 }],
+    recovery: { batch: 'trip' },
+    onRecoverFiles: select,
+  }) })
+  app.mount(host)
+  const panel = host.querySelector<HTMLElement>('[aria-label="恢复上传：旅行"]')!
+  panel.scrollIntoView = vi.fn()
+  await nextTick()
+  expect(panel.textContent).toContain('拖入原文件或文件夹，自动匹配并校验后继续上传。')
+  const buttons = Array.from(panel.querySelectorAll('button'))
+  expect(buttons.some(button => button.textContent?.includes('选择原文件夹'))).toBe(false)
+  buttons.find(button => button.textContent?.trim() === '选择原文件')!.click()
+  expect(select).toHaveBeenCalledOnce()
 })
 
 it('uses the same current or explicitly selected directory for picking and dropping files', async () => {
