@@ -8,11 +8,11 @@
         :tasks="uploads.tasks.value" :busy="busy" :ready="uploads.ready.value" :error="uploads.error.value"
         :destination="uploads.label.value" :custom-target="!!uploads.location.selected.value" :scanning="uploads.scanning.value" :notice="notice"
         @files="chooseFiles" @target="changeTarget" @follow="uploads.location.selected.value = null"
-        @pause="(id, batch) => act(() => uploads.pause(id, batch))"
-        @resume="(id, batch) => act(() => uploads.resume(id, batch))"
-        @retry="retry" @cancel="(id, batch) => act(() => uploads.cancel(id, batch))"
-        @restart="restart" @clear="act(() => uploads.clear())" @check="act(() => uploads.connect(uid))"
-        @authorize="batch => act(() => uploads.authorize(batch))"
+        @pause="(id, batch, ids) => act(() => uploads.pause(id, batch, ids))"
+        @resume="(id, batch, ids) => act(() => uploads.resume(id, batch, ids))"
+        @retry="retry" @cancel="(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))"
+        @restart="restart" @forget="id => act(() => uploads.forget(id))" @clear="status => act(() => uploads.clear(status))" @check="act(() => uploads.connect(uid))"
+        @authorize="(batch, id) => act(() => uploads.authorize(batch, id))"
         @open="cid => { uploads.open.value = false; router.push(`/drive/${cid}`) }"
       />
     </UploadDropzone>
@@ -134,16 +134,16 @@ async function changeTarget() {
     uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
   }
 }
-async function retry(id?: string, batch?: string) {
+async function retry(id?: string, batch?: string, ids?: string[]) {
   const task = uploads.tasks.value.find(task => task.id === id)
   if (task?.remedy === 'relogin') {
     showLogin(task.error || '请重新登录后重试上传')
     return
   }
-  await act(() => uploads.retry(id, batch))
+  await act(() => uploads.retry(id, batch, ids))
 }
-async function restart(id: string) {
-  const result = await act(() => uploads.restart(id))
+async function restart(id: string, acknowledged?: boolean) {
+  const result = await act(() => uploads.restart(id, acknowledged))
   if (result?.value)
     notice.value = '已创建新的上传任务，目标目录保持不变。'
 }

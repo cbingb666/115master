@@ -11,15 +11,15 @@ export async function dropped(data: DataTransfer, progress?: (value: { files: nu
   const result: UploadEntry[] = []
   let files = 0
   let folders = 0
-  async function visit(entry: FileSystemEntry, prefix: string) {
+  async function visit(entry: FileSystemEntry, prefix: string, root: string) {
     const path = `${prefix}${entry.name}`
     if (entry.isFile) {
       const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))
-      result.push({ path, file })
+      result.push({ path, file, root })
       progress?.({ files: ++files, folders })
       return
     }
-    result.push({ path })
+    result.push({ path, root })
     progress?.({ files, folders: ++folders })
     const reader = (entry as FileSystemDirectoryEntry).createReader()
     while (true) {
@@ -27,18 +27,18 @@ export async function dropped(data: DataTransfer, progress?: (value: { files: nu
       if (!children.length)
         break
       for (const child of children)
-        await visit(child, `${path}/`)
+        await visit(child, `${path}/`, root)
     }
   }
   async function visitHandle(handle: LocalFile | LocalDirectory, root: LocalFile | LocalDirectory, id: string, path: string[]) {
     const name = [root.name, ...path].join('/')
     if (handle.kind === 'file') {
       const file = await handle.getFile()
-      result.push({ path: name, file, source: { id, handle: root, path, modified: file.lastModified } })
+      result.push({ path: name, root: id, file, source: { id, handle: root, path, modified: file.lastModified } })
       progress?.({ files: ++files, folders })
       return
     }
-    result.push({ path: name })
+    result.push({ path: name, root: id })
     progress?.({ files, folders: ++folders })
     for await (const child of handle.values())
       await visitHandle(child, root, id, [...path, child.name])
@@ -50,7 +50,7 @@ export async function dropped(data: DataTransfer, progress?: (value: { files: nu
       continue
     }
     if (entry) {
-      await visit(entry, '')
+      await visit(entry, '', crypto.randomUUID())
     }
     else if (file) {
       result.push({ path: file.name, file })

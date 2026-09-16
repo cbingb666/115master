@@ -334,7 +334,8 @@
       "tests": [
         "app-uploadpanel--transfer:pauses-a-file-and-requests-source-permission-without-selecting-files",
         "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible",
-        "app-uploadpanel--transfer:confirms-the-descendant-files-before-cancelling-a-directory"
+        "app-uploadpanel--transfer:confirms-the-descendant-files-before-cancelling-a-directory",
+        "app-uploadpanel--transfer:shows-failed-uploads-separately-and-returns-retried-files-to-ongoing-uploads"
       ],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
@@ -403,6 +404,27 @@
       ]
     },
     {
+      "id": "app-uploadpanel--permissions",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-uploadpanel--permissions:allows-choosing-a-local-source-to-authorize-independently"],
+      "ready": "output",
+      "outcomes": [{ "selector": "output", "text": "尚未授权" }]
+    },
+    {
+      "id": "app-uploadpanel--unconfirmed",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": [
+        "app-uploadpanel--unconfirmed:requires-acknowledgement-before-restarting-an-unconfirmed-upload",
+        "app-uploadpanel--unconfirmed:allows-explicitly-ending-tracking-without-claiming-the-remote-file-was-deleted"
+      ],
+      "ready": "output",
+      "outcomes": [{ "selector": "output", "text": "尚未操作" }]
+    },
+    {
       "id": "app-uploadpanel--timing",
       "docs": "app-uploadpanel--docs",
       "component": true,
@@ -411,8 +433,7 @@
         "test"
       ],
       "tests": [
-        "app-uploadpanel--timing:estimates-only-remaining-scheduled-bytes-after-fresh-transfer-samples",
-        "app-uploadpanel--timing:excludes-finished-history-from-the-current-transfer-progress",
+        "app-uploadpanel--timing:shows-file-progress-without-an-aggregate-task-card",
         "app-uploadpanel--timing:separates-completed-and-cancelled-uploads-with-keyboard-navigation"
       ],
       "ready": "[aria-label=\"上传任务\"]",
@@ -440,7 +461,7 @@
       "outcomes": [
         {
           "selector": "[role=\"tab\"][aria-selected=\"true\"]",
-          "text": "需要处理 1"
+          "text": "进行中 1"
         }
       ]
     },
@@ -488,9 +509,9 @@
       "component": true,
       "tags": ["autodocs", "test"],
       "tests": ["app-uploadpanel--verifying:shows-automatic-source-verification-progress-and-allows-pausing"],
-      "ready": "[aria-label=\"正在准备文件 example.zip\"]",
+      "ready": "[aria-label=\"校验中 example.zip\"]",
       "outcomes": [
-        { "selector": "[aria-label=\"正在准备文件 example.zip\"]", "count": 1 }
+        { "selector": "[aria-label=\"校验中 example.zip\"]", "count": 1 }
       ]
     }
   ]

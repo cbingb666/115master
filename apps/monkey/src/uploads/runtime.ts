@@ -155,13 +155,14 @@ export const uploads = {
   },
   connect,
   enqueue: (entries: UploadEntry[], cid: string, destination = label.value) => act(queue => queue.enqueue(entries, cid, destination)),
-  authorize: (batch: string) => act(queue => queue.authorize(batch)),
-  pause: (id?: string, batch?: string) => act(queue => queue.pause(id, batch)),
-  resume: (id?: string, batch?: string) => act(queue => queue.resume(id, 'paused', batch)),
-  retry: (id?: string, batch?: string) => act(queue => queue.resume(id, 'failed', batch)),
-  restart: (id: string) => act(queue => queue.restart(id)),
-  clear: () => act(queue => queue.clear()),
-  cancel: (id?: string, batch?: string) => act(queue => queue.cancel(id, batch)),
+  authorize: (batch: string, id?: string) => act(queue => queue.authorize(batch, id)),
+  pause: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.pause(id, batch, ids)),
+  resume: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.resume(id, 'paused', batch, ids)),
+  retry: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.resume(id, 'failed', batch, ids)),
+  restart: (id: string, acknowledged?: boolean) => act(queue => queue.restart(id, acknowledged)),
+  forget: (id: string) => act(queue => queue.forget(id)),
+  clear: (status?: 'completed' | 'cancelled') => act(queue => queue.clear(status)),
+  cancel: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.cancel(id, batch, ids)),
   onCompleted(listener: (cid: string) => void) {
     listeners.add(listener)
     return () => listeners.delete(listener)

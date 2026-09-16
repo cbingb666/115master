@@ -47,11 +47,11 @@ it('accepts mixed files and folders through the same drop area and preserves the
   expect(event.defaultPrevented).toBe(true)
   expect(receive).toHaveBeenCalledOnce()
   await expect(receive.mock.results[0].value).resolves.toEqual([
-    { path: '报告.txt', file: loose },
-    { path: '旅行' },
-    { path: '旅行/相册' },
-    { path: '旅行/相册/照片.jpg', file: nested },
-    { path: '旅行/空目录' },
+    { path: '报告.txt', file: loose, root: expect.any(String) },
+    { path: '旅行', root: expect.any(String) },
+    { path: '旅行/相册', root: expect.any(String) },
+    { path: '旅行/相册/照片.jpg', file: nested, root: expect.any(String) },
+    { path: '旅行/空目录', root: expect.any(String) },
   ])
 })
 
@@ -62,7 +62,6 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   app = createApp({ render: () => h(UploadPanel, { tasks: [], onFiles: select }) })
   app.mount(host)
   expect(host.textContent).toContain('拖入文件或文件夹')
-  expect(host.textContent).toContain('自动识别并保留目录结构')
   const buttons = Array.from(host.querySelectorAll('button'))
   expect(buttons.some(button => /上传文件夹|上传文件/.test(button.textContent!))).toBe(false)
   const picker = buttons.find(button => button.textContent?.trim() === '选择文件')
@@ -87,12 +86,12 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   const buttons = Array.from(host.querySelectorAll('button'))
   if (status === 'needs-permission') {
     expect(host.textContent).toContain('等待授权')
-    buttons.find(button => button.textContent?.trim() === '继续上传')!.click()
-    expect(authorize).toHaveBeenCalledWith('trip')
+    buttons.find(button => button.textContent?.trim().startsWith('继续上传'))!.click()
+    expect(authorize).toHaveBeenCalledWith('trip', 'photo')
     return
   }
   expect(host.textContent).toContain('本地来源不可用')
-  expect(buttons.some(button => button.textContent?.trim() === '继续上传')).toBe(false)
+  expect(buttons.some(button => button.textContent?.trim().startsWith('继续上传'))).toBe(false)
   buttons.find(button => button.textContent?.trim() === '放弃任务')!.click()
   expect(cancel).toHaveBeenCalledWith('photo')
 })
@@ -106,11 +105,11 @@ it('uses the same current or explicitly selected directory for picking and dropp
     default: () => h(UploadPanel, { tasks: [], destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }),
   }) })
   app.mount(host)
-  expect(host.textContent).toContain('新增文件上传到：根目录 / 工作')
+  expect(host.textContent).toContain('上传到：根目录/工作')
   destination.selected.value = { cid: '43', label: '根目录 / 归档' }
   destination.current.value = { cid: '44', label: '根目录 / 生活' }
   await nextTick()
-  expect(host.textContent).toContain('新增文件上传到：根目录 / 归档')
+  expect(host.textContent).toContain('上传到：根目录/归档')
   const drag = new Event('dragenter', { bubbles: true, cancelable: true })
   Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } })
   host.querySelector('[aria-label="文件上传拖放区域"]')!.dispatchEvent(drag)
@@ -120,6 +119,6 @@ it('uses the same current or explicitly selected directory for picking and dropp
   expect(follow).toBeTruthy()
   follow!.click()
   await nextTick()
-  expect(host.textContent).toContain('新增文件上传到：根目录 / 生活')
+  expect(host.textContent).toContain('上传到：根目录/生活')
   expect(host.textContent).toContain('上传到 根目录 / 生活')
 })

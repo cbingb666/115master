@@ -2,20 +2,24 @@ import type { Api } from '@115master/drive115'
 import type { UploadSource } from './sources'
 import { Core, Api as DriveApi } from '@115master/drive115'
 
-export interface UploadEntry { path: string, file?: File, source?: UploadSource }
+export interface UploadEntry { path: string, root?: string, file?: File, source?: UploadSource }
 export interface RemoteEntry { id: string, name: string, directory: boolean, sha1?: string, size?: number, pickcode?: string }
 export type TaskStatus = 'queued' | 'preparing' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'needs-file' | 'needs-permission' | 'failed' | 'completed' | 'cancelled'
 export interface UploadTask {
   id: string
   batch: string
+  root?: string
+  hidden?: boolean
   path: string
   name: string
   target: string
   destination?: string
   restartable?: boolean
+  origin?: { id: string, name: string }
   instant?: boolean
   preparedBytes?: number
-  remedy?: 'retry' | 'restart' | 'relogin' | 'verify'
+  remedy?: 'retry' | 'restart' | 'relogin' | 'verify' | 'check'
+  uncertain?: boolean
   cid?: string
   remoteId?: string
   prepared?: boolean
@@ -55,7 +59,12 @@ export class UploadQueue {
   private saving: Promise<void> = Promise.resolve()
 
   constructor(private dependencies: Dependencies) {}
-  get tasks(): readonly UploadTask[] { return structuredClone(this.records).map(task => ({ ...task, restartable: this.sources.has(task.id) || this.origins.has(task.id) })) }
+  get tasks(): readonly UploadTask[] {
+    return structuredClone(this.records.filter(task => !task.hidden)).map((task) => {
+      const source = this.origins.get(task.id)
+      return { ...task, restartable: this.sources.has(task.id) || !!source, origin: source ? { id: source.id, name: source.handle.name } : undefined }
+    })
+  }
 
   async load() {
     const value = await this.dependencies.storage.load()
@@ -68,7 +77,7 @@ export class UploadQueue {
       if (!task || typeof task.id !== 'string' || typeof task.batch !== 'string' || typeof task.path !== 'string' || typeof task.name !== 'string' || !/^\d+$/.test(task.target) || !Number.isSafeInteger(task.size) || task.size < 0 || !statuses.has(task.status))
         throw new Error('上传记录损坏，未覆盖已有记录')
     }
-    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, samples: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: ['completed', 'cancelled', 'paused'].includes(task.status) ? task.status : task.directory ? 'queued' : (task.session && task.session.phase !== 'uploading') || (task.attempted && !task.session && task.sha1) ? 'queued' : 'needs-file' }))
+    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, samples: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: ['completed', 'cancelled', 'paused'].includes(task.status) ? task.status : task.uncertain ? 'failed' : task.directory ? 'queued' : (task.session && task.session.phase !== 'uploading') || (task.attempted && !task.session && task.sha1) ? 'queued' : 'needs-file' }))
     for (const task of this.records) {
       if (task.directory || ['completed', 'cancelled'].includes(task.status))
         continue
@@ -80,8 +89,10 @@ export class UploadQueue {
       })
       if (source) {
         this.origins.set(task.id, source)
-        if (task.status !== 'paused')
+        if (task.status !== 'paused' && !task.uncertain)
           task.status = 'queued'
+        if (task.uncertain && !['completed', 'cancelled', 'paused'].includes(task.status))
+          task.status = 'failed'
       }
     }
     this.dependencies.changed?.()
@@ -91,6 +102,15 @@ export class UploadQueue {
     if (!/^\d+$/.test(target))
       throw new Error('请选择上传目标目录')
     const batch = crypto.randomUUID()
+    const roots = new Map<string, string>()
+    entries = entries.map((entry) => {
+      if (entry.root)
+        return entry
+      const name = entry.path.split('/')[0]
+      if (!entry.file && !entry.path.includes('/'))
+        roots.set(name, crypto.randomUUID())
+      return { ...entry, root: roots.get(name) }
+    })
     const expanded = new Map<string, UploadEntry>()
     for (const entry of entries) {
       const segments = entry.path.split('/')
@@ -98,10 +118,10 @@ export class UploadQueue {
         throw new Error('文件路径无效')
       for (let depth = 1; depth < segments.length; depth++) {
         const path = segments.slice(0, depth).join('/')
-        expanded.set(path, { path })
+        expanded.set(JSON.stringify([entry.root, path]), { path, root: entry.root })
       }
       if (!entry.file)
-        expanded.set(entry.path, entry)
+        expanded.set(JSON.stringify([entry.root, entry.path]), entry)
     }
     const pending = [...expanded.values(), ...entries.filter(entry => entry.file)].sort((a, b) => a.path.split('/').length - b.path.split('/').length).map(entry => ({ id: crypto.randomUUID(), entry }))
     try {
@@ -109,25 +129,30 @@ export class UploadQueue {
         if (entry.source)
           await this.dependencies.sources?.save(id, entry.source)
       }
+      const records: UploadTask[] = pending.map(({ id, entry }) => ({ id, batch, root: entry.root, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, destination, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 }))
+      this.saving = this.saving.catch(() => undefined).then(async () => {
+        await this.dependencies.storage.save(structuredClone({ version: 1, account: this.dependencies.account, tasks: [...this.records, ...records] }))
+        for (const { id, entry } of pending) {
+          if (entry.file)
+            this.sources.set(id, entry.file)
+          if (entry.source)
+            this.origins.set(id, entry.source)
+        }
+        this.records.push(...records)
+        this.dependencies.changed?.()
+      })
+      await this.saving
     }
     catch (error) {
       await Promise.all(pending.filter(item => item.entry.source).map(item => this.dependencies.sources?.remove(item.id).catch(() => undefined)))
       throw error
     }
-    for (const { id, entry } of pending) {
-      if (entry.file)
-        this.sources.set(id, entry.file)
-      if (entry.source)
-        this.origins.set(id, entry.source)
-      this.records.push({ id, batch, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, destination, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 })
-    }
-    await this.save()
     return batch
   }
 
   /** 直接由点击调用；第一次 await 前发起授权，保留浏览器的用户激活。 */
-  async authorize(batch: string) {
-    const task = this.records.find(task => task.batch === batch && task.status === 'needs-permission')
+  async authorize(batch: string, id?: string) {
+    const task = this.records.find(task => task.batch === batch && (!id || task.id === id) && task.status === 'needs-permission')
     const source = task && this.origins.get(task.id)
     if (!source)
       return
@@ -143,10 +168,13 @@ export class UploadQueue {
     await this.save()
   }
 
-  async pause(id?: string, batch?: string) {
+  async pause(id?: string, batch?: string, ids?: readonly string[]) {
+    const selected = this.records.find(task => task.id === id)
     const pending: Promise<void>[] = []
     for (const task of this.records) {
-      if ((id && task.id !== id) || (batch && task.batch !== batch) || ['completed', 'cancelled', 'needs-file', 'needs-permission', 'failed'].includes(task.status))
+      if (ids && !ids.includes(task.id))
+        continue
+      if ((id && task.id !== id && !(selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))) || (batch && task.batch !== batch) || ['completed', 'cancelled', 'needs-file', 'needs-permission', 'failed'].includes(task.status))
         continue
       this.intent.set(task.id, 'paused')
       const check = this.checks.get(task.id)
@@ -164,9 +192,12 @@ export class UploadQueue {
     await this.save()
   }
 
-  async resume(id?: string, status?: 'paused' | 'failed', batch?: string) {
+  async resume(id?: string, status?: 'paused' | 'failed', batch?: string, ids?: readonly string[]) {
+    const selected = this.records.find(task => task.id === id)
     for (const task of this.records) {
-      if ((id && task.id !== id) || (batch && task.batch !== batch) || (status && task.status !== status) || (status === 'failed' && task.remedy === 'restart') || !['paused', 'failed'].includes(task.status))
+      if (ids && !ids.includes(task.id))
+        continue
+      if ((id && task.id !== id && !(selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))) || (batch && task.batch !== batch) || (status && task.status !== status) || (status === 'failed' && task.remedy === 'restart') || !['paused', 'failed'].includes(task.status))
         continue
       if (this.active.has(task.id) || this.checks.has(task.id))
         continue
@@ -177,12 +208,14 @@ export class UploadQueue {
     await this.save()
   }
 
-  async cancel(id?: string, batch?: string) {
+  async cancel(id?: string, batch?: string, ids?: readonly string[]) {
     const selected = this.records.find(task => task.id === id)
     const tasks = this.records.filter((task) => {
+      if (ids && !ids.includes(task.id))
+        return false
       if ((batch && task.batch !== batch) || ['completed', 'cancelled'].includes(task.status))
         return false
-      return !id || task.id === id || (selected?.directory && task.batch === selected.batch && task.path.startsWith(`${selected.path}/`))
+      return !id || task.id === id || (selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))
     })
     tasks.forEach(task => this.intent.set(task.id, 'cancelled'))
     for (const task of tasks) {
@@ -210,6 +243,10 @@ export class UploadQueue {
       catch (error) {
         task.status = abandon ? 'cancelled' : 'failed'
         task.error = abandon ? undefined : error instanceof Error ? error.message : String(error)
+        if (task.session?.phase === 'registering') {
+          task.uncertain = true
+          task.remedy = 'check'
+        }
         if (abandon)
           this.sources.delete(task.id)
       }
@@ -218,10 +255,39 @@ export class UploadQueue {
     }
   }
 
-  async restart(id: string) {
+  async forget(id: string) {
+    const task = this.records.find(task => task.id === id)
+    if (!task?.uncertain || !['failed', 'paused', 'needs-file', 'needs-permission'].includes(task.status))
+      throw new Error('此任务无需结束追踪')
+    task.status = 'cancelled'
+    task.error = '已结束追踪，网盘中可能已有文件。'
+    this.sources.delete(id)
+    await this.save()
+  }
+
+  async restart(id: string, acknowledged = false) {
     const task = this.records.find(task => task.id === id)
     if (!task || task.directory || !['failed', 'needs-file', 'paused'].includes(task.status))
       throw new Error('此任务不能重新上传')
+    if (task.uncertain) {
+      if (!acknowledged)
+        throw new Error('登记结果未确认，请确认可能产生重复文件后重新上传')
+      const result = task.session && await DriveApi.UploadApi.MultipartUpload.confirm(task.session, this.dependencies.client)
+      if (result) {
+        task.status = 'completed'
+        task.pickcode = result.pickcode
+        task.completed = task.size
+        task.uncertain = false
+        if (task.session) {
+          task.session.phase = 'completed'
+          task.session.pickcode = result.pickcode
+        }
+        this.sources.delete(id)
+        await this.save()
+        this.dependencies.completed?.(task.cid ?? task.target)
+        return false
+      }
+    }
     const file = this.sources.get(id) ?? await this.read(task)
     if (!file) {
       await this.save()
@@ -232,12 +298,18 @@ export class UploadQueue {
     const hash = task.session?.sha1 ?? task.sha1
     if (hash && await DriveApi.UploadApi.MultipartUpload.fingerprint(this.source(file)) !== hash)
       throw new Error('本地文件内容已变化，无法继续此任务')
-    const parents = this.records.filter(entry => entry.batch === task.batch && entry.directory && task.path.startsWith(`${entry.path}/`)).sort((a, b) => a.path.length - b.path.length)
+    const parents = this.records.filter(entry => entry.batch === task.batch && entry.root === task.root && entry.directory && task.path.startsWith(`${entry.path}/`)).sort((a, b) => a.path.length - b.path.length)
     const parent = parents[parents.length - 1]
     const cid = task.cid ?? (parent?.status === 'completed' ? parent.remoteId : undefined)
     const destination = cid && parents.length ? [task.destination ?? `目录 ${task.target}`, ...parents.map(entry => entry.name)].join(' / ') : task.destination
     const origin = this.origins.get(id)
-    await this.cancel(id)
+    if (task.uncertain) {
+      task.status = 'failed'
+      await this.forget(id)
+    }
+    else {
+      await this.cancel(id)
+    }
     if (task.status as TaskStatus === 'completed')
       return true
     if (task.status as TaskStatus !== 'cancelled')
@@ -246,13 +318,18 @@ export class UploadQueue {
     return true
   }
 
-  async clear() {
-    const retained = new Set(this.records.filter(task => !['completed', 'cancelled'].includes(task.status)).map(task => task.batch))
-    this.records.filter(task => !retained.has(task.batch)).forEach((task) => {
+  async clear(status?: 'completed' | 'cancelled') {
+    for (const task of this.records) {
+      if (['completed', 'cancelled'].includes(task.status) && (!status || task.status === status))
+        task.hidden = true
+    }
+    this.records = this.records.filter((task) => {
+      if (!task.hidden || (task.directory && this.records.some(entry => !['completed', 'cancelled'].includes(entry.status) && entry.batch === task.batch && entry.root === task.root && entry.path.startsWith(`${task.path}/`))))
+        return true
       this.sources.delete(task.id)
       this.intent.delete(task.id)
+      return false
     })
-    this.records = this.records.filter(task => retained.has(task.batch))
     await this.save()
   }
 
@@ -346,15 +423,15 @@ export class UploadQueue {
 
   private async save() {
     this.dependencies.changed?.()
-    const snapshot = structuredClone({ version: 1, account: this.dependencies.account, tasks: this.records })
-    this.saving = this.saving.catch(() => undefined).then(() => this.dependencies.storage.save(snapshot))
+    this.saving = this.saving.catch(() => undefined).then(() => this.dependencies.storage.save(structuredClone({ version: 1, account: this.dependencies.account, tasks: this.records })))
     await this.saving
-    for (const task of this.records) {
-      if (!['completed', 'cancelled'].includes(task.status) || !this.origins.has(task.id))
+    const retained = new Set(this.records.filter(task => !['completed', 'cancelled'].includes(task.status)).map(task => task.id))
+    for (const id of [...this.origins.keys()]) {
+      if (retained.has(id))
         continue
       try {
-        await this.dependencies.sources?.remove(task.id)
-        this.origins.delete(task.id)
+        await this.dependencies.sources?.remove(id)
+        this.origins.delete(id)
       }
       catch { /* 清理失败保留引用，后续保存时重试，不影响已完成任务。 */ }
     }
@@ -364,9 +441,16 @@ export class UploadQueue {
     for (const task of this.records) {
       if (task.status !== 'queued')
         continue
+      const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.root === task.root && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
+      if (parent && (!parent.remoteId || parent.status !== 'completed')) {
+        task.error = '等待父目录准备完成'
+        await this.save()
+        continue
+      }
       try {
         task.status = 'preparing'
-        if (!this.sources.has(task.id) && task.session && task.session.phase !== 'uploading') {
+        task.error = undefined
+        if ((!this.sources.has(task.id) || task.uncertain) && task.session && task.session.phase !== 'uploading') {
           task.status = 'registering'
           this.dependencies.changed?.()
           const controller = new AbortController()
@@ -380,6 +464,7 @@ export class UploadQueue {
             task.completed = task.size
             task.session.phase = 'completed'
             task.session.pickcode = result.pickcode
+            task.uncertain = false
             await this.save()
             this.dependencies.completed?.(task.cid ?? task.target)
             continue
@@ -390,10 +475,9 @@ export class UploadQueue {
             await this.save()
             continue
           }
+          if (task.uncertain)
+            throw new Error('暂未找到网盘登记结果，可稍后核对，或结束追踪。重新上传可能产生重复文件。')
         }
-        const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
-        if (parent && (!parent.remoteId || parent.status !== 'completed'))
-          throw new Error('父目录尚未创建，请先重试父目录')
         const cid = parent?.remoteId ?? task.target
         if (!task.prepared) {
           const names = new Set([
@@ -512,7 +596,8 @@ export class UploadQueue {
         task.status = this.intent.get(task.id) ?? 'failed'
         task.error = task.status === 'failed' ? error instanceof Error ? error.message : String(error) : undefined
         const failure = Core.toDrive115Error(error)
-        task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : failure.statusCode === 404 && task.session ? 'restart' : 'retry'
+        task.uncertain = (task.status === 'failed' && task.session?.phase === 'registering') || task.uncertain
+        task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : task.uncertain ? 'check' : failure.statusCode === 404 && task.session ? 'restart' : 'retry'
       }
       finally {
         this.active.delete(task.id)
