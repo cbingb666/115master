@@ -591,7 +591,7 @@ const TrashContent = defineComponent({
                 <Button variant="glass-floating" size="sm" disabled={busy.value} onClick={close}>取消</Button>
                 <Button variant="glass-floating" size="sm" color={destructive.value ? 'error' : 'primary'} type="submit" {...{ form }} disabled={destructive.value && stage.value === 'password' && !valid.value} loading={busy.value || stage.value === 'checking'}>
                   {destructive.value && stage.value !== 'password'
-                    ? { confirm: '继续验证', checking: '检查中', setup: '我已完成，重新检查', upgrade: '我已完成，重新检查', error: '重试验证' }[stage.value]
+                    ? { confirm: kind.value === 'delete' ? '确定' : '继续验证', checking: '检查中', setup: '我已完成，重新检查', upgrade: '我已完成，重新检查', error: '重试验证' }[stage.value]
                     : { restore: '确认还原', delete: '确认彻底删除', clear: '确认清空' }[kind.value]}
                 </Button>
               </>

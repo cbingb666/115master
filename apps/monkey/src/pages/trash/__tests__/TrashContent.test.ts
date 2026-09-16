@@ -112,7 +112,12 @@ async function password(value: string) {
 }
 
 async function verification() {
-  button('继续验证').click()
+  const dialog = document.querySelector('dialog[open]')!
+  const confirm = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+    .find(item => ['确定', '继续验证'].includes(item.textContent?.trim() ?? ''))
+  if (!confirm)
+    throw new Error('未找到验证按钮')
+  confirm.click()
   await vi.waitFor(() => expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull())
 }
 
@@ -328,7 +333,7 @@ describe('回收站页面', () => {
     expect(confirmation.textContent).toContain('旅行笔记.txt')
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(api.getSecurityKeyStatus).not.toHaveBeenCalled()
-    button('继续验证', confirmation).click()
+    button('确定', confirmation).click()
     await vi.waitFor(() => expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull())
     expect(document.activeElement).toBe(document.querySelector('input[aria-label="安全密钥"]'))
     expect(api.getSecurityKeyStatus).toHaveBeenCalledOnce()
@@ -346,7 +351,7 @@ describe('回收站页面', () => {
     await select('旅行笔记.txt')
     button('彻底删除').click()
     const confirmation = await dialog()
-    button('继续验证', confirmation).click()
+    button('确定', confirmation).click()
     await vi.waitFor(() => expect(confirmation.textContent).toContain(message))
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(confirmation.querySelector('a')?.getAttribute('href')).toBe(url)
@@ -363,7 +368,7 @@ describe('回收站页面', () => {
     await select('旅行笔记.txt')
     button('彻底删除').click()
     const confirmation = await dialog()
-    button('继续验证', confirmation).click()
+    button('确定', confirmation).click()
     await vi.waitFor(() => expect(confirmation.textContent).toContain('安全密钥需要升级'))
     expect(confirmation.querySelector('a')?.getAttribute('href')).toBe('https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd')
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
@@ -379,7 +384,7 @@ describe('回收站页面', () => {
     await select('旅行笔记.txt')
     button('彻底删除').click()
     const confirmation = await dialog()
-    button('继续验证', confirmation).click()
+    button('确定', confirmation).click()
     await vi.waitFor(() => expect(confirmation.textContent).toContain('状态检查失败'))
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
@@ -429,7 +434,7 @@ describe('回收站页面', () => {
     await select('旅行笔记.txt')
     button('彻底删除').click()
     const confirmation = await dialog()
-    const proceed = button('继续验证', confirmation)
+    const proceed = button('确定', confirmation)
     proceed.click()
     proceed.click()
     await nextTick()
@@ -810,7 +815,7 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     await act(action)
     const confirmation = await dialog()
-    button('继续验证', confirmation).click()
+    button(action === '清空回收站' ? '继续验证' : '确定', confirmation).click()
     await vi.waitFor(() => expect(confirmation.textContent).toContain('尚未设置安全密钥'))
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(confirmation.textContent).not.toContain(action === '清空回收站' ? '确认清空' : '确认彻底删除')
