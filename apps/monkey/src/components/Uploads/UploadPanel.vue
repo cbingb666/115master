@@ -57,7 +57,7 @@
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="ghost" size="sm" :disabled="busy" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试失败任务
         </Button>
-        <Button v-if="clearable" variant="solid" size="sm" class="ml-auto" :disabled="busy" @click="emit('clear', clearable)">
+        <Button v-if="clearable" variant="solid" size="sm" class="ml-auto" :disabled="busy" @click="clear">
           清空
         </Button>
       </div>
@@ -202,9 +202,9 @@
 
 <script setup lang="ts">
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
-import { Button, Empty } from '@115master/ui'
+import { Button, Empty, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, h, nextTick, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { active, finished, summarize } from '@/uploads/presentation'
 
@@ -224,6 +224,7 @@ const emit = defineEmits<{
   clear: [status: ClearableTaskStatus]
   check: []
 }>()
+const modal = useModal()
 const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
 const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '校验中', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '本地来源不可用', 'needs-permission': '等待授权', 'failed': '已失败', 'completed': '已完成', 'cancelled': '已取消' }
 const tabs = [
@@ -258,6 +259,24 @@ const groups = computed(() => batches.value.map((group) => {
   return { ...group, items, visible: items, summary: summarize(items) }
 }).filter(group => group.items.length))
 const clearable = computed(() => scoped.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
+async function clear() {
+  const status = clearable.value
+  if (!status || props.busy)
+    return
+  const confirmed = await modal.confirm({
+    title: '清空上传任务记录',
+    content: () => [
+      h('p', `确定清空所有${labels[status]}的上传任务记录吗？`),
+      h('p', { class: 'text-base-content/60 mt-2 text-sm' }, '此操作不会删除网盘中的文件。'),
+    ],
+    confirmText: '确认清空',
+    cancelText: '取消',
+    confirmColor: 'error',
+    confirmOnEnter: false,
+  })
+  if (confirmed && !props.busy)
+    emit('clear', status)
+}
 function navigate(event: KeyboardEvent, index: number) {
   const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined
   if (target === undefined)

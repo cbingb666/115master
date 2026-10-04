@@ -1,5 +1,5 @@
 import type { UploadTask } from '@/uploads/queue'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 import UploadPanel from './UploadPanel.vue'
@@ -102,16 +102,39 @@ Transfer.test('pauses a file and requests source permission without selecting fi
   await expect(canvas.getByRole('tab', { name: '已完成 1' })).toHaveAttribute('aria-selected', 'true')
 })
 
-Transfer.test('clears failed uploads without removing other categories', async ({ canvasElement }) => {
+Transfer.test('requires confirmation before clearing failed uploads without removing other categories', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('tab', { name: '已失败 1' }))
+  const failed = canvas.getByRole('tab', { name: '已失败 1' })
+  const status = canvas.getByRole('status')
   await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
+  await waitFor(() => expect(dialog.getByText('确定清空所有已失败的上传任务记录吗？')).toBeVisible())
+  await expect(dialog.getByText('此操作不会删除网盘中的文件。')).toBeVisible()
+  await expect(failed).toHaveTextContent('已失败 1')
+  await expect(status).toHaveTextContent('尚未操作')
+  await userEvent.click(dialog.getByRole('button', { name: '取消' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
+  await expect(failed).toHaveTextContent('已失败 1')
+  await expect(status).toHaveTextContent('尚未操作')
+  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await body.findByRole('dialog', { name: '清空上传任务记录' })
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
+  await expect(failed).toHaveTextContent('已失败 1')
+  await expect(status).toHaveTextContent('尚未操作')
+  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(within(await body.findByRole('dialog', { name: '清空上传任务记录' })).getByRole('button', { name: '确认清空' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('tab', { name: '已失败 0' })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByText('暂无已失败')).toBeVisible()
   await expect(canvas.getByRole('tab', { name: '已完成 1' })).toBeVisible()
+  await expect(canvas.getByRole('tab', { name: '进行中 3' })).toBeVisible()
 })
 Transfer.test('confirms batch cancellation and keeps completed results accessible', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('button', { name: '取消 旅行 当前分类的任务' }))
   await expect(canvas.getByText('已完成文件将保留在网盘。')).toBeVisible()
   await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
@@ -121,6 +144,10 @@ Transfer.test('confirms batch cancellation and keeps completed results accessibl
   await expect(canvas.getByText('根目录/工作')).toBeVisible()
   await expect(canvas.getByText('已完成 · 秒传')).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
+  await waitFor(() => expect(dialog.getByText('确定清空所有已完成的上传任务记录吗？')).toBeVisible())
+  await userEvent.click(dialog.getByRole('button', { name: '确认清空' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('status')).toHaveTextContent('记录已清除')
   await expect(canvas.getByRole('tab', { name: '已完成 0' })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByRole('tab', { name: '进行中 3' })).toBeVisible()
@@ -185,6 +212,7 @@ Timing.test('shows file progress without an aggregate task card', async ({ canva
 
 Timing.test('separates completed and cancelled uploads with keyboard navigation', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
   await expect(canvas.queryByRole('button', { name: /清空|清除.*记录/ })).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('tab', { name: '已完成 1' }))
   await expect(canvas.getByRole('button', { name: '清空' })).toBeVisible()
@@ -202,6 +230,10 @@ Timing.test('separates completed and cancelled uploads with keyboard navigation'
   await expect(canvas.queryByText('old.zip', { exact: true })).not.toBeInTheDocument()
   await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
+  await waitFor(() => expect(dialog.getByText('确定清空所有已取消的上传任务记录吗？')).toBeVisible())
+  await userEvent.click(dialog.getByRole('button', { name: '确认清空' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('tab', { name: '已取消 0' })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByText('暂无已取消')).toBeVisible()
   canvas.getByRole('tab', { name: '已取消 0' }).focus()

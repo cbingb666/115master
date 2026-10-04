@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import type { Component } from 'vue'
+import { createModalService, ModalHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
@@ -11,6 +13,14 @@ afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
 })
+
+function hosted(component: Component) {
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  return createApp({ render: () => h(ModalHost, { service }, { default: () => h(component) }) })
+}
 
 it('accepts mixed files and folders through the same drop area and preserves their paths', async () => {
   const host = document.createElement('div')
@@ -30,7 +40,7 @@ it('accepts mixed files and folders through the same drop area and preserves the
     },
   })
   const receive = vi.fn(async (event: DragEvent) => dropped(event.dataTransfer!))
-  app = createApp({ render: () => h(UploadDropzone, { onFiles: receive }, {
+  app = hosted({ render: () => h(UploadDropzone, { onFiles: receive }, {
     default: () => h(UploadPanel, { tasks: [] }),
   }) })
   app.mount(host)
@@ -59,7 +69,7 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   const host = document.createElement('div')
   document.body.appendChild(host)
   const select = vi.fn()
-  app = createApp({ render: () => h(UploadPanel, { tasks: [], onFiles: select }) })
+  app = hosted({ render: () => h(UploadPanel, { tasks: [], onFiles: select }) })
   app.mount(host)
   expect(host.textContent).toContain('拖入文件或文件夹')
   const buttons = Array.from(host.querySelectorAll('button'))
@@ -73,7 +83,7 @@ it('offers a shared drop area and a file picker without asking for the upload ki
 it('uses the same compact destination size as offline downloads', () => {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(UploadPanel, { tasks: [], destination: '根目录 / 工作' }) })
+  app = hosted({ render: () => h(UploadPanel, { tasks: [], destination: '根目录 / 工作' }) })
   app.mount(host)
   const destination = host.querySelector<HTMLButtonElement>('button[aria-label^="选择上传目录"]')!
   expect(destination.querySelector('.size-10')).not.toBeNull()
@@ -87,7 +97,7 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   document.body.appendChild(host)
   const authorize = vi.fn()
   const cancel = vi.fn()
-  app = createApp({ render: () => h(UploadPanel, {
+  app = hosted({ render: () => h(UploadPanel, {
     tasks: [{ id: 'photo', batch: 'trip', path: '旅行/照片.jpg', name: '照片.jpg', target: '0', size: 5, directory: false, status, sha1: 'saved', completed: 0, speed: 0 }],
     onAuthorize: authorize,
     onCancel: cancel,
@@ -113,7 +123,7 @@ it('uses the same current or explicitly selected directory for picking and dropp
   destination.current.value = { cid: '42', label: '根目录 / 工作' }
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(UploadDropzone, { destination: destination.value.value!.label }, {
+  app = hosted({ render: () => h(UploadDropzone, { destination: destination.value.value!.label }, {
     default: () => h(UploadPanel, { tasks: [], destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }),
   }) })
   app.mount(host)

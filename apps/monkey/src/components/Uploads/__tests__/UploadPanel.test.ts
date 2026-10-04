@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
+import { createModalService, ModalHost } from '@115master/ui'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, ref } from 'vue'
+import UploadPanel from '../UploadPanel.vue'
+import UploadWindow from '../UploadWindow.vue'
+
+let app: ReturnType<typeof createApp> | undefined
+
+afterEach(() => {
+  app?.unmount()
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
+})
+
+function button(root: ParentNode, name: string) {
+  const result = [...root.querySelectorAll('button')].find(item => item.textContent?.trim() === name)
+  expect(result, `按钮：${name}`).toBeDefined()
+  return result!
+}
+
+it.each(([
+  ['completed', '已完成'],
+  ['failed', '已失败'],
+  ['cancelled', '已取消'],
+] as const).flatMap(([status, label]) => [true, false].map(desktop => ({ status, label, desktop }))))('confirms $status uploads inside the upload window (desktop=$desktop)', async ({ status, label, desktop }) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: desktop, addEventListener() {}, removeEventListener() {} }))
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false } },
+  })
+  const records = ref<UploadTask[]>([
+    { id: 'completed', batch: 'completed', name: '完成.txt', path: '完成.txt', target: '0', size: 1, directory: false, status: 'completed', completed: 1, speed: 0 },
+    { id: 'failed', batch: 'failed', name: '失败.txt', path: '失败.txt', target: '0', size: 1, directory: false, status: 'failed', completed: 0, speed: 0 },
+    { id: 'cancelled', batch: 'cancelled', name: '取消.txt', path: '取消.txt', target: '0', size: 1, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+    { id: 'uploading', batch: 'uploading', name: '上传中.txt', path: '上传中.txt', target: '0', size: 1, directory: false, status: 'uploading', completed: 0, speed: 0 },
+  ])
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(ModalHost, { service }, {
+      default: () => h(UploadWindow, { open: true }, { default: () => h(UploadPanel, {
+        tasks: records.value,
+        onClear: (value: ClearableTaskStatus) => records.value = records.value.filter(task => task.status !== value),
+      }) }),
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(document.querySelector('[role="tab"]')).not.toBeNull())
+  button(host, `${label} 1`).click()
+  await nextTick()
+  const tab = button(host, `${label} 1`)
+  const confirmation = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].find(dialog => dialog.querySelector('h2')?.textContent === '清空上传任务记录') ?? null
+  const open = async () => {
+    button(host, '清空').click()
+    await vi.waitFor(() => expect(confirmation()).not.toBeNull())
+    return confirmation()!
+  }
+  const dialog = await open()
+  let ancestor: HTMLElement | null = dialog
+  while (ancestor) {
+    expect(getComputedStyle(ancestor).display, '确认框及其祖先必须可见').not.toBe('none')
+    ancestor = ancestor.parentElement
+  }
+  expect(dialog.textContent).toContain(`确定清空所有${label}的上传任务记录吗？`)
+  expect(dialog.textContent).toContain('此操作不会删除网盘中的文件。')
+  expect(tab.textContent?.trim()).toBe(`${label} 1`)
+  button(dialog, '取消').click()
+  await vi.waitFor(() => expect(confirmation()).toBeNull())
+  expect(tab.textContent?.trim()).toBe(`${label} 1`)
+  const dismissed = await open()
+  dismissed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(confirmation()).toBeNull())
+  expect(tab.textContent?.trim()).toBe(`${label} 1`)
+  button(await open(), '确认清空').click()
+  await vi.waitFor(() => expect(tab.textContent?.trim()).toBe(`${label} 0`))
+  expect(confirmation()).toBeNull()
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(status === 'completed' ? '暂无已完成任务' : `暂无${label}`)
+  for (const other of ['已完成', '已失败', '已取消', '进行中'].filter(value => value !== label))
+    expect(button(host, `${other} 1`)).toBeDefined()
+})

@@ -1,6 +1,8 @@
+import type { UploadTask } from '@/uploads/queue'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
+import UploadPanel from './UploadPanel.vue'
 import UploadWindow from './UploadWindow.vue'
 
 const meta = preview.meta({
@@ -23,6 +25,36 @@ const meta = preview.meta({
 })
 export const Default = meta.story({})
 export const Open = meta.story({ args: { open: true } })
+export const Tasks = meta.story({
+  parameters: { controls: { disable: true } },
+  render: () => ({
+    components: { UploadWindow, UploadPanel },
+    setup() {
+      const open = ref(false)
+      const records = ref<UploadTask[]>([
+        { id: 'completed', batch: 'completed', name: '报告.txt', path: '报告.txt', target: '0', size: 1, directory: false, status: 'completed', completed: 1, speed: 0 },
+      ])
+      return { open, records }
+    },
+    template: '<button type="button" class="btn" @click="open = true">查看上传</button><UploadWindow v-model:open="open"><UploadPanel :tasks="records" @clear="status => records = records.filter(task => task.status !== status)" /></UploadWindow>',
+  }),
+})
+Tasks.test('shows clear confirmation outside the suspended upload window and restores its tasks', async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(body.getByRole('button', { name: '查看上传' }))
+  await userEvent.click(await body.findByRole('button', { name: '清空' }))
+  const dialog = await body.findByRole('dialog', { name: '清空上传任务记录' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  await expect(within(dialog).getByText('确定清空所有已完成的上传任务记录吗？')).toBeVisible()
+  await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  await waitFor(() => expect(body.getByText('报告.txt', { exact: true })).toBeVisible())
+  await userEvent.click(body.getByRole('button', { name: '清空' }))
+  const confirmation = await body.findByRole('dialog', { name: '清空上传任务记录' })
+  await waitFor(() => expect(confirmation).toBeVisible())
+  await userEvent.click(within(confirmation).getByRole('button', { name: '确认清空' }))
+  await waitFor(() => expect(body.getByText('暂无已完成任务')).toBeVisible())
+  await expect(body.getByRole('tab', { name: '已完成 0' })).toHaveAttribute('aria-selected', 'true')
+})
 Default.test('returns to browsing after dismissing the upload drawer', async ({ canvasElement }) => {
   const canvas = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('button', { name: '查看上传' }))

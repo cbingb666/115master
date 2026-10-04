@@ -333,6 +333,7 @@
       ],
       "tests": [
         "app-uploadpanel--transfer:pauses-a-file-and-requests-source-permission-without-selecting-files",
+        "app-uploadpanel--transfer:requires-confirmation-before-clearing-failed-uploads-without-removing-other-categories",
         "app-uploadpanel--transfer:confirms-batch-cancellation-and-keeps-completed-results-accessible",
         "app-uploadpanel--transfer:confirms-the-descendant-files-before-cancelling-a-directory",
         "app-uploadpanel--transfer:shows-failed-uploads-separately-and-returns-retried-files-to-ongoing-uploads"
@@ -402,6 +403,15 @@
           "text": "页面操作 0 次"
         }
       ]
+    },
+    {
+      "id": "app-uploadwindow--tasks",
+      "docs": "app-uploadwindow--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-uploadwindow--tasks:shows-clear-confirmation-outside-the-suspended-upload-window-and-restores-its-tasks"],
+      "ready": "#storybook-root button",
+      "outcomes": [{ "selector": "dialog[open]", "count": 0 }]
     },
     {
       "id": "app-uploadpanel--permissions",
