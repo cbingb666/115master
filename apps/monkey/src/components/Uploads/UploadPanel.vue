@@ -41,10 +41,15 @@
     <p v-if="notice" role="status" class="text-success text-sm">
       {{ notice }}
     </p>
-    <div class="tabs tabs-border" role="tablist" aria-label="任务状态">
-      <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50; cancelling = null">
-        {{ option.label }} {{ tasks.filter(option.match).length }}
-      </button>
+    <div class="flex items-center gap-2">
+      <div class="tabs tabs-border min-w-0 flex-1 flex-nowrap overflow-x-auto" role="tablist" aria-label="任务状态">
+        <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2 text-xs whitespace-nowrap sm:text-sm" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50; cancelling = null">
+          {{ option.label }} {{ tasks.filter(option.match).length }}
+        </button>
+      </div>
+      <Button v-if="clearable" variant="ghost" size="sm" class="shrink-0" :disabled="busy" @click="clear">
+        清空记录
+      </Button>
     </div>
     <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-2" tabindex="0">
       <div class="flex flex-wrap gap-2 empty:hidden" role="group" aria-label="批量上传操作">
@@ -57,33 +62,42 @@
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="ghost" size="sm" :disabled="busy" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试失败任务
         </Button>
-        <Button v-if="clearable" variant="solid" size="sm" class="ml-auto" :disabled="busy" @click="clear">
-          清空
-        </Button>
       </div>
       <Empty v-if="!groups.length" :description="category.empty" size="lg" class="py-8" />
       <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2">
-          <span class="bg-base-100/80 text-base-content/60 flex size-10 shrink-0 items-center justify-center rounded-xl">
+          <span class="text-base-content/60 flex size-8 shrink-0 items-center justify-center">
             <Icon :name="group.single ? I.FILE_UPLOAD : I.NEW_FOLDER" size="sm" aria-hidden="true" />
           </span>
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-              <p class="min-w-0 flex-1 text-sm font-medium break-all">
-                {{ group.single ? group.items[0].name : group.name }}
+            <div class="flex min-h-8 items-center gap-2">
+              <p v-if="group.single" class="min-w-0 flex-1 truncate text-sm font-medium" :title="group.items[0].name">
+                {{ group.items[0].name }}
               </p>
-              <span v-if="group.single" class="text-base-content/70 shrink-0 rounded-md px-2 py-0.5 text-xs" :class="group.items[0].status === 'completed' ? 'bg-success/10' : 'bg-base-content/5'">{{ label(group.items[0]) }}</span>
-              <button v-if="!group.single" type="button" class="text-base-content/60 hover:text-base-content shrink-0 text-xs" :aria-expanded="!!expanded[group.id]" :aria-label="`${expanded[group.id] ? '收起' : '展开'} ${group.name}`" @click="expanded[group.id] = !expanded[group.id]">
-                {{ expanded[group.id] ? '收起' : '详情' }}
+              <button v-else type="button" class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded text-left text-sm font-medium" :title="group.name" :aria-expanded="!!expanded[group.id]" :aria-controls="`${id}-files-${group.id}`" :aria-label="`${expanded[group.id] ? '收起' : '展开'} ${group.name}`" @click="expanded[group.id] = !expanded[group.id]">
+                <span class="truncate">{{ group.name }}</span>
+                <Icon :name="I.RIGHT" size="xs" class="text-base-content/50 shrink-0 transition-transform" :class="expanded[group.id] && 'rotate-90'" aria-hidden="true" />
               </button>
+              <span v-if="group.single && (!finished(group.items[0]) || group.items[0].uncertain)" class="text-base-content/60 shrink-0 text-xs">{{ label(group.items[0]) }}</span>
+              <Button v-if="group.items.every(finished)" variant="ghost" size="sm" class="shrink-0" @click="emit('open', group.target)">
+                打开目录
+              </Button>
             </div>
-            <button type="button" class="text-base-content/50 hover:text-primary mt-1 text-left text-xs break-all transition-colors" @click="emit('open', group.target)">
-              {{ group.destination.split(' / ').join('/') }}
-            </button>
+            <div class="text-base-content/50 flex min-w-0 items-center gap-1.5 text-xs">
+              <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" :title="group.destination" @click="emit('open', group.target)">
+                {{ group.destination.split(' / ').join('/') }}
+              </button>
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0 tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
+              <template v-if="group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain">
+                <span aria-hidden="true">·</span>
+                <span class="shrink-0">{{ label(group.items[0]) }}</span>
+              </template>
+            </div>
           </div>
         </div>
-        <p v-if="!group.single" class="text-base-content/60 mt-2 text-xs">
-          {{ group.summary.completed }} / {{ group.summary.count }} 个文件已完成<span v-if="group.summary.issues"> · {{ group.summary.issues }} 项需要处理</span><span v-if="group.items.every(task => task.status === 'completed')"> · 本批上传完成</span>
+        <p v-if="!group.single && !group.items.every(finished)" class="text-base-content/60 mt-2 text-xs">
+          {{ group.summary.completed }} / {{ group.summary.count }} 个文件已完成<span v-if="group.summary.issues"> · {{ group.summary.issues }} 项需要处理</span>
         </p>
         <progress v-if="!group.single && group.items.some(active)" class="progress progress-primary mt-2 w-full" :aria-label="`${group.name} 上传进度`" :value="group.summary.percent" :max="100" />
         <div v-if="!group.single || group.items.some(task => task.status === 'needs-permission')" class="mt-3 flex flex-wrap gap-2 empty:hidden">
@@ -125,7 +139,7 @@
         <p v-if="!group.single && group.items.some(task => task.status === 'needs-file')" class="text-warning mt-2 text-sm">
           本批有 {{ group.items.filter(task => task.status === 'needs-file').length }} 项本地来源不可用，无法继续。可展开查看原因或放弃任务。
         </p>
-        <ul v-if="group.single || expanded[group.id]" class="divide-base-content/10 divide-y" :class="!group.single && 'mt-3'" aria-label="上传文件列表">
+        <ul v-if="group.single || expanded[group.id]" :id="`${id}-files-${group.id}`" class="divide-base-content/10 divide-y" :class="!group.single && 'mt-3'" aria-label="上传文件列表">
           <li v-for="task in group.visible.slice(0, limit)" :key="task.id" class="empty:hidden" :class="group.single ? 'pt-1' : 'py-3'">
             <div v-if="!group.single" class="flex justify-between gap-2">
               <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="text-base-content/60 shrink-0 text-xs">{{ label(task) }}</span>
@@ -189,12 +203,6 @@
             </Button>
           </li>
         </ul>
-        <div v-if="group.items.every(finished)" class="border-base-content/10 mt-1 flex items-center justify-between gap-3 border-t pt-1">
-          <span class="text-base-content/50 text-xs tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
-          <Button variant="solid" size="sm" @click="emit('open', group.target)">
-            打开目录
-          </Button>
-        </div>
       </article>
     </div>
   </section>

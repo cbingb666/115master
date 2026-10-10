@@ -59,7 +59,7 @@ it.each(([
   const tab = button(host, `${label} 1`)
   const confirmation = () => [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].find(dialog => dialog.querySelector('h2')?.textContent === '清空上传任务记录') ?? null
   const open = async () => {
-    button(host, '清空').click()
+    button(host, '清空记录').click()
     await vi.waitFor(() => expect(confirmation()).not.toBeNull())
     return confirmation()!
   }

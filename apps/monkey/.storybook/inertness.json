@@ -2,6 +2,18 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-uploadpanel--completed",
+      "docs": "app-uploadpanel--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-uploadpanel--completed:keeps-completed-records-compact-with-actions-beside-the-title"],
+      "ready": "[aria-label=\"上传任务\"]",
+      "outcomes": [
+        { "selector": "article", "count": 2 },
+        { "selector": "button[aria-expanded=\"true\"]", "count": 0 }
+      ]
+    },
+    {
       "id": "app-fileitem--striped-rows",
       "docs": "app-fileitem--docs",
       "component": true,

@@ -25,30 +25,31 @@ export const Completed = meta.story({
     tasks: [
       { id: 'archive', batch: 'archive', path: '加密示例.zip', name: '加密示例 (1).zip', target: '42', destination: '根目录 / 云下载', size: 307, completed: 307, speed: 0, directory: false, status: 'completed', instant: true },
       { id: 'document', batch: 'document', path: '旅行照片与行程整理.pdf', name: '旅行照片与行程整理.pdf', target: '42', destination: '根目录 / 云下载', size: 2400000, completed: 2400000, speed: 0, directory: false, status: 'completed' },
+      { id: 'itinerary', batch: 'document', path: '行程.txt', name: '行程.txt', target: '42', destination: '根目录 / 云下载', size: 100, completed: 100, speed: 0, directory: false, status: 'completed' },
     ],
   },
-  render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto max-w-xl"><UploadPanel v-bind="args" /></div>' }),
+  render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto w-full max-w-sm"><UploadPanel v-bind="args" /></div>' }),
 })
-Completed.test('uses solid actions for completed uploads', async ({ canvasElement }) => {
+Completed.test('keeps completed records compact with actions beside the title', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const actions = [canvas.getByRole('button', { name: '清空' }), ...canvas.getAllByRole('button', { name: '打开目录' })]
-  for (const action of actions) {
-    await expect(action).toHaveClass('btn')
-    await expect(action).not.toHaveClass('btn-ghost')
+  const clear = canvas.getByRole('button', { name: '清空记录' }).getBoundingClientRect()
+  const tabs = canvas.getByRole('tablist').getBoundingClientRect()
+  expect(clear.top).toBeLessThan(tabs.bottom)
+  expect(clear.bottom).toBeGreaterThan(tabs.top)
+  for (const card of canvas.getAllByRole('article')) {
+    const bounds = card.getBoundingClientRect()
+    const action = within(card).getByRole('button', { name: '打开目录' }).getBoundingClientRect()
+    expect(bounds.height).toBeLessThan(100)
+    expect(action.top - bounds.top).toBeLessThan(20)
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
   }
-})
-Completed.test('keeps completed task spacing compact', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const clear = canvas.getByRole('button', { name: '清空' }).parentElement!
-  const cards = canvas.getAllByRole('article')
-  expect(Math.round(cards[0].getBoundingClientRect().top - clear.getBoundingClientRect().bottom)).toBe(8)
-  expect(Math.round(cards[1].getBoundingClientRect().top - cards[0].getBoundingClientRect().bottom)).toBe(8)
-  expect(getComputedStyle(cards[0]).paddingLeft).toBe('12px')
-  expect(getComputedStyle(cards[0]).paddingRight).toBe('12px')
-  expect(getComputedStyle(canvas.getByText('原路径：加密示例.zip').parentElement!).paddingTop).toBe('4px')
-  const footer = canvas.getAllByRole('button', { name: '打开目录' })[0].parentElement!
-  expect(getComputedStyle(footer).marginTop).toBe('4px')
-  expect(getComputedStyle(footer).paddingTop).toBe('4px')
+  await expect(canvas.queryByText(/个文件已完成|本批上传完成/)).not.toBeInTheDocument()
+  const title = canvas.getByRole('button', { name: '展开 旅行照片与行程整理.pdf 等 2 项' })
+  await expect(title).toHaveTextContent('旅行照片与行程整理.pdf 等 2 项')
+  title.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByRole('button', { name: '收起 旅行照片与行程整理.pdf 等 2 项' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(canvas.getByText('行程.txt', { exact: true })).toBeVisible()
 })
 export const Transfer = meta.story({
   parameters: { controls: { disable: true } },
@@ -108,7 +109,7 @@ Transfer.test('requires confirmation before clearing failed uploads without remo
   await userEvent.click(canvas.getByRole('tab', { name: '已失败 1' }))
   const failed = canvas.getByRole('tab', { name: '已失败 1' })
   const status = canvas.getByRole('status')
-  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空记录' }))
   const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
   await waitFor(() => expect(dialog.getByText('确定清空所有已失败的上传任务记录吗？')).toBeVisible())
   await expect(dialog.getByText('此操作不会删除网盘中的文件。')).toBeVisible()
@@ -118,13 +119,13 @@ Transfer.test('requires confirmation before clearing failed uploads without remo
   await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(failed).toHaveTextContent('已失败 1')
   await expect(status).toHaveTextContent('尚未操作')
-  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空记录' }))
   await body.findByRole('dialog', { name: '清空上传任务记录' })
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(failed).toHaveTextContent('已失败 1')
   await expect(status).toHaveTextContent('尚未操作')
-  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空记录' }))
   await userEvent.click(within(await body.findByRole('dialog', { name: '清空上传任务记录' })).getByRole('button', { name: '确认清空' }))
   await waitFor(() => expect(body.queryByRole('dialog', { name: '清空上传任务记录' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('tab', { name: '已失败 0' })).toHaveAttribute('aria-selected', 'true')
@@ -143,7 +144,7 @@ Transfer.test('confirms batch cancellation and keeps completed results accessibl
   await userEvent.click(canvas.getByRole('tab', { name: /已完成/ }))
   await expect(canvas.getByText('根目录/工作')).toBeVisible()
   await expect(canvas.getByText('已完成 · 秒传')).toBeVisible()
-  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空记录' }))
   const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
   await waitFor(() => expect(dialog.getByText('确定清空所有已完成的上传任务记录吗？')).toBeVisible())
   await userEvent.click(dialog.getByRole('button', { name: '确认清空' }))
@@ -215,7 +216,7 @@ Timing.test('separates completed and cancelled uploads with keyboard navigation'
   const body = within(canvasElement.ownerDocument.body)
   await expect(canvas.queryByRole('button', { name: /清空|清除.*记录/ })).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('tab', { name: '已完成 1' }))
-  await expect(canvas.getByRole('button', { name: '清空' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '清空记录' })).toBeVisible()
   await expect(canvas.getByText('old.zip', { exact: true })).toBeVisible()
   await expect(canvas.queryByText('old.mp4', { exact: true })).not.toBeInTheDocument()
   await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
@@ -225,11 +226,11 @@ Timing.test('separates completed and cancelled uploads with keyboard navigation'
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveFocus()
   await expect(canvas.getByRole('tab', { name: '已取消 1' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByRole('button', { name: '清空' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '清空记录' })).toBeVisible()
   await expect(canvas.getByText('old.mp4', { exact: true })).toBeVisible()
   await expect(canvas.queryByText('old.zip', { exact: true })).not.toBeInTheDocument()
   await expect(canvas.queryByText('video.mp4', { exact: true })).not.toBeInTheDocument()
-  await userEvent.click(canvas.getByRole('button', { name: '清空' }))
+  await userEvent.click(canvas.getByRole('button', { name: '清空记录' }))
   const dialog = within(await body.findByRole('dialog', { name: '清空上传任务记录' }))
   await waitFor(() => expect(dialog.getByText('确定清空所有已取消的上传任务记录吗？')).toBeVisible())
   await userEvent.click(dialog.getByRole('button', { name: '确认清空' }))
