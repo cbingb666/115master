@@ -135,8 +135,8 @@ const CloudDownload = defineComponent({
     })
 
     return () => (
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-col gap-4">
+      <div class="flex h-112 max-h-[calc(100dvh-var(--ui-dialog-inset-start,5rem)-var(--ui-dialog-inset-end,5rem)-2rem)] flex-col gap-4">
+        <div class={[...scrollbar(), 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto']}>
           {/* 链接和种子共用同一表单 */}
           {!props.hasTorrent && (
             <div>
@@ -149,7 +149,7 @@ const CloudDownload = defineComponent({
               <textarea
                 ref="textareaRef"
                 aria-label="下载链接"
-                class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 rounded-field w-full border-0 p-3']}
+                class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 rounded-field w-full resize-none border-0 p-3']}
                 autofocus
                 disabled={props.disabled}
                 placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"
@@ -169,7 +169,7 @@ const CloudDownload = defineComponent({
         </div>
 
         {/* 保存目录显示和选择 */}
-        <div class="flex flex-col gap-2">
+        <div class="flex shrink-0 flex-col gap-2">
           <h3 class="font-medium">保存到</h3>
 
           {/* 当前选中的路径 */}
