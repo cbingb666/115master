@@ -24,6 +24,27 @@ function fixture() {
   return { queue, request, directory, storage, client, sources }
 }
 
+it('preserves the batch creation time through pause and storage restoration', async () => {
+  const { queue, client, storage, directory } = fixture()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1791693000000)
+  try {
+    await queue.enqueue([{ path: 'folder/a.txt', file: new File(['abc'], 'a.txt') }], '42')
+    expect(queue.tasks).toHaveLength(2)
+    expect(queue.tasks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'folder', createdAt: 1791693000000 }),
+      expect.objectContaining({ path: 'folder/a.txt', createdAt: 1791693000000 }),
+    ]))
+    clock.mockReturnValue(1791696600000)
+    await queue.pause()
+    const restored = new UploadQueue({ account: '1', client, storage, directory })
+    await restored.load()
+    expect(restored.tasks.map(task => task.createdAt)).toEqual([1791693000000, 1791693000000])
+  }
+  finally {
+    clock.mockRestore()
+  }
+})
+
 it('keeps both same-name files and freezes the destination at enqueue time', async () => {
   const { queue, request } = fixture()
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))

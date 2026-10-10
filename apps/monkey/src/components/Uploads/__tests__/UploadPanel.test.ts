@@ -12,6 +12,7 @@ afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
 })
@@ -85,4 +86,42 @@ it.each(([
   expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(`暂无${label}`)
   for (const other of ['已完成', '已失败', '已取消', '进行中'].filter(value => value !== label))
     expect(button(host, `${other} 1`)).toBeDefined()
+})
+
+it.each([
+  ['2026-10-11T14:30:00', '14:30'],
+  ['2026-10-10T14:30:00', '昨天 14:30'],
+  ['2026-09-01T14:30:00', '09-01 14:30'],
+  ['2025-09-01T14:30:00', '2025-09-01 14:30'],
+])('shows batch creation time %s like the file list, without inventing times for old records', async (date, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-11T16:00:00'))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const createdAt = new Date(date).getTime()
+  const tasks: UploadTask[] = ['first', 'second', 'legacy'].map(id => ({
+    id,
+    batch: id === 'legacy' ? id : 'batch',
+    createdAt: id === 'legacy' ? undefined : createdAt,
+    name: `${id}.txt`,
+    path: `${id}.txt`,
+    target: '42',
+    size: 1,
+    directory: false,
+    status: 'completed',
+    completed: 1,
+    speed: 0,
+  }))
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) }) })
+  app.mount(host)
+  await nextTick()
+  const times = host.querySelectorAll('time')
+  expect(times).toHaveLength(1)
+  expect(times[0].textContent?.trim()).toBe(expected)
+  expect(times[0].getAttribute('datetime')).toBe(new Date(date).toISOString())
+  expect(times[0].getAttribute('title')).toBe(`创建时间：${date.slice(0, 16).replace('T', ' ')}`)
 })

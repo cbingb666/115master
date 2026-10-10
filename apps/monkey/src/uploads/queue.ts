@@ -9,6 +9,8 @@ export type ClearableTaskStatus = Extract<TaskStatus, 'completed' | 'failed' | '
 export interface UploadTask {
   id: string
   batch: string
+  /** 任务创建时间（毫秒）；旧记录可能缺失。 */
+  createdAt?: number
   root?: string
   hidden?: boolean
   path: string
@@ -103,6 +105,7 @@ export class UploadQueue {
     if (!/^\d+$/.test(target))
       throw new Error('请选择上传目标目录')
     const batch = crypto.randomUUID()
+    const createdAt = Date.now()
     const roots = new Map<string, string>()
     entries = entries.map((entry) => {
       if (entry.root)
@@ -130,7 +133,7 @@ export class UploadQueue {
         if (entry.source)
           await this.dependencies.sources?.save(id, entry.source)
       }
-      const records: UploadTask[] = pending.map(({ id, entry }) => ({ id, batch, root: entry.root, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, destination, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 }))
+      const records: UploadTask[] = pending.map(({ id, entry }) => ({ id, batch, createdAt, root: entry.root, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, destination, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 }))
       this.saving = this.saving.catch(() => undefined).then(async () => {
         await this.dependencies.storage.save(structuredClone({ version: 1, account: this.dependencies.account, tasks: [...this.records, ...records] }))
         for (const { id, entry } of pending) {

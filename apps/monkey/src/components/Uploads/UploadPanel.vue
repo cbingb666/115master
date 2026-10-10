@@ -83,16 +83,21 @@
                 打开目录
               </Button>
             </div>
-            <div class="text-base-content/50 flex min-w-0 items-center gap-1.5 text-xs">
-              <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" :title="group.destination" @click="emit('open', group.target)">
-                {{ group.destination.split(' / ').join('/') }}
-              </button>
-              <span aria-hidden="true">·</span>
-              <span class="shrink-0 tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
-              <template v-if="group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain">
+            <div class="text-base-content/50 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <div class="flex min-w-40 flex-1 items-center gap-1.5">
+                <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" :title="group.destination" @click="emit('open', group.target)">
+                  {{ group.destination.split(' / ').join('/') }}
+                </button>
                 <span aria-hidden="true">·</span>
-                <span class="shrink-0">{{ label(group.items[0]) }}</span>
-              </template>
+                <span class="shrink-0 tabular-nums">{{ size(group.single ? group.items[0].size : group.summary.total) }}</span>
+                <template v-if="group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain">
+                  <span aria-hidden="true">·</span>
+                  <span class="shrink-0">{{ label(group.items[0]) }}</span>
+                </template>
+              </div>
+              <time v-if="group.createdAt" class="app-font-time ml-auto shrink-0" :datetime="new Date(group.createdAt).toISOString()" :title="`创建时间：${format.dateTime(group.createdAt)}`">
+                {{ format.recentDateTime(group.createdAt) }}
+              </time>
             </div>
           </div>
         </div>
@@ -259,7 +264,7 @@ const decision = ref<{ id: string, mode: 'restart' | 'forget' } | null>(null)
 const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))].map((id) => {
   const items = props.tasks.filter(task => task.batch === id)
   const names = [...new Set(items.map(task => task.path.split('/')[0]))]
-  return { id, items, single: items.length === 1 && !items[0].directory, name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`, target: items[0].target, destination: items[0].destination || (items[0].target === '0' ? '根目录' : '原上传目录（点击查看）'), summary: summarize(items) }
+  return { id, items, createdAt: items[0].createdAt, single: items.length === 1 && !items[0].directory, name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`, target: items[0].target, destination: items[0].destination || (items[0].target === '0' ? '根目录' : '原上传目录（点击查看）'), summary: summarize(items) }
 }))
 const scoped = computed(() => props.tasks.filter(category.value.match))
 const groups = computed(() => batches.value.map((group) => {

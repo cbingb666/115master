@@ -24,8 +24,8 @@ export const Completed = meta.story({
     destination: '根目录 / 云下载',
     tasks: [
       { id: 'archive', batch: 'archive', path: '加密示例.zip', name: '加密示例 (1).zip', target: '42', destination: '根目录 / 云下载', size: 307, completed: 307, speed: 0, directory: false, status: 'completed', instant: true },
-      { id: 'document', batch: 'document', path: '旅行照片与行程整理.pdf', name: '旅行照片与行程整理.pdf', target: '42', destination: '根目录 / 云下载', size: 2400000, completed: 2400000, speed: 0, directory: false, status: 'completed' },
-      { id: 'itinerary', batch: 'document', path: '行程.txt', name: '行程.txt', target: '42', destination: '根目录 / 云下载', size: 100, completed: 100, speed: 0, directory: false, status: 'completed' },
+      { id: 'document', batch: 'document', createdAt: new Date('2023-01-01T14:30:00').getTime(), path: '旅行照片与行程整理.pdf', name: '旅行照片与行程整理.pdf', target: '42', destination: '根目录 / 云下载', size: 2400000, completed: 2400000, speed: 0, directory: false, status: 'completed' },
+      { id: 'itinerary', batch: 'document', createdAt: new Date('2023-01-01T14:30:00').getTime(), path: '行程.txt', name: '行程.txt', target: '42', destination: '根目录 / 云下载', size: 100, completed: 100, speed: 0, directory: false, status: 'completed' },
     ],
   },
   render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto w-full max-w-sm"><UploadPanel v-bind="args" /></div>' }),
