@@ -44,6 +44,9 @@ Loading.test('keeps loading information aligned and clear of header actions', as
     const loading = section.querySelector<HTMLElement>('[data-app-header-state="loading"]')!
     const ready = section.querySelector<HTMLElement>('[data-app-header-state="ready"]')!
     const actions = loading.nextElementSibling!
+    const skeleton = loading.querySelector<HTMLElement>('[data-app-video-title-skeleton]')!.getBoundingClientRect()
+    const back = section.querySelector<HTMLButtonElement>('[aria-label="返回"]')!.getBoundingClientRect()
+    await expect(Math.abs(skeleton.top + skeleton.height / 2 - back.top - back.height / 2)).toBeLessThanOrEqual(1)
     await expect(loading.getBoundingClientRect().left).toBe(ready.getBoundingClientRect().left)
     await expect(loading.getBoundingClientRect().right).toBeLessThanOrEqual(actions.getBoundingClientRect().left)
     await expect(loading.scrollWidth).toBeLessThanOrEqual(loading.clientWidth)

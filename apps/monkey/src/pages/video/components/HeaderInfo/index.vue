@@ -5,8 +5,8 @@
     </div>
     <div>{{ fileInfo.error }}</div>
   </div>
-  <div v-else-if="fileInfo.isLoading || (!fileInfo.isLoading && !fileInfo.isReady)" :class="styles.container.main">
-    <div class="skeleton h-7 w-80 max-w-full rounded-lg" />
+  <div v-else-if="fileInfo.isLoading || (!fileInfo.isLoading && !fileInfo.isReady)" :class="styles.container.main" class="self-center">
+    <div data-app-video-title-skeleton class="skeleton h-7 w-80 max-w-full rounded-lg" />
   </div>
   <div v-else :class="styles.container.main">
     <div :class="styles.fileInfo.container">
