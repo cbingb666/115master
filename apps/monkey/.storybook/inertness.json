@@ -2,6 +2,17 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-videoheaderinfo--loading",
+      "docs": "app-videoheaderinfo--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-videoheaderinfo--loading:keeps-loading-information-aligned-and-clear-of-header-actions"],
+      "ready": "[data-app-header-state=\"loading\"]",
+      "outcomes": [
+        { "selector": "[data-app-header-state=\"loading\"]", "count": 2 }
+      ]
+    },
+    {
       "id": "app-torrentdownload--default",
       "docs": "app-torrentdownload--docs",
       "component": true,

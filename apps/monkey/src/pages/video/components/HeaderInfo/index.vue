@@ -5,8 +5,8 @@
     </div>
     <div>{{ fileInfo.error }}</div>
   </div>
-  <div v-else-if="fileInfo.isLoading || (!fileInfo.isLoading && !fileInfo.isReady)" :class="styles.container.loading">
-    <div class="skeleton h-7 w-80 rounded-lg" />
+  <div v-else-if="fileInfo.isLoading || (!fileInfo.isLoading && !fileInfo.isReady)" :class="styles.container.main">
+    <div class="skeleton h-7 w-80 max-w-full rounded-lg" />
   </div>
   <div v-else :class="styles.container.main">
     <div :class="styles.fileInfo.container">
@@ -83,7 +83,6 @@ const styles = clsx({
   container: {
     main: 'mx-2 flex min-w-0 flex-1 items-start gap-4',
     error: 'text-error',
-    loading: 'flex items-center',
   },
   /** 文件信息样式 */
   fileInfo: {
