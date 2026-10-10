@@ -26,7 +26,7 @@ it.each(([
   ['completed', '已完成'],
   ['failed', '已失败'],
   ['cancelled', '已取消'],
-] as const).flatMap(([status, label]) => [true, false].map(desktop => ({ status, label, desktop }))))('confirms $status uploads inside the upload window (desktop=$desktop)', async ({ status, label, desktop }) => {
+] as const).flatMap(([status, label]) => [true, false].map(desktop => ({ status, label, desktop }))))('confirms $status uploads inside the upload window (desktop=$desktop)', async ({ label, desktop }) => {
   vi.stubGlobal('matchMedia', () => ({ matches: desktop, addEventListener() {}, removeEventListener() {} }))
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
@@ -82,7 +82,7 @@ it.each(([
   button(await open(), '确认清空').click()
   await vi.waitFor(() => expect(tab.textContent?.trim()).toBe(`${label} 0`))
   expect(confirmation()).toBeNull()
-  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(status === 'completed' ? '暂无已完成任务' : `暂无${label}`)
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(`暂无${label}`)
   for (const other of ['已完成', '已失败', '已取消', '进行中'].filter(value => value !== label))
     expect(button(host, `${other} 1`)).toBeDefined()
 })

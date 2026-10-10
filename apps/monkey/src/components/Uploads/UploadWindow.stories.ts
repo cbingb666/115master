@@ -52,7 +52,7 @@ Tasks.test('shows clear confirmation outside the suspended upload window and res
   const confirmation = await body.findByRole('dialog', { name: '清空上传任务记录' })
   await waitFor(() => expect(confirmation).toBeVisible())
   await userEvent.click(within(confirmation).getByRole('button', { name: '确认清空' }))
-  await waitFor(() => expect(body.getByText('暂无已完成任务')).toBeVisible())
+  await waitFor(() => expect(body.getByText('暂无已完成')).toBeVisible())
   await expect(body.getByRole('tab', { name: '已完成 0' })).toHaveAttribute('aria-selected', 'true')
 })
 Default.test('returns to browsing after dismissing the upload drawer', async ({ canvasElement }) => {

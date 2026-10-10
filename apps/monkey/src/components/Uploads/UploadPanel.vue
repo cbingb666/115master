@@ -63,7 +63,7 @@
           重试失败任务
         </Button>
       </div>
-      <Empty v-if="!groups.length" :description="category.empty" size="lg" class="py-8" />
+      <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
       <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2">
           <span class="text-base-content/60 flex size-8 shrink-0 items-center justify-center">
@@ -236,10 +236,10 @@ const modal = useModal()
 const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
 const labels: Record<TaskStatus, string> = { 'queued': '排队中', 'preparing': '正在准备目录', 'hashing': '校验中', 'uploading': '上传中', 'registering': '正在保存到网盘', 'paused': '已暂停', 'needs-file': '本地来源不可用', 'needs-permission': '等待授权', 'failed': '已失败', 'completed': '已完成', 'cancelled': '已取消' }
 const tabs = [
-  { id: 'active', label: '进行中', empty: '暂无进行中任务', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
-  { id: 'completed', label: '已完成', empty: '暂无已完成任务', match: (task: UploadTask) => task.status === 'completed' },
-  { id: 'failed', label: '已失败', empty: '暂无已失败', match: (task: UploadTask) => task.status === 'failed' },
-  { id: 'cancelled', label: '已取消', empty: '暂无已取消', match: (task: UploadTask) => task.status === 'cancelled' },
+  { id: 'active', label: '进行中', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
+  { id: 'completed', label: '已完成', match: (task: UploadTask) => task.status === 'completed' },
+  { id: 'failed', label: '已失败', match: (task: UploadTask) => task.status === 'failed' },
+  { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
 ]
 const destinationParts = computed(() => {
   const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
