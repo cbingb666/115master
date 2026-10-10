@@ -5,9 +5,9 @@ export const appearance = `
   data-[dropzone=true]:bg-primary/10
   data-[dropzone=true]:ring-primary
   hover:bg-base-content/5
-  data-[view-type=list]:data-[stripe=even]:bg-base-content/[0.03]
+  data-[view-type=list]:data-[stripe=even]:not-hover:bg-base-content/[0.03]
   data-[view-type=list]:hover:bg-base-content/5
-  dark:data-[view-type=list]:data-[stripe=even]:bg-base-content/5
+  dark:data-[view-type=list]:data-[stripe=even]:not-hover:bg-base-content/5
   dark:data-[view-type=list]:hover:bg-base-content/10
   relative
   flex

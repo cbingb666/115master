@@ -2,6 +2,17 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-fileitem--striped-rows",
+      "docs": "app-fileitem--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-fileitem--striped-rows:highlights-both-stripes-on-hover-and-preserves-selection"],
+      "ready": "[aria-label=\"文件列表\"]",
+      "outcomes": [
+        { "selector": "[aria-label=\"文件列表\"] > [role=\"listitem\"]", "count": 4 }
+      ]
+    },
+    {
       "id": "app-videoheaderinfo--loading",
       "docs": "app-videoheaderinfo--docs",
       "component": true,
