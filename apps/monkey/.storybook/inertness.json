@@ -185,13 +185,18 @@
         "test"
       ],
       "tests": [
-        "ui-xplayer-playercontrolsurface--player-controls:adapts-media-control-material-to-the-active-theme"
+        "ui-xplayer-playercontrolsurface--player-controls:adapts-media-control-material-to-the-active-theme",
+        "ui-xplayer-playercontrolsurface--player-controls:activates-controls-at-the-inner-capsule-edges"
       ],
       "ready": "[data-app-player-surface=\"volume\"]",
       "outcomes": [
         {
           "selector": "[data-app-player-surface=\"volume\"]",
           "count": 1
+        },
+        {
+          "selector": "[aria-label=\"最近操作\"]",
+          "text": "未操作"
         }
       ]
     },

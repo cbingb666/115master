@@ -4,26 +4,26 @@
   --btn-inset: 0 0 oklch(0% 0 0 / 0);
   --btn-shadow: none;
 
+  min-width: 3rem;
+  min-height: 2.75rem;
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
-  transition: opacity 150ms var(--ui-ease-standard);
+  transition: background-color 150ms var(--ui-ease-standard);
 }
 
 @media (hover: hover) {
   .x-player-control-surface .btn:hover:not(:disabled) {
     --btn-bg: transparent;
 
-    background-color: transparent;
-    opacity: 0.78;
+    background-color: color-mix(in oklab, currentcolor 10%, transparent);
   }
 }
 
 .x-player-control-surface .btn:active:not(:disabled) {
   --btn-bg: transparent;
 
-  background-color: transparent;
-  opacity: 0.62;
+  background-color: color-mix(in oklab, currentcolor 16%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

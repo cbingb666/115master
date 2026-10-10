@@ -4,7 +4,7 @@ import { defineComponent } from 'vue'
 import './PlayerControlSurface.css'
 
 /**
- * 播放器控制表面。统一承载一层 Panel Glass，内部动作使用透明 Button。
+ * 播放器控制表面。统一承载一层 Panel Glass，内部动作铺满对应区域，共享轻量底色反馈。
  */
 const PlayerControlSurface = defineComponent({
   name: 'PlayerControlSurface',
@@ -27,7 +27,7 @@ const PlayerControlSurface = defineComponent({
         variant="plain"
         size="md"
         class={[
-          'x-player-control-surface relative h-auto min-h-10 gap-0 px-1',
+          'x-player-control-surface relative h-auto min-h-11 gap-0 px-0',
           'ui-glass-panel',
           props.class,
         ].filter(Boolean).join(' ')}
