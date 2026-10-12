@@ -76,26 +76,34 @@ src/
 
 - `createMasterApp()`（`app/index.ts`）— 重置文档（favicon、meta viewport、`#my-app`、滚动条样式）、注入主题、挂载 Vue + Pinia + router。
 - 路由（hash）：`/drive/:area?/:cid?`（网盘）、`/video/:pickCode`（播放）、`/test`。
-- App 根（`app.tsx`，TSX）— `onErrorCaptured` 全局兜底，`RouterView` 直接渲染当前路由页面。
+- App 根（`app.tsx`，TSX）— `onErrorCaptured` 全局兜底，常驻 `DriveHistoryHost` 管理文件页会话，其他页面由宿主内的 `RouterView` 渲染。
+- `app/driveHistory.ts` 跟踪浏览器 history entry；每次文件页访问持有自己的会话，`_modal` / `fb_cid` 弹窗历史共享底层文件页。后退直接显示原页面和原滚动容器，不重新挂载、不请求列表；前进到另一个已有文件页会话显式刷新，弹窗前进/后退不刷新底层列表。
+- `DriveHistoryHost` 保留可达历史会话的页面实例、独立滚动容器和虚拟列表测量；隐藏页面保持布局尺寸并以 `inert` 停止交互。失活容器以无过渡的 `opacity: 0` 立即隐藏整个子树，不能只依赖 `visibility: hidden`，否则空状态或缩略图自身的显隐过渡会短暂穿透隐藏容器。新导航分支截断前进历史后，只释放已不可达的会话。这些状态仅在当前文档生命周期内保留，整页重载不恢复。
+- 文件浏览器弹窗由 `FileBroswer` 宿主保留每次访问的 `FileBrowserView`，缓存范围是本次打开弹窗；后退显示原列表与滚动容器，前进到已有的另一访问显式刷新。`useQueryNav` 用独立的 `history.state` 标记识别弹窗记录，沿用同一 Router 的浏览器历史；`fb_cid` / `_modal` 变化不创建底层网盘页会话，关闭时清理弹窗导航监听与历史方法封装。无 Router 的场景使用 `useStackNav` 的内存访问栈。
 - 网盘页 `drive.tsx` 用 `ActionMenuGroup` 声明式描述操作，由 `@115master/ui` 的 `ActionMenu` 渲染；同一分组也供 `ActionBar` 消费。
 
 ### 状态管理：Pinia store + hooks 组合
 
-`store/driveList`（`useDriveStore`）是网盘中枢，组合多个 hook 而非手写 state：
+`store/driveList` 通过 `createDriveSession` 为每个历史会话创建独立状态；`useDriveStore` 优先读取宿主注入的会话，未注入时兼容原 Pinia store。会话组合多个 hook：
 
 ```
-useDriveStore
-├── query      useRouteQuery (keyword/suffix/type/page) + useStorage (pageSize)
-├── nav        usePathNav(router)                 # 路由参数 ↔ cid/area
-├── list       useDriveList                       # 请求、分页/无限加载与排序
-└── selection  useDriveSelection
+createDriveSession
+├── query      会话 route 快照中的 keyword/suffix/type/tags/page
+├── nav        usePathNav(entry.route)            # 路由参数 ↔ cid/area
+├── list       useDriveList(active)               # 会话独立持有分页数据、排序与请求
+├── selection  useDriveSelection                  # 会话独立选择态
+└── preference size / mode / viewType             # 创建时读取偏好，后续独立保存
 ```
 
 - `useDriveList` 是文件列表的数据接口，内部统一管理请求、分页/无限加载、排序与并发取消；Drive 页与 FileBrowser 都只提供导航和筛选状态。
-- 文件列表结果不缓存；目录、搜索、分页、排序或筛选条件变化时清空当前数据并重新请求。无限模式仅保留当前视图已经加载的页。
-- 文件列表不记录滚动位置；查询条件变化或重新进入 Drive 路由时从顶部开始。
-- `useDriveAction` 聚合文件操作（newFolder/top/star/move/delete/cloudDownload…），每个 action 拆到子 hook；置顶、星标、标签、重命名、删除和移动通过 `beginMutation()` 捕获当前视图并局部更新，保留无关条目引用；跨页排序、搜索匹配和分页补齐按需校正受影响的已加载页。快捷入口只更新自身数据。新建目录与云下载仍走 `afterAction()` 清选并刷新。文件浏览器复用同一局部更新接口。
-- URL 状态走 `@vueuse/router`，UI 偏好走 `@vueuse/core` `useStorage`，跨会话持久。
+- 数据由各会话持有：分页模式保存当前页，无限模式保存该会话已加载的页；会话之间不共享全局规范化实体仓库。正常 push 到不同目录或查询时创建新会话；当前会话内主动改变分页、排序或筛选时按需请求。
+- `active=false` 时冻结已有结果，取消刷新和加载更多，并拒绝迟到响应；重新激活只读取原数据，不自动刷新。若离开时首次列表请求尚未完成，允许同一个请求在原会话内完成，后退不重发，跨失活周期不自动重试；失败结果也留在原会话中。
+- 滚动位置由常驻的独立滚动容器自然保留，Drive 不使用 Router 的 window 滚动恢复。`FileListViewport` 失活后暂停置顶、重新测量和自动补页；返回后等待实际滚动才继续补页。
+- 文件浏览器的每个访问独立持有目录、搜索输入、分页、排序与布局；进入目录不清除上一访问的搜索。弹窗底部分页及移动、保存、上传的确认目标只与当前访问的 refs 同步，隐藏访问不会覆盖它们。失活页以 `inert` 和无过渡的 `opacity: 0` 隐藏，关闭上下文菜单与抽屉，并重建菜单控件以清理其独立浮层；列表节点和滚动容器继续常驻。延迟搜索与新建目录完成后的刷新均检查原激活周期，后退不会提交旧操作。
+- `useDriveAction` 聚合文件操作（newFolder/top/star/move/delete/cloudDownload…），每个 action 拆到子 hook；置顶、星标、标签、重命名、删除和移动通过 `beginMutation()` 捕获所属会话并局部更新，保留无关条目引用；跨页排序、搜索匹配和分页补齐按需校正受影响的已加载页。快捷入口只更新自身数据。新建目录、云下载、解压与上传完成通过 `beginRefresh()` 捕获刷新资格，异步完成后只刷新仍处于同一次激活周期的原会话，离开再返回也不接受旧操作；文件浏览器复用局部更新接口。
+- 服务端确认移动成功后，`useMoveAction` 通过 `DriveHistoryHost` 作用域内的通知同步目标目录的历史会话，包括隐藏会话。普通目录已完整加载、无筛选且可按数值排序时，本地去重合入并保留无关条目对象；复杂筛选、分页未完整加载或需服务端排序时，在移动完成时按各会话原 query、分页和排序校正已加载页，后退本身不触发请求。提到上级后成功删除原目录，也同步移除目标历史会话中的该目录；同步失败保留原列表，不改变已确认的移动结果。
+- 上传完成仅使用已捕获的刷新资格，离开会话后失效；后退不会重新授权。当前访问中新入队的上传（包括全局上传窗口）可以重新取得资格，完成后合并刷新，旧任务完成不会单独触发后退页面刷新。
+- 活跃会话通过 router 写入 URL，历史会话读取自己的 route 快照；未注入会话时仍使用 `@vueuse/router`。UI 偏好由 `@vueuse/core` `useStorage` 持久化，每个会话持有独立的 size/mode/viewType；活跃会话响应设置并写回偏好，隐藏会话不跟随其他页面的偏好变化，后退也不追平其他会话的偏好。
 
 ### drive115 集成
 

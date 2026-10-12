@@ -1,9 +1,13 @@
 import type { Share } from '@115master/drive115'
+import type { InjectionKey, Ref } from 'vue'
+import type { Router } from 'vue-router'
+import type { DriveEntry } from '@/app/driveHistory'
 import { Core } from '@115master/drive115'
+import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
-import { computed, watch } from 'vue'
-import { router } from '@/app/router'
+import { computed, hasInjectionContext, inject, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { router as applicationRouter } from '@/app/router'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { usePathNav } from '@/hooks/useDriveNav'
@@ -17,19 +21,87 @@ function virtualPath(cid: string, name: string): Share.Entity.PathItem {
   return { cid, name, aid: '0', pid: '', isp: '', iss: '', fv: '', fvs: '', p_cid: '' }
 }
 
-export const useDriveStore = defineStore('drive', () => {
-  const query = {
-    keyword: useRouteQuery<string>('keyword', '', { mode: 'push' }),
-    suffix: useRouteQuery('suffix', ''),
-    type: useRouteQuery<string>('type', ''),
-    tags: useRouteQuery<string>('tags', ''),
-    page: useRouteQuery<number>('page', 1, { transform: Number }),
-    size: useFilePageSize(),
+function state(entry?: DriveEntry, dormant = false, router = applicationRouter) {
+  const active = entry?.active ?? ref(!dormant)
+  const route = entry?.route ?? computed(() => router.currentRoute.value)
+  const fields: { name: string, fallback: string, value: Ref<string> }[] = []
+  const pending = new Map<string, string | undefined>()
+  let syncing = false
+  let scheduled = false
+  function write(name: string, value: string | undefined) {
+    if (!active.value || syncing)
+      return
+    pending.set(name, value)
+    if (scheduled)
+      return
+    scheduled = true
+    void nextTick(() => {
+      scheduled = false
+      const changes = [...pending]
+      pending.clear()
+      if (!active.value || changes.every(([name, value]) => router.currentRoute.value.query[name] === value))
+        return
+      void router.replace({ query: { ...router.currentRoute.value.query, ...Object.fromEntries(changes) } })
+    })
   }
-  const nav = usePathNav(router)
+  function field(name: string, fallback: string, push = false) {
+    if (!entry)
+      return useRouteQuery(name, fallback, { mode: push ? 'push' : 'replace' })
+    const value = ref(typeof route.value.query[name] === 'string' ? route.value.query[name] as string : fallback)
+    fields.push({ name, fallback, value })
+    if (!push) {
+      watch(value, next => write(name, next === fallback ? undefined : next), { flush: 'sync' })
+      return value
+    }
+    return computed({
+      get: () => value.value,
+      set: (next: string) => {
+        if (active.value)
+          void router.push({ query: { ...router.currentRoute.value.query, [name]: next === fallback ? undefined : next } })
+      },
+    })
+  }
+  function preference<T extends string | number>(saved: Ref<T>): Ref<T> {
+    if (!entry)
+      return saved
+    const value = shallowRef(saved.value) as Ref<T>
+    watch(value, (next) => {
+      if (active.value)
+        saved.value = next
+    }, { flush: 'sync' })
+    watch(saved, (next) => {
+      if (active.value)
+        value.value = next
+    }, { flush: 'sync' })
+    return value
+  }
+  const query = {
+    keyword: field('keyword', '', true),
+    suffix: field('suffix', ''),
+    type: field('type', ''),
+    tags: field('tags', ''),
+    page: entry
+      ? ref(Math.max(1, Number(route.value.query.page) || 1))
+      : useRouteQuery<number>('page', 1, { transform: Number }),
+    size: preference<number>(useFilePageSize()),
+  }
+  if (entry) {
+    watch(query.page, page => write('page', page === 1 ? undefined : String(page)), { flush: 'sync' })
+    watch(route, (current) => {
+      syncing = true
+      pending.clear()
+      fields.forEach(({ name, fallback, value }) => {
+        value.value = typeof current.query[name] === 'string' ? current.query[name] as string : fallback
+      })
+      query.page.value = Math.max(1, Number(current.query.page) || 1)
+      syncing = false
+    }, { flush: 'sync' })
+  }
+  const nav = usePathNav(entry ? { currentRoute: entry.route } : router)
   const selection = useDriveSelection()
   const labels = useTagStore()
-  const mode = useDriveListMode()
+  const mode = preference<'pagination' | 'infinite'>(useDriveListMode())
+  const viewType = preference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_drive_view_type', 'card'))
   const isSearch = computed(() => nav.area.value === 'search')
   const tagIds = computed(() => decodeTagIds(query.tags.value))
   const tagNames = computed(() => tagIds.value.map(id => (
@@ -37,6 +109,7 @@ export const useDriveStore = defineStore('drive', () => {
   )))
 
   const list = useDriveList({
+    active,
     source: {
       area: nav.area,
       cid: nav.cid,
@@ -92,6 +165,10 @@ export const useDriveStore = defineStore('drive', () => {
   function changeType(type: string) {
     if (query.type.value === type)
       return
+    if (entry) {
+      void router.replace({ query: { ...router.currentRoute.value.query, page: undefined, type: type || undefined } })
+      return
+    }
     query.page.value = 1
     query.type.value = type
     selection.clear()
@@ -119,6 +196,16 @@ export const useDriveStore = defineStore('drive', () => {
     }
   }
 
+  function beginRefresh() {
+    const refresh = list.beginRefresh()
+    return async () => {
+      const applied = await refresh()
+      if (applied)
+        selection.clear()
+      return applied
+    }
+  }
+
   function afterAction() {
     selection.clear()
     return refresh()
@@ -134,7 +221,7 @@ export const useDriveStore = defineStore('drive', () => {
   watch(
     () => query.tags.value,
     (value) => {
-      if (value && tagIds.value.some(id => !labels.tags.some(tag => tag.id === id)) && !labels.loading)
+      if (active.value && value && tagIds.value.some(id => !labels.tags.some(tag => tag.id === id)) && !labels.loading)
         labels.load()
     },
     { immediate: true },
@@ -148,6 +235,10 @@ export const useDriveStore = defineStore('drive', () => {
   )
 
   return {
+    active,
+    route,
+    viewType,
+    beginRefresh,
     query,
     tagIds,
     nav,
@@ -176,6 +267,20 @@ export const useDriveStore = defineStore('drive', () => {
     changeType,
     changeTags,
     beginMutation,
+    applyMove: list.applyMove,
     afterAction,
   }
-})
+}
+
+/** 独立会话只在创建时读取偏好，历史页面不跟随当前 URL。 */
+export function createDriveSession(entry?: DriveEntry, router: Router = applicationRouter) {
+  return reactive(state(entry, !entry, router))
+}
+
+export type DriveStore = ReturnType<typeof createDriveSession>
+export const driveStoreKey: InjectionKey<DriveStore> = Symbol('driveSession')
+const legacy = defineStore('drive', () => state())
+
+export function useDriveStore(): DriveStore {
+  return (hasInjectionContext() ? inject(driveStoreKey, undefined) : undefined) ?? legacy()
+}

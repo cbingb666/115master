@@ -32,8 +32,9 @@ export function useDrivePageActions(
   const previous = computed(() => source ? source.previous() : store.prevLevel?.cid)
 
   async function newFolder() {
+    const refresh = store.beginRefresh()
     if (await action.newFolder(store.nav.cid))
-      store.afterAction()
+      void refresh()
   }
 
   async function top() {
@@ -71,6 +72,8 @@ export function useDrivePageActions(
     const commit = store.beginMutation()
     const result = await action.improve(items, destination, store.path.find(folder => folder.cid === cid))
     if (result.removed) {
+      if (!await commit([]))
+        return
       if (router.currentRoute.value.name === 'drive' && (store.nav.cid === cid || store.path.some(folder => folder.cid === cid)))
         await router.push({ name: 'drive', params: { cid: destination === '0' ? '' : destination } })
       return
@@ -93,8 +96,9 @@ export function useDrivePageActions(
   }
 
   async function extract(item: Share.Entity.FilesItem) {
+    const refresh = store.beginRefresh()
     if (isExtractable(item) && await action.extract(item))
-      await store.afterAction()
+      await refresh()
   }
 
   async function remove() {
@@ -108,8 +112,9 @@ export function useDrivePageActions(
   }
 
   async function cloudDownload(defaultUrls = '') {
+    const refresh = store.beginRefresh()
     if (await action.cloudDownload(store.nav.cid, store.path, defaultUrls))
-      store.afterAction()
+      void refresh()
   }
 
   async function tag() {

@@ -1,8 +1,9 @@
 import type { Share } from '@115master/drive115'
 import { Pagination, Pill } from '@115master/ui'
-import { ref, shallowRef } from 'vue'
+import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
+import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
-import { router } from '@/app/router'
+import { router as applicationRouter } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
 import { useQueryNav } from '@/hooks/useDriveNav'
 import { useShortcutStore } from '@/store/shortcutList'
@@ -37,6 +38,7 @@ export interface FileBrowserMoveSelection { cid: string }
 /** 文件浏览器对话框 */
 export function useFileBrowserDialog() {
   const modal = useAppModal()
+  const router = hasInjectionContext() ? inject(routerKey, applicationRouter) : applicationRouter
   const shortcuts = useShortcutStore()
 
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
@@ -132,14 +134,12 @@ export function useFileBrowserDialog() {
       })
 
       void instance.closed.then((outcome) => {
-        keyword.value = ''
         nav.dispose()
         if (outcome.reason === 'confirm')
           resolve(result)
         else
           resolve(false)
       }, (cause) => {
-        keyword.value = ''
         nav.dispose()
         reject(cause)
       })

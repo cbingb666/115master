@@ -32,6 +32,7 @@ function setup() {
       values: selected,
     },
     afterAction,
+    beginRefresh: () => afterAction,
     beginMutation: () => vi.fn(async () => true),
   } as unknown as DriveStore
   const mocks = {
@@ -64,6 +65,16 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
+  it('已离开会话的提到上级操作完成后不改变当前导航', async () => {
+    const { actions, mocks, store } = setup()
+    store.beginMutation = () => async () => false
+    mocks.improve.mockResolvedValueOnce({ success: true, removed: true })
+
+    await actions.groups.flat().find(item => item.id === 'improve')!.onSelect!()
+
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it('提供 ActionBar 与右键菜单共用的分组和状态', () => {
     const { action, actions } = setup()
 
@@ -157,13 +168,13 @@ describe('useDrivePageActions', () => {
   it('提升后原目录已删除时跳转上级，不再请求已删除目录的局部更新', async () => {
     const { action, mocks, store } = setup()
     mocks.improve.mockResolvedValue({ success: true, removed: true })
-    const commit = vi.fn()
+    const commit = vi.fn(async () => true)
     store.beginMutation = () => commit
 
     await action('improve').onSelect()
 
     expect(router.push).toHaveBeenCalledWith({ name: 'drive', params: { cid: '5' } })
-    expect(commit).not.toHaveBeenCalled()
+    expect(commit).toHaveBeenCalledWith([])
   })
 
   it('提升期间已切换至其他目录时不强制跳转', async () => {

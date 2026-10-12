@@ -48,6 +48,11 @@ vi.mock('@115master/ui', async () => {
   }
 })
 
+vi.mock('@/app/DriveHistoryHost', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+
 vi.mock('@/app/modal', () => ({ appModal: {} }))
 vi.mock('@/components', async () => {
   const { defineComponent } = await import('vue')

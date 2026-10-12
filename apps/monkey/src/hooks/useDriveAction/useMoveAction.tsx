@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import { promise } from '@115master/utils'
-import { ref } from 'vue'
+import { hasInjectionContext, inject, ref } from 'vue'
+import { driveMoveKey } from '@/app/driveMoves'
 import { useAppModal } from '@/app/modal'
 import { useFileBrowserDialog, useToast } from '@/components'
 import { drive115 } from '@/utils/drive115Instance'
@@ -11,6 +12,7 @@ export function useMoveAction() {
   const modal = useAppModal()
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
+  const moved = hasInjectionContext() ? inject(driveMoveKey, undefined) : undefined
 
   /** 移动对话框 */
   async function moveDialog(defaultpid: string): Promise<string | false> {
@@ -50,6 +52,7 @@ export function useMoveAction() {
       try {
         const progress = await moveGetProgress(move_proid)
         if (progress === 100) {
+          await moved?.({ items, destination: pid })
           return Promise.resolve(true)
         }
       }
@@ -147,6 +150,8 @@ export function useMoveAction() {
       .then(result => result.state, () => false)
     if (!removed)
       toast.error('文件已提到上级，但原文件夹删除失败，请刷新确认')
+    if (removed)
+      await moved?.({ items: [], destination: prevLevelId, removed: folder.cid })
     return { success: true, removed }
   }
 

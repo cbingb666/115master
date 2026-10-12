@@ -13,7 +13,7 @@ function parse(params: Record<string, string>) {
 }
 
 /** Vue Router 导航源 — drive 页面用，从 route path params 读取 cid */
-export function usePathNav(r: Router): NavSource {
+export function usePathNav(r: Pick<Router, 'currentRoute'>): NavSource {
   /** 仅在 drive 路由时更新 cid/area，离开 drive 时冻结最后的值 */
   const frozen = shallowRef({ cid: '0', area: 'all' })
 

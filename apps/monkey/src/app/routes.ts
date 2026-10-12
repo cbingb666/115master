@@ -14,25 +14,19 @@ export const routes: RouteRecordRaw[] = [
   },
 
   {
-    path: '/',
-    component: () => import('./DriveLayout'),
-    children: [
-      {
-        name: 'trash',
-        path: '/drive/trash',
-        component: () => import('../pages/trash/trash'),
-      },
-      {
-        name: 'drive',
-        path: '/drive/:area?/:cid?',
-        component: () => import('../pages/drive/drive'),
-      },
-      {
-        name: 'tags',
-        path: '/tags',
-        component: () => import('../pages/tags/tags'),
-      },
-    ],
+    name: 'trash',
+    path: '/drive/trash',
+    component: () => import('../pages/trash/trash'),
+  },
+  {
+    name: 'drive',
+    path: '/drive/:area?/:cid?',
+    component: () => import('../pages/drive/drive'),
+  },
+  {
+    name: 'tags',
+    path: '/tags',
+    component: () => import('../pages/tags/tags'),
   },
 
   {

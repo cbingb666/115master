@@ -1,12 +1,8 @@
-import type { ComputedRef, Ref } from 'vue'
-import type { Router } from 'vue-router'
-import type { NavSource } from './types'
-import { computed, shallowRef, watch } from 'vue'
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import type { HistoryNav, NavEntry } from './types'
+import { computed, shallowRef } from 'vue'
 
-export interface QueryNavReturn extends NavSource {
-  push: (cid: string) => void
-  canBack: ComputedRef<boolean>
-  canForward: ComputedRef<boolean>
+export interface QueryNavReturn extends HistoryNav {
   dispose: () => void
 }
 
@@ -15,51 +11,162 @@ export interface QueryNavOptions {
   onExit?: () => void
 }
 
-/** Query 参数导航源 — FileBrowser 对话框用，从 route query params (`?fb_cid=xxx`) 读取 cid */
-export function useQueryNav(r: Router, options: QueryNavOptions): QueryNavReturn {
-  const position = shallowRef((history.state?.position as number) ?? 0)
-  const initial = position.value
-  let ready = false
-  const removePosition = watch(r.currentRoute, () => {
-    position.value = (history.state?.position as number) ?? 0
-  }, { flush: 'sync' })
+function key(route: RouteLocationNormalizedLoaded) {
+  return JSON.stringify([route.path, Object.entries(route.query)
+    .filter(([name]) => name !== '_modal')
+    .sort(([a], [b]) => a.localeCompare(b))])
+}
 
-  /** 推入初始条目，使对话框拥有独立的历史记录层 */
-  void r.push({ query: { ...r.currentRoute.value.query, fb_cid: options.defaultCid } })
-    .finally(() => {
-      ready = true
-    })
+/** 弹窗的每次目录访问对应真实 history entry，后退只恢复原页面。 */
+export function useQueryNav(router: Router, options: QueryNavOptions): QueryNavReturn {
+  let serial = 0
+  function create(cid: string): NavEntry {
+    return { id: ++serial, cid: shallowRef(cid), area: shallowRef(''), active: shallowRef(false), refresh: shallowRef(0) }
+  }
+  const initial = create(options.defaultCid)
+  initial.active.value = true
+  const entries = shallowRef([initial])
+  const current = shallowRef<NavEntry | undefined>(initial)
+  const cursor = shallowRef(0)
+  const records: { route: RouteLocationNormalizedLoaded, entry: NavEntry }[] = []
+  const history = router.options.history
+  const marker = '115masterFileBrowserPosition'
+  const path = router.currentRoute.value.path
+  const push = history.push
+  const replace = history.replace
+  let opening = true
+  let disposed = false
+  let exited = false
+  let restored = false
 
-  const cid = computed(() => {
-    const q = r.currentRoute.value.query.fb_cid
-    return (typeof q === 'string' ? q : undefined) ?? options.defaultCid
-  }) as Readonly<Ref<string>>
+  function position() {
+    const value = history.state[marker]
+    return typeof value === 'number' ? value : 0
+  }
+  replace.call(history, history.location, { ...history.state, [marker]: 0 })
+  const pushing: typeof history.push = (to, data) => {
+    const target = position() + 1
+    records.splice(target)
+    push.call(history, to, { ...data, [marker]: target })
+  }
+  const replacing: typeof history.replace = (to, data) => {
+    replace.call(history, to, { ...data, [marker]: position() })
+  }
+  history.push = pushing
+  history.replace = replacing
 
-  const area = computed(() => '') as Readonly<Ref<string>>
-
-  const canBack = computed(() => position.value > initial + 1)
-  /** query 导航不支持前进，前进按钮始终禁用 */
-  const canForward = computed(() => false)
-
-  function push(target: string) {
-    r.push({ query: { ...r.currentRoute.value.query, fb_cid: target } })
+  function exit() {
+    if (exited || disposed)
+      return
+    exited = true
+    if (current.value)
+      current.value.active.value = false
+    current.value = undefined
+    options.onExit?.()
   }
 
-  /** 检测用户后退超过 FileBrowser 全部历史 → 调用 onExit */
-  const removeExit = r.afterEach((_to, _from, failure) => {
-    if (failure || !ready)
+  function enter(route: RouteLocationNormalizedLoaded) {
+    if (disposed || exited)
       return
-    if (position.value <= initial && options.onExit)
-      options.onExit()
+    const target = position()
+    const cid = route.query.fb_cid
+    if (target <= 0 || route.path !== path || typeof cid !== 'string') {
+      exit()
+      return
+    }
+    const previous = current.value
+    const record = records[target]
+    const travelling = target !== cursor.value && record !== undefined
+    const overlay = previous && records[cursor.value]
+      && key(records[cursor.value]!.route) === key(route)
+      && JSON.stringify(records[cursor.value]!.route.query._modal) !== JSON.stringify(route.query._modal)
+    const entry = record?.entry.cid.value === cid
+      ? record.entry
+      : opening && records.length === 0 && cid === initial.cid.value
+        ? initial
+        : previous?.cid.value === cid && (target === cursor.value || overlay)
+          ? previous
+          : create(cid)
+    if (previous && previous !== entry)
+      previous.active.value = false
+    records[target] = { route, entry }
+    current.value = entry
+    entry.active.value = true
+    if (travelling && target > cursor.value && previous !== entry)
+      entry.refresh.value++
+    cursor.value = target
+    entries.value = [...new Set(records.flatMap(record => record ? [record.entry] : []))]
+  }
+
+  const remove = router.afterEach((to, _from, failure) => {
+    if (!failure && history.location === to.fullPath)
+      enter(to)
   })
 
-  function dispose() {
-    removePosition()
-    removeExit()
-    const distance = position.value - initial
-    if (distance > 0)
-      r.go(-distance)
+  function restore() {
+    if (restored)
+      return
+    restored = true
+    remove()
+    if (history.push === pushing)
+      history.push = push
+    if (history.replace === replacing)
+      history.replace = replace
+    const route = router.currentRoute.value
+    if (route.path === path && typeof route.query.fb_cid === 'string' && position() > 0)
+      router.go(-position())
   }
 
-  return { cid, area, push, canBack, canForward, dispose }
+  const opened = router.push({ query: { ...router.currentRoute.value.query, fb_cid: options.defaultCid }, force: true })
+    .then((failure) => {
+      opening = false
+      if (failure)
+        exit()
+      if (disposed)
+        restore()
+    }, () => {
+      opening = false
+      exit()
+      if (disposed)
+        restore()
+    })
+
+  const cid = computed(() => current.value?.cid.value ?? options.defaultCid)
+  const area = computed(() => '')
+  const canBack = computed(() => current.value !== undefined && cursor.value > 0)
+  const canForward = computed(() => current.value !== undefined && cursor.value < records.length - 1)
+
+  function navigate(target: string) {
+    if (!disposed && !exited)
+      void router.push({ query: { ...router.currentRoute.value.query, fb_cid: target }, force: true })
+  }
+
+  function pushEntry(target: string) {
+    if (opening)
+      void opened.then(() => navigate(target))
+    else
+      navigate(target)
+  }
+
+  function back() {
+    if (canBack.value)
+      router.back()
+  }
+
+  function forward() {
+    if (canForward.value)
+      router.forward()
+  }
+
+  function dispose() {
+    if (disposed)
+      return
+    disposed = true
+    entries.value.forEach(entry => entry.active.value = false)
+    current.value = undefined
+    if (!opening)
+      restore()
+  }
+
+  return { cid, area, entries, current, push: pushEntry, back, forward, canBack, canForward, dispose }
 }

@@ -2,6 +2,36 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-drivehistoryhost--navigation",
+      "docs": "app-drivehistoryhost--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": [
+        "app-drivehistoryhost--navigation:retains-dialog-directory-views-on-back-and-restores-the-underlying-drive-when-closed",
+        "app-drivehistoryhost--navigation:retains-the-actual-drive-page-on-back-and-only-refreshes-directory-forward-navigation",
+        "app-drivehistoryhost--navigation:does-not-paint-the-previous-empty-state-from-the-first-restored-frame",
+        "app-drivehistoryhost--navigation:does-not-paint-the-previous-card-image-from-the-first-restored-frame"
+      ],
+      "ready": "[data-app-drive-active=\"true\"] [role=\"listitem\"][aria-posinset=\"1\"]",
+      "outcomes": [
+        { "selector": "[aria-label=\"列表请求次数\"]", "text": "列表请求 1 次" },
+        { "selector": "[aria-label=\"当前位置\"]", "text": "/drive/a" },
+        { "selector": "[aria-label=\"场景错误\"]", "text": "无错误" }
+      ]
+    },
+    {
+      "id": "app-filelist--retained",
+      "docs": "app-filelist--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-filelist--retained:returns-to-the-same-rows-and-scroll-position-without-loading-another-page"],
+      "ready": "[aria-label=\"历史文件浏览\"]",
+      "outcomes": [
+        { "selector": "[aria-label=\"加载次数\"]", "text": "已加载 0 次" },
+        { "selector": "[aria-label=\"分页状态\"]", "text": "已到末页" }
+      ]
+    },
+    {
       "id": "app-uploadpanel--completed",
       "docs": "app-uploadpanel--docs",
       "component": true,

@@ -1,7 +1,8 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { defineComponent, onErrorCaptured } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
+import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
 import {
   GlobalSearchDialog,
@@ -39,7 +40,7 @@ const App = defineComponent({
                 <GlobalSearchDialog />
                 <PreferencesDialog />
                 <UploadHost />
-                <RouterView />
+                <DriveHistoryHost />
               </ToastContainer>
               {import.meta.env.DEV && route.name !== 'video' && (
                 <Watermark

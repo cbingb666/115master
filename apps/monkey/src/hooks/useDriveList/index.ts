@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeRefOrGetter, Ref } from 'vue'
 import type { DriveListPage } from './query'
+import type { DriveMove } from '@/app/driveMoves'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import { Core } from '@115master/drive115'
 import { isEqual } from 'lodash'
@@ -40,6 +41,8 @@ interface UseDriveListOptions {
   page: Ref<number>
   size: Ref<number>
   mode?: Input<DriveListMode>
+  /** 失活后冻结已有结果；首次请求可续接，重新激活不会发起请求。 */
+  active?: Input<boolean>
   filter?: DriveListFilter
   onSortError?: (cause: unknown) => void
 }
@@ -71,6 +74,7 @@ export function useDriveList(options: UseDriveListOptions) {
     fcMix: requested.value.fcMix ?? 0,
   }))
   const mode = computed(() => read(options.mode, 'pagination'))
+  const enabled = computed(() => read(options.active, true))
 
   const page = shallowRef<DriveListPage>()
   const pages = shallowRef<DriveListPage[]>([])
@@ -82,9 +86,11 @@ export function useDriveList(options: UseDriveListOptions) {
   let controller: AbortController | undefined
   let moreController: AbortController | undefined
   let generation = 0
+  let activation = 0
   let disposed = false
   const stale = shallowRef<number>()
   let task: Promise<boolean> = Promise.resolve(false)
+  let repair: number | undefined
 
   const pageData = computed(() => page.value)
   const infiniteData = computed(() => mergeDriveListPages(pages.value))
@@ -108,20 +114,26 @@ export function useDriveList(options: UseDriveListOptions) {
   const pageCount = computed(() => Math.ceil(total.value / options.size.value))
 
   async function fetchPage(input: typeof request.value, signal: AbortSignal) {
+    const session = activation
     try {
       return await fetchDriveListPage(input, signal)
     }
     catch (cause) {
-      if (signal.aborted || !Core.toDrive115Error(cause).retryable)
+      if (signal.aborted || !enabled.value || session !== activation || !Core.toDrive115Error(cause).retryable)
         throw cause
       return fetchDriveListPage(input, signal)
     }
   }
 
-  async function load(reset: boolean, from = 1) {
-    const current = request.value
+  async function load(reset: boolean, from = 1, reason: 'read' | 'move' = 'read') {
+    if (disposed || (!enabled.value && reason === 'read'))
+      return false
+    const current = reason === 'move'
+      ? { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix }
+      : request.value
     const currentMode = mode.value
     const token = ++generation
+    repair = reason === 'move' ? token : undefined
     controller?.abort()
     moreController?.abort()
     loadingMore.value = false
@@ -135,8 +147,8 @@ export function useDriveList(options: UseDriveListOptions) {
       page.value = undefined
       pages.value = []
     }
-    loading.value = normalized.value === undefined
-    refreshing.value = !loading.value
+    loading.value = reason === 'read' && normalized.value === undefined
+    refreshing.value = reason === 'read' && !loading.value
 
     try {
       const numbers = currentMode === 'infinite'
@@ -171,6 +183,7 @@ export function useDriveList(options: UseDriveListOptions) {
     }
     finally {
       if (token === generation) {
+        repair = undefined
         loading.value = false
         refreshing.value = false
       }
@@ -181,8 +194,9 @@ export function useDriveList(options: UseDriveListOptions) {
   function beginMutation() {
     const origin = request.value
     const layout = mode.value
+    const session = activation
     return async (changes: DriveListChange[]) => {
-      if (disposed || origin !== request.value || layout !== mode.value)
+      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
         return false
       if (changes.length === 0)
         return true
@@ -256,7 +270,7 @@ export function useDriveList(options: UseDriveListOptions) {
         stale.value = Math.min(stale.value ?? Infinity, pending || uncertain || remoteSort ? 1 : affected ?? 1)
         await load(false, stale.value)
       }
-      if (disposed || origin !== request.value || layout !== mode.value)
+      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
         return false
       if (layout === 'pagination' && options.page.value > Math.max(1, pageCount.value)) {
         options.page.value = Math.max(1, pageCount.value)
@@ -272,13 +286,77 @@ export function useDriveList(options: UseDriveListOptions) {
     return task
   }
 
+  /** 同步已确认的目标目录变更，与当前页面的交互资格分开。 */
+  async function applyMove(move: DriveMove) {
+    if (disposed || request.value.cid !== move.destination)
+      return
+    const known = new Set(items.value.map(getFilesItemId))
+    const added = move.items.filter(item => !known.has(getFilesItemId(item))).map(item => ({
+      ...item,
+      pid: move.destination,
+      ...(item.fc === 1 && { cid: move.destination }),
+    }))
+    const data = normalized.value
+    const removed = move.removed && known.has(move.removed) ? 1 : 0
+    const incomplete = !data || data.total > items.value.length
+    if (added.length === 0 && !removed && !(move.removed && incomplete))
+      return
+    const filtered = request.value.area !== 'all' || request.value.search || request.value.tags || request.value.keyword
+      || request.value.type || request.value.suffix || request.value.fc || request.value.nf
+    if (filtered || !data || incomplete || order.value === 'file_name' || order.value === 'user_otime'
+      || (mode.value === 'pagination' && items.value.length + added.length > request.value.size)) {
+      stale.value = 1
+      await load(false, 1, 'move')
+      return
+    }
+    generation++
+    controller?.abort()
+    moreController?.abort()
+    loading.value = false
+    refreshing.value = false
+    loadingMore.value = false
+    stale.value = undefined
+    const sorted = [...items.value.filter(item => getFilesItemId(item) !== move.removed), ...added].sort((a, b) => {
+      const top = Number(b.is_top === 1) - Number(a.is_top === 1)
+      const folder = fcMix.value === 0 ? a.fc - b.fc : 0
+      const field = order.value === 'file_size' ? 's' : order.value === 'user_utime' ? 'tu' : 't'
+      return top || folder || (Number(a[field]) - Number(b[field])) * (asc.value === 1 ? 1 : -1)
+    })
+    const total = data.total + added.length - removed
+    if (mode.value === 'infinite') {
+      pages.value = Array.from({ length: Math.max(1, Math.ceil(sorted.length / data.size)) }, (_, index) => ({
+        ...data,
+        total,
+        page: index + 1,
+        items: sorted.slice(index * data.size, (index + 1) * data.size),
+      }))
+    }
+    else {
+      page.value = { ...data, total, items: sorted }
+    }
+  }
+
+  function beginRefresh() {
+    const origin = request.value
+    const layout = mode.value
+    const session = activation
+    return async () => {
+      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
+        return false
+      return refresh()
+    }
+  }
+
   async function loadMore(): Promise<boolean> {
+    if (!enabled.value)
+      return false
+    const session = activation
     if (stale.value !== undefined && !loading.value && !refreshing.value) {
       if (!await load(false, stale.value))
         return false
     }
     const last = pages.value[pages.value.length - 1]
-    if (mode.value !== 'infinite' || !last || !hasMore.value || loading.value || refreshing.value || loadingMore.value)
+    if (!enabled.value || session !== activation || mode.value !== 'infinite' || !last || !hasMore.value || loading.value || refreshing.value || loadingMore.value)
       return false
     const token = generation
     moreController?.abort()
@@ -323,8 +401,10 @@ export function useDriveList(options: UseDriveListOptions) {
     asc: Share.Base.Sorter['asc'],
     fcMix: Share.Base.Sorter['fc_mix'],
   ) {
-    if (request.value.search)
+    if (disposed || !enabled.value || request.value.search)
       return false
+    const origin = request.value
+    const session = activation
     const cid = request.value.cid
     if (!request.value.tags) {
       try {
@@ -336,18 +416,35 @@ export function useDriveList(options: UseDriveListOptions) {
         })
       }
       catch (cause) {
+        if (disposed || !enabled.value || session !== activation || origin !== request.value)
+          return false
         if (!options.onSortError)
           throw cause
         options.onSortError(cause)
       }
     }
 
+    if (disposed || !enabled.value || session !== activation || origin !== request.value)
+      return false
     requested.value = { order, asc, fcMix }
     options.page.value = 1
     await nextTick()
     return task
   }
 
+  watch(enabled, (value) => {
+    if (value)
+      return
+    activation++
+    if (normalized.value === undefined || repair === generation)
+      return
+    generation++
+    controller?.abort()
+    moreController?.abort()
+    loading.value = false
+    refreshing.value = false
+    loadingMore.value = false
+  }, { flush: 'sync' })
   watch(
     [
       () => request.value.area,
@@ -363,6 +460,8 @@ export function useDriveList(options: UseDriveListOptions) {
       mode,
     ],
     () => {
+      if (!enabled.value)
+        return
       options.page.value = 1
     },
     { flush: 'sync' },
@@ -370,12 +469,15 @@ export function useDriveList(options: UseDriveListOptions) {
   watch(
     [() => request.value.area, () => request.value.cid],
     () => {
+      if (!enabled.value)
+        return
       requested.value = {}
     },
     { flush: 'sync' },
   )
   watch([request, mode], () => {
-    task = load(true)
+    if (enabled.value)
+      task = load(true)
   }, { immediate: true })
   onScopeDispose(() => {
     disposed = true
@@ -399,6 +501,8 @@ export function useDriveList(options: UseDriveListOptions) {
     path,
     pageCount,
     beginMutation,
+    applyMove,
+    beginRefresh,
     refresh,
     loadMore,
     changePage,

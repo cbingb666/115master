@@ -184,7 +184,7 @@ describe('driveStore query', () => {
     expect(store.items.map(value => value.n)).toEqual(['file-new'])
   })
 
-  it('返回已访问目录时重新请求，不复用旧结果', async () => {
+  it('主动切换目录时重新请求，不混用其他目录的结果', async () => {
     vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
       filesRes([item(params.cid === '0' ? 'root' : 'child')]),
     ))

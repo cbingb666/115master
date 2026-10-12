@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { PropType } from 'vue'
 import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
-import { breakpointsTailwind, useBreakpoints, useStorage, useTitle } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import { useSiderDragMove } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
@@ -78,17 +78,45 @@ function folder(path: Share.Entity.PathItem, parent: string): Share.Entity.Folde
 
 const Drive = defineComponent({
   name: 'Drive',
-  setup: () => {
-    useTitle('115Master')
-
+  props: {
+    getScrollElement: {
+      type: Function as PropType<() => HTMLElement | undefined>,
+      default: undefined,
+    },
+  },
+  setup: (props) => {
     const store = useDriveStore()
     const browser = useFileBrowserDialog()
-    watch(() => [store.nav.area, store.nav.cid, store.isSearch, store.query.tags, store.path] as const, () => {
+    let complete = store.active ? store.beginRefresh() : async () => false
+    let batches = new Set(uploads.tasks.value.map(task => task.batch))
+    watch(() => store.active, () => {
+      batches = new Set(uploads.tasks.value.map(task => task.batch))
+    }, { flush: 'sync' })
+    watch(uploads.tasks, (tasks) => {
+      if (!store.active)
+        return
+      const queued = tasks.some(task => !batches.has(task.batch) && task.status === 'queued' && task.target === store.nav.cid)
+      batches = new Set(tasks.map(task => task.batch))
+      // 只有当前访问中新入队的上传重新取得资格；旧任务完成及后退不授权刷新。
+      if (queued)
+        complete = store.beginRefresh()
+    }, { flush: 'sync' })
+    watch(() => store.active, (active) => {
+      if (active)
+        document.title = '115Master'
+    }, { immediate: true })
+    watch(() => [store.active, store.nav.area, store.nav.cid, store.isSearch, store.query.tags, store.path] as const, (_value, _previous, cleanup) => {
+      if (!store.active)
+        return
       uploads.location.current.value = store.nav.area === 'all' && !store.isSearch && !store.query.tags
         ? { cid: store.nav.cid, label: store.path[store.path.length - 1]?.cid === store.nav.cid ? store.path.map(item => item.name).join(' / ') : store.nav.cid === '0' ? '根目录' : '当前目录' }
         : null
-    }, { immediate: true })
-    onUnmounted(() => uploads.location.current.value = null)
+      const target = uploads.location.current.value
+      cleanup(() => {
+        if (uploads.location.current.value === target)
+          uploads.location.current.value = null
+      })
+    }, { immediate: true, flush: 'sync' })
     async function uploadTarget() {
       if (uploads.location.value.value)
         return uploads.location.value.value
@@ -99,11 +127,12 @@ const Drive = defineComponent({
       return uploads.location.value.value
     }
     async function dropFiles(event: DragEvent) {
-      if (!event.dataTransfer?.types.includes('Files'))
+      if (!store.active || !event.dataTransfer?.types.includes('Files'))
         return
       event.preventDefault()
       if (uploads.scanning.value)
         return
+      complete = store.beginRefresh()
       uploads.open.value = true
       const entries = uploads.scan(progress => dropped(event.dataTransfer!, progress))
       // The destination picker can remain open while traversal finishes.
@@ -121,12 +150,13 @@ const Drive = defineComponent({
     }
     let refresh: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = uploads.onCompleted((cid) => {
-      if (cid !== store.nav.cid)
+      if (!store.active || cid !== store.nav.cid)
         return
+      const update = complete
       clearTimeout(refresh)
       refresh = setTimeout(() => {
-        if (cid === store.nav.cid)
-          void store.refresh()
+        if (store.active && cid === store.nav.cid)
+          void update()
       }, 400)
     })
     onUnmounted(() => {
@@ -140,8 +170,10 @@ const Drive = defineComponent({
     const bp = useBreakpoints(breakpointsTailwind)
     const desktop = bp.greater('sm')
     const searchTooltip = computed(() => desktop.value ? '搜索 (⌘K)' : '搜索')
-    const route = useRoute()
-    const viewType = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
+    const viewType = computed({
+      get: () => store.viewType,
+      set: (value: 'list' | 'card') => store.viewType = value,
+    })
     const more = ref<'filter' | 'menu' | 'page' | 'sort' | 'tags'>('menu')
     const moreOpen = ref(false)
     const tagDraft = ref<string[]>([])
@@ -246,7 +278,7 @@ const Drive = defineComponent({
       clear: store.selection.clear,
       onActivate: openItem,
       onDragMove: handleDragMove,
-      container: () => mainRef.value?.el,
+      container: () => store.active ? mainRef.value?.el : undefined,
     })
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
@@ -284,8 +316,17 @@ const Drive = defineComponent({
       blankMenu.value = { x: event.clientX, y: event.clientY }
     }
 
-    watch([contextmenuShow, pathMenuShow, () => route.fullPath], () => {
+    watch([contextmenuShow, pathMenuShow, () => store.route.fullPath], () => {
       blankMenu.value = undefined
+    }, { flush: 'sync' })
+    watch(() => store.active, (active) => {
+      if (active)
+        return
+      contextmenuShow.value = false
+      pathMenu.value = undefined
+      blankMenu.value = undefined
+      moreOpen.value = false
+      clearTimeout(refresh)
     }, { flush: 'sync' })
 
     /** 确认移动后退出多选，取消时保留当前选择 */
@@ -293,7 +334,7 @@ const Drive = defineComponent({
       return actions.dragMove(cid, originItems, exitSelectMode)
     }
 
-    useSiderDragMove(handleDragMove)
+    useSiderDragMove(handleDragMove, () => store.active)
 
     const sorter = computed(() => ({
       asc: store.asc ?? 0,
@@ -736,6 +777,8 @@ const Drive = defineComponent({
             pb-20
             data-[view-type=card]:px-(--main-content-gutter)!
           "
+          active={store.active}
+          getScrollElement={props.getScrollElement}
           items={items.value}
           viewType={viewType.value}
           loading={store.loading}
@@ -816,8 +859,8 @@ const Drive = defineComponent({
     })
 
     onBeforeMount(() => {
-      if (route.query.offline_url)
-        actions.cloudDownload(route.query.offline_url as string)
+      if (store.active && store.route.query.offline_url)
+        actions.cloudDownload(store.route.query.offline_url as string)
     })
 
     return () => (
@@ -829,7 +872,7 @@ const Drive = defineComponent({
               destination={uploads.location.value.value?.label}
               onFiles={dropFiles}
             >
-              {renderHeader(active)}
+              {renderHeader(store.active && active)}
               <ActionMenu
                 aria-label="文件操作"
                 groups={pathActions.groups}
@@ -839,7 +882,7 @@ const Drive = defineComponent({
               />
               {renderFilters()}
               <section class="flex-1" aria-label="文件内容" onContextmenu={handleBlankContextmenu}>
-                {renderList(active)}
+                {renderList(store.active && active)}
               </section>
               <ActionMenu
                 aria-label="目录操作"

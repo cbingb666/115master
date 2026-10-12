@@ -9,10 +9,11 @@ import svgLoader from 'vite-svg-loader'
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@': resolve(__dirname, '../src'),
-      '$': 'vite-plugin-monkey/dist/client',
-    },
+    alias: [
+      { find: '@', replacement: resolve(__dirname, '../src') },
+      { find: /^\$$/, replacement: resolve(__dirname, './userscript.ts') },
+      { find: /^vite-plugin-monkey\/dist\/client$/, replacement: resolve(__dirname, './userscript.ts') },
+    ],
   },
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],

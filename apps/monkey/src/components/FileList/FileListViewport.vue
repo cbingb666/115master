@@ -57,6 +57,8 @@ import { group } from './layout'
 const props = withDefaults(defineProps<{
   items: T[]
   getKey: (item: T) => string
+  /** 常驻历史页面失活时暂停滚动副作用，返回后等待实际滚动才继续补页。 */
+  active?: boolean
   viewType?: 'card' | 'list'
   columns?: number
   getScrollElement?: () => HTMLElement | undefined
@@ -73,6 +75,7 @@ const props = withDefaults(defineProps<{
   label?: string
   completion?: boolean
 }>(), {
+  active: true,
   viewType: 'list',
   loading: false,
   refreshing: false,
@@ -97,12 +100,21 @@ const track = ref<HTMLElement>()
 const sentinel = ref<HTMLElement>()
 const margin = shallowRef(0)
 const focus = shallowRef<number>()
+const paused = shallowRef(!props.active)
+let offset = 0
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const sm = breakpoints.greaterOrEqual('sm')
 const xxl = breakpoints.greaterOrEqual('2xl')
 const columns = computed(() => props.viewType === 'list' ? 1 : props.columns ?? (xxl.value ? 5 : sm.value ? 4 : 2))
 const gap = computed(() => props.viewType === 'list' ? 4 : sm.value ? 16 : 8)
 const rows = computed(() => group(props.items, columns.value))
+
+watch(() => props.active, (active) => {
+  if (active)
+    return
+  paused.value = true
+  offset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
+}, { flush: 'sync' })
 
 function key(index: number) {
   return `${columns.value}:${index}`
@@ -119,7 +131,7 @@ function range(value: Range) {
 }
 
 function updateMargin() {
-  if (!track.value)
+  if (!props.active || !track.value)
     return
   const scroll = props.getScrollElement?.()
   if (!scroll) {
@@ -140,6 +152,8 @@ const options = computed(() => ({
   overscan: props.viewType === 'list' ? 8 : 3,
   rangeExtractor: range,
   scrollMargin: margin.value,
+  /** 历史页面保留测量；disabled 会清空虚拟列表的尺寸缓存。 */
+  useCachedMeasurements: !props.active,
 }))
 const windowList = useWindowVirtualizer<HTMLElement>(computed(() => ({
   ...options.value,
@@ -175,6 +189,8 @@ const tracks = computed(() => {
 })
 
 function start() {
+  if (!props.active || paused.value)
+    return
   const scroll = props.getScrollElement?.()
   if (scroll) {
     scroll.scrollTo({ top: 0, behavior: 'auto' })
@@ -184,8 +200,12 @@ function start() {
 }
 
 async function reset() {
+  if (!props.active || paused.value)
+    return
   updateMargin()
   await nextTick()
+  if (!props.active || paused.value)
+    return
   virtualizer().measure()
   start()
 }
@@ -199,11 +219,13 @@ watch(() => props.loading, (value, previous) => {
     void reset()
 }, { flush: 'post' })
 watch([() => props.viewType, columns], () => {
+  if (!props.active)
+    return
   virtualizer().measure()
 }, { flush: 'post' })
 
 function checkMore() {
-  if (!props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
+  if (!props.active || paused.value || !props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
     return
   const scroll = props.getScrollElement?.()
   const bottom = scroll?.getBoundingClientRect().bottom ?? window.innerHeight
@@ -217,11 +239,25 @@ useEventListener(window, 'resize', updateMargin)
 const handleScroll = useThrottleFn(() => {
   checkMore()
 }, 50)
+
+function scroll() {
+  if (!props.active)
+    return
+  if (paused.value) {
+    if ((props.getScrollElement?.()?.scrollTop ?? window.scrollY) === offset)
+      return
+    paused.value = false
+    checkMore()
+    return
+  }
+  handleScroll()
+}
+
 useEventListener(window, 'scroll', () => {
   if (!props.getScrollElement)
-    handleScroll()
+    scroll()
 }, { passive: true })
-useEventListener(() => props.getScrollElement?.(), 'scroll', handleScroll, { passive: true })
+useEventListener(() => props.getScrollElement?.(), 'scroll', scroll, { passive: true })
 watch(
   [() => props.items.length, () => props.loadingMore, () => props.hasMore, () => props.infinite],
   () => void nextTick(checkMore),
@@ -241,6 +277,8 @@ function handleFocusout(event: FocusEvent) {
 }
 
 function measure(value: MaybeElement) {
+  if (!props.active)
+    return
   virtualizer().measureElement((unrefElement(value) as HTMLElement | null | undefined) ?? null)
 }
 </script>

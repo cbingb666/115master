@@ -7,6 +7,10 @@ import FileListViewport from './FileListViewport.vue'
 const FileList = defineComponent({
   name: 'FileList',
   props: {
+    active: {
+      type: Boolean,
+      default: true,
+    },
     items: {
       type: Array as PropType<Share.Entity.FilesItem[]>,
       default: () => [],

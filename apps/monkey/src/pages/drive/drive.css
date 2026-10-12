@@ -2,6 +2,10 @@
   --drive-floating-gap: calc(var(--spacing) * 2);
   --drive-bottom-gap: calc(env(safe-area-inset-bottom) + var(--drive-floating-gap));
   --ui-header-offset: 0px;
+
+  [data-ui-header-content]::before {
+    animation-timeline: scroll(nearest);
+  }
 }
 
 .drive-bottom-dock {

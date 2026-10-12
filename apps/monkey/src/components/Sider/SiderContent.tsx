@@ -103,8 +103,9 @@ const SiderContent = defineComponent({
     })
 
     async function cloudDownload(defaultUrls = '') {
+      const refresh = store.beginRefresh()
       if (await action.cloudDownload(store.nav.cid, store.path, defaultUrls))
-        store.afterAction()
+        await refresh()
     }
 
     async function removeShortcut(id: string, name: string) {
