@@ -175,7 +175,7 @@ export const Popup = defineComponent({
       close('escape')
     }
 
-    function outside(event: PointerEvent) {
+    function outside(event: Event) {
       if (!props.closeOnOutside || !props.open || !host.top(id))
         return
       const path = event.composedPath()
@@ -184,7 +184,11 @@ export const Popup = defineComponent({
         return
       if (anchor.value && path.includes(anchor.value))
         return
-      close('outside')
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      // Keep the surface until click so the entire gesture is consumed before dismissal.
+      if (event.type === 'click')
+        close('outside')
     }
 
     watch(() => props.open, (open) => {
@@ -213,6 +217,8 @@ export const Popup = defineComponent({
       mounted = true
       document.addEventListener('keydown', keydown, true)
       document.addEventListener('pointerdown', outside, true)
+      document.addEventListener('pointerup', outside, true)
+      document.addEventListener('click', outside, true)
       if (props.open) {
         if (!reference.value)
           throw new Error('Popup requires an anchor or point while open.')
@@ -228,6 +234,8 @@ export const Popup = defineComponent({
     onBeforeUnmount(() => {
       document.removeEventListener('keydown', keydown, true)
       document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('pointerup', outside, true)
+      document.removeEventListener('click', outside, true)
       host.settle(id)
     })
 

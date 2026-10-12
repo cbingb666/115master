@@ -93,7 +93,7 @@ _Avoid_: Modal、Tooltip、Toast、泛指所有浮层
 _Avoid_: `#my-app`、Tooltip 容器
 
 **Popup Stack**：
-同一 Popup Host 内按实际打开顺序形成的非模态交互表面集合；栈顶优先处理 Escape 与外部点击，但不阻断页面或加入 Modal Stack。
+同一 Popup Host 内按实际打开顺序形成的非模态交互表面集合；栈顶优先处理 Escape 与外部点击。启用外部点击关闭时，首次点击只关闭栈顶 Popup，消耗按下、抬起和点击事件，不触发下层控件或关闭父 Modal；后续点击正常生效。Popup 不使页面 inert，也不加入 Modal Stack。
 _Avoid_: Modal Stack、Tooltip 列表、Toast 队列
 
 **公共 UI 契约**：

@@ -1316,6 +1316,30 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "ui-popup--in-dialog",
+      "docs": "ui-popup--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-popup--in-dialog:dismisses-dropdowns-without-activating-underlying-controls",
+        "ui-popup--in-dialog:consumes-the-first-backdrop-click-without-closing-the-parent-dialog"
+      ],
+      "ready": "[data-ui-popup-actions]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-popup-actions]",
+          "text": "0"
+        },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
     }
   ]
 }
