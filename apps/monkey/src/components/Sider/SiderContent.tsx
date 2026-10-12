@@ -293,7 +293,7 @@ const SiderContent = defineComponent({
                                         <div ref={fileTarget.ref} class="relative h-9 sm:h-8">
                                           <RouterLink
                                             class={[
-                                              'hover:bg-primary/10 hover:border-primary/10 data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9',
+                                              'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[background-color,border-color,color,padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9',
                                               shortcutContext.value?.id === item.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
                                             ]}
                                             activeClass="bg-primary/10 border-primary/10 font-medium"
@@ -307,7 +307,7 @@ const SiderContent = defineComponent({
                                           <button
                                             type="button"
                                             aria-label={`拖动快捷入口：${item.name}`}
-                                            class="text-base-content/40 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                                            class="text-base-content/40 focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                                             onPointerdown={event => start(item.id, event, sourceProps)}
                                           >
                                             <Icon name={I.DRAG_HANDLE} size="lg" />
@@ -367,7 +367,7 @@ const SiderContent = defineComponent({
                     <li key={tag.id}>
                       <RouterLink
                         class={[
-                          'hover:bg-primary/10 hover:border-primary/10 flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
+                          'flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal transition-colors duration-200 ease-[var(--ui-ease-standard)] sm:h-8',
                           store.query.tags === tag.id && 'bg-primary/10 border-primary/10 font-medium',
                           context.value?.tag.id === tag.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
                         ]}
