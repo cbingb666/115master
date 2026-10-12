@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { CDPSession } from '@vitest/browser-playwright'
 import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
@@ -193,6 +194,34 @@ export const Navigation = meta.story({
       </div>
     `,
   }),
+})
+
+Navigation.test('keeps the dialog scrollbar on the native rendering path during wheel scrolling', async ({ canvasElement }) => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '选择移动目录' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '移动到' })
+  await waitFor(() => expect(within(dialog).getByText('A-目录-1')).toBeVisible())
+  const scroll = dialog.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+  // Standard scrollbar styling lets Chromium move the thumb on the compositor
+  // while the main thread renders virtual rows. WebKit pseudo-elements do not.
+  await expect(getComputedStyle(scroll).scrollbarWidth).toBe('thin')
+  await expect(getComputedStyle(scroll).scrollbarColor).not.toBe('auto')
+  const box = scroll.getBoundingClientRect()
+  const frame = window.frameElement?.getBoundingClientRect()
+  await session.send('Input.synthesizeScrollGesture', {
+    x: box.x + box.width / 2 + (frame?.x ?? 0),
+    y: box.y + box.height / 2 + (frame?.y ?? 0),
+    yDistance: -400,
+    speed: 800,
+    gestureSourceType: 'mouse',
+  })
+  await waitFor(() => expect(scroll.scrollTop).toBeGreaterThan(300))
+  await expect(within(dialog).getByText('A-目录-10')).toBeVisible()
+  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+  await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
 })
 
 Navigation.test('retains dialog directory views on back and restores the underlying drive when closed', async ({ canvasElement }) => {

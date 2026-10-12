@@ -7,6 +7,7 @@
       "component": true,
       "tags": ["autodocs", "test"],
       "tests": [
+        "app-drivehistoryhost--navigation:keeps-the-dialog-scrollbar-on-the-native-rendering-path-during-wheel-scrolling",
         "app-drivehistoryhost--navigation:retains-dialog-directory-views-on-back-and-restores-the-underlying-drive-when-closed",
         "app-drivehistoryhost--navigation:retains-the-actual-drive-page-on-back-and-only-refreshes-directory-forward-navigation",
         "app-drivehistoryhost--navigation:does-not-paint-the-previous-empty-state-from-the-first-restored-frame",

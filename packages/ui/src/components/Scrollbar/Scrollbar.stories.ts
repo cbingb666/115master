@@ -7,13 +7,20 @@ const sizes = ['xs', 'sm', 'md', 'lg', 'xl'] as const satisfies readonly Scrollb
 const meta = preview.type<{
   args: {
     size: ScrollbarSize
+    rendering: NonNullable<Parameters<typeof scrollbar>[1]>
   }
 }>().meta({
   title: 'UI/Scrollbar',
   args: {
     size: 'md',
+    rendering: 'styled',
   },
   argTypes: {
+    rendering: {
+      control: 'inline-radio',
+      options: ['styled', 'native'],
+      description: 'native 使用标准滚动条样式，支持独立合成；宽度和轨道几何由浏览器决定。',
+    },
     size: {
       control: 'inline-radio',
       options: sizes,
@@ -25,7 +32,7 @@ const meta = preview.type<{
     template: `
       <main aria-label="Default Scrollbar" class="p-6">
         <div
-          :class="scrollbar(args.size)"
+          :class="scrollbar(args.size, args.rendering)"
           aria-label="Scrollable items"
           class="h-56 max-w-md overflow-y-scroll rounded-box border border-base-content/15 bg-base-200 p-4"
           role="region"
@@ -57,6 +64,11 @@ const meta = preview.type<{
 
 export const Default = meta.story({
   name: '默认',
+})
+
+export const Native = Default.extend({
+  name: '原生绘制',
+  args: { rendering: 'native' },
 })
 
 export const Sizes = meta.story({

@@ -1,6 +1,7 @@
 @layer components {
   .ui-scrollbar {
     --ui-scrollbar-size: 8px;
+    --ui-scrollbar-native-width: thin;
     --ui-scrollbar-track-inset-start: 1.5rem;
     --ui-scrollbar-track-inset-end: 1.5rem;
 
@@ -21,10 +22,12 @@
 
   .ui-scrollbar-lg {
     --ui-scrollbar-size: 10px;
+    --ui-scrollbar-native-width: auto;
   }
 
   .ui-scrollbar-xl {
     --ui-scrollbar-size: 12px;
+    --ui-scrollbar-native-width: auto;
   }
 
   :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar {
@@ -68,5 +71,12 @@
       scrollbar-color: color-mix(in oklab, var(--color-base-content) 30%, transparent) transparent;
       scrollbar-width: thin;
     }
+  }
+
+  /* Standard styling keeps the thumb independent of main-thread row rendering.
+     Non-auto scrollbar-color also takes precedence over WebKit pseudo-elements. */
+  :where(.ui-scrollbar-native, .ui-scrollbar-native *) {
+    scrollbar-width: var(--ui-scrollbar-native-width);
+    scrollbar-color: color-mix(in oklab, var(--color-base-content) 30%, transparent) transparent;
   }
 }

@@ -558,7 +558,7 @@ const FileBrowserView = defineComponent({
       <div
         ref={scrollRef}
         class={[
-          ...scrollbar(),
+          ...scrollbar('md', 'native'),
           'relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:grid-cols-[13rem_minmax(0,1fr)]',
         ]}
         data-file-browser-scroll
