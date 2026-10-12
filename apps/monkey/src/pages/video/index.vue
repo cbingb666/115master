@@ -56,9 +56,8 @@
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
               <MagnetDownload
-                v-if="DataFileInfo.isReady"
-                :cid="DataFileInfo.state.parent_id"
-                :path="DataPlaylist.state?.path ?? []"
+                :cid="fileReady ? DataFileInfo.state.parent_id : undefined"
+                :path="DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []"
               />
 
               <UploadButton
@@ -70,11 +69,14 @@
 
               <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
 
-              <PlayerControlSurface v-if="isMac && DataFileInfo.isReady">
+              <PlayerControlSurface v-if="isMac">
                 <!-- IINA 播放按钮 -->
                 <Button
                   variant="ghost"
                   shape="circle"
+                  aria-label="IINA 播放"
+                  class="disabled:opacity-20"
+                  :disabled="!fileReady"
                   :title="getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')"
                   @click="handleLocalPlay('iina')"
                 >
@@ -297,6 +299,17 @@ const currentItem = computed(() => {
   }
   return DataPlaylist.state.data[currentPlaylistIndex.value]
 })
+/** 数据加载只改变可用性，工具栏始终保留完整布局。 */
+const fileReady = computed(() => DataFileInfo.isReady
+  && !!DataFileInfo.state.file_id
+  && DataFileInfo.state.pick_code === params.pickCode.value)
+const playlistReady = computed(() => {
+  const path = DataPlaylist.state?.path ?? []
+  return fileReady.value
+    && DataPlaylist.isReady
+    && path[path.length - 1]?.cid === DataFileInfo.state.parent_id
+    && !!currentItem.value
+})
 /** 是否有上一集 */
 const hasPrevious = computed(() => {
   if (currentPlaylistIndex.value < 0) {
@@ -318,6 +331,7 @@ const hasNext = computed(() => {
 const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   {
     id: 'top',
+    disabled: !playlistReady.value,
     label: currentItem.value?.is_top ? '取消置顶' : '置顶',
     icon: currentItem.value?.is_top ? I.TOP_SOLID : I.TOP,
     iconColor: currentItem.value?.is_top ? 'text-primary' : undefined,
@@ -337,6 +351,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'move',
+    disabled: !fileReady.value,
     label: '移动',
     icon: I.MOVE,
     onAction: async (ctx) => {
@@ -376,6 +391,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'improve',
+    disabled: !playlistReady.value,
     label: '提到上级',
     icon: I.FILE_IMPROVE,
     onAction: async (ctx) => {
@@ -392,6 +408,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'star',
+    disabled: !fileReady.value,
     label: DataMark.isMark.value ? '取消星标' : '星标',
     icon: DataMark.isMark.value ? I.STAR_FILL : I.STAR,
     iconColor: DataMark.isMark.value ? 'text-yellow-400' : undefined,
@@ -409,6 +426,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'tag',
+    disabled: !playlistReady.value,
     label: '打标签',
     icon: I.TAG,
     onAction: async () => {
@@ -418,6 +436,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'rename',
+    disabled: !playlistReady.value,
     label: '重命名',
     icon: I.RENAME,
     onAction: async () => {
@@ -433,6 +452,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'delete',
+    disabled: !playlistReady.value,
     label: '删除',
     icon: I.DELETE,
     tone: 'destructive',
@@ -451,7 +471,10 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
 ])
 
 const FileActionGroups = computed(() => groupFileActions(
-  FileActions.value,
+  FileActions.value.map(action => ({
+    ...action,
+    disabledReason: action.disabled ? (fileReady.value ? '播放列表未就绪' : '文件信息未就绪') : undefined,
+  })),
   (DataPlaylist.state?.path.length ?? 0) > 1,
 ))
 
@@ -459,6 +482,7 @@ function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
   return FileActionGroups.value.map(group => group.map(action => ({
     id: action.id,
     label: action.label,
+    disabled: action.disabled,
     leading: actionIcon(action.icon),
     tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
     onSelect: () => action.onAction(ctx),

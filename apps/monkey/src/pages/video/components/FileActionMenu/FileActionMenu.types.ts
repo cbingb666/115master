@@ -8,6 +8,8 @@ export interface FileAction {
   icon: IconValue
   iconColor?: string
   tone?: ActionMenuTone
+  disabled?: boolean
+  disabledReason?: string
   onAction: (ctx: PlayerContext) => void | Promise<void>
 }
 

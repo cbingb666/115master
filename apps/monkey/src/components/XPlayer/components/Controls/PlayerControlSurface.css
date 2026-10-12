@@ -9,7 +9,10 @@
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
-  transition: background-color 150ms var(--ui-ease-standard);
+  transition:
+    background-color 150ms var(--ui-ease-standard),
+    color 150ms var(--ui-ease-standard),
+    opacity 150ms var(--ui-ease-standard);
 }
 
 @media (hover: hover) {

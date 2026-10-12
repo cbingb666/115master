@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
 
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
-vi.mock('@115master/ui', async () => {
-  const { defineComponent, h } = await import('vue')
+const state = vi.hoisted(() => ({
+  mac: true,
+  file: true,
+  playlist: true,
+  path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
+}))
+
+beforeEach(() => {
+  state.mac = true
+  state.file = true
+  state.playlist = true
+  state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
+})
+
+vi.mock('@115master/ui', async (original) => {
+  const { defineComponent } = await import('vue')
   return {
-    Button: defineComponent({
-      inheritAttrs: false,
-      setup: (_, { attrs, slots }) => () => h('button', attrs, slots.default?.()),
-    }),
+    ...await original<typeof import('@115master/ui')>(),
     Drawer: defineComponent({ setup: () => () => null }),
   }
 })
@@ -41,11 +52,6 @@ vi.mock('../components/MagnetDownload.vue', async () => {
   return { default: defineComponent({ setup: () => () => h('button', { 'aria-label': '磁力下载' }) }) }
 })
 
-vi.mock('../components/FileActionMenu', async () => {
-  const { defineComponent, h } = await import('vue')
-  return { FileActionMenu: defineComponent({ setup: () => () => h('button', { 'aria-label': '文件操作' }) }) }
-})
-
 vi.mock('../components/BackButton.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
@@ -71,7 +77,11 @@ vi.mock('@/icons', async () => {
   }
 })
 
-vi.mock('@/utils/platform', () => ({ isMac: false }))
+vi.mock('@/utils/platform', () => ({
+  get isMac() {
+    return state.mac
+  },
+}))
 vi.mock('@/constants', () => ({ PLUS_VERSION: false }))
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/action', () => ({ actionIcon: vi.fn() }))
@@ -118,14 +128,15 @@ vi.mock('../data/useSubtitlesData', () => ({ useDataSubtitles: () => ({ state: [
 vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ javDBState: { execute: vi.fn() }, javBusState: { execute: vi.fn() }, clear: vi.fn() }) }))
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({
-    isReady: true,
-    state: { parent_id: '42', file_id: '1', file_name: '视频.mp4', pick_code: 'video', width: 1920, height: 1080 },
+    isReady: state.file,
+    state: { parent_id: state.path[state.path.length - 1]?.cid ?? '42', file_id: '1', file_name: '视频.mp4', pick_code: 'video', width: 1920, height: 1080 },
     execute: vi.fn(),
   }),
 }))
 vi.mock('../data/useDataPlaylist', () => ({
   useDataPlaylist: () => ({
-    state: { path: [{ cid: '42', name: '视频' }], data: [] },
+    isReady: state.playlist,
+    state: { path: state.path, data: state.playlist ? [{ pc: 'video', fid: '1' }] : [] },
     execute: vi.fn(),
     updateItemTime: vi.fn(),
     updateItemMark: vi.fn(),
@@ -152,4 +163,48 @@ it('places upload immediately after magnet download in the player header', async
     .map(button => button.getAttribute('aria-label'))
 
   expect(labels.slice(0, 2)).toEqual(['磁力下载', '打开上传任务'])
+})
+
+it.each([
+  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '删除', 'IINA 播放'] },
+  { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },
+  { file: true, playlist: true, disabled: [] },
+])('keeps every header action present while enabling ready actions: $file / $playlist', async (phase) => {
+  state.file = phase.file
+  state.playlist = phase.playlist
+  if (!phase.playlist)
+    state.path = []
+  const root = document.createElement('div')
+  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
+  expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    '磁力下载',
+    '打开上传任务',
+    '星标',
+    '打标签',
+    '移动',
+    '提到上级',
+    '重命名',
+    '删除',
+    'IINA 播放',
+    '播放列表',
+  ])
+  // 磁力下载的目录就绪行为由该组件的集成测试覆盖。
+  expect(buttons.filter(button => button.disabled).map(button => button.getAttribute('aria-label'))).toEqual(phase.disabled)
+})
+
+it('keeps improve visible but disabled at the root directory', async () => {
+  state.path = [{ cid: '0', name: '根目录' }]
+  const root = document.createElement('div')
+  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  const improve = root.querySelector<HTMLButtonElement>('button[aria-label="提到上级"]')!
+  expect(improve.disabled).toBe(true)
+  expect(improve.title).toBe('已在根目录')
+})
+
+it('does not reserve an IINA action on other platforms', async () => {
+  state.mac = false
+  const root = document.createElement('div')
+  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  expect(root.querySelector('img[alt="IINA"]')).toBeNull()
 })

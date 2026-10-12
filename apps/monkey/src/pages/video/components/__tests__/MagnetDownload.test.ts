@@ -53,7 +53,7 @@ afterAll(() => {
 function mount(path = [
   { cid: '0', pid: '0', name: '根目录' },
   { cid: '42', pid: '0', name: '旅行视频' },
-]) {
+], target: { cid?: string } = { cid: '42' }) {
   const root = document.createElement('div')
   document.body.append(root)
   const service = createModalService({
@@ -64,7 +64,7 @@ function mount(path = [
     render: () => h(PopupHost, null, {
       default: () => h(ModalHost, { service }, {
         default: () => h(MagnetDownload, {
-          cid: '42',
+          cid: target.cid,
           path: path.map(item => ({
             aid: '1',
             p_cid: '0',
@@ -122,4 +122,12 @@ it.each([
   const root = mount(state.path)
   const button = root.querySelector<HTMLButtonElement>('button[aria-label="磁力下载"]')!
   expect(button.disabled).toBe(true)
+})
+
+it('文件信息未就绪时保留并禁用磁力下载入口', () => {
+  const root = mount([], {})
+  const button = root.querySelector<HTMLButtonElement>('button[aria-label="磁力下载"]')!
+  expect(button.disabled).toBe(true)
+  button.click()
+  expect(document.querySelector('dialog[open]')).toBeNull()
 })

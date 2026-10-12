@@ -5,7 +5,7 @@
       shape="circle"
       aria-label="磁力下载"
       title="磁力下载"
-      :disabled="path[path.length - 1]?.cid !== cid"
+      :disabled="!cid || path[path.length - 1]?.cid !== cid"
       @click="download"
     >
       <Icon :name="I.ADD_LINK" :class="controlStyles.btn.icon" />
@@ -23,13 +23,15 @@ import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
 
 const props = defineProps<{
-  cid: string
+  cid?: string
   path: Share.Entity.PathItem[]
 }>()
 
 const action = useCloudDownloadAction()
 
 const download = useLockFn(async () => {
+  if (!props.cid || props.path[props.path.length - 1]?.cid !== props.cid)
+    return
   await action.cloudDownload(props.cid, props.path)
 })
 </script>

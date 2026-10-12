@@ -35,7 +35,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     'star',
     'tag',
     'move',
-    ...(canImprove ? ['improve'] : []),
+    'improve',
     'rename',
     'delete',
   ])
@@ -44,7 +44,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '星标',
     '打标签',
     '移动',
-    ...(canImprove ? ['提到上级'] : []),
+    '提到上级',
     '重命名',
     '删除',
   ])
@@ -55,12 +55,16 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '打标签',
     '|',
     '移动',
-    ...(canImprove ? ['提到上级'] : []),
+    '提到上级',
     '重命名',
     '|',
     '删除',
   ])
   expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(2)
+  const improve = buttons.find(button => button.getAttribute('aria-label') === '提到上级')!
+  expect(improve.disabled).toBe(!canImprove)
+  if (!canImprove)
+    expect(improve.title).toBe('已在根目录')
   buttons.forEach(button => button.click())
   actions.forEach((action) => {
     if (action.id === 'top' || (action.id === 'improve' && !canImprove)) {

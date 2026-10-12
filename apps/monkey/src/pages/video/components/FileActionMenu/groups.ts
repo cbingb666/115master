@@ -4,10 +4,12 @@ import type { FileAction } from './FileActionMenu.types'
 export function groupFileActions(actions: FileAction[], canImprove: boolean): FileAction[][] {
   return [
     ['top', 'star', 'tag'],
-    ['move', ...(canImprove ? ['improve'] : []), 'rename'],
+    ['move', 'improve', 'rename'],
     ['delete'],
   ].map(group => group.flatMap((id) => {
     const action = actions.find(item => item.id === id)
+    if (action?.id === 'improve' && !canImprove)
+      return [{ ...action, disabled: true, disabledReason: action.disabledReason ?? '已在根目录' }]
     return action ? [action] : []
   })).filter(group => group.length > 0)
 }
