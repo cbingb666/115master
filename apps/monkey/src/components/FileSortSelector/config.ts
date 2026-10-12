@@ -9,7 +9,7 @@ export const FILTER_OPTIONS: Filter[] = [
   { name: '文档', value: '1', icon: I.DOCUMENT },
   { name: '软件', value: '6', icon: I.FILE_SOFTWARE },
   { name: '压缩包', value: '5', icon: I.FILE_ARCHIVE },
-  { name: '其他', value: '99', icon: I.GRID },
+  { name: '其他', value: '99', icon: I.FILE_OTHER },
 ]
 
 export const SORT_OPTIONS: Sort[] = [

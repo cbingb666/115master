@@ -110,6 +110,7 @@ export const I = {
   FILE_AUDIO: 'ion:headset-outline',
   FILE_SOFTWARE: 'ion:apps-outline',
   FILE_ARCHIVE: 'ion:archive-outline',
+  FILE_OTHER: 'ion:ellipsis-horizontal-circle-outline',
   FILE_IMPROVE: 'ion:arrow-up',
 
   // === 标签 ===
