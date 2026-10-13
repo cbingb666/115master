@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
-import { Button } from '@115master/ui'
+import { Button, Input } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 import { TAG_NAME_MAX_LENGTH } from '@/store/tagList'
@@ -36,8 +36,8 @@ const TagFormContent = defineComponent({
       <div class="flex flex-col gap-4 py-1">
         <label class="flex flex-col gap-1.5">
           <span class="text-base-content/70 text-sm">名称</span>
-          <input
-            class="input input-bordered input-sm h-10 w-full"
+          <Input
+            class="w-full"
             value={props.form.name}
             maxlength={TAG_NAME_MAX_LENGTH}
             placeholder={`最多 ${TAG_NAME_MAX_LENGTH} 个字符`}

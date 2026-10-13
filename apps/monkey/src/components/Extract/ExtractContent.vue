@@ -47,7 +47,7 @@
       <form v-if="state.phase === 'password'" :id="form" class="flex flex-col gap-3 py-4" @submit.prevent="unlock">
         <label class="flex flex-col gap-2">
           <span class="font-medium">解压密码</span>
-          <input v-model="password" type="password" autocomplete="off" class="input w-full" placeholder="请输入压缩包密码" required>
+          <Input v-model="password" type="password" autocomplete="off" class="w-full" placeholder="请输入压缩包密码" required />
         </label>
       </form>
 
@@ -144,7 +144,7 @@
 import type { Api } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { ExtractionState } from '@/hooks/useExtraction'
-import { ActionMenu, Button, DialogHeader, scrollbar, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { ActionMenu, Button, DialogHeader, Input, scrollbar, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useElementSize, useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'

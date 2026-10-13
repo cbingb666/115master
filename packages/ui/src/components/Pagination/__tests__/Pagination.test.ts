@@ -65,6 +65,5 @@ describe('pagination', () => {
     expect(root.classList).toContain('min-h-8')
     expect(root.classList).toContain('p-0')
     expect(buttons.every(button => button.classList.contains('btn-sm'))).toBe(true)
-    expect(root.querySelector('input')?.classList).toContain('input-sm')
   })
 })

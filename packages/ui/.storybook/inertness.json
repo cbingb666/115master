@@ -2,6 +2,151 @@
   "name": "UI Storybook",
   "stories": [
     {
+      "id": "ui-textarea--scroll-container",
+      "docs": "ui-textarea--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-textarea--scroll-container:keeps-the-focus-indicator-inside-a-field-flush-with-its-scroll-container"
+      ],
+      "ready": "[data-ui-textarea-scroll]",
+      "outcomes": [
+        {
+          "selector": "textarea",
+          "focused": false
+        }
+      ]
+    },
+    {
+      "id": "ui-input--embedded",
+      "docs": "ui-input--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-input--embedded:embeds-without-a-second-frame-and-keeps-keyboard-focus-on-the-bottom-edge"
+      ],
+      "ready": "[data-ui-input-embedded-value]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-input-embedded-value]",
+          "text": "No query"
+        },
+        {
+          "selector": "#ui-input-embedded",
+          "focused": false
+        }
+      ]
+    },
+    {
+      "id": "ui-textarea--sizes",
+      "docs": "ui-textarea--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-textarea--sizes:keeps-opaque-textarea-density-aligned-with-buttons-while-native-rows-control-height"
+      ],
+      "ready": "[data-ui-textarea-size=\"xl\"]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-textarea-size]",
+          "count": 5
+        }
+      ]
+    },
+    {
+      "id": "ui-input--sizes",
+      "docs": "ui-input--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-input--sizes:aligns-deliberate-field-sizes-with-buttons-and-contains-suffix-actions-on-opaque-surfaces"
+      ],
+      "ready": "[data-ui-input-size=\"xl\"]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-input-size]",
+          "count": 5
+        }
+      ]
+    },
+    {
+      "id": "ui-input--responsive",
+      "docs": "ui-input--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-input--responsive:fills-the-available-width-for-short-fields-and-fluid-search"
+      ],
+      "ready": "[data-ui-input-fluid]",
+      "outcomes": [
+        {
+          "selector": "input[type=\"search\"]",
+          "focused": false
+        }
+      ]
+    },
+    {
+      "id": "ui-input--behavior",
+      "docs": "ui-input--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-input--behavior:supports-keyboard-editing-and-a-suffix-action-while-preserving-unavailable-fields"
+      ],
+      "ready": "[data-ui-input-value]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-input-value]",
+          "text": "Empty"
+        },
+        {
+          "selector": "input[name=\"query\"]",
+          "focused": false
+        }
+      ]
+    },
+    {
+      "id": "ui-textarea--behavior",
+      "docs": "ui-textarea--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-textarea--behavior:preserves-multiline-keyboard-editing-and-skips-disabled-fields"
+      ],
+      "ready": "[data-ui-textarea-value]",
+      "outcomes": [
+        {
+          "selector": "[data-ui-textarea-value]",
+          "text": "Empty"
+        },
+        {
+          "selector": "textarea[name=\"notes\"]",
+          "focused": false
+        }
+      ]
+    },
+    {
       "id": "foundations-motion--comparison",
       "docs": "foundations-motion--docs",
       "tags": [

@@ -97,7 +97,7 @@ _Avoid_: `#my-app`、Tooltip 容器
 _Avoid_: Modal Stack、Tooltip 列表、Toast 队列
 
 **公共 UI 契约**：
-由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、ResponsivePanel、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
+由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Input、Textarea、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、ResponsivePanel、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
 _Avoid_: 深层导入、默认导出
 
 **UI Namespace**：
@@ -191,6 +191,14 @@ _Avoid_: 静默校验、通用表单引擎
 **Button**：
 始终以原生按钮语义执行动作的控件；视觉可以呈现为 link 或 Glass，但不承担导航。
 _Avoid_: 链接按钮、router button
+
+**Input**：
+保留原生单行文本输入语义的公共控件；统一 light / dark 表面、尺寸与焦点、错误、禁用反馈，不依赖 Glass 材质、阴影或背景滤镜。`variant` 为 `default / plain`，默认 `default` 使用不透明表面；`plain` 用于外层已有表面与轮廓的嵌入场景，背景透明、边缘平直，无静态边框和外扩焦点环，聚焦仅显示底部强调线。默认填满容器；`size` 为 `xs / sm / md / lg / xl`，默认 `md`，高度分别为 `24 / 32 / 40 / 48 / 56px`，与同尺寸 Button 对齐。`shape` 为 `default / pill`，默认 `default`，控制 default 变体的外形；`prefix / suffix` slots 承载调用方的装饰或动作，调用方选择能容纳于字段内的按钮尺寸。`class / style` 作用于组合外层，其余原生属性与事件透传到 input；支持 `v-model` 与 `value / onInput`。调用方拥有可访问名称、校验文案及 `aria-invalid / aria-describedby`。公开 `InputProps / InputSize / InputShape / InputVariant / InputHandle`，句柄提供原生 `element` 与 `focus / select`。
+_Avoid_: daisyUI 输入类组合、默认 Glass 输入、内置搜索业务、表单校验引擎、DOM 查询句柄
+
+**Textarea**：
+与 Input 默认变体共享不透明表面、尺寸密度及状态反馈的原生多行文本控件；不提供 plain 变体。默认尺寸 `md`，默认填满容器，`rows` 决定初始行数，一行时与同尺寸 Input / Button 对齐，Enter 保留换行语义。属性、事件及 `class / style` 均作用于原生 textarea，支持 `v-model` 与 `value / onInput`；调用方拥有行数、布局、可访问名称和校验文案。公开 `TextareaProps / TextareaSize / TextareaHandle`，句柄提供原生 `element` 与 `focus / select`。
+_Avoid_: 富文本编辑器、自动提交、内置表单校验、应用独立输入材质
 
 **Progress**：
 固定在视口顶缘、由 active 状态驱动的页面级 indeterminate 加载反馈；只承担不占布局的视觉提示，调用方仍负责为内容区域声明 busy 语义。

@@ -21,6 +21,8 @@ import { Button } from '../Button/Button'
 import { filled } from '../content'
 import { Dialog } from '../Dialog/Dialog'
 import { Drawer } from '../Drawer/Drawer'
+import { Input } from '../Input/Input'
+import { Textarea } from '../Textarea/Textarea'
 
 export type DialogRenderable = VNodeChild | (() => VNodeChild)
 export type DialogConfirmHandler = () => void | false | Promise<void | false>
@@ -741,9 +743,9 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   </label>
                   {multiline
                     ? (
-                        <textarea
+                        <Textarea
                           id={inputId}
-                          class={['textarea', 'validator', 'w-full']}
+                          class="w-full"
                           value={entry.value}
                           rows={prompt.rows ?? 3}
                           maxlength={prompt.maxLength}
@@ -772,9 +774,9 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                         />
                       )
                     : (
-                        <input
+                        <Input
                           id={inputId}
-                          class={['input', 'validator', 'w-full']}
+                          class="w-full"
                           type={prompt.inputType ?? 'text'}
                           value={entry.value}
                           maxlength={prompt.maxLength}

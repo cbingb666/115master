@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
+import type { TextareaHandle } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, scrollbar } from '@115master/ui'
+import { Button, scrollbar, Textarea } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
 import { computed, defineComponent, ref, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
@@ -39,7 +40,7 @@ const CloudDownload = defineComponent({
     },
   },
   setup(props, { slots }) {
-    const textareaRef = useTemplateRef<HTMLTextAreaElement>('textareaRef')
+    const textareaRef = useTemplateRef<TextareaHandle>('textareaRef')
     const message = ref('')
     const reading = ref(false)
 
@@ -146,10 +147,10 @@ const CloudDownload = defineComponent({
                   {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
                 </Button>
               </div>
-              <textarea
+              <Textarea
                 ref="textareaRef"
                 aria-label="下载链接"
-                class={[...scrollbar(), 'textarea textarea-md textarea-ghost bg-base-content/10 rounded-field w-full resize-none border-0 p-3']}
+                class={[...scrollbar(), 'w-full resize-none']}
                 autofocus
                 disabled={props.disabled}
                 placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"

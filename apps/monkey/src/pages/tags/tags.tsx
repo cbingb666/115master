@@ -1,5 +1,5 @@
 import type { ActionMenuGroup } from '@115master/ui'
-import { ActionMenu, Button, FloatingDock, Header, HeaderEnd, HeaderStart, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
@@ -138,27 +138,29 @@ const Tags = defineComponent({
 
     function SearchInput() {
       return (
-        <div class="ui-glass-floating flex h-10 items-center gap-2 rounded-full px-4 sm:w-64">
-          <Icon name={I.SEARCH} class="text-base-content/50 flex-none text-lg" />
-          <input
-            class="h-full w-full bg-transparent text-sm outline-none"
-            value={keyword.value}
-            placeholder="搜索标签"
-            onInput={e => keyword.value = (e.target as HTMLInputElement).value}
-          />
-          {keyword.value && (
-            <Button
-              variant="ghost"
-              size="xs"
-              shape="circle"
-              class="flex-none"
-              title="清除"
-              onClick={() => keyword.value = ''}
-            >
-              <Icon name={I.CLOSE} size="xs" />
-            </Button>
-          )}
-        </div>
+        <Input
+          shape="pill"
+          class="w-40 sm:w-64"
+          value={keyword.value}
+          placeholder="搜索标签"
+          aria-label="搜索标签"
+          onInput={e => keyword.value = (e.target as HTMLInputElement).value}
+        >
+          {{
+            prefix: () => <Icon name={I.SEARCH} class="text-base-content/50 text-lg" />,
+            suffix: () => keyword.value && (
+              <Button
+                variant="ghost"
+                size="xs"
+                shape="circle"
+                title="清除"
+                onClick={() => keyword.value = ''}
+              >
+                <Icon name={I.CLOSE} size="xs" />
+              </Button>
+            ),
+          }}
+        </Input>
       )
     }
 

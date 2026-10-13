@@ -1,4 +1,5 @@
 import type { UploadTask } from '@/uploads/queue'
+import { Input } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -12,7 +13,7 @@ const meta = preview.meta({
   args: { open: false },
   parameters: { docs: { description: { component: '桌面端右侧上传抽屉，窄屏使用底部弹层；收起后上传任务继续运行。' } } },
   render: args => ({
-    components: { UploadWindow },
+    components: { Input, UploadWindow },
     setup() {
       const open = ref(args.open)
       const clicks = ref(0)
@@ -20,7 +21,7 @@ const meta = preview.meta({
       watch(() => args.open, value => open.value = value)
       return { open, clicks, expanded }
     },
-    template: '<div class="min-h-96 p-4"><button type="button" class="btn" @click="open = true">查看上传</button><button type="button" class="btn ml-2" @click="clicks++">浏览文件</button><output class="mt-4 block">页面操作 {{ clicks }} 次</output><UploadWindow v-model:open="open"><p>视频.mp4 · 上传中</p><input aria-label="筛选任务" class="input mt-3" placeholder="筛选任务"><progress aria-label="视频上传进度" class="progress progress-primary mt-4" value="50" max="100" /><button type="button" class="btn mt-3" @click="expanded = !expanded">切换任务详情</button><p v-if="expanded" class="h-[80rem]">任务详情</p><p>任务列表末尾</p></UploadWindow></div>',
+    template: '<div class="min-h-96 p-4"><button type="button" class="btn" @click="open = true">查看上传</button><button type="button" class="btn ml-2" @click="clicks++">浏览文件</button><output class="mt-4 block">页面操作 {{ clicks }} 次</output><UploadWindow v-model:open="open"><p>视频.mp4 · 上传中</p><Input aria-label="筛选任务" class="mt-3" placeholder="筛选任务" /><progress aria-label="视频上传进度" class="progress progress-primary mt-4" value="50" max="100" /><button type="button" class="btn mt-3" @click="expanded = !expanded">切换任务详情</button><p v-if="expanded" class="h-[80rem]">任务详情</p><p>任务列表末尾</p></UploadWindow></div>',
   }),
 })
 export const Default = meta.story({})

@@ -1,4 +1,5 @@
-import { Button, Dialog, scrollbar } from '@115master/ui'
+import type { InputHandle } from '@115master/ui'
+import { Button, Dialog, Input, scrollbar } from '@115master/ui'
 import { useEventListener } from '@vueuse/core'
 import { defineComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
@@ -18,7 +19,7 @@ function isEditable(target: EventTarget | null) {
 const GlobalSearchDialog = defineComponent({
   name: 'GlobalSearchDialog',
   setup() {
-    const inputRef = shallowRef<HTMLInputElement>()
+    const inputRef = shallowRef<InputHandle>()
     const composing = ref(false)
     const search = useGlobalSearch()
 
@@ -89,36 +90,43 @@ const GlobalSearchDialog = defineComponent({
           label="全局搜索"
           closeOnBackdrop
           size="lg"
-          initialFocus={() => inputRef.value}
+          initialFocus={() => inputRef.value?.element}
           onUpdate:open={(open) => {
             if (!open)
               search.close()
           }}
         >
           <div class="-m-5 flex h-[calc(100%+2.5rem)] flex-col max-sm:min-h-[65dvh]">
-            <div class="border-base-content/10 flex items-center gap-3 border-b px-6">
-              <Icon class="text-base-content/40 shrink-0" name={I.SEARCH} size="lg" />
-              <input
+            <div class="px-6 py-3">
+              <Input
                 ref={inputRef}
-                class="text-base-content placeholder:text-base-content/40 caret-primary h-16 min-w-0 flex-1 bg-transparent text-lg outline-none"
+                size="lg"
+                variant="plain"
+                class="w-full"
                 placeholder="搜索文件，按 Enter 查看结果"
+                aria-label="搜索文件"
                 type="text"
                 value={search.word.value}
                 onInput={e => search.change((e.target as HTMLInputElement).value)}
                 onCompositionstart={() => composing.value = true}
                 onCompositionend={() => composing.value = false}
                 onKeydown={onKeydown}
-              />
-              {!isEmpty && (
-                <button
-                  class="bg-base-content/10 text-base-content/60 hover:bg-base-content/15 hover:text-base-content grid size-6 shrink-0 place-items-center rounded-full transition-colors ease-[var(--ui-ease-standard)]"
-                  type="button"
-                  title="清除"
-                  onClick={() => search.change('')}
-                >
-                  <Icon name={I.CLOSE} size="xs" />
-                </button>
-              )}
+              >
+                {{
+                  prefix: () => <Icon class="text-base-content/40" name={I.SEARCH} size="lg" />,
+                  suffix: () => !isEmpty && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      shape="circle"
+                      title="清除"
+                      onClick={() => search.change('')}
+                    >
+                      <Icon name={I.CLOSE} size="xs" />
+                    </Button>
+                  ),
+                }}
+              </Input>
             </div>
 
             <div class={[...scrollbar(), 'max-h-[48vh] flex-1 overflow-y-auto p-2 max-sm:max-h-none']}>

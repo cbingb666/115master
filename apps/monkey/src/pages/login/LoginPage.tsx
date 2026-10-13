@@ -1,5 +1,5 @@
 import type { Api } from '@115master/drive115'
-import { Button } from '@115master/ui'
+import { Button, Input } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -545,8 +545,9 @@ const LoginPage = defineComponent({
                 >
                   <label class="form-control gap-1.5">
                     <span class="text-base-content/70 text-sm">账号</span>
-                    <input
-                      class="input input-bordered h-11 w-full"
+                    <Input
+                      size="lg"
+                      class="w-full"
                       name="username"
                       autocomplete="username"
                       placeholder="115 账号或手机号"
@@ -556,8 +557,9 @@ const LoginPage = defineComponent({
                   </label>
                   <label class="form-control gap-1.5">
                     <span class="text-base-content/70 text-sm">密码</span>
-                    <input
-                      class="input input-bordered h-11 w-full"
+                    <Input
+                      size="lg"
+                      class="w-full"
                       name="password"
                       type="password"
                       autocomplete="current-password"
@@ -576,7 +578,7 @@ const LoginPage = defineComponent({
                     保持登录状态
                   </label>
                   <Alert />
-                  <Button block color="primary" type="submit" loading={busy.value}>登录</Button>
+                  <Button block size="lg" color="primary" type="submit" loading={busy.value}>登录</Button>
                   <div class="text-base-content/50 flex justify-center gap-3 text-xs">
                     <a class="link-hover" href="https://aq.115.com/?action=forgot" target="_blank">忘记密码</a>
                     <span>·</span>
@@ -669,8 +671,9 @@ const LoginPage = defineComponent({
           <label class="form-control gap-1.5">
             <span class="text-base-content/70 text-sm">短信验证码</span>
             <div class="flex gap-2">
-              <input
-                class="input input-bordered h-11 min-w-0 flex-1"
+              <Input
+                size="lg"
+                class="min-w-0 flex-1"
                 inputmode="numeric"
                 autocomplete="one-time-code"
                 maxlength={8}
@@ -681,6 +684,7 @@ const LoginPage = defineComponent({
               <Button
                 variant="soft"
                 color="primary"
+                size="lg"
                 disabled={cooldown.value > 0}
                 loading={busy.value}
                 onClick={() => sendSms()}
@@ -691,8 +695,8 @@ const LoginPage = defineComponent({
           </label>
           <Alert />
           <div class="grid grid-cols-2 gap-3">
-            <Button variant="soft" onClick={back}>重新登录</Button>
-            <Button color="primary" type="submit" loading={busy.value}>确认</Button>
+            <Button variant="soft" size="lg" onClick={back}>重新登录</Button>
+            <Button color="primary" size="lg" type="submit" loading={busy.value}>确认</Button>
           </div>
         </form>
       )

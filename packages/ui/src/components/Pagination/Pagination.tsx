@@ -4,6 +4,7 @@ import type {
 } from 'vue'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { Button } from '../Button/Button'
+import { Input } from '../Input/Input'
 
 type VisiblePage = number | 'ellipsis'
 
@@ -145,16 +146,14 @@ export const Pagination = defineComponent({
         throw new Error('Pagination requires pageSize label when showSizeChanger is enabled.')
 
       const jumpInput = (mobile = false) => (
-        <input
+        <Input
+          size={props.size}
+          shape="pill"
           type="text"
           inputmode="numeric"
           pattern="[0-9]*"
           class={[
-            'input input-ghost',
-            small ? 'input-sm' : 'input-md',
-            'text-base-content/70 focus:bg-base-content/10 focus:text-base-content/80',
-            'rounded-full px-2 text-center focus:outline-none',
-            small ? 'text-xs' : 'text-sm',
+            'px-2 text-center',
             mobile
               ? small ? 'w-20' : 'w-24'
               : small ? 'w-12 px-1' : 'w-14 px-1',

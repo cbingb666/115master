@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
-import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
+import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
@@ -72,35 +72,37 @@ const TagPickerContent = defineComponent({
           <div class="mb-3 flex items-center justify-end gap-2 px-5">
             {/* 搜索框：标签库非空时才展示 */}
             {store.tags.length > 0 && (
-              <div class="bg-base-content/10 flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full px-3">
-                <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
-                <input
-                  class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-                  value={store.keyword}
-                  placeholder="搜索标签"
-                  aria-label="搜索标签"
-                  onInput={e => store.setKeyword((e.target as HTMLInputElement).value)}
-                />
-                {store.keyword && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    shape="circle"
-                    class="flex-none"
-                    title="清除"
-                    onClick={() => store.setKeyword('')}
-                  >
-                    <Icon name={I.CLOSE} size="xs" />
-                  </Button>
-                )}
-              </div>
+              <Input
+                size="md"
+                shape="pill"
+                class="min-w-0 flex-1"
+                value={store.keyword}
+                placeholder="搜索标签"
+                aria-label="搜索标签"
+                onInput={e => store.setKeyword((e.target as HTMLInputElement).value)}
+              >
+                {{
+                  prefix: () => <Icon name={I.SEARCH} size="sm" class="text-base-content/50" />,
+                  suffix: () => store.keyword && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      shape="circle"
+                      title="清除"
+                      onClick={() => store.setKeyword('')}
+                    >
+                      <Icon name={I.CLOSE} size="xs" />
+                    </Button>
+                  ),
+                }}
+              </Input>
             )}
             <Button
               variant="soft"
               color="primary"
-              size="sm"
+              size="md"
               shape="circle"
-              class="size-9 flex-none"
+              class="flex-none"
               aria-label="新建标签"
               title="新建标签"
               onClick={() => props.onCreateTag()}

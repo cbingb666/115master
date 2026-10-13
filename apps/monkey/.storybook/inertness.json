@@ -593,6 +593,30 @@
       "outcomes": [
         { "selector": "[aria-label=\"校验中 example.zip\"]", "count": 1 }
       ]
+    },
+    {
+      "id": "app-globalsearchdialog--default",
+      "docs": "app-globalsearchdialog--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-globalsearchdialog--default:focuses-and-clears-search-while-preserving-composition-before-enter-submission",
+        "app-globalsearchdialog--default:selects-recent-searches-with-the-keyboard"
+      ],
+      "ready": "[data-app-global-search-result]",
+      "outcomes": [
+        {
+          "selector": "[data-app-global-search-result]",
+          "text": "尚未搜索"
+        },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
     }
   ]
 }

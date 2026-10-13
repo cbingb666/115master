@@ -72,6 +72,8 @@ export type {
   ImageProps,
   ImageResource,
 } from './components/Image/Image'
+export { Input } from './components/Input/Input'
+export type { InputHandle, InputProps, InputShape, InputSize, InputVariant } from './components/Input/Input'
 export { useModalAdapter, useModalMonitor } from './components/Modal/context'
 export type { ModalAdapterEntry, ModalMonitor } from './components/Modal/context'
 export { Modal } from './components/Modal/Modal'
@@ -155,6 +157,8 @@ export type {
   StatusFeedbackSize,
   StatusFeedbackStatus,
 } from './components/StatusFeedback/StatusFeedback'
+export { Textarea } from './components/Textarea/Textarea'
+export type { TextareaHandle, TextareaProps, TextareaSize } from './components/Textarea/Textarea'
 export { Tooltip } from './components/Tooltip/Tooltip'
 export type {
   TooltipPlacement,

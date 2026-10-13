@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
-import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
+import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
@@ -100,16 +100,17 @@ const TagFilterOptions = defineComponent({
           </div>
 
           {store.tags.length > 0 && (
-            <label class="bg-base-content/10 flex h-9 items-center gap-2 rounded-full px-3">
-              <Icon name={I.SEARCH} size="sm" class="text-base-content/50 flex-none" />
-              <span class="sr-only">搜索标签</span>
-              <input
-                class="h-full w-full bg-transparent text-sm outline-none"
-                value={keyword.value}
-                placeholder="搜索标签"
-                onInput={event => keyword.value = (event.target as HTMLInputElement).value}
-              />
-            </label>
+            <Input
+              size="sm"
+              shape="pill"
+              class="w-full"
+              value={keyword.value}
+              placeholder="搜索标签"
+              aria-label="搜索标签"
+              onInput={event => keyword.value = (event.target as HTMLInputElement).value}
+            >
+              {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="text-base-content/50" /> }}
+            </Input>
           )}
 
         </div>

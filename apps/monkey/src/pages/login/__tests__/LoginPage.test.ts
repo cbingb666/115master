@@ -30,29 +30,6 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: vi.fn().mockResolvedValue(undefined) }),
 }))
 
-vi.mock('@115master/ui', async () => {
-  const { defineComponent, h } = await import('vue')
-  return {
-    Button: defineComponent({
-      inheritAttrs: false,
-      props: {
-        type: { type: String, default: 'button' },
-        loading: Boolean,
-        disabled: Boolean,
-      },
-      emits: ['click'],
-      setup(props, { attrs, emit, slots }) {
-        return () => h('button', {
-          ...attrs,
-          type: props.type,
-          disabled: props.loading || props.disabled,
-          onClick: (event: MouseEvent) => emit('click', event),
-        }, slots.default?.())
-      },
-    }),
-  }
-})
-
 const { default: LoginPage } = await import('../LoginPage')
 
 function button(root: HTMLElement, label: string) {

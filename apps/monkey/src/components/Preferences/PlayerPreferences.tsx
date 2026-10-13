@@ -1,5 +1,6 @@
 import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
+import { Input } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { usePreferencesDialog } from './dialog'
@@ -77,18 +78,19 @@ const PlayerPreferences = defineComponent({
                 {NUMBERS.map(setting => (
                   <label key={setting.key} class="flex items-center justify-between gap-4 py-3">
                     <span class="text-base-content text-sm font-medium">{setting.label}</span>
-                    <span class="input input-sm bg-base-100 border-base-content/20 w-30">
-                      <input
-                        type="number"
-                        aria-label={setting.label}
-                        min={setting.min}
-                        max={setting.max}
-                        step={setting.step}
-                        value={preferences.value[setting.key]}
-                        onInput={event => preferences.value[setting.key] = Number((event.target as HTMLInputElement).value)}
-                      />
-                      {setting.suffix && <span>{setting.suffix}</span>}
-                    </span>
+                    <Input
+                      size="sm"
+                      class="w-30"
+                      type="number"
+                      aria-label={setting.label}
+                      min={setting.min}
+                      max={setting.max}
+                      step={setting.step}
+                      value={preferences.value[setting.key]}
+                      onInput={event => preferences.value[setting.key] = Number((event.target as HTMLInputElement).value)}
+                    >
+                      {{ suffix: () => setting.suffix && <span>{setting.suffix}</span> }}
+                    </Input>
                   </label>
                 ))}
               </div>

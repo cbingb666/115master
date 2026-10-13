@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
-import type { ActionMenuGroup } from '@115master/ui'
+import type { ActionMenuGroup, InputHandle } from '@115master/ui'
 import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
-import { ActionMenu, Button, DialogHeader, scrollbar, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, DialogHeader, Input, scrollbar, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -112,7 +112,7 @@ const FileBrowserView = defineComponent({
     const breakpoints = useBreakpoints(breakpointsTailwind)
     const isMobile = breakpoints.smaller('sm')
     const searchExpanded = ref(false)
-    const searchInputRef = ref<HTMLInputElement>()
+    const searchInputRef = ref<InputHandle>()
     const source = {
       cid: computed(() => keyword.value.trim() ? '0' : nav.cid.value),
       area: computed(() => keyword.value.trim() ? 'search' : nav.area.value),
@@ -598,46 +598,48 @@ const FileBrowserView = defineComponent({
                 ]}
               >
                 {showSearchBox.value && (
-                  <label
+                  <Input
+                    ref={searchInputRef}
+                    size="md"
+                    shape="pill"
                     class={[
-                      'input input-ghost bg-base-content/10 focus-within:bg-base-content/15 h-9 min-w-0 rounded-full',
+                      'min-w-0',
                       isMobile.value ? 'flex-1' : 'w-sm max-w-[60vw]',
                     ]}
+                    value={keywordInput.value}
+                    type="text"
+                    placeholder="搜索目录"
+                    aria-label="搜索目录"
+                    onInput={e => keywordInput.value = (e.target as HTMLInputElement).value}
+                    onKeyup={(e: KeyboardEvent) => {
+                      if (!props.active || e.key !== 'Enter')
+                        return
+                      keyword.value = keywordInput.value
+                      if (props.keyword)
+                        props.keyword.value = keywordInput.value
+                    }}
                   >
-                    <Icon class="text-base-content/55 shrink-0 text-2xl" name={I.SEARCH} />
-                    <input
-                      ref={searchInputRef}
-                      class="min-w-0 grow bg-transparent text-sm"
-                      value={keywordInput.value}
-                      type="text"
-                      placeholder="搜索目录"
-                      onInput={e => keywordInput.value = (e.target as HTMLInputElement).value}
-                      onKeyup={(e: KeyboardEvent) => {
-                        if (!props.active || e.key !== 'Enter')
-                          return
-                        keyword.value = keywordInput.value
-                        if (props.keyword)
-                          props.keyword.value = keywordInput.value
-                      }}
-                    />
-                    {keywordInput.value && (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        shape="circle"
-                        title="清空搜索"
-                        onClick={clearKeyword}
-                      >
-                        <Icon class="text-base-content/65 text-base" name={I.CLOSE} />
-                      </Button>
-                    )}
-                  </label>
+                    {{
+                      prefix: () => <Icon class="text-base-content/55 text-2xl" name={I.SEARCH} />,
+                      suffix: () => keywordInput.value && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          shape="circle"
+                          title="清空搜索"
+                          onClick={clearKeyword}
+                        >
+                          <Icon class="text-base-content/65 text-base" name={I.CLOSE} />
+                        </Button>
+                      ),
+                    }}
+                  </Input>
                 )}
 
                 {searchExpanded.value && (
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="md"
                     class="shrink-0"
                     onClick={collapseSearch}
                   >

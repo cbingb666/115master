@@ -1,4 +1,4 @@
-import { Button, Pill } from '@115master/ui'
+import { Button, Input, Pill, Textarea } from '@115master/ui'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../.storybook/preview'
@@ -9,7 +9,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Monkey 在公共 UI 样式之后追加 range、skeleton、input 与 textarea 的应用级 daisyUI overrides。',
+          'Monkey 在公共 UI 样式之后追加 range 与 skeleton 的应用级 daisyUI overrides，并组合公共 Input 与 Textarea。',
       },
     },
   },
@@ -19,7 +19,7 @@ const meta = preview.meta({
 export const ThemeComposition = meta.story({
   name: '应用样式组合',
   render: () => ({
-    components: { Button, Pill },
+    components: { Button, Input, Pill, Textarea },
     setup() {
       const saves = ref(0)
       const save = () => saves.value += 1
@@ -53,12 +53,12 @@ export const ThemeComposition = meta.story({
 
             <label class="grid min-w-0 gap-2">
               <span class="text-sm font-medium">名称</span>
-              <input class="input min-w-0 w-full" value="115Master">
+              <Input class="min-w-0 w-full" value="115Master" />
             </label>
 
             <label class="grid min-w-0 gap-2">
               <span class="text-sm font-medium">备注</span>
-              <textarea class="textarea min-w-0 w-full" rows="2">应用专属内容</textarea>
+              <Textarea class="min-w-0 w-full" :rows="2" value="应用专属内容" />
             </label>
           </div>
 

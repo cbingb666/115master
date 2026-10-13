@@ -4,6 +4,30 @@
 
 ## 表单控件
 
+### Input / Textarea
+
+- 普通单行文本与多行文本输入统一使用包根导出的 `Input` / `Textarea`。它们默认使用不透明的主题表面，统一明暗主题、焦点、错误与禁用反馈，不使用 Glass 材质、阴影或背景滤镜。调用方使用 utility 调整布局，不另建输入背景、边框或焦点样式。文件选择、复选框和范围滑块仍使用对应的原生控件。
+- Input 的 `variant` 为 `default / plain`，默认 `default`。当面板头部等外层已经拥有表面和轮廓时，使用 `plain`：背景透明、平直边缘、无静态边框，聚焦仅显示底部强调线，不叠加外扩光环；尺寸、原生输入语义与前后缀保持一致。Textarea 继续使用默认表面，不提供此变体。
+- 默认表面的焦点轮廓宽度为 `2px`，向内偏移 `2px`，完整落在字段范围内；字段贴着滚动容器边缘时无需添加用于容纳外扩光环的留白。
+- 两者的 `size` 均为 `xs / sm / md / lg / xl`，默认 `md`。Input 的 `shape` 为 `default / pill`，默认 `default`；搜索等胶囊形场景使用 `shape="pill"`。
+- Input 的 `class / style` 作用于包含前后缀的外层，其余原生属性与事件（例如 `id`、`name`、`type`、`required`、`maxlength`、`disabled`、`readonly`、ARIA 和键盘事件）透传到 input。Textarea 的属性、事件及 `class / style` 均作用于原生 textarea，`rows` 等原生属性保持有效。
+- 支持 `v-model` / `modelValue` 与 `update:modelValue`，也支持 `value / onInput`。`v-model` 保留原生文本输入与输入法组合输入语义；Textarea 的 Enter 保留换行语义。
+- 通过 Input 的 `prefix / suffix` slots 组合图标、单位或按钮。装饰内容添加 `aria-hidden="true"`；清空等动作、可访问名称及动作自身的禁用状态由调用方管理。slot 内的 Button 不会自动缩放，按下表选择尺寸。
+- 每个控件必须通过关联的 `<label>` 或 `aria-label` 提供可访问名称。调用方提供校验文案，用 `aria-invalid="true"` 声明错误，并用 `aria-describedby` 关联说明或错误；不依赖 placeholder 代替标签。
+- 命令式聚焦或选中使用公开的 `InputHandle / TextareaHandle`：`focus(options?)`、`select()`；需要原生校验或选择范围时使用句柄的 `element`。不要依赖组件内部 DOM 层级或私有类。
+
+默认宽度为容器的 `100%`，短字段由调用方用 `w-20` 等 utility 或有宽度的容器约束；表单与搜索可以直接填满可用空间。Textarea 使用原生 `rows` 决定初始高度，尺寸控制文字和留白密度，不用固定高度覆盖行数语义。
+
+| 尺寸 | 单行高度 | 字号 / 行高 | 水平留白 | 圆角上限 | Textarea 垂直留白 | suffix Button 最大尺寸 | 使用场景 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `xs` | 24px | 12 / 16px | 8px | 6px | 3px | 不放 Button | 行内编辑、简短值 |
+| `sm` | 32px | 14 / 20px | 10px | 8px | 5px | `xs` | 紧凑数字字段、菜单过滤 |
+| `md` | 40px | 16 / 24px | 12px | 10px | 7px | `xs` | 默认表单、工具栏搜索 |
+| `lg` | 48px | 16 / 24px | 16px | 12px | 11px | `sm` | 登录、主要输入、触屏操作 |
+| `xl` | 56px | 18 / 28px | 20px | 14px | 13px | `md` | 预留给突出的输入入口 |
+
+表中的高度与同尺寸 Button 对齐；Textarea `rows="1"` 时同高，每增加一行增加对应行高。默认形状的圆角取表中上限与主题 `--radius-field` 的较小值；Input 默认变体只有显式 `shape="pill"` 才使用胶囊形，`plain` 保持平直边缘。
+
 ### Select
 
 - 单选菜单默认使用原生 `<select>`。

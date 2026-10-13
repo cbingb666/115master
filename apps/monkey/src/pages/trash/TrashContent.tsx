@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
-import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Pagination, Pill, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import type { ActionMenuGroup, InputHandle, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Pill, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
@@ -40,7 +40,7 @@ const TrashContent = defineComponent({
     const stage = ref<'confirm' | 'checking' | 'password' | 'setup' | 'upgrade' | 'error'>('confirm')
     const configured = ref(false)
     const password = ref('')
-    const input = ref<HTMLInputElement>()
+    const input = ref<InputHandle>()
     const form = `app-trash-${useId()}`
     const destructive = computed(() => kind.value !== 'restore')
     const valid = computed(() => !destructive.value || (stage.value === 'password' && /^\d{6}$/.test(password.value)))
@@ -556,7 +556,7 @@ const TrashContent = defineComponent({
                   <div class="space-y-2">
                     <label class="flex flex-col gap-2 text-sm">
                       安全密钥
-                      <input
+                      <Input
                         ref={input}
                         type="password"
                         inputmode="numeric"
@@ -566,7 +566,7 @@ const TrashContent = defineComponent({
                         autocomplete="off"
                         aria-label="安全密钥"
                         aria-describedby={`${form}-hint`}
-                        class="input w-full"
+                        class="w-full"
                         disabled={busy.value}
                         value={password.value}
                         onInput={event => password.value = (event.target as HTMLInputElement).value}
