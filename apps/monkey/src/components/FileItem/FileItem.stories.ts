@@ -59,12 +59,12 @@ StripedRows.test('highlights both stripes on hover and preserves selection', asy
   for (const row of rows) {
     const before = getComputedStyle(row).backgroundColor
     await page.elementLocator(row).hover()
-    await Promise.all(row.getAnimations().map(animation => animation.finished))
+    await expect(row.getAnimations()).toHaveLength(0)
     const hovered = getComputedStyle(row).backgroundColor
     await expect(hovered).not.toBe(before)
     colors.push(hovered)
     await outside.hover()
-    await Promise.all(row.getAnimations().map(animation => animation.finished))
+    await expect(row.getAnimations()).toHaveLength(0)
     await expect(getComputedStyle(row).backgroundColor).toBe(before)
   }
   await expect(colors[0]).toBe(colors[1])

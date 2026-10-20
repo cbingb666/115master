@@ -19,7 +19,7 @@ export default defineComponent({
     return () => (
       <li
         role="listitem"
-        class="group hover:bg-base-content/5 data-[view-type=list]:even:bg-base-content/[0.03] dark:data-[view-type=list]:even:bg-base-content/5 dark:hover:bg-base-content/10 data-[checked=true]:bg-primary/10! data-[checked=true]:hover:bg-primary/15! data-[checked=true]:ring-primary/10 @container relative flex min-w-0 rounded-xs transition ease-[var(--ui-ease-standard)] data-[view-type=card]:flex-col data-[view-type=card]:rounded-lg data-[view-type=card]:data-[checked=true]:ring-6 data-[view-type=list]:items-center data-[view-type=list]:overflow-x-clip data-[view-type=list]:px-(--main-content-gutter) max-sm:select-none max-sm:[-webkit-touch-callout:none]"
+        class="group hover:bg-base-content/5 data-[view-type=list]:even:bg-base-content/[0.03] dark:data-[view-type=list]:even:bg-base-content/5 dark:hover:bg-base-content/10 data-[checked=true]:bg-primary/10! data-[checked=true]:hover:bg-primary/15! data-[checked=true]:ring-primary/10 @container relative flex min-w-0 rounded-xs data-[view-type=card]:flex-col data-[view-type=card]:rounded-lg data-[view-type=card]:data-[checked=true]:ring-6 data-[view-type=list]:items-center data-[view-type=list]:overflow-x-clip data-[view-type=list]:px-(--main-content-gutter) max-sm:select-none max-sm:[-webkit-touch-callout:none]"
         data-checked={props.selected}
         data-view-type={props.view}
       >
