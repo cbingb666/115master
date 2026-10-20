@@ -44,7 +44,7 @@
     "test:stories": "vitest run --project=\"storybook-*\"",
     "test:inertness": "node ../../scripts/storybook-explicit-tests.mjs inertness .storybook/inertness.json",
     "test:watch": "vitest --project=unit",
-    "lint": "eslint . ../../scripts/storybook-explicit-tests.mjs",
+    "lint": "eslint . ../../scripts/storybook-*.mjs",
     "lint:fix": "eslint --fix",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build && node ../../scripts/storybook-explicit-tests.mjs index .storybook/inertness.json storybook-static/index.json",

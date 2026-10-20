@@ -124,6 +124,7 @@ InDialog.test('dismisses dropdowns without activating underlying controls', asyn
   const canvas = within(canvasElement)
   await userEvent.click(canvas.getByRole('button', { name: 'Open Dialog' }))
   const dialog = await canvas.findByRole('dialog', { name: 'Parent Dialog' })
+  await waitFor(() => expect(dialog).toBeVisible())
   const action = canvas.getByRole('button', { name: 'Underlying action' })
   const result = canvas.getByRole('status')
 
@@ -150,6 +151,7 @@ InDialog.test('consumes the first backdrop click without closing the parent Dial
   for (const name of ['Display options', 'Available actions']) {
     await userEvent.click(canvas.getByRole('button', { name: 'Open Dialog' }))
     const dialog = await canvas.findByRole('dialog', { name: 'Parent Dialog' })
+    await waitFor(() => expect(dialog).toBeVisible())
     const trigger = canvas.getByRole('button', { name })
     await userEvent.click(trigger)
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')

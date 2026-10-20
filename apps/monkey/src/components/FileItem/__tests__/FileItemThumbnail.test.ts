@@ -67,6 +67,7 @@ describe('fileItemThumbnail', () => {
 
     expect(root.querySelector('[data-video-cover-skeleton]')).not.toBeNull()
     expect(root.querySelector('img')).toBeNull()
+    expect(root.querySelector('[data-video-cover]')?.getAttribute('aria-busy')).toBe('true')
 
     const cover = {
       img: 'blob:cover-a',
@@ -85,8 +86,9 @@ describe('fileItemThumbnail', () => {
 
     expect(ready.querySelector('[data-video-cover-skeleton]')).toBeNull()
     expect(image.classList).toContain('opacity-100')
-    expect(ready.querySelector('[data-video-cover]')?.classList).toContain('bg-black')
-    expect(ready.querySelector('[data-video-cover]')?.classList).toContain('border')
+    expect(image.getAttribute('src')).toBe('blob:cover-a')
+    expect(image.getAttribute('alt')).toBe('video-a.mp4 视频封面')
+    expect(ready.querySelector('[data-video-cover]')?.hasAttribute('aria-busy')).toBe(false)
   })
 
   it('骨架屏圆角处不暴露黑色封面底层', () => {

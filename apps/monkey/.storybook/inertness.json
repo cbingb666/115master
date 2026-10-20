@@ -113,7 +113,7 @@
       "component": true,
       "tags": ["autodocs", "test"],
       "tests": ["app-videoheaderinfo--loading:keeps-loading-information-aligned-and-clear-of-header-actions"],
-      "ready": "[data-app-header-state=\"loading\"]",
+      "ready": "[aria-label=\"头部加载布局\"]:first-of-type [data-app-header-state=\"loading\"]",
       "outcomes": [
         { "selector": "[data-app-header-state=\"loading\"]", "count": 2 }
       ]

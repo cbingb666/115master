@@ -278,12 +278,14 @@ Default.test('resets color adjustments and HDR together', async ({ canvasElement
 
 Default.test('expands the volume capsule upward without moving the timeline', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  /** 同一指针从按钮进入滑杆，即使动作之间有延迟也不应离开整个胶囊。 */
+  const user = userEvent.setup({ delay: 200 })
   const trigger = canvas.getByRole('button', { name: /^静音/ })
   const timeline = canvasElement.querySelector<HTMLElement>('[data-app-player-progress]')!
   const before = timeline.getBoundingClientRect()
   const anchor = trigger.getBoundingClientRect()
   await expect(before.width).toBeGreaterThan(100)
-  await userEvent.hover(trigger)
+  await user.hover(trigger)
   const slider = await canvas.findByRole('slider')
   await waitFor(() => {
     expect(slider.getBoundingClientRect().height).toBeGreaterThan(80)
@@ -294,15 +296,14 @@ Default.test('expands the volume capsule upward without moving the timeline', as
   await expect(trigger.getBoundingClientRect().x).toBeCloseTo(anchor.x, 1)
   await expect(timeline.getBoundingClientRect().x).toBeCloseTo(before.x, 1)
   await expect(timeline.getBoundingClientRect().width).toBeCloseTo(before.width, 1)
-  await userEvent.unhover(trigger)
-  await userEvent.hover(slider)
+  await user.hover(slider)
   slider.focus()
   await expect(slider).toHaveFocus()
   // Testing Library 不模拟原生 range 的键盘默认行为，沿 DOM input 边界提交数值。
   fireEvent.input(slider, { target: { value: '61' } })
   await waitFor(() => expect(slider).toHaveValue('61'))
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('音量 61')
-  await userEvent.click(trigger)
+  await user.click(trigger)
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('静音')
 })
 

@@ -210,10 +210,17 @@ describe('登录加密', () => {
     const pem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString()
     const cipher = encryptLogin('hello_115', btoa(pem))
 
-    expect(privateDecrypt({
+    /** 验证编码块本身，避免依赖 OpenSSL 是否支持 PKCS#1 v1.5 私钥解填充。 */
+    const block = privateDecrypt({
       key: pair.privateKey,
-      padding: constants.RSA_PKCS1_PADDING,
-    }, Buffer.from(cipher, 'base64')).toString()).toBe('hello_115')
+      padding: constants.RSA_NO_PADDING,
+    }, Buffer.from(cipher, 'base64'))
+    const separator = block.indexOf(0, 2)
+
+    expect(block).toHaveLength(128)
+    expect([...block.subarray(0, 2)]).toEqual([0, 2])
+    expect(separator).toBeGreaterThanOrEqual(10)
+    expect(block.subarray(separator + 1).toString()).toBe('hello_115')
   })
 
   it('按官方规则计算密码强度', () => {

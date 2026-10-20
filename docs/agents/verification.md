@@ -36,6 +36,7 @@ flowchart TD
 ### ② Storybook 浏览器测试（`pnpm test:stories`）
 
 - monkey：`storybook-dark`、`storybook-light`。
+- monkey 的浏览器文件串行运行，避免原生指针与滚轮用例在多页面并发下偶发超时；仍执行两个主题的完整矩阵，不放宽断言或测试超时。
 - ui：`storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile`。
 - 两个包均使用 `vitest run --project="storybook-*"`，不会重复运行 unit project。
 - a11y：monkey 侧 `a11y.test: 'todo'`（存量违规，见「已知限制」），ui 侧 `'error'`。
@@ -44,6 +45,7 @@ flowchart TD
 ### ③ 父 Canvas 检查（`pnpm test:inertness`）
 
 - 两套 `.storybook/inertness.json` 登记的 story 会被 Playwright 实际访问（含 reload / 路由切换），断言无 pageerror、无可交互元素发出输入事件、声明的 outcomes 匹配。
+- 浏览器因布局变化产生的原生指针边界通知不单独判为输入；真实移动、点击、键盘和脚本合成事件仍会报错。`node --test scripts/storybook-input-observer.test.mjs` 验证这一区分，CI 在 Canvas 检查前运行。
 - 每个场景的三次访问都保留至少三秒观察窗口，按四个场景一批执行，并输出批次进度。
 - 检查单独运行，不阻塞日常单测；CI 与完整 `verify` 仍执行。
 
@@ -64,7 +66,7 @@ flowchart TD
 | `pnpm build-storybook` | 构建两套静态 Storybook 并校验索引 | 共享输出目录，不可并行构建 |
 | `pnpm verify` | 总闸门 | `type-check && test && test:stories && test:inertness && build-storybook` |
 
-三类测试使用独立的 Turbo 任务缓存；父 Canvas 检查的缓存还包含根 `scripts/storybook-explicit-tests.mjs`。CI 将单测与 Storybook 验证拆为独立 job，浏览器 job 安装 Chromium 后执行 `test:stories` 与 `test:inertness`。
+三类测试使用独立的 Turbo 任务缓存；父 Canvas 检查的缓存还包含根 `scripts/storybook-*.mjs`。CI 将单测、Storybook 浏览器测试与父 Canvas 检查拆为独立 job，两个浏览器 job 分别安装 Chromium 后执行 `test:stories` 与 `test:inertness`。
 
 ## 并行 agent 规约
 

@@ -3,7 +3,7 @@
 ## Quick Start
 
 ```bash
-pnpm install              # Node >= 20.12, pnpm 9.x
+pnpm install              # Node >= 22.19，推荐 Node 24（与 CI 一致）；pnpm 9.x
 pnpm dev                  # turbo 并行启动所有 packages 的 dev
 pnpm dev:plus             # VITE_PLUS_VERSION=true — monkey plus 版
 pnpm build                # turbo 并行 build

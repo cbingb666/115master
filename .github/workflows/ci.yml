@@ -37,12 +37,25 @@ jobs:
   storybook-tests:
     name: Storybook Tests
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
-      - run: pnpm test:stories
-      - run: pnpm test:inertness
+      - run: pnpm test:stories --concurrency=1
+
+  storybook-inertness:
+    name: Storybook Inertness
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
+      - run: node --test scripts/storybook-input-observer.test.mjs
+      - run: pnpm test:inertness --concurrency=1
 
   build:
     name: Build

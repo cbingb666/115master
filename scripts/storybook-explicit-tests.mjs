@@ -6,25 +6,7 @@ import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const signals = [
-  'click',
-  'gotpointercapture',
-  'lostpointercapture',
-  'pointercancel',
-  'pointerdown',
-  'pointerenter',
-  'pointerleave',
-  'pointermove',
-  'pointerout',
-  'pointerover',
-  'pointerup',
-  'keydown',
-  'input',
-  'change',
-  'scroll',
-  'submit',
-  'focusin',
-]
+import { inputEvents, installInputObserver } from './storybook-input-observer.mjs'
 
 async function findPort() {
   return new Promise((resolve, reject) => {
@@ -117,7 +99,7 @@ async function inspect(page, story, visit, errors) {
   if (errors.length)
     throw new Error(`${story.id} raised page errors on ${visit}: ${errors.join('; ')}`)
 
-  const events = await page.evaluate(() => globalThis.__storybookInertEvents)
+  const events = inputEvents(await page.evaluate(() => globalThis.__storybookInertEvents))
 
   if (events.length)
     throw new Error(`${story.id} emitted input events on ${visit}: ${JSON.stringify(events)}`)
@@ -161,28 +143,7 @@ async function observe(browser, base, story, next) {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
 
-  await page.addInitScript((types) => {
-    globalThis.__storybookInertEvents = []
-
-    const selector = 'button, a[href], form, input, select, textarea, [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
-
-    types.forEach((type) => {
-      document.addEventListener(type, (event) => {
-        if (!(event.target instanceof Element))
-          return
-
-        const target = type === 'scroll' ? event.target : event.target.closest(selector)
-
-        if (!target)
-          return
-
-        globalThis.__storybookInertEvents.push({
-          type,
-          target: target?.getAttribute('aria-label') || target?.textContent?.trim().slice(0, 80) || event.target?.nodeName,
-        })
-      }, true)
-    })
-  }, signals)
+  await page.addInitScript(installInputObserver)
 
   try {
     await page.goto(`${base}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`, {

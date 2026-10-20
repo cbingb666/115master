@@ -85,7 +85,7 @@ describe('tag filter options', () => {
     app.mount(host)
     apps.push(app)
 
-    await vi.waitFor(() => expect(host.getElementsByTagName('label')).toHaveLength(2))
+    await vi.waitFor(() => expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(1))
     host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click()
     host.querySelector<HTMLButtonElement>('button[data-cancel-tags]')?.click()
 
