@@ -17,6 +17,15 @@
     0 14px 14px rgba(0, 0, 0, 0.03);
 }
 
+[data-theme='light'] .app-shadow {
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.03),
+    0 2px 2px rgba(0, 0, 0, 0.04),
+    0 4px 4px rgba(0, 0, 0, 0.05),
+    0 8px 8px rgba(0, 0, 0, 0.06),
+    0 14px 14px rgba(0, 0, 0, 0.07);
+}
+
 @utility app-text-shadow {
   text-shadow:
     0 0 1px rgba(0, 0, 0, 0.01),
@@ -26,7 +35,7 @@
     0 0 14px rgba(0, 0, 0, 0.03);
 }
 
-@utility app-text-shadow-drak {
+@utility app-text-shadow-dark {
   text-shadow:
     0 0 1px rgba(0, 0, 0, 0.02),
     0 0 2px rgba(0, 0, 0, 0.02),
@@ -35,17 +44,58 @@
     0 0 14px rgba(0, 0, 0, 0.04);
 }
 
-@utility app-glass-border {
-  border: 1px solid rgba(255, 255, 255, 0.15);
+@keyframes app-slide-in-right {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
-@utility app-bg-gradient-glass {
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    backdrop-filter: blur(48px) saturate(180%) brightness(50%);
-    mask-image: linear-gradient(to top, transparent, black 50%);
+@utility app-animate-slide-in-right {
+  animation: app-slide-in-right 0.3s var(--ui-ease-enter);
+}
+
+@layer components {
+  .app-preferences-dialog {
+    --app-preferences-height: 80dvh;
+  }
+
+  .app-preferences-dialog [data-ui-dialog-panel] {
+    block-size: var(--app-preferences-height);
+  }
+
+  @media (width < 40rem) {
+    .app-preferences-dialog .ui-navigation-stack__header {
+      min-height: calc(3.5rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
+      padding-block-start: calc(var(--ui-dialog-handle-size) + env(safe-area-inset-top));
+    }
+
+    .app-preferences-dialog .ui-navigation-stack__page {
+      padding-block-start: calc(4.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
+    }
+  }
+
+  @media (width >= 40rem) {
+    .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
+      left: 13rem;
+    }
+
+    .app-preferences-dialog {
+      --app-preferences-height: min(42rem, calc(100dvh - 3rem));
+    }
+
+    .app-preferences-dialog .ui-navigation-stack__content {
+      overflow-y: hidden;
+    }
+
+    .app-preferences-dialog .ui-navigation-stack__page {
+      block-size: 100%;
+      /* 留白交给各分栏的滚动容器，让内容从悬浮标题栏下方滚过。 */
+      padding: 0 0 0 1.25rem !important;
+    }
   }
 }

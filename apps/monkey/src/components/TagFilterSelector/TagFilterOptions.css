@@ -1,0 +1,59 @@
+.tag-filter--immersive {
+  --tag-filter-surface: 0.278 0.0055 286.04;
+  --ui-scrollbar-track-inset-start: 6rem;
+  --ui-scrollbar-track-inset-end: 4rem;
+
+  position: relative;
+  isolation: isolate;
+  max-height: min(calc(35vh + 10rem), 100dvh - 8rem);
+  overflow-y: auto;
+
+  .tag-filter__header,
+  .tag-filter__actions {
+    position: sticky;
+    z-index: var(--ui-z-raised);
+    isolation: isolate;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      z-index: var(--ui-z-under);
+      pointer-events: none;
+    }
+  }
+
+  .tag-filter__header {
+    top: 0;
+
+    &::before {
+      top: 0;
+      bottom: -1.5rem;
+      background: linear-gradient(
+        to bottom,
+        oklch(var(--tag-filter-surface) / 0.96),
+        oklch(var(--tag-filter-surface) / 0.84) 65%,
+        transparent
+      );
+    }
+  }
+
+  .tag-filter__actions {
+    bottom: 0;
+
+    &::before {
+      top: -1.5rem;
+      bottom: 0;
+      background: linear-gradient(
+        to top,
+        oklch(var(--tag-filter-surface) / 0.96),
+        oklch(var(--tag-filter-surface) / 0.84) 65%,
+        transparent
+      );
+    }
+  }
+}
+
+[data-theme='light'] .tag-filter--immersive {
+  --tag-filter-surface: 100% 0 0;
+}

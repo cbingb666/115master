@@ -24,9 +24,11 @@
       </div>
 
       <template v-if="movieInfo.error.value">
-        <LoadingError
+        <ErrorStatusFeedback
           :class="styles.states.error"
-          :message="movieInfo.error.value"
+          :error="movieInfo.error.value"
+          title="影片信息错误"
+          detail-label="查看影片信息错误"
         />
       </template>
 
@@ -82,7 +84,7 @@
             >
               <div :class="styles.actors.avatarWrapper">
                 <div :class="styles.actors.avatarContainer">
-                  <img :src="actor.face || DEFAULT_AVATAR" :alt="actor.name" :class="styles.actors.avatarImage">
+                  <Image :src="actor.face || DEFAULT_AVATAR" :alt="actor.name" class="aspect-square w-full rounded-full" fit="cover" />
                 </div>
                 <span
                   v-if="actor.sex !== undefined"
@@ -104,7 +106,7 @@
             >
               <div :class="styles.actors.avatarWrapper">
                 <div :class="styles.actors.avatarContainer">
-                  <img :src="actor.face || DEFAULT_AVATAR" :alt="actor.name" :class="styles.actors.avatarImage">
+                  <Image :src="actor.face || DEFAULT_AVATAR" :alt="actor.name" class="aspect-square w-full rounded-full" fit="cover" />
                 </div>
                 <span
                   v-if="actor.sex !== undefined"
@@ -145,7 +147,7 @@
               日期
             </span>
             <span :class="styles.content.value">
-              {{ formatDate(movieInfo.state.value?.date) ?? '-' }}
+              {{ format.date(movieInfo.state.value?.date) ?? '-' }}
             </span>
           </div>
 
@@ -154,7 +156,7 @@
               时长
             </span>
             <span :class="styles.content.value">
-              {{ formatDuration(movieInfo.state.value?.duration) ?? '-' }}
+              {{ format.duration(movieInfo.state.value?.duration) ?? '-' }}
             </span>
           </div>
 
@@ -216,7 +218,7 @@
             :href="item.raw"
             target="_blank"
           >
-            <img :src="item.raw" alt="thumb" loading="lazy" :class="styles.thumbnails.image">
+            <Image :src="item.raw || ''" alt="thumb" class="size-full" fit="cover" lazy />
           </a>
         </div>
       </template>
@@ -226,12 +228,17 @@
 
 <script lang="ts" setup>
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { Empty, Image } from '@115master/ui'
+import { format } from '@115master/utils'
 import PhotoSwipeLightbox from 'photoswipe/lightbox'
-import { computed, nextTick, ref, watch } from 'vue'
-import Empty from '@/components/empty/Empty.vue'
-import LoadingError from '@/components/LoadingError/index.vue'
+import {
+  computed,
+  nextTick,
+  ref,
+  watch,
+} from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { clsx } from '@/utils/clsx'
-import { formatDate, formatDuration } from '@/utils/format'
 import CopyButton from './components/CopyButton.vue'
 import 'photoswipe/style.css'
 
@@ -279,8 +286,8 @@ const styles = clsx({
     avatarImage: 'rounded-full',
     name: 'text-base-content pr-2 text-base',
     sexBadge: {
-      base: 'absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs text-white',
-      female: 'bg-pink-400/80',
+      base: 'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
+      female: 'bg-secondary/80',
       male: 'bg-primary/80',
     },
   },

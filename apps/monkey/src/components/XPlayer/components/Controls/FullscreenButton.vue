@@ -1,26 +1,27 @@
 <template>
-  <button
-    class="btn btn-ghost btn-circle"
+  <Button
+    variant="ghost"
+    shape="circle"
     :class="{ 'swap-active': !fullscreen.isFullscreen.value }"
     :title="fullscreenTip"
     @click="fullscreen.toggleFullscreen"
   >
-    <Icon class="size-7" :icon="icon" />
-  </button>
+    <Icon class="size-7" :name="icon" />
+  </Button>
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Button } from '@115master/ui'
 import { computed } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ICONS } from '@/components/XPlayer/index.const'
+import { I, Icon } from '@/icons'
 
 const { fullscreen, shortcuts } = usePlayerContext()
 
 const icon = computed(() => {
   return fullscreen.isFullscreen.value
-    ? ICONS.ICON_FULLSCREEN_EXIT
-    : ICONS.ICON_FULLSCREEN
+    ? I.FULLSCREEN_EXIT
+    : I.FULLSCREEN
 })
 
 const NAME = '全屏'

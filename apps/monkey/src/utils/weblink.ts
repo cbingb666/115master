@@ -1,4 +1,7 @@
-import type { DownloadResult } from './drive115/core'
+import type { Api } from '@115master/drive115'
+
+type DownloadResult = Api.VideoApi.Model.DownloadResult
+
 /**
  * 使用 shortcuts 打开 mpv 播放网页
  */

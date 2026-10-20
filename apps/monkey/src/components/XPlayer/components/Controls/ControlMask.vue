@@ -1,6 +1,5 @@
 <template>
   <div
-    ref="maskRef"
     :class="styles.mask"
     @click.self="handleClick"
     @dblclick.self="handleDoubleClick"
@@ -11,7 +10,6 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, shallowRef } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
 
@@ -22,11 +20,8 @@ const styles = clsx({
 const {
   fullscreen,
   playerCore: player,
-  popupManager,
   contextMenu,
 } = usePlayerContext()
-
-const maskRef = shallowRef<HTMLDivElement>()
 
 /** 处理单击事件 */
 function handleClick() {
@@ -37,12 +32,4 @@ function handleClick() {
 function handleDoubleClick() {
   fullscreen.toggleFullscreen()
 }
-
-onMounted(() => {
-  popupManager?.addDisabledBubblingElement(maskRef.value!)
-})
-
-onUnmounted(() => {
-  popupManager?.removeDisabledBubblingElement(maskRef.value!)
-})
 </script>

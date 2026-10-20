@@ -75,8 +75,8 @@ export function usePlaybackRate(ctx: PlayerContext) {
     if (!ctx.playerCore.value || fastForward.value)
       return
     fastForward.value = true
-    set(longPressRate.value)
     holdPlaybackRate.value = current.value
+    set(longPressRate.value)
     if (ctx.playerCore.value.paused) {
       ctx.playerCore.value.play()
     }

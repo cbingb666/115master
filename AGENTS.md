@@ -1,413 +1,139 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
----
-
-## PROJECT OVERVIEW
-
-**Project**: 115Master - Tampermonkey 用户脚本
-**Purpose**: 增强 115 网盘的浏览和播放体验
-
-**Tech Stack**:
-
-- Vue 3 + TypeScript + Vite
-- vite-plugin-monkey (打包工具)
-- Tailwind CSS + DaisyUI (样式)
-- localforage (IndexedDB 存储)
-- pnpm workspaces + Turbo (Monorepo)
-
-**Core Features**:
-
-- 画质增强
-- 视频缩略图预览
-- 在线字幕加载
-- 播放列表管理
-- 快捷键系统
-
----
-
-## ENVIRONMENT REQUIREMENTS
-
-CRITICAL: 必须使用 pnpm 作为包管理器
-
-| Requirement  | Version                       | Notes               |
-| ------------ | ----------------------------- | ------------------- |
-| Node.js      | >= 20.12                      | 运行时环境          |
-| pnpm         | >= 9.15.9                     | REQUIRED - 强制使用 |
-| Browser      | Chrome 130+ or 115Browser 35+ | 目标浏览器          |
-| Tampermonkey | >= 5.3.3                      | 用户脚本管理器      |
-
----
-
-## DEVELOPMENT COMMANDS
-
-### Essential Commands
+## Quick Start
 
 ```bash
-pnpm install          # 安装依赖 (MUST use pnpm)
-pnpm dev              # 开发环境 (热重载)
-pnpm build            # 生产构建
-pnpm build:plus       # Plus 版本构建
-pnpm type-check       # TypeScript 类型检查
-pnpm lint             # ESLint 检查
-pnpm lint:fix         # ESLint 自动修复
+pnpm install              # Node >= 20.12, pnpm 9.x
+pnpm dev                  # turbo 并行启动所有 packages 的 dev
+pnpm dev:plus             # VITE_PLUS_VERSION=true — monkey plus 版
+pnpm build                # turbo 并行 build
+pnpm build:plus           # plus 版 build
+pnpm type-check           # vue-tsc / tsc --noEmit (全包)
+pnpm test                 # 单元测试 (全包；UI / monkey 仅 unit project)
+pnpm test:stories         # Storybook 浏览器测试 (完整矩阵)
+pnpm test:inertness       # Storybook 父 Canvas 无交互副作用检查
+pnpm lint                 # eslint
+pnpm lint:fix             # eslint --fix
+pnpm lint:inspector       # @eslint/config-inspector (调试规则冲突)
+pnpm analyze              # bundle 分析 (rollup-plugin-visualizer)
+pnpm storybook            # 并行启动 UI Foundation (6006) 与 Monkey 集成 Storybook (6007)
+pnpm storybook:ui         # 仅启动 UI Foundation Storybook
+pnpm storybook:monkey     # 仅启动 Monkey 集成 Storybook
+pnpm build-storybook      # 构建两套静态 Storybook
+pnpm verify               # 总闸门：type-check && test && test:stories && test:inertness && build-storybook
+pnpm changeset            # 新建 changeset (仅用户执行)
+pnpm clean:cache          # 清理 Turbo / Vite / Rollup / TypeScript 构建缓存
+pnpm clean                # 清理所有 dist、构建缓存及根目录 node_modules
 ```
 
-### Testing Commands
+> **Plus 版**：`dev:plus` / `build:plus` 设置 `VITE_PLUS_VERSION=true`，用于 monkey 的实验性 plus 分支（功能差异由 `@apps/monkey` 内 `import.meta.env.VITE_PLUS_VERSION` 决定）。
+>
+> **Pre-commit hook**：`simple-git-hooks` 在每次 `git commit` 前自动跑 `pnpm type-check && pnpm lint-staged`。lint-staged 仅对暂存文件跑 `eslint --fix`。
+>
+> 验证平台与并行规约详见 `docs/agents/verification.md`。
 
-```bash
-pnpm test             # 运行测试
-pnpm test:watch       # 监听模式
-pnpm test:coverage    # 覆盖率报告
-pnpm test:ui          # Vitest UI
+## Monorepo 拓扑
+
+```sh
+apps/
+└── monkey                # Vue 3 + Vite + vite-plugin-monkey
+
+packages/
+├── shared                # 基础设施（被 drive115 / subtitle-source / monkey 消费）
+├── drive115              # 115 API 门面（依赖 shared, utils）
+├── subtitle-source       # 字幕来源（依赖 shared, utils）
+├── ui                    # 应用无关 UI Foundation
+├── utils                 # 通用工具函数
+├── tsconfig              # 共享 tsconfig
+└── eslint-config         # 共享 eslint 配置
+
+依赖方向（仅向下游）：
+monkey → ui, drive115, subtitle-source, shared, utils
+drive115 / subtitle-source → shared, utils
 ```
 
-### Analysis Commands
+## Code Style Guide
 
-```bash
-pnpm analyze          # 构建分析 (生成 stats.html)
-pnpm lint:inspector   # ESLint 配置检查器
-```
+**编码时必须查看**
+@.agents/STYLE_GUIDE.md
 
-### Changesets Commands
+## UI Code Guide
 
-```bash
-pnpm changeset            # 创建变更记录
-pnpm version-packages     # 消费 changesets，更新版本号和 CHANGELOG（由 CI 自动执行）
-```
+**涉及 UI 编码时必须查看**
+@docs/agents/ui-conventions.md
 
-**Changesets 工作流**:
+## Git
 
-1. 开发完功能/修复后，运行 `pnpm changeset`
-2. 选择受影响的包, 如:（`@115master/monkey`、`@115master/shared`）
-3. 选择版本类型：`patch`（修复）/ `minor`（功能）/ `major`（破坏性变更）
-4. 填写变更描述（会生成 `.changeset/xxx.md` 文件，需要一起提交）
-5. `version-packages` 和发版由 Release workflow (`.github/workflows/release.yml`) 自动处理
-6. 配置使用 `@changesets/changelog-github`，CHANGELOG 会自动关联 PR 和贡献者
+- 默认保持线性历史：合并走 fast-forward / rebase，不产生 merge commit，除非用户明确要求。
 
-### Monorepo Commands
+## Packages
 
-```bash
-pnpm clean            # 清理所有构建产物和 node_modules
-turbo run dev --filter @115master/monkey     # 仅运行 monkey 应用
-turbo run build --filter @115master/shared   # 仅构建 shared 包
-```
+### @packages/shared
+
+简介：跨应用共享基础设施层——错误类型（InfraError）、缓存系统（CacheCore、MetaStore、QuotaManager）、日志（Logger）、HTTP请求抽象（IRequest、FetchRequest）。
+指令：@packages/shared/AGENTS.md
+
+### @packages/ui
+
+简介：应用无关 UI Foundation，拥有公共 Theme、Design Token、Glass、核心组件、Dialog 服务与基础 Storybook。
+上下文：@packages/ui/CONTEXT.md
+
+### @packages/drive115
+
+简介：115网盘API客户端，封装所有115 API调用（文件、视频、离线、用户、图片等）及加密逻辑，通过Drive115门面类统一暴露。
+指令：@packages/drive115/AGENTS.md
+
+### @packages/utils
+
+简介：提供跨应用共享的通用工具函数（数组、字符串、数字、Promise、格式化、时间、文件等）。
+指令：@packages/utils/AGENTS.md
+
+### @packages/subtitle-source
+
+简介：字幕来源客户端，对接各字幕网站（thunder射手网、subtitlecat等），提供统一字幕搜索与下载接口。
+指令：@packages/subtitle-source/AGENTS.md
+
+### @packages/tsconfig
+
+简介：共享TypeScript配置（base.json、node.json、vue-app.json），各包通过extends引用。
+指令：@packages/tsconfig/AGENTS.md
+
+### @packages/eslint-config
+
+简介：共享ESLint配置，基于@antfu/eslint-config，集成tailwindcss与格式化插件。
+指令：@packages/eslint-config/AGENTS.md
 
 ---
 
-## PROJECT ARCHITECTURE
+## Apps
 
-### Monorepo Structure
+### @apps/monkey
 
-```txt
-├── apps/                      # 应用程序目录
-│   └── monkey/                # Tampermonkey 用户脚本应用
-│       ├── src/               # 源代码
-│       ├── package.json
-│       ├── tsconfig.json
-│       └── vite.config.ts
-├── packages/                  # 共享包目录
-│   ├── eslint-config/         # ESLint 共享配置
-│   ├── tsconfig/              # TypeScript 共享配置
-│   └── shared/                # 共享工具库
-├── package.json               # 根 package.json
-├── pnpm-workspace.yaml        # pnpm 工作区配置
-└── turbo.json                 # Turbo 任务配置
-```
+简介：115网盘用户脚本（Tampermonkey），基于 Vue 3 + Vite + vite-plugin-monkey 构建。
 
-### Apps/Monkey Directory Structure
+技术栈：Vue 3.5 + Vite 6 + Tailwind CSS v4 + daisyUI v5 + Pinia 3 + vue-router 4；视频播放 `@libmedia/avplayer` + `hls.js` + `m3u8-parser`；图标 `@iconify/vue`。
+指令：@apps/monkey/AGENTS.md
 
-```txt
-apps/monkey/src/
-├── main.ts                    # 入口文件，路由匹配和页面初始化
-├── pages/
-│   ├── home/                  # 首页 (Mod 模式)
-│   │   ├── BaseMod/           # 修改器基类和管理器
-│   │   ├── FileListMod/       # 文件列表增强
-│   │   ├── TopFilePathMod/    # 顶部路径显示
-│   │   └── TopHeaderMod/      # 顶部头部增强
-│   ├── video/                 # 视频播放页面
-│   │   ├── components/        # 播放器组件
-│   │   ├── data/              # 数据管理
-│   │   └── index.vue          # 主组件
-│   └── magnet/                # 磁力链接页面
-├── components/
-│   ├── XPlayer/               # 视频播放器核心
-│   │   ├── components/        # 子组件
-│   │   ├── hooks/             # 逻辑 hooks
-│   │   ├── events/            # 事件系统
-│   │   └── utils/             # 工具函数
-│   └── ...
-├── hooks/                     # 全局 hooks
-├── utils/
-│   ├── cache/                 # 缓存系统
-│   ├── request/               # 网络请求
-│   ├── drive115/              # 115 API
-│   └── ...
-├── constants/                 # 常量
-└── types/                     # 类型定义
-```
+## Agent skills
 
-### Key Architecture Patterns
+### Issue tracker
 
-#### 1. Routing System
+Issues 以 markdown 文件形式存放在 `.scratch/<feature>/` 下。详见 `docs/agents/issue-tracker.md`。
 
-- 使用 `glob-to-regexp` 进行模式匹配
-- 路由规则定义在 `apps/monkey/src/main.ts`
-- 每个 URL 模式对应一个页面处理函数
+### Triage labels
 
-#### 2. Page Modes
+默认五标签（needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix），以 `Status:` 行记录在 issue 文件中。详见 `docs/agents/triage-labels.md`。
 
-- **Home**: Mod 模式 - 继承 `BaseMod`，实现 `destroy()` 方法
-- **Video/Magnet**: Vue 组件模式 - 完整组件生命周期
+### Domain docs
 
-#### 3. Component Organization
+Multi-context —— 根目录 `CONTEXT-MAP.md` 指向各 package/app 的 `CONTEXT.md`。详见 `docs/agents/domain.md`。
 
-```txt
-ComponentName/
-├── components/    # 子组件
-├── hooks/         # Composition API 逻辑
-├── utils/         # 工具函数
-├── types/         # 类型定义
-├── styles/        # 样式
-└── index.vue      # 主组件
-```
+### Verification
 
-#### 4. Cache System
+验证平台（单测、Storybook 浏览器测试、父 Canvas 检查、静态 Storybook 构建）的命令、并行 agent 规约与扩展指南。日常迭代默认运行定向单测；完整验证使用 `pnpm verify`。详见 `docs/agents/verification.md`。
 
-- `GMRequestCache`: 缓存网络请求
-- `ActressesFaceCache`: 缓存演员头像
-- 基于 IndexedDB 持久化
+新增或改变可通过公共接口观察的行为，或修复可通过公共接口复现的缺陷时，必须遵循 Red-Green-Refactor；测试接缝、循环与断言规则见 `docs/agents/verification.md`。
 
-#### 5. Player Architecture (XPlayer)
+### Component Stories
 
-- **事件系统**: mitt 组件间通信
-- **数据管理**: 分层数据流
-- **快捷键**: 可配置快捷键支持
-- **画质**: 支持多种画质和 HDR
-
----
-
-## CODING STANDARDS
-
-### Vue Component Rules
-
-MUST:
-
-- 使用 `<script setup lang="ts">` 语法
-- 使用 `<style module>` CSS Modules
-- 遵循模板顺序: Template -> Script -> Style
-- 在 template 中使用 `:class="$style['class-name']"`
-
-### Tailwind Class Abstraction
-
-MUST use `clsx` utility to abstract Tailwind classes:
-
-```typescript
-import { clsx } from '@/utils/clsx'
-
-const styles = clsx({
-  container: {
-    main: 'bg-base-100 flex h-full flex-col rounded-xl',
-    header: 'flex items-center justify-between px-4 py-2',
-  }
-})
-```
-
-### TypeScript Rules
-
-MUST:
-
-- 优先使用 `type` 而非 `interface`
-- 避免使用 `any` 和 `unknown`
-- 合理使用泛型
-- 组件 props 使用类型定义
-- **优先使用 `type-fest` 辅助类型**:
-  - `RequireAtLeastOne` - 至少需要一个属性
-  - `ValueOf` - 获取对象值的类型
-  - `Opaque` - 创建不透明类型
-  - `Exactly` - 精确匹配对象类型
-  - 更多: [type-fest 文档](https://github.com/sindresorhus/type-fest)
-
-### Style Standards
-
-> **完整设计规范（颜色、排版、间距、动效、组件 spec、禁止项）**: 见 `design` skill — `.claude/skills/design/SKILL.md`。所有 UI 决策以 design skill 为权威依据。
-
-MUST:
-
-- 使用 DaisyUI 组件库保持一致性
-- 使用 Tailwind 主题变量，避免硬编码颜色
-- 确保响应式设计
-- 使用 `clsx()` 组织样式（静态 `clsx({...})` 或 `computed(() => clsx({...}))`），不在 template 中裸写 Tailwind 类
-- 自定义 utility 用 `app-` 前缀
-
-**常用 DaisyUI 类**: `btn` / `btn-circle` / `btn-ghost` / `btn-primary` · `menu` / `menu-active` · `skeleton` · `badge` · `tabs` / `tab-active` · `divider` · `range` · `swap` · `tooltip` · `loading` / `loading-spinner`
-
-#### Icon Usage Standards
-
-**Icon Library**: `@iconify/vue`
-
-**Primary Icon Sets**: `material-symbols` (主要) · `solar` · `lucide` · `line-md` · `heroicons` · `bytesize`
-
-**Management**: 全局图标集中定义在 `@/icons/index.ts`，XPlayer 图标在 `@/components/XPlayer/icons/icons.const.ts`。命名: `ICON_` 前缀 + 语义化名称。
-
-**Usage**: `<Icon :icon="ICONS.ICON_PLAY" class="size-6" />`
-
-**Size**: General `size-6`(24px) · Small `size-4/5` · Button `size-7` · Large `size-10`
-
-**Color**: `fill: currentColor`，继承父元素，用 Tailwind 文本颜色类控制
-
-### Git Hooks
-
-- **Pre-commit**: 自动运行类型检查和 lint-staged
-- **Lint-staged**: 对暂存文件自动修复代码风格
-
----
-
-## COMMON TASKS
-
-### Add New Page
-
-1. 在 `apps/monkey/src/pages/` 创建页面目录
-2. 在 `apps/monkey/src/constants/route.match.ts` 添加路由匹配规则
-3. 在 `apps/monkey/src/main.ts` 的 `routeMatch` 数组中注册页面
-
-### Add New Mod (Home Feature)
-
-1. 在 `apps/monkey/src/pages/home/` 创建 Mod 目录
-2. 创建类继承 `BaseMod`，实现 `destroy()` 方法
-3. 在 `apps/monkey/src/pages/home/index.ts` 的 `ModManager` 中注册
-
-### Add Player Feature
-
-1. 在 `apps/monkey/src/components/XPlayer/components/` 添加子组件
-2. 在 `apps/monkey/src/components/XPlayer/hooks/` 添加逻辑
-3. 在 `apps/monkey/src/components/XPlayer/events/` 注册事件
-
-### Add Cache
-
-1. 在 `apps/monkey/src/utils/cache/` 创建缓存类
-2. 继承或参考 `GMRequestCache` 实现
-3. 使用 `localforage` 持久化存储
-
-### Add New Package
-
-1. 在 `packages/` 目录创建新包目录
-2. 创建 `package.json`，name 使用 `@115master/` 前缀
-3. 添加 `tsconfig.json` 继承 `@115master/tsconfig`
-4. 在 `pnpm-workspace.yaml` 确认包路径已包含
-5. 运行 `pnpm install` 安装依赖
-
----
-
-## IMPORTANT CONFIGURATIONS
-
-### Monorepo Configuration
-
-**pnpm-workspace.yaml**:
-
-```yaml
-packages:
-  - apps/*
-  - packages/*
-```
-
-**turbo.json**:
-
-- `build`: 构建任务，依赖上游构建
-- `dev`: 开发模式，持久运行
-- `type-check`: 类型检查
-- `lint`/`lint:fix`: 代码检查
-- `test`: 测试任务
-
-### vite-plugin-monkey
-
-- **Entry**: `apps/monkey/src/main.ts`
-- **Output**: `apps/monkey/dist/115master.user.js`
-- **CDN**: 使用 CDN 加载外部依赖 (vue, lodash, localforage)
-- **CORS**: 配置跨域访问域名和资源
-
-### TypeScript
-
-- `packages/tsconfig/`: 共享 TypeScript 配置
-  - `base.json`: 基础配置
-  - `vue-app.json`: Vue 应用配置
-  - `node.json`: Node.js 配置
-- **Custom Transformer**: `@libmedia/cheap`
-
-### ESLint
-
-- **Base**: `@antfu/eslint-config`
-- **Shared Config**: `packages/eslint-config/`
-- **Tailwind CSS**: 启用 Tailwind CSS 插件
-- **Block Order**: 强制 template -> script -> style
-- **Comments**: 自动转换为 JSDoc 风格
-
-### Path Alias
-
-**Apps/Monkey Alias**: `@/*` → `apps/monkey/src/*`
-
-**导入规则**:
-
-```typescript
-// ✅ Workspace 包导入
-import { someUtil } from '@115master/shared'
-
-// ✅ 跨目录 - 使用 @/ 别名
-import { usePlayerProvide } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { cache } from '@/utils/cache/core'
-
-// ✅ 同目录或子目录 - 使用相对路径
-import { BaseMod } from './BaseMod'
-import { useContextMenu } from './hooks/useContextMenu'
-```
-
----
-
-## SPECIAL NOTES
-
-### Plus Version
-
-通过 `VITE_PLUS_VERSION=true` 环境变量构建，包含额外功能
-
-### 115 API
-
-- API 封装在 `@/utils/drive115/`
-- 使用 GM_xmlhttpRequest 进行跨域请求
-- 注意 API 限制和缓存策略
-
-### Subtitle System
-
-- 支持在线字幕加载
-- 字幕源配置在 `@/utils/subtitle/`
-- 支持多种字幕格式
-
-### Video Thumbnails
-
-- **IMPORTANT**: 使用 `M3U8ClipperNew` 解析 HLS (m3u8) 视频流
-- 使用 WebCodecs API (VideoFrame) 提取视频帧
-- 自动采样和缓存缩略图，可配置采样间隔
-
----
-
-## DEPENDENCY GUIDELINES
-
-### Query Documentation
-
-MUST: 当需要依赖库文档时，使用以下方式主动查询：
-
-- **WebSearch**: 搜索官方文档
-- **WebFetch**: 获取文档页面内容
-- **package.json**: 查看依赖版本和仓库链接
-
-### Key Dependencies Reference
-
-**Framework**: Vue 3, Vite, TypeScript
-**Monorepo**: pnpm workspaces, Turbo
-**Styling**: Tailwind CSS, DaisyUI
-**Vue Ecosystem**: @vueuse/core, @iconify/vue
-**Utilities**: lodash, dayjs, mitt, localforage, type-fest
-**Video**: @libmedia/\*, hls.js, m3u8-parser
-**Testing**: Vitest
-**Linting**: ESLint, @antfu/eslint-config
+组件 Story 的所有权、分类、Args/Controls、fixture、可访问性与显式 `.test()` 规范。详见 `docs/agents/component-stories.md`。

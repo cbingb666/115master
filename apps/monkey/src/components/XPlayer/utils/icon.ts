@@ -1,4 +1,5 @@
-import { ICONS } from '@/components/XPlayer/index.const'
+import type { IconValue } from '@/icons'
+import { I } from '@/icons'
 
 /**
  * 获取音量图标 Symbol
@@ -6,18 +7,18 @@ import { ICONS } from '@/components/XPlayer/index.const'
  * @param muted 是否静音
  * @returns 音量图标 Symbol
  */
-export function getVolumeIcon(volume = 0, muted = false): string {
+export function getVolumeIcon(volume = 0, muted = false): IconValue {
   if (muted) {
-    return ICONS.ICON_VOLUME_OFF
+    return I.VOLUME_MUTE
   }
 
   if (volume === 0) {
-    return ICONS.ICON_VOLUME_MUTE
+    return I.VOLUME_OFF
   }
 
   if (volume < 50) {
-    return ICONS.ICON_VOLUME_DOWN
+    return I.VOLUME_DOWN
   }
 
-  return ICONS.ICON_VOLUME_UP
+  return I.VOLUME_UP
 }

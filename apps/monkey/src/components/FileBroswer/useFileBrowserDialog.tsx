@@ -1,0 +1,161 @@
+import type { Share } from '@115master/drive115'
+import { Pagination, Pill } from '@115master/ui'
+import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
+import { routerKey } from 'vue-router'
+import { useAppModal } from '@/app/modal'
+import { router as applicationRouter } from '@/app/router'
+import { PAGINATION_LABELS } from '@/constants'
+import { useQueryNav } from '@/hooks/useDriveNav'
+import { useShortcutStore } from '@/store/shortcutList'
+import { drive115 } from '@/utils/drive115Instance'
+import FileBroswer from './FileBroswer'
+import { createLocationCatalog } from './locations/locationCatalog'
+import { createMoveLocationSource, createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
+
+export interface FileBrowserPathSelection {
+  cid: string
+  path: Share.Entity.PathItem[]
+}
+
+export interface FileBrowserMoveOptions {
+  intent: 'move'
+  initialCid: string
+}
+
+export interface FileBrowserSaveOptions {
+  intent: 'save'
+  initialCid: string
+}
+
+export interface FileBrowserUploadOptions {
+  intent: 'upload'
+  initialCid: string
+}
+
+export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions | FileBrowserUploadOptions
+export interface FileBrowserMoveSelection { cid: string }
+
+/** 文件浏览器对话框 */
+export function useFileBrowserDialog() {
+  const modal = useAppModal()
+  const router = hasInjectionContext() ? inject(routerKey, applicationRouter) : applicationRouter
+  const shortcuts = useShortcutStore()
+
+  function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
+    const copy = options.intent === 'move'
+      ? { title: '移动到', confirm: '移动到此目录' }
+      : options.intent === 'upload'
+        ? { title: '上传到', confirm: '上传到此目录' }
+        : { title: '保存到', confirm: '保存到此目录' }
+    const cid = ref(options.initialCid || '0')
+    const keyword = ref('')
+    const path = ref<Share.Entity.PathItem[] | null>(null)
+    const page = shallowRef(1)
+    const size = shallowRef(20)
+    const total = shallowRef(0)
+    const locations = createLocationCatalog([
+      createRootLocationSource(),
+      createShortcutLocationSource(shortcuts),
+      ...(options.intent !== 'move'
+        ? [createRecentLocationSource(drive115.offline)]
+        : [createMoveLocationSource(drive115.file)]),
+    ])
+    void locations.load()
+
+    return new Promise((resolve, reject) => {
+      let result: FileBrowserPathSelection | false = false
+      let instance: ReturnType<typeof modal.open> | undefined
+      const nav = useQueryNav(router, {
+        defaultCid: options.initialCid || '0',
+        onExit: () => instance?.close(),
+      })
+
+      instance = modal.open({
+        label: copy.title,
+        confirmText: copy.confirm,
+        confirmOnEnter: false,
+        closeOnBackdrop: true,
+        size: 'xl',
+        inset: false,
+        actions: () => (
+          <>
+            {total.value > size.value && (
+              <div
+                class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
+                data-file-browser-pagination
+              >
+                <Pill as="div" variant="glass-floating" size="sm" class="h-auto justify-center p-0 sm:p-1">
+                  <Pagination
+                    currentPage={page.value}
+                    currentPageSize={size.value}
+                    size="sm"
+                    showSizeChanger={false}
+                    total={total.value}
+                    labels={PAGINATION_LABELS}
+                    onCurrentPageChange={value => page.value = value}
+                    onPageSizeChange={(value) => {
+                      size.value = value
+                      page.value = 1
+                    }}
+                  />
+                </Pill>
+              </div>
+            )}
+          </>
+        ),
+        content: () => (
+          <div class="h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]">
+            <FileBroswer
+              title={copy.title}
+              cid={cid}
+              page={page}
+              size={size}
+              total={total}
+              keyword={keyword}
+              defaultCid={options.initialCid || '0'}
+              currentPathRef={options.intent !== 'move' ? path : undefined}
+              nav={nav}
+              locations={locations}
+            />
+          </div>
+        ),
+        onConfirm: () => {
+          if (options.intent !== 'move' && (
+            !path.value?.length
+            || path.value[path.value.length - 1]?.cid !== cid.value
+          )) {
+            return false
+          }
+          result = {
+            cid: cid.value,
+            path: [...path.value ?? []],
+          }
+        },
+      })
+
+      void instance.closed.then((outcome) => {
+        nav.dispose()
+        if (outcome.reason === 'confirm')
+          resolve(result)
+        else
+          resolve(false)
+      }, (cause) => {
+        nav.dispose()
+        reject(cause)
+      })
+    })
+  }
+
+  function pick(options: FileBrowserMoveOptions): Promise<FileBrowserMoveSelection | false>
+  function pick(options: FileBrowserSaveOptions | FileBrowserUploadOptions): Promise<FileBrowserPathSelection | false>
+  async function pick(options: FileBrowserPickOptions): Promise<FileBrowserMoveSelection | FileBrowserPathSelection | false> {
+    const result = await open(options)
+    if (!result)
+      return false
+    if (options.intent === 'move')
+      return { cid: result.cid }
+    return result
+  }
+
+  return { pick }
+}

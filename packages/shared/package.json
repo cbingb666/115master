@@ -20,6 +20,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./115polyfills": {
+      "types": "./dist/115polyfills/index.d.ts",
+      "default": "./dist/115polyfills/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -33,11 +37,22 @@
     "type-check": "tsc --noEmit",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "localforage": "^1.10.0",
+    "lodash": "^4.17.21"
   },
   "devDependencies": {
     "@115master/eslint-config": "workspace:*",
     "@115master/tsconfig": "workspace:*",
-    "typescript": "^5.7.3"
+    "@types/lodash": "^4.17.15",
+    "@vitest/coverage-v8": "^3.2.6",
+    "happy-dom": "^20.10.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.2.6"
   }
 }

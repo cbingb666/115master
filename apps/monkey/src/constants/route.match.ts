@@ -1,10 +1,12 @@
-import { DL_HOST_155, NORMAL_HOST_155 } from './115'
+import { Share } from '@115master/drive115'
+import { MASTER_BASE_URL } from '.'
 
 const ROUTE_MATCH = {
-  HOME: `*://${NORMAL_HOST_155}/?*`,
-  VIDEO: `*://${NORMAL_HOST_155}/web/lixian/master/video/*`,
-  MAGNET: `*://${NORMAL_HOST_155}/web/lixian/master/magnet/*`,
-  VIDEO_TOKEN: `*://${DL_HOST_155}/video/token`,
+  HOME: `*://${Share.CONSTANT.HOST_115.NORMAL}/?*`,
+  MASTER: `${MASTER_BASE_URL}*`,
+  MAGNET: `${MASTER_BASE_URL}/magnet/*`,
+  VIDEO: `${MASTER_BASE_URL}/video/*`,
+  VIDEO_TOKEN: `*://${Share.CONSTANT.HOST_115.DL}/video/token`,
 }
 
 export default ROUTE_MATCH

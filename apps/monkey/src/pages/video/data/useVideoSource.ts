@@ -1,9 +1,10 @@
 import type { VideoSource } from '@/components/XPlayer'
+import { Api } from '@115master/drive115'
+
+import { file } from '@115master/utils'
 import { ref } from 'vue'
 import { VIDEO_SOURCE_EXTENSION } from '@/components/XPlayer/index.const'
-import { qualityNumMap } from '@/constants/quality'
-import { drive115 } from '@/utils/drive115'
-import { getFileExtensionByUrl } from '@/utils/file'
+import { drive115 } from '@/utils/drive115Instance'
 import { appLogger } from '@/utils/logger'
 import { setVideoCookie } from '..'
 
@@ -13,11 +14,14 @@ const logger = appLogger.sub('useDataVideoSources')
 /** 视频源 */
 export function useDataVideoSources() {
   const list = ref<VideoSource[]>([])
+  const errors = ref<string[]>([])
 
   const fetch = async (pickCode: string) => {
+    errors.value = []
+
     const [download, m3u8List] = await Promise.allSettled([
-      drive115.getFileDownloadUrl(pickCode),
-      drive115.getM3u8(pickCode),
+      drive115.video.getFileDownloadUrl(pickCode),
+      drive115.video.getM3u8(pickCode),
     ])
 
     if (download.status === 'fulfilled') {
@@ -35,13 +39,13 @@ export function useDataVideoSources() {
           })
         }
         catch (error) {
-          alert('设置cookie失败，请升级浏览器和油猴版本')
+          logger.error('设置cookie失败，请升级浏览器和油猴版本', error)
           throw error
         }
       }
 
       const extension
-        = getFileExtensionByUrl(download.value.url.url)
+        = file.getFileExtensionByUrl(download.value.url.url)
           ?? VIDEO_SOURCE_EXTENSION.unknown
 
       list.value.unshift({
@@ -53,6 +57,10 @@ export function useDataVideoSources() {
         displayQuality: 'Ultra',
       })
     }
+    else {
+      logger.error('获取下载地址失败:', download.reason)
+      errors.value.push('获取下载地址失败')
+    }
 
     if (m3u8List.status === 'fulfilled') {
       list.value.push(
@@ -63,12 +71,13 @@ export function useDataVideoSources() {
           extension: VIDEO_SOURCE_EXTENSION.m3u8,
           quality: item.quality,
           displayQuality:
-            qualityNumMap[item.quality as keyof typeof qualityNumMap],
+            Api.VideoApi.CONSTANT.QUALITY_NUM_MAP[item.quality as keyof typeof Api.VideoApi.CONSTANT.QUALITY_NUM_MAP],
         })),
       )
     }
     else {
       logger.error('m3u8 获取失败:', m3u8List.reason)
+      errors.value.push('获取视频流失败')
     }
   }
 
@@ -78,6 +87,7 @@ export function useDataVideoSources() {
 
   return {
     list,
+    errors,
     fetch,
     clear,
   }

@@ -1,24 +1,28 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import * as transformer from '@libmedia/cheap/build/transformer'
 import typescript from '@rollup/plugin-typescript'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
+import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig } from 'vite'
+import mkcert from 'vite-plugin-mkcert'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
+import vueDevTools from 'vite-plugin-vue-devtools'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json'
+import { devConfig } from './plugins/dev'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
 
-const icons = {
-  prod: 'https://115.com/favicon.ico',
-  dev: 'https://vitejs.dev/logo.svg',
-}
+const logoSvg = `data:image/svg+xml;base64,${readFileSync(resolve(__dirname, 'src/assets/logo.svg')).toString('base64')}`
 const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
 const _cdn = cdn.jsdelivrFastly
+
+const dev = !isProd ? devConfig(env.BRANCH_PORT) : undefined
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -33,6 +37,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],
   },
+  server: dev?.server,
   plugins: [
     typescript({
       // ref: https://zhaohappy.github.io/libmedia/docs/guide/quick-start#%E7%BC%96%E8%AF%91%E9%85%8D%E7%BD%AE
@@ -50,7 +55,13 @@ export default defineConfig({
         ],
       },
     }),
+    mkcert(),
+    // userscript 没有 HTML 入口，在 MasterApp 重置文档后再注入开发面板
+    vueDevTools({
+      appendTo: 'src/app/devtools.ts',
+    }),
     vue(),
+    vueJsx(),
     tailwindcss(),
     svgLoader(),
     visualizer({
@@ -62,8 +73,8 @@ export default defineConfig({
     monkey({
       entry: 'src/main.ts',
       userscript: {
-        'name': '115Master',
-        'icon': isProd ? icons.prod : icons.dev,
+        'name': dev?.userscript.name ?? '115Master',
+        'icon': logoSvg,
         'namespace': '115Master',
         'homepage': PKG.homepage,
         'author': PKG.author,
@@ -72,8 +83,7 @@ export default defineConfig({
         'run-at': 'document-start',
         'include': [
           'https://115.com/?ct*',
-          'https://115.com/web/lixian/master/video/*',
-          'https://115.com/web/lixian/master/magnet/*',
+          'https://115.com/web/lixian/master*',
           'https://115.com/?aid*',
           'https://dl.115cdn.net/video/token',
         ],
@@ -89,9 +99,16 @@ export default defineConfig({
           'aps.115.com',
           'webapi.115.com',
           'proapi.115.com',
+          'passportapi.115.com',
+          'qrcodeapi.115.com',
+          'captchaapi.115.com',
+          'aq.115.com',
+          'uplb.115.com',
           'cpats01.115.com',
           'dl.115cdn.net',
           'cdnfhnfile.115cdn.net',
+          'fhnfile.oss-cn-shenzhen.aliyuncs.com',
+          '*.oss-cn-shenzhen.aliyuncs.com',
           'v.anxia.com',
           'subtitlecat.com',
           'javbus.com',
@@ -102,7 +119,7 @@ export default defineConfig({
           'subtitle.v.geilijiasu.com',
         ],
         'resource': {
-          icon: 'https://115.com/favicon.ico',
+          icon: logoSvg,
         },
         'downloadURL':
           'https://github.com/cbingb666/115master/releases/latest/download/115master.user.js',

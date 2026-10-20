@@ -22,8 +22,8 @@
       />
 
       <transition
-        enter-active-class="transition-opacity duration-300 ease-out"
-        leave-active-class="transition-opacity duration-60 ease-out"
+        enter-active-class="transition-opacity duration-300 ease-[var(--ui-ease-enter)]"
+        leave-active-class="transition-opacity duration-60 ease-[var(--ui-ease-exit)]"
         enter-from-class="opacity-0"
         leave-to-class="opacity-0"
       >
@@ -34,8 +34,8 @@
       </transition>
 
       <transition
-        enter-active-class="transition-all duration-300 ease-out"
-        leave-active-class="transition-all duration-60 ease-out"
+        enter-active-class="transition-all duration-300 ease-[var(--ui-ease-enter)]"
+        leave-active-class="transition-all duration-60 ease-[var(--ui-ease-exit)]"
         enter-from-class="opacity-0 scale-0"
         leave-to-class="opacity-0 scale-0"
       >
@@ -43,10 +43,11 @@
           v-show="thumb.error.value"
           :class="styles.image.error"
         >
-          <LoadingError
-            :message="thumb.error.value"
-            size="mini"
-            :show-detail-button="false"
+          <StatusFeedback
+            status="error"
+            :message="formatError(thumb.error.value)"
+            size="xs"
+            :padded="false"
           />
         </div>
       </transition>
@@ -60,14 +61,14 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
+import { StatusFeedback } from '@115master/ui'
+import { image as imageUtil, number } from '@115master/utils'
 import { refManualReset } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, toValue, watch } from 'vue'
-import LoadingError from '@/components/LoadingError/index.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
 import { clsx } from '@/utils/clsx'
-import { getImageResize } from '@/utils/image'
-import { boundary } from '@/utils/number'
+import { formatError } from '@/utils/errorFeedback'
 
 interface Props {
   /** 是否显示 */
@@ -91,15 +92,15 @@ const styles = clsx({
       'bg-black',
       'box-content',
       'cursor-pointer',
-      'border-base-content border-4',
+      'border-4 border-white',
     ],
     loading:
-      'loading loading-spinner text-base-content/80 absolute m-auto size-12 rounded-full',
+      'loading loading-spinner absolute m-auto size-12 rounded-full text-white/80',
     error: 'absolute inset-0 flex items-center justify-center',
   },
   timeBox: {
     container:
-      'text-base-content app-font-time text-center text-sm select-none',
+      'app-font-time text-center text-sm text-white select-none',
   },
 })
 
@@ -229,7 +230,7 @@ function usePreviewContainer() {
       const offset = offsetCenter + offsetX
       const min = 0
       const max = props.progressBarWidth - thumbnailWidth
-      const result = boundary(offset, min, max)
+      const result = number.boundary(offset, min, max)
       previewTransform.value = result
     },
   )
@@ -269,7 +270,7 @@ function useRenderThumbnail(
     if (renderImage && renderTime === lastHoverTime) {
       const imgWidth = renderImage.img.width
       const imgHeight = renderImage.img.height
-      const { width: resizeWidth, height: resizeHeight } = getImageResize(
+      const { width: resizeWidth, height: resizeHeight } = imageUtil.resize(
         imgWidth,
         imgHeight,
         width,

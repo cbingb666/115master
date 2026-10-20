@@ -1,34 +1,57 @@
+import type { ProcessedSubtitle } from '@115master/subtitle-source'
 import type { Subtitle } from '@/components/XPlayer/types'
+import { FetchRequest } from '@115master/shared'
+import { subtitleSource } from '@115master/subtitle-source'
+import { array, string } from '@115master/utils'
 import { useAsyncState } from '@vueuse/core'
 import { shallowRef } from 'vue'
-import { jaccardSimilarity } from '@/utils/array'
+import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
-import { drive115 } from '@/utils/drive115'
+import { drive115 } from '@/utils/drive115Instance'
 import { convertToUtf8Blob } from '@/utils/encoding'
-import { fetchRequest } from '@/utils/request/fetchRequest'
-import { removeFileExtension, splitWords } from '@/utils/string'
-import { subtitlecat } from '@/utils/subtitle/subtitlecat'
-import { thunderSubtitle } from '@/utils/subtitle/thunder'
+import { GMRequestInstance } from '@/utils/request/gmRequest'
+
+const fetchRequest = new FetchRequest()
+
+const subtitlecat = new subtitleSource.SubtitleCat({
+  request: GMRequestInstance,
+})
+
+const thunder = new subtitleSource.Thunder({
+  request: GMRequestInstance,
+})
 
 /** 字幕数据 */
 export function useDataSubtitles() {
   const currentId = shallowRef<string>()
 
+  const toSubtitle = async (subtitle: ProcessedSubtitle): Promise<Subtitle> => ({
+    id: subtitle.id,
+    label: subtitle.title,
+    srclang: subtitle.targetLanguage,
+    source: 'Subtitle Cat',
+    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer()),
+    format: subtitle.format,
+    kind: 'subtitles' as const,
+  })
+
   /** 通过 subtitleCat 获取字幕 */
   const getFromSubtitlecat = async (keyword: string): Promise<Subtitle[]> => {
-    if (!keyword) {
+    if (!keyword)
       return []
+
+    const cached = await subtitleCache.getCache(keyword, 'zh-CN')
+    if (cached) {
+      return Promise.all(cached.map(toSubtitle))
     }
+
     const res = await subtitlecat.fetchSubtitle(keyword, 'zh-CN')
-    const subtitles = res.map(subtitle => ({
-      id: subtitle.id,
-      label: subtitle.title,
-      srclang: subtitle.targetLanguage,
-      source: 'Subtitle Cat',
-      raw: subtitle.raw,
-      format: subtitle.format,
-      kind: 'subtitles' as const,
-    } satisfies Subtitle))
+    const subtitles = await Promise.all(res.map(toSubtitle))
+
+    if (subtitles.length > 0) {
+      await subtitleCache.addCache(keyword, 'zh-CN', res.map(i => ({ ...i })))
+    }
+
     return subtitles
   }
 
@@ -37,22 +60,22 @@ export function useDataSubtitles() {
     if (!filename) {
       return []
     }
-    const res = await thunderSubtitle.fetchSubtitle(filename)
-    const subtitles = res.map(subtitle => ({
+    const res = await thunder.fetchSubtitle(filename)
+    const subtitles = await Promise.all(res.map(async subtitle => ({
       id: subtitle.id,
-      label: removeFileExtension(subtitle.title),
+      label: string.removeFileExtension(subtitle.title),
       srclang: 'zh-CN',
       source: 'Thunder',
-      raw: subtitle.raw,
+      raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer()),
       format: subtitle.format,
       kind: 'subtitles' as const,
-    } satisfies Subtitle))
+    } satisfies Subtitle)))
     return subtitles
   }
 
   /** 通过 115 获取字幕 */
   const getFrom115 = async (pickcode: string): Promise<Subtitle[]> => {
-    const res = await drive115.webApiGetMoviesSubtitle({
+    const res = await drive115.file.getMoviesSubtitle({
       pickcode,
     })
     const results = await Promise.allSettled(
@@ -67,7 +90,7 @@ export function useDataSubtitles() {
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,
           raw: blob,
-          label: `${removeFileExtension(subtitle.title)}`,
+          label: `${string.removeFileExtension(subtitle.title)}`,
           source: isUpload ? 'Upload' : 'Built-in',
           srclang: subtitle.language || 'zh-CN',
           format: subtitle.type,
@@ -82,7 +105,7 @@ export function useDataSubtitles() {
 
   /** 计算相似度 */
   const computedSimilarity = (a: string, b: string) => {
-    return jaccardSimilarity(splitWords(a), splitWords(b))
+    return array.jaccardSimilarity(string.splitWords(a), string.splitWords(b))
   }
 
   /** 字幕数据 */
@@ -126,5 +149,13 @@ export function useDataSubtitles() {
     },
   )
 
-  return subtitles
+  const clear = () => {
+    subtitles.execute(0, '')
+    currentId.value = undefined
+  }
+
+  return {
+    ...subtitles,
+    clear,
+  }
 }

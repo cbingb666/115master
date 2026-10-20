@@ -3,7 +3,16 @@
     <div :class="styles.container.content">
       <!-- 错误状态 -->
       <div v-if="videoCover.error" :class="styles.states.error">
-        <LoadingError size="mini" :message="videoCover.error" />
+        <ErrorStatusFeedback
+          :error="videoCover.error"
+          title="视频封面加载失败"
+          size="xs"
+          :padded="false"
+          detail-label="查看视频封面加载错误"
+          retry-label="重试加载"
+          close-label="关闭"
+          :on-retry="retry"
+        />
       </div>
 
       <!-- 骨架屏 -->
@@ -38,7 +47,7 @@
 <script setup lang="ts">
 import PhotoSwipeLightbox from 'photoswipe/lightbox'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import LoadingError from '@/components/LoadingError/index.vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { clsx } from '@/utils/clsx'
 import 'photoswipe/style.css'
@@ -76,7 +85,7 @@ const styles = clsx({
       'aspect-video h-full',
       'overflow-hidden',
       'cursor-zoom-in no-underline',
-      'transition-opacity hover:opacity-90',
+      'transition-opacity ease-[var(--ui-ease-standard)] hover:opacity-90',
     ],
     thumbImage: ['h-full w-full object-contain object-center align-top'],
   },
@@ -105,7 +114,7 @@ const config = {
 }
 
 /** smart 视频封面 hook */
-const { videoCover } = useSmartVideoCover(options, config)
+const { retry, videoCover } = useSmartVideoCover(options, config)
 
 /** 初始化 PhotoSwipe */
 function initPhotoSwipe() {

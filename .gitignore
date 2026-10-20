@@ -31,12 +31,18 @@ yalc.lock
 # vitest
 coverage
 
-# git worktrees
+# worktrees
 .worktrees/
+.claude/worktrees/
 
 # Turborepo
 .turbo
 
-# claude
+# Local Claude settings
 .claude/settings.local.json
-.claude/worktrees/*
+
+# Playwright
+.playwright-mcp/
+.playwright-cli/
+storybook-static
+__diffs__

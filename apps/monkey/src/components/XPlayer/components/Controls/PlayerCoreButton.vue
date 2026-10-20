@@ -1,25 +1,28 @@
 <!-- 已弃用,仅限开发调试使用 -->
 <template>
-  <button
+  <Button
     ref="buttonRef"
-    :class="[styles.btn.root]"
+    variant="ghost"
+    shape="circle"
     title="播放器核心"
     :disabled="source?.current?.value?.type === 'hls' || source?.isSwitching?.value"
     @click="toggleVisible"
   >
     <Icon
-      class="transition-transform" :class="[styles.btn.icon, {
+      class="transition-transform ease-[var(--ui-ease-move)]" :class="[styles.btn.icon, {
         'rotate-90': menuVisible,
-        'motion-safe:animate-spin': source?.isSwitching?.value,
-      }]" :icon="ICONS.ICON_PLAYER_CORE"
+        'motion-safe:animate-spin motion-safe:[animation-timing-function:var(--ui-ease-linear)]': source?.isSwitching?.value,
+      }]" :name="I.PLAYER_CORE"
     />
-  </button>
+  </Button>
   <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
+    v-model:open="menuVisible"
+    :anchor="buttonRef"
     placement="top"
+    role="menu"
+    aria-label="播放器核心"
   >
-    <ul :class="[styles.menu.root]">
+    <ul :class="styles.menu.root">
       <li
         v-for="(type) in [PlayerCoreType.Native, PlayerCoreType.AvPlayer]"
         :key="type"
@@ -41,22 +44,14 @@
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Button, Popup } from '@115master/ui'
 import { shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ICONS } from '@/components/XPlayer/index.const'
 import { controlStyles } from '@/components/XPlayer/styles/common'
-import { clsx } from '@/utils/clsx'
+import { I, Icon } from '@/icons'
 
-const styles = clsx({
-  ...controlStyles,
-  btn: {
-    ...controlStyles.btn,
-    root: [controlStyles.btn.root, 'btn-'],
-  },
-})
+const styles = controlStyles
 
 const { source, playerCore } = usePlayerContext()
 const menuVisible = shallowRef(false)

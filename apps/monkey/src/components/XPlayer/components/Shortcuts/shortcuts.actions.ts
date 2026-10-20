@@ -48,17 +48,18 @@ const PLAY_ACTION_MAP = withGroup({
         if (!ctx.playbackRate?.fastForward.value) {
           ctx.playbackRate?.startLongPressFastForward()
         }
-        ctx.hud?.showLongPressFastForward()
+        if (ctx.playbackRate?.fastForward.value)
+          ctx.seekFeedback?.hold(ctx.playbackRate.longPressRate.value)
         return
       }
       const value = getSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
     keyup: async (ctx) => {
       if (ctx.playbackRate?.fastForward.value) {
         ctx.playbackRate?.stopLongPressFastForward()
-        ctx.hud?.clear()
+        ctx.seekFeedback?.release()
       }
     },
   },
@@ -72,7 +73,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = -getSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -85,7 +86,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = getHighSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -98,7 +99,7 @@ const PLAY_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       const value = -getHighSeekSeconds(ctx)
       ctx.playerCore.value?.skip(value)
-      ctx.hud?.showFastJumpHud(value)
+      ctx.seekFeedback?.show(value)
     },
   },
 
@@ -113,9 +114,8 @@ const PLAY_ACTION_MAP = withGroup({
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      console.log('[percentageFastForward]', { percentage, duration, seconds, finalSeconds })
       ctx.playerCore.value?.skip(finalSeconds)
-      ctx.hud?.showFastJumpHud(percentage, true)
+      ctx.seekFeedback?.show(finalSeconds)
     },
   },
 
@@ -130,9 +130,8 @@ const PLAY_ACTION_MAP = withGroup({
       const duration = ctx.playerCore.value?.duration || 0
       const seconds = (duration * percentage) / 100
       const finalSeconds = seconds > 0 ? seconds : 1
-      console.log('[percentageFastBackward]', { percentage, duration, seconds, finalSeconds })
       ctx.playerCore.value?.skip(-finalSeconds)
-      ctx.hud?.showFastJumpHud(-percentage, true)
+      ctx.seekFeedback?.show(-finalSeconds)
     },
   },
 
@@ -191,6 +190,7 @@ const WINDOW_ACTION_MAP = withGroup({
    */
   toggleFullscreen: {
     name: '切换全屏',
+    allowInModal: true,
     keydown: (ctx) => {
       ctx.fullscreen?.toggleFullscreen()
     },
@@ -298,6 +298,7 @@ const EPISODE_ACTION_MAP = withGroup({
    */
   toggleShowSider: {
     name: '播放列表',
+    allowInModal: true,
     keydown: (ctx) => {
       ctx.fullscreen?.toggleShowSider()
     },

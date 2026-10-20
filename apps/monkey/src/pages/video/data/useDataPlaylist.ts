@@ -1,7 +1,7 @@
-import type { PlaylistItem } from '@/utils/drive115/api/entity'
+import type { Share } from '@115master/drive115'
 import { useAsyncState } from '@vueuse/core'
 import { reactive } from 'vue'
-import { drive115 } from '@/utils/drive115'
+import { drive115 } from '@/utils/drive115Instance'
 
 /**
  * 播放列表
@@ -9,7 +9,7 @@ import { drive115 } from '@/utils/drive115'
 export function useDataPlaylist() {
   const playlist = useAsyncState(
     async (cid: string) => {
-      const res = await drive115.getPlaylist(cid)
+      const res = await drive115.file.getPlaylist(cid)
       return res
     },
     null,
@@ -19,15 +19,17 @@ export function useDataPlaylist() {
   )
 
   /** 更新播放列表项 */
-  const updateItem = (pickCode: string, data: Partial<PlaylistItem>) => {
+  const updateItem = (pickCode: string, data: Partial<Share.Entity.FileItem>) => {
     if (!playlist.state.value)
       return
     const index = playlist.state.value.data.findIndex(i => i.pc === pickCode)
-    if (index !== -1) {
-      playlist.state.value.data[index] = {
-        ...playlist.state.value.data[index],
-        ...data,
-      }
+    if (index === -1)
+      return
+    playlist.state.value = {
+      ...playlist.state.value,
+      data: playlist.state.value.data.map((item, i) => i === index
+        ? { ...item, ...data } as Share.Entity.FileItem
+        : item),
     }
   }
 
@@ -41,9 +43,21 @@ export function useDataPlaylist() {
     updateItem(pickCode, { m: mark ? 1 : 0 })
   }
 
+  /** 更新播放列表项置顶状态 */
+  const updateItemTop = (pickCode: string, top: boolean) => {
+    updateItem(pickCode, { is_top: top ? 1 : 0 })
+  }
+
+  /** 更新播放列表项文件名 */
+  const updateItemName = (pickCode: string, name: string) => {
+    updateItem(pickCode, { n: name, ns: name })
+  }
+
   return reactive({
     ...playlist,
     updateItemTime,
     updateItemMark,
+    updateItemTop,
+    updateItemName,
   })
 }

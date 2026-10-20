@@ -1,8 +1,9 @@
 import { GM_openInTab } from '$'
+import { Share } from '@115master/drive115'
+
 import iinaIcon from '@/assets/icons/iina-icon.png'
-import { VOD_URL_115 } from '@/constants/115'
 import { FileListType, IvType } from '@/pages/home/types'
-import { drive115 } from '@/utils/drive115'
+import { drive115 } from '@/utils/drive115Instance'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA } from '@/utils/weblink'
@@ -36,13 +37,13 @@ export class FileItemModExtMenu extends FileItemModBase {
       {
         class: '115-player',
         title: '使用【115官方播放器】',
-        text: '5️⃣ 官方播放',
+        text: '官方播放',
         visible: this.itemInfo.attributes.iv === IvType.Yes,
         click: () => {
           GM_openInTab(
             new URL(
               `/?pickcode=${this.itemInfo.attributes.pick_code}&share_id=0`,
-              VOD_URL_115,
+              Share.CONSTANT.URL_115.VOD,
             ).href,
             { active: true },
           )
@@ -58,7 +59,7 @@ export class FileItemModExtMenu extends FileItemModBase {
               visible: this.itemInfo.attributes.iv === IvType.Yes,
               click: async () => {
                 try {
-                  const download = await drive115.getFileDownloadUrl(
+                  const download = await drive115.video.getFileDownloadUrl(
                     this.itemInfo.attributes.pick_code,
                   )
                   open(webLinkIINA(download))
@@ -73,7 +74,7 @@ export class FileItemModExtMenu extends FileItemModBase {
       {
         class: 'master-player',
         title: '使用【Master播放器】',
-        text: '▶️ Master 播放',
+        text: 'Master 播放',
         visible: this.itemInfo.attributes.iv === IvType.Yes,
         click: () => {
           goToPlayer(
@@ -135,7 +136,7 @@ export class FileItemModExtMenu extends FileItemModBase {
     link.style.cssText = `
       pointer-events: all;
       position: relative;
-      z-index: 1000;
+      z-index: var(--ui-z-host);
       display: flex;
       align-items: center;
       gap: 4px;
@@ -144,7 +145,8 @@ export class FileItemModExtMenu extends FileItemModBase {
     if (button.icon) {
       const icon = document.createElement('img')
       icon.src = button.icon
-      icon.style.cssText = 'width: 16px; height: 16px;'
+      icon.style.width = '16px'
+      icon.style.height = '16px'
       link.prepend(icon)
     }
 

@@ -1,13 +1,19 @@
+import type { ActionMenuTone } from '@115master/ui'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import type { IconValue } from '@/icons'
 
 export interface FileAction {
+  id: string
   label: string
-  icon: string
+  icon: IconValue
   iconColor?: string
+  tone?: ActionMenuTone
+  disabled?: boolean
+  disabledReason?: string
   onAction: (ctx: PlayerContext) => void | Promise<void>
 }
 
 export interface FileActionMenuProps {
-  actions: FileAction[]
+  groups: FileAction[][]
   ctx: PlayerContext
 }

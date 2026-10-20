@@ -1,19 +1,20 @@
 import type { Ref } from 'vue'
+import { Core } from '@115master/drive115'
+
+import { image as imageUtil } from '@115master/utils'
 import { useElementVisibility, useScroll } from '@vueuse/core'
 import { onUnmounted, reactive, watch } from 'vue'
 import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
-import { drive115 } from '@/utils/drive115'
-import { Drive115Error } from '@/utils/drive115/core'
-import { getImageResize } from '@/utils/image'
+import { drive115 } from '@/utils/drive115Instance'
 import { Scheduler, SchedulerError, TaskStatus } from '@/utils/scheduler'
 
 /** 最大宽度 */
-const MAX_WIDTH = 720
+const MAX_WIDTH = 1280
 
 /** 最大高度 */
-const MAX_HEIGHT = 720
+const MAX_HEIGHT = 1280
 
 /** 视频封面调度器 */
 const videoCoverScheduler = new Scheduler<VideoCover[]>({
@@ -132,7 +133,7 @@ async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number): Pro
   }
 
   /** 缩放 */
-  const resize = getImageResize(
+  const resize = imageUtil.resize(
     result.videoFrame.displayWidth,
     result.videoFrame.displayHeight,
     MAX_WIDTH,
@@ -162,7 +163,7 @@ async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number): Pro
   /** 转换成 blob */
   const blob = await canvas.convertToBlob({
     type: 'image/webp',
-    quality: 0.85,
+    quality: 0.9,
   })
 
   // 关闭
@@ -201,7 +202,7 @@ async function getVideoCoversFromCache(sha1: string, times: number[]): Promise<V
  */
 async function getVideoCover(sha1: string, pickCode: string, times: number[]): Promise<VideoCover[]> {
   /** 获取 m3u8 列表 */
-  const m3u8List = await drive115.getM3u8(pickCode)
+  const m3u8List = await drive115.video.getM3u8(pickCode)
 
   /** 获取源 */
   const source = m3u8List.sort((a, b) => a.quality - b.quality)[0]
@@ -240,6 +241,10 @@ function cleanupBlobUrl(covers: string[]): void {
   })
 }
 
+function normalizeError(error: unknown): Error | string {
+  return error instanceof Error ? error : String(error)
+}
+
 /**
  * 智能视频封面 Hook
  * @description 带滚动加载
@@ -249,7 +254,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   const videoCover = reactive<{
     isReady: boolean
     isLoading: boolean
-    error: unknown
+    error: Error | string | undefined
     state: VideoCover[]
   }>({
     isReady: false,
@@ -322,12 +327,15 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
       if (error instanceof SchedulerError.TaskCancelled) {
         return
       }
-      if (error instanceof Drive115Error.NotFoundM3u8File) {
+      if (
+        error instanceof Core.Drive115Error
+        && error.code === Core.Drive115ErrorCode.NotFoundM3u8File
+      ) {
         videoCover.error
           = FRIENDLY_ERROR_MESSAGE.CANNOT_VIDEO_COVER_WITHOUT_TRANSCODING
         return
       }
-      videoCover.error = error
+      videoCover.error = normalizeError(error)
     }
     finally {
       videoCover.isLoading = false
@@ -350,11 +358,21 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
       }
     }
     catch (error) {
-      videoCover.error = error
+      videoCover.error = normalizeError(error)
     }
     finally {
       videoCover.isLoading = false
     }
+  }
+
+  /** 重新生成视频封面 */
+  const retry = () => {
+    videoCoverScheduler.remove(taskId)
+    cleanupBlobUrl(videoCover.state.map(item => item.img))
+    videoCover.state = []
+    videoCover.isReady = false
+    videoCover.error = undefined
+    return getData(taskId, options.value)
   }
 
   /** 滚动 */
@@ -397,5 +415,6 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
 
   return {
     videoCover,
+    retry,
   }
 }

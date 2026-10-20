@@ -1,21 +1,21 @@
 <template>
-  <button
-    :class="[styles.btn.root]"
+  <Button
+    variant="ghost"
+    shape="circle"
     :title="tip"
     :disabled="disabled"
     @click="onClick"
   >
-    <Icon :class="[styles.btn.icon]" :icon="icon" />
-  </button>
+    <Icon :class="controlStyles.btn.icon" :name="icon" />
+  </Button>
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
+import { Button } from '@115master/ui'
 import { computed } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ICONS } from '@/components/XPlayer/index.const'
 import { controlStyles } from '@/components/XPlayer/styles/common'
-import { clsx } from '@/utils/clsx'
+import { I, Icon } from '@/icons'
 
 const props = defineProps<{
   type: 'playPrevious' | 'playNext'
@@ -24,18 +24,14 @@ const props = defineProps<{
 }>()
 
 const BTN_ICONS = {
-  playPrevious: ICONS.ICON_PREV,
-  playNext: ICONS.ICON_NEXT,
+  playPrevious: I.PREV,
+  playNext: I.NEXT,
 } satisfies Record<typeof props.type, string>
 
 const LABELS = {
   playPrevious: '上一集',
   playNext: '下一集',
 } satisfies Record<typeof props.type, string>
-
-const styles = clsx({
-  btn: controlStyles.btn,
-})
 
 const ctx = usePlayerContext()
 

@@ -1,70 +1,72 @@
 <template>
-  <Popup
-    :class="styles.popup"
-    :visible="showMessage"
-    :x="0"
-    :y="0"
-    :allow-prevent-controls-close="false"
+  <Transition
+    enter-active-class="transition-opacity duration-200 ease-[var(--ui-ease-enter)]"
+    leave-active-class="transition-opacity duration-200 ease-[var(--ui-ease-exit)]"
+    enter-from-class="opacity-0"
+    leave-to-class="opacity-0"
     @after-leave="onPopupAfterLeave"
   >
     <div
+      v-show="showMessage"
       v-if="displayMessage"
-      :class="styles.wrap"
+      :class="styles.popup"
+      data-app-player-hud
     >
-      <!-- 图标区域 -->
-      <Icon
-        v-if="displayMessage.icon"
-        :class="[styles.icon, displayMessage.iconClass]"
-        :icon="displayMessage.icon"
-      />
-
-      <!-- 内容区域 -->
-      <div :class="styles.content">
-        <!-- 标题 -->
-        <div
-          v-if="displayMessage.title"
-          :class="styles.title"
-        >
-          <component :is="displayMessage.title" v-if="isVNode(displayMessage.title)" />
-          <template v-else>
-            {{ displayMessage.title ?? '' }}
-          </template>
-        </div>
-
-        <!-- 进度条 -->
-        <progress
-          v-if="displayMessage && displayMessage.progress"
-          :class="styles.progress"
-          :value="displayMessage.progress.value"
-          :min="displayMessage.progress.min"
-          :max="displayMessage.progress.max"
+      <div :class="styles.wrap">
+        <!-- 图标区域 -->
+        <Icon
+          v-if="displayMessage.icon"
+          :class="[styles.icon, displayMessage.iconClass]"
+          :name="displayMessage.icon"
         />
 
-        <!-- 显示值 -->
-        <div
-          v-if="displayMessage.value"
-          :class="styles.value"
-        >
-          <component :is="displayMessage.value" v-if="isVNode(displayMessage.value)" />
-          <template v-else>
-            {{ displayMessage.value }}
-          </template>
+        <!-- 内容区域 -->
+        <div :class="styles.content">
+          <!-- 标题 -->
+          <div
+            v-if="displayMessage.title"
+            :class="styles.title"
+          >
+            <component :is="displayMessage.title" v-if="isVNode(displayMessage.title)" />
+            <template v-else>
+              {{ displayMessage.title ?? '' }}
+            </template>
+          </div>
+
+          <!-- 进度条 -->
+          <progress
+            v-if="displayMessage && displayMessage.progress"
+            :class="styles.progress"
+            :value="displayMessage.progress.value"
+            :min="displayMessage.progress.min"
+            :max="displayMessage.progress.max"
+          />
+
+          <!-- 显示值 -->
+          <div
+            v-if="displayMessage.value"
+            :class="styles.value"
+          >
+            <component :is="displayMessage.value" v-if="isVNode(displayMessage.value)" />
+            <template v-else>
+              {{ displayMessage.value }}
+            </template>
+          </div>
         </div>
       </div>
     </div>
-  </Popup>
+  </Transition>
 </template>
 
 <script setup lang="ts">
 import type { HudMessage } from './types'
-import { Icon } from '@iconify/vue'
 import { computed, isVNode, ref, watch } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 const styles = clsx({
-  popup: 'bg-base-100/50! top-6!  left-6! backdrop-blur-sm! backdrop-brightness-100! backdrop-saturate-120!',
+  popup: 'ui-glass-overlay absolute top-6 left-6 overflow-hidden rounded-3xl',
   wrap: 'flex items-center gap-2 px-4 py-2',
   content: 'flex flex-1 flex-col gap-1 px-1',
   icon: 'size-6',

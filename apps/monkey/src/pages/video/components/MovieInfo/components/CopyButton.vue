@@ -1,18 +1,19 @@
 <template>
-  <button
-    :class="[
-      styles.button.base,
-      isCopied ? styles.button.success : styles.button.normal,
-    ]"
+  <Button
+    :color="isCopied ? 'primary' : 'neutral'"
+    variant="ghost"
+    size="xs"
+    shape="circle"
+    :class="styles.button"
     @click="handleCopy"
   >
-    <Icon :icon="ICON_COPY" class="size-4" />
-  </button>
+    <Icon :name="I.COPY" class="size-4" />
+  </Button>
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
-import { ICON_COPY } from '@/icons'
+import { Button } from '@115master/ui'
+import { I, Icon } from '@/icons'
 import { useCopy } from '@/pages/video/components/MovieInfo/hooks/useCopy'
 import { clsx } from '@/utils/clsx'
 
@@ -32,11 +33,7 @@ async function handleCopy() {
 
 /** 样式常量定义 */
 const styles = clsx({
-  button: {
-    base: 'btn btn-xs btn-ghost btn-circle transition-all duration-200 ease-in-out',
-    normal: 'btn-neutral',
-    success: 'btn-primary',
-  },
+  button: 'transition-colors duration-200 ease-[var(--ui-ease-standard)]',
   text: 'text-xs whitespace-nowrap',
 })
 </script>

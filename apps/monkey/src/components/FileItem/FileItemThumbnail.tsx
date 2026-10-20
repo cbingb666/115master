@@ -1,0 +1,240 @@
+import type { Share } from '@115master/drive115'
+import type { PropType } from 'vue'
+import { Image } from '@115master/ui'
+import { image as imageUtil } from '@115master/utils'
+import { computed, defineComponent, shallowRef, watch } from 'vue'
+import FileIcon from '@/components/FileIcon/FileIcon'
+import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
+
+const FileItemThumbnail = defineComponent({
+  name: 'FileItemThumbnail',
+  props: {
+    data: {
+      type: Object as PropType<Share.Entity.FilesItem>,
+      required: true,
+    },
+    isFolder: {
+      type: Boolean,
+      required: true,
+    },
+    isVideo: {
+      type: Boolean,
+      required: true,
+    },
+    actressUrl: {
+      type: String,
+      default: undefined,
+    },
+    videoCover: {
+      type: Object as PropType<{
+        img: string
+        width: number
+        height: number
+      }>,
+      default: undefined,
+    },
+    videoCoverLoading: {
+      type: Boolean,
+      default: false,
+    },
+    videoCoverError: {
+      type: [Object, String] as PropType<Error | string>,
+      default: undefined,
+    },
+    onVideoCoverRetry: {
+      type: Function as PropType<() => void | Promise<void>>,
+      default: undefined,
+    },
+    hasImagePreview: {
+      type: Boolean,
+      required: true,
+    },
+    onMouseDown: {
+      type: Function as PropType<(e: MouseEvent) => void>,
+      default: undefined,
+    },
+  },
+  setup(props) {
+    const imageReady = shallowRef(false)
+    const imageError = shallowRef<Error | string>()
+    const coverError = computed(() => imageError.value ?? props.videoCoverError)
+    const coverLoading = computed(() =>
+      props.isVideo
+      && !coverError.value
+      && (props.videoCoverLoading || (!!props.videoCover && !imageReady.value)),
+    )
+
+    watch(() => props.videoCover?.img, () => {
+      imageReady.value = false
+      imageError.value = undefined
+    })
+
+    function renderActressCover() {
+      return (
+        <Image
+          class="
+            group-data-[view-type=card]:border-base-content/5
+            group-data-[view-type=list]:border-base-content/10
+            aspect-square cursor-grab rounded-full
+            group-data-[view-type=card]:absolute group-data-[view-type=card]:h-[61%]!
+            group-data-[view-type=card]:rounded-full
+            group-data-[view-type=card]:border-3 group-data-[view-type=list]:size-13
+            group-data-[view-type=list]:border
+          "
+          imgClass="object-top"
+          src={props.actressUrl ?? ''}
+          fit="cover"
+          draggable={false}
+          {...{ onMousedown: props.onMouseDown }}
+        />
+      )
+    }
+
+    function renderVideoCover() {
+      return (
+        <div
+          class={[
+            `
+              absolute inset-0 m-auto h-full w-full
+              cursor-grab overflow-hidden bg-clip-padding
+              group-data-[view-type=card]:overflow-hidden group-data-[view-type=card]:rounded-lg
+              group-data-[view-type=list]:rounded-md
+            `,
+            !coverLoading.value && 'group-data-[view-type=list]:bg-base-content/10',
+          ]}
+          aria-busy={coverLoading.value ? 'true' : undefined}
+          data-video-cover=""
+          onMousedown={props.onMouseDown}
+        >
+          {props.videoCover && (
+            <img
+              key={props.videoCover.img}
+              class={[
+                'block h-full w-full object-cover transition-[opacity,scale] duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:group-hover:scale-105 group-data-[view-type=card]:data-[portrait=true]:object-contain',
+                imageReady.value ? 'opacity-100' : 'opacity-0',
+              ]}
+              src={props.videoCover.img}
+              alt={`${props.data.n} 视频封面`}
+              draggable={false}
+              data-portrait={imageUtil.isPortrait(props.videoCover.width, props.videoCover.height)}
+              onLoad={() => imageReady.value = true}
+              onError={() => imageError.value = new Error('视频封面图片加载失败')}
+            />
+          )}
+          {coverLoading.value && (
+            <div
+              aria-hidden="true"
+              class="skeleton ui-z-cover absolute inset-0 h-full w-full rounded-[inherit]"
+              data-video-cover-skeleton=""
+            />
+          )}
+        </div>
+      )
+    }
+
+    function retryVideoCover() {
+      imageReady.value = false
+      imageError.value = undefined
+      return props.onVideoCoverRetry?.()
+    }
+
+    function renderCoverError() {
+      const error = coverError.value
+
+      if (!error)
+        return null
+
+      return (
+        <ErrorStatusFeedback
+          error={error}
+          title="视频封面加载失败"
+          iconOnly
+          size="xs"
+          padded={false}
+          detailLabel="查看视频封面加载错误"
+          retryLabel="重试加载"
+          closeLabel="关闭"
+          onRetry={retryVideoCover}
+          class="
+            ui-z-raised absolute top-0 right-0 flex items-center justify-center rounded-full
+            transition-transform ease-[var(--ui-ease-standard)]
+            group-data-[view-type=card]:size-7 group-data-[view-type=list]:size-5 hover:scale-105
+          "
+          data-video-cover-error-action=""
+        />
+      )
+    }
+
+    function renderImageCover() {
+      return (
+        <Image
+          class="
+            group-data-[view-type=list]:ring-base-content/10 cursor-grab
+            group-data-[view-type=card]:relative
+            group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[70%]
+            group-data-[view-type=card]:rounded-md
+            group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-14
+            group-data-[view-type=list]:rounded-sm
+            group-data-[view-type=list]:ring-1
+          "
+          imgClass="group-data-[view-type=card]:object-contain"
+          src={props.data.u}
+          fit="cover"
+          lazy
+          draggable={false}
+          {...{ onMousedown: props.onMouseDown }}
+        />
+      )
+    }
+
+    function renderFallback(fill = false) {
+      return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
+    }
+
+    function renderErrorFallback() {
+      return (
+        <div
+          class="relative flex h-full w-full items-center justify-center"
+          data-video-cover-error-anchor=""
+        >
+          <div
+            class="
+              group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%]
+              group-data-[view-type=list]:size-14
+            "
+            data-video-cover-error-fallback=""
+          >
+            {renderFallback(true)}
+          </div>
+          {renderCoverError()}
+        </div>
+      )
+    }
+
+    return () => {
+      // 女演员封面
+      if (props.actressUrl) {
+        return renderActressCover()
+      }
+
+      // 视频封面加载失败后回退文件图标，并保留错误操作入口
+      if (props.isVideo && coverError.value) {
+        return renderErrorFallback()
+      }
+
+      // 视频封面加载与内容
+      if (props.isVideo && (coverLoading.value || props.videoCover)) {
+        return renderVideoCover()
+      }
+
+      // 图片预览
+      if (props.hasImagePreview) {
+        return renderImageCover()
+      }
+
+      return renderFallback()
+    }
+  },
+})
+
+export default FileItemThumbnail

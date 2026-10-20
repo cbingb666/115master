@@ -1,47 +1,36 @@
 <template>
   <div :class="styles.root">
+    <span
+      v-if="subtitleIndex !== null"
+      :class="styles.index"
+      :style="{ width: `${Math.max(2, String(total).length)}ch` }"
+    >
+      {{ subtitleIndex }}
+    </span>
     <div :class="styles.itemContent">
-      <!-- 第一行：序号 + 字幕名称 -->
+      <!-- 第一行：字幕名称 + 选中标记 -->
       <div :class="styles.firstLine">
         <span :class="styles.label">{{ label }}</span>
+        <span class="text-primary flex w-6 shrink-0 justify-center" :class="!selected && 'invisible'" aria-hidden="true">
+          <Icon :name="I.CHECK" size="xs" />
+        </span>
       </div>
       <!-- 第二行：格式 + 来源 + 操作按钮 -->
       <div :class="styles.secondLine">
-        <span v-if="subtitleIndex !== null" :class="styles.badge">
-          No.{{ subtitleIndex }}
-        </span>
-        <span v-if="format" :class="styles.badge">
+        <span v-if="format" class="shrink-0">
           {{ format.toUpperCase() }}
         </span>
-        <span v-if="source" :class="styles.badge">
+        <span v-if="format && source" aria-hidden="true">·</span>
+        <span v-if="source" class="min-w-0 truncate">
           {{ source }}
         </span>
-        <div v-if="showActions" :class="styles.actions">
-          <button
-            type="button"
-            :class="styles.action"
-            :title="`查看 ${label}`"
-            @click="emit('view')"
-          >
-            <Icon :class="styles.actionIcon" :icon="ICON_VIEW" />
-          </button>
-          <button
-            type="button"
-            :class="styles.action"
-            :title="`下载 ${label}`"
-            @click="emit('download')"
-          >
-            <Icon :class="styles.actionIcon" :icon="ICON_DOWNLOAD" />
-          </button>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
-import { ICON_DOWNLOAD, ICON_VIEW } from '@/components/XPlayer/icons/icons.const'
+import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 interface Props {
@@ -50,32 +39,19 @@ interface Props {
   source?: string
   subtitleIndex: number | null
   total: number
-  showActions?: boolean
+  selected?: boolean
 }
 
 withDefaults(defineProps<Props>(), {
-  showActions: false,
+  selected: false,
 })
 
-const emit = defineEmits<{
-  view: []
-  download: []
-}>()
-
 const styles = clsx({
-  root: 'text-base-content flex w-full items-center gap-2',
-  itemContent: 'flex min-w-0 flex-1 flex-col gap-1.5',
-  firstLine: 'flex items-center gap-2',
-  secondLine: 'flex items-center gap-1.5',
-  label: 'line-clamp-2 text-sm leading-snug font-medium break-all',
-  badge: 'bg-base-content/10 text-base-content/60 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap',
-  actions: 'ml-auto flex items-center gap-1',
-  action: [
-    'btn btn-circle btn-ghost btn-xs flex-shrink-0',
-    'hover:bg-base-content/10',
-    'hover:border-base-content/10',
-    'transition-all',
-  ],
-  actionIcon: 'size-4',
+  root: 'flex w-full items-start gap-2',
+  index: 'text-base-content/50 mt-0.5 shrink-0 text-right text-xs leading-4 tabular-nums',
+  itemContent: 'flex min-w-0 flex-1 flex-col gap-0.5',
+  firstLine: 'flex items-center gap-1.5',
+  secondLine: 'x-player-subtitle-details text-base-content/55 flex min-w-0 items-center gap-1 text-xs font-normal',
+  label: 'min-w-0 flex-1 truncate text-sm leading-5 font-medium',
 })
 </script>

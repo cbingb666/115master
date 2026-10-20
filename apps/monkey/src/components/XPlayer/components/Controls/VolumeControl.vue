@@ -1,116 +1,90 @@
 <template>
-  <div :class="[styles.tooltip]">
-    <!-- 恢复音频提示 -->
-    <div v-if="playerCore?.isSuspended" :class="[styles.tooltipContent]">
-      <button
-        :class="[styles.resumeBtn]"
-        @click="() => {
-          playerCore?.resumeSuspended();
-          hud?.showResumeSuspended();
-        }"
-      >
-        点击恢复音频 {{ muteKey }}
-      </button>
-    </div>
-
-    <ControlButtonGroup direction="left" @wheel.prevent="handleWheelWithThrottle">
-      <template #default>
-        <button
+  <ExpandableControlGroup
+    label="音量控制"
+    :expandable="!!playerCore?.canplay && !playerCore?.isSuspended && !restoring"
+    @wheel.prevent="handleWheelWithThrottle"
+  >
+    <template #default>
+      <Tooltip :content="playerCore?.isSuspended ? recoveryTip : ''" placement="top">
+        <Button
+          variant="ghost"
+          shape="circle"
           class="swap swap-rotate"
-          :class="[styles.btn.root, {
-            'swap-active': playerCore?.muted,
-          }]"
-          :title="muteTip"
-          :disabled="!playerCore?.canplay || playerCore?.isSuspended"
-          @click="playerCore?.toggleMute"
+          :class="{
+            'swap-active': playerCore?.muted || playerCore?.isSuspended,
+            'x-player-volume-resume': playerCore?.isSuspended,
+          }"
+          :aria-label="playerCore?.isSuspended ? '恢复音频' : muteTip"
+          :title="playerCore?.isSuspended ? undefined : muteTip"
+          :disabled="!playerCore?.canplay && !playerCore?.isSuspended"
+          :aria-busy="restoring || undefined"
+          @click="toggle"
         >
-          <Icon
-            class="swap-off"
-            :class="[styles.btn.icon]"
-            :icon="VolumeIcon"
-          />
-          <Icon
-            class="swap-on"
-            :class="[styles.btn.icon]"
-            :icon="VolumeIcon"
-          />
-        </button>
-      </template>
+          <Icon class="swap-off" :class="controlStyles.btn.icon" :name="icon" />
+          <Icon class="swap-on" :class="controlStyles.btn.icon" :name="icon" />
+        </Button>
+      </Tooltip>
+    </template>
 
-      <template #expanded>
+    <template #expanded>
+      <div v-if="!playerCore?.isSuspended" class="flex justify-center py-3">
         <input
           type="range"
-          :class="[styles.range]"
+          aria-label="音量"
+          aria-orientation="vertical"
+          class="range range-vertical range-xs range-primary h-28"
           min="0"
           max="100"
           :value="playerCore?.volume ?? 0"
-          :disabled="!playerCore?.canplay || playerCore?.isSuspended"
+          :disabled="!playerCore?.canplay || restoring"
           @input="handleVolumeChange"
         >
-      </template>
-    </ControlButtonGroup>
-  </div>
+      </div>
+    </template>
+  </ExpandableControlGroup>
 </template>
 
 <script setup lang="ts">
-/**
- * VolumeControl 音量控制组件
- *
- * 功能说明：
- * - 点击按钮切换静音状态
- * - 鼠标悬停展开显示音量滑块
- * - 滚轮调节音量
- * - 支持音频恢复提示
- *
- * 复用 ControlButtonGroup 实现展开/折叠逻辑
- */
-import { Icon } from '@iconify/vue'
+import { Button, Tooltip } from '@115master/ui'
 import { useThrottleFn } from '@vueuse/core'
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { getVolumeIcon } from '@/components/XPlayer/utils/icon'
-import { clsx } from '@/utils/clsx'
-import ControlButtonGroup from './ControlButtonGroup.vue'
+import { Icon } from '@/icons'
+import ExpandableControlGroup from './ExpandableControlGroup'
 
 const { playerCore, hud, shortcuts } = usePlayerContext()
-
-const styles = computed(() => clsx({
-  btn: controlStyles.btn,
-  range: [
-    'range range-2xs range-primary',
-    'w-24',
-    'mx-2',
-  ],
-  tooltip: [
-    'tooltip tooltip-top',
-    {
-      'tooltip-open': playerCore.value?.isSuspended,
-    },
-  ],
-  tooltipContent: 'tooltip-content px-4 py-2',
-  resumeBtn: 'pointer-events-auto cursor-pointer',
-}))
-
-const MUTE_NAME = '静音'
-
+const restoring = shallowRef(false)
 const handleWheelWithThrottle = useThrottleFn(handleWheel, 60)
 
-const VolumeIcon = computed(() => {
-  return getVolumeIcon(
-    playerCore.value?.volume ?? 0,
-    playerCore.value?.muted ?? false,
-  )
-})
+const icon = computed(() => getVolumeIcon(
+  playerCore.value?.volume ?? 0,
+  !!playerCore.value?.muted || !!playerCore.value?.isSuspended,
+))
+const muteKey = computed(() => shortcuts.getShortcutsTip('toggleMute'))
+const muteTip = computed(() => `静音${muteKey.value}`)
+const recoveryTip = computed(() => `恢复音频${muteKey.value ? ` · ${muteKey.value}` : ''}`)
 
-const muteKey = computed(() => {
-  const tip = shortcuts.getShortcutsTip('toggleMute')
-  return tip
-})
-
-const muteTip = computed(() => {
-  return `${MUTE_NAME}${muteKey.value}`
-})
+/** 浏览器挂起音频时，同一个按钮先恢复音频，恢复后再执行静音切换。 */
+async function toggle() {
+  const core = playerCore.value
+  if (!core || restoring.value)
+    return
+  if (!core.isSuspended) {
+    core.toggleMute()
+    return
+  }
+  restoring.value = true
+  try {
+    await core.resumeSuspended()
+    if (playerCore.value === core)
+      hud?.showResumeSuspended()
+  }
+  finally {
+    restoring.value = false
+  }
+}
 
 function handleVolumeChange(event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
@@ -118,10 +92,8 @@ function handleVolumeChange(event: Event) {
 }
 
 function handleWheel(event: WheelEvent) {
-  if (!playerCore.value?.canplay || playerCore.value?.isSuspended) {
+  if (!playerCore.value?.canplay || playerCore.value?.isSuspended)
     return
-  }
-
   const delta = event.deltaY > 0 ? 5 : -5
   const currentVolume = playerCore.value.volume ?? 0
   const newVolume = Math.min(Math.max(0, currentVolume + delta), 100)

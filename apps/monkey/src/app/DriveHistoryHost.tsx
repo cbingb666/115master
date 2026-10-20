@@ -1,0 +1,89 @@
+import type { PropType } from 'vue'
+import type { DriveEntry } from './driveHistory'
+import type { DriveStore } from '@/store/driveList'
+import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, ref, shallowReactive, watch } from 'vue'
+import { RouterView, useRouter } from 'vue-router'
+import { createDriveSession, driveStoreKey } from '@/store/driveList'
+import { appLogger } from '@/utils/logger'
+import { createDriveHistory, driveHistoryKey } from './driveHistory'
+import DriveLayout from './DriveLayout'
+import { driveMoveKey } from './driveMoves'
+
+const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
+
+const Visit = defineComponent({
+  name: 'DriveVisit',
+  props: {
+    entry: { type: Object as PropType<DriveEntry>, required: true },
+    register: { type: Function as PropType<(id: number, store?: DriveStore) => void>, required: true },
+  },
+  setup(props) {
+    const store = createDriveSession(props.entry, useRouter())
+    const scroll = ref<HTMLElement>()
+    provide(driveStoreKey, store)
+    props.register(props.entry.id, store)
+    onScopeDispose(() => props.register(props.entry.id))
+    watch(props.entry.refresh, () => {
+      void store.refresh()
+    })
+    /** 后代的 visibility 过渡可能延迟隐藏；opacity 即时关闭整个子树的绘制。 */
+    return () => (
+      <div
+        ref={scroll}
+        data-app-drive-entry={props.entry.id}
+        data-app-drive-active={props.entry.active.value ? 'true' : 'false'}
+        aria-hidden={!props.entry.active.value || undefined}
+        inert={!props.entry.active.value}
+        class={['absolute inset-0 overflow-y-auto overscroll-contain transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+      >
+        <Drive getScrollElement={() => scroll.value} />
+      </div>
+    )
+  },
+})
+
+/** 常驻页面宿主：只有不可达的历史分支被卸载，后退直接显示原滚动容器。 */
+export default defineComponent({
+  name: 'DriveHistoryHost',
+  setup() {
+    const router = useRouter()
+    const history = createDriveHistory(router)
+    const stores = shallowReactive(new Map<number, DriveStore>())
+    const fallback = createDriveSession(undefined, router)
+    const current = computed(() => history.current.value ? stores.get(history.current.value.id) : undefined)
+    const facade = new Proxy(fallback, {
+      get: (_target, key) => Reflect.get(current.value ?? fallback, key),
+    })
+    provide(driveHistoryKey, history)
+    provide(driveMoveKey, async (move) => {
+      const results = await Promise.allSettled([...stores.values()].map(store => store.applyMove(move)))
+      results.forEach((result) => {
+        if (result.status === 'rejected')
+          appLogger.warn('移动结果同步失败', result.reason)
+      })
+    })
+    provide(driveStoreKey, facade)
+    const shell = computed(() => ['drive', 'tags', 'trash'].includes(String(router.currentRoute.value.name)))
+    function register(id: number, store?: DriveStore) {
+      if (store)
+        stores.set(id, store)
+      else
+        stores.delete(id)
+    }
+    return () => (
+      <>
+        {(shell.value || history.entries.value.length > 0) && (
+          <div class={['transition-none', !shell.value ? 'pointer-events-none invisible fixed inset-0 opacity-0' : 'opacity-100']} inert={!shell.value} aria-hidden={!shell.value || undefined}>
+            <DriveLayout>
+              <div class="pointer-events-none fixed inset-0">
+                {history.entries.value.map(entry => <Visit key={entry.id} entry={entry} register={register} />)}
+              </div>
+              {shell.value && router.currentRoute.value.name !== 'drive' && <RouterView />}
+            </DriveLayout>
+          </div>
+        )}
+        {!shell.value && <RouterView />}
+      </>
+    )
+  },
+})

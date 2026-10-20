@@ -31,7 +31,7 @@ const styles = clsx({
     dot2: 'loading-dot-delay-2',
     dot3: 'loading-dot-delay-3',
   },
-  speed: 'text-base-content text-sm font-semibold',
+  speed: 'text-sm font-semibold text-white',
 })
 
 const { playerCore } = usePlayerContext()
@@ -54,7 +54,7 @@ const { playerCore } = usePlayerContext()
 
 /* Loading动画基础类 */
 .loading-dot-bounce {
-  animation: loading-bounce 1.4s infinite ease-in-out both;
+  animation: loading-bounce 1.4s infinite var(--ui-ease-standard) both;
 }
 
 /* 延迟动画类 */

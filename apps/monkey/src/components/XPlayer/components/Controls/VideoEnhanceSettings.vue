@@ -1,101 +1,55 @@
 <template>
-  <button
-    ref="buttonRef"
-    :class="[styles.btn.root]"
-    title="视频色彩"
-    @click="toggleMenu"
-  >
-    <Icon
-      class="transition-transform" :class="[
-        styles.btn.icon,
-        {
-          'rotate-45': menuVisible,
-        },
-      ]"
-      :icon="ICONS.ICON_COLOR_ADJUST"
-    />
-  </button>
-  <Popup
-    v-model:visible="menuVisible"
-    :trigger="buttonRef"
-    placement="top"
-    :class="[styles.popup]"
-  >
-    <div class="card card-sm">
-      <div class="card-body">
-        <div class="mb-2 flex items-center justify-between">
-          <h3 class="card-title">
-            视频色彩
-          </h3>
-          <button
-            class="btn btn-xs btn-circle btn-ghost"
-            title="重置"
-            @click="resetAll"
-          >
-            <Icon :icon="ICONS.ICON_RESTART" class="size-6" />
-          </button>
-        </div>
-        <div class="grid grid-flow-col grid-rows-5 gap-x-5 gap-y-2">
-          <fieldset
-            v-for="(value, key) in enhanceParams.values"
-            :key="key"
-            class="fieldset"
-          >
-            <legend class="fieldset-legend w-full">
-              {{ ENHANCE_PARAMS_CONFIG[key].name }} <span class="badge badge-sm">{{ value }}</span>
-            </legend>
-            <input
-              type="range"
-              class="range range-xs range-primary w-full [--range-fill:0]"
-              :value="value.value"
-              :min="ENHANCE_PARAMS_CONFIG[key].min"
-              :max="ENHANCE_PARAMS_CONFIG[key].max"
-              :step="ENHANCE_PARAMS_CONFIG[key].step"
-              @input="($event: Event) =>
-                values[key].value = ($event.target as HTMLInputElement).valueAsNumber"
-            >
-          </fieldset>
-          <!-- 禁用HDR -->
-          <fieldset class="fieldset">
-            <legend class="fieldset-legend w-full">
-              禁用HDR
-            </legend>
-            <input
-              v-model="videoEnhance.disabledHDR.value"
-              type="checkbox"
-              class="toggle toggle-primary toggle-sm"
-            >
-          </fieldset>
-        </div>
-      </div>
+  <div class="flex flex-col gap-2">
+    <div class="grid grid-cols-2 gap-x-3 gap-y-3">
+      <fieldset
+        v-for="(value, key) in enhance.enhanceParams.values"
+        :key="key"
+        class="m-0 min-w-0 p-0"
+      >
+        <legend class="mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
+          {{ enhance.ENHANCE_PARAMS_CONFIG[key].name }}
+          <span class="text-base-content/60 text-xs tabular-nums">{{ value.value }}</span>
+        </legend>
+        <input
+          type="range"
+          class="range range-xs range-primary block w-full"
+          :aria-label="enhance.ENHANCE_PARAMS_CONFIG[key].name"
+          :value="value.value"
+          :min="enhance.ENHANCE_PARAMS_CONFIG[key].min"
+          :max="enhance.ENHANCE_PARAMS_CONFIG[key].max"
+          :step="enhance.ENHANCE_PARAMS_CONFIG[key].step"
+          @input="value.value = ($event.target as HTMLInputElement).valueAsNumber"
+        >
+      </fieldset>
     </div>
-  </Popup>
+    <div role="group" aria-label="HDR设置" class="flex items-center justify-between gap-2 py-1 text-sm">
+      <span>禁用HDR</span>
+      <input
+        v-model="enhance.disabledHDR.value"
+        type="checkbox"
+        aria-label="禁用HDR"
+        class="toggle toggle-primary toggle-sm"
+      >
+    </div>
+    <Button
+      variant="solid"
+      size="sm"
+      block
+      class="x-player-settings-reset h-8 rounded-lg border-0"
+      aria-label="重置色彩"
+      :disabled="!enhance.enhanceParams.isEnabled.value && !enhance.disabledHDR.value"
+      @click="enhance.reset"
+    >
+      <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
+      重置
+    </Button>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { Icon } from '@iconify/vue'
-import { shallowRef } from 'vue'
-import Popup from '@/components/XPlayer/components/Popup/index.vue'
+import { Button } from '@115master/ui'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ICONS } from '@/components/XPlayer/index.const'
-import { controlStyles } from '@/components/XPlayer/styles/common'
-import { clsx } from '@/utils/clsx'
+import { I, Icon } from '@/icons'
 
-const styles = clsx({
-  ...controlStyles,
-  popup: [
-    'p-2',
-    'select-none',
-  ],
-})
-
-const buttonRef = shallowRef<HTMLElement>()
-const menuVisible = shallowRef(false)
-function toggleMenu() {
-  menuVisible.value = !menuVisible.value
-}
-
-const { videoEnhance } = usePlayerContext()
-const { enhanceParams, ENHANCE_PARAMS_CONFIG } = videoEnhance
-const { values, resetAll } = enhanceParams
+const enhance = usePlayerContext().videoEnhance
 </script>

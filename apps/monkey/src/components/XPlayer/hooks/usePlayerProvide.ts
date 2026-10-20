@@ -1,12 +1,15 @@
+import type { ModalMonitor } from '@115master/ui'
 import type { EmitFn, InjectionKey, Ref, ShallowRef, ToRefs } from 'vue'
 import type { usePlayerCoreDecorator } from './playerCore/usePlayerCore'
 import type { Events } from '@/components/XPlayer/events'
 import type { XPlayerEmit, XPlayerProps } from '@/components/XPlayer/types'
 import type { Logger } from '@/utils/logger'
+import { useModalMonitor } from '@115master/ui'
 import { useVModels } from '@vueuse/core'
 import {
 
   inject,
+  onScopeDispose,
   provide,
   ref,
 } from 'vue'
@@ -25,8 +28,8 @@ import { useHud } from './useHud'
 import { usePictureInPicture } from './usePictureInPicture'
 import { usePlaybackRate } from './usePlaybackRate'
 import { usePlaySettings } from './usePlaySettings'
-import { usePopupManager } from './usePopupManager'
 import { useProgressBar } from './useProgressBar'
+import { useSeekFeedback } from './useSeekFeedback'
 import { useSources } from './useSources'
 import { useStatistics } from './useStatistics'
 import { useSubtitles } from './useSubtitles'
@@ -80,14 +83,18 @@ export interface PlayerContext {
   thumbnailSettings: ReturnType<typeof useThumbnailSettings>
   /** HUD显示 */
   hud: ReturnType<typeof useHud>
+  /** 快进 / 快退画面反馈 */
+  seekFeedback: ReturnType<typeof useSeekFeedback>
   /** 变量 */
   cssVar: ReturnType<typeof useCssVar>
   /** 视频增强 */
   videoEnhance: ReturnType<typeof useVideoEnhance>
   /** 调试面板 */
   statistics: ReturnType<typeof useStatistics>
-  /** Popup管理器 */
-  popupManager: ReturnType<typeof usePopupManager>
+  /** 当前播放器作用域是否存在交互 Popup */
+  popupActive: Ref<boolean>
+  /** 当前应用 Modal Stack */
+  modal: ModalMonitor
   /** 右键菜单 */
   contextMenu: ReturnType<typeof useContextMenu>
   /** 播放器核心 */
@@ -125,6 +132,8 @@ export function usePlayerProvide(
     rootProps,
     rootPropsVm: useVModels(rootProps, rootEmit),
     playerCore: ref(),
+    popupActive: ref(false),
+    modal: useModalMonitor(),
     eventMitt: new EventMitt<Events>(),
   } as PlayerContext
 
@@ -137,10 +146,6 @@ export function usePlayerProvide(
    * 播放器驱动核心
    */
   context.driver = useSwitchPlayerCore(context)
-
-  /** Popup管理器 */
-  const popupManager = usePopupManager(context)
-  context.popupManager = popupManager
 
   /** 倍速 */
   const playbackRate = usePlaybackRate(context)
@@ -185,6 +190,7 @@ export function usePlayerProvide(
   /** HUD显示 */
   const hud = useHud(context)
   context.hud = hud
+  context.seekFeedback = useSeekFeedback()
 
   /** 变量 */
   const cssVar = useCssVar(context)
@@ -205,6 +211,13 @@ export function usePlayerProvide(
   /** 播放设置 */
   const playSettings = usePlaySettings(context)
   context.playSettings = playSettings
+
+  // 组件卸载时销毁播放器核心，释放 worker / 解码线程 / WebGL / 音频等资源
+  onScopeDispose(() => {
+    context.playerCore.value?.destroy().catch((e) => {
+      context.logger.error('销毁播放器失败:', e)
+    })
+  })
 
   provide(PlayerSymbol, context)
   return context

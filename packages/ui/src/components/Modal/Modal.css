@@ -1,0 +1,56 @@
+@layer components {
+  .ui-modal {
+    --ui-modal-duration: 180ms;
+
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 1rem;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    opacity: 0;
+    transition: opacity var(--ui-modal-duration) var(--ui-ease-enter);
+  }
+
+  .ui-modal:not([open]) {
+    display: none;
+  }
+
+  .ui-modal[data-ui-modal-state='open'] {
+    opacity: 1;
+  }
+
+  :is(.ui-modal[data-ui-modal-state='closing'], .ui-modal[data-ui-modal-state='suspending']) {
+    pointer-events: none;
+    transition-timing-function: var(--ui-ease-exit);
+  }
+
+  .ui-modal::backdrop {
+    background: color-mix(in oklab, var(--color-neutral) 42%, transparent);
+    opacity: 0;
+    transition: opacity var(--ui-modal-duration) var(--ui-ease-enter);
+  }
+
+  .ui-modal[data-ui-modal-backdrop='true'][data-ui-modal-state='open']::backdrop {
+    opacity: 1;
+  }
+
+  .ui-modal[data-ui-modal-backdrop='false']::backdrop {
+    background: transparent;
+    opacity: 0;
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-modal {
+      --ui-modal-duration: 0ms;
+    }
+  }
+}

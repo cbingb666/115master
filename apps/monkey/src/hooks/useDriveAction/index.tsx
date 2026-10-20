@@ -1,0 +1,36 @@
+import { useCloudDownloadAction } from './useCloudDownloadAction'
+import { useDeleteAction } from './useDeleteAction'
+import { useDownloadAction } from './useDownloadAction'
+import { useExtractAction } from './useExtractAction'
+import { useFileAction } from './useFileAction'
+import { useMoveAction } from './useMoveAction'
+import { useShortcutAction } from './useShortcutAction'
+import { useTagAction } from './useTagAction'
+
+/** 操作 */
+export function useDriveAction() {
+  const { topBatch, starBatch, renameItem, newFolder } = useFileAction()
+  const { moveBatch, dragMove, improve } = useMoveAction()
+  const { deleteBatch } = useDeleteAction()
+  const { cloudDownload } = useCloudDownloadAction()
+  const { downloadBatch } = useDownloadAction()
+  const { tagBatch } = useTagAction()
+  const { setShortcut } = useShortcutAction()
+  const { extract } = useExtractAction()
+
+  return {
+    topBatch,
+    starBatch,
+    moveBatch,
+    dragMove,
+    improve,
+    deleteBatch,
+    renameItem,
+    newFolder,
+    cloudDownload,
+    downloadBatch,
+    tagBatch,
+    setShortcut,
+    extract,
+  }
+}

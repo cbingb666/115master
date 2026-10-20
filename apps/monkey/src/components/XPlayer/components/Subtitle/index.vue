@@ -15,19 +15,19 @@
 
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
+import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
-import { convertSrtToVtt } from '@/utils/subtitle/subtitleTool'
 
 const styles = clsx({
   container: 'absolute inset-0',
   content: [
     'absolute bottom-[3%] left-1/2 mx-auto max-w-[80%] px-6',
     'bg-black/60 text-center whitespace-pre-wrap text-white',
-    'transition-transform duration-200 ease-in-out',
+    'transition-transform duration-200 ease-[var(--ui-ease-move)]',
     'rounded-xl',
   ],
 })
@@ -125,7 +125,7 @@ function parseSubtitle(text: string, format: Subtitle['format']) {
   let formatedText: string | undefined
   switch (format) {
     case 'srt':
-      formatedText = convertSrtToVtt(text)
+      formatedText = subtitle.srtToVtt(text)
       break
     case 'vtt':
       formatedText = text
@@ -134,6 +134,8 @@ function parseSubtitle(text: string, format: Subtitle['format']) {
       logger.warn('不支持的字幕格式:', format)
       return
   }
+  if (!formatedText)
+    return
   parseSubtitleVTT(formatedText)
 }
 

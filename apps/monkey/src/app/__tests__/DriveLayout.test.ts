@@ -1,0 +1,744 @@
+// @vitest-environment jsdom
+
+import type { VNodeChild } from 'vue'
+import { DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h, nextTick } from 'vue'
+import DriveHistoryHost from '@/app/DriveHistoryHost'
+import { appModal } from '@/app/modal'
+import { router } from '@/app/router'
+import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import { uploads } from '@/uploads/runtime'
+
+const api = vi.hoisted(() => ({
+  getShortcuts: vi.fn(),
+  getLabels: vi.fn(),
+  getRbList: vi.fn(),
+  getFilesIndexInfo: vi.fn(),
+  getFilesWithFallback: vi.fn(),
+  getFiles: vi.fn(),
+  account: vi.fn(),
+  addFolder: vi.fn(),
+  moveFiles: vi.fn(),
+  getFilesMoveProgress: vi.fn(),
+  getMoveTargets: vi.fn(),
+  deleteFiles: vi.fn(),
+  searchFiles: vi.fn(),
+  getOfflineDownloadPath: vi.fn(),
+}))
+
+vi.mock('@/utils/drive115Instance', () => ({
+  drive115: { file: api, tag: { getLabels: api.getLabels }, upload: { account: api.account }, offline: { getOfflineDownloadPath: api.getOfflineDownloadPath } },
+}))
+
+const databases = vi.hoisted(() => new Map<string, Map<string, unknown>>())
+vi.mock('localforage', async (original) => {
+  const source = await original<{ default: typeof import('localforage') }>()
+  return {
+    default: {
+      ...source.default,
+      createInstance(options: Parameters<typeof source.default.createInstance>[0]) {
+        if (options.name !== '115master-uploads' && options.name !== '115master-upload-sources')
+          return source.default.createInstance(options)
+        const values = new Map<string, unknown>()
+        databases.set(options.name, values)
+        return {
+          getItem: async (key: string) => structuredClone(values.get(key) ?? null),
+          setItem: async (key: string, value: unknown) => {
+            values.set(key, structuredClone(value))
+            return value
+          },
+          removeItem: async (key: string) => {
+            values.delete(key)
+          },
+        }
+      },
+    },
+  }
+})
+
+vi.mock('@/utils/actressFaceDB', () => ({
+  actressFaceDB: { init: vi.fn(), findActress: vi.fn() },
+}))
+
+vi.mock('$', async original => ({
+  ...await original<typeof import('$')>(),
+  GM_getValue: vi.fn(),
+  GM_setValue: vi.fn(),
+}))
+
+const apps: ReturnType<typeof createApp>[] = []
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  databases.forEach(values => values.clear())
+  localStorage.clear()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.stubGlobal('scrollTo', vi.fn())
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+    configurable: true,
+    value(this: HTMLElement, options: ScrollToOptions) {
+      this.scrollTop = options.top ?? 0
+    },
+  })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.documentElement })
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, top: 0, left: 0, right: 1024, bottom: 100, width: 1024, height: 100, toJSON: () => ({}) })
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width') || query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  api.getShortcuts.mockResolvedValue({
+    state: true,
+    data: { list: [{ file_id: '42', file_name: '旅行资料', sort: '1' }] },
+  })
+  api.getLabels.mockResolvedValue({
+    state: true,
+    data: { list: [{ id: '7', name: '待整理', color: '#FF0000', sort: '1' }] },
+  })
+  api.getRbList.mockResolvedValue({ state: true, data: [], count: '0', rb_pass: 1 })
+  api.getFilesIndexInfo.mockResolvedValue({ state: true, data: {} })
+  api.getFilesWithFallback.mockResolvedValue({ state: true, data: [], count: 0, path: [] })
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close ??= function () {
+    this.removeAttribute('open')
+  }
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+async function mount(path = '/drive/trash', content?: VNodeChild) {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    render: () => h(PopupHost, null, {
+      default: () => h(DndRoot, null, {
+        default: () => h(ModalHost, { service: appModal }, { default: () => [h(DriveHistoryHost), content] }),
+      }),
+    }),
+  })
+  app.use(createPinia())
+  app.use(router)
+  apps.push(app)
+  await router.push(path)
+  await router.isReady()
+  app.mount(root)
+
+  await vi.waitFor(() => {
+    expect(root.querySelector('nav[aria-label="快捷入口"]')?.textContent ?? '').toContain('旅行资料')
+    expect(root.querySelector('nav[aria-label="标签"]')?.textContent ?? '').toContain('待整理')
+  })
+  return root
+}
+
+it.each(['/drive/trash', '/tags', '/drive/0'])('直接打开 %s 时，侧栏加载并显示快捷入口和标签', async (path) => {
+  const root = await mount(path)
+
+  root.querySelector<HTMLButtonElement>('button[aria-label="打开菜单"]')!.click()
+  await vi.waitFor(() => {
+    const menu = document.querySelector('[data-ui-mobile-sider]')
+    expect(menu?.querySelector('nav[aria-label="快捷入口"]')?.textContent ?? '').toContain('旅行资料')
+    expect(menu?.querySelector('nav[aria-label="标签"]')?.textContent ?? '').toContain('待整理')
+  })
+  expect(api.getShortcuts).toHaveBeenCalledTimes(1)
+  expect(api.getLabels).toHaveBeenCalledTimes(1)
+})
+
+it('切换文件夹时保留侧栏节点和滚动位置', async () => {
+  const root = await mount('/drive/0')
+  const sider = root.querySelector<HTMLElement>('[role="region"][aria-label="快捷入口和标签"]')!
+  sider.scrollTop = 120
+  await router.push('/drive/42')
+  expect(root.querySelector('[role="region"][aria-label="快捷入口和标签"]')).toBe(sider)
+  expect(sider.scrollTop).toBe(120)
+})
+
+it('从子目录后退时直接显示原列表节点和滚动位置，不重新请求', async () => {
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: [{ fc: 0, cid: params.cid === '0' ? '42' : '99', pid: params.cid, n: params.cid === '0' ? '原目录' : '子目录', s: 0, t: 0 }],
+    count: 1,
+    path: [],
+  }))
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('原目录'))
+  const item = root.querySelector('[role="listitem"]')!
+  const scroll = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  scroll.scrollTop = 120
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.textContent).toContain('子目录'))
+  const requested = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await nextTick()
+  expect(root.querySelector('[role="listitem"]')).toBe(item)
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(scroll)
+  expect(scroll.scrollTop).toBe(120)
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+})
+
+it('子目录文件提到上级后，后退直接显示已更新的父目录并保留节点和滚动位置', async () => {
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: params.cid === '0'
+      ? [{ fc: 0, cid: '42', pid: '0', n: '子目录', s: 0, t: 0 }]
+      : [{ fc: 1, fid: '99', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+    count: 1,
+    path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '子目录' }],
+  }))
+  api.moveFiles.mockResolvedValue({ state: true })
+  api.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
+  const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const item = parent.querySelector('[role="listitem"]')!
+  parent.scrollTop = 120
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="improve"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('dialog input[type="checkbox"]')).not.toBeNull())
+  const checkbox = document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!
+  checkbox.click()
+  await nextTick()
+  ;[...checkbox.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [data-file-list-empty]')).not.toBeNull())
+  expect(api.moveFiles).toHaveBeenCalledWith(expect.objectContaining({ 'pid': '0', 'fid[0]': '99' }))
+  const requested = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await nextTick()
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
+  expect(parent.querySelector('[role="listitem"]')).toBe(item)
+  expect(parent.scrollTop).toBe(120)
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+  expect(parent.textContent).toContain('待移动.txt')
+})
+
+it('移动成功但父目录分页校正失败时仍移除源文件，后退保留父目录原页面', async () => {
+  let moved = false
+  api.getFilesWithFallback.mockImplementation((params) => {
+    if (params.cid === '0' && moved)
+      return Promise.resolve({ state: false, message: '目标目录暂时不可读' })
+    return Promise.resolve({
+      state: true,
+      data: params.cid === '0'
+        ? [{ fc: 0, cid: '42', pid: '0', n: '子目录', s: 0, t: 0 }]
+        : [{ fc: 1, fid: '99', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+      count: params.cid === '0' ? 2 : 1,
+      path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '子目录' }],
+    })
+  })
+  api.moveFiles.mockImplementation(async () => {
+    moved = true
+    return { state: true }
+  })
+  api.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
+  const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const item = parent.querySelector('[role="listitem"]')!
+  parent.scrollTop = 120
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="improve"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('dialog input[type="checkbox"]')).not.toBeNull())
+  const checkbox = document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!
+  checkbox.click()
+  await nextTick()
+  ;[...checkbox.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [data-file-list-empty]')).not.toBeNull())
+  expect(api.moveFiles).toHaveBeenCalledWith(expect.objectContaining({ 'pid': '0', 'fid[0]': '99' }))
+  expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.cid === '0')).toHaveLength(2)
+  expect(document.body.textContent).not.toContain('移动超时')
+  const requested = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await nextTick()
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
+  expect(parent.querySelector('[role="listitem"]')).toBe(item)
+  expect(parent.scrollTop).toBe(120)
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+})
+
+it('文件浏览器内后退恢复原目录节点和滚动位置，不重新请求', async () => {
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: params.nf === '1'
+      ? [{ fc: 0, cid: params.cid === '42' ? '99' : '100', pid: params.cid, n: params.cid === '42' ? '弹窗子目录' : '深层目录', s: 0, t: 0 }]
+      : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: params.cid, name: '当前位置' }],
+  }))
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-file-browser-scroll] [role="listitem"]')?.textContent).toContain('弹窗子目录'))
+  const scroll = document.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+  const dialog = scroll.closest('dialog')!
+  try {
+    const row = scroll.querySelector('[role="listitem"]')!
+    scroll.scrollTop = 120
+    row.querySelector<HTMLAnchorElement>('a')!.click()
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.query.fb_cid).toBe('99')
+      expect(dialog.textContent).toContain('深层目录')
+    })
+    const requested = api.getFilesWithFallback.mock.calls.length
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('42'))
+    await nextTick()
+    expect(dialog.querySelector('[data-file-browser-scroll]')).toBe(scroll)
+    expect(scroll.querySelector('[role="listitem"]')).toBe(row)
+    expect(scroll.scrollTop).toBe(120)
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+    await vi.waitFor(() => expect(document.body.contains(scroll)).toBe(false))
+  }
+})
+
+it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入、结果和滚动', async () => {
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: params.nf === '1'
+      ? [{ fc: 0, cid: '100', pid: params.cid, n: '普通目录', s: 0, t: 0 }]
+      : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: params.cid, name: '当前位置' }],
+  }))
+  api.searchFiles.mockResolvedValue({ state: true, data: [{ fc: 0, cid: '99', pid: '42', n: '搜索命中', s: 0, t: 0 }], count: 1 })
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')).not.toBeNull())
+  const first = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const dialog = first.closest('dialog')!
+  try {
+    first.querySelector<HTMLButtonElement>('button[aria-label="搜索"]')!.click()
+    await nextTick()
+    const input = first.querySelector<HTMLInputElement>('input[placeholder="搜索目录"]')!
+    input.value = '资料'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+    await vi.waitFor(() => expect(first.querySelector('[role="listitem"]')?.textContent).toContain('搜索命中'))
+    const row = first.querySelector('[role="listitem"]')!
+    const scroll = first.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+    scroll.scrollTop = 120
+    row.querySelector<HTMLAnchorElement>('a')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('99'))
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('普通目录'))
+    const requested = api.getFilesWithFallback.mock.calls.length
+    const searched = api.searchFiles.mock.calls.length
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('42'))
+    await nextTick()
+    expect(document.querySelector('[data-app-file-browser-active="true"]')).toBe(first)
+    expect(first.querySelector('input[placeholder="搜索目录"]')).toBe(input)
+    expect(input.value).toBe('资料')
+    expect(first.querySelector('[role="listitem"]')).toBe(row)
+    expect(scroll.scrollTop).toBe(120)
+    expect(api.searchFiles).toHaveBeenCalledTimes(searched)
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+    await vi.waitFor(() => expect(document.body.contains(first)).toBe(false))
+  }
+})
+
+it.each(['upload', 'save'] as const)('%s 位置弹窗后退后确认使用恢复目录的路径，关闭后清理弹窗历史', async (intent) => {
+  api.getOfflineDownloadPath.mockResolvedValue({ state: true, data: [] })
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: [{ fc: 0, cid: params.cid === '42' ? '99' : '100', pid: params.cid, n: params.cid === '42' ? '上传子目录' : '深层目录', s: 0, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: params.cid, name: params.cid === '42' ? '父目录' : '子目录' }],
+  }))
+  let result: Awaited<ReturnType<ReturnType<typeof useFileBrowserDialog>['pick']>>
+  const Opener = defineComponent({
+    setup() {
+      const dialog = useFileBrowserDialog()
+      return () => h('button', { onClick: async () => result = await dialog.pick({ intent, initialCid: '42' }) }, '选择上传位置')
+    },
+  })
+  const root = await mount('/drive/42', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择上传位置')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('上传子目录'))
+  const first = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const dialog = first.closest('dialog')!
+  try {
+    first.querySelector<HTMLAnchorElement>('[role="listitem"] a')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('99'))
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('深层目录'))
+    const requested = api.getFilesWithFallback.mock.calls.length
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('42'))
+    await nextTick()
+    expect(document.querySelector('[data-app-file-browser-active="true"]')).toBe(first)
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === (intent === 'upload' ? '上传到此目录' : '保存到此目录'))!.click()
+    await vi.waitFor(() => expect(result).toEqual({ cid: '42', path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }] }))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/42'))
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+  }
+  finally {
+    if (document.body.contains(first))
+      [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')?.click()
+    await vi.waitFor(() => expect(document.body.contains(first)).toBe(false))
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+  }
+})
+
+it('通过移动对话框选择父目录后，后退直接显示移动结果并保留原页面', async () => {
+  api.getFilesWithFallback.mockImplementation((params) => {
+    const data = params.cid === '0'
+      ? [{ fc: 0, cid: '42', pid: '0', n: '子目录', s: 0, t: 0 }]
+      : params.nf === '1' ? [] : [{ fc: 1, fid: '99', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }]
+    return Promise.resolve({
+      state: true,
+      data,
+      count: data.length,
+      path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '子目录' }],
+    })
+  })
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.moveFiles.mockResolvedValue({ state: true })
+  api.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
+  const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const item = parent.querySelector('[role="listitem"]')!
+  parent.scrollTop = 120
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
+  await vi.waitFor(() => {
+    expect(router.currentRoute.value.query.fb_cid).toBe('42')
+    expect(document.querySelector('button[aria-label="位置：根目录"]')).not.toBeNull()
+  })
+  const location = document.querySelector<HTMLButtonElement>('button[aria-label="位置：根目录"]')!
+  const dialog = location.closest('dialog')!
+  location.click()
+  await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('0'))
+  await nextTick()
+  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '移动到此目录')!.click()
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-app-drive-active="true"] [data-file-list-empty]')).not.toBeNull()
+    expect(router.currentRoute.value.path).toBe('/drive/42')
+    expect(router.currentRoute.value.query.fb_cid).toBeUndefined()
+    expect(document.body.contains(dialog)).toBe(false)
+  })
+  expect(api.moveFiles).toHaveBeenCalledWith(expect.objectContaining({ 'pid': '0', 'fid[0]': '99' }))
+  const requested = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await nextTick()
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
+  expect(parent.querySelector('[role="listitem"]')).toBe(item)
+  expect(parent.scrollTop).toBe(120)
+  expect(parent.textContent).toContain('待移动.txt')
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+})
+
+it('提到上级并删除原目录后，原父目录历史移除已删除目录且保留无关节点', async () => {
+  let moved = false
+  let removed = false
+  const file = { fc: 1, fid: '99', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }
+  const sibling = { fc: 0, cid: '43', pid: '0', n: '兄弟目录', s: 0, t: 0 }
+  api.getFilesWithFallback.mockImplementation((params) => {
+    const data = params.cid === '0'
+      ? [
+          ...(removed ? [] : [{ fc: 0, cid: '42', pid: '0', n: '原子目录', s: 0, t: 0 }]),
+          sibling,
+          ...(moved ? [{ ...file, cid: '0', pid: '0' }] : []),
+        ]
+      : moved ? [] : [file]
+    return Promise.resolve({
+      state: true,
+      data,
+      count: data.length,
+      path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '原子目录' }],
+    })
+  })
+  api.moveFiles.mockImplementation(async () => {
+    moved = true
+    return { state: true }
+  })
+  api.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+  api.deleteFiles.mockImplementation(async () => {
+    removed = true
+    return { state: true }
+  })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelectorAll('[role="listitem"]')).toHaveLength(2))
+  const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const item = [...parent.querySelectorAll('[role="listitem"]')].find(item => item.textContent?.includes('兄弟目录'))!
+  parent.scrollTop = 120
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
+  const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="improve"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('dialog input[type="checkbox"]')).not.toBeNull())
+  const checkbox = document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!
+  expect(checkbox.checked).toBe(true)
+  ;[...checkbox.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  await vi.waitFor(() => {
+    expect(api.deleteFiles).toHaveBeenCalledWith({ 'pid': '0', 'fid[0]': '42' })
+    expect(router.currentRoute.value.path).toBe('/drive')
+    expect(root.querySelector('[data-app-drive-active="true"]')?.textContent).toContain('待移动.txt')
+  })
+  const requested = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/42'))
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await nextTick()
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
+  expect(parent.querySelector('[role="listitem"]')).toBe(item)
+  expect(parent.scrollTop).toBe(120)
+  expect(parent.textContent).toContain('待移动.txt')
+  expect(parent.textContent).not.toContain('原子目录')
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+})
+
+it('返回后旧上传完成不刷新，当前访问中新建的全局上传完成只刷新一次', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'locks')
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (name: string, _options: unknown, run: (lock: { name: string, mode: string }) => Promise<void>) => run({ name, mode: 'exclusive' }),
+    },
+  })
+  let complete: ((value: { state: boolean, cid: string }) => void) | undefined
+  let completed = 0
+  const unsubscribe = uploads.onCompleted(() => completed++)
+  api.getFiles.mockResolvedValue({ state: true, data: [], count: 0 })
+  api.account.mockResolvedValue(undefined)
+  api.addFolder.mockImplementationOnce(() => new Promise(resolve => complete = resolve))
+  try {
+    const root = await mount('/drive/42')
+    await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
+    const view = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+    uploads.open.value = true
+    await uploads.connect('1')
+    await uploads.enqueue([{ path: '旧上传目录' }], '42')
+    await vi.waitFor(() => expect(api.addFolder).toHaveBeenCalledWith({ pid: '42', cname: '旧上传目录' }))
+
+    await router.push('/drive/99')
+    await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2))
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/42'))
+    expect(root.querySelector('[data-app-drive-active="true"]')).toBe(view)
+    const requested = api.getFilesWithFallback.mock.calls.length
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    complete!({ state: true, cid: '101' })
+    await vi.waitFor(() => {
+      expect(uploads.tasks.value.find(task => task.path === '旧上传目录')?.status).toBe('completed')
+      expect(completed).toBe(1)
+    })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+
+    api.addFolder.mockResolvedValue({ state: true, cid: '102' })
+    api.getFilesWithFallback.mockResolvedValue({
+      state: true,
+      data: [{ fc: 0, cid: '102', pid: '42', n: '新上传目录', s: 0, t: 0 }],
+      count: 1,
+      path: [],
+    })
+    await uploads.enqueue([{ path: '新上传目录' }], '42')
+    await vi.waitFor(() => {
+      expect(uploads.tasks.value.find(task => task.path === '新上传目录')?.status).toBe('completed')
+      expect(completed).toBe(2)
+    })
+    await vi.advanceTimersByTimeAsync(400)
+    await vi.waitFor(() => expect(view.querySelector('[role="listitem"]')?.textContent).toContain('新上传目录'))
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested + 1)
+  }
+  finally {
+    complete?.({ state: true, cid: '101' })
+    try {
+      await uploads.connect('')
+    }
+    finally {
+      unsubscribe()
+      vi.useRealTimers()
+      uploads.open.value = false
+      if (descriptor)
+        Object.defineProperty(navigator, 'locks', descriptor)
+      else
+        Reflect.deleteProperty(navigator, 'locks')
+    }
+  }
+})
+
+it('切换网盘、回收站和标签页时保留侧栏节点和滚动位置', async () => {
+  const root = await mount()
+  const sider = root.querySelector<HTMLElement>('[role="region"][aria-label="快捷入口和标签"]')!
+  sider.scrollTop = 120
+  await router.push('/tags')
+  expect(root.querySelector('[role="region"][aria-label="快捷入口和标签"]')).toBe(sider)
+  expect(sider.scrollTop).toBe(120)
+  await router.push('/drive/0')
+  expect(root.querySelector('[role="region"][aria-label="快捷入口和标签"]')).toBe(sider)
+  expect(sider.scrollTop).toBe(120)
+})
+
+it('空目录右键按新建、刷新、选择分组，并禁用选择操作', async () => {
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
+  const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 180 })
+  root.querySelector('[data-file-list-empty]')!.dispatchEvent(event)
+
+  await vi.waitFor(() => {
+    const menu = document.querySelector('[role="menu"][aria-label="目录操作"]')
+    expect(menu).not.toBeNull()
+    expect([...menu!.querySelectorAll('[role="group"]')].map(group => [...group.querySelectorAll('[role="menuitem"]')].map(item => item.textContent))).toEqual([
+      ['新建文件夹'],
+      ['刷新'],
+      ['全选'],
+    ])
+    expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(2)
+    expect(menu!.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="select-all"]')!.disabled).toBe(true)
+  })
+  expect(event.defaultPrevented).toBe(true)
+})
+
+async function contextmenu(target: Element, label = '目录操作') {
+  target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 180 }))
+  await vi.waitFor(() => expect(document.querySelector(`[role="menu"][aria-label="${label}"]`)).not.toBeNull())
+  return document.querySelector<HTMLElement>(`[role="menu"][aria-label="${label}"]`)!
+}
+
+it.each(['card', 'list'])('%s 空白菜单全选当前文件，且与文件菜单互不覆盖', async (view) => {
+  localStorage.setItem('115Master_drive_view_type', view)
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [
+      { fc: 0, cid: '11', pid: '0', n: '目录一', s: 0, t: 0 },
+      { fc: 0, cid: '12', pid: '0', n: '目录二', s: 0, t: 0 },
+    ],
+    count: 2,
+    path: [],
+  })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelectorAll('[role="listitem"]')).toHaveLength(2))
+  const content = root.querySelector('[aria-label="文件内容"]')!
+  const menu = await contextmenu(content)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="select-all"]')!.click()
+  await vi.waitFor(() => expect(root.querySelectorAll('[role="listitem"][data-checked="true"]')).toHaveLength(2))
+
+  await contextmenu(root.querySelector('[role="listitem"]')!, '文件操作')
+  expect(document.querySelector('[role="menu"][aria-label="目录操作"]')).toBeNull()
+  await contextmenu(content)
+  expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).toBeNull()
+  expect(root.querySelectorAll('[role="listitem"][data-checked="true"]')).toHaveLength(2)
+
+  await router.push('/drive/42')
+  await nextTick()
+  expect(document.querySelector('[role="menu"][aria-label="目录操作"]')).toBeNull()
+})
+
+it('空白菜单刷新后显示当前目录的最新内容', async () => {
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [{ fc: 0, cid: '11', pid: '42', n: '新增目录', s: 0, t: 0 }],
+    count: 1,
+    path: [],
+  })
+
+  const menu = await contextmenu(root.querySelector('[aria-label="文件内容"]')!)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="refresh"]')!.click()
+
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('新增目录'))
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+  expect(document.querySelector('[role="menu"][aria-label="目录操作"]')).toBeNull()
+})
+
+it('空白菜单在当前目录新建文件夹并刷新列表', async () => {
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
+  const menu = await contextmenu(root.querySelector('[aria-label="文件内容"]')!)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="new-folder"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('input[placeholder="请输入文件夹名称"]')).not.toBeNull())
+  const input = document.querySelector<HTMLInputElement>('input[placeholder="请输入文件夹名称"]')!
+  input.value = '新建目录'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  api.addFolder.mockResolvedValue({ state: true })
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [{ fc: 0, cid: '11', pid: '42', n: '新建目录', s: 0, t: 0 }],
+    count: 1,
+    path: [],
+  })
+  const dialog = input.closest('dialog')!
+  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('新建目录'))
+  expect(api.addFolder).toHaveBeenCalledWith({ pid: '42', cname: '新建目录' })
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+})
+
+it.each(['快捷入口', '标签'])('%s 的右键目标保持高亮，关闭菜单后恢复且不改变导航', async (section) => {
+  const root = await mount()
+  const link = root.querySelector<HTMLAnchorElement>(`nav[aria-label="${section}"] a`)!
+  const current = root.querySelector('a[aria-current="page"]')!
+  const path = router.currentRoute.value.fullPath
+
+  link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
+  link.dispatchEvent(new MouseEvent('mouseleave'))
+  await nextTick()
+  expect(link.classList.contains('ring-1')).toBe(true)
+  expect(link.classList.contains('bg-primary/10')).toBe(true)
+  expect(router.currentRoute.value.fullPath).toBe(path)
+  expect(current.getAttribute('aria-current')).toBe('page')
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
+  expect(link.classList.contains('ring-1')).toBe(false)
+  expect(link.classList.contains('bg-primary/10')).toBe(false)
+  expect(current.getAttribute('aria-current')).toBe('page')
+})
+
+it('右键从快捷入口切换到标签时只高亮当前菜单目标', async () => {
+  const root = await mount()
+  const shortcut = root.querySelector<HTMLAnchorElement>('nav[aria-label="快捷入口"] a')!
+  const tag = root.querySelector<HTMLAnchorElement>('nav[aria-label="标签"] a')!
+  shortcut.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => expect(shortcut.classList.contains('ring-1')).toBe(true))
+  tag.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  await vi.waitFor(() => {
+    expect(tag.classList.contains('ring-1')).toBe(true)
+    expect(shortcut.classList.contains('ring-1')).toBe(false)
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1)
+  })
+})

@@ -4,6 +4,8 @@
     :class="[styles.base]"
     :data-recording="isRecording"
     :data-error="props.error"
+    role="button"
+    :aria-label="accessibleLabel"
     tabindex="0"
     @focus="handleStartRecording"
     @blur="handleStopRecording"
@@ -12,41 +14,48 @@
   >
     <kbd v-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
     <span v-else-if="isRecording" :class="styles.recordingText">录制中...</span>
-    <Icon v-else :class="styles.placeholder" :icon="ICONS.ICON_PLUS" />
-    <button
+    <Icon v-else :class="styles.placeholder" :name="I.PLUS" />
+    <Button
       v-if="modelValue && !isRecording"
-      :class="styles.remove" type="button"
+      color="error"
+      size="xs"
+      shape="circle"
+      :class="styles.remove"
+      :aria-label="`删除${props.label}`"
       @click.stop="handleRemove"
     >
-      <Icon :icon="ICONS.ICON_CLOSE" class="size-5" />
-    </button>
+      <Icon :name="I.CLOSE" class="size-5" />
+    </Button>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { useRecordState } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
+import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 /**
  * 组件: 快捷键录制
  * @description 用于录制、显示、移除快捷键
  */
 
-import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import { Icon } from '@iconify/vue'
+import { Button } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
 import {
   formatKeyDisplay,
   getKeyBindingStringFromEvent,
   isOnlyModifier,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
-import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ICONS } from '@/components/XPlayer/index.const'
+import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 const props = withDefaults(defineProps<{
   modelValue?: KeyBindingStr
   error?: boolean
+  label?: string
+  recordState: ReturnType<typeof useRecordState>
 }>(), {
   modelValue: '',
   error: false,
+  label: '快捷键',
 })
 
 const emit = defineEmits<{
@@ -57,14 +66,14 @@ const styles = clsx({
   base: [
     'group/recorder',
     'relative flex items-center justify-center',
-    'h-7 min-w-25 px-2',
+    'h-7 min-w-20 px-2 sm:min-w-25',
     'rounded-full',
     'cursor-pointer select-none',
     'text-xs',
-    'bg-base-content/10',
-    'border-base-content/11 border-1',
+    'bg-base-200',
+    'border-base-content/20 border-1',
     'tooltip tooltip-bottom tooltip-error',
-    'transition-all',
+    'transition-all ease-[var(--ui-ease-standard)]',
     'hover:border-base-content/50',
     'data-[recording="true"]:border-primary/70',
     'data-[recording="true"]:ring-3',
@@ -78,13 +87,11 @@ const styles = clsx({
   recordingText: 'text-base-content font-semibold',
   remove: [
     'absolute -top-2.5 -right-2 p-1',
-    'btn btn-xs btn-error btn-circle',
     'opacity-0',
     'group-hover/recorder:opacity-100',
   ],
 })
 
-const ctx = usePlayerContext()
 const containerRef = shallowRef<HTMLDivElement>()
 const isRecording = shallowRef(false)
 const tempKeys = shallowRef<KeyBindingStr>('')
@@ -97,13 +104,17 @@ const displayValue = computed(() => {
   return value ? formatKeyDisplay(value) : ''
 })
 
+const accessibleLabel = computed(() => {
+  return `${props.label}：${displayValue.value || '添加快捷键'}`
+})
+
 /**
  * 开始录制
  */
 function handleStartRecording() {
   isRecording.value = true
   tempKeys.value = ''
-  ctx.shortcuts.recordState.startRecording()
+  props.recordState.startRecording()
 }
 
 /**
@@ -116,7 +127,7 @@ function handleStopRecording() {
   tempKeys.value = ''
   isRecording.value = false
   emit('update:modelValue', value)
-  ctx.shortcuts.recordState.stopRecording()
+  props.recordState.stopRecording()
 }
 
 /**

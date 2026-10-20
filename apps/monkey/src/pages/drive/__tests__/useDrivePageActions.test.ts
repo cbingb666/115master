@@ -1,0 +1,192 @@
+import type { Share } from '@115master/drive115'
+import { describe, expect, it, vi } from 'vitest'
+import { toValue } from 'vue'
+import { router } from '@/app/router'
+import { useDrivePageActions } from '../useDrivePageActions'
+
+vi.mock('@/app/router', () => ({
+  router: { currentRoute: { value: { name: 'drive' } }, push: vi.fn() },
+}))
+
+type DriveAction = Parameters<typeof useDrivePageActions>[1]
+type DriveStore = Parameters<typeof useDrivePageActions>[0]
+
+function item(values: Partial<Share.Entity.FilesItem> = {}) {
+  return {
+    fid: '1',
+    n: 'file.mp4',
+    ...values,
+  } as Share.Entity.FilesItem
+}
+
+function setup() {
+  vi.mocked(router.push).mockClear()
+  const selected = [item({ is_top: 1, m: 1 })]
+  const afterAction = vi.fn(() => Promise.resolve())
+  const store = {
+    nav: { cid: '10' },
+    path: [{ cid: '10', name: '目录' }],
+    prevLevel: { cid: '5' },
+    selection: {
+      count: 1,
+      values: selected,
+    },
+    afterAction,
+    beginRefresh: () => afterAction,
+    beginMutation: () => vi.fn(async () => true),
+  } as unknown as DriveStore
+  const mocks = {
+    newFolder: vi.fn(() => Promise.resolve(true)),
+    topBatch: vi.fn(() => Promise.resolve(true)),
+    starBatch: vi.fn(() => Promise.resolve(true)),
+    moveBatch: vi.fn(() => Promise.resolve({ success: true, pid: '20' })),
+    dragMove: vi.fn((_cid: string, _items: Share.Entity.FilesItem[], onConfirm?: () => void) => {
+      onConfirm?.()
+      return Promise.resolve(true)
+    }),
+    improve: vi.fn(() => Promise.resolve({ success: true, removed: false })),
+    deleteBatch: vi.fn(() => Promise.resolve(true)),
+    renameItem: vi.fn(() => Promise.resolve('renamed.mp4')),
+    cloudDownload: vi.fn(() => Promise.resolve(true)),
+    downloadBatch: vi.fn(),
+    tagBatch: vi.fn(() => Promise.resolve()),
+    setShortcut: vi.fn(() => Promise.resolve(true)),
+  }
+  const shortcuts = {
+    has: vi.fn((id: string) => id === '1001'),
+  }
+  const actions = useDrivePageActions(store, mocks as unknown as DriveAction, shortcuts)
+
+  function action(name: string) {
+    return actions.groups.flat().find(item => item.id === name)!
+  }
+
+  return { action, actions, afterAction, mocks, selected, shortcuts, store }
+}
+
+describe('useDrivePageActions', () => {
+  it('已离开会话的提到上级操作完成后不改变当前导航', async () => {
+    const { actions, mocks, store } = setup()
+    store.beginMutation = () => async () => false
+    mocks.improve.mockResolvedValueOnce({ success: true, removed: true })
+
+    await actions.groups.flat().find(item => item.id === 'improve')!.onSelect!()
+
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('提供 ActionBar 与右键菜单共用的分组和状态', () => {
+    const { action, actions } = setup()
+
+    expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
+      ['top', 'star', 'tag', 'shortcut'],
+      ['download', 'extract', 'move', 'improve', 'rename'],
+      ['delete'],
+    ])
+    expect(toValue(action('top').label)).toBe('取消置顶')
+    expect(toValue(action('star').label)).toBe('取消星标')
+    expect(toValue(action('top').tone)).toBe('primary')
+    expect(toValue(action('star').tone)).toBe('primary')
+    expect(toValue(action('improve').visible)).toBe(true)
+    expect(toValue(action('rename').visible)).toBe(true)
+  })
+
+  it.each([
+    { fc: 1 as const, ico: 'ZIP', pc: 'pick', visible: true },
+    { fc: 1 as const, ico: 'mp4', pc: 'pick', visible: false },
+    { fc: 0 as const, ico: 'zip', pc: 'pick', visible: false },
+    { fc: 1 as const, ico: 'zip', pc: '', visible: false },
+  ])('解压菜单根据压缩文件类型与提取码显示：$ico / $fc / $pc', (file) => {
+    const { action, selected } = setup()
+    selected[0] = item(file)
+    expect(toValue(action('extract').visible)).toBe(file.visible)
+  })
+
+  it('把当前目录和选择态传给页面操作', async () => {
+    const { action, actions, mocks, selected, store } = setup()
+
+    await actions.newFolder()
+    await actions.cloudDownload('magnet:?xt=test')
+    await action('move').onSelect()
+    await action('improve').onSelect()
+    await action('rename').onSelect()
+
+    expect(mocks.newFolder).toHaveBeenCalledWith('10')
+    expect(mocks.cloudDownload).toHaveBeenCalledWith('10', store.path, 'magnet:?xt=test')
+    expect(mocks.moveBatch).toHaveBeenCalledWith('10', selected)
+    expect(mocks.improve).toHaveBeenCalledWith(selected, '5', store.path[0])
+    expect(mocks.renameItem).toHaveBeenCalledWith(selected[0])
+  })
+
+  it('局部操作不刷新，标签操作沿用自身事务', async () => {
+    const { action, afterAction, mocks } = setup()
+
+    await action('top').onSelect()
+    expect(afterAction).not.toHaveBeenCalled()
+
+    afterAction.mockClear()
+    mocks.topBatch.mockResolvedValue(false)
+    await action('top').onSelect()
+    expect(afterAction).not.toHaveBeenCalled()
+
+    await action('tag').onSelect()
+    expect(mocks.tagBatch).toHaveBeenCalledTimes(1)
+    expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it('拖拽移动成功后局部更新并透传结果', async () => {
+    const { actions, afterAction, mocks, selected } = setup()
+    const onConfirm = vi.fn()
+
+    await expect(actions.dragMove('20', selected, onConfirm)).resolves.toBe(true)
+    expect(mocks.dragMove).toHaveBeenCalledWith('20', selected, onConfirm)
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(afterAction).not.toHaveBeenCalled()
+
+    afterAction.mockClear()
+    mocks.dragMove.mockResolvedValue(false)
+    await expect(actions.dragMove('30', selected)).resolves.toBe(false)
+    expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it('offers a toggle shortcut action for one selected folder', async () => {
+    const { action, afterAction, mocks, selected } = setup()
+    selected[0] = item({ fc: 0, cid: '1001', n: '动漫' })
+
+    expect(toValue(action('shortcut').visible)).toBe(true)
+    expect(toValue(action('shortcut').label)).toBe('取消快捷入口')
+    expect(action('shortcut').leading?.()).toMatchObject({
+      props: { name: 'ion:navigate-outline' },
+    })
+
+    await action('shortcut').onSelect()
+
+    expect(mocks.setShortcut).toHaveBeenCalledWith('1001', false)
+    expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it('提升后原目录已删除时跳转上级，不再请求已删除目录的局部更新', async () => {
+    const { action, mocks, store } = setup()
+    mocks.improve.mockResolvedValue({ success: true, removed: true })
+    const commit = vi.fn(async () => true)
+    store.beginMutation = () => commit
+
+    await action('improve').onSelect()
+
+    expect(router.push).toHaveBeenCalledWith({ name: 'drive', params: { cid: '5' } })
+    expect(commit).toHaveBeenCalledWith([])
+  })
+
+  it('提升期间已切换至其他目录时不强制跳转', async () => {
+    const { action, mocks, store } = setup()
+    mocks.improve.mockImplementation(async () => {
+      store.nav.cid = '20'
+      store.path.splice(0)
+      return { success: true, removed: true }
+    })
+
+    await action('improve').onSelect()
+
+    expect(router.push).not.toHaveBeenCalled()
+  })
+})

@@ -1,7 +1,7 @@
 <template>
   <transition
-    enter-active-class="transition-all duration-300 ease-[var(--ease-in-cubic)]"
-    leave-active-class="transition-all duration-300 ease-[var(--ease-in-cubic)]"
+    enter-active-class="transition-all duration-300 ease-[var(--ui-ease-enter)]"
+    leave-active-class="transition-all duration-300 ease-[var(--ui-ease-exit)]"
     enter-from-class="opacity-0"
     leave-to-class="opacity-0"
   >
@@ -24,7 +24,7 @@
           :class="[styles.controlBar.mainBar]"
         >
           <div :class="styles.controlBar.mainBarLeft">
-            <ControlBox>
+            <PlayerControlSurface>
               <!-- 上一集按钮 -->
               <EpisodeButton
                 type="playPrevious"
@@ -39,51 +39,33 @@
                 :disabled="!rootProps.hasNext"
                 :on-click="handlePlayNext"
               />
-            </ControlBox>
-            <ControlBox>
-              <!-- 音量控制 -->
-              <VolumeControl />
-            </ControlBox>
-            <ControlBox class="hidden lg:flex">
+            </PlayerControlSurface>
+            <!-- 音量胶囊向上扩展 -->
+            <VolumeControl />
+            <PlayerControlSurface class="hidden lg:flex">
               <TimeDisplay />
-            </ControlBox>
+            </PlayerControlSurface>
           </div>
           <div :class="styles.controlBar.mainBarCenter">
             <!-- 进度条 -->
-            <ProgressBar />
+            <ProgressBar data-app-player-progress />
           </div>
           <div :class="styles.controlBar.mainBarRight">
-            <ControlBox>
-              <ControlButtonGroup>
-                <template #expanded>
-                  <!-- 画面变换 -->
-                  <TransformButton />
-                  <!-- 视频色彩 -->
-                  <VideoEnhanceSettings />
-                  <!-- 音频轨道 -->
-                  <AudioTrackButton />
-                </template>
-                <!-- 字幕按钮 -->
-                <SubtitleButton />
-              </ControlButtonGroup>
-            </ControlBox>
+            <PlayerControlSurface>
+              <MoreButton />
+            </PlayerControlSurface>
 
-            <ControlBox>
-              <!-- 倍速控制 -->
-              <PlaybackRateButton />
-            </ControlBox>
-
-            <ControlBox>
+            <PlayerControlSurface>
               <!-- 画质控制 -->
               <QualityButton />
-            </ControlBox>
+            </PlayerControlSurface>
 
-            <ControlBox>
+            <PlayerControlSurface>
               <!-- 画中画 -->
               <PipButton />
               <!-- 全屏控制 -->
               <FullscreenButton />
-            </ControlBox>
+            </PlayerControlSurface>
           </div>
         </div>
       </div>
@@ -96,31 +78,26 @@ import { computed, shallowRef } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
-import AudioTrackButton from './AudioTrackButton.vue'
-import ControlBox from './ControlBox.vue'
-import ControlButtonGroup from './ControlButtonGroup.vue'
 import EpisodeButton from './EpisodeButton.vue'
 import FullscreenButton from './FullscreenButton.vue'
+import MoreButton from './MoreButton.vue'
 import PipButton from './PipButton.vue'
-import PlaybackRateButton from './PlaybackRateButton.vue'
 import PlayButton from './PlayButton.vue'
+import PlayerControlSurface from './PlayerControlSurface'
 import ProgressBar from './ProgressBar.vue'
 import QualityButton from './QualityButton.vue'
-import SubtitleButton from './SubtitleButton.vue'
 import TimeDisplay from './TimeDisplay.vue'
-import TransformButton from './TransformButton.vue'
-import VideoEnhanceSettings from './VideoEnhanceSettings.vue'
 import VolumeControl from './VolumeControl.vue'
 
 /** 样式抽象 */
 const styles = clsx({
   controlBar: {
     main: [
-      'pointer-events-auto relative',
+      'ui-z-elevated pointer-events-auto relative',
       'transform-gpu',
     ],
     bg: [
-      'absolute inset-0 top-[-200%]',
+      'absolute inset-0 top-[-300%]',
       'bg-[linear-gradient(to_top,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.32)_22%,rgba(0,0,0,0.26)_32%,rgba(0,0,0,0.20)_42%,rgba(0,0,0,0.14)_52%,rgba(0,0,0,0.08)_62%,rgba(0,0,0,0.03)_72%,rgba(0,0,0,0)_100%)]',
       'pointer-events-none',
     ],

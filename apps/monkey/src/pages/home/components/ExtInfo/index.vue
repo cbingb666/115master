@@ -3,7 +3,7 @@
     <div :class="styles.container.content">
       <!-- 错误状态 -->
       <div v-if="extInfo.error.value" :class="styles.states.error">
-        <LoadingError :message="extInfo.error.value" size="mini" />
+        <StatusFeedback status="error" size="xs" :padded="false" v-bind="errorFeedback(extInfo.error.value)" />
       </div>
 
       <!-- 加载骨架 -->
@@ -21,11 +21,10 @@
         <div :class="styles.cover.container">
           <a href="javascript:void(0)" :alt="extInfo.state.value?.title" :class="styles.cover.link">
             <Image
-              skeleton-mode="light"
               :src="extInfo.state.value?.cover?.url ?? ''"
               :alt="extInfo.state.value?.title ?? ''"
-              :referer="extInfo.state.value?.cover?.referer"
-              cache
+              :loader="coverLoader"
+              class="size-full"
             />
           </a>
         </div>
@@ -63,7 +62,7 @@
               <div :class="[styles.item.container, styles.secondary]">
                 <span :class="styles.item.label">日期</span>
                 <span v-if="extInfo.state.value?.date" :class="styles.item.value">
-                  {{ formatDate(extInfo.state.value?.date) }}
+                  {{ format.date(extInfo.state.value?.date) }}
                 </span>
                 <span v-else :class="styles.item.value">-</span>
               </div>
@@ -71,7 +70,7 @@
               <div :class="[styles.item.container, styles.secondary]">
                 <span :class="styles.item.label">时长</span>
                 <span v-if="extInfo.state.value?.duration" :class="styles.item.value">
-                  {{ formatDuration(extInfo.state.value?.duration) }}
+                  {{ format.duration(extInfo.state.value?.duration) }}
                 </span>
                 <span v-else :class="styles.item.value">-</span>
               </div>
@@ -141,13 +140,13 @@
 </template>
 
 <script setup lang="ts">
+import { Empty, Image, StatusFeedback } from '@115master/ui'
+import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
-import { onMounted, ref, watch } from 'vue'
-import Empty from '@/components/empty/Empty.vue'
-import Image from '@/components/Image/index.vue'
-import LoadingError from '@/components/LoadingError/index.vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { clsx } from '@/utils/clsx'
-import { formatDate, formatDuration } from '@/utils/format'
+import { errorFeedback } from '@/utils/errorFeedback'
+import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
 import { MissAV } from '@/utils/jav/missAV'
 
@@ -181,8 +180,8 @@ const styles = clsx({
   },
   // 标题样式
   title: {
-    container: 'text-md ml-2 text-neutral-500',
-    link: 'hover:text-primary line-clamp-1 transition-colors hover:underline',
+    container: 'text-md text-base-content/70 ml-2',
+    link: 'hover:text-primary line-clamp-1 transition-colors ease-[var(--ui-ease-standard)] hover:underline',
   },
   // 内容样式
   content: {
@@ -192,16 +191,16 @@ const styles = clsx({
   // 项目样式
   item: {
     container: 'flex items-start gap-2 text-xs',
-    label: 'h-5 w-8 shrink-0 text-neutral-500',
-    value: 'line-clamp-1 flex flex-1 flex-wrap gap-2 text-neutral-500',
-    link: 'hover:text-primary transition-colors hover:underline',
-    badge: 'rounded bg-neutral-100 px-1 py-[1px] text-xs hover:bg-neutral-100',
+    label: 'text-base-content/70 h-5 w-8 shrink-0',
+    value: 'text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2',
+    link: 'hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline',
+    badge: 'bg-base-200 hover:bg-base-200 rounded px-1 py-[1px] text-xs',
   },
   // 次要信息样式
-  secondary: 'opacity-40',
+  secondary: 'opacity-60',
   // 元信息样式
   meta: {
-    avNumber: 'absolute right-4 bottom-2 text-xs text-neutral-300',
+    avNumber: 'text-base-content/40 absolute right-4 bottom-2 text-xs',
   },
 })
 
@@ -239,6 +238,13 @@ const extInfo = useAsyncState(
     immediate: false,
   },
 )
+
+const coverLoader = computed(() => {
+  const referer = extInfo.state.value?.cover?.referer
+  if (!referer)
+    return undefined
+  return createGMImageLoader({ referer })
+})
 
 watch(extInfoRefVisible, (visible) => {
   if (visible) {

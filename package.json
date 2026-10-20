@@ -23,6 +23,8 @@
     "build:plus": "cross-env VITE_PLUS_VERSION=true turbo run build",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
+    "test:stories": "turbo run test:stories",
+    "test:inertness": "turbo run test:inertness",
     "test:watch": "turbo run test:watch",
     "test:ui": "turbo run test:ui",
     "test:coverage": "turbo run test:coverage",
@@ -30,18 +32,25 @@
     "lint:fix": "turbo run lint:fix",
     "lint:inspector": "pnpm dlx @eslint/config-inspector",
     "analyze": "turbo run analyze",
+    "storybook": "turbo run storybook",
+    "storybook:ui": "turbo run storybook --filter=@115master/ui",
+    "storybook:monkey": "turbo run storybook --filter=@115master/monkey",
+    "build-storybook": "turbo run build-storybook",
+    "verify": "pnpm type-check && pnpm test && pnpm test:stories && pnpm test:inertness && pnpm build-storybook",
+    "lint-staged": "lint-staged",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "changeset publish",
     "preinstall": "npx -y only-allow pnpm",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "clean:cache": "pnpm --include-workspace-root -r exec rm -rf .turbo .rollup.cache node_modules/.vite node_modules/.tmp",
+    "clean": "pnpm -r --if-present run clean && pnpm clean:cache && rm -rf node_modules"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^0.5.2",
     "@changesets/cli": "^2.29.8",
     "cross-env": "^10.1.0",
     "eslint": "^9.39.2",
-    "lint-staged": "^16.2.7",
+    "lint-staged": "^15.5.2",
     "simple-git-hooks": "^2.13.1",
     "turbo": "^2.3.4",
     "typescript": "^5.7.3"
@@ -50,6 +59,6 @@
     "pre-commit": "pnpm type-check && pnpm lint-staged"
   },
   "lint-staged": {
-    "*": "eslint --fix"
+    "*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,json,jsonc,json5,yaml,yml,css,scss,less,html,md}": "eslint --fix"
   }
 }

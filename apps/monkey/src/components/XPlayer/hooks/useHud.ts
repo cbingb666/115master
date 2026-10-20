@@ -1,17 +1,11 @@
 import type { PlayerContext } from './usePlayerProvide'
 import type { HudMessage } from '@/components/XPlayer/components/HUD/index'
-import { computed, h, onUnmounted, shallowRef, watch } from 'vue'
-import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
-import {
-  ICONS,
-} from '@/components/XPlayer/index.const'
+import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import { getVolumeIcon } from '@/components/XPlayer/utils/icon'
-import { formatTime } from '@/components/XPlayer/utils/time'
+import { I } from '@/icons'
 
 /** 消息持续时间选项 */
 const DurationOptions = {
-  // 快速
-  Fast: 500,
   // 正常
   Normal: 1500,
   // 长
@@ -65,16 +59,6 @@ export function useHud(ctx: PlayerContext) {
     currentMessage.value = null
   }
 
-  /** 获取当前播放进度百分比 */
-  const getCurrentProgressPercentage = () => {
-    if (!ctx.playerCore.value)
-      return 0
-
-    return ctx.playerCore.value.duration > 0
-      ? (ctx.playerCore.value.currentTime / ctx.playerCore.value.duration) * 100
-      : 0
-  }
-
   /** 显示进度跳转HUD */
   const showProgressJump = (digit: number) => {
     /** 计算百分比 */
@@ -89,7 +73,7 @@ export function useHud(ctx: PlayerContext) {
     // 显示HUD
     show({
       title: digit === 0 ? '跳转到开头' : `跳转到 ${digit}0%`,
-      icon: ICONS.ICON_LOCATION_ON,
+      icon: I.LOCATION_ON,
       value: timeString,
       progress: {
         max: 100,
@@ -152,40 +136,8 @@ export function useHud(ctx: PlayerContext) {
       return
     show({
       title: '倍速',
-      icon: ICONS.ICON_TIMER,
+      icon: I.TIMER,
       value: playbackRate,
-    })
-  }
-
-  // 监听字幕变化
-  if (ctx.subtitles) {
-    const { current, currentIndex, total } = ctx.subtitles
-    watch(current, (newSubtitle) => {
-      const icon = newSubtitle ? ICONS.ICON_SUBTITLES : ICONS.ICON_SUBTITLES_OFF
-
-      if (!newSubtitle) {
-        show({
-          title: '字幕',
-          icon,
-          value: '关闭',
-        })
-        return
-      }
-
-      /** 使用组件渲染字幕信息 */
-      const value = h(SubtitleDisplay, {
-        label: newSubtitle.label,
-        format: newSubtitle.format,
-        source: newSubtitle.source,
-        subtitleIndex: currentIndex.value,
-        total: total.value,
-      })
-
-      show({
-        title: '字幕',
-        icon,
-        value,
-      })
     })
   }
 
@@ -199,7 +151,7 @@ export function useHud(ctx: PlayerContext) {
         return
       show({
         title: '旋转',
-        icon: ICONS.ICON_ROTATE,
+        icon: I.ROTATE,
         value: `${newRotate}°`,
       })
     })
@@ -208,7 +160,7 @@ export function useHud(ctx: PlayerContext) {
     watch(flipX, (newFlipX: boolean) => {
       show({
         title: '水平翻转',
-        icon: ICONS.ICON_FLIP_X,
+        icon: I.FLIP_X,
         value: newFlipX ? '开启' : '关闭',
         iconClass: newFlipX ? 'text-base-content' : 'text-base-content/70',
       })
@@ -218,52 +170,10 @@ export function useHud(ctx: PlayerContext) {
     watch(flipY, (newFlipY: boolean) => {
       show({
         title: '垂直翻转',
-        icon: ICONS.ICON_FLIP_Y,
+        icon: I.FLIP_Y,
         value: newFlipY ? '开启' : '关闭',
         iconClass: newFlipY ? 'text-base-content' : 'text-base-content/70',
       })
-    })
-  }
-
-  /** 显示快进 / 后退HUD */
-  const showFastJumpHud = (value: number, isPercent = false) => {
-    /** 计算当前进度百分比 */
-    const currentProgress = getCurrentProgressPercentage()
-    const isForward = value > 0
-    const dirText = isForward ? '+' : '-'
-    const absValue = Math.abs(value)
-    /** 如果是百分比模式，value 已经是百分比值（例如 1），直接使用 */
-    const title = isPercent ? `${dirText}${absValue}%` : `${dirText}${(absValue)}s`
-    const icon = isForward ? ICONS.ICON_FAST_FORWARD : ICONS.ICON_FAST_REWIND
-
-    // 创建消息并添加进度信息
-    show({
-      title,
-      value: formatTime(ctx.playerCore.value?.currentTime || 0),
-      icon,
-      progress: {
-        max: 100,
-        min: 0,
-        value: currentProgress,
-      },
-      duration: DurationOptions.Fast,
-    })
-  }
-
-  /** 显示长按快进HUD */
-  const showLongPressFastForward = () => {
-    const rate = ctx.playbackRate.longPressRate
-    /** 计算当前进度百分比 */
-    const currentProgress = getCurrentProgressPercentage()
-    show({
-      title: `快速播放 ${rate.value}x`,
-      icon: ICONS.ICON_ROCKET_LAUNCH,
-      value: `${formatTime(ctx.playerCore.value?.currentTime || 0)}`,
-      progress: {
-        max: 100,
-        min: 0,
-        value: currentProgress,
-      },
     })
   }
 
@@ -280,11 +190,9 @@ export function useHud(ctx: PlayerContext) {
     show,
     clear,
     showProgressJump,
-    showFastJumpHud,
     showMute,
     showPlaybackRate,
     showVolume,
-    showLongPressFastForward,
     showResumeSuspended,
   }
 }

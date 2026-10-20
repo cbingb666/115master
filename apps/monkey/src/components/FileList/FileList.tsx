@@ -1,0 +1,76 @@
+import type { Share } from '@115master/drive115'
+import type { PropType, SlotsType, VNodeChild } from 'vue'
+import { defineComponent } from 'vue'
+import { getFilesItemId } from '@/utils/filesItem'
+import FileListViewport from './FileListViewport.vue'
+
+const FileList = defineComponent({
+  name: 'FileList',
+  props: {
+    active: {
+      type: Boolean,
+      default: true,
+    },
+    items: {
+      type: Array as PropType<Share.Entity.FilesItem[]>,
+      default: () => [],
+    },
+    viewType: {
+      type: String as PropType<'card' | 'list'>,
+      default: 'list',
+    },
+    getScrollElement: {
+      type: Function as PropType<() => HTMLElement | undefined>,
+      default: undefined,
+    },
+    loading: {
+      type: Boolean,
+      default: false,
+    },
+    refreshing: {
+      type: Boolean,
+      default: false,
+    },
+    infinite: {
+      type: Boolean,
+      default: false,
+    },
+    hasMore: {
+      type: Boolean,
+      default: false,
+    },
+    loadingMore: {
+      type: Boolean,
+      default: false,
+    },
+    loadMoreError: {
+      type: Object as PropType<Error | string | null>,
+      default: null,
+    },
+    onLoadMore: {
+      type: Function as PropType<() => void | Promise<unknown>>,
+      default: () => {},
+    },
+    error: {
+      type: Object as PropType<Error | string | null>,
+      default: null,
+    },
+    empty: {
+      type: Boolean,
+      default: false,
+    },
+    emptyDescription: {
+      type: String,
+      default: '暂无文件',
+    },
+  },
+  slots: Object as SlotsType<{
+    item: (props: { item: Share.Entity.FilesItem, index: number }) => VNodeChild
+    overlay: () => VNodeChild
+  }>,
+  setup: (props, { slots }) => {
+    return () => <FileListViewport {...props} getKey={getFilesItemId}>{slots}</FileListViewport>
+  },
+})
+
+export default FileList

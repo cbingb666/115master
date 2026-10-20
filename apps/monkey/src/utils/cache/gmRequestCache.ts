@@ -1,7 +1,7 @@
-import type { RequestOptions } from '@/utils/request/types'
+import type { IRequestCache, RequestOptions } from '@115master/shared'
+import { CacheCore } from '@115master/shared'
 import { appLogger } from '@/utils/logger'
-import { CacheCore } from './core'
-import { STORE_NAME } from './core/const'
+import { STORE_NAME } from './const'
 
 /** 可序列化的响应数据 */
 export interface SerializableResponse {
@@ -26,7 +26,7 @@ export interface GMRequestCacheItem {
  * GMRequest 缓存管理器
  * 用于缓存 GMRequest 的请求结果
  */
-export class GMRequestCache {
+export class GMRequestCache implements IRequestCache {
   /** 日志 */
   protected logger = appLogger.sub('GMRequestCache')
   /** 缓存实例 */
@@ -44,6 +44,7 @@ export class GMRequestCache {
       name: STORE_NAME,
       storeName,
       enableQuotaManagement: true,
+      logger: appLogger.sub('GMRequestCache'),
     })
     this.defaultCacheTime = defaultCacheTime
   }

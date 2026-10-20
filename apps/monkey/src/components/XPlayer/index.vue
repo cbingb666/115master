@@ -6,98 +6,113 @@
       { [styles.fullscreen]: fullscreen.isFullscreen },
     ]"
   >
-    <!-- SVG滤镜定义，使用v-html渲染 -->
-    <div v-html="videoEnhance.renderFilter.value" />
+    <PopupHost class="contents" @active-change="handlePopupActive">
+      <!-- SVG滤镜定义，使用v-html渲染 -->
+      <div v-html="videoEnhance.renderFilter.value" />
 
-    <!-- 视频容器 -->
-    <div
-      ref="playerElementRef"
-      :class="styles.videoPlayer"
-      :style="[
-        transform.transformStyle.value,
-        videoEnhance.getFilterStyle.value,
-      ]"
-    />
+      <!-- 视频容器 -->
+      <div
+        ref="playerElementRef"
+        :class="styles.videoPlayer"
+        :style="[
+          transform.transformStyle.value,
+          videoEnhance.getFilterStyle.value,
+        ]"
+      />
 
-    <!-- 播放/暂停动画 -->
-    <PlayAnimation />
+      <!-- 播放/暂停动画 -->
+      <PlayAnimation />
 
-    <!-- 字幕 -->
-    <Subtitle />
+      <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
 
-    <!-- 视频控制栏 -->
-    <Controls>
-      <ControlsHeader>
-        <template #left>
-          <slot name="headerLeft" v-bind="{ ctx }" />
-        </template>
-        <template #right>
-          <slot name="headerRight" v-bind="{ ctx }" />
-        </template>
-      </ControlsHeader>
-      <SubtitleInfo />
-      <ControlsMask />
-      <ControlsBar />
-    </Controls>
+      <!-- 字幕 -->
+      <Subtitle />
 
-    <!-- 状态HUD显示 -->
-    <HUD />
+      <!-- 视频控制栏 -->
+      <Controls>
+        <ControlsHeader>
+          <template v-if="$slots.headerLeading" #leading>
+            <slot name="headerLeading" v-bind="{ ctx }" />
+          </template>
+          <template #left>
+            <slot name="headerLeft" v-bind="{ ctx }" />
+          </template>
+          <template v-if="$slots.headerDetails" #details>
+            <slot name="headerDetails" v-bind="{ ctx }" />
+          </template>
+          <template #right>
+            <div class="flex items-center gap-2">
+              <SourceWarning :warning="source.warning.value" />
+              <slot name="headerRight" v-bind="{ ctx }" />
+            </div>
+          </template>
+        </ControlsHeader>
+        <ControlsMask />
+        <ControlsBar />
+      </Controls>
 
-    <!-- 错误提示 -->
-    <LoadingError
-      v-if="playerCore?.loadError"
-      :class="styles.error"
-      :message="playerCore.loadError"
-      :closable="true"
-      close-text="忽略错误"
-      @close="playerCore.loadError = undefined"
-    />
+      <!-- 状态HUD显示 -->
+      <HUD />
 
-    <!-- 加载动画 -->
-    <Loading v-else-if="playerCore?.isLoading" />
+      <!-- 错误提示 -->
+      <ErrorStatusFeedback
+        v-if="playerCore?.loadError"
+        :class="styles.error"
+        :error="playerCore.loadError"
+        title="播放器错误"
+        detail-label="查看播放器错误"
+        close-label="忽略错误"
+        :on-close="closeError"
+      />
 
-    <!-- 调试面板 -->
-    <Statistics />
+      <!-- 加载动画 -->
+      <Loading v-else-if="playerCore?.isLoading" />
 
-    <!-- 右键菜单 -->
-    <ContextMenu>
-      <template #aboutContent>
-        <slot name="aboutContent" />
-      </template>
-    </ContextMenu>
+      <!-- 调试面板 -->
+      <Statistics />
 
-    <!-- 恢复容器 -->
-    <div
-      v-if="source.isInterrupt.value"
-      :class="styles.resumeContainer"
-    >
-      <button :class="styles.resumeButton" @click="source.resumeSource">
-        恢复播放
-      </button>
-    </div>
+      <!-- 右键菜单 -->
+      <ActionMenu
+        :open="contextMenu.visible.value"
+        :position="contextMenu.position.value"
+        :groups="contextMenu.groups.value"
+        aria-label="播放器操作"
+        @update:open="(visible: boolean) => contextMenu.visible.value = visible"
+      />
+
+      <!-- 恢复容器 -->
+      <div
+        v-if="source.isInterrupt.value"
+        :class="styles.resumeContainer"
+      >
+        <Button variant="solid" :class="styles.resumeButton" @click="source.resumeSource">
+          恢复播放
+        </Button>
+      </div>
+    </PopupHost>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
-import { shallowRef, watch, watchEffect } from 'vue'
-import LoadingError from '@/components/LoadingError/index.vue'
+import { ActionMenu, Button, PopupHost } from '@115master/ui'
+import { shallowRef, watch } from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { clsx } from '@/utils/clsx'
-import ContextMenu from './components/ContextMenu/index.vue'
 import ControlsBar from './components/Controls/ControlBar.vue'
 import ControlsHeader from './components/Controls/ControlHeader.vue'
 import ControlsMask from './components/Controls/ControlMask.vue'
 import Controls from './components/Controls/index.vue'
-import SubtitleInfo from './components/Controls/SubtitleInfo.vue'
+import SourceWarning from './components/Controls/SourceWarning.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
+import SeekAnimation from './components/SeekAnimation/index.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
-import { usePortalProvider } from './hooks/usePortal'
 
 /** 属性 */
 const props = withDefaults(defineProps<XPlayerProps>(), {
@@ -117,12 +132,14 @@ const emit = defineEmits<XPlayerEmit>()
 
 /** 插槽 */
 defineSlots<{
+  /** 头部返回入口 */
+  headerLeading?: (props: { ctx: PlayerContext }) => void
   /** 头部左侧插槽 */
   headerLeft: (props: { ctx: PlayerContext }) => void
+  /** 头部辅助信息 */
+  headerDetails?: (props: { ctx: PlayerContext }) => void
   /** 头部右侧插槽 */
   headerRight: (props: { ctx: PlayerContext }) => void
-  /** 关于内容插槽 */
-  aboutContent: () => void
 }>()
 
 const styles = clsx({
@@ -133,22 +150,14 @@ const styles = clsx({
   error:
     'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transform',
   resumeContainer:
-    'absolute inset-0 z-2 flex items-center justify-center bg-black/90',
-  resumeButton: 'btn',
+    'ui-z-cover absolute inset-0 flex items-center justify-center bg-black/90',
+  resumeButton: '',
 })
 
 /** 根元素 */
 const rootRef = shallowRef<HTMLElement | null>(null)
 /** 原生视频元素 */
 const playerElementRef = shallowRef<HTMLDivElement | null>(null)
-/** 弹出层上下文 */
-const portalContext = usePortalProvider()
-
-// 使用 rootRef 作为弹出层容器
-watchEffect(() => {
-  portalContext.container.value = rootRef.value ?? undefined
-})
-
 /** 视频播放器上下文 */
 const ctx = usePlayerProvide(
   {
@@ -166,7 +175,19 @@ const {
   videoEnhance,
   playerCore,
   controls,
+  contextMenu,
 } = ctx
+
+function handlePopupActive(active: boolean) {
+  ctx.popupActive.value = active
+  controls.setHasOpenPopup(active)
+  controls.setDisabledHideOnMouseLeave(active)
+}
+
+function closeError() {
+  if (playerCore.value)
+    playerCore.value.loadError = undefined
+}
 
 // 监听控制栏可见性，直接设置光标样式
 watch(
@@ -184,5 +205,6 @@ defineExpose({
   togglePlay: playerCore.value?.togglePlay,
   interruptSource: source.interruptSource,
   seekTo: playerCore.value?.seek,
+  wakeControls: controls.wake,
 })
 </script>

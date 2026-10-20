@@ -1,0 +1,208 @@
+import type { PropType } from 'vue'
+import { Api } from '@115master/drive115'
+import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
+import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { I, Icon } from '@/icons'
+import { useTagStore } from '@/store/tagList'
+import { errorFeedback } from '@/utils/errorFeedback'
+import './TagFilterOptions.css'
+
+const { LabelColor } = Api.TagApi.Req
+
+const TagFilterOptions = defineComponent({
+  name: 'TagFilterOptions',
+  props: {
+    value: {
+      type: Array as PropType<readonly string[]>,
+      required: true,
+    },
+    onApply: {
+      type: Function as PropType<(ids: string[]) => void>,
+      default: undefined,
+    },
+    onCancel: {
+      type: Function as PropType<() => void>,
+      default: undefined,
+    },
+    onManage: {
+      type: Function as PropType<() => void>,
+      default: undefined,
+    },
+    actions: {
+      type: Boolean,
+      default: true,
+    },
+    scrollable: {
+      type: Boolean,
+      default: true,
+    },
+    onUpdateValue: {
+      type: Function as PropType<(ids: string[]) => void>,
+      default: undefined,
+    },
+  },
+  setup(props) {
+    const store = useTagStore()
+    const keyword = ref('')
+    const selected = shallowRef(new Set(props.value))
+    const label = `tag-filter-label-${useId()}`
+    const list = computed(() => {
+      const value = keyword.value.trim().toLowerCase()
+      if (!value)
+        return store.tags
+      return store.tags.filter(tag => tag.name.toLowerCase().includes(value))
+    })
+    function order(value: Set<string>) {
+      const known = store.tags.filter(tag => value.has(tag.id)).map(tag => tag.id)
+      const found = new Set(known)
+      return [...known, ...[...value].filter(id => !found.has(id)).sort()]
+    }
+    const ids = computed(() => order(selected.value))
+
+    function update(value: Set<string>) {
+      selected.value = value
+      props.onUpdateValue?.(order(value))
+    }
+
+    function toggle(id: string, on: boolean) {
+      const next = new Set(selected.value)
+      if (on)
+        next.add(id)
+      else
+        next.delete(id)
+      update(next)
+    }
+
+    onMounted(() => {
+      if (store.tags.length === 0 && !store.loading)
+        void store.load()
+    })
+    watch(() => props.value, value => selected.value = new Set(value))
+
+    return () => (
+      <section
+        class={[
+          'tag-filter w-full sm:w-96',
+          props.scrollable && ['tag-filter--immersive', ...scrollbar()],
+        ]}
+        aria-labelledby={label}
+      >
+        <div class="tag-filter__header px-4 pt-3 pb-2">
+          <div class="flex items-start justify-between gap-3 pb-2">
+            <div>
+              <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
+            </div>
+            {selected.value.size > 0 && (
+              <Button variant="ghost" size="xs" onClick={() => update(new Set())}>
+                清除
+              </Button>
+            )}
+          </div>
+
+          {store.tags.length > 0 && (
+            <Input
+              size="sm"
+              shape="pill"
+              class="w-full"
+              value={keyword.value}
+              placeholder="搜索标签"
+              aria-label="搜索标签"
+              onInput={event => keyword.value = (event.target as HTMLInputElement).value}
+            >
+              {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="text-base-content/50" /> }}
+            </Input>
+          )}
+
+        </div>
+
+        <div class="flex min-h-20 flex-col px-4 pb-3">
+          {store.error
+            ? (
+                <div class="flex items-center justify-center py-6">
+                  <StatusFeedback
+                    status="error"
+                    {...errorFeedback(store.error)}
+                    retryLabel="重试"
+                    onRetry={() => store.load()}
+                  />
+                </div>
+              )
+            : store.loading
+              ? (
+                  <div class="flex items-center justify-center py-6">
+                    <span class="loading loading-spinner loading-md text-base-content/40" />
+                  </div>
+                )
+              : store.tags.length === 0
+                ? (
+                    <Empty description="暂无标签">
+                      {{
+                        icon: () => <Icon name={I.TAG} size="custom" />,
+                        default: () => props.onManage && (
+                          <Button variant="ghost" size="sm" onClick={() => props.onManage?.()}>
+                            去标签管理
+                          </Button>
+                        ),
+                      }}
+                    </Empty>
+                  )
+                : list.value.length === 0
+                  ? <p class="text-base-content/60 py-6 text-center text-sm">无匹配标签</p>
+                  : (
+                      <ul class="flex flex-col gap-1">
+                        {list.value.map((tag) => {
+                          const blank = tag.color === LabelColor.Blank
+                          return (
+                            <li key={tag.id}>
+                              <label class="hover:bg-base-content/5 flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5">
+                                <input
+                                  type="checkbox"
+                                  class="checkbox checkbox-sm checkbox-primary flex-none"
+                                  checked={selected.value.has(tag.id)}
+                                  onChange={event => toggle(tag.id, (event.target as HTMLInputElement).checked)}
+                                />
+                                <span
+                                  class={[
+                                    'size-4 flex-none rounded-full',
+                                    blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                                  ]}
+                                  style={blank ? undefined : { backgroundColor: tag.color }}
+                                />
+                                <span class="min-w-0 flex-1 truncate text-sm" title={tag.name}>{tag.name}</span>
+                              </label>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    )}
+        </div>
+
+        {props.actions && (
+          <div class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
+            <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
+            <div class="flex items-center gap-2">
+              {props.onCancel && (
+                <Button data-cancel-tags="" variant="glass-floating" size="sm" onClick={() => props.onCancel?.()}>
+                  取消
+                </Button>
+              )}
+              {props.onApply && (
+                <Button
+                  data-apply-tags=""
+                  variant="glass-floating"
+                  color="primary"
+                  size="sm"
+                  onClick={() => props.onApply?.(ids.value)}
+                >
+                  应用筛选
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    )
+  },
+})
+
+export default TagFilterOptions

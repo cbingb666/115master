@@ -2,12 +2,7 @@
   <div :class="styles.container.main">
     <!-- 主内容区域 -->
     <div :class="styles.container.pageMain">
-      <div
-        :class="[
-          styles.player.container,
-          preferences.showPlaylist && styles.player.containerFold,
-        ]"
-      >
+      <div data-app-video-player :class="styles.player.container">
         <!-- 视频播放器 -->
         <XPlayer
           ref="xplayerRef"
@@ -37,6 +32,7 @@
           :subtitles-loading="DataSubtitles.isLoading"
           :subtitles-ready="DataSubtitles.isReady"
           :shortcuts-ext="extShortcuts"
+          :context-menu-groups="contextActions"
           :has-previous="hasPrevious"
           :has-next="hasNext"
           :on-thumbnail-request="onThumbnailRequest"
@@ -48,49 +44,72 @@
           :on-ended="handleVideoEnded"
           @play-previous="playPrevious"
           @play-next="playNext"
+          @open-preferences="openPreferences"
         >
-          <template #headerLeft="{ ctx }">
+          <template #headerLeading>
+            <BackButton :cid="DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined" />
+          </template>
+          <template #headerLeft>
             <HeaderInfo
               :file-info="DataFileInfo"
               :playlist="DataPlaylist"
-              :ctx="ctx"
-            >
-              <FileActionMenu :actions="FileActions" :ctx="ctx" />
-            </HeaderInfo>
+            />
           </template>
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
-              <ControlBox v-if="isMac && DataFileInfo.isReady" @click="handleLocalPlay('iina')">
+              <MagnetDownload
+                :cid="fileReady ? DataFileInfo.state.parent_id : undefined"
+                :path="DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []"
+              />
+
+              <UploadButton
+                :tasks="uploads.tasks.value"
+                :scanning="uploads.scanning.value"
+                player
+                @open="uploads.open.value = true"
+              />
+
+              <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
+
+              <PlayerControlSurface v-if="isMac">
                 <!-- IINA 播放按钮 -->
-                <button
-                  :class="styles.controls.btn.root"
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  aria-label="IINA 播放"
+                  class="disabled:opacity-20"
+                  :disabled="!fileReady"
                   :title="getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')"
+                  @click="handleLocalPlay('iina')"
                 >
                   <img
                     :class="styles.controls.iinaIcon"
                     :src="iinaIcon"
                     alt="IINA"
                   >
-                </button>
-              </ControlBox>
+                </Button>
+              </PlayerControlSurface>
 
-              <ControlBox>
+              <PlayerControlSurface>
                 <!-- 播放列表切换按钮 -->
-                <button
-                  :class="styles.controls.btn.root"
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  aria-label="播放列表"
+                  data-app-playlist-trigger
                   :title="getActionNameTip(ctx, '播放列表', 'toggleShowSider')"
                   @click="togglePlaylist"
                 >
                   <Icon
-                    :icon="ICON_PLAYLIST"
-                    :class="[styles.controls.btn.icon]"
+                    :name="I.PLAYLIST"
+                    :class="styles.controls.btn.icon"
                   />
-                </button>
-              </ControlBox>
+                </Button>
+              </PlayerControlSurface>
             </div>
           </template>
-          <template #aboutContent>
-            <About />
+          <template #headerDetails>
+            <HeaderTags :file-info="DataFileInfo" :playlist="DataPlaylist" />
           </template>
         </XPlayer>
       </div>
@@ -102,30 +121,27 @@
       <MovieInfo :movie-infos="DataMovieInfo" />
     </div>
 
-    <!-- Overlay 遮罩 -->
-    <div
-      :data-visible="preferences.showPlaylist"
-      :class="styles.sidebar.overlay"
-      @click="handleClosePlaylist"
-    />
-
-    <!-- Playlist 侧边栏 -->
-    <div
-      :data-visible="preferences.showPlaylist"
-      :class="styles.sidebar.content"
+    <Drawer
+      v-model:open="preferences.showPlaylist"
+      label="播放列表"
+      size="md"
+      overlay-handle
+      class="app-playlist-drawer [&.ui-drawer--bottom]:[--app-playlist-handle-space:var(--ui-drawer-handle-size)]"
+      data-app-xplayer-shortcuts
     >
       <Playlist
         :pick-code="params.pickCode.value"
         :playlist="DataPlaylist"
-        :visible="preferences.showPlaylist"
         @play="handleChangeVideo"
         @close="handleClosePlaylist"
       />
-    </div>
+    </Drawer>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { Share } from '@115master/drive115'
+import type { ActionMenuGroup } from '@115master/ui'
 import type { FileActionMenuTypes } from './components/FileActionMenu'
 import type {
   ActionKey,
@@ -133,45 +149,54 @@ import type {
   ActionMap,
   ShortcutsExt,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type XPlayerInstance from '@/components/XPlayer/index.vue'
 import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
-import type { Entity } from '@/utils/drive115'
-import { Icon } from '@iconify/vue'
+import { Button, Drawer } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
-import { computed, h, nextTick, onMounted, ref, shallowRef, toValue } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from 'vue'
+import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
-import ControlBox from '@/components/XPlayer/components/Controls/ControlBox.vue'
-import { ACTION_GROUPS } from '@/components/XPlayer/components/Shortcuts/shortcuts.const'
+import { usePlayerPreferencesDialog } from '@/components/Preferences'
+import UploadButton from '@/components/Uploads/UploadButton.vue'
+import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import XPlayer from '@/components/XPlayer/index.vue'
-import { controlRightStyles } from '@/components/XPlayer/styles/common'
-import { formatTime } from '@/components/XPlayer/utils/time'
+import { controlStyles } from '@/components/XPlayer/styles/common'
 import { PLUS_VERSION } from '@/constants'
+import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
+import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
+import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useLockFn } from '@/hooks/useLockFn'
-import { ICON_DRIVE_FILE_MOVE, ICON_PLAYLIST, ICON_STAR, ICON_STAR_FILL } from '@/icons'
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import { I, Icon } from '@/icons'
+import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
+import { uploads } from '@/uploads/runtime'
+import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { clsx } from '@/utils/clsx'
-import { core115 } from '@/utils/core115'
-import { drive115 } from '@/utils/drive115'
-import { formatFileSize } from '@/utils/format'
+import { drive115 } from '@/utils/drive115Instance'
 import { getAvNumber } from '@/utils/getNumber'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
-import About from './components/About/index.vue'
+import BackButton from './components/BackButton.vue'
 import { FileActionMenu } from './components/FileActionMenu'
+import { groupFileActions } from './components/FileActionMenu/groups'
+import HeaderTags from './components/HeaderInfo/HeaderTags.vue'
 import HeaderInfo from './components/HeaderInfo/index.vue'
+import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'
-import Playlist from './components/Playlist/index.vue'
+import Playlist from './components/Playlist'
 import { useDataFileInfo } from './data/useDataFileInfo'
 import { useDataHistory } from './data/useDataHistory'
 import { useMark } from './data/useDataMark'
 import { useDataMovieInfo } from './data/useDataMovieInfo'
 import { useDataPlaylist } from './data/useDataPlaylist'
 import { useParamsVideoPage } from './data/useParamsVideoPage'
-import { usePreferences } from './data/usePreferences'
 import { useDataSubtitles } from './data/useSubtitlesData'
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
@@ -182,48 +207,21 @@ const styles = clsx({
     main: [
       'flex flex-col items-center',
       'min-h-screen gap-5',
-      'bg-base-100 text-gray-100',
-      'sm:[--app-xplayer-ratio:0.3] md:[--app-xplayer-ratio:0.518] lg:[--app-xplayer-ratio:0.618] 2xl:[--app-xplayer-ratio:0.718]',
-      '[--app-playlist-ratio:calc(1-var(--app-xplayer-ratio))]',
-      '[--app-xplayer-width:calc(100%*var(--app-xplayer-ratio))]',
-      '[--app-playlist-width:calc(100%*var(--app-playlist-ratio))]',
+      'bg-base-100 text-base-content',
       'relative',
     ],
     pageMain: ['relative h-screen w-full overflow-hidden bg-black'],
-    pageFlow: 'flex w-full flex-col gap-8 px-6 py-8 xl:px-36',
+    pageFlow: 'bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36',
   },
   // 播放器样式
   player: {
     container:
-      ['relative flex h-screen w-full transform-gpu items-center justify-center transition-all duration-200 ease-[var(--app-ease-in-out-cubic)] will-change-contents'],
-    containerFold: [
-      'w-(--app-xplayer-width)!',
-    ],
+      ['relative flex h-screen w-full items-center justify-center'],
     video: 'absolute m-auto h-full w-full overflow-hidden',
-  },
-  // 侧边栏样式
-  sidebar: {
-    overlay: [
-      'fixed inset-0 z-10',
-      'bg-black/40',
-      'cursor-pointer',
-      'transition-opacity duration-300 ease-[var(--app-ease-in-out-sine)]',
-      'pointer-events-none opacity-0',
-      'data-[visible=true]:opacity-100',
-      'data-[visible=true]:pointer-events-auto',
-    ],
-    content: [
-      'fixed inset-y-0 right-0 z-20',
-      'w-(--app-playlist-width)',
-      'h-screen',
-      'transition-transform duration-300 ease-[var(--app-ease-out-cubic)]',
-      'translate-x-full',
-      'data-[visible=true]:translate-x-0',
-    ],
   },
   // 控制样式
   controls: {
-    btn: controlRightStyles.btn,
+    btn: controlStyles.btn,
     iinaIcon: 'size-7 contrast-200 grayscale invert',
   },
 })
@@ -233,7 +231,13 @@ const logger = appLogger.sub('Video')
 /** 播放器 Ref */
 const xplayerRef = ref<InstanceType<typeof XPlayerInstance>>()
 /** 偏好设置 */
-const preferences = usePreferences()
+const preferences = usePlayerPreferences()
+const showPreferences = usePlayerPreferencesDialog()
+
+function openPreferences(tab: SettingsTab) {
+  showPreferences(tab)
+}
+
 /** 参数 */
 const params = useParamsVideoPage()
 /** 视频源 */
@@ -252,6 +256,14 @@ const DataPlaylist = useDataPlaylist()
 const DataHistory = useDataHistory()
 /** 收藏 */
 const DataMark = useMark(DataFileInfo)
+/** 文件基础操作 */
+const fileAction = useFileAction()
+/** 移动操作 */
+const moveAction = useMoveAction()
+/** 删除操作 */
+const deleteAction = useDeleteAction()
+/** 打标签操作 */
+const tagAction = useTagAction({ onApplied: refreshFile })
 /** 是否正在切换视频 */
 const changeing = shallowRef(false)
 /** 视频尺寸 */
@@ -286,6 +298,24 @@ const currentPlaylistIndex = computed(() => {
     item => item.pc === params.pickCode.value,
   )
 })
+/** 当前视频对应的文件项 */
+const currentItem = computed(() => {
+  if (!DataPlaylist.state || currentPlaylistIndex.value < 0) {
+    return
+  }
+  return DataPlaylist.state.data[currentPlaylistIndex.value]
+})
+/** 数据加载只改变可用性，工具栏始终保留完整布局。 */
+const fileReady = computed(() => DataFileInfo.isReady
+  && !!DataFileInfo.state.file_id
+  && DataFileInfo.state.pick_code === params.pickCode.value)
+const playlistReady = computed(() => {
+  const path = DataPlaylist.state?.path ?? []
+  return fileReady.value
+    && DataPlaylist.isReady
+    && path[path.length - 1]?.cid === DataFileInfo.state.parent_id
+    && !!currentItem.value
+})
 /** 是否有上一集 */
 const hasPrevious = computed(() => {
   if (currentPlaylistIndex.value < 0) {
@@ -306,8 +336,30 @@ const hasNext = computed(() => {
  */
 const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   {
+    id: 'top',
+    disabled: !playlistReady.value,
+    label: currentItem.value?.is_top ? '取消置顶' : '置顶',
+    icon: currentItem.value?.is_top ? I.TOP_SOLID : I.TOP,
+    iconColor: currentItem.value?.is_top ? 'text-primary' : undefined,
+    onAction: async (ctx) => {
+      if (!currentItem.value || !params.pickCode.value)
+        return
+      const top = !currentItem.value.is_top
+      if (!await fileAction.topBatch([currentItem.value]))
+        return
+      DataPlaylist.updateItemTop(params.pickCode.value, top)
+      ctx.hud?.show({
+        title: top ? '已置顶' : '取消置顶',
+        icon: top ? I.TOP_SOLID : I.TOP,
+        iconClass: top ? 'text-primary' : '',
+      })
+    },
+  },
+  {
+    id: 'move',
+    disabled: !fileReady.value,
     label: '移动',
-    icon: ICON_DRIVE_FILE_MOVE,
+    icon: I.MOVE,
     onAction: async (ctx) => {
       // 检查文件信息是否可用
       if (!DataFileInfo.state?.file_id) {
@@ -315,72 +367,62 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
         return
       }
 
-      // 确保已加载 SDK
-      await core115.load()
-
-      // 检查 Core SDK 是否可用
-      if (!core115.global.Core?.TreeDG) {
-        logger.error('Core SDK not available')
-        return
-      }
-
-      // 设置 Core.FileConfig，确保移动操作能正确执行
-      if (core115.global.Core.FileConfig) {
-        core115.global.Core.FileConfig.aid = Number(DataFileInfo.state.parent_id) || 0
-        core115.global.Core.FileConfig.cid = params.cid.value || '0'
-      }
-
-      /** 创建模拟 jQuery 对象 */
-      const fileObject = core115.createMockjQueryObject({
-        file_type: '1', // 1=文件, 0=目录
-        file_id: DataFileInfo.state.file_id,
-        cate_id: DataFileInfo.state.parent_id || '',
-        area_id: '0', // 默认 area
-      })
-
       logger.info('Starting file move operation:', {
         fileId: DataFileInfo.state.file_id,
         fileName: DataFileInfo.state.file_name,
         parentId: DataFileInfo.state.parent_id,
       })
 
-      // 调用 115 官方 SDK 的移动功能
-      core115.global.Core.TreeDG.Show({
-        list: [fileObject],
-        type: 'move',
-        has_dir: false,
-        callback: async (result?: any) => {
-          logger.info('File move callback triggered', result)
+      /** 当前文件项（移动 API 使用） */
+      const fileItem = currentItem.value
+        ?? { fc: 1, fid: DataFileInfo.state.file_id } as Share.Entity.FilesItem
+      /** 源目录（移动后 DataFileInfo 会刷新，需提前捕获） */
+      const sourceCid = params.cid.value || DataFileInfo.state.parent_id || '0'
 
-          /** 刷新文件信息，获取新的 parent_id */
-          await DataFileInfo.execute(0, params.pickCode.value ?? '')
+      /** 复用 masterapp 的移动功能（文件浏览器对话框 + 移动 API） */
+      const { success } = await moveAction.moveBatch(sourceCid, [fileItem])
+      if (!success) {
+        return
+      }
 
-          /** 使用新的 parent_id 刷新播放列表，获取新路径 */
-          const newParentId = DataFileInfo.state.parent_id
-          if (newParentId) {
-            await DataPlaylist.execute(0, newParentId)
-            /** 更新 cid 参数为新目录 */
-            params.cid.value = newParentId
-          }
+      /** 刷新文件信息、播放列表与路径 */
+      await refreshFile()
 
-          /** 显示成功提示 */
-          ctx.hud?.show({
-            title: '移动成功',
-            icon: ICON_DRIVE_FILE_MOVE,
-          })
-        },
+      /** 显示成功提示 */
+      ctx.hud?.show({
+        title: '移动成功',
+        icon: I.MOVE,
       })
     },
   },
   {
-    label: DataMark.isMark.value ? '取消收藏' : '收藏',
-    icon: DataMark.isMark.value ? ICON_STAR_FILL : ICON_STAR,
-    iconColor: DataMark.isMark.value ? 'text-pink-600' : undefined,
+    id: 'improve',
+    disabled: !playlistReady.value,
+    label: '提到上级',
+    icon: I.FILE_IMPROVE,
+    onAction: async (ctx) => {
+      const path = DataPlaylist.state?.path ?? []
+      const prev = path[path.length - 2]
+      if (!currentItem.value || !prev)
+        return
+      const result = await moveAction.improve([currentItem.value], prev.cid, path[path.length - 1])
+      if (!result.success)
+        return
+      await refreshFile()
+      ctx.hud?.show({ title: '已提到上级', icon: I.FILE_IMPROVE })
+    },
+  },
+  {
+    id: 'star',
+    disabled: !fileReady.value,
+    label: DataMark.isMark.value ? '取消星标' : '星标',
+    icon: DataMark.isMark.value ? I.STAR_FILL : I.STAR,
+    iconColor: DataMark.isMark.value ? 'text-yellow-400' : undefined,
     onAction: async (ctx) => {
       await handleMark()
       const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
-      const icon = DataMark.isMark.value ? ICON_STAR_FILL : ICON_STAR
-      const iconClass = DataMark.isMark.value ? 'text-pink-600' : ''
+      const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
+      const iconClass = DataMark.isMark.value ? 'text-yellow-400' : ''
       ctx.hud?.show({
         title,
         icon,
@@ -388,18 +430,80 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
       })
     },
   },
+  {
+    id: 'tag',
+    disabled: !playlistReady.value,
+    label: '打标签',
+    icon: I.TAG,
+    onAction: async () => {
+      if (currentItem.value)
+        await tagAction.tagBatch([currentItem.value])
+    },
+  },
+  {
+    id: 'rename',
+    disabled: !playlistReady.value,
+    label: '重命名',
+    icon: I.RENAME,
+    onAction: async () => {
+      if (!currentItem.value || !params.pickCode.value)
+        return
+      const name = await fileAction.renameItem(currentItem.value)
+      if (!name)
+        return
+      DataFileInfo.state.file_name = name
+      DataPlaylist.updateItemName(params.pickCode.value, name)
+      document.title = name
+    },
+  },
+  {
+    id: 'delete',
+    disabled: !playlistReady.value,
+    label: '删除',
+    icon: I.DELETE,
+    tone: 'destructive',
+    onAction: async () => {
+      if (!currentItem.value)
+        return
+      const cid = params.cid.value || DataFileInfo.state.parent_id || '0'
+      if (!await deleteAction.deleteBatch(cid, [currentItem.value]))
+        return
+      await router.replace({
+        name: 'drive',
+        params: { cid: cid === '0' ? '' : cid },
+      })
+    },
+  },
 ])
+
+const FileActionGroups = computed(() => groupFileActions(
+  FileActions.value.map(action => ({
+    ...action,
+    disabledReason: action.disabled ? (fileReady.value ? '播放列表未就绪' : '文件信息未就绪') : undefined,
+  })),
+  (DataPlaylist.state?.path.length ?? 0) > 1,
+))
+
+function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
+  return FileActionGroups.value.map(group => group.map(action => ({
+    id: action.id,
+    label: action.label,
+    disabled: action.disabled,
+    leading: actionIcon(action.icon),
+    tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
+    onSelect: () => action.onAction(ctx),
+  })))
+}
 
 /** 动作映射 */
 const ACTION_MAP: ActionMap = {
   toggleFavorite: {
-    name: '收藏',
-    group: ACTION_GROUPS.EXTERNAL,
+    ...VIDEO_SHORTCUTS.actionMap.toggleFavorite,
     keydown: async (ctx) => {
       await handleMark()
       const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
-      const icon = DataMark.isMark.value ? ICON_STAR_FILL : ICON_STAR
-      const iconClass = DataMark.isMark.value ? 'text-pink-600' : ''
+      const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
+      const iconClass = DataMark.isMark.value ? 'text-yellow-400' : ''
       ctx.hud?.show({
         title,
         icon,
@@ -409,8 +513,7 @@ const ACTION_MAP: ActionMap = {
   },
 
   playWithIINA: {
-    name: 'IINA 播放',
-    group: ACTION_GROUPS.EXTERNAL,
+    ...VIDEO_SHORTCUTS.actionMap.playWithIINA,
     keydown: (ctx) => {
       handleLocalPlay('iina')
       ctx.hud?.show({
@@ -420,10 +523,7 @@ const ACTION_MAP: ActionMap = {
   },
 } satisfies ActionMap
 /** 动作键绑定 */
-const ACTION_KEY_BINDINGS = {
-  toggleFavorite: [],
-  playWithIINA: [],
-} satisfies ActionKeyBindings
+const ACTION_KEY_BINDINGS = VIDEO_SHORTCUTS.actionKeyBindings satisfies ActionKeyBindings
 /** 外部动作配置 */
 const extShortcuts = {
   actionMap: ACTION_MAP,
@@ -444,7 +544,7 @@ async function handleLocalPlay(player: LocalPlayer) {
   if (!params.pickCode.value) {
     throw new Error('pickCode is required')
   }
-  const download = await drive115.getFileDownloadUrl(params.pickCode.value)
+  const download = await drive115.video.getFileDownloadUrl(params.pickCode.value)
   switch (player) {
     case 'mpv':
       open(webLinkShortcutsMpv(download))
@@ -458,27 +558,11 @@ async function handleLocalPlay(player: LocalPlayer) {
   }
 }
 
-async function changeVideo(item: Entity.PlaylistItem) {
-  try {
-    changeing.value = true
-    goToPlayer({
-      pickCode: item.pc,
-    })
-    params.getParams()
-    DataThumbnails.destory()
-    DataSubtitles.execute(0, '')
-    DataVideoSources.clear()
-    DataHistory.clear()
-    if (PLUS_VERSION) {
-      DataMovieInfo.javDBState.execute(0)
-      DataMovieInfo.javBusState.execute(0)
-    }
-    await nextTick()
-    await loadData(false)
-  }
-  finally {
-    changeing.value = false
-  }
+async function changeVideo(item: Share.Entity.FilesItem) {
+  changeing.value = true
+  goToPlayer({
+    pickCode: item.pc,
+  })
 }
 
 /** 播放器列表切换 */
@@ -535,6 +619,17 @@ function onThumbnailRequest(
   })
 }
 
+/** 刷新当前文件信息、播放列表与路径。 */
+async function refreshFile() {
+  if (!params.pickCode.value)
+    return
+  const res = await DataFileInfo.execute(0, params.pickCode.value)
+  if (!res.parent_id)
+    return
+  params.cid.value = res.parent_id
+  await DataPlaylist.execute(0, res.parent_id)
+}
+
 /** 加载数据 */
 async function loadData(isFirst = true) {
   const pickCode = toValue(params.pickCode)
@@ -578,9 +673,9 @@ async function loadData(isFirst = true) {
       // 加载字幕
       DataSubtitles.execute(0, pickCode, res.file_name, avNumber)
 
-      // 加载播放列表
-      if (isFirst && params.cid.value) {
-        DataPlaylist.execute(0, params.cid.value)
+      // 加载播放列表（cid 变化时或首次加载）
+      if (res.parent_id && (isFirst || params.cid.value !== res.parent_id)) {
+        DataPlaylist.execute(0, res.parent_id)
       }
     }),
   )
@@ -615,59 +710,14 @@ async function playPreviousOrNext(ctx: PlayerContext, dir: number) {
 
   const nextIndex = currentIndex + dir
   if (nextIndex >= 0 && nextIndex < DataPlaylist.state.data.length) {
-    const nextItem = DataPlaylist.state.data[nextIndex]
-    handleChangeVideo(nextItem)
-    const no = nextIndex + 1
-    const len = DataPlaylist.state?.data.length
-    const noText = `(${no + 1}/${len})`
-    const title = h('div', {
-      class: 'text-sm font-semibold',
-    }, [
-      h('span', {
-        class: 'text-lg font-semibold',
-      }, nextItem.n),
-    ])
-    const value = h('div', [
-      h(
-        'div',
-        {
-          class: 'flex items-center gap-2',
-        },
-        [
-          h(
-            'span',
-            {
-              class: 'text-xs text-base-content',
-            },
-            noText,
-          ),
-          h(
-            'span',
-            {
-              class: 'text-xs text-base-content/70',
-            },
-            formatTime(nextItem.play_long),
-          ),
-          h(
-            'span',
-            {
-              class: 'text-xs text-base-content/70',
-            },
-            formatFileSize(nextItem.s),
-          ),
-        ],
-      ),
+    handleChangeVideo(DataPlaylist.state.data[nextIndex])
+    return
+  }
 
-    ])
-    const icon = ICON_PLAYLIST
-    ctx.hud?.show({ title, icon, value })
-  }
-  else {
-    ctx.hud?.show({
-      title: '没有更多了',
-      icon: ICON_PLAYLIST,
-    })
-  }
+  ctx.hud?.show({
+    title: '没有更多了',
+    icon: I.PLAYLIST,
+  })
 }
 
 /** 播放上一集 */
@@ -683,7 +733,7 @@ async function playNext(ctx: PlayerContext) {
 /** 处理视频播放结束 */
 async function handleVideoEnded(ctx: PlayerContext) {
   /** 自动播放下一集 */
-  if (hasPrevious.value) {
+  if (hasNext.value) {
     await playNext(ctx)
   }
 }
@@ -702,4 +752,35 @@ function getActionNameTip(
 onMounted(async () => {
   await loadData()
 })
+
+// 监听路由参数变化，处理浏览器前进/后退
+watch(
+  () => params.pickCode.value,
+  async (newPickCode, oldPickCode) => {
+    // 忽略初始加载（oldPickCode 为 undefined）和相同值的情况
+    if (!oldPickCode || !newPickCode || newPickCode === oldPickCode) {
+      return
+    }
+
+    xplayerRef.value?.wakeControls()
+
+    try {
+      // 清理旧数据
+      DataThumbnails.destory()
+      DataVideoSources.clear()
+      DataHistory.clear()
+      DataSubtitles.clear()
+      if (PLUS_VERSION) {
+        DataMovieInfo.clear()
+      }
+
+      // 重新加载数据
+      await nextTick()
+      await loadData(false)
+    }
+    finally {
+      changeing.value = false
+    }
+  },
+)
 </script>

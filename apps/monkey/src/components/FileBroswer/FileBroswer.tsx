@@ -1,0 +1,116 @@
+import type { Share } from '@115master/drive115'
+import type { PropType, Ref } from 'vue'
+import type { LocationCatalog } from './locations/locationCatalog'
+import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
+import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
+import { useStackNav } from '@/hooks/useDriveNav'
+import FileBrowserView from './FileBrowserView'
+
+/** 弹窗的每次目录访问保留独立视图；外部确认目标与分页只跟随当前访问。 */
+export default defineComponent({
+  name: 'FileBroswer',
+  props: {
+    title: { type: String, required: true },
+    defaultCid: { type: String, default: '0' },
+    cid: { type: Object as PropType<Ref<string>>, required: true },
+    page: Object as PropType<Ref<number>>,
+    size: Object as PropType<Ref<number>>,
+    total: Object as PropType<Ref<number>>,
+    keyword: Object as PropType<Ref<string>>,
+    currentPathRef: Object as PropType<Ref<Partial<Share.Entity.PathItem>[] | null>>,
+    nav: Object as PropType<HistoryNav>,
+    locations: { type: Object as PropType<LocationCatalog>, required: true },
+  },
+  setup(props) {
+    const nav = props.nav ?? useStackNav(props.defaultCid)
+    let initialized = false
+    function visit(entry: NavEntry) {
+      const first = !initialized
+      initialized = true
+      return {
+        entry,
+        nav: { ...nav, cid: entry.cid, area: entry.area },
+        cid: ref(entry.cid.value),
+        page: shallowRef(first ? props.page?.value ?? 1 : 1),
+        size: shallowRef(props.size?.value ?? 20),
+        total: shallowRef(0),
+        keyword: ref(first ? props.keyword?.value ?? '' : ''),
+        path: shallowRef<Partial<Share.Entity.PathItem>[] | null>(null),
+      }
+    }
+    const visits = shallowReactive(new Map<number, ReturnType<typeof visit>>())
+    watch(nav.entries, (entries) => {
+      const retained = new Set(entries.map(entry => entry.id))
+      visits.forEach((_value, id) => {
+        if (!retained.has(id))
+          visits.delete(id)
+      })
+      entries.forEach((entry) => {
+        if (!visits.has(entry.id))
+          visits.set(entry.id, visit(entry))
+      })
+    }, { immediate: true, flush: 'sync' })
+    const current = computed(() => nav.current.value && visits.get(nav.current.value.id))
+    let syncing = false
+    watch(() => props.page?.value, (value) => {
+      if (!syncing && value !== undefined && current.value)
+        current.value.page.value = value
+    }, { flush: 'sync' })
+    watch(() => props.size?.value, (value) => {
+      if (!syncing && value !== undefined && current.value)
+        current.value.size.value = value
+    }, { flush: 'sync' })
+    watch(() => props.keyword?.value, (value) => {
+      if (!syncing && value !== undefined && current.value)
+        current.value.keyword.value = value
+    }, { flush: 'sync' })
+    watchEffect(() => {
+      const active = current.value
+      if (!active)
+        return
+      syncing = true
+      props.cid.value = active.cid.value
+      if (props.page)
+        props.page.value = active.page.value
+      if (props.size)
+        props.size.value = active.size.value
+      if (props.total)
+        props.total.value = active.total.value
+      if (props.keyword)
+        props.keyword.value = active.keyword.value
+      if (props.currentPathRef)
+        props.currentPathRef.value = active.path.value
+      syncing = false
+    }, { flush: 'sync' })
+
+    return () => (
+      <div class="relative h-full min-h-0" data-app-file-browser-history>
+        {[...visits.values()].map(visit => (
+          <div
+            key={visit.entry.id}
+            data-app-file-browser-entry={visit.entry.id}
+            data-app-file-browser-active={visit.entry.active.value ? 'true' : 'false'}
+            inert={!visit.entry.active.value}
+            aria-hidden={!visit.entry.active.value || undefined}
+            class={['absolute inset-0 transition-none', visit.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+          >
+            <FileBrowserView
+              title={props.title}
+              defaultCid={visit.entry.cid.value}
+              nav={visit.nav}
+              active={visit.entry.active.value}
+              refresh={visit.entry.refresh.value}
+              cid={visit.cid}
+              page={visit.page}
+              size={visit.size}
+              total={visit.total}
+              keyword={visit.keyword}
+              currentPathRef={visit.path}
+              locations={props.locations}
+            />
+          </div>
+        ))}
+      </div>
+    )
+  },
+})
