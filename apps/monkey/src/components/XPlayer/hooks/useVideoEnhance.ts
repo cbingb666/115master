@@ -90,6 +90,11 @@ export function useVideoEnhance(ctx: PlayerContext) {
   /** 增强参数 */
   const enhanceParams = useEnhanceParams(ENHANCE_CONFIGS)
 
+  function reset() {
+    enhanceParams.resetAll()
+    disabledHDR.value = false
+  }
+
   /**
    * 获取亮度调整参数
    *
@@ -877,6 +882,7 @@ export function useVideoEnhance(ctx: PlayerContext) {
     disabledHDR,
     filterName,
     enhanceParams,
+    reset,
     renderFilter,
     getFilterStyle,
   }

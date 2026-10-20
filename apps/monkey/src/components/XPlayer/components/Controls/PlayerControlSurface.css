@@ -1,11 +1,35 @@
-.x-player-control-surface .btn {
+.x-player-control-surface,
+.x-player-settings-surface {
+  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
+  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
+  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 65%, var(--color-base-300));
+  --x-player-range-thumb: var(--color-base-content);
+  --x-player-warning-fg: var(--color-warning);
+  --x-player-warning-fill: 10%;
+}
+
+.x-player-settings-detail {
+  --ui-navigation-stack-content-inset-block: 0.5rem;
+  --ui-navigation-stack-content-fade-size: 1rem;
+}
+
+[data-theme='light'] .x-player-control-surface,
+[data-theme='light'] .x-player-settings-surface {
+  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
+  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 30%, var(--color-base-100));
+  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 38%, var(--color-base-100));
+  --x-player-range-thumb: var(--color-primary);
+  --x-player-warning-fg: color-mix(in oklab, var(--color-warning) 50%, var(--color-warning-content));
+  --x-player-warning-fill: 26%;
+}
+
+.x-player-control-surface .btn,
+.x-player-settings-surface .btn {
   --btn-bg: transparent;
   --btn-border: transparent;
   --btn-inset: 0 0 oklch(0% 0 0 / 0);
   --btn-shadow: none;
 
-  min-width: 3rem;
-  min-height: 2.75rem;
   background-color: transparent;
   border-color: transparent;
   box-shadow: none;
@@ -15,22 +39,140 @@
     opacity 150ms var(--ui-ease-standard);
 }
 
+.x-player-control-surface .btn {
+  min-width: 3rem;
+  min-height: 2.75rem;
+}
+
+.x-player-control-surface .btn:disabled,
+.x-player-settings-surface .btn:disabled {
+  color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));
+}
+
+.x-player-transform-settings .btn {
+  background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+}
+
 @media (hover: hover) {
-  .x-player-control-surface .btn:hover:not(:disabled) {
+  .x-player-control-surface .btn:hover:not(:disabled),
+  .x-player-settings-surface .btn:hover:not(:disabled) {
     --btn-bg: transparent;
 
     background-color: color-mix(in oklab, currentcolor 10%, transparent);
   }
 }
 
-.x-player-control-surface .btn:active:not(:disabled) {
+/* 用主题蓝区分持续选择与短暂悬停，明暗主题均保留正文对比度。 */
+.x-player-settings-surface .btn.btn-active:not(:disabled) {
+  background-color: color-mix(in oklab, var(--color-primary) 25%, var(--color-base-300));
+}
+
+@media (hover: hover) {
+  .x-player-settings-surface .btn.btn-active:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-primary) 32%, var(--color-base-300));
+  }
+}
+
+.x-player-control-surface .btn:active:not(:disabled),
+.x-player-settings-surface .btn:active:not(:disabled) {
   --btn-bg: transparent;
 
   background-color: color-mix(in oklab, currentcolor 16%, transparent);
 }
 
+.x-player-settings-surface .btn.btn-active:active:not(:disabled) {
+  background-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
+}
+
+@media (hover: hover) {
+  .x-player-settings-surface .x-player-subtitle-action {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .x-player-subtitle-row:is(:hover, :has(:focus-visible)) .x-player-subtitle-action {
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  .x-player-subtitle-row:hover {
+    background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  }
+}
+
+.x-player-subtitle-row[data-selected='true'] {
+  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+
+@media (hover: hover) {
+  .x-player-subtitle-row[data-selected='true']:hover {
+    background-color: color-mix(in oklab, var(--color-primary) 18%, transparent);
+  }
+}
+
+/* 字幕行统一承载底色，选择按钮不再叠出截断的悬停色块。 */
+.x-player-settings-surface .x-player-subtitle-row .x-player-subtitle-select:is(:hover, :active) {
+  background-color: transparent;
+}
+
+/* 操作按钮只占元信息行的末尾，字幕名称保留完整宽度。 */
+.x-player-subtitle-row .x-player-subtitle-details {
+  min-height: 1.5rem;
+  padding-inline-end: 3.5rem;
+}
+
+.x-player-settings-surface .x-player-settings-reset {
+  color: var(--color-base-content);
+  background-color: var(--x-player-reset-bg);
+}
+
+@media (hover: hover) {
+  .x-player-settings-surface .x-player-settings-reset:hover:not(:disabled) {
+    background-color: var(--x-player-reset-hover);
+  }
+}
+
+.x-player-settings-surface .x-player-settings-reset:active:not(:disabled) {
+  background-color: var(--x-player-reset-pressed);
+}
+
+.x-player-settings-surface .x-player-settings-reset:disabled {
+  background-color: color-mix(in oklab, var(--color-base-content) 6%, var(--color-base-300));
+}
+
+.x-player-control-surface .range,
+.x-player-settings-surface .range {
+  --range-fill: 0;
+  --range-thumb: var(--x-player-range-thumb);
+  --range-bg: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+}
+
+.x-player-control-surface .range-vertical {
+  --range-fill: 1;
+}
+
+.x-player-settings-surface .btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.x-player-control-surface .x-player-volume-resume {
+  color: var(--x-player-warning-fg);
+  background-color: color-mix(in oklab, var(--color-warning) var(--x-player-warning-fill), transparent);
+}
+
+@media (hover: hover) {
+  .x-player-control-surface .x-player-volume-resume:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--color-warning) calc(var(--x-player-warning-fill) + 6%), transparent);
+  }
+}
+
+.x-player-control-surface .x-player-volume-resume:active:not(:disabled) {
+  background-color: color-mix(in oklab, var(--color-warning) calc(var(--x-player-warning-fill) + 12%), transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .x-player-control-surface .btn {
+  .x-player-control-surface .btn,
+  .x-player-settings-surface .btn {
     transition: none;
   }
 }

@@ -69,10 +69,21 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
+    margin-block: var(--ui-navigation-stack-content-inset-block, 0px);
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     transition: height var(--ui-navigation-stack-page-duration) var(--ui-ease-move);
+  }
+
+  .ui-navigation-stack--edge-fade > .ui-navigation-stack__content {
+    mask-image: linear-gradient(
+      to bottom,
+      var(--ui-navigation-stack-content-edge-top, #000),
+      #000 var(--ui-navigation-stack-content-fade-size, 1rem),
+      #000 calc(100% - var(--ui-navigation-stack-content-fade-size, 1rem)),
+      var(--ui-navigation-stack-content-edge-bottom, #000)
+    );
   }
 
   .ui-navigation-stack--fill .ui-navigation-stack__content {
@@ -271,5 +282,37 @@
     .ui-navigation-stack__actions > .ui-button {
       flex: 0 0 auto;
     }
+  }
+
+  .ui-navigation-stack--sm .ui-navigation-stack__header {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
+    min-height: calc(2.75rem + env(safe-area-inset-top));
+    padding-block: calc(0.25rem + env(safe-area-inset-top)) 0.25rem;
+    padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+  }
+
+  .ui-navigation-stack--sm .ui-navigation-stack__header .ui-button {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
+  .ui-navigation-stack--sm .ui-navigation-stack__header svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  .ui-navigation-stack--sm .ui-navigation-stack__title {
+    font-size: 0.875rem;
+  }
+
+  .ui-navigation-stack--sm .ui-navigation-stack__page,
+  .ui-navigation-stack--sm .ui-navigation-stack__actions {
+    padding: 0.5rem max(1rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+      max(1rem, env(safe-area-inset-left));
+  }
+
+  .ui-navigation-stack--sm.ui-navigation-stack--immersive .ui-navigation-stack__page {
+    padding: calc(3.25rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+      max(0.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)) !important;
   }
 }

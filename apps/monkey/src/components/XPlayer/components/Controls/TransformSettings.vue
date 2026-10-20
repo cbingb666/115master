@@ -1,68 +1,72 @@
 <template>
-  <div class="card card-sm">
-    <div class="card-body">
-      <h3 class="card-title">
-        旋转与翻转
-      </h3>
-      <div>
-        <!-- 旋转控制 -->
-        <fieldset class="fieldset">
-          <legend class="fieldset-legend w-full">
-            旋转 <span class="badge badge-sm">{{ transform.rotate.value }}°</span>
-          </legend>
-          <div class="flex gap-2">
-            <Button
-              size="sm"
-              class="flex-1"
-              :disabled="transform.rotate.value === -270"
-              @click="transform.left"
-            >
-              <Icon :name="I.ROTATE_LEFT" class="size-4" />
-            </Button>
-            <Button size="sm" class="flex-1" @click="transform.normal">
-              <Icon :name="I.ROTATE_NORMAL" class="size-4" />
-            </Button>
-            <Button
-              size="sm"
-              class="flex-1"
-              :disabled="transform.rotate.value === 270"
-              @click="transform.right"
-            >
-              <Icon :name="I.ROTATE_RIGHT" class="size-4" />
-            </Button>
-          </div>
-        </fieldset>
-
-        <!-- 翻转控制 -->
-        <fieldset class="fieldset">
-          <legend class="fieldset-legend">
-            翻转
-          </legend>
-          <div class="flex gap-2">
-            <Button
-              size="sm"
-              :color="transform.flipX.value ? 'primary' : 'default'"
-              :active="transform.flipX.value"
-              class="flex-1"
-              @click="transform.toggleFlipX"
-            >
-              <Icon :name="I.FLIP_X" class="size-4" />
-              水平
-            </Button>
-            <Button
-              size="sm"
-              :color="transform.flipY.value ? 'primary' : 'default'"
-              :active="transform.flipY.value"
-              class="flex-1"
-              @click="transform.toggleFlipY"
-            >
-              <Icon :name="I.FLIP_Y" class="size-4" />
-              垂直
-            </Button>
-          </div>
-        </fieldset>
+  <div class="x-player-transform-settings flex flex-col gap-2">
+    <fieldset class="m-0 min-w-0 p-0">
+      <legend class="text-base-content/70 mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
+        旋转 <span class="text-base-content/70 text-xs tabular-nums">{{ transform.rotate.value }}°</span>
+      </legend>
+      <div class="flex gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-8 min-w-0 flex-1 rounded-lg px-2"
+          aria-label="向左旋转"
+          :disabled="transform.rotate.value === -270"
+          @click="transform.left"
+        >
+          左转 90°
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="h-8 min-w-0 flex-1 rounded-lg px-2"
+          aria-label="向右旋转"
+          :disabled="transform.rotate.value === 270"
+          @click="transform.right"
+        >
+          右转 90°
+        </Button>
       </div>
-    </div>
+    </fieldset>
+
+    <fieldset class="m-0 min-w-0 p-0">
+      <legend class="text-base-content/70 mb-1.5 w-full p-0 text-xs font-medium">
+        翻转
+      </legend>
+      <div class="flex gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          :active="transform.flipX.value"
+          :aria-pressed="transform.flipX.value"
+          class="h-8 min-w-0 flex-1 rounded-lg px-2"
+          @click="transform.toggleFlipX"
+        >
+          水平翻转
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          :active="transform.flipY.value"
+          :aria-pressed="transform.flipY.value"
+          class="h-8 min-w-0 flex-1 rounded-lg px-2"
+          @click="transform.toggleFlipY"
+        >
+          垂直翻转
+        </Button>
+      </div>
+    </fieldset>
+    <Button
+      variant="solid"
+      size="sm"
+      block
+      class="x-player-settings-reset h-8 rounded-lg border-0"
+      aria-label="重置画面变换"
+      :disabled="transform.rotate.value === 0 && !transform.flipX.value && !transform.flipY.value"
+      @click="transform.normal"
+    >
+      <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
+      重置
+    </Button>
   </div>
 </template>
 

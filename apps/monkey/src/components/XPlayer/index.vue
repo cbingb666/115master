@@ -31,8 +31,14 @@
       <!-- 视频控制栏 -->
       <Controls>
         <ControlsHeader>
+          <template v-if="$slots.headerLeading" #leading>
+            <slot name="headerLeading" v-bind="{ ctx }" />
+          </template>
           <template #left>
             <slot name="headerLeft" v-bind="{ ctx }" />
+          </template>
+          <template v-if="$slots.headerDetails" #details>
+            <slot name="headerDetails" v-bind="{ ctx }" />
           </template>
           <template #right>
             <div class="flex items-center gap-2">
@@ -41,7 +47,6 @@
             </div>
           </template>
         </ControlsHeader>
-        <SubtitleInfo />
         <ControlsMask />
         <ControlsBar />
       </Controls>
@@ -100,7 +105,6 @@ import ControlsHeader from './components/Controls/ControlHeader.vue'
 import ControlsMask from './components/Controls/ControlMask.vue'
 import Controls from './components/Controls/index.vue'
 import SourceWarning from './components/Controls/SourceWarning.vue'
-import SubtitleInfo from './components/Controls/SubtitleInfo.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
@@ -128,8 +132,12 @@ const emit = defineEmits<XPlayerEmit>()
 
 /** 插槽 */
 defineSlots<{
+  /** 头部返回入口 */
+  headerLeading?: (props: { ctx: PlayerContext }) => void
   /** 头部左侧插槽 */
   headerLeft: (props: { ctx: PlayerContext }) => void
+  /** 头部辅助信息 */
+  headerDetails?: (props: { ctx: PlayerContext }) => void
   /** 头部右侧插槽 */
   headerRight: (props: { ctx: PlayerContext }) => void
 }>()

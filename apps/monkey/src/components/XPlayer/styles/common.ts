@@ -4,7 +4,7 @@ export const controlStyles = {
   },
   btnText: {
     root: [
-      'text-base font-semibold',
+      'rounded-full text-base font-semibold',
       'no-underline hover:no-underline!',
     ],
   },

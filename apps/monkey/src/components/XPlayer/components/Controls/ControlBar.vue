@@ -40,37 +40,19 @@
                 :on-click="handlePlayNext"
               />
             </PlayerControlSurface>
-            <PlayerControlSurface>
-              <!-- 音量控制 -->
-              <VolumeControl />
-            </PlayerControlSurface>
+            <!-- 音量胶囊向上扩展 -->
+            <VolumeControl />
             <PlayerControlSurface class="hidden lg:flex">
               <TimeDisplay />
             </PlayerControlSurface>
           </div>
           <div :class="styles.controlBar.mainBarCenter">
             <!-- 进度条 -->
-            <ProgressBar />
+            <ProgressBar data-app-player-progress />
           </div>
           <div :class="styles.controlBar.mainBarRight">
             <PlayerControlSurface>
-              <ExpandableControlGroup>
-                <template #expanded>
-                  <!-- 画面变换 -->
-                  <TransformButton />
-                  <!-- 视频色彩 -->
-                  <VideoEnhanceSettings />
-                  <!-- 音频轨道 -->
-                  <AudioTrackButton />
-                </template>
-                <!-- 字幕按钮 -->
-                <SubtitleButton />
-              </ExpandableControlGroup>
-            </PlayerControlSurface>
-
-            <PlayerControlSurface>
-              <!-- 倍速控制 -->
-              <PlaybackRateButton />
+              <MoreButton />
             </PlayerControlSurface>
 
             <PlayerControlSurface>
@@ -96,27 +78,22 @@ import { computed, shallowRef } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
-import AudioTrackButton from './AudioTrackButton.vue'
 import EpisodeButton from './EpisodeButton.vue'
-import ExpandableControlGroup from './ExpandableControlGroup'
 import FullscreenButton from './FullscreenButton.vue'
+import MoreButton from './MoreButton.vue'
 import PipButton from './PipButton.vue'
-import PlaybackRateButton from './PlaybackRateButton.vue'
 import PlayButton from './PlayButton.vue'
 import PlayerControlSurface from './PlayerControlSurface'
 import ProgressBar from './ProgressBar.vue'
 import QualityButton from './QualityButton.vue'
-import SubtitleButton from './SubtitleButton.vue'
 import TimeDisplay from './TimeDisplay.vue'
-import TransformButton from './TransformButton.vue'
-import VideoEnhanceSettings from './VideoEnhanceSettings.vue'
 import VolumeControl from './VolumeControl.vue'
 
 /** 样式抽象 */
 const styles = clsx({
   controlBar: {
     main: [
-      'pointer-events-auto relative',
+      'ui-z-elevated pointer-events-auto relative',
       'transform-gpu',
     ],
     bg: [

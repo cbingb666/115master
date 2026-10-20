@@ -2,6 +2,58 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "ui-xplayer-controlbar--subtitles",
+      "docs": "ui-xplayer-controlbar--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": [
+        "ui-xplayer-controlbar--subtitles:moves-subtitles-into-more-while-preserving-selection-and-return-focus",
+        "ui-xplayer-controlbar--subtitles:reveals-the-selected-subtitle-from-the-first-frame-when-entering-the-list",
+        "ui-xplayer-controlbar--subtitles:fades-only-the-edges-that-have-more-content-to-scroll",
+        "ui-xplayer-controlbar--subtitles:keeps-subtitle-information-in-the-header-clear-of-expanded-volume",
+        "ui-xplayer-controlbar--subtitles:opens-subtitle-selection-directly-from-the-header"
+      ],
+      "ready": "[data-app-player-progress]",
+      "outcomes": [
+        { "selector": "[aria-label=\"设置状态\"]", "text": "倍速 1 / 字幕 关闭" },
+        { "selector": "[data-ui-popup]", "count": 0 }
+      ]
+    },
+    {
+      "id": "ui-xplayer-controlbar--suspended",
+      "docs": "ui-xplayer-controlbar--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": [
+        "ui-xplayer-controlbar--suspended:restores-audio-from-the-volume-button-without-covering-the-volume-slider"
+      ],
+      "ready": "[data-app-player-progress]",
+      "outcomes": [
+        { "selector": "[aria-label=\"媒体状态\"]", "text": "音量 60 / 待恢复 / 音轨 1" },
+        { "selector": "[data-ui-popup]", "count": 0 }
+      ]
+    },
+    {
+      "id": "ui-xplayer-controlbar--default",
+      "docs": "ui-xplayer-controlbar--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": [
+        "ui-xplayer-controlbar--default:only-enables-transform-reset-for-changed-rotation-or-flips",
+        "ui-xplayer-controlbar--default:keeps-the-quality-hover-feedback-shaped-like-its-capsule",
+        "ui-xplayer-controlbar--default:only-enables-reset-when-color-settings-differ-from-defaults",
+        "ui-xplayer-controlbar--default:resets-color-adjustments-and-hdr-together",
+        "ui-xplayer-controlbar--default:expands-the-volume-capsule-upward-without-moving-the-timeline",
+        "ui-xplayer-controlbar--default:folds-the-volume-capsule-after-switching-from-keyboard-to-pointer-on-the-same-button",
+        "ui-xplayer-controlbar--default:keeps-more-settings-and-their-detail-pages-anchored-above-the-control-bar"
+      ],
+      "ready": "[data-app-player-progress]",
+      "outcomes": [
+        { "selector": "[aria-label=\"媒体状态\"]", "text": "音量 60 / 有声 / 音轨 1" },
+        { "selector": "[data-ui-popup]", "count": 0 }
+      ]
+    },
+    {
       "id": "app-drivehistoryhost--navigation",
       "docs": "app-drivehistoryhost--docs",
       "component": true,

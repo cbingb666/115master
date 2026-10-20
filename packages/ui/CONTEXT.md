@@ -145,7 +145,9 @@ _Avoid_: 全局 Modal 管理器、Dialog Host、Popup Host
 _Avoid_: Navigation Stack、Popup Stack、调用方层级
 
 **Navigation Stack**：
-应用无关、由状态驱动且不拥有 Popup 或 Modal 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Dialog 或 Drawer 语义，并拥有页面标识、层级、导航状态、业务内容与本地化文案；固定高度表面可通过 `fill` 让内容区占满剩余空间，`immersive` 则让标题栏以渐变保护的浮动表面覆盖在连续滚动内容上；底部 actions 仍由外层 Dialog 或 Drawer 拥有。
+应用无关、由状态驱动且不拥有 Popup 或 Modal 的内容导航栈；统一标题栏、安全区、内容滚动、返回与关闭意图和方向感知转场。调用方选择 Popup、Dialog 或 Drawer 语义，并拥有页面标识、层级、导航状态、业务内容与本地化文案；`size` 为 `sm / md`，默认 `md` 保持标准布局，`sm` 用于紧凑浮层，标题为 14px、头部图标为 18px，内容与 actions 上下留白为 8px、左右为 16px；标题栏按钮上下留白为 4px、左右为 8px，使头部图标与内容的左右对齐线一致，返回和关闭操作保留 36px 点击区，普通标题栏按钮通过 4px 透明边框将状态底色内缩为 28px，底色圆角为 8px；标题栏最小高度为 44px 加顶部安全区及分隔线。`showHeader` 默认为 `true`；设为 `false` 时隐藏整个标题栏及其占位，关闭由外层表面负责。紧凑模式的内容按滚动视口可用宽度布局，滚动条单独占位，不侵占内容右侧留白。固定高度表面可通过 `fill` 让内容区占满剩余空间，`immersive` 则让标题栏以渐变保护的浮动表面覆盖在连续滚动内容上，按所选尺寸预留标题栏空间；底部 actions 仍由外层 Dialog 或 Drawer 拥有。
+可通过公共 CSS 变量 `--ui-navigation-stack-content-inset-block` 设置滚动视口外侧的上下间隔（默认 `0px`），使长内容滚动时仍与头部和底部操作区保持距离；该间隔不改变页面内部的左右留白。
+`edgeFade` 默认为 `false`；启用后仅对仍有可滚动内容的边缘显示透明渐隐，到达顶部或底部时取消对应边缘的渐隐，无需滚动时完整内容保持清晰。滚动、页面切换和内容或视口尺寸变化都会同步端点，不覆盖头部或底部操作区。公共 CSS 变量 `--ui-navigation-stack-content-fade-size` 控制渐隐范围，默认 `1rem`。
 _Avoid_: Modal Stack、设置面板、路由容器、模态外壳
 
 **Modal 服务**：

@@ -1,3 +1,4 @@
+import type { NavigationStackProps } from '@115master/ui'
 import { Button, Dialog, Drawer, NavigationStack } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { computed, ref } from 'vue'
@@ -11,12 +12,18 @@ const meta = preview.meta({
     pageKey: 'library',
     depth: 0,
     canGoBack: false,
+    showHeader: true,
+    edgeFade: false,
+    size: 'md',
     closeLabel: 'Close navigation',
-  },
+  } satisfies NavigationStackProps,
   argTypes: {
     pageKey: { control: 'text' },
     depth: { control: { type: 'number', min: 0, step: 1 } },
     canGoBack: { control: 'boolean' },
+    showHeader: { control: 'boolean' },
+    edgeFade: { control: 'boolean' },
+    size: { control: 'select', options: ['sm', 'md'] },
     fill: { control: 'boolean' },
     immersive: { control: 'boolean' },
     backLabel: { control: 'text' },

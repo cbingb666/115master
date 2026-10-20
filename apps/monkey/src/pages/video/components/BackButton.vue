@@ -1,13 +1,15 @@
 <template>
-  <PlayerControlSurface class="shrink-0">
+  <PlayerControlSurface class="-mt-1 size-9 min-h-9! shrink-0">
     <Button
       variant="ghost"
       shape="circle"
+      size="sm"
+      class="size-9 min-h-9! min-w-9!"
       aria-label="返回"
       title="返回"
       @click="back"
     >
-      <Icon :name="I.LEFT" :class="controlStyles.btn.icon" />
+      <Icon :name="I.LEFT" size="md" aria-hidden="true" />
     </Button>
   </PlayerControlSurface>
 </template>
@@ -18,7 +20,6 @@ import { inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 
 const props = defineProps<{ cid?: string }>()

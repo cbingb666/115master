@@ -45,7 +45,7 @@ export const PlayerControls = meta.story({
           <input aria-label="音量" type="range" class="range app-range-2xs range-primary mx-2 w-24" value="60">
         </PlayerControlSurface>
         <PlayerControlSurface data-app-player-surface="audio-track">
-          <Button variant="ghost" shape="circle" disabled aria-label="音频轨道">
+          <Button variant="ghost" shape="circle" disabled aria-label="音轨">
             <Icon :name="I.AUDIO_TRACK" :class="controlStyles.btn.icon" />
           </Button>
         </PlayerControlSurface>

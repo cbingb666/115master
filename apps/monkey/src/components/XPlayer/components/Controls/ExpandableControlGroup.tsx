@@ -1,23 +1,16 @@
-import type { PropType, SlotsType, VNodeChild } from 'vue'
+import type { SlotsType, VNodeChild } from 'vue'
 import { useElementHover, useTimeoutFn } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineComponent, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { clsx } from '@/utils/clsx'
+import PlayerControlSurface from './PlayerControlSurface'
 
-const DEFAULT_BUTTON_WIDTH_FALLBACK = 48
-const DELAY_MS = 60
-
-/**
- * 播放器可展开控制组。悬停时按指定方向展示附加控制，弹窗打开时保持展开。
- */
+/** 固定底部锚点，让同一胶囊向上扩展；展开内容不参与控制栏布局。 */
 const ExpandableControlGroup = defineComponent({
   name: 'ExpandableControlGroup',
 
   props: {
-    direction: {
-      type: String as PropType<'left' | 'right'>,
-      default: 'right',
-    },
+    label: { type: String, required: true },
+    expandable: { type: Boolean, default: true },
   },
 
   slots: Object as SlotsType<{
@@ -26,158 +19,66 @@ const ExpandableControlGroup = defineComponent({
   }>,
 
   setup(props, { slots }) {
-    const styles = computed(() => clsx({
-      root: [
-        'flex items-center',
-        props.direction === 'left' ? 'justify-start' : 'justify-end',
-        'w-12',
-        'group/control',
-        'transition-[width] duration-300 ease-[var(--ui-ease-move)]',
-      ],
-      expandedContent: [
-        'flex items-center gap-1',
-        'overflow-hidden',
-        'opacity-0',
-        'w-0',
-        'transition-[opacity,width,margin] duration-300 ease-[var(--ui-ease-move)]',
-        'group-data-[expanded="true"]/control:opacity-100',
-      ],
-      defaultContent: [
-        'flex-shrink-0',
-      ],
-    }))
-
-    const { popupActive } = usePlayerContext()
+    const { controls, popupActive } = usePlayerContext()
     const root = shallowRef<HTMLElement>()
-    const defaultContent = shallowRef<HTMLElement>()
-    const expandedContent = shallowRef<HTMLElement>()
     const expanded = shallowRef(false)
     const hovered = useElementHover(root)
-    const measuredWidth = shallowRef(0)
-    const hasOpenPopup = computed(() => popupActive.value)
-
-    function getGap(element: HTMLElement) {
-      const gap = window.getComputedStyle(element).gap
-      if (gap === 'normal')
-        return 0
-      return Number.parseFloat(gap)
-    }
-
-    function getExpandedWidth() {
-      if (!expandedContent.value)
-        return 0
-
-      const children = Array.from(expandedContent.value.children) as HTMLElement[]
-      if (children.length === 0)
-        return 0
-
-      const width = expandedContent.value.style.width
-      const position = expandedContent.value.style.position
-
-      expandedContent.value.style.position = 'absolute'
-      expandedContent.value.style.width = 'auto'
-
-      const childrenWidth = children.reduce((sum, child) => sum + child.offsetWidth, 0)
-
-      expandedContent.value.style.width = width
-      expandedContent.value.style.position = position
-
-      return childrenWidth + getGap(expandedContent.value) * (children.length - 1)
-    }
-
-    function getDefaultWidth() {
-      const child = defaultContent.value?.children[0] as HTMLElement | undefined
-      return child?.offsetWidth ?? DEFAULT_BUTTON_WIDTH_FALLBACK
-    }
-
-    async function measure() {
-      await nextTick()
-      measuredWidth.value = getExpandedWidth()
-    }
-
-    const width = computed(() => {
-      const element = expandedContent.value || root.value
-      return Math.ceil(
-        getDefaultWidth()
-        + measuredWidth.value
-        + (element ? getGap(element) : 0),
-      )
-    })
-
-    const expandTimer = useTimeoutFn(async () => {
-      await measure()
+    const focused = computed(() => controls.keyboard.value
+      && !!controls.active.value
+      && !!root.value?.contains(controls.active.value))
+    const opening = useTimeoutFn(() => {
       expanded.value = true
-    }, DELAY_MS)
+    }, 60, { immediate: false })
+    const closing = useTimeoutFn(() => {
+      expanded.value = false
+    }, 120, { immediate: false })
 
-    const foldTimer = useTimeoutFn(() => {
-      if (!hasOpenPopup.value)
+    watch([hovered, focused, popupActive, () => props.expandable], ([hover, focus, popup, available]) => {
+      if (!available) {
+        opening.stop()
+        closing.stop()
         expanded.value = false
-    }, DELAY_MS)
-
-    onMounted(measure)
-
-    watch(hovered, (value) => {
-      if (value) {
-        foldTimer.stop()
-        expandTimer.start()
         return
       }
-      expandTimer.stop()
-      foldTimer.start()
-    })
-
-    watch(hasOpenPopup, (isOpen, wasOpen) => {
-      if (isOpen) {
-        foldTimer.stop()
+      if (hover || focus) {
+        closing.stop()
+        opening.start()
         return
       }
-      if (wasOpen && !hovered.value)
-        foldTimer.start()
+      opening.stop()
+      if (popup) {
+        closing.stop()
+        return
+      }
+      closing.start()
     })
-
-    function renderDefault() {
-      return (
-        <div ref={defaultContent} class={styles.value.defaultContent}>
-          {slots.default?.()}
-        </div>
-      )
-    }
-
-    function renderExpanded() {
-      return (
-        <div
-          ref={expandedContent}
-          class={styles.value.expandedContent}
-          style={{ width: expanded.value ? `${measuredWidth.value}px` : undefined }}
-        >
-          {slots.expanded?.()}
-        </div>
-      )
-    }
 
     return () => (
       <div
         ref={root}
-        class={styles.value.root}
-        style={{ width: expanded.value ? `${width.value}px` : undefined }}
-        data-expanded={expanded.value}
-        data-direction={props.direction}
+        role="group"
+        aria-label={props.label}
+        class="relative h-[calc(2.75rem+2*var(--border))] w-[calc(3rem+2*var(--border))] shrink-0"
       >
-        {
-          props.direction === 'left'
-            ? (
-                <>
-                  {renderDefault()}
-                  {renderExpanded()}
-                </>
-              )
-            : (
-                <>
-                  {renderExpanded()}
-                  {renderDefault()}
-                </>
-              )
-        }
+        <div class="absolute bottom-0 left-0 w-full">
+          <PlayerControlSurface class="w-full flex-col">
+            <div class="order-2 shrink-0">{slots.default?.()}</div>
+            <div
+              class={[
+                'order-1 grid w-full transition-[grid-template-rows,opacity] duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
+                expanded.value ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+              ]}
+              inert={!expanded.value}
+              aria-hidden={!expanded.value}
+            >
+              <div class="min-h-0 overflow-hidden">
+                <div class="flex flex-col items-center gap-1 pt-1">
+                  {slots.expanded?.()}
+                </div>
+              </div>
+            </div>
+          </PlayerControlSurface>
+        </div>
       </div>
     )
   },

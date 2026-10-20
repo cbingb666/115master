@@ -46,8 +46,10 @@
           @play-next="playNext"
           @open-preferences="openPreferences"
         >
-          <template #headerLeft>
+          <template #headerLeading>
             <BackButton :cid="DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined" />
+          </template>
+          <template #headerLeft>
             <HeaderInfo
               :file-info="DataFileInfo"
               :playlist="DataPlaylist"
@@ -105,6 +107,9 @@
                 </Button>
               </PlayerControlSurface>
             </div>
+          </template>
+          <template #headerDetails>
+            <HeaderTags :file-info="DataFileInfo" :playlist="DataPlaylist" />
           </template>
         </XPlayer>
       </div>
@@ -181,6 +186,7 @@ import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import BackButton from './components/BackButton.vue'
 import { FileActionMenu } from './components/FileActionMenu'
 import { groupFileActions } from './components/FileActionMenu/groups'
+import HeaderTags from './components/HeaderInfo/HeaderTags.vue'
 import HeaderInfo from './components/HeaderInfo/index.vue'
 import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'

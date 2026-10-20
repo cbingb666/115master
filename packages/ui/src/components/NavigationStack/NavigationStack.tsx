@@ -4,9 +4,12 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import {
   defineComponent,
   onBeforeUnmount,
+  onMounted,
+  onUpdated,
   shallowRef,
   Transition,
   watch,
@@ -34,6 +37,18 @@ const props = {
   canGoBack: {
     type: Boolean,
     default: false,
+  },
+  showHeader: {
+    type: Boolean,
+    default: true,
+  },
+  edgeFade: {
+    type: Boolean,
+    default: false,
+  },
+  size: {
+    type: String as PropType<'sm' | 'md'>,
+    default: 'md',
   },
   fill: {
     type: Boolean,
@@ -90,8 +105,23 @@ export const NavigationStack = defineComponent({
   setup(props, { emit, slots }) {
     const direction = shallowRef<NavigationStackDirection>('replace')
     const content = shallowRef<HTMLElement>()
+    const page = shallowRef<HTMLElement>()
     let height: number | undefined
     let frame: number | undefined
+
+    function measure() {
+      const element = content.value
+      if (!element || !props.edgeFade)
+        return
+
+      /** 直接同步遮罩端点，首次定位及滚动边界变化无需等待额外渲染帧。 */
+      element.style.setProperty('--ui-navigation-stack-content-edge-top', element.scrollTop > 1 ? 'transparent' : '#000')
+      element.style.setProperty('--ui-navigation-stack-content-edge-bottom', element.scrollHeight - element.clientHeight - element.scrollTop > 1 ? 'transparent' : '#000')
+    }
+
+    useResizeObserver([content, page], measure)
+    onMounted(measure)
+    onUpdated(measure)
 
     function bottom() {
       return !!content.value?.closest(
@@ -106,6 +136,7 @@ export const NavigationStack = defineComponent({
       }
       content.value?.style.removeProperty('height')
       height = undefined
+      measure()
     }
 
     function resize(element: Element) {
@@ -159,56 +190,65 @@ export const NavigationStack = defineComponent({
         <div
           class={[
             'ui-navigation-stack',
+            props.size === 'sm' && 'ui-navigation-stack--sm',
+            props.edgeFade && 'ui-navigation-stack--edge-fade',
             props.fill && 'ui-navigation-stack--fill',
-            props.immersive && 'ui-navigation-stack--immersive',
+            props.immersive && props.showHeader && 'ui-navigation-stack--immersive',
           ]}
           data-ui-navigation-stack=""
           data-ui-navigation-direction={direction.value}
         >
-          <header class="ui-navigation-stack__header">
-            <div class="ui-navigation-stack__leading">
-              <Transition name="ui-navigation-stack-back">
-                {props.canGoBack && (
-                  <Button
-                    key="back"
-                    variant={props.immersive ? 'glass-floating' : 'ghost'}
-                    shape={props.immersive ? 'circle' : 'square'}
-                    aria-label={back}
-                    title={back}
-                    onClick={() => emit('back')}
-                  >
-                    <BackIcon />
-                  </Button>
-                )}
-              </Transition>
-            </div>
+          {props.showHeader && (
+            <header class="ui-navigation-stack__header">
+              <div class="ui-navigation-stack__leading">
+                <Transition name="ui-navigation-stack-back">
+                  {props.canGoBack && (
+                    <Button
+                      key="back"
+                      variant={props.immersive ? 'glass-floating' : 'ghost'}
+                      shape={props.immersive ? 'circle' : 'square'}
+                      size={props.size === 'sm' ? 'sm' : 'md'}
+                      class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}
+                      aria-label={back}
+                      title={back}
+                      onClick={() => emit('back')}
+                    >
+                      <BackIcon />
+                    </Button>
+                  )}
+                </Transition>
+              </div>
 
-            <div class="ui-navigation-stack__titles">
-              <Transition name={`ui-navigation-stack-title-${direction.value}`}>
-                <h2 key={props.pageKey} class="ui-navigation-stack__title">{title}</h2>
-              </Transition>
-            </div>
+              <div class="ui-navigation-stack__titles">
+                <Transition name={`ui-navigation-stack-title-${direction.value}`}>
+                  <h2 key={props.pageKey} class="ui-navigation-stack__title">{title}</h2>
+                </Transition>
+              </div>
 
-            <Button
-              variant={props.immersive ? 'glass-floating' : 'ghost'}
-              shape={props.immersive ? 'circle' : 'square'}
-              aria-label={close}
-              title={close}
-              onClick={() => emit('dismiss')}
-            >
-              <CloseIcon />
-            </Button>
-          </header>
+              <Button
+                variant={props.immersive ? 'glass-floating' : 'ghost'}
+                shape={props.immersive ? 'circle' : 'square'}
+                size={props.size === 'sm' ? 'sm' : 'md'}
+                class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}
+                aria-label={close}
+                title={close}
+                onClick={() => emit('dismiss')}
+              >
+                <CloseIcon />
+              </Button>
+            </header>
+          )}
 
           {slots.default && (
-            <div ref={content} class={['ui-navigation-stack__content', ...scrollbar()]}>
+            <div ref={content} class={['ui-navigation-stack__content', ...scrollbar()]} onScroll={measure}>
               <Transition
                 name={`ui-navigation-stack-page-${direction.value}`}
                 onBeforeEnter={resize}
                 onAfterEnter={resized}
                 onEnterCancelled={resized}
+                onAfterLeave={measure}
               >
-                <div key={props.pageKey} class="ui-navigation-stack__page">
+                <div key={props.pageKey} ref={page} class="ui-navigation-stack__page">
                   {slots.default()}
                 </div>
               </Transition>

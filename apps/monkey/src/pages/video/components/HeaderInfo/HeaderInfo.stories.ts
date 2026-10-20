@@ -28,10 +28,10 @@ export const Loading = meta.story({
     template: `
       <div class="space-y-8 bg-neutral p-4">
         <section v-for="width in ['w-[960px]', 'w-[480px]']" :key="width" :class="width" aria-label="头部加载布局">
-          <div v-for="state in ['loading', 'ready']" :key="state" class="flex items-start justify-between p-6">
-            <button class="h-10 w-10 shrink-0" aria-label="返回">←</button>
+          <div v-for="state in ['loading', 'ready']" :key="state" class="flex items-start justify-between gap-3 p-6">
+            <button class="h-11 w-12 shrink-0" aria-label="返回">←</button>
             <HeaderInfo :data-app-header-state="state" :file-info="state === 'loading' ? loading : ready" :playlist="playlist" />
-            <button class="h-10 w-40 shrink-0" aria-label="播放列表">播放列表</button>
+            <button class="h-11 w-40 shrink-0" aria-label="播放列表">播放列表</button>
           </div>
         </section>
       </div>

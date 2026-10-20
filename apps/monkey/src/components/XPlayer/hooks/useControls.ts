@@ -1,5 +1,5 @@
 import type { PlayerContext } from './usePlayerProvide'
-import { useDebounceFn, useEventListener, useThrottleFn } from '@vueuse/core'
+import { useActiveElement, useDebounceFn, useElementHover, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 
 /** 延迟隐藏控制栏时间 */
@@ -14,6 +14,21 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 /** 控制栏 */
 export function useControls(ctx: PlayerContext) {
   const mainRef = shallowRef<HTMLDivElement | null>(null)
+  /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
+  const hovered = useElementHover(mainRef)
+  const active = useActiveElement()
+  const keyboard = shallowRef(false)
+  const focused = computed(() => keyboard.value
+    && !!active.value
+    && !!mainRef.value?.contains(active.value))
+
+  // 同一元素保持焦点时，鼠标与键盘切换也应更新控制栏的保持状态。
+  useEventListener(document, 'keydown', () => {
+    keyboard.value = true
+  }, { capture: true })
+  useEventListener(document, 'pointerdown', () => {
+    keyboard.value = false
+  }, { capture: true })
 
   /** 控制栏是否显示 */
   const visible = shallowRef(true)
@@ -33,6 +48,8 @@ export function useControls(ctx: PlayerContext) {
   /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽和弹窗） */
   const disabledAutoHide = computed(
     () => isHovering.value
+      || hovered.value
+      || focused.value
       || isDragging.value
       || hasOpenPopup.value
       || ctx.rootPropsVm.showPlaylist.value,
@@ -192,6 +209,8 @@ export function useControls(ctx: PlayerContext) {
   return {
     visible,
     mainRef,
+    active,
+    keyboard,
     disabledHideOnMouseLeave,
     disabledAutoHide,
     isHovering,
