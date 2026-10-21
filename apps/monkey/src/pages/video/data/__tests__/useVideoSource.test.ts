@@ -123,6 +123,6 @@ it.each(['download', 'hls'] as const)('当前视频的 $0 请求失败时，仍�
     failed === 'download' ? 'https://video.example/A.m3u8' : 'https://video.example/A.mp4',
   ])
   expect(sources.errors.value).toEqual([
-    failed === 'download' ? '获取下载地址失败' : '获取视频流失败',
+    failed === 'download' ? '获取原画下载地址失败' : '获取视频流失败',
   ])
 })

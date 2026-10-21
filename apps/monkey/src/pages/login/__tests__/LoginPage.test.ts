@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
 const mocks = vi.hoisted(() => ({
@@ -31,6 +31,9 @@ vi.mock('vue-router', () => ({
 }))
 
 const { default: LoginPage } = await import('../LoginPage')
+const apps: ReturnType<typeof createApp>[] = []
+
+afterEach(() => apps.splice(0).forEach(app => app.unmount()))
 
 function button(root: HTMLElement, label: string) {
   return [...root.querySelectorAll('button')]
@@ -45,6 +48,8 @@ async function settle() {
 }
 
 beforeEach(() => {
+  mocks.auth.verify.mockReset()
+  mocks.auth.sendSms.mockReset().mockResolvedValue({ state: true })
   mocks.auth.login.mockReset()
   mocks.auth.getQrcodeToken.mockReset().mockResolvedValue({
     uid: 'uid',
@@ -56,6 +61,46 @@ beforeEach(() => {
     new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
   ))
   mocks.auth.getCaptchaSign.mockReset().mockResolvedValue('captcha-sign')
+})
+
+it.each(['sms', 'two-factor'])('%s 错码后仍可重发短信并修正验证码登录', async (kind) => {
+  const challenge = { kind, userId: 'user', codeId: 'challenge', ssoMode: 'mode', raw: {} }
+  const failure = { kind: 'error', code: 1, message: '验证码错误', field: 'code', raw: {} }
+  const success = { kind: 'success', message: '认证完成', raw: {} }
+  mocks.auth.login.mockResolvedValueOnce(challenge)
+  const submit = kind === 'sms' ? mocks.auth.login : mocks.auth.verify
+  submit.mockResolvedValueOnce(failure).mockResolvedValueOnce(success)
+  const root = document.createElement('div')
+  const app = createApp(LoginPage)
+  apps.push(app)
+  app.mount(root)
+  await settle()
+  button(root, '账号登录')!.click()
+  await nextTick()
+  const input = (selector: string, value: string) => {
+    const element = root.querySelector<HTMLInputElement>(selector)!
+    element.value = value
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const confirm = async () => {
+    root.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+  }
+  input('[name="username"]', '115')
+  input('[name="password"]', 'secret')
+  await confirm()
+  input('[autocomplete="one-time-code"]', '000000')
+  await confirm()
+  expect(root.querySelector('[role="alert"]')?.textContent).toBe('验证码错误')
+  button(root, '获取验证码')!.click()
+  await settle()
+  expect(mocks.auth.sendSms).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user' }))
+  input('[autocomplete="one-time-code"]', '123456')
+  await confirm()
+  expect(root.querySelector('[data-title]')?.textContent).toBe('登录成功')
+  expect(submit).toHaveBeenLastCalledWith(expect.objectContaining(kind === 'sms'
+    ? { smsCode: '123456' }
+    : { userId: 'user', codeId: 'challenge', ssoMode: 'mode', code: '123456' }))
 })
 
 it('从账号登录错误进入点选验证码，并携带选择结果重试', async () => {

@@ -121,7 +121,7 @@ vi.mock('../data/useParamsVideoPage', async () => {
 })
 vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
-  return { useDataVideoSources: () => ({ list: ref([]), fetch: vi.fn(), clear: vi.fn() }) }
+  return { useDataVideoSources: () => ({ list: ref([]), errors: ref([]), loading: ref(false), fetch: vi.fn(), clear: vi.fn() }) }
 })
 vi.mock('../data/useThumbnails', () => ({ useDataThumbnails: () => ({ initialize: vi.fn(), autoBuffer: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }))
 vi.mock('../data/useSubtitlesData', () => ({ useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))

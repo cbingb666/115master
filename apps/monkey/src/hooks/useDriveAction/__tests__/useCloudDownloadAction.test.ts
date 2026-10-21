@@ -321,6 +321,62 @@ it('链接任务创建失败时在原离线下载弹窗内提示错误', async (
   expect(document.querySelector('output')?.textContent).toBe('未完成')
 })
 
+it('首次提交链接等待服务端签名，并使用同次返回的时间', async () => {
+  const get = http.get.getMockImplementation()!
+  let finish!: (response: Response) => void
+  http.get.mockImplementation((...args) => args[0].includes('/space')
+    ? new Promise<Response>(resolve => finish = resolve)
+    : get(...args))
+  await mount()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'https://example.com/file'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(finish).toBeDefined())
+  expect(http.post.mock.calls.filter(([, options]) => options.params?.ac === 'add_task_urls')).toHaveLength(0)
+  finish(response({ state: true, sign: 'first-sign', time: 1234567890 }))
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.find(([, options]) => options.params?.ac === 'add_task_urls')?.[1].data)
+    .toMatchObject({ sign: 'first-sign', time: 1234567890 })
+})
+
+it('签名失效后重试获取新的成对签名与服务端时间', async () => {
+  const get = http.get.getMockImplementation()!
+  let attempt = 0
+  http.get.mockImplementation((...args) => args[0].includes('/space')
+    ? Promise.resolve(response({ state: true, sign: `sign-${++attempt}`, time: 1234567890 + attempt }))
+    : get(...args))
+  http.post.mockResolvedValueOnce(response({ state: false, message: '签名已失效' }))
+  await mount()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'https://example.com/file'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('签名已失效'))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.filter(([, options]) => options.params?.ac === 'add_task_urls').map(([, options]) => ({ sign: options.data.sign, time: options.data.time })))
+    .toEqual([{ sign: 'sign-1', time: 1234567891 }, { sign: 'sign-2', time: 1234567892 }])
+})
+
+it.each([
+  { state: false },
+  { state: true, time: 1234567890 },
+  { state: true, sign: 'sign', time: 0 },
+])('签名响应无效时不发送添加请求：%j', async (data) => {
+  const get = http.get.getMockImplementation()!
+  http.get.mockImplementation((...args) => args[0].includes('/space')
+    ? Promise.resolve(response(data))
+    : get(...args))
+  await mount()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'https://example.com/file'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('失败'))
+  expect(http.post).not.toHaveBeenCalled()
+})
+
 it('部分链接创建失败时仅保留失败链接供重试', async () => {
   http.post.mockResolvedValueOnce(response({
     state: true,

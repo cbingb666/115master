@@ -50,15 +50,17 @@ const Playlist = defineComponent({
         })
     }
 
-    /** 监听播放列表的变化，滚动到激活的项目 */
+    /** 当前集可见或切集时定位，普通条目更新不改变用户的滚动位置。 */
     watch(
-      () => props.playlist.state,
-      () => scroll(false),
-    )
-
-    watch(
-      () => props.pickCode,
-      () => scroll(true),
+      () => props.playlist.isReady && !props.playlist.isLoading
+        && props.playlist.state?.data.some(item => item.pc === props.pickCode)
+        ? props.pickCode
+        : undefined,
+      (current, previous) => {
+        if (current)
+          void scroll(!!previous)
+      },
+      { immediate: true },
     )
 
     function body() {
@@ -85,6 +87,9 @@ const Playlist = defineComponent({
       return (
         <div
           ref={content}
+          role="region"
+          aria-label="播放列表内容"
+          tabindex={0}
           class={[
             scrollbar(),
             'flex h-[calc(100%-var(--app-playlist-header-height))] h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[var(--app-playlist-header-height)] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]',

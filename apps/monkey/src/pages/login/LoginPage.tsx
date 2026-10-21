@@ -197,7 +197,8 @@ const LoginPage = defineComponent({
     }
 
     async function handle(outcome: Outcome, origin = step.value) {
-      challenge.value = outcome
+      if (outcome.kind !== 'error')
+        challenge.value = outcome
       error.value = ''
       notice.value = ''
 
@@ -225,14 +226,14 @@ const LoginPage = defineComponent({
           step.value = 'recovery'
           return
         case 'error':
-          if (outcome.field === 'code' && loginCaptcha.value) {
-            await openCaptcha('login', outcome)
-            error.value = outcome.message || '验证码错误，请重新输入'
-            return
-          }
           if (origin === 'sms' || origin === 'two-factor' || origin === 'cancel-close') {
             step.value = origin
             error.value = outcome.message || '验证失败，请重试'
+            return
+          }
+          if (outcome.field === 'code' && loginCaptcha.value) {
+            await openCaptcha('login', outcome)
+            error.value = outcome.message || '验证码错误，请重新输入'
             return
           }
           step.value = 'main'

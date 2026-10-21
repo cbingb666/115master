@@ -1,4 +1,4 @@
-import { useDebounceFn, useThrottleFn } from '@vueuse/core'
+import { debounce, throttle } from 'lodash'
 import { onUnmounted, shallowRef } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
 
@@ -6,13 +6,13 @@ import { drive115 } from '@/utils/drive115Instance'
  * 历史记录
  */
 export function useDataHistory() {
+  let revision = 0
   /** 是否初始化 */
   const isinit = shallowRef(false)
   /** 文件提取码 */
   const pickcode = shallowRef('')
   /** 最后播放时间 */
   const lastTime = shallowRef(0)
-  let revision = 0
 
   /** 保存历史记录 */
   const postHistory = async (time: number) => {
@@ -30,18 +30,29 @@ export function useDataHistory() {
   }
 
   /** 处理时间更新 */
-  const handleTimeupdate = useThrottleFn(async (time: number) => {
+  const handleTimeupdate = throttle(async (time: number) => {
     await postHistory(time)
-  }, 5000)
+  }, 5000, { trailing: false })
 
   /** 处理跳转 */
-  const handleSeek = useDebounceFn(async (time: number) => {
+  const handleSeek = debounce(async (time: number) => {
     await postHistory(time)
   }, 2000)
 
+  /** 清除 */
+  const clear = () => {
+    revision += 1
+    handleSeek.cancel()
+    handleTimeupdate.cancel()
+    isinit.value = false
+    pickcode.value = ''
+    lastTime.value = 0
+  }
+
   /** 获取历史记录 */
   const fetch = async (_pickcode: string) => {
-    const request = ++revision
+    clear()
+    const current = revision
     pickcode.value = _pickcode
     try {
       const res = await drive115.file.getFilesHistory({
@@ -50,22 +61,14 @@ export function useDataHistory() {
         share_id: '0',
         category: '1',
       })
-      if (request === revision && !Number.isNaN(res.data.time)) {
+      if (current === revision && !Number.isNaN(res.data.time)) {
         lastTime.value = Number(res.data.time ?? 0)
       }
     }
     finally {
-      if (request === revision)
+      if (current === revision)
         isinit.value = true
     }
-  }
-
-  /** 清除 */
-  const clear = () => {
-    revision++
-    isinit.value = false
-    pickcode.value = ''
-    lastTime.value = 0
   }
 
   onUnmounted(clear)
