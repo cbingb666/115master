@@ -165,13 +165,13 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   function changeType(type: string) {
     if (query.type.value === type)
       return
+    selection.clear()
     if (entry) {
       void router.replace({ query: { ...router.currentRoute.value.query, page: undefined, type: type || undefined } })
       return
     }
     query.page.value = 1
     query.type.value = type
-    selection.clear()
   }
 
   function changeTags(ids: readonly string[]) {
@@ -211,8 +211,15 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     return refresh()
   }
 
+  watch(items, (items) => {
+    const current = new Set(items)
+    selection.values.value
+      .filter(item => !current.has(item))
+      .forEach(item => selection.toggle(item, false))
+  }, { flush: 'sync' })
+
   watch(
-    [() => query.keyword.value, () => query.tags.value, () => query.size.value, () => mode.value],
+    [query.keyword, query.tags, query.type, query.suffix, query.page, query.size, mode],
     () => {
       selection.clear()
     },

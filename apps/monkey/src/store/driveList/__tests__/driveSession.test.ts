@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { Share } from '@115master/drive115'
 import type { Pinia } from 'pinia'
 import { useStorage } from '@vueuse/core'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
@@ -26,47 +27,51 @@ vi.mock('@/utils/drive115Instance', () => ({
 const scopes: ReturnType<typeof effectScope>[] = []
 let pinia: Pinia
 
+function files(data: Share.Entity.FilesItem[], count = data.length): Awaited<ReturnType<typeof drive115.file.getFilesWithFallback>> {
+  return {
+    state: true,
+    code: 0,
+    message: '',
+    count,
+    file_count: count,
+    folder_count: 0,
+    offset: 0,
+    cur: 1,
+    data,
+    path: [],
+    order: 'user_ptime',
+    is_asc: 0,
+    fc_mix: 0,
+  }
+}
+
 beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   localStorage.clear()
   localStorage.setItem('115Master_pageSize', '2')
   vi.clearAllMocks()
-  const response: Awaited<ReturnType<typeof drive115.file.getFilesWithFallback>> = {
-    state: true,
-    code: 0,
-    message: '',
-    count: 20,
-    file_count: 20,
-    folder_count: 0,
-    offset: 0,
-    cur: 1,
-    data: [{
-      fc: 1,
-      fid: '1',
-      cid: '0',
-      pid: '0',
-      n: '文件一',
-      ns: '文件一',
-      pc: 'one',
-      m: 0,
-      s: 1,
-      t: 0,
-      tu: 0,
-      play_long: 0,
-      current_time: 0,
-      sha: '',
-      iv: 0,
-      ico: 'txt',
-      is_top: 0,
-      u: '',
-      score: 0,
-    }],
-    path: [],
-    order: 'user_ptime',
-    is_asc: 0,
-    fc_mix: 0,
-  }
+  const response = files([{
+    fc: 1,
+    fid: '1',
+    cid: '0',
+    pid: '0',
+    n: '文件一',
+    ns: '文件一',
+    pc: 'one',
+    m: 0,
+    s: 1,
+    t: 0,
+    tu: 0,
+    play_long: 0,
+    current_time: 0,
+    sha: '',
+    iv: 0,
+    ico: 'txt',
+    is_top: 0,
+    u: '',
+    score: 0,
+  }], 20)
   vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(response)
   vi.mocked(drive115.file.searchFiles).mockResolvedValue(response)
   vi.mocked(drive115.file.setFilesOrder).mockResolvedValue({ state: true, code: 0, message: '' })
@@ -92,6 +97,109 @@ async function setup(path = '/drive/42?page=3') {
   await vi.waitFor(() => expect(store.items).toHaveLength(1))
   return { router, history, store, scope }
 }
+
+it('刷新替换已选文件的数据后清除旧选择，避免操作不可见的旧条目', async () => {
+  const { store } = await setup('/drive/42')
+  store.selection.radio(store.items[0]!)
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([
+    { ...store.items[0]!, n: '重命名后的文件', ns: '重命名后的文件' },
+  ]))
+
+  await store.refresh()
+
+  expect(store.items.map(item => item.n)).toEqual(['重命名后的文件'])
+  expect(store.selection.values).toEqual([])
+})
+
+it.each(['type', 'suffix', 'page'] as const)('查询 %s 改变时立即清除原选择，不等待新列表返回', async (field) => {
+  const { store } = await setup('/drive/42')
+  store.selection.radio(store.items[0]!)
+
+  if (field === 'page')
+    store.changePage(2)
+  else
+    store.query[field] = field === 'type' ? '2' : 'jpg'
+
+  expect(store.selection.values).toEqual([])
+  await nextTick()
+})
+
+it('刷新后已不在列表中的文件不再保留选择', async () => {
+  const { store } = await setup('/drive/42')
+  store.selection.radio(store.items[0]!)
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([]))
+
+  await store.refresh()
+
+  expect(store.items).toEqual([])
+  expect(store.selection.values).toEqual([])
+})
+
+it.each(['未变化', '失败'])('刷新%s时保留仍在列表中的选择', async (result) => {
+  const { store } = await setup('/drive/42')
+  const selected = store.items[0]!
+  store.selection.radio(selected)
+  if (result === '失败')
+    vi.mocked(drive115.file.getFilesWithFallback).mockRejectedValue(new Error('网络不可用'))
+  else
+    vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([{ ...selected }]))
+
+  await store.refresh()
+
+  expect(store.items[0]).toBe(selected)
+  expect(store.selection.values).toEqual([selected])
+  expect(store.selection.has(store.items[0]!)).toBe(true)
+})
+
+it('无限加载追加文件时保留前面已选的条目', async () => {
+  localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+  const { store } = await setup('/drive/42')
+  const selected = store.items.find(item => item.fc === 1)!
+  store.selection.radio(selected)
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([
+    { ...selected, fid: '2', n: '文件二', ns: '文件二' },
+  ], 3))
+
+  await store.loadMore()
+
+  expect(store.items.map(item => item.n)).toEqual(['文件一', '文件二'])
+  expect(store.selection.values).toEqual([selected])
+  expect(store.selection.has(store.items[0]!)).toBe(true)
+})
+
+it('排序重载后不保留原选择', async () => {
+  const { store } = await setup('/drive/42')
+  store.selection.radio(store.items[0]!)
+
+  await store.changeSort('file_size', 1, 0)
+
+  expect(store.items).toHaveLength(1)
+  expect(store.selection.values).toEqual([])
+})
+
+it('通过 URL 替换查询后清除旧选择', async () => {
+  const { store, router } = await setup('/drive/42')
+  store.selection.radio(store.items[0]!)
+
+  await router.replace('/drive/42?type=2&suffix=jpg&page=2')
+
+  expect(store.query).toMatchObject({ type: '2', suffix: 'jpg', page: 2 })
+  expect(store.selection.values).toEqual([])
+})
+
+it('后退恢复历史会话时保留该会话的有效选择', async () => {
+  const { store, router } = await setup('/drive/42')
+  const selected = store.items[0]!
+  store.selection.radio(selected)
+  await router.push('/drive/99')
+  expect(store.active).toBe(false)
+
+  router.back()
+
+  await vi.waitFor(() => expect(store.active).toBe(true))
+  expect(store.selection.values).toEqual([selected])
+  expect(store.selection.has(store.items[0]!)).toBe(true)
+})
 
 it('第三页调整每页数量时只加载一次新的第一页，并同步地址', async () => {
   const { store, router } = await setup()
