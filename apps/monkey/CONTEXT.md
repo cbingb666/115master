@@ -154,7 +154,7 @@ export const drive115 = new Drive115({
 - `dev:plus` / `build:plus` — 设 `VITE_PLUS_VERSION=true`，实验功能用 `import.meta.env.VITE_PLUS_VERSION` 判断（也等价于 `constants` 里的 `PLUS_VERSION`）。
 - 若开发页面与源码或构建产物表现不一致，先对照当前 worktree dev server 实际返回的模块；文件监听失效可能保留旧转换缓存，此时重启该 worktree 的开发服务并重新打开页面验证，不能仅凭构建成功判定开发页面已更新。
 - type-check：`vue-tsc`，依赖 `@libmedia/*` 的 ESM 子路径 alias（见 `tsconfig.app.json`）。
-- 测试：从仓库根运行 `pnpm --filter @115master/monkey test <file>` 定向执行 unit project；包级 `test:watch` / `test:ui` / `test:coverage` 也仅针对单测。包级 `test:stories` 覆盖 storybook-dark / storybook-light；`test:inertness <id>` 定向检查父 Canvas。根 `pnpm test` 由 Turbo 调度全包单测，不接收 Vitest 文件过滤参数。验证范围、命令与并行规约统一见 [验证平台](../../docs/agents/verification.md)。
+- 测试：从仓库根运行 `pnpm --filter @115master/monkey test <file>` 定向执行 unit project；包级 `test:watch` / `test:ui` / `test:coverage` 也仅针对单测。包级 `test:stories` 覆盖 storybook-dark / storybook-light。根 `pnpm test` 由 Turbo 调度全包单测，不接收 Vitest 文件过滤参数。验证范围、命令与并行规约统一见 [验证平台](../../docs/agents/verification.md)。
 
 ## 约定
 

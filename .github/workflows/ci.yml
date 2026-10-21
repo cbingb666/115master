@@ -66,7 +66,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: node --test scripts/storybook-explicit-tests.test.mjs
       - run: pnpm test
 
   storybook:
@@ -101,19 +100,6 @@ jobs:
           STORIES: ${{ needs.storybook.result }}
         run: |
           [[ "$CHANGES" == success ]] && { [[ "$CODE" == false ]] || [[ "$STORIES" == success ]]; }
-
-  storybook-inertness:
-    name: Storybook Inertness
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      NODE_OPTIONS: --max-old-space-size=4096
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
-      - run: node --test scripts/storybook-input-observer.test.mjs
-      - run: pnpm test:inertness --concurrency=1
 
   storybook-build:
     name: Storybook Build

@@ -24,12 +24,12 @@
     },
     "@115master/ui#build-storybook": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-*.mjs"],
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": ["storybook-static/**"]
     },
     "@115master/monkey#build-storybook": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-*.mjs"],
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": ["storybook-static/**"]
     },
     "type-check": {
@@ -68,14 +68,6 @@
       "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
-    "test:inertness": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-*.mjs"]
-    },
-    "@115master/ui#test:inertness": {
-      "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-*.mjs"]
-    },
     "test:watch": {
       "dependsOn": ["^build"],
       "cache": false,
@@ -90,9 +82,6 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
-    },
-    "@115master/ui#lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/storybook-*.mjs"]
     },
     "test:coverage": {
       "dependsOn": ["^build"],
