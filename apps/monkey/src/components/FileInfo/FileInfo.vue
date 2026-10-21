@@ -2,15 +2,15 @@
   <Button v-if="closable" class="ui-z-cover absolute top-4 right-4" variant="glass-floating" shape="circle" size="sm" aria-label="关闭" title="关闭" @click="$emit('close')">
     <Icon :name="I.CLOSE" aria-hidden="true" />
   </Button>
-  <section aria-label="文件属性" :aria-busy="state.loading" :class="[scrollbar('sm'), closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]']" class="h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+  <section aria-label="文件属性" :aria-busy="state.loading || state.video?.loading" :class="[scrollbar('sm'), closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]']" class="h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
     <dl class="divide-base-content/10 divide-y text-sm">
-      <div v-for="row in rows" :key="row.label" class="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-3">
+      <div v-for="row in rows" :key="row.label" class="group/info grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-3">
         <dt class="ui-text-muted pt-1">
           {{ row.label }}
         </dt>
         <dd class="flex min-w-0 items-start gap-2">
           <span :data-app-file-info-field="row.label" class="min-w-0 flex-1 py-1 break-all whitespace-pre-wrap">{{ row.value ?? '未知' }}</span>
-          <Button v-if="row.copy && row.value" size="xs" variant="ghost" shape="circle" :aria-label="`复制${row.copy}`" @click="copy(row.copy, row.value)">
+          <Button v-if="row.copy && row.value" class="pointer-events-none opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" :aria-label="`复制${row.copy}`" @click="copy(row.copy, row.value)">
             <Icon :name="I.COPY" class="ui-text-muted" aria-hidden="true" />
           </Button>
         </dd>
@@ -27,6 +27,17 @@
         重试
       </Button>
     </div>
+    <p v-if="!folder && state.video?.loading" role="status" class="ui-text-muted text-sm">
+      正在读取视频信息…
+    </p>
+    <div v-if="!folder && state.video?.error" class="space-y-3">
+      <p role="alert" class="text-error text-sm break-words">
+        {{ state.video.error }}
+      </p>
+      <Button size="sm" variant="soft" aria-label="重试读取视频信息" @click="$emit('retryVideo')">
+        重试视频信息
+      </Button>
+    </div>
     <div v-if="notice" class="ui-z-toast pointer-events-none fixed top-4 right-16 max-w-[calc(100%-12rem)]">
       <Toast :id="String(notice.id)" :key="notice.id" :type="notice.type" :content="notice.content" :closable="false" compact role="status" aria-label="复制结果" aria-live="polite" @close="notice = undefined" />
     </div>
@@ -39,10 +50,11 @@ import { Button, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, ref } from 'vue'
 import { Toast } from '@/components/Toast'
+import { formatTime } from '@/components/XPlayer/utils/time'
 import { I, Icon } from '@/icons'
 
 const props = defineProps<{ item: FileInfoTarget, state: FileInfoState, closable?: boolean }>()
-defineEmits<{ retry: [], close: [] }>()
+defineEmits<{ retry: [], retryVideo: [], close: [] }>()
 const notice = ref<{ id: number, type: 'success' | 'error', content: string }>()
 let sequence = 0
 const folder = computed(() => (props.state.data?.file_category ?? props.item.fc) === 0)
@@ -68,6 +80,10 @@ function count(value?: number | string) {
 
 const rows = computed(() => {
   const data = props.state.data
+  const video = props.state.video
+  const duration = count(video?.data?.play_long)
+  const width = count(video?.data?.width)
+  const height = count(video?.data?.height)
   const rows: { label: string, value?: string, copy?: string }[] = [
     { label: '名称', value: name.value, copy: '名称' },
     { label: '类型', value: folder.value ? '文件夹' : props.item.ico ? `${props.item.ico.toUpperCase()} 文件` : '文件' },
@@ -77,6 +93,12 @@ const rows = computed(() => {
   return [
     ...rows,
     { label: '大小', value: size.value },
+    ...(!folder.value && video
+      ? [
+          { label: '视频时长', value: video.loading ? '读取中…' : duration === undefined ? undefined : formatTime(Number(duration)) },
+          { label: '分辨率', value: video.loading ? '读取中…' : Number(width) > 0 && Number(height) > 0 ? `${Number(width)} × ${Number(height)}` : undefined },
+        ]
+      : []),
     { label: '所在位置', value: location.value },
     { label: '完整路径', value: fullpath.value, copy: '完整路径' },
     ...(folder.value

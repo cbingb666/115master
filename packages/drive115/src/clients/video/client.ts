@@ -70,11 +70,11 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 获取视频文件信息 */
-  async getFilesVideo(params: Req.GetFilesVideo): Promise<Drive115Response<Res.FilesVideo>> {
+  async getFilesVideo(params: Req.GetFilesVideo, signal?: AbortSignal): Promise<Drive115Response<Res.FilesVideo>> {
     return this.handle<Res.FilesVideo>(
       this.fetchRequest.get(
         new URL('/files/video', URL_115.WEB_API).href,
-        { params },
+        { params, signal },
       ).then(r => r.json()),
     )
   }

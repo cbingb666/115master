@@ -26,8 +26,35 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
     closeInfo()
     const item = { ...target }
     const controller = new AbortController()
-    const state = reactive<FileInfoState>({ loading: true })
+    const state = reactive<FileInfoState>({ loading: true, video: item.fc === 1 && item.iv === 1 ? { loading: false } : undefined })
     let pending = false
+
+    async function loadVideo() {
+      const video = state.video
+      if (!video || video.loading || controller.signal.aborted)
+        return
+      video.loading = true
+      video.error = undefined
+      try {
+        const pickcode = state.data?.pick_code || item.pc
+        if (!pickcode)
+          throw new Error('缺少视频提取码，无法读取视频信息')
+        const result = await drive115.video.getFilesVideo({ pickcode, share_id: '0', local: '1' }, controller.signal)
+        if (controller.signal.aborted)
+          return
+        if (!result.state)
+          throw new Error(result.message || '读取视频信息失败，请重试')
+        video.data = { play_long: result.play_long, width: result.width, height: result.height }
+      }
+      catch (error) {
+        if (!controller.signal.aborted)
+          video.error = error instanceof Error ? error.message : '读取视频信息失败，请重试'
+      }
+      finally {
+        if (!controller.signal.aborted)
+          video.loading = false
+      }
+    }
 
     async function load() {
       if (pending || controller.signal.aborted)
@@ -42,6 +69,9 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
         if (!result.state || !result.data)
           throw new Error(result.message || '读取文件信息失败，请重试')
         state.data = result.data
+        if (result.data.file_category === 0)
+          state.video = undefined
+        void loadVideo()
       }
       catch (error) {
         if (!controller.signal.aborted)
@@ -62,7 +92,7 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
       showConfirm: false,
       showCancel: false,
       onCancel: () => controller.abort(),
-      content: () => <FileInfo item={item} state={state} closable onRetry={load} onClose={closeInfo} />,
+      content: () => <FileInfo item={item} state={state} closable onRetry={load} onRetryVideo={loadVideo} onClose={closeInfo} />,
     })
     current = { handle, controller }
     void handle.closed.then(() => {
@@ -74,7 +104,7 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
   }
 
   function showItemInfo(item: Share.Entity.FilesItem) {
-    showInfo({ id: getFilesItemId(item), n: item.n, fc: item.fc, ico: item.ico })
+    showInfo({ id: getFilesItemId(item), n: item.n, fc: item.fc, ico: item.ico, iv: item.iv, pc: item.pc })
   }
 
   watch(() => toValue(active), (active) => {

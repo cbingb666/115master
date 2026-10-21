@@ -770,7 +770,8 @@
         "test"
       ],
       "tests": [
-        "app-fileinfo--default:copies-the-complete-path-with-the-keyboard"
+        "app-fileinfo--default:copies-the-complete-path-with-the-keyboard",
+        "app-fileinfo--default:reveals-copy-controls-for-the-hovered-or-keyboard-focused-row-without-shifting-content"
       ],
       "ready": "[aria-label=\"文件属性\"]",
       "outcomes": [
@@ -796,6 +797,59 @@
         {
           "selector": "dialog[open]",
           "count": 0
+        }
+      ]
+    },
+    {
+      "id": "app-fileinfo--video",
+      "docs": "app-fileinfo--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [],
+      "ready": "[aria-label=\"文件属性\"]",
+      "outcomes": [
+        {
+          "selector": "[data-app-file-info-field=\"分辨率\"]",
+          "text": "1280 × 720"
+        }
+      ]
+    },
+    {
+      "id": "app-fileinfo--video-loading",
+      "docs": "app-fileinfo--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [],
+      "ready": "[aria-label=\"文件属性\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"status\"]",
+          "text": "正在读取视频信息…"
+        }
+      ]
+    },
+    {
+      "id": "app-fileinfo--video-failed",
+      "docs": "app-fileinfo--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-fileinfo--video-failed:retries-video-attributes-while-preserving-file-details-and-height"
+      ],
+      "ready": "[aria-label=\"文件属性\"]",
+      "outcomes": [
+        {
+          "selector": "[role=\"alert\"]",
+          "text": "视频信息暂时不可用，请重试"
         }
       ]
     }

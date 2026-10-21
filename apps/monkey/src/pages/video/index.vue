@@ -357,6 +357,8 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
           id: DataFileInfo.state.file_id,
           n: DataFileInfo.state.file_name,
           fc: 1,
+          iv: 1,
+          pc: DataFileInfo.state.pick_code || params.pickCode.value,
         })
       }
     },

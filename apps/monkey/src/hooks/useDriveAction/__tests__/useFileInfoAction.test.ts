@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import { useFileInfoAction } from '../useFileInfoAction'
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn() }))
+const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn(), getFilesVideo: vi.fn() }))
 vi.mock('@/app/modal', () => ({ useAppModal: () => ({ open: mocks.open }) }))
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: mocks.getFileInfo } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: mocks.getFileInfo }, video: { getFilesVideo: mocks.getFilesVideo } } }))
 
 const apps: ReturnType<typeof createApp>[] = []
 const views: HTMLDivElement[] = []
@@ -108,4 +108,84 @@ it('closes through the header icon without a footer action', () => {
   expect(mocks.open.mock.calls[0]![0]).toMatchObject({ showConfirm: false, showCancel: false })
   views[0]!.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!.click()
   expect((mocks.getFileInfo.mock.calls[0]![1] as AbortSignal).aborted).toBe(true)
+})
+
+it('loads current video attributes using the server pickcode and preserves the captured target', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_name: '测试.mp4', file_category: 1, pick_code: 'server' } })
+  mocks.getFilesVideo.mockResolvedValue({ state: true, play_long: '10', width: '1280', height: '720' })
+  const { action } = setup()
+  const target = { id: '1', n: '原名.mp4', fc: 1 as const, iv: 1, pc: 'old' }
+  action.showInfo(target)
+  target.pc = 'other-video'
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('1280 × 720'))
+  expect(views[0]!.textContent).toContain('00:10')
+  expect(mocks.getFilesVideo).toHaveBeenCalledWith({ pickcode: 'server', share_id: '0', local: '1' }, expect.any(AbortSignal))
+})
+
+it('keeps base attributes on video failure and retries only the video request', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_name: '测试.mp4', file_category: 1, pick_code: 'video' } })
+  mocks.getFilesVideo.mockResolvedValueOnce({ state: false, message: '视频信息读取失败' })
+    .mockResolvedValueOnce({ state: true, play_long: 10, width: 1280, height: 720 })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '测试.mp4', fc: 1, iv: 1 })
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('视频信息读取失败'))
+  expect(views[0]!.textContent).toContain('测试.mp4')
+  views[0]!.querySelector<HTMLButtonElement>('[aria-label="重试读取视频信息"]')!.click()
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('1280 × 720'))
+  expect(mocks.getFileInfo).toHaveBeenCalledOnce()
+  expect(mocks.getFilesVideo).toHaveBeenCalledTimes(2)
+})
+
+it.each(['close', 'inactive', 'unmount', 'replace'] as const)('cancels the video request and ignores late data on %s', async (event) => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_name: '测试.mp4', file_category: 1, pick_code: 'video' } })
+  let finish: (value: unknown) => void = () => {}
+  mocks.getFilesVideo.mockImplementation(() => new Promise((resolve) => {
+    finish = resolve
+  }))
+  const context = setup()
+  context.action.showInfo({ id: '1', n: '测试.mp4', fc: 1, iv: 1 })
+  await vi.waitFor(() => expect(mocks.getFilesVideo).toHaveBeenCalledOnce())
+  const signal = mocks.getFilesVideo.mock.calls[0]![1] as AbortSignal
+  if (event === 'close')
+    context.action.closeInfo()
+  if (event === 'inactive')
+    context.active.value = false
+  if (event === 'unmount')
+    context.app.unmount()
+  if (event === 'replace')
+    context.action.showInfo({ id: '2', n: '其他.txt', fc: 1 })
+  expect(signal.aborted).toBe(true)
+  finish({ state: true, play_long: '10', width: '1280', height: '720' })
+  await Promise.resolve()
+  expect(views[0]!.textContent).not.toContain('1280 × 720')
+})
+
+it('does not request video metadata for ordinary files or folders', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1, pick_code: 'file' } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: 'file.txt', fc: 1 })
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('文件 ID'))
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 0, pick_code: 'folder' } })
+  action.showInfo({ id: '2', n: '视频', fc: 0, iv: 1 })
+  await vi.waitFor(() => expect(views[1]!.textContent).toContain('文件夹 ID'))
+  expect(mocks.getFilesVideo).not.toHaveBeenCalled()
+})
+
+it('uses the selected video identity and pickcode when details omit the pickcode', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  mocks.getFilesVideo.mockResolvedValue({ state: true })
+  const { action } = setup()
+  action.showItemInfo({ fid: 'file', cid: 'parent', n: '测试.mp4', fc: 1, iv: 1, pc: 'captured' } as Parameters<typeof action.showItemInfo>[0])
+  await vi.waitFor(() => expect(mocks.getFilesVideo).toHaveBeenCalledWith({ pickcode: 'captured', share_id: '0', local: '1' }, expect.any(AbortSignal)))
+  expect(mocks.getFileInfo).toHaveBeenCalledWith({ cid: 'file' }, expect.any(AbortSignal))
+  expect(views[0]!.textContent).toMatch(/分辨率\s*未知/)
+})
+
+it('shows unknown video metadata with an explanation when no pickcode is available', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '测试.mp4', fc: 1, iv: 1 })
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('缺少视频提取码'))
+  expect(views[0]!.textContent).toMatch(/视频时长\s*未知/)
+  expect(mocks.getFilesVideo).not.toHaveBeenCalled()
 })

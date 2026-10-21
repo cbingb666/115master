@@ -78,3 +78,43 @@ it('reports clipboard failure without closing the information', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role="status"][aria-label="复制结果"]')?.textContent).toContain('复制失败，请手动选择文本复制'))
   expect(host.textContent).toContain('旅行.txt')
 })
+
+it('shows video duration and resolution without codec or bitrate rows', () => {
+  const host = mount({ item, state: { loading: false, data: { file_category: 1 }, video: {
+    loading: false,
+    data: { play_long: '3670', width: 1280, height: '720' },
+  } } })
+  expect(host.textContent).toMatch(/视频时长\s*01:01:10/)
+  expect(host.textContent).toMatch(/分辨率\s*1280 × 720/)
+  expect(host.textContent).not.toMatch(/编码|码率/)
+})
+
+it.each([
+  { play_long: 0, width: '0', height: 720, duration: '00:00' },
+  { play_long: '', width: '', height: 720, duration: '未知' },
+  { play_long: -1, width: 'invalid', height: 720, duration: '未知' },
+  { play_long: 'Infinity', width: 1280, height: '', duration: '未知' },
+  { play_long: undefined, width: undefined, height: undefined, duration: '未知' },
+])('keeps invalid or missing video values unknown: %j', (data) => {
+  const host = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: false, data } } })
+  expect(host.querySelector('[data-app-file-info-field="视频时长"]')?.textContent).toBe(data.duration)
+  expect(host.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('未知')
+})
+
+it('keeps basic attributes visible during video loading and retryable failure', () => {
+  const pending = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: true } } })
+  expect(pending.textContent).toContain('正在读取视频信息…')
+  expect(pending.textContent).toContain('旅行.txt')
+  const retry = vi.fn()
+  const failed = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: false, error: '视频信息暂时不可用' } }, onRetryVideo: retry })
+  expect(failed.textContent).toContain('旅行.txt')
+  expect(failed.textContent).toContain('视频信息暂时不可用')
+  failed.querySelector<HTMLButtonElement>('[aria-label="重试读取视频信息"]')!.click()
+  expect(retry).toHaveBeenCalledOnce()
+})
+
+it.each([item, { id: '2', n: '视频文件夹', fc: 0 as const }])('omits video rows for ordinary files and folders', (item) => {
+  const host = mount({ item, state: { loading: false, data: { file_category: item.fc } } })
+  expect(host.textContent).not.toContain('视频时长')
+  expect(host.textContent).not.toContain('分辨率')
+})

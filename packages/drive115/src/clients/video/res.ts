@@ -29,9 +29,9 @@ export type FilesVideo = ApiResponseBase<{
   /** 缩略图 */
   thumb_url: string
   /** 视频高度 */
-  height: string
+  height?: string | number
   /** 视频宽度 */
-  width: string
+  width?: string | number
   /** 视频地址 */
   video_url: string
   /** 视频地址（demo） */
@@ -43,7 +43,7 @@ export type FilesVideo = ApiResponseBase<{
   /** 多轨道列表 */
   multitrack_list: string[]
   /** 播放时长 */
-  play_long: string
+  play_long?: string | number
   /** 字幕信息 */
   subtitle_info: string[]
   /** 大纲信息 */
