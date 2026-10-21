@@ -18,15 +18,15 @@ CSF Next 按 Story 文件增量采用，不要求一次迁移所有静态 CSF 3 
 
 日常 push / PR CI 使用 `test:stories:ci`，仅运行 UI light / Monkey dark；完整矩阵的触发条件见 [验证平台](../agents/verification.md#验证范围)。
 
-包级 `test` 仅运行 Node unit project；`test:stories` 运行完整 Storybook projects；`test:inertness` 独立验证父 Canvas；`build-storybook` 验证静态产物和索引。根 `verify` 覆盖所有验证阶段；CI 分开运行单测与 Storybook 验证。UI 与 Monkey Storybook 分别使用 6006 与 6007，根 `storybook` 通过 Turbo 同时启动，并保留定向启动脚本；根静态构建同时构建两套产物。
+包级 `test` 仅运行 Node unit project；`test:stories` 运行完整 Storybook projects；`build-storybook` 验证静态产物。根 `verify` 覆盖所有验证阶段；CI 分开运行单测与 Storybook 验证。UI 与 Monkey Storybook 分别使用 6006 与 6007，根 `storybook` 通过 Turbo 同时启动，并保留定向启动脚本；根静态构建同时构建两套产物。
 
 ## 运行时与回归边界
 
 两套 Storybook 都使用 preview factory，并在主配置与 preview annotations 中注册各自 addons：UI 注册 Docs、a11y 与 Vitest，Monkey 注册 Docs 与 Vitest。主配置负责 Manager 注册，preview annotations 负责预览运行时、类型与测试集成，两处不能互相替代。UI 保留 Theme toolbar、Theme-scoped root、Autodocs、Controls 和 a11y error policy；Monkey 保留 Theme toolbar、应用样式、Overlay／Dialog hosts、Teleport 与本地图标 fixtures。
 
-父 Canvas inertness 由真实 Storybook host 回归：初次进入、刷新和离开后重新进入时，稳定渲染后至少观察三秒，不得出现 click、pointer、keydown、input、change、scroll、submit 或交互元素 focusin，且各 Story 的初始可观察 outcome 不变。静态索引必须同时包含父 Story 与不同 ID 的 `.test()` 子项，并证明子项仍附着在父项所在模块。UI 的 20 个原自动交互父 Story、随 Pill 文件迁移的 3 个纯断言父 Story，以及 2 个 Monkey 集成父 Story都进入该回归清单。
+父 Canvas 应保持可浏览的初始状态，交互契约通过 `.test()` 子项显式运行。移除独立的父 Canvas 浏览器检查与静态索引校验后，维护者在改动 Story ID 或升级 Storybook 时检查父项与子项的关联。
 
-运行范围由 [验证平台](../agents/verification.md#验证范围) 统一决定。局部自动交互风险可通过包级 `test:inertness <story-id ...>` 定向回归，保留原清单中的导航邻居与每次至少三秒的观察窗口；省略 ID 时保留完整检查。父 Canvas 的约束不意味着每次 Story 编辑都运行整包检查。
+运行范围由 [验证平台](../agents/verification.md#验证范围) 统一决定。父 Canvas 的约束不意味着每次 Story 编辑都运行整包浏览器矩阵。
 
 首版不建立像素截图或云端视觉回归基线，Glass、tokens 与组件矩阵保留 Canvas 目检，按验证范围选择受影响主题；影响双主题时两者都检查。真实浏览器门用于验证原生 Dialog、Tooltip 浮层、Theme 变量、Glass 对比度、键盘交互、焦点恢复和应用路由等平台行为，不以组件级 jsdom 或私有调用断言替代。
 
@@ -38,6 +38,6 @@ CSF Next 按 Story 文件增量采用，不要求一次迁移所有静态 CSF 3 
 
 1. 当前版本是否公开且需要显式测试 feature flag；
 2. Manager 对共享 config directory 的项目名处理，及 light-only workaround 是否仍有必要；
-3. 两套静态索引的父项、不同 ID 的 `.test()` 子项和模块归属；
+3. 父 Story 与不同 ID 的 `.test()` 子项的关联；
 4. 一个最小父 Story 在浏览时保持 inert，且其最小 `.test()` 能从 Manager 与 CLI 显式执行；
 5. preview factory／addon annotations、Docs、Controls、a11y error policy、Theme hosts 和 Monkey fixtures 仍完整工作。

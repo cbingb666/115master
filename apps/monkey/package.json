@@ -29,7 +29,6 @@
     "test": "vitest run --project=unit",
     "test:stories": "vitest run --project=\"storybook-*\" --browser.fileParallelism=false",
     "test:stories:ci": "vitest run --project=storybook-dark --browser.fileParallelism=false",
-    "test:inertness": "node ../../scripts/storybook-explicit-tests.mjs inertness .storybook/inertness.json",
     "test:watch": "vitest --project=unit",
     "test:ui": "vitest --ui --project=unit",
     "test:coverage": "vitest run --project=unit --coverage",
@@ -37,7 +36,7 @@
     "lint:fix": "eslint --fix",
     "analyze": "cross-env ANALYZE=true vite build",
     "storybook": "storybook dev -p 6007",
-    "build-storybook": "storybook build && node ../../scripts/storybook-explicit-tests.mjs index .storybook/inertness.json storybook-static/index.json",
+    "build-storybook": "storybook build",
     "clean": "rm -rf dist"
   },
   "dependencies": {

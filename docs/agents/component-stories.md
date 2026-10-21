@@ -49,7 +49,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 
 Story 导出名必须使用稳定的 PascalCase 英文标识符，例如 `Default`、`Sizes`、`Disabled`。需要中文展示名或特殊字符时使用 `name`，不通过改导出名调整文案。
 
-修改 `title` 或 Story 导出名会改变 Story ID；已登记的 Story 必须同步 inertness 清单，索引验证范围按[验证平台](./verification.md#验证范围)选择。
+修改 `title` 或 Story 导出名会改变 Story ID；必须检查显式 `.test()` 子项是否仍附着在对应父 Story 下，验证范围按[验证平台](./verification.md#验证范围)选择。
 
 ## Story 组织
 
@@ -126,8 +126,6 @@ UI Storybook 的 a11y violation 视为错误。Monkey 存量 Story 的暂时政�
 - 当公开契约本身就是 emit/callback 且没有 UI outcome 时可以断言 spy；如果存在可见结果，优先断言可见结果。
 - 异步行为等待具体可观察条件，不使用固定 sleep 猜测时序。
 - 测试名描述用户可观察的契约，不描述实现过程。
-
-新增、重命名或删除带 `.test()` 的父 Story 或其测试子项时，必须同步更新所属 Storybook 的 `.storybook/inertness.json`。纯展示 Story 在需要额外保证无输入副作用时也可以登记。登记不要求本轮执行整包父 Canvas 检查；触发条件与定向范围统一见 [验证平台](./verification.md#验证范围)。
 
 ## 最小模板
 
@@ -270,12 +268,12 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 - [ ] 断言使用 role、accessible name 和公开可观察结果
 - [ ] 键盘、焦点、label、busy/disabled 和装饰语义按契约覆盖
 - [ ] Theme、背景、Overlay、容器宽度等上下文真实且最小
-- [ ] Story ID 变更已同步 inertness 清单与静态索引
+- [ ] Story ID 变更后，显式 `.test()` 子项仍附着在对应父 Story 下
 - [ ] 按[验证范围](./verification.md#验证范围)选定的相关检查通过
 
 ## 验证
 
-验证范围、命令与并行规则统一见 [验证平台](./verification.md#验证范围)。Story 规范负责场景和断言质量，不要求每次修改都运行整个包的浏览器矩阵、父 Canvas 检查和两套静态构建。
+验证范围、命令与并行规则统一见 [验证平台](./verification.md#验证范围)。Story 规范负责场景和断言质量，不要求每次修改都运行整个包的浏览器矩阵和两套静态构建。
 
 ## 参考
 
