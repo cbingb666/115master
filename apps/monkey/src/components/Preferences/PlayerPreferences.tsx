@@ -114,7 +114,7 @@ const PlayerPreferences = defineComponent({
                   <span class="text-base-content text-sm font-medium">最大采样间隔</span>
                   <select
                     aria-label="最大采样间隔"
-                    class="select select-bordered select-sm bg-base-100 w-30 appearance-none"
+                    class="select select-sm w-30 appearance-none"
                     value={preferences.value.thumbnailsSamplingInterval}
                     onChange={event => preferences.value.thumbnailsSamplingInterval = Number((event.target as HTMLSelectElement).value)}
                   >

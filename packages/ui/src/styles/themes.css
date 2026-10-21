@@ -20,6 +20,7 @@
   --color-accent-content: oklch(98% 0 0);
   --color-neutral: oklch(34.9% 0.003 286.2);
   --color-neutral-content: oklch(97.1% 0.003 286.4);
+  --ui-field-surface: var(--color-neutral);
   --color-info: oklch(81.7% 0.119 227.7);
   --color-info-content: oklch(26% 0.05 228);
   --color-success: oklch(75.6% 0.208 147);
@@ -55,6 +56,7 @@
   --color-accent-content: oklch(98% 0 0);
   --color-neutral: oklch(34.9% 0.003 286.2);
   --color-neutral-content: oklch(97.1% 0.003 286.4);
+  --ui-field-surface: var(--color-base-200);
   --color-info: oklch(78.9% 0.122 230.8);
   --color-info-content: oklch(26% 0.05 231);
   --color-success: oklch(73% 0.194 147.4);

@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './themes.css';
 @import './tokens.css';
+@import './forms.css';
 @import './glass.css';
 @import './drawer.css';
 @import './header.css';

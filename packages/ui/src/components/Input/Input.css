@@ -12,9 +12,9 @@
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    border: var(--border, 1px) solid color-mix(in oklab, var(--color-base-content) 24%, var(--color-base-100));
+    border: var(--border, 1px) solid var(--ui-field-border);
     border-radius: min(var(--radius-field), var(--ui-field-radius));
-    background-color: var(--color-base-100);
+    background-color: var(--ui-field-surface);
     color: var(--color-base-content);
     font-size: var(--ui-field-font-size);
     font-weight: 400;
@@ -125,7 +125,7 @@
   }
 
   :is(.ui-input__control, .ui-textarea)::placeholder {
-    color: color-mix(in oklab, var(--color-base-content) 60%, var(--color-base-100));
+    color: color-mix(in oklab, var(--color-base-content) 60%, var(--ui-field-surface));
     opacity: 1;
   }
 
@@ -141,14 +141,14 @@
   }
 
   .ui-field:is([readonly], :has(> input[readonly])) {
-    background-color: var(--color-base-200);
+    background-color: var(--ui-field-muted);
   }
 
   .ui-field:is(:disabled, :has(> input:disabled)) {
     cursor: not-allowed;
-    border-color: color-mix(in oklab, var(--color-base-content) 12%, var(--color-base-200));
-    background-color: var(--color-base-200);
-    color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-200));
+    border-color: color-mix(in oklab, var(--color-base-content) 8%, var(--ui-field-muted));
+    background-color: var(--ui-field-muted);
+    color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
   }
 
   .ui-input__control:disabled {
@@ -164,7 +164,7 @@
         [aria-invalid='true'],
         :has(> input[aria-invalid='true'])
       ):hover {
-      border-color: color-mix(in oklab, var(--color-base-content) 40%, var(--color-base-100));
+      border-color: var(--ui-field-border-hover);
     }
   }
 
