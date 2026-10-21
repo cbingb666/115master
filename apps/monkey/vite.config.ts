@@ -117,6 +117,8 @@ export default defineConfig({
           'missav.ws',
           'api-shoulei-ssl.xunlei.com',
           'subtitle.v.geilijiasu.com',
+          'fastly.jsdelivr.net',
+          'raw.githubusercontent.com',
         ],
         'resource': {
           icon: logoSvg,
