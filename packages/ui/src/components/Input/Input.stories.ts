@@ -1,4 +1,5 @@
 import type { ButtonSize, InputShape, InputSize, InputVariant } from '@115master/ui'
+import type { CDPSession } from '@vitest/browser-playwright'
 import { Button, Input } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -54,6 +55,80 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   name: '默认',
+})
+
+export const Autofill = meta.story({
+  name: '浏览器自动填充',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    components: { Input },
+    template: `
+      <form aria-label="Saved credentials" class="grid max-w-md gap-4 bg-base-200 p-6" @submit.prevent>
+        <label class="grid gap-2 text-sm">
+          <span>Account</span>
+          <Input size="lg" name="username" autocomplete="username" value="example" class="ui-story-autofill-account" />
+        </label>
+        <label class="grid gap-2 text-sm">
+          <span>Password</span>
+          <Input size="lg" name="password" type="password" autocomplete="current-password" value="example" class="ui-story-autofill-password" />
+        </label>
+        <label class="grid gap-2 text-sm">
+          <span>Embedded account</span>
+          <Input variant="plain" name="embedded" autocomplete="username" value="example" class="ui-story-autofill-embedded" />
+        </label>
+      </form>
+    `,
+  }),
+})
+
+Autofill.test('keeps autofilled credentials on a continuous theme surface', async ({ canvasElement }) => {
+  const { cdp, page } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const canvas = within(canvasElement)
+  await session.send('DOM.enable')
+  await session.send('CSS.enable')
+  const { nodes } = await session.send('DOM.getFlattenedDocument', { depth: -1, pierce: true })
+
+  for (const [name, selector] of [
+    ['Account', '.ui-story-autofill-account'],
+    ['Password', '.ui-story-autofill-password'],
+    ['Embedded account', '.ui-story-autofill-embedded'],
+  ]) {
+    const input = canvas.getByLabelText(name) as HTMLInputElement
+    const surface = canvasElement.querySelector<HTMLElement>(selector)!
+    input.scrollIntoView({ block: 'center' })
+    const node = nodes.find(node => node.nodeName === 'INPUT' && node.attributes?.[node.attributes.indexOf('name') + 1] === input.name)!
+    await session.send('CSS.forcePseudoState', { nodeId: node.nodeId, forcedPseudoClasses: ['autofill'] })
+
+    try {
+      await expect(input.matches(':autofill')).toBe(true)
+      for (const focused of [false, true]) {
+        if (focused)
+          input.focus()
+        const screenshot = await page.elementLocator(surface).screenshot({ save: false, scale: 'css' })
+        const image = new Image()
+        image.src = `data:image/png;base64,${screenshot}`
+        await image.decode()
+        const context = document.createElement('canvas').getContext('2d')!
+        context.canvas.width = image.width
+        context.canvas.height = image.height
+        context.drawImage(image, 0, 0)
+        /** An inset browser fill must not paint a second surface inside the field. */
+        const pixel = context.getImageData(image.width - 30, Math.floor(image.height / 2), 1, 1).data
+        const reference = document.createElement('canvas').getContext('2d')!
+        reference.fillStyle = getComputedStyle(name === 'Embedded account' ? canvas.getByRole('form') : surface).backgroundColor
+        reference.fillRect(0, 0, 1, 1)
+        await expect(Array.from(pixel)).toEqual(Array.from(reference.getImageData(0, 0, 1, 1).data))
+        await expect(getComputedStyle(input).webkitTextFillColor).toBe(getComputedStyle(surface).color)
+      }
+    }
+    finally {
+      input.blur()
+      await session.send('CSS.forcePseudoState', { nodeId: node.nodeId, forcedPseudoClasses: [] })
+    }
+  }
 })
 
 export const Sizes = meta.story({
