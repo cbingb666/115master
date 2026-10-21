@@ -78,3 +78,15 @@ pnpm test:coverage # 运行测试并生成覆盖率报告
 4. 确保 `pnpm type-check`、`pnpm lint` 和 `pnpm test` 通过
 5. 建议运行 `pnpm test:coverage` 检查测试覆盖情况
 6. 提交 PR
+
+### 下载 PR 测试包
+
+创建或更新 PR 后，CI 会在普通版构建成功时上传测试包，保留 7 天。
+
+1. 登录 GitHub，进入 PR 的 **Checks**，打开对应的 **CI** 运行页面。
+2. 在运行概览的 **Artifacts** 中下载 `115master-pr-<PR编号>-<构建SHA>`。
+3. 解压后，在 Tampermonkey 中安装 `115master.user.js`；压缩包同时包含 `115master.meta.js`。
+
+构建 SHA 对应 CI 检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查其他 CI 测试结果。
+
+仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，CI 会跳过构建，不生成测试包。测试包沿用正式版的脚本标识、版本和更新地址。
