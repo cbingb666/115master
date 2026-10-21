@@ -26,13 +26,13 @@ export interface OfflineTaskLists extends OfflineSign {
 }
 
 /** 添加单个离线任务 */
-export interface OfflineAddUrl extends OfflineSign {
+export interface OfflineAddUrl extends Partial<OfflineSign> {
   url: string
   wp_path_id: string
 }
 
 /** 添加一组离线任务 */
-export interface OfflineAddUrls extends OfflineSign {
+export interface OfflineAddUrls extends Partial<OfflineSign> {
   [key: `url[${number}]`]: string
   wp_path_id: string
 }

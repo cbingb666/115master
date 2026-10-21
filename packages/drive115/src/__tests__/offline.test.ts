@@ -120,18 +120,20 @@ describe('offlineApiClient', () => {
   })
 
   describe('postOfflineAddUrl', () => {
-    it('posts to ac=add_task_url with url and wp_path_id', async () => {
+    it.each([SIGN, {}])('通过当前云下载路由提交单条链接，兼容可选签名并保留目标目录：%j', async (sign) => {
       const { client, post } = createClient(
         vi.fn(),
-        vi.fn().mockImplementation(() => jsonResponse({
-          state: true,
-          info_hash: 'abc123',
-          url: 'magnet:?xt=urn:btih:abc123',
-        })),
+        vi.fn().mockImplementation((url, options) => url === 'https://clouddownload.115.com/web/' && options.data?.ac === 'add_task_url'
+          ? jsonResponse({
+              state: true,
+              info_hash: 'abc123',
+              url: 'magnet:?xt=urn:btih:abc123',
+            })
+          : Promise.resolve(new Response('undefined action!'))),
       )
 
       const res = await client.postOfflineAddUrl({
-        ...SIGN,
+        ...sign,
         url: 'magnet:?xt=urn:btih:abc123',
         wp_path_id: '0',
       })
@@ -139,10 +141,39 @@ describe('offlineApiClient', () => {
       expect(res.state).toBe(true)
       expect(res.info_hash).toBe('abc123')
 
-      const options = post.mock.calls[0][1] as { params: Record<string, unknown>, data: Record<string, unknown> }
-      expect(options.params).toEqual({ ct: 'lixian', ac: 'add_task_url' })
-      expect(options.data.url).toBe('magnet:?xt=urn:btih:abc123')
-      expect(options.data.wp_path_id).toBe('0')
+      expect(post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+        data: { ...sign, ac: 'add_task_url', url: 'magnet:?xt=urn:btih:abc123', wp_path_id: '0' },
+        credentials: 'include',
+      })
+    })
+  })
+
+  describe('postOfflineAddUrls', () => {
+    it.each([SIGN, {}])('通过当前云下载路由批量提交链接，兼容可选签名并保留顺序、目录和逐项结果：%j', async (sign) => {
+      const result = [
+        { state: true, url: 'magnet:?xt=urn:btih:abc123' },
+        { state: false, url: 'https://example.com/file', error_msg: '链接失效' },
+      ]
+      const { client, post } = createClient(
+        vi.fn(),
+        vi.fn().mockImplementation((url, options) => url === 'https://clouddownload.115.com/web/' && options.data?.ac === 'add_task_urls'
+          ? jsonResponse({ state: true, result })
+          : Promise.resolve(new Response('undefined action!'))),
+      )
+
+      const res = await client.postOfflineAddUrls({
+        ...sign,
+        'url[0]': result[0]!.url,
+        'url[1]': result[1]!.url,
+        'wp_path_id': '42',
+      })
+
+      expect(res.state).toBe(true)
+      expect(res.result).toEqual(result)
+      expect(post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+        data: { ...sign, 'ac': 'add_task_urls', 'url[0]': result[0]!.url, 'url[1]': result[1]!.url, 'wp_path_id': '42' },
+        credentials: 'include',
+      })
     })
   })
 
