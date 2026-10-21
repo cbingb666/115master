@@ -127,7 +127,7 @@
       "docs": "app-uploadpanel--docs",
       "component": true,
       "tags": ["autodocs", "test"],
-      "tests": ["app-uploadpanel--completed:keeps-completed-records-compact-with-actions-beside-the-title"],
+      "tests": ["app-uploadpanel--completed:keeps-cleanup-after-the-records-and-completed-cards-compact"],
       "ready": "[aria-label=\"上传任务\"]",
       "outcomes": [
         { "selector": "article", "count": 2 },
