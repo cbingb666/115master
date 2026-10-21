@@ -21,7 +21,7 @@
         </div>
         <div :class="styles.content.body">
           <slot name="left" />
-          <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-3 gap-y-1 empty:hidden">
+          <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1 empty:hidden">
             <slot name="details" />
             <SubtitleInfo />
           </div>
@@ -61,13 +61,13 @@ const styles = clsx({
     'transform-gpu',
   ],
   content: {
-    root: 'relative flex items-start gap-4 px-5 py-6 sm:px-6',
-    /** 所有信息行共享序号的内在列宽，长序号与图标不再各自计算内容起点。 */
-    body: 'grid min-w-0 flex-1 grid-cols-[minmax(1.25rem,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1 [--x-player-header-columns:subgrid] [&>*]:col-span-full',
+    root: 'relative flex items-start gap-4 px-5 py-6 drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)] sm:px-6',
+    /** 辅助信息使用固定图标列，序号只参与标题行布局。 */
+    body: 'grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-1 [--x-player-header-columns:subgrid] [&>*]:col-span-full',
   },
   bg: [
-    'absolute inset-0 bottom-[-200%]',
-    'bg-[linear-gradient(to_bottom,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.32)_22%,rgba(0,0,0,0.26)_32%,rgba(0,0,0,0.20)_42%,rgba(0,0,0,0.14)_52%,rgba(0,0,0,0.08)_62%,rgba(0,0,0,0.03)_72%,rgba(0,0,0,0)_100%)]',
+    'absolute inset-0 bottom-[-100%]',
+    'bg-[linear-gradient(to_bottom,rgba(0,0,0,0.78)_0%,rgba(0,0,0,0.62)_35%,rgba(0,0,0,0.3)_65%,rgba(0,0,0,0)_100%)]',
     'pointer-events-none',
   ],
 })

@@ -40,12 +40,12 @@ const { subtitles, controls, eventMitt } = usePlayerContext()
 
 const styles = clsx({
   root: [
-    'col-span-full grid min-w-0 grid-cols-[var(--x-player-header-columns,minmax(1.25rem,max-content)_minmax(0,1fr))] items-start gap-x-3',
+    'col-span-full grid min-w-0 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] items-start gap-x-2',
     'text-[13px] leading-5 drop-shadow-sm',
   ],
-  button: 'group col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-start gap-x-3 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60',
-  icon: 'mt-0.5 justify-self-center text-white/50 transition-colors group-hover:text-white/80 group-focus-visible:text-white/80',
-  label: 'min-w-0 truncate font-normal text-white/65 transition-colors group-hover:text-white group-focus-visible:text-white',
+  button: 'group col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-start gap-x-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+  icon: 'mt-0.5 justify-self-start text-white/65 transition-colors group-hover:text-white/85 group-focus-visible:text-white/85',
+  label: 'min-w-0 truncate font-normal text-white/85 transition-colors group-hover:text-white group-focus-visible:text-white',
 })
 
 /** 当前字幕 */

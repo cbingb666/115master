@@ -186,6 +186,17 @@
       ]
     },
     {
+      "id": "app-videoheaderinfo--overflow",
+      "docs": "app-videoheaderinfo--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["app-videoheaderinfo--overflow:ellipsizes-long-directory-names-within-the-available-width-while-preserving-links"],
+      "ready": "[aria-label=\"目录缩略布局\"] nav",
+      "outcomes": [
+        { "selector": "[aria-label=\"目录缩略布局\"] nav", "count": 4 }
+      ]
+    },
+    {
       "id": "app-videoheaderinfo--loading",
       "docs": "app-videoheaderinfo--docs",
       "component": true,
