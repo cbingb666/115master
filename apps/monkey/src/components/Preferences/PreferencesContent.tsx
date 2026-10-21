@@ -206,7 +206,7 @@ const PreferencesContent = defineComponent({
                 </div>
                 <div class="flex flex-col gap-2">
                   <a
-                    class="border-base-content/10 hover:bg-base-content/5 flex items-center justify-between rounded-lg border px-3 py-2"
+                    class="bg-base-content/5 hover:bg-base-content/10 flex items-center justify-between rounded-lg px-3 py-2"
                     href={PKG.homepage}
                     target="_blank"
                     title="GitHub 主页"
@@ -218,7 +218,7 @@ const PreferencesContent = defineComponent({
                     <Icon name={I.RIGHT} class="text-base-content/40 text-base" />
                   </a>
                   <a
-                    class="border-base-content/10 hover:bg-base-content/5 flex items-center justify-between rounded-lg border px-3 py-2"
+                    class="bg-base-content/5 hover:bg-base-content/10 flex items-center justify-between rounded-lg px-3 py-2"
                     href={PKG.funding}
                     target="_blank"
                     title="赞助"
