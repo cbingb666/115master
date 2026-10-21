@@ -32,7 +32,7 @@ const FileFilterSelector = defineComponent({
                 {...trigger}
                 aria-label={label.value}
                 data-app-filter-icon={icon.value}
-                variant="glass-floating"
+                variant="ghost"
                 shape="circle"
               >
                 <Icon class="text-xl" name={icon.value} />

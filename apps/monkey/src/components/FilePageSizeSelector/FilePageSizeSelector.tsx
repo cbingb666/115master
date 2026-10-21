@@ -28,7 +28,7 @@ const FilePageSizeSelector = defineComponent({
           target: (_props: object) => (
             <Tooltip content={`每页 ${props.currentPageSize} 项`}>
               <Button
-                variant="glass-floating"
+                variant="ghost"
                 shape="circle"
                 tabindex="0"
                 {..._props}

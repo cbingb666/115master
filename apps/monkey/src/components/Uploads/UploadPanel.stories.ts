@@ -43,7 +43,7 @@ Completed.test('keeps completed records compact with actions beside the title', 
     expect(action.top - bounds.top).toBeLessThan(20)
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
   }
-  await expect(canvas.queryByText(/个文件已完成|本批上传完成/)).not.toBeInTheDocument()
+  await expect(canvas.queryByText(/已完成 \d+\/\d+|本批上传完成/)).not.toBeInTheDocument()
   const title = canvas.getByRole('button', { name: '展开 旅行照片与行程整理.pdf 等 2 项' })
   await expect(title).toHaveTextContent('旅行照片与行程整理.pdf 等 2 项')
   title.focus()
@@ -194,7 +194,7 @@ Unfinished.test('does not present transferred bytes as a completed upload', asyn
 Unfinished.test('opens the category that contains restored tasks', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expect(canvas.getByRole('tab', { name: '进行中 1' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByRole('button', { name: '放弃 example.zip' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '取消 example.zip' })).toBeVisible()
 })
 
 Unfinished.test('shows the file problem without expanding a single-file batch', async ({ canvasElement }) => {
@@ -288,7 +288,7 @@ export const Permissions = meta.story({
   render: () => ({
     components: { UploadPanel },
     setup() {
-      const records: UploadTask[] = ['a.txt', 'b.txt'].map(name => ({ id: name, batch: 'files', path: name, name, target: '0', size: 3, directory: false, status: 'needs-permission', completed: 0, speed: 0, origin: { id: name, name } }))
+      const records: UploadTask[] = ['a.txt', 'b.txt'].map(name => ({ id: name, batch: 'files', path: name, name, target: '0', size: 3, directory: false, status: 'needs-permission', completed: 0, speed: 0, origin: { id: name, name: name === 'a.txt' ? '旅行照片与视频归档_2026_多个来源分别授权_超长本地目录名称' : name } }))
       const action = ref('尚未授权')
       const authorize = (_batch: string, id: string) => action.value = `已请求 ${id} 的授权`
       return { records, action, authorize }
@@ -300,7 +300,7 @@ Permissions.test('allows choosing a local source to authorize independently', as
   const canvas = within(canvasElement)
   await userEvent.click(canvas.getByRole('button', { name: '继续上传 b.txt' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已请求 b.txt 的授权')
-  await expect(canvas.getByRole('button', { name: '继续上传 a.txt' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '继续上传 旅行照片与视频归档_2026_多个来源分别授权_超长本地目录名称' })).toBeVisible()
 })
 
 export const Unconfirmed = meta.story({

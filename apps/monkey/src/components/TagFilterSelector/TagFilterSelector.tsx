@@ -34,7 +34,7 @@ const TagFilterSelector = defineComponent({
               <Button
                 {...trigger}
                 aria-label={label.value}
-                variant="glass-floating"
+                variant="ghost"
                 shape="circle"
                 class="relative"
               >

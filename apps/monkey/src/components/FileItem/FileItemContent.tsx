@@ -128,7 +128,7 @@ const FileItemContent = defineComponent({
                 <span
                   class="
                     app-font-file-size
-                    text-base-content/50 shrink-0 whitespace-nowrap
+                    ui-text-muted shrink-0 whitespace-nowrap
                     group-data-[view-type=card]:col-start-2
                     group-data-[view-type=card]:row-start-3
                     group-data-[view-type=card]:hidden
@@ -147,7 +147,7 @@ const FileItemContent = defineComponent({
         {/* 修改时间 */}
         <span
           class="
-            text-base-content/50
+            ui-text-muted
             app-font-time
             group-data-[view-type=card]:col-start-1
             group-data-[view-type=card]:row-start-3

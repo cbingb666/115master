@@ -7,6 +7,7 @@
   name: 'dark';
   prefersdark: true;
   color-scheme: dark;
+  --ui-content-muted: #b5b5be;
   --color-base-100: oklch(0% 0 0);
   --color-base-200: oklch(22.7% 0.004 286.1);
   --color-base-300: oklch(29.4% 0.004 286.2);
@@ -41,6 +42,7 @@
   name: 'light';
   default: true;
   color-scheme: light;
+  --ui-content-muted: #62626b;
   --color-base-100: oklch(100% 0 0);
   --color-base-200: oklch(97.1% 0.003 286.4);
   --color-base-300: oklch(93.2% 0.007 286.3);

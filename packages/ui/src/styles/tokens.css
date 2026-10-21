@@ -122,3 +122,8 @@
 @utility ui-z-watermark {
   z-index: var(--ui-z-watermark);
 }
+
+/* 次级正文使用不透明颜色，避免在叠加表面上继续衰减。 */
+@utility ui-text-muted {
+  color: var(--ui-content-muted);
+}

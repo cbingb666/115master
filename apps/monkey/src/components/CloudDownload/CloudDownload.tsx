@@ -190,7 +190,7 @@ const CloudDownload = defineComponent({
             </div>
             <div class="flex min-w-0 flex-1 flex-col">
               <span class="text-sm font-medium">{pathParts.value.lastPath?.name}</span>
-              <span class="text-base-content/30 truncate text-sm">
+              <span class="ui-text-muted truncate text-sm">
                 {pathParts.value.restPath.map((p, i) => i === 0 ? [p.name] : [' / ', p.name])}
               </span>
             </div>
