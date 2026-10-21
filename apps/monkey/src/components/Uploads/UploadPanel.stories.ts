@@ -30,12 +30,12 @@ export const Completed = meta.story({
   },
   render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto w-full max-w-sm"><UploadPanel v-bind="args" /></div>' }),
 })
-Completed.test('keeps completed records compact with actions beside the title', async ({ canvasElement }) => {
+Completed.test('keeps record management below the tabs and completed cards compact', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const clear = canvas.getByRole('button', { name: '清空记录' }).getBoundingClientRect()
   const tabs = canvas.getByRole('tablist').getBoundingClientRect()
-  expect(clear.top).toBeLessThan(tabs.bottom)
-  expect(clear.bottom).toBeGreaterThan(tabs.top)
+  expect(clear.top).toBeGreaterThanOrEqual(tabs.bottom)
+  expect(Math.abs(clear.right - tabs.right)).toBeLessThanOrEqual(1)
   for (const card of canvas.getAllByRole('article')) {
     const bounds = card.getBoundingClientRect()
     const action = within(card).getByRole('button', { name: '打开目录' }).getBoundingClientRect()

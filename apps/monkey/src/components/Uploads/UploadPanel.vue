@@ -41,18 +41,13 @@
     <p v-if="notice" role="status" class="text-success text-sm">
       {{ notice }}
     </p>
-    <div class="flex items-center gap-2">
-      <div class="tabs tabs-border min-w-0 flex-1 flex-nowrap overflow-x-auto" role="tablist" aria-label="任务状态">
-        <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2 text-xs whitespace-nowrap sm:text-sm" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50; cancelling = null">
-          {{ option.label }} {{ tasks.filter(option.match).length }}
-        </button>
-      </div>
-      <Button v-if="clearable" variant="ghost" size="sm" class="shrink-0" :disabled="busy" @click="clear">
-        清空记录
-      </Button>
+    <div class="tabs tabs-border min-w-0 flex-nowrap overflow-x-auto" role="tablist" aria-label="任务状态">
+      <button v-for="(option, index) in tabs" :id="`${id}-${option.id}`" :key="option.id" type="button" role="tab" :aria-selected="tab === option.id" :aria-controls="`${id}-panel`" :tabindex="tab === option.id ? 0 : -1" class="tab flex-1 px-2 text-xs whitespace-nowrap sm:text-sm" :class="[tab === option.id && 'tab-active']" @keydown="navigate($event, index)" @click="tab = option.id; limit = 50; cancelling = null">
+        {{ option.label }} {{ tasks.filter(option.match).length }}
+      </button>
     </div>
     <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-2" tabindex="0">
-      <div class="border-base-content/10 flex flex-wrap gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
+      <div class="border-base-content/10 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
         <Button v-if="scoped.some(active)" variant="soft" size="sm" :disabled="busy" aria-label="全部暂停" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
           暂停
         </Button>
@@ -61,6 +56,9 @@
         </Button>
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试失败任务" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试
+        </Button>
+        <Button v-if="clearable" variant="ghost" size="sm" class="ml-auto shrink-0" :disabled="busy" @click="clear">
+          清空记录
         </Button>
       </div>
       <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
