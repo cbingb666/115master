@@ -29,6 +29,57 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
+export const Metadata = meta.story({
+  name: '大小与修改时间',
+  parameters: { controls: { disable: true } },
+  render: () => ({
+    components: { DndRoot, FileItem },
+    setup: () => ({
+      files: [
+        { ...data, fid: 'small', n: '示例文件.txt', s: 1024, t: new Date(2020, 0, 1, 8).getTime() },
+        { ...data, fid: 'long', n: '旅行记录-春季山间徒步与沿途风景合集-归档记录.txt', s: 2 * 1024 ** 2, t: new Date(2021, 0, 1, 8).getTime(), m: 1, fl: [{ id: 'travel', name: '旅行', color: '#ff6666' }] },
+        { ...data, fid: 'no-size', n: '未提供大小.txt', t: new Date(2022, 0, 1, 8).getTime() },
+        { ...data, fid: 'large', n: '归档记录.txt', s: 1.25 * 1024 ** 3, t: new Date(2023, 0, 1, 8).getTime() },
+      ] as Share.Entity.FilesItem[],
+    }),
+    template: `
+      <DndRoot>
+        <div class="p-4" role="list" aria-label="文件列表">
+          <FileItem v-for="(file, index) in files" :key="file.fid" :data="file" :index="index" />
+        </div>
+      </DndRoot>
+    `,
+  }),
+})
+
+Metadata.test('separates sizes and dates without overflowing narrow file rows', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    for (const width of [320, 390]) {
+      await page.viewport(width, 844)
+      const rows = within(canvasElement).getAllByRole('listitem')
+      for (const [index, row] of rows.entries()) {
+        const bounds = row.getBoundingClientRect()
+        const date = within(row).getByText(`${2020 + index}-01-01 08:00`)
+        const time = date.getBoundingClientRect()
+        await expect(time.left).toBeGreaterThanOrEqual(bounds.left)
+        await expect(time.right).toBeLessThanOrEqual(bounds.right)
+        await expect(date.scrollWidth).toBeLessThanOrEqual(date.clientWidth)
+        await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+        if (index === 2)
+          continue
+        const size = within(row).getByText(['1 KB', '2 MB', '', '1.25 GB'][index]!).getBoundingClientRect()
+        await expect(time.top).toBeCloseTo(size.top, 0)
+        await expect(time.left - size.right).toBeGreaterThanOrEqual(8)
+      }
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
 export const StripedRows = meta.story({
   name: '斑马纹与选中态',
   parameters: { controls: { disable: true } },
