@@ -121,3 +121,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build
+      - name: Upload PR Test Build
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 115master-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: |
+            apps/monkey/dist/115master.user.js
+            apps/monkey/dist/115master.meta.js
+          retention-days: 7
+          if-no-files-found: error
