@@ -1,0 +1,64 @@
+/* Resolve these at each theme boundary, including nested theme previews. */
+:root,
+[data-theme] {
+  --ui-field-border: color-mix(in oklab, var(--color-base-content) 16%, var(--ui-field-surface));
+  --ui-field-border-hover: color-mix(in oklab, var(--color-base-content) 28%, var(--ui-field-surface));
+  --ui-field-muted: color-mix(in oklab, var(--ui-field-surface) 60%, var(--color-base-200));
+}
+
+/* daisyUI's native select lives in utilities; keep its arrow, sizing and
+ * platform menu while sharing the public field material. */
+@layer utilities {
+  .select:not(.select-ghost) {
+    --input-color: var(--ui-field-border);
+
+    border-radius: min(var(--radius-field), 0.625rem);
+    background-color: var(--ui-field-surface);
+    color: var(--color-base-content);
+    box-shadow: none;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    transition:
+      border-color 150ms var(--ui-ease-standard),
+      outline-color 150ms var(--ui-ease-standard);
+  }
+
+  .select.select-sm:not(.select-ghost) {
+    border-radius: min(var(--radius-field), 0.5rem);
+  }
+
+  .select:not(.select-ghost):is(:focus, :focus-within) {
+    --input-color: var(--color-primary);
+
+    outline-color: var(--input-color);
+  }
+
+  .select:not(.select-ghost)[aria-invalid='true'] {
+    --input-color: var(--color-error);
+  }
+
+  .select:not(.select-ghost):disabled {
+    --input-color: color-mix(in oklab, var(--color-base-content) 8%, var(--ui-field-muted));
+
+    background-color: var(--ui-field-muted);
+    color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
+  }
+
+  @media (hover: hover) {
+    .select:not(.select-ghost, :disabled, :focus, :focus-within, [aria-invalid='true']):hover {
+      --input-color: var(--ui-field-border-hover);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .select:not(.select-ghost) {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .select:not(.select-ghost):focus {
+      outline-color: Highlight;
+    }
+  }
+}

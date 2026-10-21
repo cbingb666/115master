@@ -1,5 +1,13 @@
 /* Monkey-owned overrides for daisyUI components without a public UI contract. */
 
+.toggle {
+  background-color: var(--ui-field-surface);
+}
+
+.toggle:checked {
+  background-color: color-mix(in oklab, var(--input-color) 18%, var(--ui-field-surface));
+}
+
 .range {
   --range-bg: color-mix(in oklab, var(--color-primary) 30%, transparent);
 }

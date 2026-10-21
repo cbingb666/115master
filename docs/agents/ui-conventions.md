@@ -7,6 +7,7 @@
 ### Input / Textarea
 
 - 普通单行文本与多行文本输入统一使用包根导出的 `Input` / `Textarea`。它们默认使用不透明的主题表面，统一明暗主题、焦点、错误与禁用反馈，不使用 Glass 材质、阴影或背景滤镜。调用方使用 utility 调整布局，不另建输入背景、边框或焦点样式。文件选择、复选框和范围滑块仍使用对应的原生控件。
+- 表单表面使用公共 `--ui-field-surface`（暗色中性灰、亮色浅灰），不直接使用页面底色 `base-100`。`--ui-field-border`、`--ui-field-border-hover` 与 `--ui-field-muted` 统一边框、悬停与禁用/只读表面；快捷键录制等应用自有输入控件也复用这些 token。
 - Input 的 `variant` 为 `default / plain`，默认 `default`。当面板头部等外层已经拥有表面和轮廓时，使用 `plain`：背景透明、平直边缘、无静态边框，聚焦仅显示底部强调线，不叠加外扩光环；尺寸、原生输入语义与前后缀保持一致。Textarea 继续使用默认表面，不提供此变体。
 - 默认表面的焦点轮廓宽度为 `2px`，向内偏移 `2px`，完整落在字段范围内；字段贴着滚动容器边缘时无需添加用于容纳外扩光环的留白。
 - 两者的 `size` 均为 `xs / sm / md / lg / xl`，默认 `md`。Input 的 `shape` 为 `default / pill`，默认 `default`；搜索等胶囊形场景使用 `shape="pill"`。
@@ -33,6 +34,7 @@
 - 单选菜单默认使用原生 `<select>`。
 - 使用 daisyUI 时组合 `select appearance-none`，保持操作系统原生选项下拉。参考 [daisyUI 原生下拉示例](https://daisyui.com/components/select/#using-os-native-style-for-the-options-dropdown)。
 - 每个 `<select>` 必须通过 `<label>` 或 `aria-label` 提供可访问名称。
+- 公共样式入口统一非 `select-ghost` 下拉框的表面、边框、焦点与禁用反馈，与 Input / Textarea 使用相同 token；调用方不添加 `bg-base-100` 等背景覆盖。
 - 只有在原生控件无法满足交互需求时，才使用自定义下拉。
 
 ## 视觉层级
