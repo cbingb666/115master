@@ -151,7 +151,7 @@
             <div v-if="!group.single" class="flex justify-between gap-2">
               <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="ui-text-muted shrink-0 text-xs">{{ label(task) }}</span>
             </div>
-            <p v-if="task.path !== task.name" class="ui-text-muted mt-1 text-xs break-all">
+            <p v-if="task.path !== task.name" class="ui-text-muted mt-1 text-xs break-all" :class="group.single && 'ml-10'">
               原路径：{{ task.path }}
             </p>
             <progress v-if="['hashing', 'uploading', 'paused'].includes(task.status) && !task.directory" class="progress progress-primary mt-2 w-full" :aria-label="`${labels[task.status]} ${task.name}`" :value="task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed" :max="Math.max(1, task.size)" />
