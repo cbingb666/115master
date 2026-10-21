@@ -93,13 +93,12 @@ export class OfflineApiClient extends BaseApiClient {
   async postOfflineAddUrl(data: Req.OfflineAddUrl): Promise<Drive115Response<Res.OfflineAddUrl>> {
     return this.handle<Res.OfflineAddUrl>(
       this.fetchRequest.post(
-        new URL('/web/lixian/', URL_115.NORMAL).href,
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
         {
-          params: {
-            ct: 'lixian',
+          data: {
+            ...data,
             ac: 'add_task_url',
           },
-          data,
           credentials: 'include',
         },
       ).then(r => r.json()),
@@ -110,13 +109,12 @@ export class OfflineApiClient extends BaseApiClient {
   async postOfflineAddUrls(data: Req.OfflineAddUrls): Promise<Drive115Response<Res.OfflineAddUrls>> {
     return this.handle<Res.OfflineAddUrls>(
       this.fetchRequest.post(
-        new URL('/web/lixian/', URL_115.NORMAL).href,
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
         {
-          params: {
-            ct: 'lixian',
+          data: {
+            ...data,
             ac: 'add_task_urls',
           },
-          data,
           credentials: 'include',
         },
       ).then(r => r.json()),

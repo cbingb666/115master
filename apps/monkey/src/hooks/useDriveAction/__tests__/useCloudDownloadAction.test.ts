@@ -303,9 +303,33 @@ it('输入链接后隐藏种子区域，清空链接后恢复种子选择', asyn
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
   expect(http.request).not.toHaveBeenCalled()
   expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
-  expect(http.post.mock.calls.find(([, options]) => options.params?.ac === 'add_task_urls')?.[1].data).toMatchObject({
+  expect(http.post.mock.calls.find(([, options]) => options.data?.ac === 'add_task_urls')?.[1].data).toMatchObject({
     'url[0]': 'magnet:?xt=urn:btih:existing',
   })
+})
+
+it('旧签名及提交路由返回 undefined action 时，仍通过当前云下载路由创建磁力链接任务', async () => {
+  const get = http.get.getMockImplementation()!
+  http.get.mockImplementation(async (...args) => args[0].includes('/space') ? new Response('undefined action!') : get(...args))
+  http.post.mockImplementation(async (url, options) => url === 'https://clouddownload.115.com/web/' && options.data?.ac === 'add_task_urls'
+    ? response({ state: true, result: [{ state: true, url: options.data['url[0]'] }] })
+    : new Response('undefined action!'))
+  await mount()
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'magnet:?xt=urn:btih:existing&dn=测试文件'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(document.body.textContent).toContain('成功添加 1 个离线下载任务')
+  expect(http.post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+    data: {
+      'url[0]': 'magnet:?xt=urn:btih:existing&dn=测试文件',
+      'wp_path_id': '42',
+      'ac': 'add_task_urls',
+    },
+    credentials: 'include',
+  })
+  expect(http.get.mock.calls.some(([url]) => url.includes('/space'))).toBe(false)
 })
 
 it('链接任务创建失败时在原离线下载弹窗内提示错误', async () => {
@@ -321,60 +345,19 @@ it('链接任务创建失败时在原离线下载弹窗内提示错误', async (
   expect(document.querySelector('output')?.textContent).toBe('未完成')
 })
 
-it('首次提交链接等待服务端签名，并使用同次返回的时间', async () => {
-  const get = http.get.getMockImplementation()!
-  let finish!: (response: Response) => void
-  http.get.mockImplementation((...args) => args[0].includes('/space')
-    ? new Promise<Response>(resolve => finish = resolve)
-    : get(...args))
+it('链接创建失败后可使用当前云下载接口重试，无需旧签名', async () => {
+  http.post.mockResolvedValueOnce(response({ state: false, message: '服务暂不可用' }))
   await mount()
   const textarea = document.querySelector('textarea')!
-  textarea.value = 'https://example.com/file'
+  textarea.value = 'magnet:?xt=urn:btih:existing'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(finish).toBeDefined())
-  expect(http.post.mock.calls.filter(([, options]) => options.params?.ac === 'add_task_urls')).toHaveLength(0)
-  finish(response({ state: true, sign: 'first-sign', time: 1234567890 }))
-  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
-  expect(http.post.mock.calls.find(([, options]) => options.params?.ac === 'add_task_urls')?.[1].data)
-    .toMatchObject({ sign: 'first-sign', time: 1234567890 })
-})
-
-it('签名失效后重试获取新的成对签名与服务端时间', async () => {
-  const get = http.get.getMockImplementation()!
-  let attempt = 0
-  http.get.mockImplementation((...args) => args[0].includes('/space')
-    ? Promise.resolve(response({ state: true, sign: `sign-${++attempt}`, time: 1234567890 + attempt }))
-    : get(...args))
-  http.post.mockResolvedValueOnce(response({ state: false, message: '签名已失效' }))
-  await mount()
-  const textarea = document.querySelector('textarea')!
-  textarea.value = 'https://example.com/file'
-  textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  button('开始下载').click()
-  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('签名已失效'))
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('服务暂不可用'))
+  expect(textarea.value).toBe('magnet:?xt=urn:btih:existing')
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
-  expect(http.post.mock.calls.filter(([, options]) => options.params?.ac === 'add_task_urls').map(([, options]) => ({ sign: options.data.sign, time: options.data.time })))
-    .toEqual([{ sign: 'sign-1', time: 1234567891 }, { sign: 'sign-2', time: 1234567892 }])
-})
-
-it.each([
-  { state: false },
-  { state: true, time: 1234567890 },
-  { state: true, sign: 'sign', time: 0 },
-])('签名响应无效时不发送添加请求：%j', async (data) => {
-  const get = http.get.getMockImplementation()!
-  http.get.mockImplementation((...args) => args[0].includes('/space')
-    ? Promise.resolve(response(data))
-    : get(...args))
-  await mount()
-  const textarea = document.querySelector('textarea')!
-  textarea.value = 'https://example.com/file'
-  textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  button('开始下载').click()
-  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('失败'))
-  expect(http.post).not.toHaveBeenCalled()
+  expect(http.post.mock.calls.filter(([, options]) => options.data?.ac === 'add_task_urls')).toHaveLength(2)
+  expect(http.get.mock.calls.some(([url]) => url.includes('/space'))).toBe(false)
 })
 
 it('部分链接创建失败时仅保留失败链接供重试', async () => {
@@ -422,5 +405,5 @@ it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子�
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
   expect(http.post.mock.calls.filter(([, options]) => options.data?.ac === 'add_task_bt')).toHaveLength(1)
-  expect(http.post.mock.calls.some(([, options]) => options.params?.ac === 'add_task_urls')).toBe(false)
+  expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_urls')).toBe(false)
 })

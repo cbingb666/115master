@@ -10,7 +10,6 @@ import {
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota.vue'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload.vue'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
-import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
 import { useTorrentDownload } from './useTorrentDownload'
@@ -44,17 +43,9 @@ export function useCloudDownloadAction() {
 
   /** 提交离线下载任务 */
   async function submit(urls: string[], pid: string) {
-    const user = useUserAqStore()
-    const space = await drive115.offline.getOfflineSpace()
-    if (!space.state || !space.sign || !Number.isFinite(Number(space.time)) || Number(space.time) <= 0)
-      throw new Error('获取离线下载签名失败，请重试')
-
     return drive115.offline.postOfflineAddUrls({
       ...Object.assign({}, ...urls.map((url, index) => ({ [`url[${index}]`]: url }))),
       wp_path_id: pid,
-      uid: user.state?.data.uid,
-      sign: space.sign,
-      time: space.time,
     })
   }
 
