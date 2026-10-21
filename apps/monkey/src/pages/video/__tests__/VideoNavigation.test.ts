@@ -77,6 +77,9 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   })
+  /** jsdom 没有布局尺寸；为真实播放列表虚拟视口提供浏览器边界。 */
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(480)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(768)
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width') || query.includes('prefers-reduced-motion'),
     media: query,

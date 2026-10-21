@@ -10,13 +10,34 @@
         "test"
       ],
       "tests": [
-        "app-videoplaylist--browsing:preserves-browsing-position-during-progress-updates"
+        "app-videoplaylist--browsing:preserves-browsing-position-during-progress-updates",
+        "app-videoplaylist--browsing:virtualizes-long-playlists-and-reaches-the-last-episode",
+        "app-videoplaylist--browsing:centers-the-current-episode-after-loading-and-switching"
       ],
       "ready": "[aria-label=\"播放列表内容\"]",
       "outcomes": [
         {
           "selector": "[aria-label=\"播放进度\"]",
           "text": "0"
+        }
+      ]
+    },
+    {
+      "id": "app-videoplaylist--reopening",
+      "docs": "app-videoplaylist--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-videoplaylist--reopening:centers-the-playing-episode-whenever-the-drawer-reopens"
+      ],
+      "ready": "#storybook-root button",
+      "outcomes": [
+        {
+          "selector": "dialog[open]",
+          "count": 0
         }
       ]
     },
