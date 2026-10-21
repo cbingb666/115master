@@ -2,6 +2,25 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-tagfilteroptions--overflow",
+      "docs": "app-tagfilteroptions--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-tagfilteroptions--overflow:keeps-full-width-overlays-and-reaches-both-list-ends"
+      ],
+      "ready": "main[aria-label=\"Tag filter overflow\"]",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "尚未应用"
+        }
+      ]
+    },
+    {
       "id": "app-videoplaylist--browsing",
       "docs": "app-videoplaylist--docs",
       "component": true,

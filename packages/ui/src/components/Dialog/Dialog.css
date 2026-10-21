@@ -148,7 +148,6 @@
 
   .ui-dialog--immersive {
     --ui-dialog-immersive-fade: calc(var(--spacing) * 4);
-    --ui-dialog-immersive-scrollbar-size: var(--ui-scrollbar-size, 8px);
   }
 
   .ui-dialog--immersive .ui-dialog__panel {
@@ -166,6 +165,8 @@
   .ui-dialog--immersive .ui-dialog__content:not(:has(> .ui-navigation-stack)) {
     --ui-dialog-inset-start: calc(max(var(--ui-dialog-header-height, 0px), var(--ui-dialog-handle-size)) + 1.25rem);
     --ui-dialog-inset-end: calc(var(--ui-dialog-actions-height, 0px) + 1.25rem);
+    --ui-scrollbar-track-inset-start: max(0.5rem, var(--ui-dialog-header-height, 0px), var(--ui-dialog-handle-size));
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--ui-dialog-actions-height, 0px));
 
     padding: var(--ui-dialog-inset-start) 1.25rem var(--ui-dialog-inset-end);
     scroll-padding-block: var(--ui-dialog-inset-start) var(--ui-dialog-inset-end);
@@ -231,7 +232,7 @@
 
   .ui-dialog--immersive .ui-dialog__actions::before {
     top: calc(-1 * var(--ui-dialog-immersive-fade));
-    right: var(--ui-dialog-immersive-scrollbar-size);
+    right: 0;
     bottom: 0;
     background: linear-gradient(
       to top,

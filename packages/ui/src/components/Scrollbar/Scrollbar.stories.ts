@@ -1,5 +1,6 @@
 import type { ScrollbarSize } from '@115master/ui'
 import { scrollbar } from '@115master/ui'
+import { expect, within } from 'storybook/test'
 import preview from '../../../.storybook/preview'
 
 const sizes = ['xs', 'sm', 'md', 'lg', 'xl'] as const satisfies readonly ScrollbarSize[]
@@ -282,4 +283,21 @@ export const TrackInsets = meta.story({
       </main>
     `,
   }),
+})
+
+TrackInsets.test('keeps compact track ends and clears floating controls', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const regular = canvas.getByRole('region', { name: 'Default track inset' })
+  const floating = canvas.getByRole('region', { name: 'Scrolling below floating content' })
+
+  await expect(regular.scrollHeight).toBeGreaterThan(regular.clientHeight)
+  await expect(getComputedStyle(regular, '::-webkit-scrollbar-track').marginTop).toBe('8px')
+  await expect(getComputedStyle(regular, '::-webkit-scrollbar-track').marginBottom).toBe('8px')
+  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').marginTop).toBe('64px')
+  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').marginBottom).toBe('64px')
+  await expect(getComputedStyle(floating, '::-webkit-scrollbar').backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').backgroundColor).toBe('rgba(0, 0, 0, 0)')
+
+  floating.scrollTop = floating.scrollHeight
+  await expect(floating.scrollTop + floating.clientHeight).toBe(floating.scrollHeight)
 })

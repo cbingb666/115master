@@ -2,8 +2,8 @@
   .ui-scrollbar {
     --ui-scrollbar-size: 8px;
     --ui-scrollbar-native-width: thin;
-    --ui-scrollbar-track-inset-start: 1.5rem;
-    --ui-scrollbar-track-inset-end: 1.5rem;
+    --ui-scrollbar-track-inset-start: 0.5rem;
+    --ui-scrollbar-track-inset-end: 0.5rem;
 
     scrollbar-gutter: auto;
   }
@@ -33,6 +33,7 @@
   :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar {
     width: var(--ui-scrollbar-size);
     height: var(--ui-scrollbar-size);
+    background: transparent;
   }
 
   :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar-track {
@@ -40,7 +41,8 @@
     margin-block: var(--ui-scrollbar-track-inset-start) var(--ui-scrollbar-track-inset-end);
   }
 
-  :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar-corner {
+  :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar-corner,
+  :where(.ui-scrollbar, .ui-scrollbar *)::-webkit-scrollbar-track-piece {
     background: transparent;
   }
 
