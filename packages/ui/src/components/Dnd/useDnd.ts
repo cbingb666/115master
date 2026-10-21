@@ -115,8 +115,8 @@ function createDnd(): DndContext {
     scroller = null
     document.documentElement.style.userSelect = ''
     document.removeEventListener('pointermove', move)
-    document.removeEventListener('pointerup', drop)
-    document.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('pointerup', drop, true)
+    window.removeEventListener('pointercancel', cancel, true)
     document.removeEventListener('touchmove', prevent)
   }
 
@@ -190,8 +190,9 @@ function createDnd(): DndContext {
       scroller = nearestScroller(moveEvent.target as HTMLElement)
       document.documentElement.style.userSelect = 'none'
       document.addEventListener('pointermove', move)
-      document.addEventListener('pointerup', drop)
-      document.addEventListener('pointercancel', cancel)
+      // 光标层位于 Popup 外，须先于其 document 捕获监听结束会话，避免释放被吞掉。
+      window.addEventListener('pointerup', drop, true)
+      window.addEventListener('pointercancel', cancel, true)
       document.addEventListener('touchmove', prevent, { passive: false })
       raf = requestAnimationFrame(scroll)
     }
