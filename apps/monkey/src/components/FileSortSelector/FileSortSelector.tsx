@@ -62,7 +62,7 @@ const FileSortSelector = defineComponent({
             <Tooltip content={`当前排序：${sortLabel.value}${props.fc_mix === 0 ? '（目录置顶）' : ''}`}>
               <Button
                 {...trigger}
-                variant="glass-floating"
+                variant="ghost"
                 shape="circle"
                 aria-label={`当前排序：${sortLabel.value}`}
                 tabindex="0"

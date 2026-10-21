@@ -108,13 +108,13 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   const buttons = Array.from(host.querySelectorAll('button'))
   if (status === 'needs-permission') {
     expect(host.textContent).toContain('等待授权')
-    buttons.find(button => button.textContent?.trim().startsWith('继续上传'))!.click()
+    buttons.find(button => button.textContent?.trim() === '继续')!.click()
     expect(authorize).toHaveBeenCalledWith('trip', 'photo')
     return
   }
   expect(host.textContent).toContain('本地来源不可用')
-  expect(buttons.some(button => button.textContent?.trim().startsWith('继续上传'))).toBe(false)
-  buttons.find(button => button.textContent?.trim() === '放弃任务')!.click()
+  expect(buttons.some(button => button.textContent?.trim() === '继续')).toBe(false)
+  buttons.find(button => button.textContent?.trim() === '取消')!.click()
   expect(cancel).toHaveBeenCalledWith('photo')
 })
 

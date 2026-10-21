@@ -8,3 +8,14 @@
     letter-spacing: -0.01em;
   }
 }
+
+@layer utilities {
+  .ui-button.btn-soft {
+    --btn-soft-bg: var(--color-base-200);
+  }
+
+  .ui-button.btn-sm {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}

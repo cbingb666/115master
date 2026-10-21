@@ -805,8 +805,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {actions ? render(runtime, entry, options.actions) : undefined}
                   {showCancel && (
                     <Button
-                      color={immersive ? 'default' : 'neutral'}
-                      variant={immersive ? 'glass-floating' : undefined}
+                      variant="soft"
                       disabled={!top || entry.pending}
                       onClick={() => cancel(runtime, entry, 'cancel')}
                     >
@@ -816,7 +815,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {showConfirm && (
                     <Button
                       color={options.confirmColor ?? 'primary'}
-                      variant={immersive ? 'glass-floating' : undefined}
+                      variant="solid"
                       disabled={!top}
                       loading={entry.pending}
                       onClick={() => void confirm(runtime, entry)}

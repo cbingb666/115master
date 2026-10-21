@@ -386,7 +386,7 @@ Outcomes.test('uses the requested confirmation color and preserves boolean outco
   for (const action of ['Cancel', 'Delete']) {
     await userEvent.click(canvas.getByRole('button', { name: 'Delete item' }))
     const dialog = within(canvas.getByRole('dialog', { name: 'Delete item' }))
-    await expect(getComputedStyle(dialog.getByRole('button', { name: 'Delete' })).color)
+    await expect(getComputedStyle(dialog.getByRole('button', { name: 'Delete' })).backgroundColor)
       .toBe(getComputedStyle(canvas.getByText('Destructive action')).color)
     await userEvent.click(dialog.getByRole('button', { name: action }))
     await waitFor(() => expect(result).toHaveTextContent(`delete:${action === 'Delete'}`))
@@ -394,7 +394,7 @@ Outcomes.test('uses the requested confirmation color and preserves boolean outco
 
   await userEvent.click(canvas.getByRole('button', { name: 'Run confirm' }))
   const dialog = within(canvas.getByRole('dialog', { name: 'Confirm outcome' }))
-  await expect(getComputedStyle(dialog.getByRole('button', { name: 'Accept choice' })).color)
+  await expect(getComputedStyle(dialog.getByRole('button', { name: 'Accept choice' })).backgroundColor)
     .toBe(getComputedStyle(canvas.getByText('Standard action')).color)
   await userEvent.click(dialog.getByRole('button', { name: 'Accept choice' }))
   await waitFor(() => expect(result).toHaveTextContent('confirm:true'))

@@ -113,7 +113,7 @@ const GlobalSearchDialog = defineComponent({
                 onKeydown={onKeydown}
               >
                 {{
-                  prefix: () => <Icon class="text-base-content/40" name={I.SEARCH} size="lg" />,
+                  prefix: () => <Icon class="ui-text-muted" name={I.SEARCH} size="lg" />,
                   suffix: () => !isEmpty && (
                     <Button
                       variant="ghost"
@@ -133,9 +133,9 @@ const GlobalSearchDialog = defineComponent({
               {isEmpty && (
                 <>
                   <div class="flex items-baseline justify-between px-3 pt-2 pb-1 select-none">
-                    <span class="text-base-content/45 text-xs font-medium">最近搜索</span>
+                    <span class="ui-text-muted text-xs font-medium">最近搜索</span>
                     <button
-                      class="text-base-content/45 hover:text-base-content text-xs transition-colors ease-[var(--ui-ease-standard)] disabled:pointer-events-none disabled:opacity-40"
+                      class="text-base-content hover:text-primary text-xs font-medium transition-colors ease-[var(--ui-ease-standard)] disabled:pointer-events-none disabled:opacity-40"
                       type="button"
                       disabled={!search.history.value.length}
                       onClick={() => search.clearHistory()}
@@ -144,7 +144,7 @@ const GlobalSearchDialog = defineComponent({
                     </button>
                   </div>
                   {!search.history.value.length && (
-                    <div class="text-base-content/40 px-3 py-12 text-center text-sm">
+                    <div class="ui-text-muted px-3 py-12 text-center text-sm">
                       暂无搜索历史
                     </div>
                   )}
@@ -162,7 +162,7 @@ const GlobalSearchDialog = defineComponent({
                         onMouseenter={() => search.setIndex(i)}
                         onClick={() => search.submit(item)}
                       >
-                        <Icon class="text-base-content/40 shrink-0" name={I.HISTORY} size="sm" />
+                        <Icon class="ui-text-muted shrink-0" name={I.HISTORY} size="sm" />
                         <span class="line-clamp-1">{item}</span>
                       </button>
                       <button
@@ -181,13 +181,13 @@ const GlobalSearchDialog = defineComponent({
                 </>
               )}
               {!isEmpty && (
-                <div class="text-base-content/40 hidden px-3 py-12 text-center text-sm sm:block">
+                <div class="ui-text-muted hidden px-3 py-12 text-center text-sm sm:block">
                   按 Enter 直接搜索
                 </div>
               )}
             </div>
 
-            <div class="border-base-content/10 text-base-content/40 hidden items-center justify-center gap-5 border-t px-5 py-2.5 text-xs select-none sm:flex">
+            <div class="border-base-content/10 ui-text-muted hidden items-center justify-center gap-5 border-t px-5 py-2.5 text-xs select-none sm:flex">
               <span>↑↓ 选择</span>
               <span>Enter 搜索</span>
               <span>Esc 关闭</span>

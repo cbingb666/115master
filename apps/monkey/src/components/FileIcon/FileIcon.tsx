@@ -29,7 +29,7 @@ export default defineComponent({
             ]}
             src={icon}
             fit="contain"
-            fallback={<Icon name={I.DOCUMENT} class="text-base-content/40 h-full w-full" />}
+            fallback={<Icon name={I.DOCUMENT} class="ui-text-muted h-full w-full" />}
             draggable={false}
             {...{ onMousedown: props.onMouseDown }}
           />
@@ -46,7 +46,7 @@ export default defineComponent({
           ]}
           onMousedown={props.onMouseDown}
         >
-          <Icon class={folder ? 'text-primary/80 h-full w-auto drop-shadow-md' : 'text-success/80 h-full w-full'} name={icon} />
+          <Icon class={folder ? 'text-primary/80 h-full w-auto' : 'ui-text-muted h-full w-full'} name={icon} />
         </div>
       )
     }

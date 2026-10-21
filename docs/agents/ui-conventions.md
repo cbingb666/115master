@@ -34,3 +34,10 @@
 - 使用 daisyUI 时组合 `select appearance-none`，保持操作系统原生选项下拉。参考 [daisyUI 原生下拉示例](https://daisyui.com/components/select/#using-os-native-style-for-the-options-dropdown)。
 - 每个 `<select>` 必须通过 `<label>` 或 `aria-label` 提供可访问名称。
 - 只有在原生控件无法满足交互需求时，才使用自定义下拉。
+
+## 视觉层级
+
+- 主要提交/授权动作使用 `Button color="primary" variant="solid"`；暂停、返回、取消弹窗等次要动作使用 `soft`，常驻工具栏使用 `ghost`。危险操作使用 `error`，最终确认使用实色；不要用同权重的玻璃按钮表达主要提交和取消。
+- 页面背景使用 base-100，常驻导航使用 base-200 与轻边框；玻璃材质留给浮层，避免每个工具栏按钮都叠加阴影和高光。文件类型使用图形与克制的颜色表达，不借用 success 状态色。
+- 路径、文件大小、时间、操作提示等次级正文使用 `ui-text-muted`，不要叠加文本透明度；可操作文案保持正常正文色。禁用态才使用禁用透明度。
+- 上传操作按全局、分类、单文件分区；需要授权的来源使用独立提示区域，长名称允许换行，危险操作与恢复操作保持可辨识的层级。
