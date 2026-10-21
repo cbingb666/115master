@@ -52,6 +52,6 @@ flowchart TD
 要点：
 
 - 日常默认只运行单测；Storybook 浏览器矩阵和父 Canvas 检查使用独立命令、独立缓存。
-- 单测与 Storybook 验证按包分工，避免重复执行相同矩阵；完整 `verify` 与 CI 保留浏览器验证。
+- 单测与 Storybook 验证按包分工，避免重复执行相同矩阵；日常 CI 仅运行 UI light / Monkey dark，手动完整 CI 与本地 `verify` 保留完整矩阵和父 Canvas 检查。触发方式与缓存策略见 [CI 分层](./verification.md#ci-分层)。
 - 根 `pnpm test` 通过 Turbo 准备依赖；直接按包运行时，先准备测试需要的 workspace 构建产物。
 - 构建产物（workspace dist、storybook-static）共享，同一输出目录不可并行写入。

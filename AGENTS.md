@@ -11,6 +11,7 @@ pnpm build:plus           # plus 版 build
 pnpm type-check           # vue-tsc / tsc --noEmit (全包)
 pnpm test                 # 单元测试 (全包；UI / monkey 仅 unit project)
 pnpm test:stories         # Storybook 浏览器测试 (完整矩阵)
+pnpm test:stories:ci      # 日常 CI 浏览器测试 (UI light / Monkey dark)
 pnpm test:inertness       # Storybook 父 Canvas 无交互副作用检查
 pnpm lint                 # eslint
 pnpm lint:fix             # eslint --fix

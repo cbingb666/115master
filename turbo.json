@@ -1,10 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalDependencies": ["eslint.config.js", "packages/eslint-config/*.js", "packages/eslint-config/package.json", "packages/tsconfig/*.json"],
+  "globalEnv": ["CI", "NODE_ENV"],
   "globalPassThroughEnv": ["NODE_OPTIONS"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["VITE_*", "ANALYZE"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".output/**", ".next/**"]
     },
@@ -41,10 +44,22 @@
     },
     "test:stories": {
       "dependsOn": ["^build"],
+      "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
     "@115master/ui#test:stories": {
       "dependsOn": ["build"],
+      "env": ["VITEST_STORYBOOK"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "test:stories:ci": {
+      "dependsOn": ["^build"],
+      "env": ["VITEST_STORYBOOK"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/ui#test:stories:ci": {
+      "dependsOn": ["build"],
+      "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
     "test:inertness": {
