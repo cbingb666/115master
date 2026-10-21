@@ -7,6 +7,7 @@ import { createApp, h } from 'vue'
 import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
+import VideoPage from '../index.vue'
 
 const api = vi.hoisted(() => ({
   history: vi.fn(),
@@ -16,12 +17,13 @@ const api = vi.hoisted(() => ({
   info: vi.fn(),
   playlist: vi.fn(),
   subtitles: vi.fn(),
+  attributes: vi.fn(),
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     video: { getFileDownloadUrl: api.download, getM3u8: api.hls, getFilesVideo: api.info },
-    file: { getFilesHistory: api.history, updateFilesHistory: api.update, getPlaylist: api.playlist, getMoviesSubtitle: api.subtitles },
+    file: { getFilesHistory: api.history, updateFilesHistory: api.update, getPlaylist: api.playlist, getMoviesSubtitle: api.subtitles, getFileInfo: api.attributes },
   },
 }))
 
@@ -61,6 +63,8 @@ function deferred<T>() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // Import the tested page during collection; route assertions do not depend on Vite's lazy compilation time.
+  router.addRoute({ name: 'video', path: '/video/:pickCode', component: VideoPage })
   document.title = 'video-test'
   localStorage.clear()
   localStorage.setItem('x-player-preferences', JSON.stringify({ autoPlay: false, autoLoadThumbnails: false }))
@@ -110,6 +114,7 @@ beforeEach(() => {
   }))
   api.playlist.mockResolvedValue({ path: [{ cid: '42', name: '视频' }], data: [] })
   api.subtitles.mockResolvedValue({ data: { list: [] } })
+  api.attributes.mockResolvedValue({ state: true, data: { file_name: '文件属性.mp4', file_category: 1, size: '100B' } })
 })
 
 afterEach(() => {
@@ -147,6 +152,16 @@ async function mount() {
   app.mount(root)
   return root
 }
+
+it('播放列表未就绪时仍可查看当前文件信息', async () => {
+  api.playlist.mockReturnValue(new Promise(() => {}))
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="查看信息"]')?.disabled).toBe(false))
+  root.querySelector<HTMLButtonElement>('[aria-label="查看信息"]')!.click()
+  await vi.waitFor(() => expect(api.attributes).toHaveBeenCalledWith({ cid: 'A' }, expect.any(AbortSignal)))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('文件属性.mp4'))
+  expect(root.querySelector('[aria-label="重命名"]')).toHaveProperty('disabled', true)
+})
 
 it('旧历史查询迟到时，实际播放地址和文件标题仍属于当前视频', async () => {
   const history = deferred<{ data: { time: number } }>()

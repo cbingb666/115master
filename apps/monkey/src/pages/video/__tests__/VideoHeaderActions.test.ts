@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
+import { createModalService, ModalHost } from '@115master/ui'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createSSRApp } from 'vue'
+import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 const state = vi.hoisted(() => ({
@@ -155,9 +156,17 @@ vi.mock('../data/useDataMark', async () => {
 
 const { default: VideoPage } = await import('../index.vue')
 
+function render() {
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  return renderToString(createSSRApp({ render: () => h(ModalHost, { service }, { default: () => h(VideoPage) }) }))
+}
+
 it('places upload immediately after magnet download in the player header', async () => {
   const root = document.createElement('div')
-  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  root.innerHTML = await render()
 
   const labels = [...root.querySelectorAll<HTMLButtonElement>('header button')]
     .map(button => button.getAttribute('aria-label'))
@@ -166,7 +175,7 @@ it('places upload immediately after magnet download in the player header', async
 })
 
 it.each([
-  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '删除', 'IINA 播放'] },
+  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '查看信息', '删除', 'IINA 播放'] },
   { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },
   { file: true, playlist: true, disabled: [] },
 ])('keeps every header action present while enabling ready actions: $file / $playlist', async (phase) => {
@@ -175,7 +184,7 @@ it.each([
   if (!phase.playlist)
     state.path = []
   const root = document.createElement('div')
-  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  root.innerHTML = await render()
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
     '磁力下载',
@@ -185,6 +194,7 @@ it.each([
     '移动',
     '提到上级',
     '重命名',
+    '查看信息',
     '删除',
     'IINA 播放',
     '播放列表',
@@ -196,7 +206,7 @@ it.each([
 it('keeps improve visible but disabled at the root directory', async () => {
   state.path = [{ cid: '0', name: '根目录' }]
   const root = document.createElement('div')
-  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  root.innerHTML = await render()
   const improve = root.querySelector<HTMLButtonElement>('button[aria-label="提到上级"]')!
   expect(improve.disabled).toBe(true)
   expect(improve.title).toBe('已在根目录')
@@ -205,6 +215,6 @@ it('keeps improve visible but disabled at the root directory', async () => {
 it('does not reserve an IINA action on other platforms', async () => {
   state.mac = false
   const root = document.createElement('div')
-  root.innerHTML = await renderToString(createSSRApp(VideoPage))
+  root.innerHTML = await render()
   expect(root.querySelector('img[alt="IINA"]')).toBeNull()
 })

@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
+import { PopupHost } from '@115master/ui'
 import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { useStackNav } from '@/hooks/useDriveNav'
 import FileBrowserView from './FileBrowserView'
@@ -84,7 +85,7 @@ export default defineComponent({
     }, { flush: 'sync' })
 
     return () => (
-      <div class="relative h-full min-h-0" data-app-file-browser-history>
+      <PopupHost class="relative h-full min-h-0" data-app-file-browser-history>
         {[...visits.values()].map(visit => (
           <div
             key={visit.entry.id}
@@ -110,7 +111,7 @@ export default defineComponent({
             />
           </div>
         ))}
-      </div>
+      </PopupHost>
     )
   },
 })

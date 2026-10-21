@@ -3,6 +3,7 @@ import type { Req, Res } from './index.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
+import { FileInfoResponseSchema } from './schema.ts'
 
 type ShortcutAction
   = | Req.SetShortcuts
@@ -13,6 +14,17 @@ type ShortcutAction
  * 文件相关 API
  */
 export class FileApiClient extends BaseApiClient {
+  /** 文件/目录属性和服务端目录统计（不支持根目录）。 */
+  async getFileInfo(params: Req.GetFileInfo, signal?: AbortSignal): Promise<Drive115Response<Res.FileInfo>> {
+    return this.handle<Res.FileInfo>(
+      this.fetchRequest.get(new URL('/category/get', URL_115.WEB_API).href, {
+        params: { aid: 1, ...params },
+        signal,
+      }).then(response => response.json()),
+      FileInfoResponseSchema,
+    )
+  }
+
   /** 获取快捷入口列表 */
   async getShortcuts(params: Req.GetShortcuts = {}): Promise<Drive115Response<Res.GetShortcuts>> {
     return this.handle<Res.GetShortcuts>(

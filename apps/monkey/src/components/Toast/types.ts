@@ -15,6 +15,8 @@ export interface ToastProps {
   type?: ToastType
   /** 自动关闭时间(毫秒)，0表示不自动关闭 */
   duration?: number
+  /** 使用紧凑布局；不可关闭时允许点击穿透。 */
+  compact?: boolean
   /** 是否可以手动关闭 */
   closable?: boolean
   /** 是否显示 */

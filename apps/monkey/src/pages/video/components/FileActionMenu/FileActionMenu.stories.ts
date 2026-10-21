@@ -12,6 +12,7 @@ const actions = [
   { id: 'move', label: '移动', icon: I.MOVE },
   { id: 'improve', label: '提到上级', icon: I.FILE_IMPROVE },
   { id: 'rename', label: '重命名', icon: I.RENAME },
+  { id: 'info', label: '查看信息', icon: I.TOAST_INFO },
   { id: 'delete', label: '删除', icon: I.DELETE, tone: 'destructive' as const },
 ]
 
@@ -69,7 +70,7 @@ Loading.test('keeps button positions stable across loading, ready and root state
   const canvas = within(canvasElement)
   const buttons = canvas.getAllByRole('button')
   const positions = buttons.map(button => button.getBoundingClientRect())
-  await expect(buttons).toHaveLength(6)
+  await expect(buttons).toHaveLength(7)
   for (const button of buttons)
     await expect(button).toBeDisabled()
 

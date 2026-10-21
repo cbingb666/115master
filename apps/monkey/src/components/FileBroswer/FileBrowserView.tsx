@@ -24,6 +24,7 @@ import {
 import { useActressAvatar, useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useDriveList } from '@/hooks/useDriveList'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
@@ -132,6 +133,7 @@ const FileBrowserView = defineComponent({
     })
     const { newFolder, renameItem } = useFileAction()
     const { deleteBatch } = useDeleteAction()
+    const { showItemInfo } = useFileInfoAction(() => props.active)
     const contextmenuShow = shallowRef(false)
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
@@ -173,6 +175,17 @@ const FileBrowserView = defineComponent({
     }
 
     const contextmenuActions = computed<ActionMenuGroup[]>(() => [
+      [
+        {
+          id: 'info',
+          label: '查看信息',
+          leading: actionIcon(I.TOAST_INFO),
+          onSelect: () => {
+            if (props.active && contextmenuItem.value)
+              showItemInfo(contextmenuItem.value)
+          },
+        },
+      ],
       [
         { id: 'rename', label: '重命名', leading: actionIcon(I.RENAME), onSelect: handleRename },
         { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: handleDelete },

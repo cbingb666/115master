@@ -21,6 +21,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     ['star', '星标'],
     ['tag', '打标签'],
     ['rename', '重命名'],
+    ['info', '查看信息'],
     ['delete', '删除'],
   ].map(([id, label]) => ({ id, label, icon: I.MOVE, onAction: vi.fn() }))
   const groups = groupFileActions(actions, canImprove)
@@ -37,6 +38,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     'move',
     'improve',
     'rename',
+    'info',
     'delete',
   ])
   const buttons = [...host.querySelectorAll('button')]
@@ -46,6 +48,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '移动',
     '提到上级',
     '重命名',
+    '查看信息',
     '删除',
   ])
   expect([...host.querySelectorAll('button, [role="separator"]')].map(element =>
@@ -58,9 +61,11 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '提到上级',
     '重命名',
     '|',
+    '查看信息',
+    '|',
     '删除',
   ])
-  expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(2)
+  expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(3)
   const improve = buttons.find(button => button.getAttribute('aria-label') === '提到上级')!
   expect(improve.disabled).toBe(!canImprove)
   if (!canImprove)

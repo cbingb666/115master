@@ -5,6 +5,7 @@ export function groupFileActions(actions: FileAction[], canImprove: boolean): Fi
   return [
     ['top', 'star', 'tag'],
     ['move', 'improve', 'rename'],
+    ['info'],
     ['delete'],
   ].map(group => group.flatMap((id) => {
     const action = actions.find(item => item.id === id)

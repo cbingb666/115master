@@ -39,6 +39,7 @@ export const Navigation = meta.story({
       const space = drive115.file.getFilesIndexInfo
       const labels = drive115.tag.getLabels
       const targets = drive115.file.getMoveTargets
+      const info = drive115.file.getFileInfo
       const avatars = actressFaceCache.getActressData
       // 头像库使用确定的数据库快照，目录场景不访问远程数据库或发送宿主通知。
       actressFaceCache.getActressData = fn(async () => ({ imageMap: [], timestamp: Number.MAX_SAFE_INTEGER }))
@@ -121,6 +122,19 @@ export const Navigation = meta.story({
       }))
       drive115.tag.getLabels = fn(async (): Promise<Awaited<ReturnType<typeof labels>>> => ({ state: true, code: 0, message: '', data: { list: [] } }))
       drive115.file.getMoveTargets = fn(async (): Promise<Awaited<ReturnType<typeof targets>>> => ({ state: true, code: 0, message: '', data: { list: [], total: 0 } }))
+      drive115.file.getFileInfo = fn(async (): Promise<Awaited<ReturnType<typeof info>>> => ({
+        state: true,
+        code: 0,
+        message: '',
+        data: {
+          size: '1KB',
+          count: '0',
+          folder_count: '0',
+          ptime: '1700000000',
+          utime: '1700000000',
+          paths: [{ file_id: '0', file_name: '根目录' }, { file_id: 'a', file_name: '目录 A' }],
+        },
+      }))
 
       const fail = (error: unknown) => failure.value = error instanceof Error ? error.message : String(error)
       const modal = createAppModalService(createModalService({
@@ -164,6 +178,7 @@ export const Navigation = meta.story({
         drive115.file.getFilesIndexInfo = space
         drive115.tag.getLabels = labels
         drive115.file.getMoveTargets = targets
+        drive115.file.getFileInfo = info
         actressFaceCache.getActressData = avatars
         preferences.forEach(({ key, value }) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value))
       })
@@ -194,6 +209,69 @@ export const Navigation = meta.story({
       </div>
     `,
   }),
+})
+
+Navigation.test('opens file attributes from the context menu and action bar and hides the action for multiple selections', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  const row = canvas.getByText('A-文件-1.png').closest<HTMLElement>('[role="listitem"]')!
+  await userEvent.pointer({ target: row, keys: '[MouseRight]' })
+  await userEvent.click(await screen.findByRole('menuitem', { name: '查看信息' }))
+  const info = await screen.findByRole('dialog', { name: '文件信息' })
+  await waitFor(() => expect(within(info).getByText('A-文件-1.png')).toBeVisible())
+  await expect(within(info).getByText('a-0', { exact: true })).toBeVisible()
+  await userEvent.click(within(info).getByRole('button', { name: /^关闭$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '文件信息' })).not.toBeInTheDocument())
+  await userEvent.click(canvas.getByRole('button', { name: '查看信息' }))
+  const reopened = await screen.findByRole('dialog', { name: '文件信息' })
+  await waitFor(() => expect(within(reopened).getByText('a-0', { exact: true })).toBeVisible())
+  await userEvent.click(within(reopened).getByRole('button', { name: /^关闭$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '文件信息' })).not.toBeInTheDocument())
+  const second = canvas.getByText('A-文件-2.png').closest<HTMLElement>('[role="listitem"]')!
+  await userEvent.click(within(second).getByRole('checkbox'))
+  await expect(canvas.queryByRole('button', { name: '查看信息' })).not.toBeInTheDocument()
+  await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 1 次')
+})
+
+Navigation.test('restores the file browser after inspecting a folder without changing its selection or scroll', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '选择移动目录' }))
+  const dialog = await screen.findByRole('dialog', { name: '移动到' })
+  await waitFor(() => expect(within(dialog).getByText('A-目录-1')).toBeVisible())
+  await waitFor(() => expect(dialog).toHaveAttribute('data-ui-modal-state', 'open'))
+  const scroll = dialog.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+  scroll.scrollTop = 240
+  scroll.dispatchEvent(new Event('scroll'))
+  await waitFor(() => expect(scroll.scrollTop).toBe(240))
+  const offset = scroll.scrollTop
+  const row = within(dialog).getByText('A-目录-7').closest<HTMLElement>('[role="listitem"]')!
+  const bounds = row.getBoundingClientRect()
+  await userEvent.pointer({ target: row, keys: '[MouseRight]', coords: { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 } })
+  const inspect = await screen.findByRole('menuitem', { name: '查看信息' })
+  await waitFor(() => {
+    const box = inspect.getBoundingClientRect()
+    expect(inspect.contains(inspect.ownerDocument.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))).toBe(true)
+  })
+  await expect(scroll.scrollTop).toBe(offset)
+  await userEvent.click(inspect)
+  const info = await screen.findByRole('dialog', { name: '文件夹信息' })
+  await waitFor(() => expect(within(info).getByText('A-目录-7')).toBeVisible())
+  await expect(within(info).getByText('a-6', { exact: true })).toBeVisible()
+  await expect(dialog).toHaveAttribute('inert')
+  await userEvent.click(within(info).getByRole('button', { name: /^关闭$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '文件夹信息' })).not.toBeInTheDocument())
+  await waitFor(() => expect(dialog).toHaveAttribute('data-ui-modal-state', 'open'))
+  await expect(dialog).not.toHaveAttribute('inert')
+  await waitFor(() => expect(scroll.scrollTop).toBe(offset))
+  await waitFor(() => expect(within(dialog).getByText('A-目录-7')).toBeVisible())
+  await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 2 次')
+  await expect(within(dialog).getByRole('button', { name: '移动到此目录' })).toBeEnabled()
+  await expect(dialog.contains(dialog.ownerDocument.activeElement)).toBe(true)
+  await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
 })
 
 Navigation.test('keeps the dialog scrollbar on the native rendering path during wheel scrolling', async ({ canvasElement }) => {
