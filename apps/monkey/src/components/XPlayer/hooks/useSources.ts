@@ -26,6 +26,9 @@ export function useSources(ctx: PlayerContext) {
   /** 自动降级提示，由用户主动查看 */
   const warning = shallowRef('')
   let degrading = false
+  let revision = 0
+  let switching = Promise.resolve()
+  let disposed = false
   /** 是否中断 */
   const isInterrupt = shallowRef(false)
   /** 是否正在切换播放器核心 */
@@ -44,22 +47,45 @@ export function useSources(ctx: PlayerContext) {
     return PlayerCoreType.Native
   }
 
+  /** 内核切换和销毁串行执行，避免正在切换的驱动丢掉最新一次请求。 */
+  function transition(request: number, type?: PlayerCoreType) {
+    const task = switching.then(async () => {
+      if (request !== revision || (disposed && type))
+        return
+      if (type) {
+        await ctx.driver?.switchDriver(type)
+        return
+      }
+      await playerCore.value?.destroy()
+    })
+    switching = task.catch(() => {})
+    return task
+  }
+
   /** 初始化视频 */
   const initializeVideo = async (
     source: VideoSource,
     playerCoreType?: PlayerCoreType,
     lastTime?: number,
   ) => {
+    if (disposed)
+      return
+    const request = ++revision
     // 更新当前源
     current.value = source
     const hlsSource = getHlsSource()
 
     try {
-      await ctx.driver?.switchDriver(
+      await transition(
+        request,
         playerCoreType ?? getDefaultPlayerCore(source),
       )
 
-      if (!playerCore.value) {
+      if (request !== revision)
+        return
+
+      const core = playerCore.value
+      if (!core) {
         throw new Error('player is not found')
       }
 
@@ -72,12 +98,17 @@ export function useSources(ctx: PlayerContext) {
       ctx.eventMitt.on(EVENTS.ERROR, handleError)
 
       // 初始化播放器
-      await playerCore.value.init(playerElementRef.value)
+      await core.init(playerElementRef.value)
+
+      if (request !== revision || core !== playerCore.value)
+        return
 
       // 加载视频源
-      await playerCore.value.load(source.url, lastTime ?? 0)
+      await core.load(source.url, lastTime ?? 0)
     }
     catch (error) {
+      if (request !== revision)
+        return
       if (error instanceof Error || error instanceof MediaError) {
         if (hlsSource && playerCore?.value?.type !== PlayerCoreType.Hls) {
           logger.warn('当前视频源播放失败，尝试切换到 HLS 视频源', error)
@@ -115,7 +146,11 @@ export function useSources(ctx: PlayerContext) {
       degrading = false
     }
   }
-  onScopeDispose(() => ctx.eventMitt.off(EVENTS.ERROR, handleError))
+  onScopeDispose(() => {
+    disposed = true
+    void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
+    ctx.eventMitt.off(EVENTS.ERROR, handleError)
+  })
 
   /** 切换视频源 */
   const changeQuality = async (source: VideoSource) => {
@@ -172,11 +207,7 @@ export function useSources(ctx: PlayerContext) {
   /** 中断源 */
   const interruptSource = () => {
     isInterrupt.value = true
-    if (playerCore.value) {
-      playerCore.value
-        .destroy()
-        .catch((e: Error) => logger.error('销毁播放器失败:', e))
-    }
+    void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
   }
 
   /** 恢复源 */
@@ -187,6 +218,8 @@ export function useSources(ctx: PlayerContext) {
 
   /** 切换播放器核心的实际实现 */
   const switchPlayerCoreImpl = async (type: PlayerCoreType) => {
+    if (disposed)
+      return
     if (isSwitching.value) {
       logger.warn('正在切换播放器核心，忽略此次操作')
       return
@@ -256,7 +289,8 @@ export function useSources(ctx: PlayerContext) {
     isInterrupt.value = false
     warning.value = ''
     if (list.value.length === 0) {
-      await ctx.playerCore.value?.destroy()
+      current.value = null
+      await transition(++revision)
       return
     }
 

@@ -156,7 +156,7 @@ import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
 import { Button, Drawer } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
-import { computed, nextTick, onMounted, ref, shallowRef, toValue, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
@@ -631,35 +631,14 @@ async function refreshFile() {
 }
 
 /** 加载数据 */
-async function loadData(isFirst = true) {
-  const pickCode = toValue(params.pickCode)
-  if (!pickCode) {
-    throw new Error('pickCode is required')
-  }
-  try {
-    await DataHistory.fetch(pickCode)
-  }
-  catch (error) {
-    logger.error(error)
-  }
-
-  const task = []
-
-  task.push(
-    DataVideoSources.fetch(pickCode).then(async () => {
-      // 初始化缩略图
-      await DataThumbnails.initialize(
-        pickCode,
-        cloneDeep(DataVideoSources.list.value),
-        preferences.value.thumbnailsSamplingInterval,
-      )
-    }),
-  )
-
-  task.push(
+async function loadData(pickCode: string, isFirst: boolean, active: () => boolean) {
+  return Promise.allSettled([
     // 加载文件信息
     DataFileInfo.execute(0, pickCode).then((res) => {
+      if (!active())
+        return
       const avNumber = getAvNumber(res.file_name)
+      const shouldLoadPlaylist = isFirst || params.cid.value !== res.parent_id
 
       params.cid.value = res.parent_id
 
@@ -674,13 +653,30 @@ async function loadData(isFirst = true) {
       DataSubtitles.execute(0, pickCode, res.file_name, avNumber)
 
       // 加载播放列表（cid 变化时或首次加载）
-      if (res.parent_id && (isFirst || params.cid.value !== res.parent_id)) {
+      if (res.parent_id && shouldLoadPlaylist) {
         DataPlaylist.execute(0, res.parent_id)
       }
     }),
-  )
-
-  return Promise.allSettled(task)
+    (async () => {
+      try {
+        await DataHistory.fetch(pickCode)
+      }
+      catch (error) {
+        if (active())
+          logger.error(error)
+      }
+      if (!active())
+        return
+      await DataVideoSources.fetch(pickCode)
+      if (!active())
+        return
+      await DataThumbnails.initialize(
+        pickCode,
+        cloneDeep(DataVideoSources.list.value),
+        preferences.value.thumbnailsSamplingInterval,
+      )
+    })(),
+  ])
 }
 
 /** 处理收藏 */
@@ -748,39 +744,40 @@ function getActionNameTip(
   return `${name}${tip}`
 }
 
-// 挂载
-onMounted(async () => {
-  await loadData()
-})
+onMounted(() => {
+  // 每次导航独占自己的加载周期，清理时立即废弃未完成的后续操作。
+  watch(
+    () => params.pickCode.value,
+    async (newPickCode, oldPickCode, onCleanup) => {
+      if (!newPickCode)
+        return
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+      changeing.value = true
 
-// 监听路由参数变化，处理浏览器前进/后退
-watch(
-  () => params.pickCode.value,
-  async (newPickCode, oldPickCode) => {
-    // 忽略初始加载（oldPickCode 为 undefined）和相同值的情况
-    if (!oldPickCode || !newPickCode || newPickCode === oldPickCode) {
-      return
-    }
+      xplayerRef.value?.wakeControls()
 
-    xplayerRef.value?.wakeControls()
+      try {
+        if (oldPickCode) {
+          DataThumbnails.destory()
+          DataVideoSources.clear()
+          DataHistory.clear()
+          DataSubtitles.clear()
+          if (PLUS_VERSION) {
+            DataMovieInfo.clear()
+          }
+        }
 
-    try {
-      // 清理旧数据
-      DataThumbnails.destory()
-      DataVideoSources.clear()
-      DataHistory.clear()
-      DataSubtitles.clear()
-      if (PLUS_VERSION) {
-        DataMovieInfo.clear()
+        await loadData(newPickCode, !oldPickCode, () => active)
       }
-
-      // 重新加载数据
-      await nextTick()
-      await loadData(false)
-    }
-    finally {
-      changeing.value = false
-    }
-  },
-)
+      finally {
+        if (active)
+          changeing.value = false
+      }
+    },
+    { immediate: true, flush: 'sync' },
+  )
+})
 </script>

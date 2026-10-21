@@ -3,17 +3,21 @@
 import type { VideoSource } from '../../types'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, expect, it, vi } from 'vitest'
-import { effectScope, ref, shallowRef } from 'vue'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
 import { PlayerCoreType } from '../playerCore/types'
 import { VIDEO_CATCH_ERROES } from '../playerCore/useCatchVideo'
+import { useSwitchPlayerCore } from '../playerCore/usePlayerCore'
 import { useSources } from '../useSources'
+
+vi.mock('@libmedia/avplayer', () => ({ Events: {} }))
 
 const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => {
   scopes.splice(0).forEach(scope => scope.stop())
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 const original: VideoSource = { name: '原画', url: '/original', type: 'auto', extension: 'mp4', quality: 100 }
@@ -30,6 +34,7 @@ async function setup(sources = [original, hls]) {
     loadError: undefined as unknown,
     init: vi.fn(async () => {}),
     load: vi.fn(async () => {}),
+    seek: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
   }
   const ctx = {
@@ -123,4 +128,107 @@ it('驱动销毁清理事件后，换回原画仍能检测并自动降级', asyn
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS])
   await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
   expect(core.paused).toBe(false)
+})
+
+it('上一集初始化迟到时不能覆盖已经加载的当前视频', async () => {
+  const { ctx, core } = await setup()
+  let finish!: () => void
+  core.init.mockReturnValueOnce(new Promise<void>((resolve) => {
+    finish = resolve
+  }))
+  ctx.rootProps.sources.value = [{ ...original, url: '/A' }]
+  await vi.waitFor(() => expect(core.init).toHaveBeenCalledTimes(2))
+
+  ctx.rootProps.sources.value = []
+  await nextTick()
+  ctx.rootProps.sources.value = [{ ...original, url: '/B' }]
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/B', 5))
+  finish()
+  await nextTick()
+
+  expect(core.load).toHaveBeenLastCalledWith('/B', 5)
+  expect(core.load).not.toHaveBeenCalledWith('/A', expect.anything())
+})
+
+it('前一次内核切换尚未结束时，最新视频仍能完成加载', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  const container = document.createElement('div')
+  const ctx = {
+    logger: xPlayerLogger,
+    refs: { playerElementRef: shallowRef(container) },
+    playerCore: shallowRef(),
+    rootProps: { sources: ref<VideoSource[]>([]), lastTime: 0 },
+    rootPropsVm: { muted: ref(false), playbackRate: ref(1), volume: ref(50), autoPlay: ref(false) },
+    eventMitt: new EventMitt(),
+  } as unknown as PlayerContext
+  const scope = effectScope()
+  scopes.push(scope)
+  ctx.driver = useSwitchPlayerCore(ctx)
+  scope.run(() => useSources(ctx))
+
+  try {
+    ctx.rootProps.sources.value = [{ ...original, url: '/A' }]
+    await nextTick()
+    ctx.rootProps.sources.value = [{ ...original, url: '/B' }]
+    await nextTick()
+    await vi.runAllTimersAsync()
+
+    expect(container.querySelector('video')?.getAttribute('src')).toBe('/B')
+  }
+  finally {
+    scope.stop()
+    await ctx.playerCore.value?.destroy()
+  }
+})
+
+it('离开播放器后，待执行的内核切换不会重新加载视频', async () => {
+  const { core, source, scope } = await setup()
+  vi.useFakeTimers()
+
+  const pending = source.switchPlayerCore(PlayerCoreType.Native)
+  scope.stop()
+  await vi.advanceTimersByTimeAsync(300)
+  await pending
+
+  expect(core.load).toHaveBeenCalledTimes(1)
+})
+
+it.each(['clear', 'dispose'] as const)('%s 后迟到的初始化不再加载视频', async (action) => {
+  const { ctx, core, scope } = await setup()
+  let finish!: () => void
+  core.init.mockReturnValueOnce(new Promise<void>((resolve) => {
+    finish = resolve
+  }))
+  ctx.rootProps.sources.value = [{ ...original, url: '/A' }]
+  await vi.waitFor(() => expect(core.init).toHaveBeenCalledTimes(2))
+
+  if (action === 'clear')
+    ctx.rootProps.sources.value = []
+  else
+    scope.stop()
+  await nextTick()
+  finish()
+  await nextTick()
+
+  expect(core.load).toHaveBeenCalledTimes(1)
+})
+
+it('上一集初始化迟到的错误不会切回上一集转码源', async () => {
+  const { ctx, core } = await setup()
+  let fail!: (error: Error) => void
+  core.init.mockReturnValueOnce(new Promise<void>((_, reject) => {
+    fail = reject
+  }))
+  ctx.rootProps.sources.value = [{ ...original, url: '/A' }, { ...hls, url: '/A-hls' }]
+  await vi.waitFor(() => expect(core.init).toHaveBeenCalledTimes(2))
+  ctx.rootProps.sources.value = [{ ...original, url: '/B' }]
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/B', 5))
+
+  fail(new Error('A 初始化失败'))
+  await nextTick()
+
+  expect(core.load).toHaveBeenLastCalledWith('/B', 5)
+  expect(core.load).not.toHaveBeenCalledWith('/A-hls', expect.anything())
 })
