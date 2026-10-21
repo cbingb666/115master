@@ -1,6 +1,7 @@
 import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
 import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
+import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
@@ -46,6 +47,15 @@ const TagFilterOptions = defineComponent({
     const keyword = ref('')
     const selected = shallowRef(new Set(props.value))
     const label = `tag-filter-label-${useId()}`
+    const header = shallowRef<HTMLElement>()
+    const actions = shallowRef<HTMLElement>()
+    const height = ref({ header: 0, actions: 0 })
+    useResizeObserver([header, actions], () => {
+      height.value = {
+        header: header.value?.offsetHeight ?? 0,
+        actions: actions.value?.offsetHeight ?? 0,
+      }
+    })
     const list = computed(() => {
       const value = keyword.value.trim().toLowerCase()
       if (!value)
@@ -83,11 +93,15 @@ const TagFilterOptions = defineComponent({
       <section
         class={[
           'tag-filter w-full sm:w-96',
-          props.scrollable && ['tag-filter--immersive', ...scrollbar()],
+          props.scrollable && 'tag-filter--immersive',
         ]}
+        style={{
+          '--tag-filter-header-height': `${height.value.header}px`,
+          '--tag-filter-actions-height': props.actions ? `${height.value.actions}px` : '0px',
+        }}
         aria-labelledby={label}
       >
-        <div class="tag-filter__header px-4 pt-3 pb-2">
+        <div ref={header} class="tag-filter__header px-4 pt-3 pb-2">
           <div class="flex items-start justify-between gap-3 pb-2">
             <div>
               <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
@@ -115,7 +129,7 @@ const TagFilterOptions = defineComponent({
 
         </div>
 
-        <div class="flex min-h-20 flex-col px-4 pb-3">
+        <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
           {store.error
             ? (
                 <div class="flex items-center justify-center py-6">
@@ -178,7 +192,7 @@ const TagFilterOptions = defineComponent({
         </div>
 
         {props.actions && (
-          <div class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
+          <div ref={actions} class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
             <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
             <div class="flex items-center gap-2">
               {props.onCancel && (

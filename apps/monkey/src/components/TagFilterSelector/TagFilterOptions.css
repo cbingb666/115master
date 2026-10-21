@@ -1,16 +1,29 @@
 .tag-filter--immersive {
   --tag-filter-surface: 0.278 0.0055 286.04;
-  --ui-scrollbar-track-inset-start: 6rem;
-  --ui-scrollbar-track-inset-end: 4rem;
-
   position: relative;
   isolation: isolate;
-  max-height: min(calc(35vh + 10rem), 100dvh - 8rem);
-  overflow-y: auto;
+  display: grid;
+  overflow: hidden;
+
+  > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .tag-filter__list {
+    --ui-scrollbar-track-inset-start: calc(var(--tag-filter-header-height) + 0.25rem);
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--tag-filter-actions-height));
+
+    max-height: min(calc(35vh + 10rem), 100dvh - 8rem);
+    padding-block: var(--tag-filter-header-height) max(0.75rem, var(--tag-filter-actions-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--tag-filter-header-height) var(--tag-filter-actions-height);
+  }
 
   .tag-filter__header,
   .tag-filter__actions {
-    position: sticky;
+    position: relative;
     z-index: var(--ui-z-raised);
     isolation: isolate;
 
@@ -24,7 +37,7 @@
   }
 
   .tag-filter__header {
-    top: 0;
+    align-self: start;
 
     &::before {
       top: 0;
@@ -39,7 +52,7 @@
   }
 
   .tag-filter__actions {
-    bottom: 0;
+    align-self: end;
 
     &::before {
       top: -1.5rem;

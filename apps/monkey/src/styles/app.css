@@ -68,6 +68,14 @@
     block-size: var(--app-preferences-height);
   }
 
+  .app-preferences-dialog .ui-navigation-stack__content {
+    --ui-scrollbar-track-inset-start: calc(4rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
+  }
+
+  .app-preferences-dialog [data-player-shortcuts-content] {
+    --ui-scrollbar-track-inset-end: 4rem;
+  }
+
   @media (width < 40rem) {
     .app-preferences-dialog .ui-navigation-stack__header {
       min-height: calc(3.5rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));

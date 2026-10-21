@@ -2,6 +2,25 @@
   "name": "UI Storybook",
   "stories": [
     {
+      "id": "ui-scrollbar--track-insets",
+      "docs": "ui-scrollbar--docs",
+      "component": false,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "ui-scrollbar--track-insets:keeps-compact-track-ends-and-clears-floating-controls"
+      ],
+      "ready": "main[aria-label=\"Scrollbar track insets\"]",
+      "outcomes": [
+        {
+          "selector": "[aria-label=\"Scrolling below floating content\"]",
+          "scrollTop": 0
+        }
+      ]
+    },
+    {
       "id": "ui-input--autofill",
       "docs": "ui-input--docs",
       "component": true,
