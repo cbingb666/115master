@@ -635,6 +635,51 @@ async function contextmenu(target: Element, label = '目录操作') {
   return document.querySelector<HTMLElement>(`[role="menu"][aria-label="${label}"]`)!
 }
 
+it('手机端清除文件类型筛选后，删除只作用于重新选择的当前文件', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width') || query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  localStorage.setItem('115Master_pageSize', '1')
+  api.getFilesWithFallback.mockResolvedValueOnce({
+    state: true,
+    data: [{ fc: 1, fid: 'video-old', cid: '42', pid: '42', n: '旧视频.mp4', ico: 'mp4', s: 1, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '目录' }],
+  }).mockResolvedValue({
+    state: true,
+    data: [{ fc: 1, fid: 'image-new', cid: '42', pid: '42', n: '新图片.jpg', ico: 'jpg', s: 1, t: 0 }],
+    count: 2,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '目录' }],
+  })
+  api.deleteFiles.mockResolvedValue({ state: true })
+  const root = await mount('/drive/42?type=4')
+  const current = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  await vi.waitFor(() => expect(current().querySelector('[role="listitem"]')?.textContent).toContain('旧视频.mp4'))
+  await contextmenu(current().querySelector('[role="listitem"]')!, '文件操作')
+  await vi.waitFor(() => expect(current().querySelector('[data-ui-selection-header]')?.textContent).toContain('1'))
+
+  // 第一次点菜单外关闭文件菜单，第二次操作仍可见的手机筛选标签。
+  current().querySelector<HTMLButtonElement>('button[aria-label="清除文件类型筛选"]')!.click()
+  await nextTick()
+  current().querySelector<HTMLButtonElement>('button[aria-label="清除文件类型筛选"]')!.click()
+  await vi.waitFor(() => expect(current().querySelector('[role="listitem"]')?.textContent).toContain('新图片.jpg'))
+  expect(current().querySelector('[data-ui-selection-header]')).toBeNull()
+  expect(current().querySelector('button[aria-label="删除"]')).toBeNull()
+
+  const menu = await contextmenu(current().querySelector('[role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="delete"]')!.click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('确定删除吗？'))
+  const dialog = [...document.querySelectorAll('dialog')].find(item => item.textContent?.includes('确定删除吗？'))!
+  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+
+  await vi.waitFor(() => expect(api.deleteFiles).toHaveBeenCalledWith({ 'pid': '42', 'fid[0]': 'image-new' }))
+  expect(api.deleteFiles).not.toHaveBeenCalledWith(expect.objectContaining({ 'fid[0]': 'video-old' }))
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('确定删除吗？'))
+})
+
 it.each(['card', 'list'])('%s 空白菜单全选当前文件，且与文件菜单互不覆盖', async (view) => {
   localStorage.setItem('115Master_drive_view_type', view)
   api.getFilesWithFallback.mockResolvedValue({
