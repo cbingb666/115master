@@ -118,11 +118,11 @@ drive115 / subtitle-source → shared, utils
 
 ### Issue tracker
 
-Issues 以 markdown 文件形式存放在 `.scratch/<feature>/` 下。详见 `docs/agents/issue-tracker.md`。
+Issues 统一使用 [GitHub Issues](https://github.com/cbingb666/115master/issues)，一个问题一个 issue；spec 与研究材料仍可放在 `.scratch/<feature>/`，已有本地 issue 文件保留为历史记录。详见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
-默认五标签（needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix），以 `Status:` 行记录在 issue 文件中。详见 `docs/agents/triage-labels.md`。
+默认五种 triage 角色使用同名 GitHub labels（needs-triage / needs-info / ready-for-agent / ready-for-human / wontfix），每个 issue 同时只保留一种。详见 `docs/agents/triage-labels.md`。
 
 ### Domain docs
 
