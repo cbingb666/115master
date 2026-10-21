@@ -38,6 +38,31 @@ const meta = preview.meta({
 
 export const Default = meta.story({ name: '文件属性' })
 
+Default.test('reveals copy controls for the hovered or keyboard focused row without shifting content', async ({ canvasElement }) => {
+  /** CSS :hover requires native pointer movement. */
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  const name = canvas.getByRole('button', { name: '复制名称' })
+  const path = canvas.getByRole('button', { name: '复制完整路径' })
+  const region = canvas.getByRole('region', { name: '文件属性' })
+  const bounds = canvas.getByText('旅行记录.txt', { exact: true }).getBoundingClientRect()
+  const height = region.getBoundingClientRect().height
+  await page.elementLocator(canvas.getByText('类型', { exact: true })).hover()
+  await expect(getComputedStyle(name).opacity).toBe('0')
+  await expect(getComputedStyle(path).opacity).toBe('0')
+  await page.elementLocator(canvas.getByText('名称', { exact: true })).hover()
+  await expect(getComputedStyle(name).opacity).toBe('1')
+  await expect(getComputedStyle(path).opacity).toBe('0')
+  await expect(canvas.getByText('旅行记录.txt', { exact: true }).getBoundingClientRect().width).toBe(bounds.width)
+  await page.elementLocator(canvas.getByText('类型', { exact: true })).hover()
+  await expect(getComputedStyle(name).opacity).toBe('0')
+  await userEvent.tab()
+  await expect(name).toHaveFocus()
+  await expect(getComputedStyle(name).opacity).toBe('1')
+  await expect(getComputedStyle(path).opacity).toBe('0')
+  await expect(region.getBoundingClientRect().height).toBe(height)
+})
+
 Default.test('copies the complete path with the keyboard', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const height = canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height
@@ -68,6 +93,47 @@ export const Folder = meta.story({
     item: { id: '2', n: '旅行', fc: 0 },
     state: { loading: false, data: { file_name: '旅行', file_category: 0, size: '43.16GB', count: '0', folder_count: '5', paths: [{ file_id: '0', file_name: '根目录' }] } },
   },
+})
+
+export const Video = meta.story({
+  name: '视频属性',
+  args: {
+    item: { id: '3', n: '测试视频.mp4', fc: 1, ico: 'mp4', iv: 1 },
+    state: { loading: false, data: { ...data, file_name: '测试视频.mp4' }, video: { loading: false, data: { play_long: '10', width: '1280', height: '720' } } },
+  },
+})
+
+export const VideoLoading = Video.extend({
+  name: '读取视频属性',
+  args: { state: { loading: false, data: { ...data, file_name: '测试视频.mp4' }, video: { loading: true } } },
+})
+
+export const VideoFailed = Video.extend({
+  name: '视频属性失败与重试',
+  parameters: { controls: { disable: true } },
+  args: { state: { loading: false, data: { ...data, file_name: '测试视频.mp4' }, video: { loading: false, error: '视频信息暂时不可用，请重试' } } },
+  render: args => ({
+    components: { FileInfo },
+    setup() {
+      const state = reactive<FileInfoState>({ ...args.state, video: { ...args.state.video!, data: undefined } })
+      const retry = () => Object.assign(state.video!, { error: undefined, data: { play_long: '10', width: '1280', height: '720' } })
+      return { args, state, retry }
+    },
+    template: '<div class="mx-auto max-w-3xl p-4"><FileInfo :item="args.item" :state="state" @retry-video="retry" /></div>',
+  }),
+})
+
+VideoFailed.test('retries video attributes while preserving file details and height', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const height = canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height
+  await expect(canvas.getByText('测试视频.mp4')).toBeVisible()
+  await expect(canvas.getByRole('alert')).toHaveTextContent('视频信息暂时不可用，请重试')
+  await userEvent.click(canvas.getByRole('button', { name: '重试读取视频信息' }))
+  await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
+  await expect(canvas.getByText('00:10')).toBeVisible()
+  await expect(canvas.getByText('1280 × 720')).toBeVisible()
+  await expect(canvas.getByText('测试视频.mp4')).toBeVisible()
+  await expect(canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height).toBe(height)
 })
 
 export const Loading = meta.story({
@@ -109,13 +175,17 @@ Failed.test('replaces a retryable error with attributes', async ({ canvasElement
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } })
   try {
     const copy = canvas.getByRole('button', { name: '复制名称' })
-    await userEvent.click(copy)
+    const { page } = await import('vitest/browser')
+    await page.elementLocator(canvas.getByText('名称', { exact: true })).hover()
+    await page.elementLocator(copy).click()
     const notice = await canvas.findByRole('status', { name: '复制结果' })
     await waitFor(() => expect(notice).toBeVisible())
     await expect(notice.getBoundingClientRect().height).toBeLessThanOrEqual(40)
     const bounds = copy.getBoundingClientRect()
     await expect(copy.contains(canvasElement.ownerDocument.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2))).toBe(true)
     await expect(panel.getBoundingClientRect().height).toBeCloseTo(height, 1)
+    await page.elementLocator(canvas.getByText('类型', { exact: true })).hover()
+    await expect(getComputedStyle(copy).opacity).toBe('0')
   }
   finally {
     if (original)

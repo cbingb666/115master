@@ -104,12 +104,14 @@ beforeEach(() => {
   api.download.mockImplementation(async (pickcode: string) => ({ url: { url: `https://video.example/${pickcode}.mp4` } }))
   api.hls.mockResolvedValue([])
   api.info.mockImplementation(async ({ pickcode }: { pickcode: string }) => ({
+    state: true,
     parent_id: '42',
     file_id: pickcode,
     file_name: `${pickcode}.mp4`,
     pick_code: pickcode,
     width: 1920,
     height: 1080,
+    play_long: '10',
     file_size: '100',
   }))
   api.playlist.mockResolvedValue({ path: [{ cid: '42', name: '视频' }], data: [] })
@@ -160,6 +162,9 @@ it('播放列表未就绪时仍可查看当前文件信息', async () => {
   root.querySelector<HTMLButtonElement>('[aria-label="查看信息"]')!.click()
   await vi.waitFor(() => expect(api.attributes).toHaveBeenCalledWith({ cid: 'A' }, expect.any(AbortSignal)))
   await vi.waitFor(() => expect(document.body.textContent).toContain('文件属性.mp4'))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('1920 × 1080'))
+  expect(document.body.textContent).toContain('00:10')
+  expect(api.info).toHaveBeenCalledWith({ pickcode: 'A', share_id: '0', local: '1' }, expect.any(AbortSignal))
   expect(root.querySelector('[aria-label="重命名"]')).toHaveProperty('disabled', true)
 })
 
