@@ -143,47 +143,56 @@ const FileItemContent = defineComponent({
           )}
         </div>
 
-        {/* 文件大小 */}
-        {
-          props.data.s
-            ? (
-                <span
-                  class="
-                    app-font-file-size
-                    ui-text-muted shrink-0 whitespace-nowrap
-                    group-data-[view-type=card]:col-start-2
-                    group-data-[view-type=card]:row-start-3
-                    group-data-[view-type=card]:hidden
-                    group-data-[view-type=card]:text-xs
-                    group-data-[view-type=list]:w-24
-                    group-data-[view-type=list]:text-xs
-                    sm:group-data-[view-type=list]:text-sm
-                  "
-                >
-                  { format.fileSize(Number(props.data.s)) }
-                </span>
-              )
-            : null
-        }
-
-        {/* 修改时间 */}
-        <span
+        <div
           class="
-            ui-text-muted
-            app-font-time
-            group-data-[view-type=card]:col-start-1
-            group-data-[view-type=card]:row-start-3
-            group-data-[view-type=card]:hidden
-            group-data-[view-type=card]:text-xs
-            group-data-[view-type=list]:w-36
-            group-data-[view-type=list]:text-right
-            group-data-[view-type=list]:text-xs
-            sm:group-data-[view-type=list]:text-sm
+            contents
+            group-data-[view-type=list]:flex group-data-[view-type=list]:flex-wrap
+            group-data-[view-type=list]:gap-x-3 group-data-[view-type=list]:gap-y-0.5
+            sm:group-data-[view-type=list]:contents
           "
-          data-tip="修改时间"
         >
-          { format.recentDateTime(props.data.t) }
-        </span>
+          {/* 文件大小 */}
+          {
+            props.data.s
+              ? (
+                  <span
+                    class="
+                      app-font-file-size
+                      ui-text-muted shrink-0 whitespace-nowrap
+                      group-data-[view-type=card]:col-start-2
+                      group-data-[view-type=card]:row-start-3
+                      group-data-[view-type=card]:hidden
+                      group-data-[view-type=card]:text-xs
+                      group-data-[view-type=list]:text-xs
+                      sm:group-data-[view-type=list]:w-24
+                      sm:group-data-[view-type=list]:text-sm
+                    "
+                  >
+                    { format.fileSize(Number(props.data.s)) }
+                  </span>
+                )
+              : null
+          }
+
+          {/* 修改时间 */}
+          <span
+            class="
+              ui-text-muted
+              app-font-time whitespace-nowrap
+              group-data-[view-type=card]:col-start-1
+              group-data-[view-type=card]:row-start-3
+              group-data-[view-type=card]:hidden
+              group-data-[view-type=card]:text-xs
+              group-data-[view-type=list]:text-xs
+              sm:group-data-[view-type=list]:w-36
+              sm:group-data-[view-type=list]:text-right
+              sm:group-data-[view-type=list]:text-sm
+            "
+            data-tip="修改时间"
+          >
+            { format.recentDateTime(props.data.t) }
+          </span>
+        </div>
       </div>
     )
   },
