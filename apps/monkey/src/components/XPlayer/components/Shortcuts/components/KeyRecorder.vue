@@ -9,8 +9,8 @@
     tabindex="0"
     @focus="handleStartRecording"
     @blur="handleStopRecording"
-    @keydown.prevent="handleKeyDown"
-    @keyup.prevent="handleKeyUp"
+    @keydown.self="handleKeyDown"
+    @keyup.self="handleKeyUp"
   >
     <kbd v-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
     <span v-else-if="isRecording" :class="styles.recordingText">录制中...</span>
@@ -38,7 +38,7 @@ import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/sh
  */
 
 import { Button } from '@115master/ui'
-import { computed, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, shallowRef } from 'vue'
 import {
   formatKeyDisplay,
   getKeyBindingStringFromEvent,
@@ -112,23 +112,25 @@ const accessibleLabel = computed(() => {
  * 开始录制
  */
 function handleStartRecording() {
+  if (isRecording.value)
+    return
   isRecording.value = true
   tempKeys.value = ''
   props.recordState.startRecording()
 }
 
 /**
- * 停止录制
+ * 停止录制并丢弃未完成的按键
  */
 function handleStopRecording() {
   if (!isRecording.value)
     return
-  const value = isOnlyModifier(tempKeys.value) ? '' : tempKeys.value
   tempKeys.value = ''
   isRecording.value = false
-  emit('update:modelValue', value)
   props.recordState.stopRecording()
 }
+
+onBeforeUnmount(handleStopRecording)
 
 /**
  * 按键按下事件处理
@@ -138,13 +140,15 @@ function handleKeyDown(event: KeyboardEvent) {
   if (!isRecording.value)
     return
 
-  if (event.key === 'Escape') {
-    containerRef.value?.blur()
+  if (event.key === 'Tab')
     return
-  }
 
-  if (event.key === 'Tab') {
+  event.preventDefault()
+  event.stopPropagation()
+
+  if (event.key === 'Escape') {
     handleStopRecording()
+    containerRef.value?.blur()
     return
   }
 
@@ -157,11 +161,14 @@ function handleKeyDown(event: KeyboardEvent) {
 /**
  * 按键抬起事件处理
  */
-function handleKeyUp() {
+function handleKeyUp(event: KeyboardEvent) {
   if (!isRecording.value)
     return
-  if (tempKeys.value) {
+  event.preventDefault()
+  event.stopPropagation()
+  if (tempKeys.value && !isOnlyModifier(tempKeys.value)) {
     emit('update:modelValue', tempKeys.value)
+    handleStopRecording()
     containerRef.value?.blur()
   }
 }
