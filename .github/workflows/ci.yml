@@ -4,12 +4,41 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch ]] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/ci-files"
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              README.md|*/README.md|CHANGELOG.md|*/CHANGELOG.md|docs/*.md) ;;
+              *) echo 'code=true' >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+          done < "$RUNNER_TEMP/ci-files"
+          echo 'code=false' >> "$GITHUB_OUTPUT"
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -17,9 +46,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm lint
+      - run: pnpm exec eslint .github README.md package.json turbo.json
 
   type-check:
     name: Type Check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,25 +60,50 @@ jobs:
 
   test:
     name: Test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm test
 
-  storybook-tests:
-    name: Storybook Tests
+  storybook:
+    name: Storybook Tests (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [ui, monkey]
     env:
       NODE_OPTIONS: --max-old-space-size=4096
+      TASK: ${{ github.event_name == 'workflow_dispatch' && 'test:stories' || 'test:stories:ci' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
-      - run: pnpm test:stories --concurrency=1
+        with:
+          cache: ${{ matrix.package }}
+      - run: pnpm --filter @115master/${{ matrix.package }} exec playwright install --with-deps chromium
+      - run: pnpm exec turbo run "$TASK" --filter=@115master/${{ matrix.package }} --concurrency=1
+
+  storybook-tests:
+    name: Storybook Tests
+    needs: [changes, storybook]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          STORIES: ${{ needs.storybook.result }}
+        run: |
+          [[ "$CHANGES" == success ]] && { [[ "$CODE" == false ]] || [[ "$STORIES" == success ]]; }
 
   storybook-inertness:
     name: Storybook Inertness
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: --max-old-space-size=4096
@@ -57,8 +114,21 @@ jobs:
       - run: node --test scripts/storybook-input-observer.test.mjs
       - run: pnpm test:inertness --concurrency=1
 
+  storybook-build:
+    name: Storybook Build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm build-storybook --concurrency=1
+
   build:
     name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -42,6 +42,7 @@
     "type-check": "vue-tsc -p tsconfig.json --noEmit && vue-tsc -p tsconfig.stories.json --noEmit",
     "test": "vitest run --project=unit",
     "test:stories": "vitest run --project=\"storybook-*\"",
+    "test:stories:ci": "vitest run --project=storybook-light",
     "test:inertness": "node ../../scripts/storybook-explicit-tests.mjs inertness .storybook/inertness.json",
     "test:watch": "vitest --project=unit",
     "lint": "eslint . ../../scripts/storybook-*.mjs",

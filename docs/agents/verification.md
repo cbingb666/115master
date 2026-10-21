@@ -39,6 +39,7 @@ flowchart TD
 - monkey 的浏览器文件串行运行，避免原生指针与滚轮用例在多页面并发下偶发超时；仍执行两个主题的完整矩阵，不放宽断言或测试超时。
 - ui：`storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile`。
 - 两个包均使用 `vitest run --project="storybook-*"`，不会重复运行 unit project。
+- 日常 CI 使用独立的 `test:stories:ci`：ui 仅运行 `storybook-light`，monkey 仅运行 `storybook-dark`，并保留 monkey 的浏览器文件串行限制。完整命令与矩阵不变。
 - a11y：monkey 侧 `a11y.test: 'todo'`（存量违规，见「已知限制」），ui 侧 `'error'`。
 - 定向运行可在包级 `test:stories` 后追加 Story 文件；单个主题用 `pnpm --filter <pkg> exec vitest run --project=storybook-dark <story>`。
 
@@ -47,7 +48,7 @@ flowchart TD
 - 两套 `.storybook/inertness.json` 登记的 story 会被 Playwright 实际访问（含 reload / 路由切换），断言无 pageerror、无可交互元素发出输入事件、声明的 outcomes 匹配。
 - 浏览器因布局变化产生的原生指针边界通知不单独判为输入；真实移动、点击、键盘和脚本合成事件仍会报错。`node --test scripts/storybook-input-observer.test.mjs` 验证这一区分，CI 在 Canvas 检查前运行。
 - 每个场景的三次访问都保留至少三秒观察窗口，按四个场景一批执行，并输出批次进度。
-- 检查单独运行，不阻塞日常单测；CI 与完整 `verify` 仍执行。
+- 检查单独运行，不阻塞日常单测；仅手动完整 CI 与本地完整 `verify` 执行，日常 push / PR 不执行。
 
 ### ④ Storybook 静态构建（`pnpm build-storybook`）
 
@@ -62,11 +63,31 @@ flowchart TD
 | `pnpm test` | 单元测试（全包） | 日常默认；按包过滤 `pnpm --filter @115master/ui test` |
 | `pnpm test:watch` | 单元测试监听模式 | Turbo 常驻任务，不缓存 |
 | `pnpm test:stories` | 完整 Storybook 浏览器矩阵 | 按包过滤 `pnpm --filter @115master/ui test:stories` |
+| `pnpm test:stories:ci` | UI light / Monkey dark 浏览器测试 | 独立 Turbo 缓存；CI 按包拆成两个 job |
 | `pnpm test:inertness` | 两套 Storybook 父 Canvas 检查 | 包含真实浏览器与固定观察窗口 |
 | `pnpm build-storybook` | 构建两套静态 Storybook 并校验索引 | 共享输出目录，不可并行构建 |
 | `pnpm verify` | 总闸门 | `type-check && test && test:stories && test:inertness && build-storybook` |
 
-三类测试使用独立的 Turbo 任务缓存；父 Canvas 检查的缓存还包含根 `scripts/storybook-*.mjs`。CI 将单测、Storybook 浏览器测试与父 Canvas 检查拆为独立 job，两个浏览器 job 分别安装 Chromium 后执行 `test:stories` 与 `test:inertness`。
+## CI 分层
+
+`.github/workflows/ci.yml` 提供两种验证范围：
+
+| 触发方式 | 验证范围 |
+| -------- | -------- |
+| push main / pull_request | Lint、类型检查、单测、生产构建；UI light 与 Monkey dark 分别在独立 job 运行 |
+| workflow_dispatch | 上述基础检查、UI 四种环境与 Monkey 两种主题的完整矩阵、父 Canvas 检查、两套静态 Storybook 构建及索引校验 |
+
+完整 CI 的入口是 GitHub Actions → CI → Run workflow；可选择待验证分支。它不会自动发布，也不会被同一分支的日常 CI 取消。发布前或调整主题、响应式布局、动画、Story 展示行为后，应手动执行完整 CI。
+
+仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，日常 CI 只执行变更检测和 Lint。源码、MDX、依赖、配置、脚本与工作流变化仍执行全部日常检查；无法确定比较基线时也执行全部检查。手动完整 CI 不受文档过滤影响。
+
+`Storybook Tests` 汇总两个包的结果，保留原有检查名称；任一包失败或变更检测失败时，汇总检查失败。日常 CI 跳过 `Storybook Inertness`，手动 CI 才实际运行。
+
+精简浏览器测试、完整浏览器测试、单测和父 Canvas 检查使用独立的 Turbo 任务缓存。setup action 使用 `actions/cache` 保存 `.turbo`，按系统、架构、Node 版本、workflow、job、矩阵包和事件类型隔离，按提交保存并恢复同一命名空间的历史缓存；同一次冷启动的并行 job 不共享尚未保存的结果。
+
+共享 ESLint / TypeScript 配置纳入全局缓存输入；`CI` / `NODE_ENV`、构建的 `VITE_*` / `ANALYZE`、浏览器测试的 `VITEST_STORYBOOK` 参与相应任务哈希。父 Canvas 与静态 Storybook 构建的缓存还包含根 `scripts/storybook-*.mjs`。依赖安装使用冻结锁文件。
+
+日常 CI 不再拦截其他主题、窄屏、减弱动画专属问题和父 Canvas 自动交互问题；这些保障保留在手动完整 CI 与本地 `pnpm verify` 中。
 
 ## 并行 agent 规约
 

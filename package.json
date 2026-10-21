@@ -24,6 +24,7 @@
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "test:stories": "turbo run test:stories",
+    "test:stories:ci": "turbo run test:stories:ci",
     "test:inertness": "turbo run test:inertness",
     "test:watch": "turbo run test:watch",
     "test:ui": "turbo run test:ui",
