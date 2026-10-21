@@ -75,19 +75,29 @@ Browsing.test('preserves browsing position during progress updates', async ({ ca
   const frame = window.frameElement?.getBoundingClientRect()
   for (const gestureSourceType of ['mouse', 'touch'] as const) {
     const before = scroll.scrollTop
-    await session.send('Input.synthesizeScrollGesture', {
-      x: box.x + box.width / 2 + (frame?.x ?? 0),
-      y: box.y + box.height / 2 + (frame?.y ?? 0),
-      yDistance: -400,
-      speed: 800,
-      gestureSourceType,
-    })
-    await waitFor(() => expect(scroll.scrollTop).toBeGreaterThan(before + 100))
-    const position = scroll.scrollTop
-    await userEvent.click(canvas.getByRole('button', { name: '更新播放进度' }))
-    await nextTick()
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-    await expect(scroll.scrollTop).toBe(position)
+    try {
+      if (gestureSourceType === 'touch') {
+        await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+        await expect(navigator.maxTouchPoints).toBe(1)
+      }
+      await session.send('Input.synthesizeScrollGesture', {
+        x: box.x + box.width / 2 + (frame?.x ?? 0),
+        y: box.y + box.height / 2 + (frame?.y ?? 0),
+        yDistance: -400,
+        speed: 800,
+        gestureSourceType,
+      })
+      await waitFor(() => expect(scroll.scrollTop).toBeGreaterThan(before + 100))
+      const position = scroll.scrollTop
+      await userEvent.click(canvas.getByRole('button', { name: '更新播放进度' }))
+      await nextTick()
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      await expect(scroll.scrollTop).toBe(position)
+    }
+    finally {
+      if (gestureSourceType === 'touch')
+        await session.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    }
   }
   await expect(canvas.getByLabelText('播放进度')).toHaveTextContent('20')
 })
