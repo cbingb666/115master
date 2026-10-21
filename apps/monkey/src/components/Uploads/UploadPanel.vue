@@ -74,9 +74,6 @@
                 <Icon :name="I.RIGHT" size="xs" class="ui-text-muted shrink-0 transition-transform" :class="expanded[group.id] && 'rotate-90'" aria-hidden="true" />
               </button>
               <span v-if="group.single && (!finished(group.items[0]) || group.items[0].uncertain)" class="ui-text-muted shrink-0 text-xs">{{ label(group.items[0]) }}</span>
-              <Button v-if="group.items.every(finished)" variant="ghost" size="sm" class="shrink-0" @click="emit('open', group.target)">
-                打开目录
-              </Button>
             </div>
             <div class="ui-text-muted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <div class="flex min-w-40 flex-1 items-center gap-1.5">

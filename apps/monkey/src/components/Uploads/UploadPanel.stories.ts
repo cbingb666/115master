@@ -1,5 +1,5 @@
 import type { UploadTask } from '@/uploads/queue'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 import UploadPanel from './UploadPanel.vue'
@@ -21,6 +21,7 @@ const meta = preview.meta({
 export const Default = meta.story({})
 export const Completed = meta.story({
   args: {
+    onOpen: fn(),
     destination: '根目录 / 云下载',
     tasks: [
       { id: 'archive', batch: 'archive', path: '加密示例.zip', name: '加密示例 (1).zip', target: '42', destination: '根目录 / 云下载', size: 307, completed: 307, speed: 0, directory: false, status: 'completed', instant: true },
@@ -30,8 +31,9 @@ export const Completed = meta.story({
   },
   render: args => ({ components: { UploadPanel }, setup: () => ({ args }), template: '<div class="mx-auto w-full max-w-sm"><UploadPanel v-bind="args" /></div>' }),
 })
-Completed.test('keeps cleanup after the records and completed cards compact', async ({ canvasElement }) => {
+Completed.test('keeps cleanup after the records and completed cards compact', async ({ canvasElement, args }) => {
   const canvas = within(canvasElement)
+  expect(canvas.queryAllByRole('button', { name: '打开目录' })).toHaveLength(0)
   const clear = canvas.getByRole('button', { name: '清空记录' }).getBoundingClientRect()
   const tabs = canvas.getByRole('tablist').getBoundingClientRect()
   expect(Math.abs(clear.right - tabs.right)).toBeLessThanOrEqual(1)
@@ -40,9 +42,10 @@ Completed.test('keeps cleanup after the records and completed cards compact', as
   for (const card of canvas.getAllByRole('article')) {
     const bounds = card.getBoundingClientRect()
     expect(clear.top).toBeGreaterThanOrEqual(bounds.bottom)
-    const action = within(card).getByRole('button', { name: '打开目录' }).getBoundingClientRect()
+    const destination = within(card).getByRole('button', { name: '根目录/云下载' })
+    await userEvent.click(destination)
+    expect(args.onOpen).toHaveBeenLastCalledWith('42')
     expect(bounds.height).toBeLessThan(100)
-    expect(action.top - bounds.top).toBeLessThan(20)
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
   }
   await expect(canvas.queryByText(/已完成 \d+\/\d+|本批上传完成/)).not.toBeInTheDocument()
