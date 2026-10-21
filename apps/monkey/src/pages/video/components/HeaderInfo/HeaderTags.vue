@@ -5,16 +5,16 @@
     data-theme="dark"
     role="group"
     aria-label="文件标签"
-    class="col-span-full grid min-w-0 grid-cols-[var(--x-player-header-columns,minmax(1.25rem,max-content)_minmax(0,1fr))] items-start gap-x-3 bg-transparent text-[13px] leading-5"
+    class="col-span-full grid min-w-0 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] items-start gap-x-2 bg-transparent text-[13px] leading-5"
   >
-    <Icon :name="I.TAG" size="sm" class="mt-0.5 justify-self-center text-white/50" role="img" aria-label="标签" aria-hidden="false" />
+    <Icon :name="I.TAG" size="sm" class="mt-0.5 justify-self-start text-white/65" role="img" aria-label="标签" aria-hidden="false" />
     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       <FileTag
         v-for="tag in tags"
         :key="tag.id"
         :as="RouterLink"
         data-app-video-tag
-        class="py-0! text-[13px] leading-5 text-white/65 hover:text-white/90"
+        class="py-0! text-[13px] leading-5 text-white/85 hover:text-white"
         :color="tag.color"
         :to="{ name: 'drive', query: { tags: tag.id } }"
         :aria-label="`筛选标签：${tag.name}`"

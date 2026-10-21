@@ -6,14 +6,14 @@
     <div>{{ fileInfo.error }}</div>
   </div>
   <div v-else-if="fileInfo.isLoading || (!fileInfo.isLoading && !fileInfo.isReady)" :class="styles.container.main" class="min-h-11 items-center">
-    <div data-app-video-title-skeleton class="skeleton col-start-2 h-7 w-80 max-w-full rounded-lg" />
+    <div data-app-video-title-skeleton class="skeleton col-span-full h-7 w-80 max-w-full rounded-lg" />
   </div>
   <div v-else :class="styles.container.main">
     <div :class="styles.fileInfo.container">
       <div :class="styles.fileInfo.title">
         <span v-if="position" data-app-video-position :class="styles.fileInfo.position">{{ position }}</span>
-        <div class="col-start-2 flex min-w-0 items-baseline gap-2">
-          <h2 data-app-video-title :class="styles.fileInfo.name">
+        <div class="flex min-w-0 items-baseline gap-2">
+          <h2 data-app-video-title :class="styles.fileInfo.name" :title="name">
             {{ name }}
           </h2>
           <span aria-hidden="true" class="shrink-0 text-xs text-white/25">·</span>
@@ -22,12 +22,14 @@
           </span>
         </div>
       </div>
-      <div v-if="path.length" class="col-span-full grid min-w-0 grid-cols-subgrid items-start gap-x-3 text-[13px] leading-5">
-        <Icon :name="I.PATH" size="sm" class="mt-0.5 justify-self-center text-white/50" role="img" aria-label="目录" aria-hidden="false" />
+      <div v-if="path.length" class="col-span-full grid min-w-0 grid-cols-subgrid items-start gap-x-2 text-[13px] leading-5">
+        <Icon :name="I.PATH" size="sm" class="mt-0.5 justify-self-start text-white/65" role="img" aria-label="目录" aria-hidden="false" />
         <nav aria-label="目录" :class="styles.fileInfo.path.container">
-          <ul>
-            <li v-for="item in path" :key="item.cid">
-              <a :href="`#/drive/${item.cid}`">{{ item.name }}</a>
+          <ul class="min-w-0">
+            <li v-for="item in path" :key="item.cid" class="min-w-0 before:shrink-0">
+              <a :href="`#/drive/${item.cid}`" :title="item.name" class="min-w-0">
+                <span class="truncate">{{ item.name }}</span>
+              </a>
             </li>
           </ul>
         </nav>
@@ -54,20 +56,20 @@ const props = defineProps<{
 const styles = clsx({
   /** 容器样式 */
   container: {
-    main: 'col-span-full grid min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,minmax(1.25rem,max-content)_minmax(0,1fr))] gap-x-3',
+    main: 'col-span-full grid min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] gap-x-2',
     error: 'text-error col-span-full',
   },
   /** 文件信息样式 */
   fileInfo: {
-    container: 'col-span-full grid min-w-0 grid-cols-subgrid gap-x-3 gap-y-2.5',
-    title: 'col-span-full grid min-w-0 grid-cols-subgrid items-center gap-x-3',
-    name: 'app-text-shadow-dark min-w-0 truncate text-xl leading-7 font-semibold text-white',
-    position: 'inline-flex items-center justify-center rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap text-white/70 tabular-nums',
-    size: 'app-text-shadow-dark shrink-0 text-[13px] leading-5 whitespace-nowrap text-white/50',
+    container: 'col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-2',
+    title: 'col-span-full flex min-w-0 items-center gap-2.5',
+    name: 'min-w-0 truncate text-lg leading-7 font-semibold text-white sm:text-xl',
+    position: 'inline-flex shrink-0 items-center justify-center rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap text-white/80 tabular-nums',
+    size: 'shrink-0 text-xs leading-5 whitespace-nowrap text-white/65',
     path: {
       container: [
         'breadcrumbs',
-        'min-w-0 p-0 text-[13px] leading-5 text-white/65',
+        'min-w-0 p-0 text-[13px] leading-5 text-white/85 [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:text-white [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-white/60',
         'app-text-shadow-dark',
       ],
     },
