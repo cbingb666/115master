@@ -57,9 +57,6 @@
         <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试失败任务" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试
         </Button>
-        <Button v-if="clearable" variant="ghost" size="sm" class="ml-auto shrink-0" :disabled="busy" @click="clear">
-          清空记录
-        </Button>
       </div>
       <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
       <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3" :aria-label="`上传批次 ${group.name}`">
@@ -217,6 +214,12 @@
           </li>
         </ul>
       </article>
+      <footer v-if="clearable" class="border-base-content/10 mt-1 flex items-center justify-between gap-3 border-t pt-2">
+        <span class="ui-text-muted text-xs">共 {{ scoped.length }} 条记录</span>
+        <Button variant="ghost" size="sm" class="shrink-0" :disabled="busy" @click="clear">
+          清空记录
+        </Button>
+      </footer>
     </div>
   </section>
 </template>
