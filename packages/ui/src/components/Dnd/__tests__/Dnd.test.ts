@@ -154,6 +154,37 @@ describe('dndSource', () => {
 })
 
 describe('dndTarget', () => {
+  it.each(['pointerup', 'pointercancel'])('浮层拦截 %s 时仍结束拖拽，只有释放会投放且能再次拖拽', async (type) => {
+    const drop = vi.fn()
+    const root = mount({ drop })
+    const intercept = (event: Event) => event.stopImmediatePropagation()
+    document.addEventListener(type, intercept, true)
+    try {
+      start(root)
+      document.dispatchEvent(pointer('pointermove', 150, 150))
+      await nextTick()
+      expect(root.querySelector('#ghost')).not.toBeNull()
+      root.querySelector('[data-ui-dnd-cursor]')!.dispatchEvent(pointer(type, 150, 150))
+      await nextTick()
+      expect(root.querySelector('#monitor')?.getAttribute('data-active')).toBe('false')
+      expect(root.querySelector('#target')?.getAttribute('data-hovering')).toBe('false')
+      expect(root.querySelector('#ghost')).toBeNull()
+      expect(root.querySelector('[data-ui-dnd-cursor]')).toBeNull()
+      expect(drop).toHaveBeenCalledTimes(type === 'pointerup' ? 1 : 0)
+
+      start(root)
+      document.dispatchEvent(pointer('pointermove', 150, 150))
+      document.dispatchEvent(pointer('pointerup', 150, 150))
+      await nextTick()
+      expect(drop).toHaveBeenCalledTimes(type === 'pointerup' ? 2 : 1)
+      expect(drop).toHaveBeenLastCalledWith(['a'])
+      expect(root.querySelector('#monitor')?.getAttribute('data-active')).toBe('false')
+    }
+    finally {
+      document.removeEventListener(type, intercept, true)
+    }
+  })
+
   it('跨 realm 元素仍可作为投放目标', async () => {
     const frame = document.createElement('iframe')
     document.body.appendChild(frame)

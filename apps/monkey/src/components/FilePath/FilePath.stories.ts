@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { CDPSession } from '@vitest/browser-playwright'
 import { DndMonitor, DndRoot } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -69,17 +70,23 @@ export const DragPath = meta.story({
     components: { DndMonitor, DndRoot, FileDndSource, FileDndTarget, FilePath },
     setup() {
       const result = ref('尚未移动')
+      const moves = ref(0)
       return {
         args,
         result,
+        moves,
         items: () => [{ fid: 'video', fc: 1, iv: 1, n: '演示视频.mp4', ico: 'mp4' } as Share.Entity.FilesItem],
-        move: (cid: string) => result.value = `移动到 ${cid}`,
+        move: (cid: string) => {
+          moves.value += 1
+          result.value = `移动到 ${cid}`
+        },
       }
     },
     template: `
       <DndRoot>
         <DndMonitor v-slot="{ active }">
           <FilePath v-bind="args" :dragging="active" @drag-move="move" />
+          <span aria-label="拖拽状态">{{ active ? '拖拽中' : '空闲' }}</span>
         </DndMonitor>
         <FileDndTarget cid="background" @drop="move('background')">
           <template #default="{ targetProps, hovering }">
@@ -95,41 +102,75 @@ export const DragPath = meta.story({
           </template>
         </FileDndSource>
         <output data-app-path-drop class="block">{{ result }}</output>
+        <span aria-label="移动次数">{{ moves }}</span>
       </DndRoot>
     `,
   }),
 })
 
 DragPath.test('highlights and drops on the visible path instead of the covered list', async ({ canvasElement }) => {
-  const user = userEvent.setup()
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
   const canvas = within(canvasElement)
   const page = within(canvasElement.ownerDocument.body)
   const source = canvas.getByRole('button', { name: '拖动演示视频' })
   const anchor = canvas.getByRole('button', { name: '查看路径，当前：旅行记录' })
   const background = canvas.getByLabelText('列表文件夹')
-  const center = (element: Element) => {
+  /** 原生鼠标事件由浏览器命中拖拽光标层，不能直接向被遮挡的路径按钮派发。 */
+  const mouse = async (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', element: Element) => {
     const rect = element.getBoundingClientRect()
-    return { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }
+    const frame = window.frameElement?.getBoundingClientRect()
+    await session.send('Input.dispatchMouseEvent', {
+      type,
+      x: (rect.left + rect.width / 2) * (frame ? frame.width / window.innerWidth : 1) + (frame?.x ?? 0),
+      y: (rect.top + rect.height / 2) * (frame ? frame.height / window.innerHeight : 1) + (frame?.y ?? 0),
+      button: type === 'mouseMoved' ? 'none' : 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: type === 'mouseMoved' ? 0 : 1,
+    })
   }
-  await user.pointer({ keys: '[MouseLeft>]', target: source, coords: center(source) })
-  await user.pointer({ target: background, coords: center(background) })
-  await user.pointer({ target: anchor, coords: center(anchor) })
-  const path = await page.findByRole('navigation', { name: '目录层级' })
-  await waitFor(() => expect(path.getBoundingClientRect().height).toBeGreaterThan(0))
-  const current = within(path).getByText('当前')
-  await user.pointer({ target: current, coords: center(current) })
-  await expect(background).toHaveAttribute('data-drop-zone', 'false')
-  await user.pointer({ keys: '[/MouseLeft]', target: current, coords: center(current) })
-  await expect(canvas.getByRole('status')).toHaveTextContent('尚未移动')
+  const open = async () => {
+    await mouse('mousePressed', source)
+    await mouse('mouseMoved', background)
+    await waitFor(() => expect(canvas.getByLabelText('拖拽状态')).toHaveTextContent('拖拽中'))
+    await mouse('mouseMoved', anchor)
+    const path = await page.findByRole('navigation', { name: '目录层级' })
+    await waitFor(() => expect(path.getBoundingClientRect().height).toBeGreaterThan(0))
+    return within(path)
+  }
+  try {
+    const current = (await open()).getByText('当前')
+    await mouse('mouseMoved', current)
+    await expect(background).toHaveAttribute('data-drop-zone', 'false')
+    await mouse('mouseReleased', current)
+    await waitFor(() => expect(canvas.getByLabelText('拖拽状态')).toHaveTextContent('空闲'))
+    await expect(canvas.getByRole('status')).toHaveTextContent('尚未移动')
+    await expect(canvas.getByLabelText('移动次数')).toHaveTextContent('0')
 
-  await user.pointer({ keys: '[MouseLeft>]', target: source, coords: center(source) })
-  await user.pointer({ target: background, coords: center(background) })
-  await user.pointer({ target: anchor, coords: center(anchor) })
-  const reopened = within(await page.findByRole('navigation', { name: '目录层级' })).getByRole('button', { name: '视频收藏' })
-  await waitFor(() => expect(reopened.getBoundingClientRect().height).toBeGreaterThan(0))
-  await user.pointer({ target: reopened, coords: center(reopened) })
-  await expect(reopened).toHaveAttribute('data-drop-zone', 'true')
-  await expect(background).toHaveAttribute('data-drop-zone', 'false')
-  await user.pointer({ keys: '[/MouseLeft]', target: reopened, coords: center(reopened) })
-  await expect(canvas.getByRole('status')).toHaveTextContent('移动到 1001')
+    const parent = (await open()).getByRole('button', { name: '视频收藏' })
+    await mouse('mouseMoved', parent)
+    await expect(parent).toHaveAttribute('data-drop-zone', 'true')
+    await expect(background).toHaveAttribute('data-drop-zone', 'false')
+    await mouse('mouseReleased', parent)
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('移动到 1001'))
+    await expect(canvas.getByLabelText('移动次数')).toHaveTextContent('1')
+    await expect(canvas.getByLabelText('拖拽状态')).toHaveTextContent('空闲')
+    await expect(page.queryByRole('navigation', { name: '目录层级' })).not.toBeInTheDocument()
+
+    await userEvent.click(anchor)
+    const reopened = within(await page.findByRole('navigation', { name: '目录层级' })).getByRole('button', { name: '视频收藏' })
+    await expect(reopened).toHaveAttribute('data-drop-zone', 'false')
+    await userEvent.click(anchor)
+    await mouse('mousePressed', source)
+    await mouse('mouseMoved', background)
+    await expect(background).toHaveAttribute('data-drop-zone', 'true')
+    await mouse('mouseReleased', background)
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('移动到 background'))
+    await expect(canvas.getByLabelText('移动次数')).toHaveTextContent('2')
+    await expect(canvas.getByLabelText('拖拽状态')).toHaveTextContent('空闲')
+    await expect(background).toHaveAttribute('data-drop-zone', 'false')
+  }
+  finally {
+    await mouse('mouseReleased', source)
+  }
 })
