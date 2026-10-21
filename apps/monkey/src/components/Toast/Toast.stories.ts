@@ -73,3 +73,8 @@ export const LongContent: Story = {
     `,
   }),
 }
+
+export const Compact: Story = {
+  name: '紧凑复制提示',
+  args: { compact: true, closable: false, type: 'success', content: '已复制完整路径' },
+}

@@ -1,5 +1,14 @@
+import type { z } from 'zod'
 import type { ApiResponseBase, Sorter } from '../../share/base.ts'
 import type { FilesItem, MoviesSubtitleItem, PathItem, RbItem } from '../../share/entity.ts'
+import type { FileInfoSchema } from './schema.ts'
+
+/** 文件/目录属性，缺失的可选字段不表示零。 */
+export type FileInfoData = z.infer<typeof FileInfoSchema>
+export interface FileInfo {
+  state: boolean
+  data?: FileInfoData
+}
 
 /** 快捷入口 */
 export interface ShortcutItem {

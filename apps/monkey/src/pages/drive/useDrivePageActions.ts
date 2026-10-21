@@ -146,6 +146,16 @@ export function useDrivePageActions(
     : undefined)
   const shortcutActive = computed(() => shortcutItem.value ? shortcuts.has(shortcutItem.value.cid) : false)
   const atoms = {
+    info: {
+      id: 'info',
+      label: '查看信息',
+      leading: actionIcon(I.TOAST_INFO),
+      visible: computed(() => values.value.length === 1 && getFilesItemId(values.value[0]!) !== '0'),
+      onSelect: () => {
+        if (values.value.length === 1)
+          action.showItemInfo(values.value[0]!)
+      },
+    },
     download: {
       id: 'download',
       label: '下载',
@@ -223,6 +233,7 @@ export function useDrivePageActions(
   const groups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
     [atoms.download, atoms.extract, atoms.move, atoms.improve, atoms.rename],
+    [atoms.info],
     [atoms.delete],
   ]
 

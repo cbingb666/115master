@@ -136,6 +136,11 @@ export interface GetMoviesSubtitle {
 /** 获取文件信息请求 */
 export interface GetFilesIndexInfo {}
 
+/** 查看单个文件或目录的属性，cid 对文件使用 fid，对目录使用 cid。 */
+export interface GetFileInfo {
+  cid: string
+}
+
 /**
  * 设置文件排序
  */

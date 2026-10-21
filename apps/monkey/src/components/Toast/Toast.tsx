@@ -26,6 +26,10 @@ export const Toast = defineComponent({
       type: Number,
       default: 3000,
     },
+    compact: {
+      type: Boolean,
+      default: false,
+    },
     closable: {
       type: Boolean,
       default: true,
@@ -117,16 +121,13 @@ export const Toast = defineComponent({
 
     const toastClass = computed(() => {
       const baseClass = `
-        alert ui-glass-floating mb-3
+        alert ui-glass-floating
         app-animate-slide-in-right
         transition-all duration-300 ease-[var(--ui-ease-standard)]
         flex items-center
-        min-w-80 max-w-md
-        cursor-pointer
-        rounded-3xl
-        px-4 py-3
         relative ui-z-raised
-        pointer-events-auto
+        ${props.compact ? 'min-w-0 max-w-full rounded-2xl px-3 py-2' : 'mb-3 min-w-80 max-w-md rounded-3xl px-4 py-3'}
+        ${props.compact && !props.closable ? 'pointer-events-none' : 'pointer-events-auto cursor-pointer'}
         ${getTypeClass(props.type)}
         ${props.className}
       `
@@ -143,11 +144,11 @@ export const Toast = defineComponent({
     const currentIcon = computed(() => typeIconMap[props.type ?? 'info'])
 
     return () => (
-      <div class={toastClass.value} onClick={handleToastClick}>
-        <div class="mr-3 size-7 flex-none shrink-0">
+      <div class={toastClass.value} onClick={props.compact && !props.closable ? undefined : handleToastClick}>
+        <div class={['flex-none shrink-0', props.compact ? 'mr-2 size-4' : 'mr-3 size-7']}>
           {slots.icon
             ? slots.icon()
-            : <Icon name={currentIcon.value} class="size-7" />}
+            : <Icon name={currentIcon.value} size={props.compact ? 'sm' : 'custom'} class={props.compact ? 'size-4' : 'size-7'} />}
         </div>
 
         <div class="min-w-0 flex-1">
@@ -159,7 +160,7 @@ export const Toast = defineComponent({
             </div>
           )}
 
-          <div class="text-sm leading-relaxed wrap-break-word opacity-90">
+          <div class={['text-sm wrap-break-word opacity-90', props.compact ? 'leading-snug' : 'leading-relaxed']}>
             {slots.default
               ? slots.default()
               : isComponentContent.value

@@ -141,7 +141,9 @@
         "app-drivehistoryhost--navigation:retains-dialog-directory-views-on-back-and-restores-the-underlying-drive-when-closed",
         "app-drivehistoryhost--navigation:retains-the-actual-drive-page-on-back-and-only-refreshes-directory-forward-navigation",
         "app-drivehistoryhost--navigation:does-not-paint-the-previous-empty-state-from-the-first-restored-frame",
-        "app-drivehistoryhost--navigation:does-not-paint-the-previous-card-image-from-the-first-restored-frame"
+        "app-drivehistoryhost--navigation:does-not-paint-the-previous-card-image-from-the-first-restored-frame",
+        "app-drivehistoryhost--navigation:restores-the-file-browser-after-inspecting-a-folder-without-changing-its-selection-or-scroll",
+        "app-drivehistoryhost--navigation:opens-file-attributes-from-the-context-menu-and-action-bar-and-hides-the-action-for-multiple-selections"
       ],
       "ready": "[data-app-drive-active=\"true\"] [role=\"listitem\"][aria-posinset=\"1\"]",
       "outcomes": [
@@ -753,6 +755,44 @@
           "selector": "[data-app-global-search-result]",
           "text": "尚未搜索"
         },
+        {
+          "selector": "dialog[open]",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "app-fileinfo--default",
+      "docs": "app-fileinfo--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-fileinfo--default:copies-the-complete-path-with-the-keyboard"
+      ],
+      "ready": "[aria-label=\"文件属性\"]",
+      "outcomes": [
+        {
+          "selector": "[data-app-file-info-field=\"名称\"]",
+          "text": "旅行记录.txt"
+        }
+      ]
+    },
+    {
+      "id": "app-fileinfo--failed",
+      "docs": "app-fileinfo--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-fileinfo--failed:replaces-a-retryable-error-with-attributes"
+      ],
+      "ready": "button[aria-label=\"查看文件信息\"]",
+      "outcomes": [
         {
           "selector": "dialog[open]",
           "count": 0

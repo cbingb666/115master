@@ -1,5 +1,36 @@
 import { z } from 'zod'
 
+const scalar = z.union([z.string(), z.number()])
+
+/** Web category/get 的属性；size 为格式化文本，file_size 才是字节数。 */
+export const FileInfoSchema = z.object({
+  file_name: z.string().optional(),
+  file_category: z.union([z.literal(0), z.literal(1), z.literal('0'), z.literal('1')]).transform(Number).optional(),
+  file_size: scalar.optional(),
+  size: z.string().optional(),
+  count: scalar.optional(),
+  folder_count: scalar.optional(),
+  ptime: scalar.optional(),
+  utime: scalar.optional(),
+  open_time: scalar.optional(),
+  pick_code: z.string().optional(),
+  sha1: z.string().optional(),
+  sha: z.string().optional(),
+  paths: z.array(z.object({ file_id: scalar.transform(String), file_name: z.string() })).optional(),
+}).refine(data => data.file_name !== undefined || data.file_category !== undefined, '缺少文件属性')
+
+/** 保留公共错误字段，仅在成功时解析属性，并兼容顶层与 data 两种响应。 */
+export const FileInfoResponseSchema = z.object({ state: z.boolean() }).passthrough().transform((raw, ctx) => {
+  if (!raw.state)
+    return { ...raw, data: undefined }
+  const result = FileInfoSchema.safeParse(raw.data ?? raw)
+  if (!result.success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: '文件属性响应无效' })
+    return z.NEVER
+  }
+  return { ...raw, data: result.data }
+})
+
 /** 文件项 */
 export const FilesItemSchema = z.object({
   fid: z.string(),

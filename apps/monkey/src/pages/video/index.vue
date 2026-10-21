@@ -175,6 +175,7 @@ import { controlStyles } from '@/components/XPlayer/styles/common'
 import { PLUS_VERSION } from '@/constants'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
 import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useLockFn } from '@/hooks/useLockFn'
@@ -267,6 +268,7 @@ const DataHistory = useDataHistory()
 const DataMark = useMark(DataFileInfo)
 /** 文件基础操作 */
 const fileAction = useFileAction()
+const { showInfo } = useFileInfoAction()
 /** 移动操作 */
 const moveAction = useMoveAction()
 /** 删除操作 */
@@ -344,6 +346,21 @@ const hasNext = computed(() => {
  * 文件动作配置
  */
 const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
+  {
+    id: 'info',
+    label: '查看信息',
+    icon: I.TOAST_INFO,
+    disabled: !fileReady.value,
+    onAction: () => {
+      if (fileReady.value) {
+        showInfo({
+          id: DataFileInfo.state.file_id,
+          n: DataFileInfo.state.file_name,
+          fc: 1,
+        })
+      }
+    },
+  },
   {
     id: 'top',
     disabled: !playlistReady.value,

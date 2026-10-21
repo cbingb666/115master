@@ -49,6 +49,7 @@ function setup() {
     renameItem: vi.fn(() => Promise.resolve('renamed.mp4')),
     cloudDownload: vi.fn(() => Promise.resolve(true)),
     downloadBatch: vi.fn(),
+    showItemInfo: vi.fn(),
     tagBatch: vi.fn(() => Promise.resolve()),
     setShortcut: vi.fn(() => Promise.resolve(true)),
   }
@@ -65,6 +66,20 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
+  it('查看信息仅作用于单选目标，不修改选择或刷新列表', () => {
+    const { action, mocks, selected, afterAction } = setup()
+    action('info').onSelect()
+    expect(mocks.showItemInfo).toHaveBeenCalledExactlyOnceWith(selected[0])
+    expect(selected).toHaveLength(1)
+    expect(afterAction).not.toHaveBeenCalled()
+  })
+
+  it.each([{ items: [] }, { items: [item(), item({ fid: '2' })] }, { items: [item({ fc: 0, cid: '0' })] }])('不为零选、多选或根目录提供信息入口：%j', ({ items }) => {
+    const { action, selected } = setup()
+    selected.splice(0, selected.length, ...items)
+    expect(toValue(action('info').visible)).toBe(false)
+  })
+
   it('已离开会话的提到上级操作完成后不改变当前导航', async () => {
     const { actions, mocks, store } = setup()
     store.beginMutation = () => async () => false
@@ -81,6 +96,7 @@ describe('useDrivePageActions', () => {
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
       ['top', 'star', 'tag', 'shortcut'],
       ['download', 'extract', 'move', 'improve', 'rename'],
+      ['info'],
       ['delete'],
     ])
     expect(toValue(action('top').label)).toBe('取消置顶')
