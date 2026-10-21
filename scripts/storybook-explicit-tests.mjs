@@ -197,16 +197,12 @@ async function wait(base, child, logs) {
   throw new Error(`Storybook did not become ready within 60 seconds\n${logs.join('')}`)
 }
 
-async function inertness(require, base, index, config) {
+async function inertness(require, base, index, config, checks) {
   const playwright = require('playwright')
   const browser = await playwright.chromium.launch({ headless: true })
 
   try {
-    validate(index, config)
-    const checks = config.stories.map((story, index) => ({
-      next: config.stories[(index + 1) % config.stories.length],
-      story,
-    }))
+    validate(index, { stories: checks.map(check => check.story) })
     const batches = Array.from(
       { length: Math.ceil(checks.length / 4) },
       (_, index) => checks.slice(index * 4, index * 4 + 4),
@@ -219,7 +215,7 @@ async function inertness(require, base, index, config) {
       }),
       Promise.resolve(),
     )
-    console.log(`✓ ${config.name}: ${config.stories.length} parent Canvas remained inert`)
+    console.log(`✓ ${config.name}: ${checks.length} parent Canvas remained inert`)
   }
   finally {
     await browser.close()
@@ -228,7 +224,7 @@ async function inertness(require, base, index, config) {
 
 async function main() {
   if (process.argv.length < 4)
-    throw new Error('Usage: node scripts/storybook-explicit-tests.mjs <inertness|index> <host>/.storybook/inertness.json [index.json]')
+    throw new Error('Usage: node scripts/storybook-explicit-tests.mjs inertness <manifest> [story-id ...] [--list] | index <manifest> <index.json>')
 
   const mode = process.argv[2]
   const file = resolve(process.cwd(), process.argv[3])
@@ -246,6 +242,21 @@ async function main() {
 
   if (mode !== 'inertness')
     throw new Error(`Unknown Storybook explicit test mode: ${mode}`)
+
+  const ids = new Set(process.argv.slice(4).filter(id => id !== '--list'))
+  ids.forEach((id) => {
+    if (!config.stories.some(story => story.id === id))
+      throw new Error(`Unknown parent Story ID: ${id}`)
+  })
+  const checks = config.stories.map((story, index) => ({
+    next: config.stories[(index + 1) % config.stories.length],
+    story,
+  })).filter(check => !ids.size || ids.has(check.story.id))
+
+  if (process.argv.slice(4).includes('--list')) {
+    console.log(JSON.stringify(checks.map(check => ({ id: check.story.id, via: check.next.id })), null, 2))
+    return
+  }
 
   const require = createRequire(resolve(root, 'package.json'))
   const manifest = JSON.parse(await readFile(require.resolve('storybook/package.json'), 'utf8'))
@@ -277,7 +288,7 @@ async function main() {
   child.stderr.on('data', data => logs.push(data.toString()))
 
   try {
-    await inertness(require, base, await wait(base, child, logs), config)
+    await inertness(require, base, await wait(base, child, logs), config, checks)
   }
   finally {
     await stop(child, closed)

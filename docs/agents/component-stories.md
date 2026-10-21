@@ -49,7 +49,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 
 Story 导出名必须使用稳定的 PascalCase 英文标识符，例如 `Default`、`Sizes`、`Disabled`。需要中文展示名或特殊字符时使用 `name`，不通过改导出名调整文案。
 
-修改 `title` 或 Story 导出名会改变 Story ID，必须同时检查 inertness 清单和静态索引。
+修改 `title` 或 Story 导出名会改变 Story ID；已登记的 Story 必须同步 inertness 清单，索引验证范围按[验证平台](./verification.md#验证范围)选择。
 
 ## Story 组织
 
@@ -127,7 +127,7 @@ UI Storybook 的 a11y violation 视为错误。Monkey 存量 Story 的暂时政�
 - 异步行为等待具体可观察条件，不使用固定 sleep 猜测时序。
 - 测试名描述用户可观察的契约，不描述实现过程。
 
-新增、重命名或删除带 `.test()` 的父 Story 时，必须同步更新所属 Storybook 的 `.storybook/inertness.json`。纯展示 Story 在需要额外保证无输入副作用时也可以登记。
+新增、重命名或删除带 `.test()` 的父 Story 或其测试子项时，必须同步更新所属 Storybook 的 `.storybook/inertness.json`。纯展示 Story 在需要额外保证无输入副作用时也可以登记。登记不要求本轮执行整包父 Canvas 检查；触发条件与定向范围统一见 [验证平台](./verification.md#验证范围)。
 
 ## 最小模板
 
@@ -271,29 +271,11 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 - [ ] 键盘、焦点、label、busy/disabled 和装饰语义按契约覆盖
 - [ ] Theme、背景、Overlay、容器宽度等上下文真实且最小
 - [ ] Story ID 变更已同步 inertness 清单与静态索引
-- [ ] 受影响包的 type-check、lint、test、test:stories、test:inertness 和 Storybook 静态构建通过
+- [ ] 按[验证范围](./verification.md#验证范围)选定的相关检查通过
 
 ## 验证
 
-按改动范围至少运行：
-
-```bash
-pnpm --filter @115master/ui type-check     # UI Foundation Story
-pnpm --filter @115master/ui lint
-pnpm --filter @115master/ui test
-pnpm --filter @115master/ui test:stories
-pnpm --filter @115master/ui test:inertness
-
-pnpm --filter @115master/monkey type-check # Monkey Story
-pnpm --filter @115master/monkey lint
-pnpm --filter @115master/monkey test
-pnpm --filter @115master/monkey test:stories
-pnpm --filter @115master/monkey test:inertness
-
-pnpm build-storybook                       # 静态索引与两套 Storybook
-```
-
-具体分片、并行与静态构建规则见 [验证平台](./verification.md)。
+验证范围、命令与并行规则统一见 [验证平台](./verification.md#验证范围)。Story 规范负责场景和断言质量，不要求每次修改都运行整个包的浏览器矩阵、父 Canvas 检查和两套静态构建。
 
 ## 参考
 

@@ -2,11 +2,11 @@
 
 工程类 skill 在探索本仓库代码时，应如何消费领域文档。
 
-## Before exploring, read these
+## 按改动查阅
 
-- **`CONTEXT-MAP.md`**（仓库根）—— 它指向每个 context 各自的 `CONTEXT.md`。阅读与当前主题相关的那些。
+- 已定位到文件的小改动直接阅读相关实现与测试；涉及跨包职责或领域边界时，再用根 **`CONTEXT-MAP.md`** 查找相关 context。
 - **`docs/adr/`**（仓库根）—— 系统级决策，阅读与你要改动的区域相关的 ADR。
-- **各 context 的 `CONTEXT.md` 与 `docs/adr/`** —— 见下方文件结构，按 topic 取用。
+- **各 context 的 `CONTEXT.md` 与 `docs/adr/`** —— 先按标题或关键词定位，仅阅读当前主题的章节，不作为每次编辑的完整必读清单。
 
 若上述文件尚不存在，**静默继续**。不要标记其缺失，也不要预先建议创建。`/domain-modeling` skill（经 `/grill-with-docs` 与 `/improve-codebase-architecture` 触达）会在术语或决策真正落定时按需创建它们。
 
