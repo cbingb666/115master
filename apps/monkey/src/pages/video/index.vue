@@ -112,6 +112,14 @@
             <HeaderTags :file-info="DataFileInfo" :playlist="DataPlaylist" />
           </template>
         </XPlayer>
+        <VideoSourceStatus
+          class="ui-z-raised absolute max-w-[calc(100%-2rem)]"
+          :class="DataVideoSources.list.value.length ? 'top-24 right-4 max-w-sm' : 'mx-4'"
+          :errors="DataVideoSources.errors.value"
+          :available="DataVideoSources.list.value.length > 0"
+          :loading="DataVideoSources.loading.value"
+          @retry="loadSources()"
+        />
       </div>
     </div>
 
@@ -191,6 +199,7 @@ import HeaderInfo from './components/HeaderInfo/index.vue'
 import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'
 import Playlist from './components/Playlist'
+import VideoSourceStatus from './components/VideoSourceStatus.vue'
 import { useDataFileInfo } from './data/useDataFileInfo'
 import { useDataHistory } from './data/useDataHistory'
 import { useMark } from './data/useDataMark'
@@ -630,6 +639,25 @@ async function refreshFile() {
   await DataPlaylist.execute(0, res.parent_id)
 }
 
+let sourceActive = () => false
+
+/** 加载视频源与缩略图，供首次进入和失败重试共用。 */
+async function loadSources(
+  pickCode = params.pickCode.value,
+  active = sourceActive,
+) {
+  if (!pickCode || !active())
+    return
+  await DataVideoSources.fetch(pickCode)
+  if (!active() || !DataVideoSources.list.value.length)
+    return
+  await DataThumbnails.initialize(
+    pickCode,
+    cloneDeep(DataVideoSources.list.value),
+    preferences.value.thumbnailsSamplingInterval,
+  )
+}
+
 /** 加载数据 */
 async function loadData(pickCode: string, isFirst: boolean, active: () => boolean) {
   return Promise.allSettled([
@@ -667,14 +695,7 @@ async function loadData(pickCode: string, isFirst: boolean, active: () => boolea
       }
       if (!active())
         return
-      await DataVideoSources.fetch(pickCode)
-      if (!active())
-        return
-      await DataThumbnails.initialize(
-        pickCode,
-        cloneDeep(DataVideoSources.list.value),
-        preferences.value.thumbnailsSamplingInterval,
-      )
+      await loadSources(pickCode, active)
     })(),
   ])
 }
@@ -752,6 +773,7 @@ onMounted(() => {
       if (!newPickCode)
         return
       let active = true
+      sourceActive = () => active
       onCleanup(() => {
         active = false
       })

@@ -2,6 +2,44 @@
   "name": "Monkey Storybook",
   "stories": [
     {
+      "id": "app-videoplaylist--browsing",
+      "docs": "app-videoplaylist--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-videoplaylist--browsing:preserves-browsing-position-during-progress-updates"
+      ],
+      "ready": "[aria-label=\"播放列表内容\"]",
+      "outcomes": [
+        {
+          "selector": "[aria-label=\"播放进度\"]",
+          "text": "0"
+        }
+      ]
+    },
+    {
+      "id": "app-videosourcestatus--retry",
+      "docs": "app-videosourcestatus--docs",
+      "component": true,
+      "tags": [
+        "autodocs",
+        "test"
+      ],
+      "tests": [
+        "app-videosourcestatus--retry:offers-recovery-when-no-source-is-available"
+      ],
+      "ready": "[role=\"alert\"]",
+      "outcomes": [
+        {
+          "selector": "output",
+          "text": "等待重试"
+        }
+      ]
+    },
+    {
       "id": "ui-xplayer-controlbar--subtitles",
       "docs": "ui-xplayer-controlbar--docs",
       "component": true,

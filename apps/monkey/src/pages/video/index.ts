@@ -3,35 +3,46 @@ import { Share } from '@115master/drive115'
 
 export function setVideoCookie(cookieDetail: Parameters<typeof GM_cookie.set>[0] & {
   sameSite: 'no_restriction'
-}) {
-  return new Promise((resolve, reject) => {
+}, signal?: AbortSignal) {
+  return new Promise<string>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
     const iframe = document.createElement('iframe')
     iframe.src = `${Share.CONSTANT.URL_115.DL}/video/token`
     iframe.style.display = 'none'
-    window.addEventListener('message', (event) => {
-      if (event.origin === Share.CONSTANT.URL_115.DL && event.data.event === 'ready') {
-        iframe.contentWindow?.postMessage(
-          {
-            event: 'set-cookies',
-            data: cookieDetail,
-          },
-          Share.CONSTANT.URL_115.DL,
-        )
-      }
+    const timer = setTimeout(() => finish(new Error('原画授权超时，请重试')), 10000)
 
-      if (
-        event.origin === Share.CONSTANT.URL_115.DL
-        && event.data.event === 'set-cookies-callback'
-      ) {
-        if (event.data.data) {
-          reject(event.data.data)
-        }
-        else {
-          resolve('success')
-        }
-        iframe.remove()
+    function finish(error?: unknown) {
+      clearTimeout(timer)
+      window.removeEventListener('message', message)
+      signal?.removeEventListener('abort', abort)
+      iframe.remove()
+      if (error) {
+        reject(error)
+        return
       }
-    })
+      resolve('success')
+    }
+
+    function abort() {
+      finish(signal?.reason ?? new Error('原画授权已取消'))
+    }
+
+    function message(event: MessageEvent) {
+      if (event.origin !== Share.CONSTANT.URL_115.DL || event.source !== iframe.contentWindow)
+        return
+      if (event.data?.event === 'ready') {
+        iframe.contentWindow?.postMessage({ event: 'set-cookies', data: cookieDetail }, Share.CONSTANT.URL_115.DL)
+      }
+      if (event.data?.event === 'set-cookies-callback')
+        finish(event.data.data)
+    }
+
+    window.addEventListener('message', message)
+    signal?.addEventListener('abort', abort, { once: true })
+    iframe.onerror = () => finish(new Error('原画授权页面加载失败，请重试'))
     document.body.appendChild(iframe)
   })
 }

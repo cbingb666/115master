@@ -522,12 +522,12 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     setVolume: (volume) => {
       const player = checkPlayer()
       state.volume.value = volume
-      player.setVolume((volume / 100) * 3)
+      player.setVolume(state.muted.value ? 0 : (volume / 100) * 3)
     },
     setMute: (muted) => {
       const player = checkPlayer()
       state.muted.value = muted
-      player.setVolume(muted ? 0 : 100)
+      player.setVolume(muted ? 0 : (state.volume.value / 100) * 3)
       if (!muted) {
         methods.resumeSuspended()
       }
