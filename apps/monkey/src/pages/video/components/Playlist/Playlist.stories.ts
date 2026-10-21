@@ -75,29 +75,46 @@ Browsing.test('preserves browsing position during progress updates', async ({ ca
   const frame = window.frameElement?.getBoundingClientRect()
   for (const gestureSourceType of ['mouse', 'touch'] as const) {
     const before = scroll.scrollTop
-    try {
-      if (gestureSourceType === 'touch') {
-        await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
-        await expect(navigator.maxTouchPoints).toBe(1)
-      }
+    const x = box.x + box.width / 2 + (frame?.x ?? 0)
+    const y = box.y + box.height / 2 + (frame?.y ?? 0)
+    if (gestureSourceType === 'mouse') {
       await session.send('Input.synthesizeScrollGesture', {
-        x: box.x + box.width / 2 + (frame?.x ?? 0),
-        y: box.y + box.height / 2 + (frame?.y ?? 0),
+        x,
+        y,
         yDistance: -400,
         speed: 800,
         gestureSourceType,
       })
-      await waitFor(() => expect(scroll.scrollTop).toBeGreaterThan(before + 100))
-      const position = scroll.scrollTop
-      await userEvent.click(canvas.getByRole('button', { name: '更新播放进度' }))
-      await nextTick()
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-      await expect(scroll.scrollTop).toBe(position)
     }
-    finally {
-      if (gestureSourceType === 'touch')
-        await session.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    else {
+      /** Linux Chromium 的合成 touch 手势不滚动，直接发送原生触摸序列。 */
+      let ended = false
+      let touching = false
+      const end = () => ended = true
+      scroll.addEventListener('scrollend', end, { once: true })
+      try {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] })
+        touching = true
+        for (let distance = 20; distance <= 200; distance += 20) {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance, id: 1 }] })
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        }
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        touching = false
+        await waitFor(() => expect(ended).toBe(true))
+      }
+      finally {
+        scroll.removeEventListener('scrollend', end)
+        if (touching)
+          await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      }
     }
+    await waitFor(() => expect(scroll.scrollTop).toBeGreaterThan(before + 100))
+    const position = scroll.scrollTop
+    await userEvent.click(canvas.getByRole('button', { name: '更新播放进度' }))
+    await nextTick()
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    await expect(scroll.scrollTop).toBe(position)
   }
   await expect(canvas.getByLabelText('播放进度')).toHaveTextContent('20')
 })
