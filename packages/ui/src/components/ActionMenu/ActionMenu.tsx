@@ -106,7 +106,6 @@ export const ActionMenu = defineComponent({
                         role="menuitem"
                         class={[
                           'ui-action-menu__item rounded-xl px-3',
-                          tone === 'primary' ? 'text-primary' : '',
                           tone === 'destructive' ? 'text-error' : '',
                         ]}
                         data-ui-action-menu-item={item.id}
@@ -116,7 +115,10 @@ export const ActionMenu = defineComponent({
                       >
                         {item.leading && (
                           <span
-                            class="ui-action-menu__leading flex size-5 shrink-0 items-center justify-center [&>*]:size-5"
+                            class={[
+                              'ui-action-menu__leading flex size-5 shrink-0 items-center justify-center [&>*]:size-5',
+                              tone === 'primary' ? 'text-primary' : '',
+                            ]}
                             aria-hidden="true"
                           >
                             {item.leading()}
