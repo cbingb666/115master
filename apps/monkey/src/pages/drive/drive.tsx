@@ -533,7 +533,7 @@ const Drive = defineComponent({
           <HeaderStart>
             {icon.value === I.STAR
               ? (
-                  <Pill variant="soft" class="gap-2 px-4 font-medium">
+                  <Pill variant="glass-floating" class="gap-2 px-4 font-medium">
                     <Icon name={I.STAR} size="lg" aria-hidden="true" />
                     <span>星标</span>
                   </Pill>
@@ -553,7 +553,7 @@ const Drive = defineComponent({
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content={searchTooltip.value}>
-              <Button aria-label="搜索" variant="ghost" shape="circle" onClick={() => search.open()}>
+              <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={() => search.open()}>
                 <Icon class="text-xl" name={I.SEARCH} />
               </Button>
             </Tooltip>
@@ -604,7 +604,7 @@ const Drive = defineComponent({
                 aria-label="更多操作"
                 aria-expanded={moreOpen.value}
                 aria-haspopup="dialog"
-                variant="ghost"
+                variant="glass-floating"
                 shape="circle"
                 onClick={() => {
                   more.value = 'menu'
