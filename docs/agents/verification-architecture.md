@@ -41,17 +41,17 @@ flowchart TD
   end
 
   GO --> TESTS
-  TESTS --> SB["单独执行 pnpm build-storybook<br/>构建两套静态站点并校验索引"]
+  TESTS -. "涉及索引或构建配置时" .-> SB["单独构建受影响的 Storybook<br/>校验静态站点与显式测试索引"]
 
-  subgraph LOCK["独占操作 · 任何时刻只允许一个 agent"]
-    L1["pnpm add / pnpm install（锁文件）"]
+  subgraph LOCK["共享资源独占 · 同一资源只允许一个写入者"]
+    L1["pnpm add / pnpm install（同一 worktree）"]
     L2["同一输出目录的 workspace / Storybook 构建"]
   end
 ```
 
 要点：
 
-- 日常默认只运行单测；Storybook 浏览器矩阵和父 Canvas 检查使用独立命令、独立缓存。
+- 按 [验证范围](./verification.md#验证范围) 选择定向检查；Storybook 浏览器矩阵和父 Canvas 检查使用独立命令、独立缓存。
 - 单测与 Storybook 验证按包分工，避免重复执行相同矩阵；日常 CI 仅运行 UI light / Monkey dark，手动完整 CI 与本地 `verify` 保留完整矩阵和父 Canvas 检查。触发方式与缓存策略见 [CI 分层](./verification.md#ci-分层)。
 - 根 `pnpm test` 通过 Turbo 准备依赖；直接按包运行时，先准备测试需要的 workspace 构建产物。
 - 构建产物（workspace dist、storybook-static）共享，同一输出目录不可并行写入。

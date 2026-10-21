@@ -11,6 +11,12 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**", ".output/**", ".next/**"]
     },
+    "@115master/ui#build": {
+      "dependsOn": ["^build"],
+      "env": ["VITE_*", "ANALYZE"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "!*.md"],
+      "outputs": ["dist/**"]
+    },
     "build-storybook": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],
@@ -102,6 +108,7 @@
     },
     "dev": {
       "dependsOn": ["^build"],
+      "passThroughEnv": ["BRANCH_PORT"],
       "cache": false,
       "persistent": true
     },

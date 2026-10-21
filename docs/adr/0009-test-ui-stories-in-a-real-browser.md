@@ -12,9 +12,11 @@ CSF Next 按 Story 文件增量采用，不要求一次迁移所有静态 CSF 3 
 
 | 入口 | 项目 | 职责 |
 | --- | --- | --- |
-| UI `test:stories` CLI 与 CI | `storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile` | 四个 Chromium projects 执行同一公共 UI Story suite；reduced-motion 与 mobile 使用 light Theme |
+| UI `test:stories` CLI 与手动完整 CI | `storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile` | 四个 Chromium projects 执行同一公共 UI Story suite；reduced-motion 与 mobile 使用 light Theme |
 | UI Storybook Manager | light 项目 | Storybook addon-vitest 10.5.5 对共享 config directory 重写项目名时的兼容 workaround；它不是完整 UI 矩阵 |
-| Monkey `test:stories` CLI 与 CI | `storybook-dark`、`storybook-light` | 验证应用自有 Story 集成，不复制 UI 的 reduced-motion 或 mobile 项目 |
+| Monkey `test:stories` CLI 与手动完整 CI | `storybook-dark`、`storybook-light` | 验证应用自有 Story 集成，不复制 UI 的 reduced-motion 或 mobile 项目 |
+
+日常 push / PR CI 使用 `test:stories:ci`，仅运行 UI light / Monkey dark；完整矩阵的触发条件见 [验证平台](../agents/verification.md#验证范围)。
 
 包级 `test` 仅运行 Node unit project；`test:stories` 运行完整 Storybook projects；`test:inertness` 独立验证父 Canvas；`build-storybook` 验证静态产物和索引。根 `verify` 覆盖所有验证阶段；CI 分开运行单测与 Storybook 验证。UI 与 Monkey Storybook 分别使用 6006 与 6007，根 `storybook` 通过 Turbo 同时启动，并保留定向启动脚本；根静态构建同时构建两套产物。
 
@@ -24,7 +26,9 @@ CSF Next 按 Story 文件增量采用，不要求一次迁移所有静态 CSF 3 
 
 父 Canvas inertness 由真实 Storybook host 回归：初次进入、刷新和离开后重新进入时，稳定渲染后至少观察三秒，不得出现 click、pointer、keydown、input、change、scroll、submit 或交互元素 focusin，且各 Story 的初始可观察 outcome 不变。静态索引必须同时包含父 Story 与不同 ID 的 `.test()` 子项，并证明子项仍附着在父项所在模块。UI 的 20 个原自动交互父 Story、随 Pill 文件迁移的 3 个纯断言父 Story，以及 2 个 Monkey 集成父 Story都进入该回归清单。
 
-首版不建立像素截图或云端视觉回归基线，Glass、tokens 与组件矩阵保留双主题 Canvas 目检。真实浏览器门用于验证原生 Dialog、Tooltip 浮层、Theme 变量、Glass 对比度、键盘交互、焦点恢复和应用路由等平台行为，不以组件级 jsdom 或私有调用断言替代。
+运行范围由 [验证平台](../agents/verification.md#验证范围) 统一决定。局部自动交互风险可通过包级 `test:inertness <story-id ...>` 定向回归，保留原清单中的导航邻居与每次至少三秒的观察窗口；省略 ID 时保留完整检查。父 Canvas 的约束不意味着每次 Story 编辑都运行整包检查。
+
+首版不建立像素截图或云端视觉回归基线，Glass、tokens 与组件矩阵保留 Canvas 目检，按验证范围选择受影响主题；影响双主题时两者都检查。真实浏览器门用于验证原生 Dialog、Tooltip 浮层、Theme 变量、Glass 对比度、键盘交互、焦点恢复和应用路由等平台行为，不以组件级 jsdom 或私有调用断言替代。
 
 ## Storybook 版本约束
 

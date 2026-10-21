@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import process from 'node:process'
 
 function readGitBranch(): string {
   const res = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' })
@@ -25,8 +26,8 @@ function fnv1a32(input: string): number {
   return hash >>> 0
 }
 
-export function derivePort(branch: string, base = 5180, range = 200): number {
-  return base + (fnv1a32(branch) % range)
+export function derivePort(directory: string, base = 5180, range = 200): number {
+  return base + (fnv1a32(directory) % range)
 }
 
 export function detectBranch(): string {
@@ -43,19 +44,17 @@ function devName(branch: string): string {
   return branch ? `115Master-${branch}` : '115Master'
 }
 
-function devServer(branch: string, branchPort?: string) {
+function devServer(branchPort?: string) {
   return {
     host: '127.0.0.1',
-    port: branchPort ? Number(branchPort) : derivePort(branch || 'default'),
-    strictPort: !branchPort,
+    port: branchPort ? Number(branchPort) : derivePort(process.cwd()),
+    strictPort: Boolean(branchPort),
   }
 }
 
-function logBanner(branch: string, port: number) {
+function logBanner(branch: string) {
   console.log(`[monkey-dev] branch : ${branch || '(empty)'}`)
   console.log(`[monkey-dev] name   : ${devName(branch)}`)
-  console.log(`[monkey-dev] port   : ${port}`)
-  console.log(`[monkey-dev] install: https://127.0.0.1:${port}`)
 }
 
 /**
@@ -66,9 +65,9 @@ function logBanner(branch: string, port: number) {
  */
 export function devConfig(branchPort?: string) {
   const branch = detectBranch()
-  const server = devServer(branch, branchPort)
+  const server = devServer(branchPort)
 
-  logBanner(branch, server.port)
+  logBanner(branch)
 
   return {
     server,

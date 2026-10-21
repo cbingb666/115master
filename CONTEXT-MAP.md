@@ -2,6 +2,7 @@
 
 ## Contexts
 
+- [Monkey](./apps/monkey/CONTEXT.md) — 用户脚本入口、网盘会话、播放器与应用集成
 - [Drive115](./packages/drive115/CONTEXT.md) — 封装并统一暴露 115 网盘领域能力
 - [UI Foundation](./packages/ui/CONTEXT.md) — 提供应用无关的视觉语义与 UI 契约
 

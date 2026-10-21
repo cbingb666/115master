@@ -66,6 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - run: node --test scripts/storybook-explicit-tests.test.mjs
       - run: pnpm test
 
   storybook:
