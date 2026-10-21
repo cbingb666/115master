@@ -2,6 +2,20 @@
   "name": "UI Storybook",
   "stories": [
     {
+      "id": "ui-input--autofill",
+      "docs": "ui-input--docs",
+      "component": true,
+      "tags": ["autodocs", "test"],
+      "tests": ["ui-input--autofill:keeps-autofilled-credentials-on-a-continuous-theme-surface"],
+      "ready": "input[name=\"username\"]",
+      "outcomes": [
+        {
+          "selector": "input[name=\"username\"]",
+          "focused": false
+        }
+      ]
+    },
+    {
       "id": "ui-textarea--scroll-container",
       "docs": "ui-textarea--docs",
       "component": true,

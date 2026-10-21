@@ -7,6 +7,7 @@
     --ui-field-radius: 0.625rem;
     --ui-field-gap: 0.5rem;
     --ui-field-accent: var(--color-primary);
+    --ui-field-color: var(--color-base-content);
 
     box-sizing: border-box;
     width: 100%;
@@ -15,7 +16,7 @@
     border: var(--border, 1px) solid var(--ui-field-border);
     border-radius: min(var(--radius-field), var(--ui-field-radius));
     background-color: var(--ui-field-surface);
-    color: var(--color-base-content);
+    color: var(--ui-field-color);
     font-size: var(--ui-field-font-size);
     font-weight: 400;
     line-height: var(--ui-field-line-height);
@@ -96,6 +97,13 @@
     caret-color: var(--color-primary);
   }
 
+  /* Browsers force their autofill background and text colors. Clip that fill
+   * to the glyphs so the outer field still owns the entire themed surface. */
+  .ui-input__control:is(:autofill, :-webkit-autofill) {
+    background-clip: text;
+    -webkit-text-fill-color: var(--ui-field-color);
+  }
+
   .ui-input__affix {
     display: inline-flex;
     flex: none;
@@ -145,10 +153,11 @@
   }
 
   .ui-field:is(:disabled, :has(> input:disabled)) {
+    --ui-field-color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
+
     cursor: not-allowed;
     border-color: color-mix(in oklab, var(--color-base-content) 8%, var(--ui-field-muted));
     background-color: var(--ui-field-muted);
-    color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
   }
 
   .ui-input__control:disabled {
