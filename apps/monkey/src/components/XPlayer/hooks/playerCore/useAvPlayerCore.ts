@@ -229,6 +229,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const logger = ctx.logger.sub('useAvPlayerCore')
   /** 是否正在跳转 */
   let seeking = false
+  let revision = 0
   /** 播放器引用 */
   const playerRef = shallowRef<AVPlayer | null>(null)
   /** 容器引用 */
@@ -340,12 +341,15 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   /** 方法 */
   const methods: PlayerCoreMethods = {
     init: async (container) => {
+      const request = ++revision
       try {
         const AVPlayer = await loadESM<AVPlayerConstructor>({
           pkgName: '@libmedia/avplayer',
           path: 'dist/esm/avplayer.js',
           varName: 'AVPlayer',
         })
+        if (request !== revision)
+          return
         const player = new AVPlayer({
           ...DEFAULT_OPTIONS,
           ...ctx.rootProps.avPlayerConfig,
@@ -549,6 +553,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     /** 销毁 */
     destroy: async () => {
+      revision++
       // 销毁事件监听
       offEvents()
       // 暂停收集统计信息

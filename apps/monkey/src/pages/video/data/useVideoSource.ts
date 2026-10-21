@@ -2,7 +2,7 @@ import type { VideoSource } from '@/components/XPlayer'
 import { Api } from '@115master/drive115'
 
 import { file } from '@115master/utils'
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { VIDEO_SOURCE_EXTENSION } from '@/components/XPlayer/index.const'
 import { drive115 } from '@/utils/drive115Instance'
 import { appLogger } from '@/utils/logger'
@@ -15,14 +15,19 @@ const logger = appLogger.sub('useDataVideoSources')
 export function useDataVideoSources() {
   const list = ref<VideoSource[]>([])
   const errors = ref<string[]>([])
+  let revision = 0
 
   const fetch = async (pickCode: string) => {
+    const request = ++revision
     errors.value = []
 
     const [download, m3u8List] = await Promise.allSettled([
       drive115.video.getFileDownloadUrl(pickCode),
       drive115.video.getM3u8(pickCode),
     ])
+
+    if (request !== revision)
+      return
 
     if (download.status === 'fulfilled') {
       if (download.value.url.auth_cookie) {
@@ -39,9 +44,13 @@ export function useDataVideoSources() {
           })
         }
         catch (error) {
+          if (request !== revision)
+            return
           logger.error('设置cookie失败，请升级浏览器和油猴版本', error)
           throw error
         }
+        if (request !== revision)
+          return
       }
 
       const extension
@@ -82,8 +91,11 @@ export function useDataVideoSources() {
   }
 
   const clear = () => {
+    revision++
     list.value = []
   }
+
+  onScopeDispose(clear)
 
   return {
     list,

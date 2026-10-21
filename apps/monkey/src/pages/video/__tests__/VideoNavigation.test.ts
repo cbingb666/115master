@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+
+import { ModalHost, PopupHost } from '@115master/ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, h } from 'vue'
+import { RouterView } from 'vue-router'
+import { appModal } from '@/app/modal'
+import { router } from '@/app/router'
+
+const api = vi.hoisted(() => ({
+  history: vi.fn(),
+  update: vi.fn(),
+  download: vi.fn(),
+  hls: vi.fn(),
+  info: vi.fn(),
+  playlist: vi.fn(),
+  subtitles: vi.fn(),
+}))
+
+vi.mock('@/utils/drive115Instance', () => ({
+  drive115: {
+    video: { getFileDownloadUrl: api.download, getM3u8: api.hls, getFilesVideo: api.info },
+    file: { getFilesHistory: api.history, updateFilesHistory: api.update, getPlaylist: api.playlist, getMoviesSubtitle: api.subtitles },
+  },
+}))
+
+// 这些用例使用原生 MP4，避免加载没有参与测试的外部 AV 解码器。
+vi.mock('@libmedia/avplayer', () => ({ Events: {} }))
+vi.mock('@115master/subtitle-source', () => ({
+  subtitleSource: {
+    SubtitleCat: class { fetchSubtitle = async () => [] },
+    Thunder: class { fetchSubtitle = async () => [] },
+  },
+}))
+vi.mock('localforage', async original => ({
+  default: {
+    ...(await original<{ default: typeof import('localforage') }>()).default,
+    createInstance: () => ({
+      ready: async () => {},
+      getItem: async () => null,
+      setItem: async (_: string, value: unknown) => value,
+      removeItem: async () => {},
+      iterate: async () => {},
+    }),
+  },
+}))
+
+const apps: ReturnType<typeof createApp>[] = []
+const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+const dialogMethods = ['showModal', 'close'] as const
+const dialogDescriptors = dialogMethods.map(name => Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name))
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  document.title = 'video-test'
+  localStorage.clear()
+  localStorage.setItem('x-player-preferences', JSON.stringify({ autoPlay: false, autoLoadThumbnails: false }))
+  vi.stubGlobal('scrollTo', vi.fn())
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width') || query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'duration', 'get').mockReturnValue(300)
+  const setter = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')!.set!
+  vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLMediaElement, url) {
+    setter.call(this, url)
+    if (url)
+      queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata')))
+  })
+  api.history.mockResolvedValue({ data: { time: 0 } })
+  api.download.mockImplementation(async (pickcode: string) => ({ url: { url: `https://video.example/${pickcode}.mp4` } }))
+  api.hls.mockResolvedValue([])
+  api.info.mockImplementation(async ({ pickcode }: { pickcode: string }) => ({
+    parent_id: '42',
+    file_id: pickcode,
+    file_name: `${pickcode}.mp4`,
+    pick_code: pickcode,
+    width: 1920,
+    height: 1080,
+    file_size: '100',
+  }))
+  api.playlist.mockResolvedValue({ path: [{ cid: '42', name: '视频' }], data: [] })
+  api.subtitles.mockResolvedValue({ data: { list: [] } })
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  if (scrollIntoView)
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
+  else
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+  dialogMethods.forEach((name, index) => {
+    const descriptor = dialogDescriptors[index]
+    if (descriptor)
+      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor)
+    else
+      Reflect.deleteProperty(HTMLDialogElement.prototype, name)
+  })
+})
+
+async function mount() {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    render: () => h(PopupHost, null, {
+      default: () => h(ModalHost, { service: appModal }, { default: () => h(RouterView) }),
+    }),
+  })
+  app.use(createPinia())
+  app.use(router)
+  apps.push(app)
+  await router.push('/video/A')
+  await router.isReady()
+  app.mount(root)
+  return root
+}
+
+it('旧历史查询迟到时，实际播放地址和文件标题仍属于当前视频', async () => {
+  const history = deferred<{ data: { time: number } }>()
+  api.history.mockReturnValueOnce(history.promise)
+  const root = await mount()
+  await router.push('/video/B')
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+
+  vi.useFakeTimers()
+  history.resolve({ data: { time: 20 } })
+  await vi.advanceTimersByTimeAsync(100)
+
+  expect({
+    url: root.querySelector('video')?.src,
+    heading: root.querySelector('[data-app-video-title]')?.textContent?.trim(),
+    title: document.title,
+  }).toEqual({ url: 'https://video.example/B.mp4', heading: 'B.MP4', title: 'B.mp4' })
+})
+
+it('旧历史查询迟到后，新视频仍从自己的续播位置开始', async () => {
+  const history = deferred<{ data: { time: number } }>()
+  const download = deferred<{ url: { url: string } }>()
+  api.history.mockReturnValueOnce(history.promise)
+    .mockResolvedValueOnce({ data: { time: 40 } })
+  api.download.mockReturnValueOnce(download.promise)
+  const root = await mount()
+  await router.push('/video/B')
+  await vi.waitFor(() => expect(api.download).toHaveBeenCalledWith('B'))
+
+  history.resolve({ data: { time: 200 } })
+  await history.promise
+  download.resolve({ url: { url: 'https://video.example/B.mp4' } })
+
+  await vi.waitFor(() => expect(root.querySelector('video')?.currentTime).toBe(40))
+})
+
+it('首集信息迟到时，切换后的当前视频仍有可用的播放列表', async () => {
+  const info = deferred<object>()
+  api.info.mockReturnValueOnce(info.promise)
+  api.playlist.mockResolvedValue({
+    path: [{ cid: '42', name: '视频' }],
+    data: [{ pc: 'B', fid: 'B', n: 'B.mp4', s: '100', play_long: 300, current_time: 0, sha: 'B' }],
+  })
+  const root = await mount()
+  await router.push('/video/B')
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+  root.querySelector<HTMLButtonElement>('button[aria-label="播放列表"]')!.click()
+
+  await vi.waitFor(() => expect(document.querySelector('a[aria-current="true"]')?.textContent).toContain('B.mp4'))
+  document.querySelector<HTMLButtonElement>('button[aria-label="关闭播放列表"]')!.click()
+  info.resolve({ parent_id: 'old-folder', file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+  vi.useFakeTimers()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(document.title).toBe('B.mp4')
+})
+
+it('新视频等待历史和文件信息期间，迟到的旧信息不会显示或启用文件操作', async () => {
+  const oldInfo = deferred<object>()
+  const currentInfo = deferred<object>()
+  const history = deferred<{ data: { time: number } }>()
+  api.info.mockReturnValueOnce(oldInfo.promise).mockReturnValueOnce(currentInfo.promise)
+  api.history.mockResolvedValueOnce({ data: { time: 0 } }).mockReturnValueOnce(history.promise)
+  const root = await mount()
+  await router.push('/video/B')
+  vi.useFakeTimers()
+  oldInfo.resolve({ parent_id: 'old-folder', file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+  await vi.advanceTimersByTimeAsync(100)
+
+  expect(root.querySelector('[data-app-video-title-skeleton]')).not.toBeNull()
+  expect(root.querySelector<HTMLButtonElement>('button[aria-label="星标"]')?.disabled).toBe(true)
+  expect(document.title).toBe('video-test')
+
+  currentInfo.resolve({ parent_id: '42', file_id: 'B', file_name: 'B.mp4', pick_code: 'B' })
+  history.resolve({ data: { time: 0 } })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(root.querySelector('[data-app-video-title]')?.textContent?.trim()).toBe('B.MP4')
+  expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
+})
+
+it('浏览器后退和前进后，地址与标题保持当前导航，旧响应不能覆盖', async () => {
+  const staleInfo = deferred<object>()
+  api.info.mockResolvedValueOnce({ parent_id: '42', file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+    .mockReturnValueOnce(staleInfo.promise)
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
+  await router.push('/video/B')
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+
+  router.back()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
+  expect(document.title).toBe('A.mp4')
+  router.forward()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+  vi.useFakeTimers()
+  staleInfo.resolve({ parent_id: 'old-folder', file_id: 'B', file_name: '旧标题.mp4', pick_code: 'B' })
+  await vi.advanceTimersByTimeAsync(100)
+
+  expect(root.querySelector('[data-app-video-title]')?.textContent?.trim()).toBe('B.MP4')
+  expect(document.title).toBe('B.mp4')
+  expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
+})
+
+it('离开播放页后，未完成的历史和文件信息不会继续启动播放或更新标题', async () => {
+  const history = deferred<{ data: { time: number } }>()
+  const info = deferred<object>()
+  api.history.mockReturnValueOnce(history.promise)
+  api.info.mockReturnValueOnce(info.promise)
+  await mount()
+  apps.pop()!.unmount()
+  document.title = '其他页面'
+  vi.useFakeTimers()
+  history.resolve({ data: { time: 20 } })
+  info.resolve({ parent_id: '42', file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+  await vi.advanceTimersByTimeAsync(100)
+
+  expect(document.title).toBe('其他页面')
+  expect(document.querySelector('video')).toBeNull()
+  expect(api.download).not.toHaveBeenCalled()
+})

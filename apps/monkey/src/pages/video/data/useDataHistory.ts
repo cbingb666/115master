@@ -12,6 +12,7 @@ export function useDataHistory() {
   const pickcode = shallowRef('')
   /** 最后播放时间 */
   const lastTime = shallowRef(0)
+  let revision = 0
 
   /** 保存历史记录 */
   const postHistory = async (time: number) => {
@@ -40,6 +41,7 @@ export function useDataHistory() {
 
   /** 获取历史记录 */
   const fetch = async (_pickcode: string) => {
+    const request = ++revision
     pickcode.value = _pickcode
     try {
       const res = await drive115.file.getFilesHistory({
@@ -48,25 +50,25 @@ export function useDataHistory() {
         share_id: '0',
         category: '1',
       })
-      if (!Number.isNaN(res.data.time)) {
+      if (request === revision && !Number.isNaN(res.data.time)) {
         lastTime.value = Number(res.data.time ?? 0)
       }
     }
     finally {
-      isinit.value = true
+      if (request === revision)
+        isinit.value = true
     }
   }
 
   /** 清除 */
   const clear = () => {
+    revision++
     isinit.value = false
     pickcode.value = ''
     lastTime.value = 0
   }
 
-  onUnmounted(() => {
-    isinit.value = false
-  })
+  onUnmounted(clear)
 
   return {
     isinit,
