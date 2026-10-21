@@ -37,7 +37,7 @@ const ThemeToggle = defineComponent({
         class={clsx({
           root: [
             'flex items-center gap-1 rounded-xl',
-            'bg-base-content/10 p-1',
+            'bg-base-content/5 p-1',
           ],
         }).root}
         role="radiogroup"
@@ -54,12 +54,12 @@ const ThemeToggle = defineComponent({
               title={opt.title}
               class={clsx({
                 btn: [
-                  'flex-1 cursor-pointer rounded-lg px-2 py-1.5',
+                  'flex-1 cursor-pointer rounded-lg border px-2 py-1.5',
                   'flex items-center justify-center gap-1',
                   'text-xs transition-colors ease-[var(--ui-ease-standard)]',
                   active
-                    ? 'bg-base-100 text-base-content shadow-sm'
-                    : 'text-base-content/60 hover:text-base-content',
+                    ? 'text-base-content border-(--ui-field-border) bg-(--ui-field-surface)'
+                    : 'text-base-content/60 hover:text-base-content border-transparent',
                 ],
               }).btn}
               onClick={() => pickMode(opt.value)}
