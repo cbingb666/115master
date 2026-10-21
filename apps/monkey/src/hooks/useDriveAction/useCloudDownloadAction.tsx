@@ -10,6 +10,7 @@ import {
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota.vue'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload.vue'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
+import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
 import { useTorrentDownload } from './useTorrentDownload'
@@ -190,13 +191,19 @@ export function useCloudDownloadAction() {
         ),
         onConfirm: async () => {
           error.value = ''
-          const parsed = input.value
+          const lines = input.value
             .split('\n')
             .map(url => url.trim())
-            .filter(url => url.length > 0)
+          const parsed = lines.filter(url => url.length > 0)
 
           if (parsed.length === 0 && !torrent.state.filename) {
             error.value = '请输入下载链接或选择种子文件'
+            return false
+          }
+
+          const invalid = lines.findIndex(url => url.length > 0 && !isDownloadLink(url))
+          if (invalid !== -1) {
+            error.value = `第 ${invalid + 1} 行下载链接格式不正确，请输入 HTTP、HTTPS、FTP、磁力链或电驴链接`
             return false
           }
 
@@ -226,8 +233,10 @@ export function useCloudDownloadAction() {
             resolve(true)
           }
           catch (failure) {
-            const result = Core.toResult(Core.toDrive115Error(failure))
-            error.value = `添加离线下载任务失败: ${result.message}`
+            const result = Core.toDrive115Error(failure)
+            error.value = failure instanceof SyntaxError || result.cause instanceof SyntaxError
+              ? '服务器返回了无法识别的响应，请稍后重试'
+              : `添加离线下载任务失败: ${result.message}`
             return false
           }
           finally {

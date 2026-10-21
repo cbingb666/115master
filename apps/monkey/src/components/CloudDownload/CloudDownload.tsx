@@ -3,10 +3,11 @@ import type { TextareaHandle } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, scrollbar, Textarea } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
-import { computed, defineComponent, ref, useTemplateRef, watch } from 'vue'
+import { computed, defineComponent, ref, useId, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import { I, Icon } from '@/icons'
 import { actressFaceDB } from '@/utils/actressFaceDB'
+import { isDownloadLink } from '@/utils/downloadLink'
 
 const CloudDownload = defineComponent({
   name: 'CloudDownload',
@@ -43,6 +44,7 @@ const CloudDownload = defineComponent({
     const textareaRef = useTemplateRef<TextareaHandle>('textareaRef')
     const message = ref('')
     const reading = ref(false)
+    const error = `cloud-download-error-${useId()}`
 
     async function paste() {
       if (reading.value)
@@ -55,7 +57,7 @@ const CloudDownload = defineComponent({
           message.value = '剪贴板中没有文本'
           return
         }
-        const links = text.split(/\s+/).filter(value => /^(?:https?:\/\/|ftp:\/\/|magnet:\?|ed2k:\/\/).+/i.test(value))
+        const links = text.split(/\s+/).filter(isDownloadLink)
         if (links.length === 0) {
           message.value = '未识别到支持的下载链接'
           return
@@ -150,6 +152,8 @@ const CloudDownload = defineComponent({
               <Textarea
                 ref="textareaRef"
                 aria-label="下载链接"
+                aria-invalid={!!(message.value || props.error) || undefined}
+                aria-describedby={message.value || props.error ? error : undefined}
                 class={[...scrollbar(), 'w-full resize-none']}
                 autofocus
                 disabled={props.disabled}
@@ -162,7 +166,7 @@ const CloudDownload = defineComponent({
                 }}
               />
               {(message.value || props.error) && (
-                <div role="alert" class="text-error mt-2 text-sm">{message.value || props.error}</div>
+                <div id={error} role="alert" class="text-error mt-2 text-sm">{message.value || props.error}</div>
               )}
             </div>
           )}

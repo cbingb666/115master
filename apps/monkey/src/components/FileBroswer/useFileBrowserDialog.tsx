@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
-import { Pagination, Pill } from '@115master/ui'
-import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
+import { Button, Pagination, Pill } from '@115master/ui'
+import { computed, hasInjectionContext, inject, ref, shallowRef } from 'vue'
 import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { router as applicationRouter } from '@/app/router'
@@ -20,6 +20,8 @@ export interface FileBrowserPathSelection {
 export interface FileBrowserMoveOptions {
   intent: 'move'
   initialCid: string
+  /** 排除这些文件夹及其后代作为移动目标。 */
+  exclude?: readonly string[]
 }
 
 export interface FileBrowserSaveOptions {
@@ -50,6 +52,9 @@ export function useFileBrowserDialog() {
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
+    const exclude = new Set(options.intent === 'move' ? options.exclude : [])
+    const blocked = computed(() => exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
+    const valid = computed(() => !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
     const page = shallowRef(1)
     const size = shallowRef(20)
     const total = shallowRef(0)
@@ -73,6 +78,8 @@ export function useFileBrowserDialog() {
       instance = modal.open({
         label: copy.title,
         confirmText: copy.confirm,
+        showConfirm: options.intent !== 'move',
+        showCancel: options.intent !== 'move',
         confirmOnEnter: false,
         closeOnBackdrop: true,
         size: 'xl',
@@ -101,6 +108,27 @@ export function useFileBrowserDialog() {
                 </Pill>
               </div>
             )}
+            {options.intent === 'move' && (
+              <>
+                {blocked.value && (
+                  <p role="status" class="text-error order-first w-full text-sm">不能移动到自身或其子目录</p>
+                )}
+                <Button variant="soft" onClick={() => instance?.close()}>取消</Button>
+                <Button
+                  color="primary"
+                  variant="solid"
+                  disabled={!valid.value}
+                  onClick={() => {
+                    if (!valid.value)
+                      return
+                    result = { cid: cid.value, path: [...path.value ?? []] }
+                    instance?.close()
+                  }}
+                >
+                  {copy.confirm}
+                </Button>
+              </>
+            )}
           </>
         ),
         content: () => (
@@ -113,17 +141,14 @@ export function useFileBrowserDialog() {
               total={total}
               keyword={keyword}
               defaultCid={options.initialCid || '0'}
-              currentPathRef={options.intent !== 'move' ? path : undefined}
+              currentPathRef={path}
               nav={nav}
               locations={locations}
             />
           </div>
         ),
         onConfirm: () => {
-          if (options.intent !== 'move' && (
-            !path.value?.length
-            || path.value[path.value.length - 1]?.cid !== cid.value
-          )) {
+          if (!valid.value) {
             return false
           }
           result = {
@@ -135,7 +160,7 @@ export function useFileBrowserDialog() {
 
       void instance.closed.then((outcome) => {
         nav.dispose()
-        if (outcome.reason === 'confirm')
+        if (outcome.reason === 'confirm' || result)
           resolve(result)
         else
           resolve(false)

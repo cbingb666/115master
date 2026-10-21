@@ -5,6 +5,10 @@ import { defineComponent } from 'vue'
 const FileItemCheckbox = defineComponent({
   name: 'FileItemCheckbox',
   props: {
+    name: {
+      type: String,
+      required: true,
+    },
     animate: {
       type: Boolean,
       required: true,
@@ -95,6 +99,7 @@ const FileItemCheckbox = defineComponent({
           checked={props.checked}
           tabindex={props.selectMode ? 0 : -1}
           type="checkbox"
+          aria-label={`选择 ${props.name}`}
           onInput={(e) => {
             props.onChecked?.((e.target as HTMLInputElement).checked)
           }}

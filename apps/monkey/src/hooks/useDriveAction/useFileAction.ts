@@ -63,6 +63,8 @@ export function useFileAction() {
       defaultValue: string.removeFileExtension(item.n),
       multiline: true,
       rows: 3,
+      required: true,
+      requiredError: '文件名不能为空',
     })
 
     if (dialogRes) {

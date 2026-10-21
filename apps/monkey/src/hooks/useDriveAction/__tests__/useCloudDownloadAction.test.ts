@@ -393,6 +393,75 @@ it('链接请求异常时在原离线下载弹窗内提示错误', async () => {
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
 })
 
+it.each([
+  'not-a-download-link',
+  'https://',
+  'https://exa mple.com/file',
+  'javascript:alert(1)',
+  'magnet:?dn=missing-hash',
+  'ed2k://invalid',
+  'https://example.com/valid\nnot-a-download-link',
+])('无效链接 %j 保留输入并提示，不提交任何任务', async (value) => {
+  await mount()
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  const input = dialog.querySelector('textarea')!
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('下载链接格式不正确'))
+  expect(input.value).toBe(value)
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('下载链接格式不正确')
+  expect(http.post).not.toHaveBeenCalled()
+  expect(http.get.mock.calls.some(([url]) => url.includes('/space'))).toBe(false)
+  input.value = 'https://example.com/corrected'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.find(([, options]) => options.data?.ac === 'add_task_urls')?.[1].data)
+    .toMatchObject({ 'url[0]': 'https://example.com/corrected' })
+})
+
+it('格式错误的位置保留原始输入行号，包括空行', async () => {
+  await mount()
+  const input = document.querySelector('textarea')!
+  input.value = 'https://example.com/valid\n\nnot-a-download-link'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('第 3 行下载链接格式不正确'))
+  expect(http.post).not.toHaveBeenCalled()
+})
+
+it.each([
+  'https://example.com/file',
+  'http://example.com/file',
+  'ftp://example.com/file',
+  'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+  'magnet:?xt=urn:btmh:12200123456789abcdef',
+  'ed2k://|file|example.zip|1234|0123456789abcdef0123456789abcdef|/',
+])('支持的下载链接 %s 可以提交', async (value) => {
+  await mount()
+  const input = document.querySelector('textarea')!
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.find(([, options]) => options.data?.ac === 'add_task_urls')?.[1].data)
+    .toMatchObject({ 'url[0]': value })
+})
+
+it('服务器返回非 JSON 时显示可理解的错误并保留链接', async () => {
+  http.post.mockResolvedValueOnce(new Response('undefined action!'))
+  await mount()
+  const input = document.querySelector('textarea')!
+  input.value = 'https://example.com/file'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('服务器返回了无法识别的响应，请稍后重试'))
+  expect(document.querySelector('[role=alert]')?.textContent).not.toMatch(/Unexpected token|JSON|undefined action/)
+  expect(input.value).toBe('https://example.com/file')
+})
+
 it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子或一并提交', async () => {
   let finish!: (value: string) => void
   vi.stubGlobal('navigator', { clipboard: { readText: () => new Promise<string>(resolve => finish = resolve) } })

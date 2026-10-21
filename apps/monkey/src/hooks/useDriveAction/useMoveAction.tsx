@@ -15,10 +15,12 @@ export function useMoveAction() {
   const moved = hasInjectionContext() ? inject(driveMoveKey, undefined) : undefined
 
   /** 移动对话框 */
-  async function moveDialog(defaultpid: string): Promise<string | false> {
+  async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = []): Promise<string | false> {
+    const exclude = items.filter(item => item.fc === 0).map(item => item.cid)
     const result = await fileBrowser.pick({
       intent: 'move',
       initialCid: defaultpid ?? '0',
+      ...(exclude.length ? { exclude } : {}),
     })
     return result ? result.cid : false
   }
@@ -73,7 +75,7 @@ export function useMoveAction() {
 
   /** 移动批量 */
   async function moveBatch(defaultPid: string, items: Share.Entity.FilesItem[]): Promise<{ success: boolean, pid: string }> {
-    const pid = await moveDialog(defaultPid)
+    const pid = await moveDialog(defaultPid, items)
     if (!pid) {
       return { success: false, pid: '' }
     }
