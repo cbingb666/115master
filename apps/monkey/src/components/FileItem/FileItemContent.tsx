@@ -93,7 +93,7 @@ const FileItemContent = defineComponent({
                 title={props.data.n || name.value.map(part => part.text).join('')}
               >
                 {name.value.map(part => part.matched
-                  ? <mark class="bg-primary/20 rounded-xs text-inherit">{part.text}</mark>
+                  ? <mark class="bg-primary/30 rounded-xs font-semibold text-[color-mix(in_oklab,var(--color-primary)_60%,var(--color-base-content))]">{part.text}</mark>
                   : part.text)}
               </span>
             </span>
