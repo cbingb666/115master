@@ -78,7 +78,8 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 | 触发方式 | 验证范围 |
 | -------- | -------- |
-| push main / pull_request | Lint、类型检查、单测、生产构建；UI light 与 Monkey dark 分别在独立 job 运行 |
+| push main | Lint、类型检查、单测、生产构建；UI light 与 Monkey dark 分别在独立 job 运行 |
+| pull_request | 上述日常检查；Build 成功后，由独立的 Upload PR Test Build 任务上传普通版测试包 |
 | workflow_dispatch | 上述基础检查、UI 四种环境与 Monkey 两种主题的完整矩阵、两套静态 Storybook 构建 |
 
 完整 CI 的入口是 GitHub Actions → CI → Run workflow；可选择待验证分支。它不会自动发布，也不会被同一分支的日常 CI 取消。何时运行由上方「验证范围」决定；局部 UI 调整不自动触发完整 CI。
@@ -87,7 +88,9 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 `Storybook Tests` 汇总两个包的结果，保留原有检查名称；任一包失败或变更检测失败时，汇总检查失败。
 
-精简浏览器测试、完整浏览器测试和单测使用独立的 Turbo 任务缓存。setup action 使用 `actions/cache` 保存 `.turbo`，按系统、架构、Node 版本、workflow、job、矩阵包和事件类型隔离，按提交保存并恢复同一命名空间的历史缓存；同一次冷启动的并行 job 不共享尚未保存的结果。
+`Upload PR Test Build` 依赖 Build 成功，上传 `115master.user.js` 和 `115master.meta.js`，以 PR 编号和构建 SHA 命名，保留 7 天。下载入口显示在 PR 的 Checks 提示和任务摘要中，操作步骤见 [下载 PR 测试包](../../CONTRIBUTING.md#下载-pr-测试包)。main 推送与手动 CI 不上传 PR 测试包；Build 跳过或失败时也不上传。
+
+精简浏览器测试、完整浏览器测试和单测使用独立的 Turbo 任务缓存。setup action 使用 `actions/cache` 保存 `.turbo`，默认按系统、架构、Node 版本、workflow、job、矩阵包和事件类型隔离，按提交保存并恢复同一命名空间的历史缓存；同一次冷启动的并行 job 不共享尚未保存的结果。PR 上传任务通过 `cache-job: build` 复用 Build 的缓存命名空间，在 Build 完成后恢复构建产物，缓存不可用时重新构建。
 
 共享 ESLint / TypeScript 配置纳入全局缓存输入；`CI` / `NODE_ENV`、构建的 `VITE_*` / `ANALYZE`、浏览器测试的 `VITEST_STORYBOOK` 参与相应任务哈希。UI build 的缓存输入排除包根目录 Markdown 说明文档；Story、测试、样式与构建配置仍保留，防止遗漏实际构建依赖。依赖安装使用冻结锁文件。
 
