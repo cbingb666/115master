@@ -28,6 +28,56 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
+export const SearchHighlights = meta.story({
+  name: '搜索命中词',
+  parameters: {
+    controls: { disable: true },
+    docs: { description: { story: '使用模拟的 ns 高亮 HTML 隔离颜色和标签，比较列表与卡片中的 Test-0 命中词。通过主题工具栏对照明暗主题；fixture 不代表已捕获的真实接口响应。' } },
+  },
+  render: () => ({
+    components: { FileItemContent },
+    setup: () => ({
+      files: [
+        { fid: 'em', n: 'Test-0 & notes.mp4', ns: '<em style="color:red;background:yellow">Test-0</em> &amp; notes.mp4' },
+        { fid: 'font', n: '旅行 Test-0.mp4', ns: '旅行 <font color="red" style="background:yellow">Test-0</font>.mp4' },
+        { fid: 'span', n: 'Test-0 - Test-0.mp4', ns: '<span style="color:red;background:yellow">Test-0</span> - <mark>Test-0</mark>.mp4' },
+      ].map(file => ({ ...file, fc: 1, t: 0 }) as Share.Entity.FilesItem),
+    }),
+    template: `
+      <div class="grid w-[40rem] gap-8">
+        <section aria-label="搜索结果列表" class="grid gap-4">
+          <h2 class="text-sm font-medium">列表</h2>
+          <div v-for="file in files" :key="file.fid" class="group" data-view-type="list">
+            <FileItemContent :data="file" :path-select="false" />
+          </div>
+        </section>
+        <section aria-label="搜索结果卡片" class="grid grid-cols-3 gap-4">
+          <h2 class="col-span-3 text-sm font-medium">卡片</h2>
+          <div v-for="file in files" :key="file.fid" class="group flex min-w-0 flex-col rounded-box bg-base-200 p-3" data-view-type="card">
+            <FileItemContent :data="file" :path-select="false" />
+          </div>
+        </section>
+      </div>
+    `,
+  }),
+})
+
+SearchHighlights.test('keeps search matches readable and aligned with the filename', async ({ canvasElement }) => {
+  const marks = within(canvasElement).getAllByRole('mark')
+  await expect(marks).toHaveLength(8)
+  for (const mark of marks) {
+    await expect(mark).toHaveTextContent('Test-0')
+    const style = getComputedStyle(mark)
+    const name = getComputedStyle(mark.parentElement!)
+    await expect(style.color).toBe(name.color)
+    await expect(style.fontSize).toBe(name.fontSize)
+    await expect(style.fontWeight).toBe(name.fontWeight)
+    await expect(style.fontStyle).toBe('normal')
+    await expect(style.verticalAlign).toBe('baseline')
+    await expect(style.backgroundColor).not.toBe('rgb(255, 255, 0)')
+  }
+})
+
 export const FilenameLengths = meta.story({
   name: '不同文件名长度',
   parameters: { controls: { disable: true } },
