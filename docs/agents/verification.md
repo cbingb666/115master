@@ -90,6 +90,8 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 `Upload PR Test Build` 依赖 Build 成功，使用 `actions/upload-artifact@v7` 上传两份产物：`archive: false` 的单文件 `115master.user.js`，以及包含该脚本和 `115master.meta.js`、以 PR 编号和构建 SHA 命名的 ZIP。保留时长使用仓库 Actions 的默认设置，不设置固定天数，到期自动删除。PR 的 Checks 提示提供脚本直接下载链接，任务摘要同时提供单文件和 ZIP 链接，操作步骤见 [下载 PR 测试包](../../CONTRIBUTING.md#下载-pr-测试包)。main 推送与手动 CI 不上传 PR 测试包；Build 跳过或失败时也不上传。
 
+`Comment PR Test Build` 为同仓库的普通 PR 在上传成功后创建或更新一条 `github-actions[bot]` 评论。`.github/workflows/pr-build-comment.yml` 通过 `workflow_run` 在 CI 结束后处理 Fork、Dependabot 等只读令牌场景，使用默认分支的通知脚本，只读取工件元数据，不下载或执行 PR 代码。该通知工作流须先合并到默认分支才会自动触发。脚本验证 PR 仍打开且头提交、来源仓库匹配；缺少有效工件时跳过，旧运行不覆盖新链接，重复通知不重复修改评论。评论脚本的 Node 测试随 CI Lint 任务运行。
+
 精简浏览器测试、完整浏览器测试和单测使用独立的 Turbo 任务缓存。setup action 使用 `actions/cache` 保存 `.turbo`，默认按系统、架构、Node 版本、workflow、job、矩阵包和事件类型隔离，按提交保存并恢复同一命名空间的历史缓存；同一次冷启动的并行 job 不共享尚未保存的结果。PR 上传任务通过 `cache-job: build` 复用 Build 的缓存命名空间，在 Build 完成后恢复构建产物，缓存不可用时重新构建。
 
 共享 ESLint / TypeScript 配置纳入全局缓存输入；`CI` / `NODE_ENV`、构建的 `VITE_*` / `ANALYZE`、浏览器测试的 `VITEST_STORYBOOK` 参与相应任务哈希。UI build 的缓存输入排除包根目录 Markdown 说明文档；Story、测试、样式与构建配置仍保留，防止遗漏实际构建依赖。依赖安装使用冻结锁文件。
