@@ -173,6 +173,9 @@ jobs:
     needs: pr-test-build
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pr-build-comment-${{ github.event.pull_request.head.repo.id }}-${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
