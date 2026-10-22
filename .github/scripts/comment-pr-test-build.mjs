@@ -60,8 +60,6 @@ export default async function comment({ github, context, core }) {
     `构建提交：\`${build[2]}\``,
     '',
     `[查看 CI 检查](${url})`,
-    '',
-    '下载需登录 GitHub。产物使用仓库 Actions 的默认保留时长，到期自动删除。',
   ].join('\n')
   if (existing?.body === body)
     return

@@ -71,7 +71,6 @@ test('creates one PR comment with the direct script and ZIP download links', asy
   assert.match(state.writes[0].body, /runs\/123\/artifacts\/789/)
   assert.ok(state.writes[0].body.includes(sha))
   assert.ok(state.writes[0].body.includes(merge))
-  assert.match(state.writes[0].body, /默认保留/)
 })
 
 test('updates the existing GitHub Actions comment instead of adding another', async () => {
