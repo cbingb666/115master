@@ -428,11 +428,19 @@ Tags.test('keeps more visible on touch devices regardless of viewport width', as
 async function touch(canvasElement: HTMLElement, section: string) {
   const { cdp } = await import('vitest/browser')
   const session = cdp() as CDPSession
-  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  const hovering = matchMedia('(hover: hover)').matches
+  const points = navigator.maxTouchPoints
+  const { targetInfo } = await session.send('Target.getTargetInfo')
+  /** 临时会话拥有触屏覆盖；断开时恢复原设备能力，避免影响后续 Story。 */
+  const { sessionId } = await session.send('Target.attachToTarget', { targetId: targetInfo.targetId, flatten: false })
   try {
+    await session.send('Target.sendMessageToTarget', {
+      sessionId,
+      message: JSON.stringify({ id: 1, method: 'Emulation.setTouchEmulationEnabled', params: { enabled: true, maxTouchPoints: 1 } }),
+    })
     const canvas = within(canvasElement)
     const nav = within(await canvas.findByRole('navigation', { name: section }))
-    await expect(matchMedia('(hover: none)').matches).toBe(true)
+    await waitFor(() => expect(matchMedia('(hover: none)').matches).toBe(true))
     for (const button of nav.getAllByRole('button', { name: /^更多操作：/ })) {
       await expect(getComputedStyle(button).opacity).toBe('1')
       await expect(getComputedStyle(button).pointerEvents).toBe('auto')
@@ -444,6 +452,10 @@ async function touch(canvasElement: HTMLElement, section: string) {
     await userEvent.keyboard('{Escape}')
   }
   finally {
-    await session.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await session.send('Target.detachFromTarget', { sessionId })
+    await waitFor(() => {
+      expect(matchMedia('(hover: hover)').matches).toBe(hovering)
+      expect(navigator.maxTouchPoints).toBe(points)
+    })
   }
 }
