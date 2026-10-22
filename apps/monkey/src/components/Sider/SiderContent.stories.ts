@@ -177,6 +177,8 @@ Default.test('drags the whole shortcut row to reorder without navigating', async
     await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('1')
     await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
     await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+    await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
+    await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
   }
   finally {
     await mouse('mouseReleased', source)
@@ -191,6 +193,8 @@ Default.test('keeps clicks, slight movement, and the shortcut context menu worki
   await mouse('mouseReleased', source, 2)
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/zip'))
   await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
+  await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
+  await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
   await userEvent.pointer({ target: source, keys: '[MouseRight]' })
   const screen = within(canvasElement.ownerDocument.body)
   await waitFor(() => expect(screen.getByRole('menuitem', { name: '删除' })).toBeVisible())
@@ -201,7 +205,13 @@ Default.test('keeps clicks, slight movement, and the shortcut context menu worki
 Default.test('supports keyboard sorting and keeps file drops independent from sorting', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const source = await canvas.findByRole('link', { name: 'Test Zip' })
+  await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   source.focus()
+  await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(true))
   await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
   await waitFor(() => expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Video → Test Zip → 云下载'))
   await expect(source).toHaveFocus()

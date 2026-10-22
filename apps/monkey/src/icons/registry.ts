@@ -24,7 +24,7 @@ export const I = {
   TOP: 'custom:top',
   TOP_SOLID: 'custom:top-solid',
   MOVE: 'ion:arrow-forward',
-  DRAG_HANDLE: 'ion:reorder-two-outline',
+  DRAG_HANDLE: 'custom:drag-handle',
   SHORTCUT: 'ion:navigate-outline',
   LOCATION: 'ion:location-outline',
   RENAME: 'ion:create-outline',
