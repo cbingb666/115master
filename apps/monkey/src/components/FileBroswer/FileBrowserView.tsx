@@ -251,12 +251,6 @@ const FileBrowserView = defineComponent({
     /** 搜索默认收起为纯 icon 按钮，点击展开；移动端展开时隐藏操作按钮 */
     const showSearchBox = computed(() => searchExpanded.value)
     const showActions = computed(() => !searchExpanded.value)
-    const parent = computed(() => {
-      const path = explorer.path.value
-      if (keyword.value.trim() || nav.cid.value === '0' || path[path.length - 1]?.cid !== nav.cid.value)
-        return
-      return path[path.length - 2]
-    })
     const avatar = useActressAvatar(() => keyword.value.trim() || nav.cid.value === '0'
       ? undefined
       : explorer.path.value[explorer.path.value.length - 1]?.name)
@@ -510,29 +504,27 @@ const FileBrowserView = defineComponent({
           ]}
         >
           {(nav.back || nav.forward) && (
-            <div class="flex shrink-0 items-center gap-1" role="group" aria-label="浏览历史">
+            <div class="flex shrink-0 items-center gap-2" role="group" aria-label="浏览历史">
               <Tooltip content="后退">
                 <Button
                   aria-label="后退"
-                  variant="ghost"
+                  variant="glass-floating"
                   shape="circle"
-                  size="sm"
                   disabled={!props.active || !nav.canBack?.value}
                   onClick={() => props.active && nav.back?.()}
                 >
-                  <Icon name={I.LEFT} />
+                  <Icon class="text-xl" name={I.LEFT} />
                 </Button>
               </Tooltip>
               <Tooltip content="前进">
                 <Button
                   aria-label="前进"
-                  variant="ghost"
+                  variant="glass-floating"
                   shape="circle"
-                  size="sm"
                   disabled={!props.active || !nav.canForward?.value}
                   onClick={() => props.active && nav.forward?.()}
                 >
-                  <Icon name={I.RIGHT} />
+                  <Icon class="text-xl" name={I.RIGHT} />
                 </Button>
               </Tooltip>
             </div>
@@ -543,7 +535,7 @@ const FileBrowserView = defineComponent({
             path={explorer.path.value}
             icon={keyword.value.trim() ? I.SEARCH : nav.cid.value === '0' ? I.ALL_FILE : I.FILE_FOLDER}
             avatar={avatar.value}
-            parent={parent.value?.cid}
+            showParent={false}
             fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
             onNavigate={handleClickLocation}
             data-file-browser-path

@@ -25,6 +25,7 @@ export default defineComponent({
       default: I.FILE_FOLDER,
     },
     parent: String,
+    showParent: { type: Boolean, default: true },
     dragging: Boolean,
     onDragMove: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
     onNavigate: {
@@ -241,13 +242,13 @@ export default defineComponent({
 
     return () => (
       <div role="group" aria-label="目录导航" class="ui-z-raised relative flex min-w-0 items-center gap-2">
-        {props.onDragMove && props.parent !== undefined
+        {props.showParent && (props.onDragMove && props.parent !== undefined
           ? (
               <FileDndTarget cid={props.parent} onDrop={(items: Share.Entity.FilesItem[]) => props.parent !== undefined && props.onDragMove?.(props.parent, items)}>
                 {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => <div ref={targetProps.ref} class="shrink-0">{back(hovering)}</div> }}
               </FileDndTarget>
             )
-          : back()}
+          : back())}
         <div
           ref={anchor}
           class={['min-w-0 *:w-full *:max-w-full *:min-w-0', loading.value && 'w-48']}
