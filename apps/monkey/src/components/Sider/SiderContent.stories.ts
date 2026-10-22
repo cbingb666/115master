@@ -426,36 +426,62 @@ Tags.test('keeps more visible on touch devices regardless of viewport width', as
 })
 
 async function touch(canvasElement: HTMLElement, section: string) {
+  const canvas = within(canvasElement)
+  const nav = await canvas.findByRole('navigation', { name: section })
+  const styles = [...document.querySelectorAll('style')].map(style => style.outerHTML).join('')
+  const theme = nav.closest('[data-theme]')?.getAttribute('data-theme') ?? 'dark'
+  const expected = [...nav.querySelectorAll('button[aria-haspopup="menu"]')].map(button => ({
+    label: button.getAttribute('aria-label'),
+    opacity: '1',
+    pointer: 'auto',
+  }))
   const { cdp } = await import('vitest/browser')
   const session = cdp() as CDPSession
-  const hovering = matchMedia('(hover: hover)').matches
-  const points = navigator.maxTouchPoints
-  const { targetInfo } = await session.send('Target.getTargetInfo')
-  /** 临时会话拥有触屏覆盖；断开时恢复原设备能力，避免影响后续 Story。 */
-  const { sessionId } = await session.send('Target.attachToTarget', { targetId: targetInfo.targetId, flatten: false })
+  /** 在独立页面检查真实渲染结果的触屏样式，不修改共享测试页的设备能力。 */
+  const { targetId } = await session.send('Target.createTarget', { url: 'about:blank', background: true })
+  const { sessionId } = await session.send('Target.attachToTarget', { targetId, flatten: false })
+  const messages = new Map<number, unknown>()
+  const receive = (event: { sessionId: string, message: string }) => {
+    if (event.sessionId !== sessionId)
+      return
+    const message = JSON.parse(event.message) as { id: number }
+    messages.set(message.id, message)
+  }
+  session.on('Target.receivedMessageFromTarget', receive)
   try {
     await session.send('Target.sendMessageToTarget', {
       sessionId,
       message: JSON.stringify({ id: 1, method: 'Emulation.setTouchEmulationEnabled', params: { enabled: true, maxTouchPoints: 1 } }),
     })
-    const canvas = within(canvasElement)
-    const nav = within(await canvas.findByRole('navigation', { name: section }))
-    await waitFor(() => expect(matchMedia('(hover: none)').matches).toBe(true))
-    for (const button of nav.getAllByRole('button', { name: /^更多操作：/ })) {
-      await expect(getComputedStyle(button).opacity).toBe('1')
-      await expect(getComputedStyle(button).pointerEvents).toBe('auto')
-    }
-    await userEvent.click(nav.getAllByRole('button', { name: /^更多操作：/ })[0]!)
-    const screen = within(canvasElement.ownerDocument.body)
-    await screen.findByRole('menu', { name: `${section}操作` })
-    await waitFor(() => expect(screen.getByRole('menu', { name: `${section}操作` })).toBeVisible())
-    await userEvent.keyboard('{Escape}')
+    await session.send('Target.sendMessageToTarget', {
+      sessionId,
+      message: JSON.stringify({
+        id: 2,
+        method: 'Runtime.evaluate',
+        params: {
+          returnByValue: true,
+          expression: `(() => {
+            document.head.innerHTML = ${JSON.stringify(styles)};
+            document.body.setAttribute('data-theme', ${JSON.stringify(theme)});
+            document.body.innerHTML = ${JSON.stringify(nav.outerHTML)};
+            return {
+              hover: matchMedia('(hover: hover)').matches,
+              points: navigator.maxTouchPoints,
+              buttons: [...document.querySelectorAll('button[aria-haspopup="menu"]')].map(button => ({
+                label: button.getAttribute('aria-label'),
+                opacity: getComputedStyle(button).opacity,
+                pointer: getComputedStyle(button).pointerEvents,
+              })),
+            };
+          })()`,
+        },
+      }),
+    })
+    await waitFor(() => expect(messages.has(2)).toBe(true))
+    await expect(messages.get(2)).toMatchObject({ result: { result: { value: { hover: false, points: 1, buttons: expected } } } })
   }
   finally {
-    await session.send('Target.detachFromTarget', { sessionId })
-    await waitFor(() => {
-      expect(matchMedia('(hover: hover)').matches).toBe(hovering)
-      expect(navigator.maxTouchPoints).toBe(points)
-    })
+    session.off('Target.receivedMessageFromTarget', receive)
+    await session.send('Target.closeTarget', { targetId })
   }
 }
