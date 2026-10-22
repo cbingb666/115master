@@ -52,6 +52,8 @@ export function useFileSelection(options: FileSelectionOptions) {
     data: item,
     dragging: dragging && options.selected.has(item),
     pathSelect: false,
+    menuOpen: selection.menu.value !== null && getFilesItemId(selection.menu.value.item) === getFilesItemId(item),
+    onMore: (position: { x: number, y: number }) => selection.openMenu(item, position),
     onChecked: (checked: boolean) => selection.set(item, checked),
     dragPayload: dragPayload(item),
     onDragMove: (cid: string, items: Share.Entity.FilesItem[]) => options.onDragMove?.(cid, items),

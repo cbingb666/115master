@@ -138,14 +138,23 @@ const FileBrowserView = defineComponent({
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
 
-    function handleContextmenu(item: Share.Entity.FilesItem, e: MouseEvent) {
+    function openMenu(item: Share.Entity.FilesItem, position: { x: number, y: number }) {
       if (!props.active)
         return
-      e.preventDefault()
       contextmenuItem.value = item
-      contextmenuPosition.value = { x: e.clientX, y: e.clientY }
+      contextmenuPosition.value = position
       contextmenuShow.value = true
     }
+
+    function handleContextmenu(item: Share.Entity.FilesItem, e: MouseEvent) {
+      e.preventDefault()
+      openMenu(item, { x: e.clientX, y: e.clientY })
+    }
+
+    watch(contextmenuShow, (open) => {
+      if (!open)
+        contextmenuItem.value = null
+    }, { flush: 'sync' })
 
     async function handleNewFolder() {
       if (!props.active)
@@ -757,6 +766,8 @@ const FileBrowserView = defineComponent({
                 asc={explorer.asc.value}
                 onClick={() => handleClickItem(item)}
                 onContextmenu={(e: MouseEvent) => handleContextmenu(item, e)}
+                menuOpen={contextmenuShow.value && contextmenuItem.value === item}
+                onMore={position => openMenu(item, position)}
               >
                 {{
                   thumbnail: (thumbnailProps: ThumbnailProps) => (

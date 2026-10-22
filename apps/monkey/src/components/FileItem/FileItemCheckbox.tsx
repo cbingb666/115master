@@ -5,6 +5,10 @@ import { defineComponent } from 'vue'
 const FileItemCheckbox = defineComponent({
   name: 'FileItemCheckbox',
   props: {
+    viewType: {
+      type: String as PropType<'card' | 'list'>,
+      default: 'list',
+    },
     name: {
       type: String,
       required: true,
@@ -72,6 +76,7 @@ const FileItemCheckbox = defineComponent({
         props.selectMode
           ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]'
           : 'pointer-events-none group-data-[view-type=list]:-translate-x-9',
+        !props.selectMode && props.viewType === 'card' && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
       ]}
       >
         <input
@@ -88,6 +93,7 @@ const FileItemCheckbox = defineComponent({
             props.selectMode
               ? 'group-data-[view-type=card]:opacity-100'
               : 'group-data-[view-type=card]:opacity-0',
+            !props.selectMode && props.viewType === 'card' && 'group-data-[view-type=card]:group-hover:opacity-100 group-data-[view-type=card]:group-has-[:focus-visible]:opacity-100',
             !props.checked && `
               group-data-[view-type=card]:border-black/25
               group-data-[view-type=card]:bg-white/85
@@ -97,7 +103,7 @@ const FileItemCheckbox = defineComponent({
           ]}
           v-show={!props.pathSelect}
           checked={props.checked}
-          tabindex={props.selectMode ? 0 : -1}
+          tabindex={props.selectMode || props.viewType === 'card' ? 0 : -1}
           type="checkbox"
           aria-label={`选择 ${props.name}`}
           onInput={(e) => {

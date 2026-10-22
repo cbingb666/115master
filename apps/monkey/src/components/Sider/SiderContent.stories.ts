@@ -21,7 +21,7 @@ const meta = preview.meta({
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
-    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放；拖动达到阈值后才排序，右键保持原有操作菜单。快捷入口和标签的更多按钮在悬停、聚焦及菜单打开时显示，触屏常显。' } },
+    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放；拖动达到阈值后才排序，右键保持原有操作菜单。快捷入口和标签的更多按钮在悬停、键盘聚焦或菜单打开时显示，触屏常显。' } },
   },
   render: () => ({
     setup() {
@@ -235,7 +235,7 @@ Default.test('supports keyboard sorting and keeps file drops independent from so
 })
 
 Default.test('reveals shortcut actions and opens by mouse or keyboard without navigating or sorting', async ({ canvasElement }) => {
-  const { page } = await import('vitest/browser')
+  const { page, userEvent: input } = await import('vitest/browser')
   const canvas = within(canvasElement)
   const screen = within(canvasElement.ownerDocument.body)
   const link = await canvas.findByRole('link', { name: 'Test Zip' })
@@ -264,19 +264,20 @@ Default.test('reveals shortcut actions and opens by mouse or keyboard without na
   await page.elementLocator(menu).hover()
   await expect(getComputedStyle(button).opacity).toBe('1')
   await expect(button).toHaveAttribute('aria-expanded', 'true')
-  await userEvent.keyboard('{Escape}')
+  await page.elementLocator(canvas.getByLabelText('当前位置')).click()
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   await expect(button).toHaveAttribute('aria-expanded', 'false')
-  await expect(button).toHaveFocus()
+  await expect(getComputedStyle(button).opacity).toBe('0')
 
   link.focus()
-  await userEvent.tab()
+  await input.keyboard('{Tab}')
   await expect(button).toHaveFocus()
+  await expect(getComputedStyle(button).opacity).toBe('1')
   for (const key of ['{Enter}', ' ']) {
-    await userEvent.keyboard(key)
+    await input.keyboard(key)
     await screen.findByRole('menu', { name: '快捷入口操作' })
     await waitFor(() => expect(screen.getByRole('menu', { name: '快捷入口操作' })).toBeVisible())
-    await userEvent.keyboard('{Escape}')
+    await input.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     await expect(button).toHaveFocus()
   }
@@ -364,7 +365,7 @@ export const Tags = meta.story({
   }),
 })
 
-Tags.test('reveals more on hover without moving text and keeps it visible while the menu is open', async ({ canvasElement }) => {
+Tags.test('keeps more visible while its menu is open and hides it after mouse dismissal', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const canvas = within(canvasElement)
   const screen = within(canvasElement.ownerDocument.body)
@@ -382,7 +383,7 @@ Tags.test('reveals more on hover without moving text and keeps it visible while 
   await waitFor(() => expect(getComputedStyle(button).opacity).toBe('1'))
   await expect(text.getBoundingClientRect().width).toBe(bounds.width)
   await expect(text.getBoundingClientRect().x).toBe(bounds.x)
-  await userEvent.click(button)
+  await page.elementLocator(button).click()
   const menu = await screen.findByRole('menu', { name: '标签操作' })
   await waitFor(() => {
     expect(within(menu).getByRole('menuitem', { name: '编辑' })).toBeVisible()
@@ -394,27 +395,28 @@ Tags.test('reveals more on hover without moving text and keeps it visible while 
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive?tags=7')
   await expect(getComputedStyle(selected).backgroundColor).toBe(background)
-  await userEvent.keyboard('{Escape}')
+  await page.elementLocator(canvas.getByLabelText('当前位置')).click()
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
-  await expect(button).toHaveFocus()
+  await expect(getComputedStyle(button).opacity).toBe('0')
   await expect(button).toHaveAttribute('aria-expanded', 'false')
 })
 
 Tags.test('opens with Enter and Space after tabbing from the tag link and restores focus on Escape', async ({ canvasElement }) => {
+  const { userEvent: input } = await import('vitest/browser')
   const canvas = within(canvasElement)
   const screen = within(canvasElement.ownerDocument.body)
   const nav = within(await canvas.findByRole('navigation', { name: '标签' }))
   const link = nav.getByRole('link', { name: 'Uncensored' })
   const button = nav.getByRole('button', { name: '更多操作：Uncensored' })
   link.focus()
-  await userEvent.tab()
+  await input.keyboard('{Tab}')
   await expect(button).toHaveFocus()
   await expect(getComputedStyle(button).opacity).toBe('1')
   for (const key of ['{Enter}', ' ']) {
-    await userEvent.keyboard(key)
+    await input.keyboard(key)
     await screen.findByRole('menu', { name: '标签操作' })
     await waitFor(() => expect(screen.getByRole('menu', { name: '标签操作' })).toBeVisible())
-    await userEvent.keyboard('{Escape}')
+    await input.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
     await expect(button).toHaveFocus()
   }
