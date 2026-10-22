@@ -10,6 +10,18 @@
       </span>
     </template>
 
+    <Button
+      class="ui-z-cover absolute top-4 right-4"
+      variant="glass-floating"
+      shape="circle"
+      size="sm"
+      aria-label="关闭"
+      title="关闭"
+      @click="statistics.visible.value = false"
+    >
+      <Icon :name="I.CLOSE" aria-hidden="true" />
+    </Button>
+
     <div :class="styles.sections">
       <!-- Player Core -->
       <div :class="styles.section.wrapper">
@@ -132,12 +144,6 @@
         </div>
       </div>
     </div>
-
-    <template #actions>
-      <Button variant="glass-floating" @click="statistics.visible.value = false">
-        关闭
-      </Button>
-    </template>
   </Dialog>
 </template>
 
@@ -150,7 +156,7 @@ import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 const styles = clsx({
-  title: 'flex items-center gap-2',
+  title: 'flex items-center gap-2 pr-10',
   sections: 'space-y-6 text-sm',
   // 章节样式
   section: {
