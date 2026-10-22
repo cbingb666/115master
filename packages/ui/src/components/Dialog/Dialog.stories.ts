@@ -1,5 +1,5 @@
 import type { DialogProps, DialogSize } from '@115master/ui'
-import { Button, Dialog, DialogHeader } from '@115master/ui'
+import { Button, Dialog, DialogHeader, Input } from '@115master/ui'
 import { useArgs } from 'storybook/preview-api'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
@@ -465,7 +465,7 @@ export const Dismissal = meta.story({
     controls: { disable: true },
   },
   render: () => ({
-    components: { Button, Dialog },
+    components: { Button, Dialog, Input },
     setup() {
       const open = ref('')
       const reason = ref('none')
@@ -502,6 +502,7 @@ export const Dismissal = meta.story({
           @update:open="open = $event ? 'default' : ''"
           @close="reason = $event"
         >
+          <Input aria-label="Draft name" value="Unsaved name" />
           <template #actions>
             <Button @click="open = ''">Close default policy</Button>
           </template>
@@ -570,6 +571,34 @@ Dismissal.test('proves Escape and backdrop close policies', async ({ canvasEleme
   await expect(dialog).toHaveAttribute('open')
   await expect(reason).toHaveTextContent('none')
   await userEvent.click(canvas.getByRole('button', { name: 'Close backdrop-protected' }))
+  await hidden(dialog)
+})
+
+Dismissal.test('preserves input when a pointer gesture crosses the backdrop', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: 'Open default policy' }))
+  const dialog = await canvas.findByRole('dialog', { name: 'Default close policy' })
+  const input = within(dialog).getByRole('textbox', { name: 'Draft name' })
+  const reason = canvasElement.querySelector('[data-ui-dialog-reason]')
+
+  await userEvent.pointer([
+    { keys: '[MouseLeft>]', target: input },
+    { target: dialog },
+    { keys: '[/MouseLeft]', target: dialog },
+  ])
+  await expect(reason).toHaveTextContent('none')
+  await expect(dialog).toHaveAttribute('open')
+  await expect(input).toHaveValue('Unsaved name')
+
+  await userEvent.pointer([
+    { keys: '[MouseLeft>]', target: dialog },
+    { keys: '[/MouseLeft]', target: input },
+  ])
+  await expect(reason).toHaveTextContent('none')
+  await expect(dialog).toHaveAttribute('open')
+
+  await userEvent.click(dialog)
+  await waitFor(() => expect(reason).toHaveTextContent('backdrop'))
   await hidden(dialog)
 })
 
