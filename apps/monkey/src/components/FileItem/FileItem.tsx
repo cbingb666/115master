@@ -26,6 +26,10 @@ const FileItem = defineComponent({
       type: Object as PropType<Share.Entity.FilesItem>,
       required: true,
     },
+    keyword: {
+      type: String,
+      default: '',
+    },
     index: {
       type: Number,
       default: 0,
@@ -250,6 +254,7 @@ const FileItem = defineComponent({
               {/* 内容区域 */}
               <FileItemContent
                 data={props.data}
+                keyword={props.keyword}
                 pathSelect={props.pathSelect}
               />
             </Link>

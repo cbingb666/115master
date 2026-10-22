@@ -807,6 +807,7 @@ const Drive = defineComponent({
                 setsize={items.value.length}
                 viewType={viewType.value}
                 selectMode={selectMode.value}
+                keyword={store.isSearch || store.query.tags ? store.query.keyword : ''}
                 cid={store.nav.cid}
                 order={store.order}
                 asc={store.asc}

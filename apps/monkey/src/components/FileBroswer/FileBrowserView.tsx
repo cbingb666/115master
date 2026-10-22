@@ -755,6 +755,7 @@ const FileBrowserView = defineComponent({
                 class="data-[view-type=list]:px-6"
                 key={getFilesItemId(item)}
                 data={item}
+                keyword={keyword.value}
                 index={index}
                 setsize={explorer.items.value.length}
                 pathSelect={true}
