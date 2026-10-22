@@ -80,6 +80,8 @@ function mockIntersectionObserver() {
 }
 
 function mountItem(options: {
+  data?: Share.Entity.FilesItem
+  keyword?: string
   checked?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
@@ -118,6 +120,49 @@ afterEach(() => {
 })
 
 describe('fileItem', () => {
+  it.each(['list', 'card'] as const)('%s 视图在接口未返回高亮 HTML 时仍标出搜索命中词', (viewType) => {
+    const root = mountItem({
+      data: { fc: 1, fid: 'search', n: 'Test-0-3600.mp4', ns: 'Test-0-3600.mp4' } as Share.Entity.FilesItem,
+      keyword: 'Test-0',
+      viewType,
+    })
+
+    expect(root.querySelector('mark')?.textContent).toBe('Test-0')
+    expect(root.querySelector('[title="Test-0-3600.mp4"]')?.textContent).toBe('Test-0-3600.mp4')
+  })
+
+  it('搜索词按字面量匹配，忽略大小写并保留每次命中的原文', () => {
+    const root = mountItem({
+      data: { fc: 1, fid: 'search', n: '[Test.0]+test-[test.0]+.mp4' } as Share.Entity.FilesItem,
+      keyword: '  [test.0]+  ',
+    })
+
+    expect([...root.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['[Test.0]+', '[test.0]+'])
+  })
+
+  it('忽略服务端高亮样式，按当前搜索词渲染纯文本文件名', () => {
+    const name = '<Test-0> & Test-1.mp4'
+    const root = mountItem({
+      data: { fc: 1, fid: 'search', n: name, ns: '<font style="color:red;background:yellow">Test-0</font> &amp; Test-1.mp4' } as Share.Entity.FilesItem,
+      keyword: 'Test-1',
+    })
+
+    expect([...root.querySelectorAll('[title]')].find(node => node.getAttribute('title') === name)?.textContent).toBe(name)
+    expect(root.querySelector('mark')?.textContent).toBe('Test-1')
+    expect(root.querySelector('font')).toBeNull()
+  })
+
+  it('无搜索词或没有命中时保持文件名原文', () => {
+    for (const keyword of ['', '   ', 'other']) {
+      const root = mountItem({
+        data: { fc: 1, fid: 'search', n: 'Test-0-3600.mp4' } as Share.Entity.FilesItem,
+        keyword,
+      })
+      expect(root.querySelector('mark')).toBeNull()
+      expect(root.querySelector('[title="Test-0-3600.mp4"]')?.textContent).toBe('Test-0-3600.mp4')
+    }
+  })
+
   it('把框选标识透传到真实根元素', () => {
     const root = document.createElement('div')
     document.body.appendChild(root)

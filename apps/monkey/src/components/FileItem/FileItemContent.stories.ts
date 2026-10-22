@@ -78,6 +78,53 @@ SearchHighlights.test('keeps search matches readable and aligned with the filena
   }
 })
 
+export const SearchMatches = meta.story({
+  name: '按搜索词高亮',
+  parameters: { controls: { disable: true } },
+  render: () => ({
+    components: { FileItemContent },
+    setup: () => ({
+      views: ['list', 'card'],
+      files: [
+        { fid: 'long', fc: 1, n: 'Test-0-3600.mp4', ns: '<font color="red" style="background:yellow">Test-0</font>-3600.mp4' },
+        { fid: 'short', fc: 1, n: 'Test-0-120s.mp4', ns: 'Test-0-120s.mp4' },
+      ],
+    }),
+    template: `
+      <div class="grid max-w-2xl gap-8">
+        <section v-for="view in views" :key="view" :aria-label="view === 'list' ? '列表搜索结果' : '卡片搜索结果'">
+          <h2 class="mb-4">{{ view === 'list' ? '列表搜索结果' : '卡片搜索结果' }} · 搜索：Test-0</h2>
+          <div :class="view === 'card' ? 'grid grid-cols-2 gap-4' : 'grid gap-4'">
+            <div v-for="file in files" :key="file.fid" class="group min-w-0" :data-view-type="view">
+              <FileItemContent :data="file" keyword="Test-0" :path-select="false" />
+            </div>
+          </div>
+        </section>
+      </div>
+    `,
+  }),
+})
+
+SearchMatches.test('shows readable search matches with consistent typography', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  for (const label of ['列表搜索结果', '卡片搜索结果']) {
+    const region = canvas.getByRole('region', { name: label })
+    const marks = within(region).getAllByRole('mark')
+    await expect(marks).toHaveLength(2)
+    for (const mark of marks) {
+      await expect(mark).toHaveTextContent('Test-0')
+      const style = getComputedStyle(mark)
+      const text = getComputedStyle(mark.parentElement!)
+      await expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+      await expect(style.color).toBe(text.color)
+      await expect(style.fontSize).toBe(text.fontSize)
+      await expect(style.lineHeight).toBe(text.lineHeight)
+      await expect(style.fontStyle).toBe('normal')
+      await expect(mark.parentElement).toHaveAttribute('title', mark.parentElement!.textContent!)
+    }
+  }
+})
+
 export const FilenameLengths = meta.story({
   name: '不同文件名长度',
   parameters: { controls: { disable: true } },

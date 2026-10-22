@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import { format } from '@115master/utils'
+import { escapeRegExp } from 'lodash'
 import { computed, defineComponent } from 'vue'
 import { router } from '@/app/router'
 import { FileTag } from '@/components/FileTag'
@@ -24,6 +25,10 @@ const FileItemContent = defineComponent({
       type: Object as PropType<Share.Entity.FilesItem>,
       required: true,
     },
+    keyword: {
+      type: String,
+      default: '',
+    },
     pathSelect: {
       type: Boolean,
       required: true,
@@ -31,6 +36,11 @@ const FileItemContent = defineComponent({
   },
   setup(props) {
     const name = computed(() => {
+      /** 优先按当前搜索词匹配原文，避免 ns 缺少高亮标记时丢失命中反馈。 */
+      if (props.keyword.trim()) {
+        return props.data.n.split(new RegExp(`(${escapeRegExp(props.keyword.trim())})`, 'gi'))
+          .map((text, index) => ({ text, matched: index % 2 === 1 }))
+      }
       if (!props.data.ns)
         return [{ text: props.data.n, matched: false }]
 
