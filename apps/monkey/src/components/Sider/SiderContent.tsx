@@ -7,7 +7,7 @@ import { Api } from '@115master/drive115'
 import { ActionMenu, Button, DndMonitor, DndSource } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver, useScroll } from '@vueuse/core'
-import { computed, defineComponent, onBeforeMount, ref, TransitionGroup } from 'vue'
+import { computed, defineComponent, onBeforeMount, onBeforeUnmount, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
@@ -80,21 +80,15 @@ const SiderContent = defineComponent({
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
     const dragging = ref('')
+    const sorting = ref(false)
+    const overList = ref(false)
     const sourceIndex = computed(() => shortcuts.items.findIndex(item => item.id === dragging.value))
     const targetIndex = ref(-1)
     const list = ref<HTMLElement>()
     const dragOffset = { x: 16, y: 16 }
     const dragWidth = ref(192)
-    const projected = computed(() => {
-      if (sourceIndex.value < 0 || targetIndex.value < 0 || sourceIndex.value === targetIndex.value)
-        return shortcuts.items
-      const next = [...shortcuts.items]
-      const [item] = next.splice(sourceIndex.value, 1)
-      if (!item)
-        return shortcuts.items
-      next.splice(targetIndex.value, 0, item)
-      return next
-    })
+    let cleanup: (() => void) | undefined
+    onBeforeUnmount(() => cleanup?.())
 
     const percent = computed(() => {
       const allUse = spaceInfo?.state?.data?.space_info?.all_use?.size ?? 0
@@ -166,6 +160,9 @@ const SiderContent = defineComponent({
     }
 
     function start(id: string, event: PointerEvent, source: DndSourceBindings) {
+      if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return
+      cleanup?.()
       const row = (event.currentTarget as HTMLElement).closest<HTMLElement>('[data-app-shortcut-id]')
       if (row) {
         const bounds = row.getBoundingClientRect()
@@ -175,18 +172,18 @@ const SiderContent = defineComponent({
       }
       dragging.value = id
       targetIndex.value = sourceIndex.value
-      let overList = true
+      overList.value = true
       const move = (pointer: PointerEvent) => {
         const ul = list.value?.querySelector('ul')
         const row = ul?.firstElementChild as HTMLElement | null
         if (!ul || !row)
           return
         const bounds = ul.getBoundingClientRect()
-        overList = pointer.clientX >= bounds.left
+        overList.value = pointer.clientX >= bounds.left
           && pointer.clientX <= bounds.right
           && pointer.clientY >= bounds.top
           && pointer.clientY <= bounds.bottom
-        if (!overList)
+        if (!overList.value)
           return
         const style = getComputedStyle(ul)
         const height = row.offsetHeight
@@ -198,13 +195,14 @@ const SiderContent = defineComponent({
         document.removeEventListener('pointermove', move)
         document.removeEventListener('pointerup', drop, true)
         document.removeEventListener('pointercancel', cancel, true)
-        queueMicrotask(() => {
-          dragging.value = ''
-          targetIndex.value = -1
-        })
+        dragging.value = ''
+        sorting.value = false
+        overList.value = false
+        targetIndex.value = -1
+        cleanup = undefined
       }
       function drop() {
-        if (overList) {
+        if (sorting.value && overList.value) {
           const target = shortcuts.items[targetIndex.value]
           if (target)
             void shortcuts.move(id, target.id)
@@ -217,7 +215,18 @@ const SiderContent = defineComponent({
       document.addEventListener('pointermove', move)
       document.addEventListener('pointerup', drop, true)
       document.addEventListener('pointercancel', cancel, true)
+      cleanup = clear
       source.onPointerdown(event)
+    }
+
+    function reorder(id: string, event: KeyboardEvent) {
+      if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key))
+        return
+      event.preventDefault()
+      const index = shortcuts.items.findIndex(item => item.id === id)
+      const target = shortcuts.items[index + (event.key === 'ArrowUp' ? -1 : 1)]
+      if (target)
+        void shortcuts.move(id, target.id)
     }
 
     return () => (
@@ -255,9 +264,12 @@ const SiderContent = defineComponent({
         >
           <div ref={content}>
             {shortcuts.items.length > 0 && (
-              <nav aria-label="快捷入口">
-                <h2 class="text-base-content/50 mb-1 flex h-(--sider-heading-height) items-center border border-transparent px-4 text-xs font-medium">
-                  快捷入口
+              <nav class="group/shortcuts" aria-label="快捷入口">
+                <h2 class="text-base-content/50 mb-1 flex h-(--sider-heading-height) items-center justify-between gap-2 border border-transparent px-4 text-xs font-medium">
+                  <span>快捷入口</span>
+                  <span class="ui-text-muted font-normal opacity-0 transition-opacity duration-150 group-focus-within/shortcuts:opacity-100 group-hover/shortcuts:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                    拖动排序
+                  </span>
                 </h2>
                 <DndMonitor>
                   {{ default: ({ active }: { active: boolean }) => (
@@ -267,74 +279,72 @@ const SiderContent = defineComponent({
                       }}
                     >
                       <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
-                        <TransitionGroup moveClass="transition-transform duration-200 ease-[var(--ui-ease-standard)]">
-                          {(active ? projected.value : shortcuts.items).map(item => (
-                            <li
-                              key={item.id}
-                              class={[
-                                'group transition-[opacity,transform] duration-200 ease-[var(--ui-ease-standard)]',
-                                active && dragging.value === item.id ? 'opacity-0' : 'opacity-100',
-                              ]}
-                              data-app-shortcut-id={item.id}
-                              data-app-shortcut-sort-source={active && dragging.value === item.id}
-                              onContextmenu={event => openShortcutMenu(item.id, item.name, event)}
+                        {shortcuts.items.map((item, index) => (
+                          <li
+                            key={item.id}
+                            class={[
+                              'relative',
+                              active && sorting.value && overList.value && index === targetIndex.value && index !== sourceIndex.value && [
+                                'before:bg-primary before:pointer-events-none before:absolute before:inset-x-3 before:z-10 before:h-0.5 before:rounded-full',
+                                index < sourceIndex.value ? 'before:-top-px' : 'before:-bottom-px',
+                              ],
+                            ]}
+                            data-app-shortcut-id={item.id}
+                            data-app-shortcut-sort-source={active && dragging.value === item.id}
+                            onContextmenu={event => openShortcutMenu(item.id, item.name, event)}
+                          >
+                            <DndSource
+                              payload={() => {
+                                sorting.value = true
+                                return { id: item.id, type: 'shortcut' } satisfies ShortcutDrag
+                              }}
+                              offset={dragOffset}
                             >
-                              <DndSource
-                                payload={() => ({ id: item.id, type: 'shortcut' } satisfies ShortcutDrag)}
-                                offset={dragOffset}
-                              >
-                                {{
-                                  default: ({ sourceProps }: { sourceProps: DndSourceBindings }) => (
-                                    <FileDndTarget
-                                      cid={item.id}
-                                      onDrop={files => props.onDragMove(item.id, files)}
-                                    >
-                                      {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
-                                        <div ref={fileTarget.ref} class="relative h-9 sm:h-8">
-                                          <RouterLink
-                                            class={[
-                                              'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-3 pl-9 text-sm font-normal transition-[padding-left] duration-200 ease-[var(--ui-ease-standard)] data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8 md:pl-3 md:group-hover:pl-9 md:group-has-[button:focus-visible]:pl-9',
-                                              shortcutContext.value?.id === item.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
-                                            ]}
-                                            activeClass="bg-primary/10 border-primary/10 font-medium"
-                                            data-drop-zone={fileHovering}
-                                            title={item.name}
-                                            to={{ name: 'drive', params: { cid: item.id } }}
-                                          >
-                                            <LocationIcon avatar={avatars.value[item.name.trim()]} />
-                                            <span class="min-w-0 truncate">{item.name}</span>
-                                          </RouterLink>
-                                          <button
-                                            type="button"
-                                            aria-label={`拖动快捷入口：${item.name}`}
-                                            class="text-base-content/40 focus-visible:ring-primary absolute top-1/2 left-1 flex size-7 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-md opacity-100 transition-opacity duration-200 focus-visible:ring-2 focus-visible:outline-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-                                            onPointerdown={event => start(item.id, event, sourceProps)}
-                                          >
-                                            <Icon name={I.DRAG_HANDLE} size="lg" />
-                                          </button>
-                                        </div>
-                                      ) }}
-                                    </FileDndTarget>
-                                  ),
-                                  ghost: () => (
-                                    <div
-                                      class="bg-base-100/95 relative h-9 rounded-lg text-sm shadow-xl backdrop-blur-md sm:h-8"
-                                      style={`width:${dragWidth.value}px`}
-                                    >
-                                      <span class="flex h-full items-center gap-2 pr-3 pl-9">
-                                        <LocationIcon avatar={avatars.value[item.name.trim()]} />
-                                        <span class="min-w-0 truncate">{item.name}</span>
-                                      </span>
-                                      <span class="text-base-content/50 absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center">
-                                        <Icon name={I.DRAG_HANDLE} size="lg" />
-                                      </span>
-                                    </div>
-                                  ),
-                                }}
-                              </DndSource>
-                            </li>
-                          ))}
-                        </TransitionGroup>
+                              {{
+                                default: ({ sourceProps }: { sourceProps: DndSourceBindings }) => (
+                                  <FileDndTarget
+                                    cid={item.id}
+                                    onDrop={files => props.onDragMove(item.id, files)}
+                                  >
+                                    {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
+                                      <div ref={fileTarget.ref} class={['relative h-9 sm:h-8', active && dragging.value === item.id && 'opacity-20']}>
+                                        <RouterLink
+                                          class={[
+                                            'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary hover:bg-base-content/5 flex h-9 w-full cursor-grab touch-pan-y items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8',
+                                            shortcutContext.value?.id === item.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
+                                          ]}
+                                          activeClass="bg-primary/10 border-primary/10 font-medium"
+                                          data-drop-zone={fileHovering}
+                                          title={item.name}
+                                          aria-description="拖动排序，或按 Alt 加上、下方向键调整位置"
+                                          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                                          draggable={false}
+                                          to={{ name: 'drive', params: { cid: item.id } }}
+                                          onPointerdown={event => start(item.id, event, sourceProps)}
+                                          onKeydown={event => reorder(item.id, event)}
+                                        >
+                                          <LocationIcon avatar={avatars.value[item.name.trim()]} />
+                                          <span class="min-w-0 truncate">{item.name}</span>
+                                        </RouterLink>
+                                      </div>
+                                    ) }}
+                                  </FileDndTarget>
+                                ),
+                                ghost: () => (
+                                  <div
+                                    class="bg-base-100 relative h-9 rounded-lg text-sm shadow-xl sm:h-8"
+                                    style={`width:${dragWidth.value}px`}
+                                  >
+                                    <span class="flex h-full items-center gap-2 px-3">
+                                      <LocationIcon avatar={avatars.value[item.name.trim()]} />
+                                      <span class="min-w-0 truncate">{item.name}</span>
+                                    </span>
+                                  </div>
+                                ),
+                              }}
+                            </DndSource>
+                          </li>
+                        ))}
                       </ul>
                     </div>
                   ) }}
