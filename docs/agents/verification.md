@@ -52,7 +52,7 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 - monkey 的浏览器文件串行运行，避免原生指针与滚轮用例在多页面并发下偶发超时；仍执行两个主题的完整矩阵，不放宽断言或测试超时。
 - ui：`storybook-light`、`storybook-dark`、`storybook-reduced-motion`、`storybook-mobile`。
 - 两个包均使用 `vitest run --project="storybook-*"`，不会重复运行 unit project。
-- 日常 CI 使用独立的 `test:stories:ci`：ui 仅运行 `storybook-light`，monkey 仅运行 `storybook-dark`，并保留 monkey 的浏览器文件串行限制。完整命令与矩阵不变。
+- main 推送 CI 使用独立的 `test:stories:ci`：ui 仅运行 `storybook-light`，monkey 仅运行 `storybook-dark`，并保留 monkey 的浏览器文件串行限制。PR 不运行 Storybook 浏览器测试；完整命令与矩阵不变。
 - a11y：monkey 侧 `a11y.test: 'todo'`（存量违规，见「已知限制」），ui 侧 `'error'`。
 - 定向运行可在包级 `test:stories` 后追加 Story 文件；单个主题用 `pnpm --filter <pkg> exec vitest run --project=storybook-dark <story>`，Monkey 追加 `--browser.fileParallelism=false`。
 
@@ -79,14 +79,14 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 | 触发方式 | 验证范围 |
 | -------- | -------- |
 | push main | Lint、类型检查、单测、生产构建；UI light 与 Monkey dark 分别在独立 job 运行 |
-| pull_request | 上述日常检查；Build 成功后，由独立的 Upload PR Test Build 任务上传普通版测试包 |
+| pull_request | Lint、类型检查、单测、生产构建；跳过全部 Storybook 任务；Build 成功后，由独立的 Upload PR Test Build 任务上传普通版测试包 |
 | workflow_dispatch | 上述基础检查、UI 四种环境与 Monkey 两种主题的完整矩阵、两套静态 Storybook 构建 |
 
 完整 CI 的入口是 GitHub Actions → CI → Run workflow；可选择待验证分支。它不会自动发布，也不会被同一分支的日常 CI 取消。何时运行由上方「验证范围」决定；局部 UI 调整不自动触发完整 CI。
 
 仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，日常 CI 只执行变更检测和 Lint。源码、MDX、依赖、配置、脚本与工作流变化仍执行全部日常检查；无法确定比较基线时也执行全部检查。手动完整 CI 不受文档过滤影响。
 
-`Storybook Tests` 汇总两个包的结果，保留原有检查名称；任一包失败或变更检测失败时，汇总检查失败。
+`Storybook Tests` 在 main 推送与手动完整 CI 中汇总两个包的结果，保留原有检查名称；任一包失败或变更检测失败时，汇总检查失败。PR 跳过浏览器测试及汇总任务，不分配对应 runner。
 
 `Upload PR Test Build` 依赖 Build 成功，使用 `actions/upload-artifact@v7` 上传两份产物：`archive: false` 的单文件 `115master.user.js`，以及包含该脚本和 `115master.meta.js`、以 PR 编号和构建 SHA 命名的 ZIP。保留时长使用仓库 Actions 的默认设置，不设置固定天数，到期自动删除。PR 的 Checks 提示提供脚本直接下载链接，任务摘要同时提供单文件和 ZIP 链接，操作步骤见 [下载 PR 测试包](../../CONTRIBUTING.md#下载-pr-测试包)。main 推送与手动 CI 不上传 PR 测试包；Build 跳过或失败时也不上传。
 
@@ -96,7 +96,7 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 共享 ESLint / TypeScript 配置纳入全局缓存输入；`CI` / `NODE_ENV`、构建的 `VITE_*` / `ANALYZE`、浏览器测试的 `VITEST_STORYBOOK` 参与相应任务哈希。UI build 的缓存输入排除包根目录 Markdown 说明文档；Story、测试、样式与构建配置仍保留，防止遗漏实际构建依赖。依赖安装使用冻结锁文件。
 
-日常 CI 不拦截其他主题、窄屏和减弱动画专属问题；这些保障保留在手动完整 CI 与本地 `pnpm verify` 中。
+PR CI 不拦截 Storybook 浏览器测试覆盖的问题；main 推送仅检查 UI light / Monkey dark。完整主题、窄屏和减弱动画的保障保留在手动完整 CI 与本地 `pnpm verify` 中。
 
 ## 并行 agent 规约
 

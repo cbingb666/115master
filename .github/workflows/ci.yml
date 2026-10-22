@@ -72,7 +72,7 @@ jobs:
   storybook:
     name: Storybook Tests (${{ matrix.package }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -92,7 +92,7 @@ jobs:
   storybook-tests:
     name: Storybook Tests
     needs: [changes, storybook]
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - env:
