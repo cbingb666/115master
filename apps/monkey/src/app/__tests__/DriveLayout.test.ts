@@ -752,6 +752,36 @@ it('空白菜单在当前目录新建文件夹并刷新列表', async () => {
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
 })
 
+it.each([
+  { section: '标签', name: '待整理', actions: ['编辑', '删除'] },
+  { section: '快捷入口', name: '旅行资料', actions: ['删除'] },
+])('点击 $section 更多打开原有菜单，不改变导航，关闭后恢复按钮状态和焦点', async ({ section, name, actions }) => {
+  const root = await mount()
+  const nav = root.querySelector(`nav[aria-label="${section}"]`)!
+  const button = nav.querySelector<HTMLButtonElement>(`button[aria-label="更多操作：${name}"]`)
+  expect(button).not.toBeNull()
+  const path = router.currentRoute.value.fullPath
+  nav.querySelector<HTMLAnchorElement>('a')!.focus()
+  button!.click()
+
+  await vi.waitFor(() => {
+    const menu = document.querySelector(`[role="menu"][aria-label="${section}操作"]`)
+    expect(menu).not.toBeNull()
+    expect([...menu!.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(actions)
+  })
+  expect(button!.getAttribute('aria-expanded')).toBe('true')
+  expect(button!.getAttribute('aria-haspopup')).toBe('menu')
+  expect(router.currentRoute.value.fullPath).toBe(path)
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(button!.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+  })
+  expect(router.currentRoute.value.fullPath).toBe(path)
+})
+
 it.each(['快捷入口', '标签'])('%s 的右键目标保持高亮，关闭菜单后恢复且不改变导航', async (section) => {
   const root = await mount()
   const link = root.querySelector<HTMLAnchorElement>(`nav[aria-label="${section}"] a`)!

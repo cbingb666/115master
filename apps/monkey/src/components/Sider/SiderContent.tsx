@@ -125,10 +125,42 @@ const SiderContent = defineComponent({
       },
     }]]
 
-    function openShortcutMenu(id: string, name: string, event: MouseEvent) {
+    function position(event: MouseEvent) {
       event.preventDefault()
+      const target = event.currentTarget as HTMLElement
+      if (event.type === 'click')
+        target.focus({ preventScroll: true })
+      const bounds = target.getBoundingClientRect()
+      return event.type === 'contextmenu'
+        ? { x: event.clientX, y: event.clientY }
+        : { x: bounds.left, y: bounds.bottom }
+    }
+
+    function more(name: string, open: boolean, onClick: (event: MouseEvent) => void) {
+      return (
+        <Button
+          variant="ghost"
+          size="xs"
+          shape="circle"
+          class={[
+            'text-base-content/60 absolute top-1/2 right-1 -translate-y-1/2',
+            !open && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:pointer-events-auto [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100',
+          ]}
+          aria-label={`更多操作：${name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title="更多"
+          onClick={onClick}
+        >
+          <Icon name={I.MORE} size="sm" aria-hidden="true" />
+        </Button>
+      )
+    }
+
+    function openShortcutMenu(id: string, name: string, event: MouseEvent) {
+      const point = position(event)
       context.value = undefined
-      shortcutContext.value = { id, name, x: event.clientX, y: event.clientY }
+      shortcutContext.value = { id, name, ...point }
     }
 
     const tagActions: ActionMenuGroup[] = [
@@ -154,9 +186,9 @@ const SiderContent = defineComponent({
     ]
 
     function openTagMenu(tag: Tag, event: MouseEvent) {
-      event.preventDefault()
+      const point = position(event)
       shortcutContext.value = undefined
-      context.value = { tag, x: event.clientX, y: event.clientY }
+      context.value = { tag, ...point }
     }
 
     function start(id: string, event: PointerEvent, source: DndSourceBindings) {
@@ -284,7 +316,7 @@ const SiderContent = defineComponent({
                           <li
                             key={item.id}
                             class={[
-                              'relative',
+                              'group relative',
                               active && sorting.value && overList.value && index === targetIndex.value && index !== sourceIndex.value && [
                                 'before:bg-primary before:pointer-events-none before:absolute before:inset-x-3 before:z-10 before:h-0.5 before:rounded-full',
                                 index < sourceIndex.value ? 'before:-top-px' : 'before:-bottom-px',
@@ -311,7 +343,7 @@ const SiderContent = defineComponent({
                                       <div ref={fileTarget.ref} class={['relative h-9 sm:h-8', active && dragging.value === item.id && 'opacity-20']}>
                                         <RouterLink
                                           class={[
-                                            'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary hover:bg-base-content/5 flex h-9 w-full cursor-grab touch-pan-y items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8',
+                                            'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary hover:bg-base-content/5 flex h-9 w-full cursor-grab touch-pan-y items-center justify-start gap-2 rounded-lg border border-transparent pr-10 pl-3 text-sm font-normal select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset sm:h-8',
                                             shortcutContext.value?.id === item.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
                                           ]}
                                           activeClass="bg-primary/10 border-primary/10 font-medium"
@@ -327,6 +359,7 @@ const SiderContent = defineComponent({
                                           <LocationIcon avatar={avatars.value[item.name.trim()]} />
                                           <span class="min-w-0 truncate">{item.name}</span>
                                         </RouterLink>
+                                        {more(item.name, shortcutContext.value?.id === item.id, event => openShortcutMenu(item.id, item.name, event))}
                                       </div>
                                     ) }}
                                   </FileDndTarget>
@@ -336,7 +369,7 @@ const SiderContent = defineComponent({
                                     class="bg-base-100 relative h-9 rounded-lg text-sm shadow-xl sm:h-8"
                                     style={`width:${dragWidth.value}px`}
                                   >
-                                    <span class="flex h-full items-center gap-2 px-3">
+                                    <span class="flex h-full items-center gap-2 pr-10 pl-3">
                                       <LocationIcon avatar={avatars.value[item.name.trim()]} />
                                       <span class="min-w-0 truncate">{item.name}</span>
                                     </span>
@@ -375,10 +408,10 @@ const SiderContent = defineComponent({
                 </div>
                 <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
                   {tags.tags.map(tag => (
-                    <li key={tag.id}>
+                    <li key={tag.id} class="group relative" onContextmenu={event => openTagMenu(tag, event)}>
                       <RouterLink
                         class={[
-                          'flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal sm:h-8',
+                          'flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent pr-10 pl-3 text-sm font-normal sm:h-8',
                           store.query.tags === tag.id && 'bg-primary/10 border-primary/10 font-medium',
                           context.value?.tag.id === tag.id && 'bg-primary/10 ring-primary/40 ring-1 ring-inset',
                         ]}
@@ -387,7 +420,6 @@ const SiderContent = defineComponent({
                         ariaCurrentValue={store.query.tags === tag.id ? 'page' : 'false'}
                         title={tag.name}
                         to={{ name: 'drive', query: { tags: tag.id } }}
-                        onContextmenu={event => openTagMenu(tag, event)}
                       >
                         <span
                           aria-hidden="true"
@@ -403,6 +435,7 @@ const SiderContent = defineComponent({
                         </span>
                         <span class="truncate">{tag.name}</span>
                       </RouterLink>
+                      {more(tag.name, context.value?.tag.id === tag.id, event => openTagMenu(tag, event))}
                     </li>
                   ))}
                 </ul>

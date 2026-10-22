@@ -4,10 +4,12 @@ import type { CDPSession } from '@vitest/browser-playwright'
 import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { computed, createApp, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, createApp, defineComponent, h, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { FileDndSource } from '@/components/FileDnd'
+import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import { useTagStore } from '@/store/tagList'
 import { actressFaceCache } from '@/utils/cache/actressFaceCache'
 import { drive115 } from '@/utils/drive115Instance'
 import preview from '../../../.storybook/preview'
@@ -19,7 +21,7 @@ const meta = preview.meta({
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
-    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放；拖动达到阈值后才排序，右键保持原有操作菜单。' } },
+    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放；拖动达到阈值后才排序，右键保持原有操作菜单。快捷入口和标签的更多按钮在悬停、聚焦及菜单打开时显示，触屏常显。' } },
   },
   render: () => ({
     setup() {
@@ -147,7 +149,7 @@ const meta = preview.meta({
   }),
 })
 
-export const Default = meta.story({ name: '快捷入口排序' })
+export const Default = meta.story({ name: '快捷入口排序与更多操作' })
 
 async function mouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', element: Element, dy = 0) {
   const { cdp } = await import('vitest/browser')
@@ -231,3 +233,217 @@ Default.test('supports keyboard sorting and keeps file drops independent from so
     await mouse('mouseReleased', file)
   }
 })
+
+Default.test('reveals shortcut actions and opens by mouse or keyboard without navigating or sorting', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  const link = await canvas.findByRole('link', { name: 'Test Zip' })
+  const button = canvas.getByRole('button', { name: '更多操作：Test Zip' })
+  await page.elementLocator(canvas.getByLabelText('当前位置')).hover()
+  await expect(getComputedStyle(button).opacity).toBe('0')
+  const text = within(link).getByText('Test Zip')
+  const bounds = text.getBoundingClientRect()
+  await page.elementLocator(link).hover()
+  await expect(getComputedStyle(button).opacity).toBe('1')
+  await expect(getComputedStyle(canvas.getByRole('button', { name: '更多操作：Test Video' })).opacity).toBe('0')
+  await expect(text.getBoundingClientRect().x).toBe(bounds.x)
+  await expect(text.getBoundingClientRect().width).toBe(bounds.width)
+  // 在按钮上超过排序阈值的移动也不能启动链接的拖动排序。
+  try {
+    await mouse('mousePressed', button)
+    await mouse('mouseMoved', button, 8)
+    await mouse('mouseReleased', button, 8)
+  }
+  finally {
+    await mouse('mouseReleased', button)
+  }
+  const menu = await screen.findByRole('menu', { name: '快捷入口操作' })
+  await waitFor(() => expect(within(menu).getByRole('menuitem', { name: '删除' })).toBeVisible())
+  await waitFor(() => expect(menu.getBoundingClientRect().top).toBeCloseTo(button.getBoundingClientRect().bottom, 0))
+  await page.elementLocator(menu).hover()
+  await expect(getComputedStyle(button).opacity).toBe('1')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await expect(button).toHaveFocus()
+
+  link.focus()
+  await userEvent.tab()
+  await expect(button).toHaveFocus()
+  for (const key of ['{Enter}', ' ']) {
+    await userEvent.keyboard(key)
+    await screen.findByRole('menu', { name: '快捷入口操作' })
+    await waitFor(() => expect(screen.getByRole('menu', { name: '快捷入口操作' })).toBeVisible())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await expect(button).toHaveFocus()
+  }
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
+  await expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Zip → Test Video → 云下载')
+  await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
+  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+})
+
+Default.test('keeps shortcut actions visible on touch devices', async ({ canvasElement }) => {
+  await touch(canvasElement, '快捷入口')
+})
+
+export const Tags = meta.story({
+  name: '标签更多操作',
+  render: () => ({
+    setup() {
+      const container = ref<HTMLElement>()
+      const pinia = createPinia()
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', redirect: '/drive?tags=7' },
+          { path: '/drive/:cid?', name: 'drive', component: { render: () => null } },
+          { path: '/drive/trash', name: 'trash', component: { render: () => null } },
+        ],
+      })
+      const route = computed(() => router.currentRoute.value.fullPath)
+      useTagStore(pinia).tags = [
+        { id: '7', name: '颜狗', color: '#8964FF', sort: 1 },
+        { id: '8', name: 'Uncensored', color: '#3DBA82', sort: 2 },
+        { id: '9', name: '很长的标签名称用来确认更多按钮不会覆盖文字或导致布局跳动', color: '#FF8C1A', sort: 3 },
+      ]
+      // 空快捷入口不请求外部服务，也不触发头像库查询。
+      useShortcutStore(pinia).loading = true
+      const space = drive115.file.getFilesIndexInfo
+      drive115.file.getFilesIndexInfo = fn(async (): Promise<Awaited<ReturnType<typeof space>>> => ({
+        state: true,
+        code: 0,
+        message: '',
+        data: {
+          space_info: {
+            all_use: { size: 1024, size_format: '1 KB' },
+            all_total: { size: 4096, size_format: '4 KB' },
+            all_remain: { size: 3072, size_format: '3 KB' },
+          },
+        },
+      }))
+      const modal = createModalService({
+        messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '此项为必填。' },
+        onError: error => console.error(error),
+      })
+      const Content = defineComponent({
+        setup() {
+          // 侧栏场景不挂载文件列表会话，因此不请求文件数据。
+          provide(driveStoreKey, createDriveSession(undefined, router))
+          return () => h(PopupHost, null, { default: () => h(ModalHost, { service: modal }, { default: () => h(SiderContent) }) })
+        },
+      })
+      const app = createApp(Content).use(pinia).use(router)
+      let disposed = false
+      let mounted = false
+      onMounted(async () => {
+        await router.push('/drive?tags=7')
+        if (!disposed && container.value) {
+          app.mount(container.value)
+          mounted = true
+        }
+      })
+      onBeforeUnmount(() => {
+        disposed = true
+        if (mounted)
+          app.unmount()
+        disposePinia(pinia)
+        drive115.file.getFilesIndexInfo = space
+      })
+      return { container, route }
+    },
+    template: `
+      <div class="flex items-start gap-6">
+        <aside ref="container" aria-label="侧栏示例" class="bg-base-200 flex h-[32rem] w-60 flex-none flex-col rounded-2xl px-2" />
+        <output aria-label="当前位置">{{ route }}</output>
+      </div>
+    `,
+  }),
+})
+
+Tags.test('reveals more on hover without moving text and keeps it visible while the menu is open', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  const nav = within(await canvas.findByRole('navigation', { name: '标签' }))
+  const button = nav.getByRole('button', { name: '更多操作：Uncensored' })
+  const link = nav.getByRole('link', { name: 'Uncensored' })
+  const selected = nav.getByRole('link', { name: '颜狗' })
+  const background = getComputedStyle(selected).backgroundColor
+  await expect(background).not.toBe(getComputedStyle(link).backgroundColor)
+  await page.elementLocator(canvas.getByLabelText('当前位置')).hover()
+  await waitFor(() => expect(getComputedStyle(button).opacity).toBe('0'))
+  const text = within(link).getByText('Uncensored')
+  const bounds = text.getBoundingClientRect()
+  await page.elementLocator(link).hover()
+  await waitFor(() => expect(getComputedStyle(button).opacity).toBe('1'))
+  await expect(text.getBoundingClientRect().width).toBe(bounds.width)
+  await expect(text.getBoundingClientRect().x).toBe(bounds.x)
+  await userEvent.click(button)
+  const menu = await screen.findByRole('menu', { name: '标签操作' })
+  await waitFor(() => {
+    expect(within(menu).getByRole('menuitem', { name: '编辑' })).toBeVisible()
+    expect(within(menu).getByRole('menuitem', { name: '删除' })).toBeVisible()
+  })
+  await waitFor(() => expect(menu.getBoundingClientRect().top).toBeCloseTo(button.getBoundingClientRect().bottom, 0))
+  await page.elementLocator(menu).hover()
+  await expect(getComputedStyle(button).opacity).toBe('1')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive?tags=7')
+  await expect(getComputedStyle(selected).backgroundColor).toBe(background)
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+  await expect(button).toHaveFocus()
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+})
+
+Tags.test('opens with Enter and Space after tabbing from the tag link and restores focus on Escape', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  const nav = within(await canvas.findByRole('navigation', { name: '标签' }))
+  const link = nav.getByRole('link', { name: 'Uncensored' })
+  const button = nav.getByRole('button', { name: '更多操作：Uncensored' })
+  link.focus()
+  await userEvent.tab()
+  await expect(button).toHaveFocus()
+  await expect(getComputedStyle(button).opacity).toBe('1')
+  for (const key of ['{Enter}', ' ']) {
+    await userEvent.keyboard(key)
+    await screen.findByRole('menu', { name: '标签操作' })
+    await waitFor(() => expect(screen.getByRole('menu', { name: '标签操作' })).toBeVisible())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await expect(button).toHaveFocus()
+  }
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive?tags=7')
+})
+
+Tags.test('keeps more visible on touch devices regardless of viewport width', async ({ canvasElement }) => {
+  await touch(canvasElement, '标签')
+})
+
+async function touch(canvasElement: HTMLElement, section: string) {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+  try {
+    const canvas = within(canvasElement)
+    const nav = within(await canvas.findByRole('navigation', { name: section }))
+    await expect(matchMedia('(hover: none)').matches).toBe(true)
+    for (const button of nav.getAllByRole('button', { name: /^更多操作：/ })) {
+      await expect(getComputedStyle(button).opacity).toBe('1')
+      await expect(getComputedStyle(button).pointerEvents).toBe('auto')
+    }
+    await userEvent.click(nav.getAllByRole('button', { name: /^更多操作：/ })[0]!)
+    const screen = within(canvasElement.ownerDocument.body)
+    await screen.findByRole('menu', { name: `${section}操作` })
+    await waitFor(() => expect(screen.getByRole('menu', { name: `${section}操作` })).toBeVisible())
+    await userEvent.keyboard('{Escape}')
+  }
+  finally {
+    await session.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  }
+}
