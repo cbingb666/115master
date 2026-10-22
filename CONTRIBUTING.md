@@ -83,6 +83,8 @@ pnpm test:coverage # 运行测试并生成覆盖率报告
 
 创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传测试包。产物使用仓库 Actions 的默认保留时长，到期自动删除。该任务复用 Build 的 Turbo 缓存恢复构建文件；缓存不可用时自动重新构建。
 
+机器人会在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供脚本直链、ZIP、提交信息与 CI 入口；后续构建更新同一条评论，不重复发帖。同仓库 PR 在上传成功后评论，Fork 与 Dependabot PR 在 CI 结束后由独立通知工作流评论。
+
 1. 登录 GitHub，进入 PR 的 **Checks**，选择 **Upload PR Test Build**，通过 **PR 测试脚本** 提示中的链接直接下载 `115master.user.js`。
 2. 也可以打开对应的 **CI** 运行概览，通过任务摘要中的 **直接下载 115master.user.js** 链接，或在 **Artifacts** 中下载同名文件；脚本以单文件形式上传，下载后无需解压。
 3. 在 Tampermonkey 中安装下载的 `115master.user.js`。需要元数据文件时，可通过摘要中的 **下载完整测试包（ZIP）** 链接，或下载名为 `115master-pr-<PR编号>-<构建SHA>` 的产物，解压获取 `115master.user.js` 和 `115master.meta.js`。
