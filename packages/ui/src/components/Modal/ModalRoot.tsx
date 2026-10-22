@@ -112,6 +112,7 @@ export const ModalRoot = defineComponent({
     let current: HTMLElement | undefined
     let mounted = false
     let disposed = false
+    let outside = false
 
     function clear(complete = true) {
       if (timer !== undefined) {
@@ -386,7 +387,11 @@ export const ModalRoot = defineComponent({
     }
 
     function backdrop(event: MouseEvent) {
-      if (event.target !== event.currentTarget || !props.closeOnBackdrop)
+      const dismiss = outside
+      outside = false
+
+      // A drag across the panel can produce a click targeting the dialog root.
+      if (!dismiss || event.target !== event.currentTarget || !props.closeOnBackdrop)
         return
       request('backdrop')
     }
@@ -412,6 +417,7 @@ export const ModalRoot = defineComponent({
 
     watch(() => props.open, (open) => {
       requested = false
+      outside = false
 
       if (!mounted)
         return
@@ -454,6 +460,15 @@ export const ModalRoot = defineComponent({
           [`data-ui-${props.kind}-state`]: state.value,
           'onCancel': cancel,
           'onClose': closed,
+          'onPointerdownCapture': (event: PointerEvent) => {
+            outside = event.button === 0 && event.target === event.currentTarget
+          },
+          'onPointerupCapture': (event: PointerEvent) => {
+            outside = outside && event.target === event.currentTarget
+          },
+          'onPointercancelCapture': () => {
+            outside = false
+          },
           'onClick': backdrop,
           'onFocusin': remember,
           'onKeydown': keydown,
