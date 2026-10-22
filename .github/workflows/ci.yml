@@ -121,8 +121,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build
+
+  pr-test-build:
+    name: Upload PR Test Build
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-job: build
+      - name: Restore Build Outputs
+        run: pnpm build
       - name: Upload PR Test Build
-        if: github.event_name == 'pull_request'
+        id: artifact
         uses: actions/upload-artifact@v4
         with:
           name: 115master-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
@@ -131,3 +144,16 @@ jobs:
             apps/monkey/dist/115master.meta.js
           retention-days: 7
           if-no-files-found: error
+      - name: Show PR Test Build
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo '### PR 测试包'
+            echo
+            printf '[下载普通版测试包](%s)\n\n' "$ARTIFACT_URL"
+            printf '构建提交：`%s`，保留 7 天。\n\n' "$BUILD_SHA"
+            echo '包含 `115master.user.js` 和 `115master.meta.js`，解压后安装 `.user.js`。'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=PR 测试包::$ARTIFACT_URL"
