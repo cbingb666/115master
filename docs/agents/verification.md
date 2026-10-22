@@ -88,7 +88,7 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 `Storybook Tests` 汇总两个包的结果，保留原有检查名称；任一包失败或变更检测失败时，汇总检查失败。
 
-`Upload PR Test Build` 依赖 Build 成功，上传 `115master.user.js` 和 `115master.meta.js`，以 PR 编号和构建 SHA 命名，保留 7 天。下载入口显示在 PR 的 Checks 提示和任务摘要中，操作步骤见 [下载 PR 测试包](../../CONTRIBUTING.md#下载-pr-测试包)。main 推送与手动 CI 不上传 PR 测试包；Build 跳过或失败时也不上传。
+`Upload PR Test Build` 依赖 Build 成功，使用 `actions/upload-artifact@v7` 上传两份产物：`archive: false` 的单文件 `115master.user.js`，以及包含该脚本和 `115master.meta.js`、以 PR 编号和构建 SHA 命名的 ZIP。保留时长使用仓库 Actions 的默认设置，不设置固定天数，到期自动删除。PR 的 Checks 提示提供脚本直接下载链接，任务摘要同时提供单文件和 ZIP 链接，操作步骤见 [下载 PR 测试包](../../CONTRIBUTING.md#下载-pr-测试包)。main 推送与手动 CI 不上传 PR 测试包；Build 跳过或失败时也不上传。
 
 精简浏览器测试、完整浏览器测试和单测使用独立的 Turbo 任务缓存。setup action 使用 `actions/cache` 保存 `.turbo`，默认按系统、架构、Node 版本、workflow、job、矩阵包和事件类型隔离，按提交保存并恢复同一命名空间的历史缓存；同一次冷启动的并行 job 不共享尚未保存的结果。PR 上传任务通过 `cache-job: build` 复用 Build 的缓存命名空间，在 Build 完成后恢复构建产物，缓存不可用时重新构建。
 

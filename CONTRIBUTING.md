@@ -81,11 +81,11 @@ pnpm test:coverage # 运行测试并生成覆盖率报告
 
 ### 下载 PR 测试包
 
-创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传测试包，保留 7 天。该任务复用 Build 的 Turbo 缓存恢复构建文件；缓存不可用时自动重新构建。
+创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传测试包。产物使用仓库 Actions 的默认保留时长，到期自动删除。该任务复用 Build 的 Turbo 缓存恢复构建文件；缓存不可用时自动重新构建。
 
-1. 登录 GitHub，进入 PR 的 **Checks**，选择 **Upload PR Test Build**，查看 **PR 测试包** 提示中的下载链接。
-2. 也可以打开对应的 **CI** 运行概览，通过任务摘要中的 **下载普通版测试包** 链接，或在 **Artifacts** 中下载 `115master-pr-<PR编号>-<构建SHA>`。
-3. 解压后，在 Tampermonkey 中安装 `115master.user.js`；压缩包同时包含 `115master.meta.js`。
+1. 登录 GitHub，进入 PR 的 **Checks**，选择 **Upload PR Test Build**，通过 **PR 测试脚本** 提示中的链接直接下载 `115master.user.js`。
+2. 也可以打开对应的 **CI** 运行概览，通过任务摘要中的 **直接下载 115master.user.js** 链接，或在 **Artifacts** 中下载同名文件；脚本以单文件形式上传，下载后无需解压。
+3. 在 Tampermonkey 中安装下载的 `115master.user.js`。需要元数据文件时，可通过摘要中的 **下载完整测试包（ZIP）** 链接，或下载名为 `115master-pr-<PR编号>-<构建SHA>` 的产物，解压获取 `115master.user.js` 和 `115master.meta.js`。
 
 构建 SHA 对应 CI 检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查其他 CI 测试结果。
 

@@ -136,24 +136,33 @@ jobs:
         run: pnpm build
       - name: Upload PR Test Build
         id: artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: 115master-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
           path: |
             apps/monkey/dist/115master.user.js
             apps/monkey/dist/115master.meta.js
-          retention-days: 7
+          if-no-files-found: error
+      - name: Upload Userscript
+        id: userscript
+        uses: actions/upload-artifact@v7
+        with:
+          path: apps/monkey/dist/115master.user.js
+          archive: false
           if-no-files-found: error
       - name: Show PR Test Build
         env:
           ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          USERSCRIPT_URL: ${{ steps.userscript.outputs.artifact-url }}
           BUILD_SHA: ${{ github.sha }}
         run: |
           {
             echo '### PR 测试包'
             echo
-            printf '[下载普通版测试包](%s)\n\n' "$ARTIFACT_URL"
-            printf '构建提交：`%s`，保留 7 天。\n\n' "$BUILD_SHA"
-            echo '包含 `115master.user.js` 和 `115master.meta.js`，解压后安装 `.user.js`。'
+            printf '[直接下载 115master.user.js](%s)\n\n' "$USERSCRIPT_URL"
+            printf '[下载完整测试包（ZIP）](%s)\n\n' "$ARTIFACT_URL"
+            printf '构建提交：`%s`。\n\n' "$BUILD_SHA"
+            echo '保留时长遵循仓库 Actions 的默认设置，到期自动删除。'
+            echo '直接下载的脚本可在 Tampermonkey 中安装；ZIP 同时包含 `115master.user.js` 和 `115master.meta.js`。'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=PR 测试包::$ARTIFACT_URL"
+          echo "::notice title=PR 测试脚本::$USERSCRIPT_URL"
