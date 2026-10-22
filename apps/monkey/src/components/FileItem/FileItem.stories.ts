@@ -70,9 +70,31 @@ Metadata.test('separates sizes and dates without overflowing narrow file rows', 
         if (index === 2)
           continue
         const size = within(row).getByText(['1 KB', '2 MB', '', '1.25 GB'][index]!).getBoundingClientRect()
-        await expect(time.top).toBeCloseTo(size.top, 0)
-        await expect(time.left - size.right).toBeGreaterThanOrEqual(8)
+        await expect(size.left).toBeGreaterThanOrEqual(bounds.left)
+        await expect(size.right).toBeLessThanOrEqual(bounds.right)
+        if (Math.abs(time.top - size.top) < 1) {
+          await expect(time.left - size.right).toBeGreaterThanOrEqual(8)
+          continue
+        }
+        await expect(time.top - size.bottom).toBeGreaterThanOrEqual(1)
       }
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+Metadata.test('aligns desktop modification times with the right edge of each row', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1024, 844)
+    for (const [index, row] of within(canvasElement).getAllByRole('listitem').entries()) {
+      const date = within(row).getByText(`${2020 + index}-01-01 08:00`)
+      const range = document.createRange()
+      range.selectNodeContents(date)
+      await expect(Math.abs(range.getBoundingClientRect().right - row.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
     }
   }
   finally {
