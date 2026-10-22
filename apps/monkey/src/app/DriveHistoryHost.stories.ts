@@ -366,6 +366,11 @@ Navigation.test('retains dialog directory views on back and restores the underly
   await userEvent.click(canvas.getByRole('button', { name: '选择移动目录' }))
   const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '移动到' })
   await waitFor(() => expect(within(dialog).getByText('A-目录-1')).toBeVisible())
+  await expect(within(dialog).queryByRole('button', { name: '返回上级目录' })).not.toBeInTheDocument()
+  const history = within(within(dialog).getByRole('group', { name: '浏览历史' }))
+  await expect(history.getAllByRole('button')).toHaveLength(2)
+  await waitFor(() => expect(history.getByRole('button', { name: '后退' })).toBeEnabled())
+  await expect(history.getByRole('button', { name: '前进' })).toBeDisabled()
   await userEvent.click(within(dialog).getByRole('button', { name: '下一页' }))
   await waitFor(() => expect(within(dialog).getByText('A-目录-21')).toBeVisible())
   const first = dialog.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
