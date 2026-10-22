@@ -277,7 +277,8 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
 
-it('文件浏览器内后退恢复原目录节点和滚动位置，不重新请求', async () => {
+it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，后退恢复原目录节点和滚动位置', async (view) => {
+  localStorage.setItem('115Master_file_browser_view_type', view)
   api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
   api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
     state: true,
@@ -296,6 +297,16 @@ it('文件浏览器内后退恢复原目录节点和滚动位置，不重新请�
   const dialog = scroll.closest('dialog')!
   try {
     const row = scroll.querySelector('[role="listitem"]')!
+    const button = row.querySelector<HTMLButtonElement>('button[aria-label="更多操作：弹窗子目录"]')!
+    const path = router.currentRoute.value.fullPath
+    button.click()
+    await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('true'))
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    expect(document.querySelector('[role="menu"] [data-ui-action-menu-item="rename"]')).not.toBeNull()
+    expect(document.querySelector('[role="menu"] [data-ui-action-menu-item="delete"]')).not.toBeNull()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'))
+    expect(document.activeElement).toBe(button)
     scroll.scrollTop = 120
     row.querySelector<HTMLAnchorElement>('a')!.click()
     await vi.waitFor(() => {
@@ -680,6 +691,48 @@ it('手机端清除文件类型筛选后，删除只作用于重新选择的当�
   await vi.waitFor(() => expect(document.body.textContent).not.toContain('确定删除吗？'))
 })
 
+it.each(['card', 'list'])('%s 更多按钮打开文件菜单，保持路由与多选，关闭后仍能右键打开', async (view) => {
+  localStorage.setItem('115Master_drive_view_type', view)
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [
+      { fc: 0, cid: '11', pid: '0', n: '目录一', s: 0, t: 0 },
+      { fc: 0, cid: '12', pid: '0', n: '目录二', s: 0, t: 0 },
+    ],
+    count: 2,
+    path: [],
+  })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelectorAll('[role="listitem"]')).toHaveLength(2))
+  const button = root.querySelector<HTMLButtonElement>('button[aria-label="更多操作：目录一"]')
+  expect(button).not.toBeNull()
+  expect(button!.closest('a')).toBeNull()
+  button!.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).not.toBeNull())
+  expect(router.currentRoute.value.fullPath).toBe('/drive/0')
+  expect(button!.getAttribute('aria-expanded')).toBe('true')
+  expect(document.querySelector('[data-ui-action-menu-item="rename"]')).not.toBeNull()
+  expect(document.querySelector('[data-ui-action-menu-item="delete"]')).not.toBeNull()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(button!.getAttribute('aria-expanded')).toBe('false'))
+  expect(document.activeElement).toBe(button)
+
+  const menu = await contextmenu(root.querySelector('[aria-label="文件内容"]')!)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="select-all"]')!.click()
+  await nextTick()
+  button!.click()
+  await vi.waitFor(() => expect(button!.getAttribute('aria-expanded')).toBe('true'))
+  expect(root.querySelectorAll('[role="listitem"][data-checked="true"]')).toHaveLength(2)
+  expect(root.querySelector('button[aria-label="更多操作：目录二"]')!.getAttribute('aria-expanded')).toBe('false')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => expect(button!.getAttribute('aria-expanded')).toBe('false'))
+  await contextmenu(root.querySelector('[role="listitem"]')!, '文件操作')
+  expect(root.querySelectorAll('[role="listitem"][data-checked="true"]')).toHaveLength(2)
+  await router.push('/drive/42')
+  await nextTick()
+  expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).toBeNull()
+})
+
 it.each(['card', 'list'])('%s 空白菜单全选当前文件，且与文件菜单互不覆盖', async (view) => {
   localStorage.setItem('115Master_drive_view_type', view)
   api.getFilesWithFallback.mockResolvedValue({
@@ -750,6 +803,36 @@ it('空白菜单在当前目录新建文件夹并刷新列表', async () => {
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('新建目录'))
   expect(api.addFolder).toHaveBeenCalledWith({ pid: '42', cname: '新建目录' })
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  { section: '标签', name: '待整理', actions: ['编辑', '删除'] },
+  { section: '快捷入口', name: '旅行资料', actions: ['删除'] },
+])('点击 $section 更多打开原有菜单，不改变导航，关闭后恢复按钮状态和焦点', async ({ section, name, actions }) => {
+  const root = await mount()
+  const nav = root.querySelector(`nav[aria-label="${section}"]`)!
+  const button = nav.querySelector<HTMLButtonElement>(`button[aria-label="更多操作：${name}"]`)
+  expect(button).not.toBeNull()
+  const path = router.currentRoute.value.fullPath
+  nav.querySelector<HTMLAnchorElement>('a')!.focus()
+  button!.click()
+
+  await vi.waitFor(() => {
+    const menu = document.querySelector(`[role="menu"][aria-label="${section}操作"]`)
+    expect(menu).not.toBeNull()
+    expect([...menu!.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(actions)
+  })
+  expect(button!.getAttribute('aria-expanded')).toBe('true')
+  expect(button!.getAttribute('aria-haspopup')).toBe('menu')
+  expect(router.currentRoute.value.fullPath).toBe(path)
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="menu"]')).toBeNull()
+    expect(button!.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+  })
+  expect(router.currentRoute.value.fullPath).toBe(path)
 })
 
 it.each(['快捷入口', '标签'])('%s 的右键目标保持高亮，关闭菜单后恢复且不改变导航', async (section) => {

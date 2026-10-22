@@ -2,9 +2,11 @@ import type { Share } from '@115master/drive115'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
+import { Button } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
 import { defineComponent, withModifiers } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
+import { I, Icon } from '@/icons'
 import { getFilesItemId } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
@@ -74,6 +76,14 @@ const FileItem = defineComponent({
     onContextmenu: {
       type: Function as PropType<(event: MouseEvent) => void>,
       default: () => {},
+    },
+    onMore: {
+      type: Function as PropType<(position: { x: number, y: number }) => void>,
+      default: undefined,
+    },
+    menuOpen: {
+      type: Boolean,
+      default: false,
     },
     onPreview: {
       type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
@@ -155,6 +165,7 @@ const FileItem = defineComponent({
             class={[
               appearance,
               attrs.class,
+              props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-action]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-action]]:bottom-0',
             ]}
             data-checked={props.checked}
             data-dragging={props.dragging}
@@ -172,6 +183,7 @@ const FileItem = defineComponent({
             {/* 复选框 */}
             <FileItemCheckbox
               key={props.viewType}
+              viewType={props.viewType}
               name={props.data.n}
               checked={props.checked}
               animate={inViewport.value}
@@ -258,6 +270,29 @@ const FileItem = defineComponent({
                 pathSelect={props.pathSelect}
               />
             </Link>
+            {props.onMore && (
+              <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : 'flex w-11 shrink-0 items-center justify-end pl-2'}>
+                <Button
+                  variant={props.viewType === 'card' ? 'solid' : 'ghost'}
+                  size={props.viewType === 'card' ? 'xs' : 'sm'}
+                  shape="circle"
+                  class={!props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100'}
+                  aria-label={`更多操作：${props.data.n}`}
+                  aria-haspopup="menu"
+                  aria-expanded={props.menuOpen}
+                  title="更多"
+                  onClick={(event: MouseEvent) => {
+                    event.stopPropagation()
+                    const button = event.currentTarget as HTMLElement
+                    button.focus({ preventScroll: true })
+                    const bounds = button.getBoundingClientRect()
+                    props.onMore?.({ x: bounds.left, y: bounds.bottom })
+                  }}
+                >
+                  <Icon name={I.MORE} size="sm" aria-hidden="true" />
+                </Button>
+              </div>
+            )}
           </div>
         ) }}
       </FileDndTarget>
