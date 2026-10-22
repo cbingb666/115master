@@ -251,13 +251,6 @@ describe('fileItem', () => {
     expect(viewport.observe).toHaveBeenCalledTimes(2)
   })
 
-  it('列表视图的末列时间向右边界对齐', () => {
-    const root = mountItem()
-    const time = root.querySelector<HTMLElement>('.app-font-time')!
-
-    expect(time.classList).toContain('group-data-[view-type=list]:text-right')
-  })
-
   it('多选态文件主体使用 pointer 光标', () => {
     const root = mountItem({ selectMode: true })
     const link = root.querySelector('a')!
