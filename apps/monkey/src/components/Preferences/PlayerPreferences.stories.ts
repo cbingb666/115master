@@ -16,7 +16,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: '播放器偏好使用统一的表单表面呈现播放参数，播放页以无静态描边的字段减轻视觉层级，聚焦与校验反馈仍由公共控件负责。',
+        component: '播放器偏好的播放字段与快捷键录制框共用无静态描边的浅底表面，保留聚焦、录制与冲突反馈。',
       },
     },
   },
@@ -72,3 +72,8 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({ name: '播放设置' })
+
+export const Shortcuts = Default.extend({
+  name: '快捷键设置',
+  args: { tab: 'shortcuts' },
+})
