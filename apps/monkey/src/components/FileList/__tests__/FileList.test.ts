@@ -71,3 +71,30 @@ describe('fileList 条目复用', () => {
     covers.forEach(cover => expect(root.querySelector(`[data-cover="${cover.getAttribute('data-cover')}"]`)).toBe(cover))
   })
 })
+
+it('在空态展示恢复操作，恢复列表后移除空态', async () => {
+  const empty = shallowRef(true)
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp({
+    setup: () => () => h(FileList, {
+      items: [],
+      empty: empty.value,
+      emptyDescription: '没有符合条件的文件',
+    }, {
+      emptyAction: () => h('button', { type: 'button', onClick: () => empty.value = false }, '清除筛选'),
+    }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+
+  expect(root.textContent).toContain('没有符合条件的文件')
+  const clear = root.querySelector('button')
+  expect(clear).not.toBeNull()
+  clear!.click()
+  await nextTick()
+  expect(root.textContent).not.toContain('没有符合条件的文件')
+  expect(root.querySelector('button')).toBeNull()
+  expect(root.querySelector('[role="list"]')).not.toBeNull()
+})

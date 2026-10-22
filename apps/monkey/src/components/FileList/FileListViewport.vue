@@ -3,7 +3,11 @@
     <StatusFeedback v-if="error" class="absolute inset-0 m-auto" status="error" size="xs" :padded="false" v-bind="errorFeedback(error)" />
     <Progress v-if="!error" :active="loading || refreshing" />
     <div v-if="!error && !loading && empty" class="absolute inset-0 flex justify-center pt-30" data-file-list-empty>
-      <Empty :description="emptyDescription" size="xl" />
+      <Empty :description="emptyDescription" size="xl">
+        <template v-if="$slots.emptyAction" #default>
+          <slot name="emptyAction" />
+        </template>
+      </Empty>
     </div>
     <div
       v-if="!error && !loading && !empty"
@@ -92,6 +96,7 @@ const props = withDefaults(defineProps<{
 })
 
 defineSlots<{
+  emptyAction?: () => VNodeChild
   item: (props: { item: T, index: number }) => VNodeChild
   overlay: () => VNodeChild
 }>()

@@ -53,7 +53,7 @@ export const Navigation = meta.story({
       drive115.file.getFilesWithFallback = fn(async (params: Parameters<typeof files>[0]): Promise<Awaited<ReturnType<typeof files>>> => {
         requests.value += 1
         const folders = params.nf === '1'
-        const count = params.cid === 'empty' ? 0 : 80
+        const count = params.cid === 'empty' || params.type === 2 ? 0 : 80
         const offset = params.offset ?? 0
         return {
           state: true,
@@ -232,6 +232,57 @@ Navigation.test('opens file attributes from the context menu and action bar and 
   await userEvent.click(within(second).getByRole('checkbox'))
   await expect(canvas.queryByRole('button', { name: '查看信息' })).not.toBeInTheDocument()
   await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 1 次')
+})
+
+Navigation.test('distinguishes filtered results from an empty folder and clears the desktop filter', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '筛选文件类型，当前全部' }))
+  await userEvent.click(await screen.findByRole('radio', { name: '图片' }))
+  await expect(await canvas.findByText('没有符合条件的文件')).toBeVisible()
+  await expect(canvas.queryByText('暂无文件')).not.toBeInTheDocument()
+  const clear = canvas.getByRole('button', { name: '清除筛选' })
+  clear.focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/a')
+  await expect(canvas.getByRole('button', { name: '筛选文件类型，当前全部' })).toBeVisible()
+  await expect(canvas.queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument()
+
+  await userEvent.click(canvas.getByRole('button', { name: '进入空目录' }))
+  await expect(await canvas.findByText('暂无文件')).toBeVisible()
+  const empty = within(canvasElement.querySelector<HTMLElement>('[data-app-drive-active="true"]')!)
+  await expect(empty.queryByText('没有符合条件的文件')).not.toBeInTheDocument()
+  await expect(empty.queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument()
+  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+})
+
+Navigation.test('keeps the mobile filter chip and its clear action working', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  await page.viewport(390, 844)
+  try {
+    const canvas = within(canvasElement)
+    const screen = within(canvasElement.ownerDocument.body)
+    await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+    await userEvent.click(canvas.getByRole('button', { name: '更多操作' }))
+    const dialog = await screen.findByRole('dialog', { name: '更多操作' })
+    await userEvent.click(within(dialog).getByRole('button', { name: '文件类型，当前全部' }))
+    await userEvent.click(await within(dialog).findByRole('radio', { name: '图片' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '关闭更多操作' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
+    await expect(await canvas.findByText('没有符合条件的文件')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '编辑文件类型筛选，当前图片' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '清除筛选' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: '清除文件类型筛选' }))
+    await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+    await expect(canvas.queryByRole('button', { name: '清除文件类型筛选' })).not.toBeInTheDocument()
+    await expect(canvas.queryByText('没有符合条件的文件')).not.toBeInTheDocument()
+    await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+  }
+  finally {
+    await page.viewport(1280, 720)
+  }
 })
 
 Navigation.test('restores the file browser after inspecting a folder without changing its selection or scroll', async ({ canvasElement }) => {

@@ -342,6 +342,7 @@ const Drive = defineComponent({
       order: store.order ?? 'user_ptime',
     }))
     const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
+    const filtered = computed(() => Boolean(store.query.type) || store.tagIds.length > 0)
     const sort = computed(() => SORT_OPTIONS.find(option => (
       option.order === sorter.value.order && option.asc === sorter.value.asc
     )) ?? SORT_OPTIONS[0]!)
@@ -789,9 +790,15 @@ const Drive = defineComponent({
           loadMoreError={store.moreError}
           error={store.error ?? undefined}
           empty={!store.loading && store.total === 0}
+          emptyDescription={filtered.value ? '没有符合条件的文件' : '暂无文件'}
           onLoadMore={store.loadMore}
         >
           {{
+            ...(filtered.value && {
+              emptyAction: () => (
+                <Button variant="soft" onClick={store.clearFilters}>清除筛选</Button>
+              ),
+            }),
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
                 class="data-[view-type=list]:px-(--main-content-gutter)"

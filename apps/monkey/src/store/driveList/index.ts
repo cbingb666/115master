@@ -185,6 +185,18 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     })
   }
 
+  function clearFilters() {
+    selection.clear()
+    return router.push({
+      query: {
+        ...router.currentRoute.value.query,
+        page: undefined,
+        type: undefined,
+        tags: undefined,
+      },
+    })
+  }
+
   function beginMutation() {
     const commit = list.beginMutation()
     const selected = [...selection.values.value]
@@ -273,6 +285,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     changeSort,
     changeType,
     changeTags,
+    clearFilters,
     beginMutation,
     applyMove: list.applyMove,
     afterAction,

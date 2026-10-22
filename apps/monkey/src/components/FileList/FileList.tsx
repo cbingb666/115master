@@ -65,6 +65,7 @@ const FileList = defineComponent({
     },
   },
   slots: Object as SlotsType<{
+    emptyAction?: () => VNodeChild
     item: (props: { item: Share.Entity.FilesItem, index: number }) => VNodeChild
     overlay: () => VNodeChild
   }>,

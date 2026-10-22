@@ -98,6 +98,33 @@ async function setup(path = '/drive/42?page=3') {
   return { router, history, store, scope }
 }
 
+it('一次清除类型和标签筛选并回到第一页，保留目录及无关查询', async () => {
+  const { store, router, history, scope } = await setup('/drive/42?type=2&tags=tag&page=3&keep=value')
+  store.selection.radio(store.items[0]!)
+  vi.mocked(drive115.file.getFilesWithFallback).mockClear()
+  vi.mocked(drive115.file.searchFiles).mockClear()
+
+  await store.clearFilters()
+  const cleared = scope.run(() => createDriveSession(history.current.value!, router))!
+  await vi.waitFor(() => {
+    expect(cleared.query.type).toBe('')
+    expect(cleared.tagIds).toEqual([])
+    expect(cleared.query.page).toBe(1)
+    expect(cleared.loading).toBe(false)
+  })
+
+  expect(router.currentRoute.value.path).toBe('/drive/42')
+  expect(router.currentRoute.value.query).toEqual({ keep: 'value' })
+  expect(store.selection.count).toBe(0)
+  expect(cleared.items).toHaveLength(1)
+  expect(drive115.file.searchFiles).not.toHaveBeenCalled()
+  expect(drive115.file.getFilesWithFallback).toHaveBeenCalledOnce()
+  expect(drive115.file.getFilesWithFallback).toHaveBeenCalledWith(
+    expect.objectContaining({ cid: '42', offset: 0 }),
+    expect.anything(),
+  )
+})
+
 it('刷新替换已选文件的数据后清除旧选择，避免操作不可见的旧条目', async () => {
   const { store } = await setup('/drive/42')
   store.selection.radio(store.items[0]!)
