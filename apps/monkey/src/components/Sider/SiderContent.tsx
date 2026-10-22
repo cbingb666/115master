@@ -267,8 +267,9 @@ const SiderContent = defineComponent({
               <nav class="group/shortcuts" aria-label="快捷入口">
                 <h2 class="text-base-content/50 mb-1 flex h-(--sider-heading-height) items-center justify-between gap-2 border border-transparent px-4 text-xs font-medium">
                   <span>快捷入口</span>
-                  <span class="ui-text-muted font-normal opacity-0 transition-opacity duration-150 group-focus-within/shortcuts:opacity-100 group-hover/shortcuts:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
-                    拖动排序
+                  <span class="inline-flex shrink-0 items-center gap-1 text-[11px] leading-4 font-normal whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/shortcuts:opacity-100 group-has-[:focus-visible]/shortcuts:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100">
+                    <Icon name={I.DRAG_HANDLE} size="xs" aria-hidden="true" />
+                    <span>拖动排序</span>
                   </span>
                 </h2>
                 <DndMonitor>
