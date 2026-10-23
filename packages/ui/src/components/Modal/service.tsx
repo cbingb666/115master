@@ -86,6 +86,8 @@ export interface DialogPromptOptions extends DialogOptions {
   required?: boolean
   maxLength?: number
   inputLabel?: DialogRenderable
+  /** Classes applied to the complete Input or Textarea field surface. */
+  inputClass?: string
   requiredError?: DialogRenderable
   onConfirm?: DialogPromptConfirmHandler
 }
@@ -745,7 +747,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                     ? (
                         <Textarea
                           id={inputId}
-                          class="w-full"
+                          class={['w-full', prompt.inputClass]}
                           value={entry.value}
                           rows={prompt.rows ?? 3}
                           maxlength={prompt.maxLength}
@@ -776,7 +778,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                     : (
                         <Input
                           id={inputId}
-                          class="w-full"
+                          class={['w-full', prompt.inputClass]}
                           type={prompt.inputType ?? 'text'}
                           value={entry.value}
                           maxlength={prompt.maxLength}

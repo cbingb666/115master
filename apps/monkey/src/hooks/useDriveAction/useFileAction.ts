@@ -59,6 +59,7 @@ export function useFileAction() {
     const dialogRes = await modal.prompt({
       title: '重命名',
       inputLabel: '文件名',
+      inputClass: 'app-field-soft',
       placeholder: '请输入文件名',
       defaultValue: string.removeFileExtension(item.n),
       multiline: true,
@@ -99,6 +100,7 @@ export function useFileAction() {
     const dialogRes = await modal.prompt({
       title: '新建文件夹',
       inputLabel: '文件夹名称',
+      inputClass: 'app-field-soft',
       defaultValue,
       placeholder: '请输入文件夹名称',
       inputType: 'text',

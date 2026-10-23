@@ -75,7 +75,7 @@ const TagPickerContent = defineComponent({
               <Input
                 size="md"
                 shape="pill"
-                class="min-w-0 flex-1"
+                class="app-field-soft min-w-0 flex-1"
                 value={store.keyword}
                 placeholder="搜索标签"
                 aria-label="搜索标签"

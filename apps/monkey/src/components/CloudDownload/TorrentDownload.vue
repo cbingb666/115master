@@ -34,7 +34,7 @@
     <template v-if="state.files.length">
       <label class="flex flex-col gap-2">
         <span class="font-medium">下载文件夹名称</span>
-        <Input class="w-full" :value="state.savepath" :disabled="disabled || state.phase === 'submitting'" @input="emit('name', ($event.target as HTMLInputElement).value)" />
+        <Input class="app-field-soft w-full" :value="state.savepath" :disabled="disabled || state.phase === 'submitting'" @input="emit('name', ($event.target as HTMLInputElement).value)" />
       </label>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span role="status" class="text-base-content/70 text-sm tabular-nums">已选 {{ state.selected.length }} / {{ state.files.length }} 个文件</span>

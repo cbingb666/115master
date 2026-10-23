@@ -780,6 +780,7 @@ export const PromptValidation = meta.story({
           title: 'Required text',
           content: () => h('p', 'Use a descriptive file name.'),
           inputLabel: 'File name',
+          inputClass: 'max-w-xs',
           required: true,
           requiredError: 'Enter a file name.',
         }),
@@ -809,6 +810,16 @@ PromptValidation.test('announces a required error and submits the corrected valu
   await userEvent.click(canvas.getByRole('button', { name: 'Open required Prompt' }))
   const input = canvas.getByRole('textbox', { name: 'File name' })
   const dialog = canvas.getByRole('dialog', { name: 'Required text' })
+  await waitFor(() => {
+    const bounds = input.getBoundingClientRect()
+    const surface = canvasElement.ownerDocument.elementFromPoint(bounds.left - 1, bounds.top + bounds.height / 2)
+    if (!surface)
+      throw new Error('Prompt field surface is not visible')
+    expect(getComputedStyle(surface).maxWidth).toBe('320px')
+    expect(surface.getBoundingClientRect().width).toBeGreaterThan(0)
+    expect(surface.getBoundingClientRect().width).toBeLessThanOrEqual(320)
+  })
+  await waitFor(() => expect(input).toHaveFocus())
   await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await userEvent.type(input, '{Enter}')
   await expect(canvas.getByRole('alert')).toHaveTextContent('Enter a file name.')
@@ -836,6 +847,7 @@ export const PromptKeyboard = meta.story({
         dialog.prompt({
           title: 'Multiline text',
           inputLabel: 'Notes',
+          inputClass: 'max-w-xs',
           multiline: true,
           rows: 4,
         }),
@@ -873,6 +885,12 @@ PromptKeyboard.test('preserves multiline Enter and honors confirmOnEnter', async
 
   await userEvent.click(canvas.getByRole('button', { name: 'Open multiline Prompt' }))
   const textarea = canvas.getByRole('textbox', { name: 'Notes' })
+  await waitFor(() => {
+    expect(getComputedStyle(textarea).maxWidth).toBe('320px')
+    expect(textarea.getBoundingClientRect().width).toBeGreaterThan(0)
+    expect(textarea.getBoundingClientRect().width).toBeLessThanOrEqual(320)
+  })
+  await waitFor(() => expect(textarea).toHaveFocus())
   await userEvent.type(textarea, 'line one{Enter}line two')
   await expect(canvas.getByRole('dialog', { name: 'Multiline text' })).toHaveAttribute('open')
   await userEvent.keyboard('{Control>}{Enter}{/Control}')
