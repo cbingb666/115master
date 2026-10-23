@@ -80,8 +80,7 @@
 
 @media (pointer: coarse) {
   .drive-search-header .drive-search-conditions button,
-  .drive-search-recovery button,
-  .drive-search-bottom button {
+  .drive-search-recovery button {
     min-width: 2.75rem;
     min-height: 2.75rem;
   }
@@ -145,7 +144,7 @@
   }
 }
 
-/* 上下边缘共享同一材质配方，向内容一侧逐渐消退。 */
+/* 上下边缘的渐变遮罩向内容一侧逐渐消退。 */
 .drive-search-header [data-ui-header-content]::before,
 .drive-search-bottom::before {
   -webkit-backdrop-filter: blur(var(--ui-glass-blur-standard));
@@ -178,6 +177,20 @@
   );
 }
 
+.drive-search-bottom::before {
+  /* 实心工具栏自带对比度，底沿只保留薄渐变，不模糊背后的卡片。 */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--color-base-100) 32%, transparent) 0%,
+    color-mix(in oklab, var(--color-base-100) 24%, transparent) 30%,
+    color-mix(in oklab, var(--color-base-100) 12%, transparent) 58%,
+    color-mix(in oklab, var(--color-base-100) 4%, transparent) 80%,
+    transparent 100%
+  );
+}
+
 @media (width >= 40rem) and (pointer: fine), (width >= 40rem) and (height > 30rem) {
   .drive-search-bottom {
     width: fit-content;
@@ -185,31 +198,20 @@
     margin-inline: auto;
 
     &::before {
-      top: -5rem;
+      top: -2.5rem;
       right: auto;
       left: 50%;
-      width: min(calc(100% + 10rem), calc(100dvw - var(--sider-width)));
+      width: min(calc(100% + 6rem), 38rem, calc(100dvw - var(--sider-width)));
       transform: translateX(-50%);
-      -webkit-mask-image: radial-gradient(
-        ellipse farthest-side at bottom,
-        black 0%,
-        rgb(0 0 0 / 0.98) 24%,
-        rgb(0 0 0 / 0.88) 42%,
-        rgb(0 0 0 / 0.6) 60%,
-        rgb(0 0 0 / 0.28) 76%,
-        rgb(0 0 0 / 0.06) 90%,
-        transparent 100%
-      );
-      mask-image: radial-gradient(
-        ellipse farthest-side at bottom,
-        black 0%,
-        rgb(0 0 0 / 0.98) 24%,
-        rgb(0 0 0 / 0.88) 42%,
-        rgb(0 0 0 / 0.6) 60%,
-        rgb(0 0 0 / 0.28) 76%,
-        rgb(0 0 0 / 0.06) 90%,
-        transparent 100%
-      );
+      /* 横向留出平缓的承托区，避免径向遮罩在控件周围形成光斑。 */
+      -webkit-mask-image:
+        linear-gradient(to right, transparent, black 20%, black 80%, transparent),
+        linear-gradient(to top, black 35%, rgb(0 0 0 / 0.8) 60%, transparent);
+      mask-image:
+        linear-gradient(to right, transparent, black 20%, black 80%, transparent),
+        linear-gradient(to top, black 35%, rgb(0 0 0 / 0.8) 60%, transparent);
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
     }
   }
 }
@@ -229,8 +231,7 @@
 }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .drive-search-header [data-ui-header-content]::before,
-  .drive-search-bottom::before {
+  .drive-search-header [data-ui-header-content]::before {
     background: linear-gradient(
       var(--drive-edge-direction),
       var(--color-base-100) 0%,

@@ -45,6 +45,10 @@ const props = {
     type: String as PropType<PaginationSize>,
     default: 'md',
   },
+  variant: {
+    type: String as PropType<'ghost' | 'solid'>,
+    default: 'ghost',
+  },
   labels: {
     type: Object as PropType<PaginationLabels>,
     required: true,
@@ -149,7 +153,11 @@ export const Pagination = defineComponent({
 
     return () => {
       const small = props.size === 'sm'
-      const button = 'font-medium shadow-none'
+      const solid = props.variant === 'solid'
+      const button = [
+        'font-medium shadow-none',
+        solid && 'rounded-[10px] border-0 bg-transparent hover:bg-base-300 disabled:bg-transparent disabled:text-base-content/25',
+      ]
       const labels = {
         previousPage: props.labels.previousPage.trim(),
         nextPage: props.labels.nextPage.trim(),
@@ -166,7 +174,8 @@ export const Pagination = defineComponent({
       const jumpInput = (mobile = false) => (
         <Input
           size={props.size}
-          shape="pill"
+          variant={solid ? 'plain' : 'default'}
+          shape={solid ? 'default' : 'pill'}
           type="text"
           inputmode="numeric"
           pattern="[0-9]*"
@@ -188,7 +197,9 @@ export const Pagination = defineComponent({
         <div
           class={[
             'inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
-            small ? 'min-h-8 gap-1 p-0 text-xs' : 'min-h-10 gap-1.5 p-1.5 text-sm',
+            small ? 'min-h-8 gap-1 p-0 text-xs' : 'min-h-10 gap-1.5 text-sm',
+            !small && (solid ? 'p-1' : 'p-1.5'),
+            solid && 'rounded-2xl bg-base-200',
           ]}
           data-ui-pagination=""
         >
@@ -250,7 +261,7 @@ export const Pagination = defineComponent({
                 return lastEllipsis
                   ? jumpInput()
                   : (
-                      <span class={['flex items-center justify-center', small ? 'size-8' : 'size-12']} aria-hidden="true">
+                      <span class={['ui-text-muted flex items-center justify-center', small ? 'size-8' : 'size-10']} aria-hidden="true">
                         …
                       </span>
                     )
@@ -263,7 +274,7 @@ export const Pagination = defineComponent({
                   variant={active ? 'soft' : 'ghost'}
                   size={props.size}
                   shape="circle"
-                  class={button}
+                  class={[button, solid && active && 'bg-base-300! font-semibold']}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => props.onCurrentPageChange(page)}
                 >

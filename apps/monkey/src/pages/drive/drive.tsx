@@ -1089,9 +1089,10 @@ const Drive = defineComponent({
         >
           <FloatingDock class={isSearch.value ? 'rounded-none' : undefined} variant={isSearch.value ? 'plain' : 'glass-floating'} contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
-              ? <ActionBar groups={actions.groups} class={isSearch.value ? 'max-w-[var(--drive-dock-width)]!' : undefined} />
+              ? <ActionBar groups={actions.groups} variant={isSearch.value ? 'solid' : 'ghost'} class={isSearch.value ? 'max-w-[var(--drive-dock-width)]!' : undefined} />
               : (
                   <Pagination
+                    variant={isSearch.value ? 'solid' : 'ghost'}
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
                     showSizeChanger={false}

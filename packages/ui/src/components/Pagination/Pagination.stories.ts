@@ -23,10 +23,14 @@ const meta = preview.meta({
     currentPageSize: 30,
     total: 90,
     showSizeChanger: true,
+    variant: 'ghost',
     labels,
     onCurrentPageChange: () => {},
     onPageSizeChange: () => {},
   } satisfies PaginationProps,
+  argTypes: {
+    variant: { control: 'inline-radio', options: ['ghost', 'solid'] },
+  },
   render: args => ({
     components: { Pagination },
     setup: () => ({ args }),
@@ -53,6 +57,16 @@ export const ManyPages = meta.story({
     currentPage: 50,
     total: 5000,
   },
+})
+
+export const Solid = meta.story({
+  name: '实心工具栏',
+  args: { variant: 'solid', currentPage: 50, total: 5000, showSizeChanger: false },
+  render: args => ({
+    components: { Pagination },
+    setup: () => ({ args }),
+    template: '<div class="flex min-h-48 items-center justify-center bg-base-100 p-6"><Pagination v-bind="args" /></div>',
+  }),
 })
 
 export const Floating = meta.story({

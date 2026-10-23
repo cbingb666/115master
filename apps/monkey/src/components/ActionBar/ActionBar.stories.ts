@@ -35,7 +35,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '通用分组操作栏：统一处理操作分组、显隐、激活状态与异步加载反馈；调用方拥有 Pill 或 Glass 承载表面。',
+          '通用分组操作栏：统一处理操作分组、显隐、激活状态与异步加载反馈。默认由调用方提供承载表面；solid 使用统一的实心圆角底面，功能组之间以细竖线分隔。',
       },
     },
   },
@@ -45,6 +45,27 @@ const meta = preview.meta({
 export const Grouped = meta.story({
   name: '分组操作',
   args: { groups },
+})
+
+export const Solid = meta.story({
+  name: '实心分隔',
+  args: {
+    variant: 'solid',
+    groups: [
+      [
+        { id: 'top', label: '置顶', leading: actionIcon(I.TOP), onSelect: () => {} },
+        { id: 'star', label: '星标', leading: actionIcon(I.STAR), onSelect: () => {} },
+        { id: 'tag', label: '打标签', leading: actionIcon(I.TAG), onSelect: () => {} },
+      ],
+      [groups[0][1]],
+      groups[1],
+    ],
+  },
+  render: args => ({
+    components: { ActionBar },
+    setup: () => ({ args }),
+    template: '<div class="flex min-h-48 items-center justify-center bg-base-100 p-6"><ActionBar v-bind="args" /></div>',
+  }),
 })
 
 export const Async = meta.story({
