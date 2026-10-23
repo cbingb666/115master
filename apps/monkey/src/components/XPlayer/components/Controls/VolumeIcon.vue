@@ -3,14 +3,16 @@
     <defs>
       <mask :id="id" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
         <rect width="24" height="24" fill="#fff" />
-        <path class="slash" d="M4.5 3.5 L20.5 20.5" fill="none" stroke="#000" stroke-width="4.8" stroke-linecap="round" pathLength="1" />
+        <path class="slash" d="M4 4 L20 20" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" pathLength="1" />
       </mask>
     </defs>
-    <path :mask="`url(#${id})`" d="M3 9 L7 9 L12 5 L12 19 L7 15 L3 15 Z" fill="currentColor" stroke="currentColor" stroke-width="0.5" stroke-linejoin="round" />
     <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-      <path class="wave" :class="{ visible: !muted && volume > 0 }" d="M15 8.5 C17.5 10.3 17.5 13.7 15 15.5" pathLength="1" />
-      <path class="wave" :class="{ visible: !muted && volume >= 50 }" d="M18 5.5 C22.5 9 22.5 15 18 18.5" pathLength="1" />
-      <path class="slash" d="M4.5 3.5 L20.5 20.5" pathLength="1" />
+      <g :mask="`url(#${id})`">
+        <path d="M3 9 L7 9 L12 5 L12 19 L7 15 L3 15 Z" fill="currentColor" stroke-width="0.5" stroke-linejoin="round" />
+        <path class="wave" :class="{ visible: muted || volume > 0 }" d="M15 8.5 C17.5 10.3 17.5 13.7 15 15.5" pathLength="1" />
+        <path class="wave" :class="{ visible: muted || volume >= 50 }" d="M18 5.5 C22.5 9 22.5 15 18 18.5" pathLength="1" />
+      </g>
+      <path class="slash" d="M4 4 L20 20" pathLength="1" />
     </g>
   </svg>
 </template>
