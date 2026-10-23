@@ -882,6 +882,10 @@ Search.test('keeps the query and conditions stable when entering and leaving sel
     await canvas.findByRole('button', { name: '修改搜索范围：旅行归档（含子目录）' })
     for (const width of [390, 1280]) {
       await page.viewport(width, 844)
+      // 等待媒体查询与 Vue 提交，避免把输入框响应式的 40→48px 切换计作多选跳动。
+      await nextTick()
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      await nextTick()
       const list = canvas.getByRole('list', { name: '文件列表' })
       const top = list.getBoundingClientRect().top
       list.focus()

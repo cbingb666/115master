@@ -1,7 +1,7 @@
 import type { ActionMenuGroup, ActionMenuItem } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, Tooltip } from '@115master/ui'
-import { defineComponent, Fragment, ref, toValue, triggerRef } from 'vue'
+import { Button, scrollbar, Tooltip } from '@115master/ui'
+import { defineComponent, ref, toValue, triggerRef } from 'vue'
 
 /**
  * 分组操作栏
@@ -51,63 +51,57 @@ const ActionBar = defineComponent({
 
       return (
         <div
-          class="pointer-events-auto inline-flex min-h-10 max-w-[min(100%,calc(100vw-1rem))] items-center justify-start gap-1.5 overflow-x-auto p-1 text-sm leading-none font-semibold whitespace-nowrap"
+          class={[...scrollbar('xs'), 'pointer-events-auto inline-flex min-h-10 max-w-[min(100%,calc(100vw-1rem))] items-center justify-start gap-3 overflow-x-auto p-1 text-sm leading-none font-medium whitespace-nowrap']}
           onFocusin={focus}
         >
-          {groups.map((group, groupIndex) => (
-            <Fragment key={group.map(item => item.id).join(':')}>
-              <div class="flex shrink-0 items-center justify-center">
-                {group.map((item) => {
-                  const isLoading = loading.value.has(item.id)
-                  const label = toValue(item.label)
-                  const tone = item.tone === undefined ? 'default' : toValue(item.tone)
+          {groups.map(group => (
+            <div key={group.map(item => item.id).join(':')} class="flex shrink-0 items-center justify-center">
+              {group.map((item) => {
+                const isLoading = loading.value.has(item.id)
+                const label = toValue(item.label)
+                const tone = item.tone === undefined ? 'default' : toValue(item.tone)
 
-                  return (
-                    <Tooltip
-                      key={item.id}
-                      content={label}
-                      placement="top"
+                return (
+                  <Tooltip
+                    key={item.id}
+                    content={label}
+                    placement="top"
+                  >
+                    <Button
+                      aria-label={label}
+                      variant="ghost"
+                      shape="circle"
+                      class="relative h-11 w-11"
+                      disabled={item.disabled === undefined ? false : toValue(item.disabled)}
+                      onClick={() => select(item)}
                     >
-                      <Button
-                        aria-label={label}
-                        variant="ghost"
-                        shape="circle"
-                        class="relative h-11 w-11"
-                        disabled={item.disabled === undefined ? false : toValue(item.disabled)}
-                        onClick={() => select(item)}
-                      >
+                      <span
+                        class={[
+                          'loading loading-spinner loading-md',
+                          'absolute inset-0 m-auto',
+                          'transition-all ease-[var(--ui-ease-standard)]',
+                          isLoading ? 'opacity-100' : 'opacity-0',
+                        ]}
+                      />
+                      {item.leading && (
                         <span
                           class={[
-                            'loading loading-spinner loading-md',
-                            'absolute inset-0 m-auto',
+                            'flex size-5 items-center justify-center [&>*]:size-5',
                             'transition-all ease-[var(--ui-ease-standard)]',
-                            isLoading ? 'opacity-100' : 'opacity-0',
+                            tone === 'primary' ? 'text-primary' : '',
+                            tone === 'destructive' ? 'text-error' : '',
+                            isLoading ? 'opacity-20' : '',
                           ]}
-                        />
-                        {item.leading && (
-                          <span
-                            class={[
-                              'flex size-6 items-center justify-center [&>*]:size-6',
-                              'drop-shadow-base-200/50 drop-shadow-sm',
-                              'transition-all ease-[var(--ui-ease-standard)]',
-                              tone === 'primary' ? 'text-primary' : '',
-                              tone === 'destructive' ? 'text-error' : '',
-                              isLoading ? 'opacity-20' : '',
-                            ]}
-                            aria-hidden="true"
-                          >
-                            {item.leading()}
-                          </span>
-                        )}
-                      </Button>
-                    </Tooltip>
-                  )
-                })}
-              </div>
-              {groupIndex < groups.length - 1 && (
-                <div class="bg-base-content/20 mx-1 h-8 w-px shrink-0" />
-              )}
-            </Fragment>
+                          aria-hidden="true"
+                        >
+                          {item.leading()}
+                        </span>
+                      )}
+                    </Button>
+                  </Tooltip>
+                )
+              })}
+            </div>
           ))}
         </div>
       )

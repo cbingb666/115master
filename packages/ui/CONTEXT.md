@@ -232,7 +232,7 @@ _Avoid_: 文件或标签业务状态、复选框 DOM 查询、调用方手写选
 _Avoid_: 胶囊按钮、Badge
 
 **FloatingDock**：
-由 `contentKey` 驱动显隐与内容身份的连续 Floating Glass 表面；统一负责表面进入退出、内容切换与 ResizeObserver 尺寸过渡，页面负责定位、对齐和背景羽化。
+由 `contentKey` 驱动显隐与内容身份的连续表面；默认 `glass-floating`，页面已有材质时使用 `plain`。统一负责表面进入退出、内容切换与 ResizeObserver 尺寸过渡，页面负责定位、对齐和背景羽化；`plain` 下材质也由页面拥有。
 _Avoid_: 页面底栏定位器、业务操作栏、Glass 交叉淡化
 
 **Header**：

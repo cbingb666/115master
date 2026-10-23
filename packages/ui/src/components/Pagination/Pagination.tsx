@@ -65,6 +65,23 @@ function range(start: number, end: number) {
   return Array.from({ length: end - start + 1 }, (_, index) => start + index)
 }
 
+function chevron(next = false) {
+  return (
+    <svg
+      aria-hidden="true"
+      class={['size-4 shrink-0', next && 'rotate-180']}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="m15 18-6-6 6-6" />
+    </svg>
+  )
+}
+
 /**
  * An application-agnostic controlled pagination navigator. Callers own the
  * current state, localized labels and state-changing callbacks.
@@ -132,6 +149,7 @@ export const Pagination = defineComponent({
 
     return () => {
       const small = props.size === 'sm'
+      const button = 'font-medium shadow-none'
       const labels = {
         previousPage: props.labels.previousPage.trim(),
         nextPage: props.labels.nextPage.trim(),
@@ -169,14 +187,14 @@ export const Pagination = defineComponent({
       return (
         <div
           class={[
-            'inline-flex items-center leading-none font-semibold whitespace-nowrap',
+            'inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
             small ? 'min-h-8 gap-1 p-0 text-xs' : 'min-h-10 gap-1.5 p-1.5 text-sm',
           ]}
           data-ui-pagination=""
         >
           <div
             class={[
-              'drop-shadow-base-200/50 flex items-center gap-1 drop-shadow-sm',
+              'flex items-center gap-1',
               small ? 'lg:hidden' : 'md:hidden',
             ]}
           >
@@ -184,12 +202,12 @@ export const Pagination = defineComponent({
               variant="ghost"
               size={props.size}
               shape="circle"
-              class={small ? 'text-base' : 'text-lg'}
+              class={button}
               disabled={first.value}
               aria-label={labels.previousPage}
               onClick={() => props.onCurrentPageChange(props.currentPage - 1)}
             >
-              «
+              {chevron()}
             </Button>
 
             {jumpInput(true)}
@@ -198,18 +216,18 @@ export const Pagination = defineComponent({
               variant="ghost"
               size={props.size}
               shape="circle"
-              class={small ? 'text-base' : 'text-lg'}
+              class={button}
               disabled={last.value}
               aria-label={labels.nextPage}
               onClick={() => props.onCurrentPageChange(props.currentPage + 1)}
             >
-              »
+              {chevron(true)}
             </Button>
           </div>
 
           <div
             class={[
-              'drop-shadow-base-200/50 hidden items-center gap-1 drop-shadow-sm',
+              'hidden items-center gap-1',
               small ? 'lg:flex' : 'md:flex',
             ]}
           >
@@ -217,12 +235,12 @@ export const Pagination = defineComponent({
               variant="ghost"
               size={props.size}
               shape="circle"
-              class={small ? 'text-base' : 'text-lg'}
+              class={button}
               disabled={first.value}
               aria-label={labels.previousPage}
               onClick={() => props.onCurrentPageChange(props.currentPage - 1)}
             >
-              «
+              {chevron()}
             </Button>
 
             {pages.value.map((page, index) => {
@@ -242,9 +260,10 @@ export const Pagination = defineComponent({
 
               return (
                 <Button
-                  variant={active ? 'glass-inset' : 'ghost'}
+                  variant={active ? 'soft' : 'ghost'}
                   size={props.size}
                   shape="circle"
+                  class={button}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => props.onCurrentPageChange(page)}
                 >
@@ -257,12 +276,12 @@ export const Pagination = defineComponent({
               variant="ghost"
               size={props.size}
               shape="circle"
-              class={small ? 'text-base' : 'text-lg'}
+              class={button}
               disabled={last.value}
               aria-label={labels.nextPage}
               onClick={() => props.onCurrentPageChange(props.currentPage + 1)}
             >
-              »
+              {chevron(true)}
             </Button>
           </div>
 

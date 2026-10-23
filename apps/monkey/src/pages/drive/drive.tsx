@@ -1083,8 +1083,11 @@ const Drive = defineComponent({
 
     function renderBottom() {
       return (
-        <div class={['drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center', isSearch.value && 'drive-search-bottom']}>
-          <FloatingDock contentKey={bottomMode.value}>
+        <div
+          class={['drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center', isSearch.value && 'drive-search-bottom']}
+          data-app-drive-bottom={bottomMode.value ?? undefined}
+        >
+          <FloatingDock class={isSearch.value ? 'rounded-none' : undefined} variant={isSearch.value ? 'plain' : 'glass-floating'} contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
               ? <ActionBar groups={actions.groups} class={isSearch.value ? 'max-w-[var(--drive-dock-width)]!' : undefined} />
               : (

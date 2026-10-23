@@ -39,7 +39,7 @@ afterEach(() => {
 })
 
 describe('pagination', () => {
-  it('renders a surface-free layout with one inset selection lens', () => {
+  it('renders a surface-free layout with one soft current-page indicator', () => {
     const root = mount().firstElementChild!
     const buttons = [...root.querySelectorAll('button')]
     const current = root.querySelector('[aria-current="page"]')
@@ -51,7 +51,7 @@ describe('pagination', () => {
     expect(root.classList).not.toContain('ui-pill')
     expect(root.classList).not.toContain('ui-glass-floating')
     expect(buttons).toHaveLength(7)
-    expect(current?.classList).toContain('ui-glass-inset')
+    expect(current?.classList).toContain('btn-soft')
     expect(buttons.filter(button => button !== current).every(button => button.classList.contains('btn-ghost'))).toBe(true)
     expect(root.querySelector('button.ui-glass-surface')).toBeNull()
     expect(root.querySelector('button.ui-glass-floating')).toBeNull()

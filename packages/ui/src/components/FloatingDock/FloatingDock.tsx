@@ -21,14 +21,18 @@ const props = {
     type: [String, Number] as PropType<FloatingDockContentKey | null>,
     default: null,
   },
+  variant: {
+    type: String as PropType<'plain' | 'glass-floating'>,
+    default: 'glass-floating',
+  },
 } as const
 
 export type FloatingDockProps = ExtractPublicPropTypes<typeof props>
 
 /**
- * A continuous Floating Glass surface for bottom-of-page controls whose
- * content can appear, disappear, or change size. The page owns placement and
- * any backdrop behind the dock.
+ * A continuous surface for bottom-of-page controls whose content can appear,
+ * disappear, or change size. Floating Glass is the default; plain lets the
+ * page own the material as well as placement and backdrop.
  */
 export const FloatingDock = defineComponent({
   name: 'FloatingDock',
@@ -76,7 +80,7 @@ export const FloatingDock = defineComponent({
           <Pill
             key="surface"
             as="div"
-            variant="glass-floating"
+            variant={props.variant}
             size="md"
             class="ui-floating-dock pointer-events-auto box-content grid min-h-0 grid-cols-1 overflow-hidden p-0"
             style={style.value}
