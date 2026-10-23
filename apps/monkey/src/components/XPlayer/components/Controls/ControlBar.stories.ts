@@ -144,6 +144,29 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
 
 export const Default = meta.story({ name: '固定布局' })
 
+Default.test('keeps paused feedback visible and fades it during playback', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const trigger = canvas.getByRole('button', { name: '播放/暂停Space' })
+  const status = canvas.getByRole('status', { name: '播放状态' })
+  const indicator = canvasElement.querySelector<HTMLElement>('[data-app-player-playback]')
+  if (!indicator)
+    throw new Error('Playback state indicator is missing')
+
+  await expect(status).toHaveTextContent('已暂停')
+  await expect(indicator).toBeVisible()
+  await userEvent.click(trigger)
+  await expect(status).toHaveTextContent('正在播放')
+  await waitFor(() => expect(indicator).not.toBeVisible())
+  await userEvent.click(trigger)
+  await expect(status).toHaveTextContent('已暂停')
+  await waitFor(() => expect(indicator).toBeVisible())
+
+  await fireEvent.click(trigger)
+  await fireEvent.click(trigger)
+  await expect(status).toHaveTextContent('已暂停')
+  await waitFor(() => expect(indicator).toHaveStyle({ opacity: '1' }))
+})
+
 export const Suspended = meta.story({ name: '等待恢复音频', args: { suspended: true } })
 
 Suspended.test('restores audio from the volume button without covering the volume slider', async ({ canvasElement }) => {

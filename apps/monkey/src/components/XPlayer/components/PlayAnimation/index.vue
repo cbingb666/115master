@@ -1,81 +1,43 @@
 <template>
-  <div
-    ref="element"
-    class="pointer-events-none absolute inset-0 m-auto flex size-20 items-center justify-center rounded-full bg-black/30 text-white drop-shadow-xs/60"
-    :class="mode === 'ready' ? 'opacity-100' : 'opacity-0'"
-    role="status"
-    :aria-label="label"
-    :aria-hidden="mode === 'hidden'"
-  >
-    <PlayIcon :paused="!pause" class="size-[61.8%]" />
+  <div class="pointer-events-none absolute inset-0 m-auto size-20">
+    <span class="sr-only" role="status" aria-label="播放状态" aria-atomic="true">{{ label }}</span>
+    <div
+      v-if="ready"
+      data-app-player-playback
+      class="playback flex size-full items-center justify-center rounded-full bg-black/30 text-white drop-shadow-xs/60"
+      :data-paused="paused"
+      aria-hidden="true"
+    >
+      <PlayIcon :paused="paused" class="size-[61.8%]" />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { usePreferredReducedMotion } from '@vueuse/core'
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import PlayIcon from '../PlayIcon.vue'
 
 const { playerCore } = usePlayerContext()
-const element = shallowRef<HTMLDivElement | null>(null)
-const mode = shallowRef<'hidden' | 'ready' | 'feedback'>('hidden')
-const pause = shallowRef(false)
-const reduced = usePreferredReducedMotion()
-const label = computed(() => mode.value === 'ready' ? '等待播放' : pause.value ? '已暂停' : '正在播放')
-let animation: Animation | undefined
+const ready = computed(() => !!playerCore.value?.canplay)
+const paused = computed(() => playerCore.value?.paused ?? true)
+const label = computed(() => ready.value ? paused.value ? '已暂停' : '正在播放' : '')
+</script>
 
-function cancel() {
-  animation?.cancel()
-  animation = undefined
+<style scoped>
+.playback {
+  opacity: 0;
+  transition: opacity 200ms var(--ui-ease-exit);
 }
 
-watch(
-  [playerCore, () => playerCore.value?.canplay, () => playerCore.value?.paused],
-  ([core, canplay, paused], [previous, available]) => {
-    cancel()
-    if (!canplay) {
-      mode.value = 'hidden'
-      return
-    }
-    if (core !== previous || !available) {
-      pause.value = false
-      mode.value = paused ? 'ready' : 'hidden'
-      return
-    }
-    if (!element.value)
-      return
+.playback[data-paused='true'] {
+  opacity: 1;
+  transition-timing-function: var(--ui-ease-enter);
+}
 
-    // 中央反馈显示刚发生的动作，底栏图标显示下一步动作。
-    pause.value = !!paused
-    mode.value = 'feedback'
-    const effect = element.value.animate(
-      reduced.value === 'reduce'
-        ? [{ opacity: 1 }, { opacity: 1 }]
-        : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.4)' }],
-      {
-        delay: 200,
-        duration: 200,
-        fill: 'backwards',
-        easing: getComputedStyle(element.value).getPropertyValue('--ui-ease-exit').trim() || 'linear',
-      },
-    )
-    animation = effect
-    effect.onfinish = () => {
-      if (animation !== effect)
-        return
-      animation = undefined
-      mode.value = 'hidden'
-    }
-  },
-  { immediate: true, flush: 'post' },
-)
-
-watch(reduced, () => {
-  cancel()
-  if (mode.value === 'feedback')
-    mode.value = 'hidden'
-})
-
-onScopeDispose(cancel)
-</script>
+@media (prefers-reduced-motion: reduce) {
+  .playback {
+    transition: none;
+  }
+}
+</style>
