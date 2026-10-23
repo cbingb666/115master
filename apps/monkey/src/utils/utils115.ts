@@ -1,6 +1,5 @@
 import type { Api } from '@115master/drive115'
 import type { IconValue } from '@/icons'
-import { GM_xmlhttpRequest } from '$'
 import { Share } from '@115master/drive115'
 
 import { I } from '@/icons'
@@ -261,11 +260,6 @@ export class Utils115 {
     return fc === 0
   }
 
-  /** 是否压缩包 */
-  static isZip(ico: string) {
-    return ['zip', 'rar', '7z', 'tar', 'gz'].includes(ico)
-  }
-
   /** 是否是视频 */
   static isVideo(iv: number) {
     return iv === 1
@@ -311,44 +305,6 @@ export class Utils115 {
       params.set('t', '1')
     }
     return new URL(`?${params.toString()}`, Share.CONSTANT.URL_115.NORMAL)
-  }
-
-  /**
-   * 获取图片CDN
-   * @param url 图片url eg:"https://thumb.115.com/thumb/0/A3/BD/0A3BD157C130067049D84AD8E5E69C4101B68AFF_100?s=NkLS0OD1jgZRAfryUHHJ0g&t=1754144562"
-   * @returns 图片CDN eg:https://cdnfileimg.116cd.cn/8bd8915c7ae68073d8c3b5c8c30f8215/688E1352/6857dc657e5155bb4ed9e7be1a450e6b8d3d161d?x-oss-process=style/100s
-   */
-  static getImageCDN(url: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-      const request = GM_xmlhttpRequest({
-        url,
-        method: 'GET',
-        redirect: 'follow',
-        onreadystatechange: (res) => {
-          if (res.readyState > 1) {
-            request.abort()
-            console.log(res)
-            resolve(res.finalUrl)
-          }
-        },
-        onerror: (err) => {
-          reject(err)
-        },
-      })
-    })
-  }
-
-  /**
-   * 移除OSS处理参数
-   * @param url 图片url eg:https://cdnfileimg.116cd.cn/8bd8915c7ae68073d8c3b5c8c30f8215/688E1352/6857dc657e5155bb4ed9e7be1a450e6b8d3d161d?x-oss-process=style/100s
-   * @returns 图片url eg:https://cdnfileimg.116cd.cn/8bd8915c7ae68073d8c3b5c8c30f8215/688E1352/6857dc657e5155bb4ed9e7be1a450e6b8d3d161d
-   */
-  static omitOssProcess(url: string) {
-    return url.replace(/\?x-oss-process=.*$/, '')
-  }
-
-  static replaceOssProcess(url: string, process: string) {
-    return url.replace(/\?x-oss-process=.*$/, `?x-oss-process=${process}`)
   }
 
   /**

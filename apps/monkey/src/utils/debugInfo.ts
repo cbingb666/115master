@@ -4,7 +4,7 @@ import { appLogger } from './logger'
 /**
  * 调试信息
  */
-export class DebugInfo {
+class DebugInfo {
   logger = appLogger.sub('DebugInfo')
 
   constructor() {

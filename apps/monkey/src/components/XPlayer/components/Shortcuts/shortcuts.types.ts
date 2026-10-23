@@ -116,11 +116,6 @@ export type ActionMap = Record<ActionKey, Action>
 export type ActionCatalog = Record<ActionKey, ActionMetadata>
 
 /**
- * 默认动作 Maps
- */
-export type DefaultActionMap = Record<DefaultActionKey, Action>
-
-/**
  * 动作映射表
  * @description 动作映射表是一个对象，键是动作键，值是动作映射
  */

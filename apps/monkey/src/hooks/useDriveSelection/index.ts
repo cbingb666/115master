@@ -41,5 +41,3 @@ export function useDriveSelection() {
     has,
   }
 }
-
-export type UseDriveSelectionReturn = ReturnType<typeof useDriveSelection>

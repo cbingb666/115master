@@ -11,22 +11,6 @@ export enum PlayerCoreType {
 }
 
 /**
- * 播放器核心事件
- */
-export interface PlayerCoreEvents {
-  /** 可以播放 */
-  canplay: () => void
-  /** 时间更新 */
-  timeupdate: (time: number) => void
-  /** 正在跳转 */
-  seeking: () => void
-  /** 跳转完成 */
-  seeked: () => void
-  /** 播放结束 */
-  ended: () => void
-}
-
-/**
  * 播放器核心方法
  */
 export interface PlayerCoreMethods {

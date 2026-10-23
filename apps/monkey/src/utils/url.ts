@@ -1,7 +1,3 @@
-import { Api } from '@115master/drive115'
-
-export const getXUrl = Api.VideoApi.Url.getXUrl
-
 /**
  * 获取 url 参数
  * @param search window.location.search

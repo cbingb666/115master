@@ -1,5 +1,4 @@
 import type {
-  ExtractPublicPropTypes,
   PropType,
   SlotsType,
   VNodeChild,
@@ -54,8 +53,6 @@ const props = {
     default: undefined,
   },
 } as const
-
-export type ModalRootProps = ExtractPublicPropTypes<typeof props>
 
 function milliseconds(value: string) {
   const number = Number.parseFloat(value)

@@ -129,5 +129,3 @@ export function useFolderImagePreview(options: UseFolderImagePreviewOptions) {
     isOpen: computed(() => previewer.isOpen),
   }
 }
-
-export type UseFolderImagePreviewReturn = ReturnType<typeof useFolderImagePreview>

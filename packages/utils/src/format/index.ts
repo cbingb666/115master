@@ -1,7 +1,4 @@
 import dayjs from 'dayjs'
-import dayjsDuration from 'dayjs/plugin/duration'
-
-dayjs.extend(dayjsDuration)
 
 function toTimestamp(input?: number | string) {
   if (input === undefined || input === null || input === '')
