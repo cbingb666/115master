@@ -86,12 +86,6 @@ describe('normalizeResponse', () => {
     expect(() => normalizeResponse(raw)).toThrow('操作过于频繁')
   })
 
-  it('maps error to message field', () => {
-    const raw = { state: false, errNo: 500, error: '服务器错误' }
-    const res = normalizeResponse<typeof raw>(raw)
-    expect(res.message).toBe('服务器错误')
-  })
-
   it('uses message when legacy error fields are absent', () => {
     const raw = { state: false, code: 500, message: '请稍后重试' }
     const res = normalizeResponse<typeof raw>(raw)

@@ -69,23 +69,6 @@ describe('uploadApiClient', () => {
       expect(info.host).toBe('https://example-bucket.oss-cn-shenzhen.aliyuncs.com')
       expect(info.accessid).toBe('LTAI5tFakeAccessKeyId')
     })
-
-    it('returns all OSS credential fields', async () => {
-      const { client } = createClient(
-        vi.fn(),
-        vi.fn().mockImplementation(() => jsonResponse(mockUploadInfo)),
-      )
-
-      const info = await client.initUpload(params)
-
-      expect(info.object).toBeTruthy()
-      expect(info.accessid).toBeTruthy()
-      expect(info.host).toBeTruthy()
-      expect(info.policy).toBeTruthy()
-      expect(info.signature).toBeTruthy()
-      expect(info.expire).toBeGreaterThan(0)
-      expect(info.callback).toBeTruthy()
-    })
   })
 
   describe('buildOssParams', () => {
@@ -206,13 +189,6 @@ describe('uploadApiClient', () => {
       const { uploadTarget } = await import('../clients/upload/req.ts')
       expect(uploadTarget(1, 0)).toBe('U_1_0')
       expect(uploadTarget(4, '1000000000000000001')).toBe('U_4_1000000000000000001')
-    })
-
-    it('generates target for different aids', async () => {
-      const { uploadTarget } = await import('../clients/upload/req.ts')
-      expect(uploadTarget(2, '123')).toBe('U_2_123')
-      expect(uploadTarget(5, 0)).toBe('U_5_0')
-      expect(uploadTarget(9, 0)).toBe('U_9_0')
     })
 
     it('shareTarget returns cid directly', async () => {

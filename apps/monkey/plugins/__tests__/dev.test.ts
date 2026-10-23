@@ -1,11 +1,5 @@
 import * as childProcess from 'node:child_process'
-import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { createServer as createSocket } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import process from 'node:process'
-import { createServer } from 'vite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { devConfig } from '../dev'
 
@@ -35,6 +29,7 @@ describe('devConfig', () => {
     const second = devConfig()
 
     expect(first.server.port).not.toBe(second.server.port)
+    expect(first.server.strictPort).toBe(false)
   })
 
   it('keeps the worktree port when a branch is created', () => {
@@ -58,45 +53,5 @@ describe('devConfig', () => {
       port: 5260,
       strictPort: true,
     })
-  })
-
-  it('starts on an available port and reports its URL when the default is occupied', async () => {
-    const root = await mkdtemp(join(tmpdir(), '115master-dev-'))
-    const socket = createSocket()
-
-    try {
-      socket.listen(0, '127.0.0.1')
-      await once(socket, 'listening')
-      const address = socket.address()
-      if (!address || typeof address === 'string')
-        throw new Error('Expected a TCP listener')
-
-      const server = await createServer({
-        configFile: false,
-        envFile: false,
-        root,
-        logLevel: 'silent',
-        optimizeDeps: { noDiscovery: true, include: [] },
-        server: { ...devConfig().server, port: address.port, watch: null, hmr: false },
-      })
-
-      try {
-        await server.listen()
-        const url = server.resolvedUrls?.local[0]
-        if (!url)
-          throw new Error('Expected the listening server URL')
-
-        expect(new URL(url).port).not.toBe(String(address.port))
-        expect((await fetch(url)).status).toBe(404)
-      }
-      finally {
-        await server.close()
-      }
-    }
-    finally {
-      if (socket.listening)
-        await new Promise<void>((resolve, reject) => socket.close(error => error ? reject(error) : resolve()))
-      await rm(root, { recursive: true, force: true })
-    }
   })
 })

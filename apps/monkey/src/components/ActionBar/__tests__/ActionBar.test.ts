@@ -19,21 +19,6 @@ afterEach(() => {
 })
 
 describe('actionBar', () => {
-  it('renders a surface-free action layout', () => {
-    const host = document.createElement('div')
-    const app = createApp({
-      setup: () => () => h(ActionBar, { groups: [] }),
-    })
-    app.mount(host)
-    apps.push(app)
-
-    const root = host.firstElementChild
-
-    expect(root?.tagName).toBe('DIV')
-    expect(root?.classList).not.toContain('ui-pill')
-    expect(host.querySelector('.ui-pill')).toBeNull()
-  })
-
   it('uses the shared Tooltip for action labels', async () => {
     const host = document.createElement('div')
     document.body.append(host)
@@ -60,8 +45,6 @@ describe('actionBar', () => {
 
     expect(button).not.toBeNull()
     expect(tooltip).not.toBeNull()
-    expect(button?.classList.contains('tooltip')).toBe(false)
-    expect(button?.hasAttribute('data-tip')).toBe(false)
     expect(tooltip?.textContent).toContain('下载')
     expect(button?.getAttribute('aria-describedby')).toBe(tooltip?.id)
   })

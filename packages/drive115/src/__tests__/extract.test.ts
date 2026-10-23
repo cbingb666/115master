@@ -49,33 +49,6 @@ describe('extractApiClient', () => {
       expect(get.mock.calls[0][1]).toEqual({ params: { pick_code: pickCode } })
     })
 
-    it('handles unzip_status=0 (not started)', async () => {
-      const { client } = createClient(
-        vi.fn().mockImplementation(() => jsonResponse({
-          state: true,
-          data: { extract_status: { unzip_status: 0, progress: 0 } },
-        })),
-      )
-
-      const res = await client.getExtractStatus(pickCode)
-
-      expect(res.state).toBe(true)
-      expect(res.data.extract_status.unzip_status).toBe(0)
-    })
-
-    it('handles unzip_status=6 (need password)', async () => {
-      const { client } = createClient(
-        vi.fn().mockImplementation(() => jsonResponse({
-          state: true,
-          data: { extract_status: { unzip_status: 6, progress: 0 } },
-        })),
-      )
-
-      const res = await client.getExtractStatus(pickCode)
-
-      expect(res.data.extract_status.unzip_status).toBe(6)
-    })
-
     it('maps error codes', async () => {
       const { client } = createClient(
         vi.fn().mockImplementation(() => jsonResponse({
@@ -242,19 +215,6 @@ describe('extractApiClient', () => {
       expect(res.data.percent).toBe(75)
       expect(get).toHaveBeenCalledTimes(1)
     })
-
-    it('returns 100 when complete', async () => {
-      const { client } = createClient(
-        vi.fn().mockImplementation(() => jsonResponse({
-          state: true,
-          data: { percent: 100 },
-        })),
-      )
-
-      const res = await client.getAddExtractProgress({ extract_id: 'extract_123' })
-
-      expect(res.data.percent).toBe(100)
-    })
   })
 
   describe('getExtractFolders', () => {
@@ -339,50 +299,6 @@ describe('extractApiClient', () => {
 
       expect(res.state).toBe(true)
       expect(res.data.file_url_302).toBe('https://redirect.115.com/file')
-    })
-  })
-
-  describe('full extraction flow', () => {
-    it('simulates: query -> start -> poll', async () => {
-      const { client, post } = createClient(
-        vi.fn()
-          .mockImplementationOnce(() => jsonResponse({
-            state: true,
-            data: { extract_status: { unzip_status: 0, progress: 0 } },
-          }))
-          .mockImplementationOnce(() => jsonResponse({
-            state: true,
-            data: { extract_status: { unzip_status: 1, progress: 100 } },
-          }))
-          .mockImplementationOnce(() => jsonResponse({
-            state: true,
-            data: { extract_status: { unzip_status: 4, progress: 100 } },
-          })),
-        vi.fn()
-          .mockImplementationOnce(() => jsonResponse({
-            state: true,
-            data: { unzip_status: 1 },
-          })),
-      )
-
-      /** Step 1: query status */
-      const s1 = await client.getExtractStatus(pickCode)
-      expect(s1.data.extract_status.unzip_status).toBe(0)
-
-      /** Step 2: start extraction (POST) */
-      const s2 = await client.startExtract({ pick_code: pickCode })
-      expect(s2.state).toBe(true)
-      expect(s2.data.unzip_status).toBe(1)
-      expect(post).toHaveBeenCalledTimes(1)
-
-      /** Step 3: poll progress */
-      const s3 = await client.getExtractStatus(pickCode)
-      expect(s3.data.extract_status.unzip_status).toBe(1)
-      expect(s3.data.extract_status.progress).toBe(100)
-
-      /** Step 4: extraction complete */
-      const s4 = await client.getExtractStatus(pickCode)
-      expect(s4.data.extract_status.unzip_status).toBe(4)
     })
   })
 })

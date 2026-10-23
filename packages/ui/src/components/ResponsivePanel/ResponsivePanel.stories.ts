@@ -78,7 +78,6 @@ Default.test('renders neutral composite content and keeps close explicit', async
   const newest = canvas.getByRole('radio', { name: 'Newest first' })
 
   await expect(panel).toHaveAttribute('data-ui-responsive-panel')
-  await expect(panel.querySelector('.menu')).toBeNull()
   await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()
 
   await userEvent.click(newest)

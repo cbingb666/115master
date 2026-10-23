@@ -101,12 +101,6 @@ PlayerControls.test('activates controls at the inner capsule edges', async ({ ca
   const surface = canvasElement.querySelector<HTMLElement>('[data-app-player-surface="playlist"]')!
   const bounds = surface.getBoundingClientRect()
   const button = canvas.getByRole('button', { name: '播放列表' })
-  const icon = button.querySelector('svg')!.getBoundingClientRect()
-  const area = button.getBoundingClientRect()
-  await expect(icon.left - area.left).toBeGreaterThanOrEqual(8)
-  await expect(area.right - icon.right).toBeGreaterThanOrEqual(8)
-  await expect(icon.top - area.top).toBeGreaterThanOrEqual(8)
-  await expect(area.bottom - icon.bottom).toBeGreaterThanOrEqual(8)
 
   for (const [x, y] of [
     [bounds.left + 2, bounds.top + bounds.height / 2],

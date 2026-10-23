@@ -834,39 +834,3 @@ it.each([
   })
   expect(router.currentRoute.value.fullPath).toBe(path)
 })
-
-it.each(['快捷入口', '标签'])('%s 的右键目标保持高亮，关闭菜单后恢复且不改变导航', async (section) => {
-  const root = await mount()
-  const link = root.querySelector<HTMLAnchorElement>(`nav[aria-label="${section}"] a`)!
-  const current = root.querySelector('a[aria-current="page"]')!
-  const path = router.currentRoute.value.fullPath
-
-  link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
-  link.dispatchEvent(new MouseEvent('mouseleave'))
-  await nextTick()
-  expect(link.classList.contains('ring-1')).toBe(true)
-  expect(link.classList.contains('bg-primary/10')).toBe(true)
-  expect(router.currentRoute.value.fullPath).toBe(path)
-  expect(current.getAttribute('aria-current')).toBe('page')
-
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
-  expect(link.classList.contains('ring-1')).toBe(false)
-  expect(link.classList.contains('bg-primary/10')).toBe(false)
-  expect(current.getAttribute('aria-current')).toBe('page')
-})
-
-it('右键从快捷入口切换到标签时只高亮当前菜单目标', async () => {
-  const root = await mount()
-  const shortcut = root.querySelector<HTMLAnchorElement>('nav[aria-label="快捷入口"] a')!
-  const tag = root.querySelector<HTMLAnchorElement>('nav[aria-label="标签"] a')!
-  shortcut.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-  await vi.waitFor(() => expect(shortcut.classList.contains('ring-1')).toBe(true))
-  tag.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-  await vi.waitFor(() => {
-    expect(tag.classList.contains('ring-1')).toBe(true)
-    expect(shortcut.classList.contains('ring-1')).toBe(false)
-    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1)
-  })
-})

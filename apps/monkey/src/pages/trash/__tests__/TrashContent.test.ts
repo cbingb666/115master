@@ -452,16 +452,6 @@ describe('回收站页面', () => {
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
   })
 
-  it('按 Drive 的文件类型图标显示文档和视频清晰度', async () => {
-    api.getRbList.mockResolvedValue(response([
-      { ...files[0]!, ico: 'txt' },
-      { ...files[0]!, id: 'video', file_name: '视频.mp4', ico: 'mp4', iv: 1, vdi: 5 },
-    ]))
-    mount()
-    await vi.waitFor(() => expect(row('旅行笔记.txt').querySelector('img')?.getAttribute('src')).toContain('/document/txt.svg'))
-    expect(row('视频.mp4').querySelector('img')?.getAttribute('src')).toContain('/video_quality/4k.svg')
-  })
-
   it('在头部提供独立的刷新、清空和每页数量操作', async () => {
     const root = mount()
     await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())

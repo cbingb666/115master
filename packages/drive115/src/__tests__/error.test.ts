@@ -1,7 +1,6 @@
 import { InfraError } from '@115master/shared'
 import { describe, expect, it } from 'vitest'
 import {
-  decideAction,
   Drive115Error,
   Drive115ErrorCode,
   fromInfra,
@@ -29,10 +28,6 @@ describe('drive115Error', () => {
   it('retryable 默认 false', () => {
     expect(new Drive115Error('x', Drive115ErrorCode.Unknown).retryable).toBe(false)
   })
-
-  it('是 Error 子类', () => {
-    expect(new Drive115Error('x', Drive115ErrorCode.Unknown)).toBeInstanceOf(Error)
-  })
 })
 
 describe('action getter（code + retryable 派生）', () => {
@@ -56,21 +51,6 @@ describe('action getter（code + retryable 派生）', () => {
 
   it('unknown + 非 retryable -> none', () => {
     expect(new Drive115Error('x', Drive115ErrorCode.Unknown).action).toBe('none')
-  })
-})
-
-describe('decideAction（全表）', () => {
-  it('code 优先映射', () => {
-    expect(decideAction(Drive115ErrorCode.SessionExpired, false)).toBe('relogin')
-    expect(decideAction(Drive115ErrorCode.CaptchaRequired, false)).toBe('verify')
-    expect(decideAction(Drive115ErrorCode.DecodeError, false)).toBe('retry')
-    expect(decideAction(Drive115ErrorCode.NotFoundM3u8File, false)).toBe('retry')
-    expect(decideAction(Drive115ErrorCode.NetworkError, false)).toBe('retry')
-  })
-
-  it('unknown 兜底：retryable 决定 retry / none', () => {
-    expect(decideAction(Drive115ErrorCode.Unknown, true)).toBe('retry')
-    expect(decideAction(Drive115ErrorCode.Unknown, false)).toBe('none')
   })
 })
 

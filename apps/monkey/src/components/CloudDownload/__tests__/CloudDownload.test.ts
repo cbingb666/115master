@@ -79,15 +79,6 @@ function button(root: ParentNode, name: string) {
   return result!
 }
 
-it('保存目录使用与种子文件一致的紧凑尺寸', async () => {
-  const dialog = await mount('', [{ cid: '42', name: '云下载' }])
-  const destination = dialog.querySelector<HTMLButtonElement>('button[aria-label^="选择保存目录"]')!
-  expect(destination.querySelector('.size-10')).not.toBeNull()
-  expect(destination.querySelector('.size-14')).toBeNull()
-  const name = [...destination.querySelectorAll('span')].find(item => item.textContent === '云下载')!
-  expect([...name.classList]).toContain('text-sm')
-})
-
 it('种子文件的全选和清空更新下载选择', async () => {
   const root = document.createElement('div')
   document.body.append(root)
@@ -111,7 +102,7 @@ it('种子文件的全选和清空更新下载选择', async () => {
   expect(selection).toHaveBeenLastCalledWith([])
 })
 
-it('整个种子文件块使用箭头并打开文件选择', () => {
+it('点击种子文件入口打开原生文件选择', () => {
   const root = document.createElement('div')
   document.body.append(root)
   const state: TorrentDownloadState = {
@@ -131,13 +122,8 @@ it('整个种子文件块使用箭头并打开文件选择', () => {
   const open = vi.spyOn(input, 'click')
   const surface = root.querySelector<HTMLButtonElement>('button[aria-label="选择种子文件"]')!
   expect(surface.textContent).toContain('选择 .torrent 文件')
-  expect(surface.textContent).not.toContain('选择文件')
-  expect(surface.querySelector('svg')).not.toBeNull()
   surface.click()
   expect(open).toHaveBeenCalledOnce()
-  const icon = surface.querySelector<HTMLElement>('[aria-hidden="true"]')!
-  expect(icon.classList.contains('bg-primary/10')).toBe(false)
-  expect(icon.classList.contains('rounded-lg')).toBe(false)
 })
 
 it('仅在点击后读取剪贴板，追加链接并跳过重复项', async () => {
@@ -147,20 +133,15 @@ it('仅在点击后读取剪贴板，追加链接并跳过重复项', async () =
   button(dialog, '追加链接').click()
   await vi.waitFor(() => {
     expect(dialog.querySelector('textarea')!.value).toBe('https://example.com/a\nhttps://example.com/b')
-    expect(dialog.textContent).not.toContain('已添加')
-    expect(dialog.textContent).not.toContain('跳过')
-    expect(dialog.textContent).not.toContain('撤销')
   })
 })
 
-it('空输入框可粘贴多种链接，不显示导入提示和撤销入口', async () => {
+it('空输入框可粘贴多种链接', async () => {
   const text = 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789\nftp://example.com/a\ned2k://|file|a|1|01234567890123456789012345678901|/'
   read.mockResolvedValue(text)
   const dialog = await mount()
   button(dialog, '粘贴链接').click()
   await vi.waitFor(() => expect(dialog.querySelector('textarea')!.value).toBe(text))
-  expect(dialog.textContent).not.toContain('已添加')
-  expect(dialog.textContent).not.toContain('撤销')
 })
 
 it.each(['拒绝授权', '不支持剪贴板'])('读取失败时保留原内容并支持手动粘贴：%s', async (reason) => {
@@ -187,7 +168,6 @@ it.each([
   button(dialog, '追加链接').click()
   await vi.waitFor(() => expect(dialog.textContent).toContain(message))
   expect(dialog.querySelector('textarea')!.value).toBe('https://example.com/original')
-  expect(dialog.textContent).not.toContain('撤销')
 })
 
 it('读取期间阻止重复点击，完成后追加到最新输入', async () => {

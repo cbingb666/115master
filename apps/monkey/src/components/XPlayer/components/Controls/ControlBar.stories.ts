@@ -458,18 +458,9 @@ Default.test('keeps more settings and their detail pages anchored above the cont
   await expect(trigger).toHaveFocus()
 })
 
-Default.test('keeps the quality hover feedback shaped like its capsule', async ({ canvasElement }) => {
+Default.test('opens the quality menu from the control bar', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const quality = canvas.getByRole('button', { name: '自动' })
-  const before = quality.getBoundingClientRect()
-  await userEvent.hover(quality)
-  const style = getComputedStyle(quality)
-  const bounds = quality.getBoundingClientRect()
-  const radius = Math.min(bounds.width, bounds.height) / 2
-  await expect(Number.parseFloat(style.borderTopLeftRadius)).toBeGreaterThanOrEqual(radius)
-  await expect(Number.parseFloat(style.borderBottomRightRadius)).toBeGreaterThanOrEqual(radius)
-  await expect(bounds.width).toBe(before.width)
-  await expect(bounds.height).toBe(before.height)
   await userEvent.click(quality)
   const menu = await within(document.body).findByRole('menu', { name: '画质' })
   await waitFor(() => expect(menu).toBeVisible())

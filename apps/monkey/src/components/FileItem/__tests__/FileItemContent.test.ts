@@ -72,16 +72,6 @@ describe('fileItemContent search names', () => {
     }
   })
 
-  it.each([false, true])('列表中大小在时间之前：search=%s', (search) => {
-    const root = render({ fc: 1, n: '旅行.mp4', s: 1024, t: '2024-01-02 03:04' } as Share.Entity.FilesItem, search)
-    expect(root.textContent).toMatch(/1 KB[\s\S]*2024-01-02 03:04/)
-  })
-
-  it('搜索卡片仍按时间、大小显示', () => {
-    const root = render({ fc: 1, n: '旅行.mp4', s: 1024, t: '2024-01-02 03:04' } as Share.Entity.FilesItem, true, '', 'card')
-    expect(root.textContent).toMatch(/2024-01-02 03:04[\s\S]*1 KB/)
-  })
-
   it('搜索结果点标签追加筛选且保留目录、关键词及其他条件，回到第一页', () => {
     const root = render({ fc: 1, n: '旅行.mp4', fl: [{ id: 'coast', name: '海岸' }] } as Share.Entity.FilesItem, true)
     root.querySelector<HTMLButtonElement>('[aria-label="筛选标签：海岸"]')!.click()

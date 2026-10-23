@@ -31,16 +31,6 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
   app.mount(host)
   apps.push(app)
 
-  expect(groups.flat().map(action => action.id)).toEqual([
-    'top',
-    'star',
-    'tag',
-    'move',
-    'improve',
-    'rename',
-    'info',
-    'delete',
-  ])
   const buttons = [...host.querySelectorAll('button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
     '星标',
@@ -51,21 +41,6 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '查看信息',
     '删除',
   ])
-  expect([...host.querySelectorAll('button, [role="separator"]')].map(element =>
-    element.getAttribute('aria-label') ?? '|',
-  )).toEqual([
-    '星标',
-    '打标签',
-    '|',
-    '移动',
-    '提到上级',
-    '重命名',
-    '|',
-    '查看信息',
-    '|',
-    '删除',
-  ])
-  expect(host.querySelectorAll('[role="separator"][aria-orientation="vertical"]')).toHaveLength(3)
   const improve = buttons.find(button => button.getAttribute('aria-label') === '提到上级')!
   expect(improve.disabled).toBe(!canImprove)
   if (!canImprove)

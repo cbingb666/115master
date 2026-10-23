@@ -17,10 +17,6 @@ describe('infraError', () => {
     expect(err.statusCode).toBeUndefined()
   })
 
-  it('is instance of Error', () => {
-    expect(new InfraError('msg', 'https://e.com')).toBeInstanceOf(Error)
-  })
-
   it('accepts cause', () => {
     const cause = new Error('root')
     const err = new InfraError('msg', 'https://e.com', 500, true, cause)

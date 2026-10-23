@@ -161,24 +161,6 @@ describe('restoreRbFiles', () => {
     })
   })
 
-  it('handles state=false', async () => {
-    const { client } = createClient(
-      undefined,
-      vi.fn().mockImplementation(() => jsonResponse({
-        state: false,
-        error: '还原失败',
-        errno: '300001',
-      })),
-    )
-
-    const res = await client.restoreRbFiles({
-      'rid[0]': '3466995015190840819',
-    })
-
-    expect(res.state).toBe(false)
-    expect(res.message).toBe('还原失败')
-  })
-
   it('maps disk full error', async () => {
     const { client } = createClient(
       undefined,

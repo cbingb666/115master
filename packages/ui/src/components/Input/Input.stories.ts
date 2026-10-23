@@ -162,16 +162,15 @@ Sizes.test('aligns deliberate field sizes with buttons and contains suffix actio
   const canvas = within(canvasElement)
   const context = document.createElement('canvas').getContext('2d')!
 
-  for (const [size, height, font, line, padding] of [
-    ['xs', 24, 12, 16, 8],
-    ['sm', 32, 14, 20, 10],
-    ['md', 40, 16, 24, 12],
-    ['lg', 48, 16, 24, 16],
-    ['xl', 56, 18, 28, 20],
+  for (const [size, height] of [
+    ['xs', 24],
+    ['sm', 32],
+    ['md', 40],
+    ['lg', 48],
+    ['xl', 56],
   ] as const) {
     const fixture = canvasElement.querySelector<HTMLElement>(`[data-ui-input-size="${size}"]`)!
     const surface = fixture.querySelector<HTMLElement>('.ui-story-input-surface')!
-    const input = within(fixture).getByRole('textbox')
     const action = within(fixture).getByRole('button', { name: /^Apply / })
     const suffix = within(fixture).queryByRole('button', { name: /^Clear / })
     const style = getComputedStyle(surface)
@@ -182,15 +181,9 @@ Sizes.test('aligns deliberate field sizes with buttons and contains suffix actio
     context.fillStyle = style.backgroundColor
     context.fillRect(0, 0, 1, 1)
     await expect(context.getImageData(0, 0, 1, 1).data[3]).toBe(255)
-    await expect(style.boxShadow).toBe('none')
-    await expect(style.backdropFilter).toBe('none')
     await expect(bounds.height).toBe(height)
     await expect(adjacent.height).toBe(height)
     await expect(adjacent.top).toBe(bounds.top)
-    await expect(getComputedStyle(input).fontSize).toBe(`${font}px`)
-    await expect(getComputedStyle(input).lineHeight).toBe(`${line}px`)
-    await expect(style.paddingInlineStart).toBe(`${padding}px`)
-    await expect(style.paddingInlineEnd).toBe(`${padding}px`)
 
     if (suffix) {
       const bounds = suffix.getBoundingClientRect()

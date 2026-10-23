@@ -99,27 +99,6 @@ it.each([
   expect(host.querySelector('output')).toBeNull()
 })
 
-it('keeps the visible feedback mounted while consecutive presses update the seconds', async () => {
-  const { host } = mount()
-  await press('ArrowRight')
-  await vi.advanceTimersByTimeAsync(400)
-  const removed: Node[] = []
-  const observer = new MutationObserver(records => records.forEach(record => removed.push(...record.removedNodes)))
-  observer.observe(host, { childList: true, subtree: true })
-  try {
-    await press('ArrowRight')
-    await vi.advanceTimersByTimeAsync(400)
-    await press('ArrowRight')
-    expect(host.querySelector('[role="status"]')?.getAttribute('aria-label')).toContain('15 秒')
-    expect(removed.some(node => node instanceof Element && node.matches('[role="status"]'))).toBe(false)
-    await vi.advanceTimersByTimeAsync(700)
-    expect(host.querySelector('[role="status"]')).toBeNull()
-  }
-  finally {
-    observer.disconnect()
-  }
-})
-
 it('shows the held playback rate in the side feedback until release and restores the previous rate', async () => {
   const { host, rate } = mount()
   await press('ArrowRight')

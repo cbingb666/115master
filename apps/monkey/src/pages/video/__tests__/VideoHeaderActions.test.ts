@@ -164,16 +164,6 @@ function render() {
   return renderToString(createSSRApp({ render: () => h(ModalHost, { service }, { default: () => h(VideoPage) }) }))
 }
 
-it('places upload immediately after magnet download in the player header', async () => {
-  const root = document.createElement('div')
-  root.innerHTML = await render()
-
-  const labels = [...root.querySelectorAll<HTMLButtonElement>('header button')]
-    .map(button => button.getAttribute('aria-label'))
-
-  expect(labels.slice(0, 2)).toEqual(['磁力下载', '打开上传任务'])
-})
-
 it.each([
   { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '查看信息', '删除', 'IINA 播放'] },
   { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },

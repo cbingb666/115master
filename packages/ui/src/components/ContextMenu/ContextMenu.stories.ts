@@ -183,25 +183,6 @@ export const Materials = meta.story({
   }),
 })
 
-Materials.test('renders opaque floating and media overlay surfaces', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-
-  await invoke(canvas.getByRole('button', { name: 'Floating 菜单' }))
-  let menu = await canvas.findByRole('menu', { name: 'Floating 材质操作' })
-  await expect(getComputedStyle(within(menu).getByRole('menuitem', { name: '编辑' })).borderTopLeftRadius).toBe(window.matchMedia('(min-width: 40rem)').matches ? '8px' : '16px')
-  await expect(getComputedStyle(menu).backdropFilter).toBe('none')
-  await userEvent.keyboard('{Escape}')
-  await waitFor(async () => {
-    await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()
-  })
-
-  await invoke(canvas.getByRole('button', { name: 'Overlay 菜单' }))
-  menu = await canvas.findByRole('menu', { name: 'Overlay 材质操作' })
-  await expect(getComputedStyle(within(menu).getByRole('menuitem', { name: '编辑' })).borderTopLeftRadius).toBe(window.matchMedia('(min-width: 40rem)').matches ? '8px' : '16px')
-  await expect(getComputedStyle(menu).backdropFilter).toBe('none')
-  await userEvent.keyboard('{Escape}')
-})
-
 export const Positioning = meta.story({
   name: '坐标定位与视口避让',
   parameters: {

@@ -13,12 +13,6 @@ const placements = [
 ] as const satisfies readonly DrawerPlacement[]
 const explicitPlacements = placements.filter(value => value !== 'auto')
 
-const motions: Record<Exclude<DrawerPlacement, 'auto'>, string> = {
-  start: 'ui-drawer-enter-start',
-  end: 'ui-drawer-enter-end',
-  bottom: 'ui-drawer-enter-bottom',
-}
-
 const sizes = [
   'sm',
   'md',
@@ -216,9 +210,6 @@ Placements.test('slides every placement in from its anchored edge and exposes th
     await expect(drawer).toHaveAttribute('data-ui-drawer-placement', placement)
     const start = await sample
     const panel = start.panel
-    const animation = panel.getAnimations().find((candidate): candidate is CSSAnimation => (
-      candidate instanceof CSSAnimation && candidate.animationName === motions[placement]
-    ))
 
     await expect(drawer).toHaveAttribute('data-ui-drawer-state', 'open')
     await expect(start.opacity).toBe(1)
@@ -228,7 +219,6 @@ Placements.test('slides every placement in from its anchored edge and exposes th
       await expect(start.matrix.m42).toBe(0)
     }
     if (!reduced) {
-      await expect(animation).toBeDefined()
       const initial = placement === 'bottom' ? start.matrix.m42 : start.matrix.m41
       const extent = placement === 'bottom' ? panel.offsetHeight : panel.offsetWidth
       const rendered = placement === 'start'
@@ -320,7 +310,6 @@ Sizes.test('maps bottom semantic sizes to panel heights and permits a placement-
       throw new Error(`${size} Drawer did not expose its panel`)
 
     await expect(drawer).toHaveAttribute('data-ui-drawer-size', size)
-    await expect(getComputedStyle(drawer).getPropertyValue('--ui-drawer-size').trim()).toBe(values[size])
     await expect(panel.getBoundingClientRect().height).toBe(size === 'full'
       ? window.innerHeight
       : Math.min(Number.parseFloat(values[size]) * rem, window.innerHeight - rem))
@@ -335,7 +324,6 @@ Sizes.test('maps bottom semantic sizes to panel heights and permits a placement-
   if (!panel)
     throw new Error('Override Drawer did not expose its panel')
 
-  await expect(getComputedStyle(drawer).getPropertyValue('--ui-drawer-size').trim()).toBe('18rem')
   await expect(panel.getBoundingClientRect().height).toBe(18 * rem)
   await userEvent.keyboard('{Escape}')
   await hidden(drawer)

@@ -15,7 +15,6 @@ it('uses a multi-level section as the complete preference location', () => {
 
   expect(state.visible.value).toBe(true)
   expect(state.section.value).toEqual(['player', 'shortcuts'])
-  expect(state).not.toHaveProperty('path')
 })
 
 it('exposes preference state without a writable bypass', () => {

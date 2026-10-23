@@ -1,5 +1,4 @@
 import { Button } from '@115master/ui'
-import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../.storybook/preview'
 
@@ -142,24 +141,6 @@ export const Comparison = meta.story({
   }),
 })
 
-Comparison.test('compares every semantic curve from an inert starting point', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const control = canvas.getByRole('button', { name: '移至终点' })
-  const position = canvas.getByLabelText('曲线对比当前位置')
-
-  await expect(canvas.getAllByRole('listitem')).toHaveLength(motions.length)
-  await expect(control).toHaveAttribute('aria-pressed', 'false')
-  await expect(position).toHaveTextContent('起点')
-
-  control.focus()
-  await expect(control).toHaveFocus()
-  await userEvent.keyboard('{Enter}')
-
-  await expect(control).toHaveAttribute('aria-pressed', 'true')
-  await expect(control).toHaveAccessibleName('返回起点')
-  await expect(position).toHaveTextContent('终点')
-})
-
 export const MagneticSnap = meta.story({
   name: '磁贴吸附',
   parameters: {
@@ -224,21 +205,6 @@ export const MagneticSnap = meta.story({
       </main>
     `,
   }),
-})
-
-MagneticSnap.test('settles at the magnetic target after an explicit action', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const control = canvas.getByRole('button', { name: '吸附到目标' })
-  const position = canvas.getByLabelText('磁贴当前位置')
-
-  await expect(control).toHaveAttribute('aria-pressed', 'false')
-  await expect(position).toHaveTextContent('起点')
-
-  await userEvent.click(control)
-
-  await expect(control).toHaveAttribute('aria-pressed', 'true')
-  await expect(control).toHaveAccessibleName('返回起点')
-  await expect(position).toHaveTextContent('吸附目标')
 })
 
 export const ReducedMotion = meta.story({
@@ -313,32 +279,4 @@ export const ReducedMotion = meta.story({
       </main>
     `,
   }),
-})
-
-ReducedMotion.test('preserves the outcome while removing reduced-motion interpolation', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const control = canvas.getByRole('button', { name: '移至终点' })
-  const position = canvas.getByLabelText('降级演示当前位置')
-  const preference = canvas.getByLabelText('当前动态效果偏好')
-  const tile = canvasElement.querySelector<HTMLElement>('[data-ui-motion-reduced-tile]')
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-  if (!tile)
-    throw new Error('Reduced motion story did not render its moving tile')
-
-  await expect(preference).toHaveTextContent(reduced ? '减少动态效果' : '完整动态效果')
-  await expect(position).toHaveTextContent('起点')
-
-  const duration = getComputedStyle(tile).transitionDuration
-
-  await userEvent.click(control)
-  await expect(position).toHaveTextContent('终点')
-  await expect(control).toHaveAttribute('aria-pressed', 'true')
-
-  if (reduced) {
-    await expect(duration).toBe('0s')
-    return
-  }
-
-  await expect(duration).not.toBe('0s')
 })

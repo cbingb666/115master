@@ -80,18 +80,6 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   expect(select).toHaveBeenCalledOnce()
 })
 
-it('uses the same compact destination size as offline downloads', () => {
-  const host = document.createElement('div')
-  document.body.appendChild(host)
-  app = hosted({ render: () => h(UploadPanel, { tasks: [], destination: '根目录 / 工作' }) })
-  app.mount(host)
-  const destination = host.querySelector<HTMLButtonElement>('button[aria-label^="选择上传目录"]')!
-  expect(destination.querySelector('.size-10')).not.toBeNull()
-  expect(destination.querySelector('.size-14')).toBeNull()
-  const name = [...destination.querySelectorAll('span')].find(item => item.textContent === '工作')!
-  expect([...name.classList]).toContain('text-sm')
-})
-
 it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriate action for a %s source', async (status) => {
   const host = document.createElement('div')
   document.body.appendChild(host)

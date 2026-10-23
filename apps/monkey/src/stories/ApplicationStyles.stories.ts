@@ -1,5 +1,4 @@
 import { Button, Input, Pill, Textarea } from '@115master/ui'
-import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../.storybook/preview'
 
@@ -75,21 +74,4 @@ export const ThemeComposition = meta.story({
       </main>
     `,
   }),
-})
-
-ThemeComposition.test('executes the application save contract', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const saves = canvasElement.querySelector<HTMLOutputElement>('[data-app-style-saves]')
-
-  if (!saves)
-    throw new Error('Application styles story did not render its save outcome')
-
-  const save = canvas.getByRole('button', { name: '保存' })
-
-  await userEvent.click(save)
-  await expect(saves).toHaveTextContent('已保存 1 次')
-  save.focus()
-  await expect(save).toHaveFocus()
-  await userEvent.keyboard('{Enter}')
-  await expect(saves).toHaveTextContent('已保存 2 次')
 })

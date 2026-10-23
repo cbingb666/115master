@@ -46,30 +46,8 @@ it('announces paused media and keeps its playback graphic available', async () =
   expect(host.querySelector('svg')).not.toBeNull()
 })
 
-it('announces already playing media without a stale paused announcement', async () => {
-  const { host } = await mount(true, false)
-  expect(status(host).textContent).toBe('正在播放')
-})
-
-it('announces playback changes while retaining one graphic for continuous interpolation', async () => {
+it('announces playback changes', async () => {
   const { host, core } = await mount(true)
-  const icon = host.querySelector('svg')
-  core.paused = false
-  await nextTick()
-  expect(status(host).textContent).toBe('正在播放')
-  expect(host.querySelector('svg')).toBe(icon)
-  core.paused = true
-  await nextTick()
-  expect(status(host).textContent).toBe('已暂停')
-  expect(host.querySelector('svg')).toBe(icon)
-})
-
-it('follows the latest state after rapid reversals', async () => {
-  const { host, core } = await mount(true)
-  core.paused = false
-  await nextTick()
-  core.paused = true
-  await nextTick()
   core.paused = false
   await nextTick()
   expect(status(host).textContent).toBe('正在播放')

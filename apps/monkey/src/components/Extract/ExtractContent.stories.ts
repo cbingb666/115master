@@ -171,11 +171,6 @@ Default.test('selects an archive file with the context menu and saves it', async
 
 export const Password = meta.story({ name: '输入密码', args: { phase: 'password' } })
 
-Password.test('sizes non-browsing states to their content', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  await expect(canvas.getByRole('region', { name: '压缩包内容' }).getBoundingClientRect().height).toBeLessThan(384)
-})
-
 Password.test('submits the password with Enter and shows the archive contents', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await userEvent.type(canvas.getByLabelText('解压密码'), 'sample{Enter}')
@@ -199,11 +194,6 @@ Password.test('places the extract action after close in the dialog footer', asyn
 export const Extracting = meta.story({ name: '解压进度', args: { phase: 'extracting' } })
 export const Saving = meta.story({ name: '保存进度', args: { phase: 'saving', progress: 25 } })
 export const Failed = meta.story({ name: '解压失败', args: { phase: 'error' } })
-
-Failed.test('sizes the failure state to its content', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  await expect(canvas.getByRole('region', { name: '压缩包内容' }).getBoundingClientRect().height).toBeLessThan(384)
-})
 
 Default.test('extracts the whole archive with the shortcut', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

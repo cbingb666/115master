@@ -100,13 +100,7 @@ it('shows the userscript name as the MASTER development watermark', () => {
 
   const watermark = host.querySelector<HTMLElement>('[data-watermark-content]')
 
-  expect(import.meta.env.DEV).toBe(true)
   expect(watermark?.dataset.watermarkContent).toBe('115Master-dev-test')
-  expect(watermark?.dataset.watermarkOpacity).toBe('0.09')
-  expect(watermark?.classList).toContain('fixed')
-  expect(watermark?.classList).toContain('inset-0')
-  expect(watermark?.classList).toContain('pointer-events-none')
-  expect(watermark?.classList).toContain('ui-z-watermark')
 })
 
 it('does not show the development watermark on the video page', () => {

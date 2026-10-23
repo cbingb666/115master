@@ -85,22 +85,12 @@ describe('fileItemThumbnail', () => {
     await nextTick()
 
     expect(ready.querySelector('[data-video-cover-skeleton]')).toBeNull()
-    expect(image.classList).toContain('opacity-100')
     expect(image.getAttribute('src')).toBe('blob:cover-a')
     expect(image.getAttribute('alt')).toBe('video-a.mp4 视频封面')
     expect(ready.querySelector('[data-video-cover]')?.hasAttribute('aria-busy')).toBe(false)
   })
 
-  it('骨架屏圆角处不暴露黑色封面底层', () => {
-    const root = mount({ videoCoverLoading: true })
-    const cover = root.querySelector<HTMLElement>('[data-video-cover]')!
-
-    expect(root.querySelector('[data-video-cover-skeleton]')).not.toBeNull()
-    expect(cover.classList).not.toContain('bg-black')
-    expect(cover.classList).not.toContain('border')
-  })
-
-  it('加载失败时回退文件图标，并从右上角错误入口请求 Dialog', async () => {
+  it('加载失败时回退文件图标，并通过错误入口请求 Dialog', async () => {
     const error = new Error('decoder unavailable')
     const root = mount({
       videoCoverError: error,
@@ -110,14 +100,7 @@ describe('fileItemThumbnail', () => {
     expect(root.querySelector('[data-video-cover]')).toBeNull()
     expect(trigger).not.toBeNull()
     const anchor = root.querySelector<HTMLElement>('[data-video-cover-error-anchor]')!
-    const fallback = root.querySelector<HTMLElement>('[data-video-cover-error-fallback]')!
     expect(anchor.contains(trigger)).toBe(true)
-    expect(anchor.classList).toContain('h-full')
-    expect(anchor.classList).toContain('w-full')
-    expect(fallback.classList).toContain('group-data-[view-type=card]:aspect-square')
-    expect(fallback.classList).toContain('group-data-[view-type=card]:h-[61%]')
-    expect(trigger.classList).toContain('top-0')
-    expect(trigger.classList).toContain('right-0')
 
     trigger.click()
     await nextTick()

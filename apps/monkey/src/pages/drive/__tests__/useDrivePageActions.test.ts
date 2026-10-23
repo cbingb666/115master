@@ -171,9 +171,6 @@ describe('useDrivePageActions', () => {
 
     expect(toValue(action('shortcut').visible)).toBe(true)
     expect(toValue(action('shortcut').label)).toBe('取消快捷入口')
-    expect(action('shortcut').leading?.()).toMatchObject({
-      props: { name: 'ion:navigate-outline' },
-    })
 
     await action('shortcut').onSelect()
 

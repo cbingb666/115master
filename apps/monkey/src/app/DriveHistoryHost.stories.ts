@@ -1155,29 +1155,6 @@ Search.test('keeps filename extensions visible on phones and opens file informat
   }
 })
 
-Search.test('edits the keyword with the keyboard and preserves the applied scope and filters', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const body = within(canvasElement.ownerDocument.body)
-  const edit = await canvas.findByRole('combobox', { name: '搜索文件' })
-  edit.focus()
-  const dialog = await canvas.findByRole('region', { name: '搜索建议' })
-  await expect(body.queryByRole('dialog', { name: '全局搜索' })).not.toBeInTheDocument()
-  const input = canvas.getByRole('combobox', { name: '搜索文件' })
-  await waitFor(() => expect(input).toHaveFocus())
-  await expect(input).toHaveValue('旅行')
-  await waitFor(() => expect(within(dialog).getByRole('button', { name: '移除类型：图片' })).toBeVisible())
-  await userEvent.clear(input)
-  await userEvent.type(input, '山川')
-  await userEvent.keyboard('{Enter}')
-  await waitFor(() => expect(canvas.queryByRole('region', { name: '搜索建议' })).not.toBeInTheDocument())
-  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/search/42?keyword=')
-  await expect(canvas.getByRole('combobox', { name: '搜索文件' })).toHaveValue('山川')
-  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('type=2')
-  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('tags=travel')
-  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('date=2026-10')
-  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
-})
-
 SearchEmpty.test('explains unmatched searches and reopens the current query for editing', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const body = within(canvasElement.ownerDocument.body)

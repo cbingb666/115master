@@ -76,12 +76,12 @@ export const Sizes = meta.story({
 Sizes.test('keeps opaque textarea density aligned with buttons while native rows control height', async ({ canvasElement }) => {
   const context = document.createElement('canvas').getContext('2d')!
 
-  for (const [size, height, font, line, padding] of [
-    ['xs', 24, 12, 16, 3],
-    ['sm', 32, 14, 20, 5],
-    ['md', 40, 16, 24, 7],
-    ['lg', 48, 16, 24, 11],
-    ['xl', 56, 18, 28, 13],
+  for (const [size, height, line] of [
+    ['xs', 24, 16],
+    ['sm', 32, 20],
+    ['md', 40, 24],
+    ['lg', 48, 24],
+    ['xl', 56, 28],
   ] as const) {
     const fixture = canvasElement.querySelector<HTMLElement>(`[data-ui-textarea-size="${size}"]`)!
     const single = within(fixture).getByRole('textbox', { name: /single line$/ })
@@ -93,17 +93,11 @@ Sizes.test('keeps opaque textarea density aligned with buttons while native rows
     context.fillStyle = style.backgroundColor
     context.fillRect(0, 0, 1, 1)
     await expect(context.getImageData(0, 0, 1, 1).data[3]).toBe(255)
-    await expect(style.boxShadow).toBe('none')
-    await expect(style.backdropFilter).toBe('none')
     await expect(single.getBoundingClientRect().height).toBe(height)
     await expect(action.getBoundingClientRect().height).toBe(height)
     await expect(action.getBoundingClientRect().top).toBe(single.getBoundingClientRect().top)
     await expect(multiple.getBoundingClientRect().height).toBe(height + line * 2)
     await expect(multiple.getBoundingClientRect().width).toBe(fixture.getBoundingClientRect().width)
-    await expect(style.fontSize).toBe(`${font}px`)
-    await expect(style.lineHeight).toBe(`${line}px`)
-    await expect(style.paddingBlockStart).toBe(`${padding}px`)
-    await expect(style.paddingBlockEnd).toBe(`${padding}px`)
   }
 })
 

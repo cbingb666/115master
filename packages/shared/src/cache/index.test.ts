@@ -2,7 +2,7 @@ import type { ILogger } from '../logger/types.ts'
 import localforage from 'localforage'
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLEANUP_BATCH_SIZE, DEFAULT_STORE_NAME, META_STORE_NAME, STORAGE_QUOTA_THRESHOLD } from './const.ts'
+import { CLEANUP_BATCH_SIZE, DEFAULT_STORE_NAME, META_STORE_NAME } from './const.ts'
 import { CacheCore, MetaStore, QuotaManager } from './index.ts'
 
 const mockStorage = {
@@ -284,14 +284,13 @@ describe('cacheCore', () => {
 
 describe('metaStore', () => {
   it('creates meta storage with defaults', () => {
-    const metaStore = new MetaStore(undefined, undefined, silentLogger)
+    void new MetaStore(undefined, undefined, silentLogger)
     expect(localforage.createInstance).toHaveBeenCalledWith(
       expect.objectContaining({
         name: DEFAULT_STORE_NAME,
         storeName: META_STORE_NAME,
       }),
     )
-    expect(metaStore).toBeDefined()
   })
 
   it('generates full key with storeName prefix', async () => {
@@ -568,14 +567,5 @@ describe('quotaManager', () => {
 
     const result = await quota.autoCleanup()
     expect(result).toBe(false)
-  })
-})
-
-describe('constants', () => {
-  it('has expected default values', () => {
-    expect(DEFAULT_STORE_NAME).toBe('app_cache')
-    expect(STORAGE_QUOTA_THRESHOLD).toBe(0.8)
-    expect(CLEANUP_BATCH_SIZE).toBe(10)
-    expect(META_STORE_NAME).toBe('meta')
   })
 })

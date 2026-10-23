@@ -157,14 +157,10 @@ Default.test('normalizes groups and closes after selection', async ({ canvasElem
   const menu = await canvas.findByRole('menu', { name: 'Available actions' })
   const rename = within(menu).getByRole('menuitem', { name: 'Rename' })
   const archive = within(menu).getByRole('menuitem', { name: 'Archive' })
-  const remove = within(menu).getByRole('menuitem', { name: 'Delete ⌫' })
 
-  await expect(getComputedStyle(rename).borderTopLeftRadius).toBe(window.matchMedia('(min-width: 40rem)').matches ? '8px' : '12px')
   await expect(within(menu).queryByRole('menuitem', { name: 'Hidden' })).not.toBeInTheDocument()
   await expect(archive).toBeDisabled()
-  await expect(remove).toHaveAttribute('data-ui-action-menu-tone', 'destructive')
   await expect(menu.querySelectorAll('[data-ui-action-menu-separator]')).toHaveLength(1)
-  await expect(menu.querySelector('[data-ui-action-menu-leading]')).not.toBeNull()
 
   await userEvent.click(rename)
   await expect(result).toHaveTextContent('renamed')

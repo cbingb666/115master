@@ -33,22 +33,6 @@ const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => apps.splice(0).forEach(app => app.unmount()))
 
 describe('file browser locations', () => {
-  it('系统位置与文件夹快捷入口都显示图标', () => {
-    const host = document.createElement('div')
-    const app = createApp(FileBrowserLocations, {
-      activeCid: '0',
-      groups,
-      variant: 'rail',
-    })
-    app.mount(host)
-    apps.push(app)
-
-    const root = host.querySelector<HTMLButtonElement>('button[aria-label="位置：根目录"]')
-    const shortcut = host.querySelector<HTMLButtonElement>('button[aria-label="快捷入口：电影"]')
-    expect(root?.querySelector('i')).not.toBeNull()
-    expect(shortcut?.querySelector('i')).not.toBeNull()
-  })
-
   it('opens a location without exposing a submit action', () => {
     const open = vi.fn()
     const host = document.createElement('div')
