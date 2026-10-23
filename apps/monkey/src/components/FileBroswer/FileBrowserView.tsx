@@ -11,7 +11,6 @@ import {
   FileItem,
   FileItemThumbnail,
   FileList,
-  FileMenu,
   FileNewFolderButton,
   FilePageSizeSelector,
   FilePath,
@@ -517,7 +516,7 @@ const FileBrowserView = defineComponent({
               <Tooltip content="后退">
                 <Button
                   aria-label="后退"
-                  variant="glass-floating"
+                  variant="ghost"
                   shape="circle"
                   disabled={!props.active || !nav.canBack?.value}
                   onClick={() => props.active && nav.back?.()}
@@ -528,7 +527,7 @@ const FileBrowserView = defineComponent({
               <Tooltip content="前进">
                 <Button
                   aria-label="前进"
-                  variant="glass-floating"
+                  variant="ghost"
                   shape="circle"
                   disabled={!props.active || !nav.canForward?.value}
                   onClick={() => props.active && nav.forward?.()}
@@ -541,6 +540,7 @@ const FileBrowserView = defineComponent({
           <FilePath
             key={menus.value}
             class="min-w-0 flex-1"
+            variant="ghost"
             path={explorer.path.value}
             icon={keyword.value.trim() ? I.SEARCH : nav.cid.value === '0' ? I.ALL_FILE : I.FILE_FOLDER}
             avatar={avatar.value}
@@ -589,7 +589,7 @@ const FileBrowserView = defineComponent({
           >
             <h2
               class={[
-                'ui-z-raised flex h-15 min-w-0 flex-1 items-center truncate px-6 text-lg leading-[1.4] font-semibold sm:col-start-1 sm:w-full',
+                'ui-z-raised flex h-15 min-w-0 flex-1 items-center truncate px-6 text-base font-medium sm:col-start-1 sm:w-full',
                 isMobile.value && searchExpanded.value && 'hidden',
               ]}
             >
@@ -634,7 +634,7 @@ const FileBrowserView = defineComponent({
                     }}
                   >
                     {{
-                      prefix: () => <Icon class="text-base-content/55 text-2xl" name={I.SEARCH} />,
+                      prefix: () => <Icon class="ui-text-muted text-xl" name={I.SEARCH} aria-hidden="true" />,
                       suffix: () => keywordInput.value && (
                         <Button
                           variant="ghost"
@@ -643,7 +643,7 @@ const FileBrowserView = defineComponent({
                           title="清空搜索"
                           onClick={clearKeyword}
                         >
-                          <Icon class="text-base-content/65 text-base" name={I.CLOSE} />
+                          <Icon class="ui-text-muted text-base" name={I.CLOSE} aria-hidden="true" />
                         </Button>
                       ),
                     }}
@@ -665,7 +665,7 @@ const FileBrowserView = defineComponent({
                   <Tooltip content="搜索">
                     <Button
                       aria-label="搜索"
-                      variant="glass-floating"
+                      variant="ghost"
                       shape="circle"
                       class="shrink-0"
                       onClick={expandSearch}
@@ -682,7 +682,7 @@ const FileBrowserView = defineComponent({
                           <Button
                             aria-label="更多操作"
                             aria-haspopup="dialog"
-                            variant="glass-floating"
+                            variant="ghost"
                             shape="circle"
                             class="shrink-0"
                             onClick={openTools}
@@ -692,23 +692,26 @@ const FileBrowserView = defineComponent({
                         </Tooltip>
                       )
                     : (
-                        <FileMenu key={menus.value} class="ui-z-elevated relative shrink-0">
-                          <FileNewFolderButton onClick={handleNewFolder}></FileNewFolderButton>
+                        <div key={menus.value} class="ui-z-elevated relative flex shrink-0 items-center gap-2">
+                          <FileNewFolderButton variant="ghost" onClick={handleNewFolder} />
                           <FilePageSizeSelector
+                            variant="ghost"
                             currentPageSize={size.value}
                             onChangePageSize={explorer.changeSize}
                           />
                           <FileSortSelector
+                            variant="ghost"
                             asc={explorer.asc.value || 0}
                             fc_mix={explorer.fcMix.value || 0}
                             order={explorer.order.value || 'user_ptime'}
                             onSort={handleSort}
                           />
                           <FileViewType
+                            variant="ghost"
                             value={viewType.value}
                             onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
                           />
-                        </FileMenu>
+                        </div>
                       )
                 )}
               </div>

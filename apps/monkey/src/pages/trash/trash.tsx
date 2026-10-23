@@ -9,7 +9,7 @@ const Trash = defineComponent({
     useTitle('回收站 · 115Master')
 
     return () => (
-      <Main class="relative flex min-h-screen flex-col">
+      <Main class="relative flex min-h-dvh flex-col">
         <TrashContent />
       </Main>
     )

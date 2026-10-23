@@ -1,4 +1,4 @@
-import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { ButtonProps, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
@@ -9,6 +9,10 @@ import FilterOptions from './FilterOptions'
 const FileFilterSelector = defineComponent({
   name: 'FileFilterSelector',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     value: {
       type: String,
       required: true,
@@ -32,7 +36,7 @@ const FileFilterSelector = defineComponent({
                 {...trigger}
                 aria-label={label.value}
                 data-app-filter-icon={icon.value}
-                variant="glass-floating"
+                variant={props.variant}
                 shape="circle"
               >
                 <Icon class="text-xl" name={icon.value} />

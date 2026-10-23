@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { ButtonProps, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
@@ -11,6 +11,10 @@ import SortOptions from './SortOptions'
 const FileSortSelector = defineComponent({
   name: 'FileSortSelector',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     /**
      * 排序方式
      */
@@ -62,7 +66,7 @@ const FileSortSelector = defineComponent({
             <Tooltip content={`当前排序：${sortLabel.value}${props.fc_mix === 0 ? '（目录置顶）' : ''}`}>
               <Button
                 {...trigger}
-                variant="glass-floating"
+                variant={props.variant}
                 shape="circle"
                 aria-label={`当前排序：${sortLabel.value}`}
                 tabindex="0"

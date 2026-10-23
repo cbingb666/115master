@@ -7,10 +7,19 @@ import type {
 import { defineComponent, Transition } from 'vue'
 import { Button } from '../Button/Button'
 import { Header } from '../Header/Header'
+import { HeaderEnd } from '../Header/HeaderEnd'
 import { HeaderStart } from '../Header/HeaderStart'
 import { Tooltip } from '../Tooltip/Tooltip'
 
 const props = {
+  align: {
+    type: String as PropType<'start' | 'end'>,
+    default: 'start',
+  },
+  variant: {
+    type: String as PropType<'glass-floating' | 'plain'>,
+    default: 'glass-floating',
+  },
   count: {
     type: Number,
     required: true,
@@ -71,12 +80,14 @@ export const SelectionHeader = defineComponent({
       if (props.onSelectAll && !selectAll)
         throw new Error('SelectionHeader requires selectAllLabel when onSelectAll is provided.')
 
+      const Region = props.align === 'end' ? HeaderEnd : HeaderStart
+
       return (
         <Header data-ui-selection-header="">
-          <HeaderStart>
+          <Region class={props.align === 'end' ? 'ml-auto' : undefined}>
             <Button
-              class="rounded-full"
-              variant="glass-floating"
+              class={['rounded-full', props.variant === 'plain' && 'text-sm whitespace-nowrap']}
+              variant={props.variant === 'plain' ? 'soft' : 'glass-floating'}
               title={exit}
               aria-label={exit}
               onClick={() => props.onExit()}
@@ -100,7 +111,7 @@ export const SelectionHeader = defineComponent({
                 <div key="select-all" class="flex">
                   <Tooltip content={selectAll}>
                     <Button
-                      variant="glass-floating"
+                      variant={props.variant === 'plain' ? 'ghost' : 'glass-floating'}
                       shape="circle"
                       title={selectAll}
                       aria-label={selectAll}
@@ -112,7 +123,7 @@ export const SelectionHeader = defineComponent({
                 </div>
               )}
             </Transition>
-          </HeaderStart>
+          </Region>
         </Header>
       )
     }

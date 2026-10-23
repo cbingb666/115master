@@ -1,3 +1,4 @@
+import type { ButtonProps } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, ResponsiveMenu, Tooltip } from '@115master/ui'
 import { defineComponent } from 'vue'
@@ -8,6 +9,10 @@ import PageSizeOptions from './PageSizeOptions'
 const FilePageSizeSelector = defineComponent({
   name: 'FilePageSizeSelector',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     currentPageSize: {
       type: Number,
       required: true,
@@ -28,7 +33,7 @@ const FilePageSizeSelector = defineComponent({
           target: (_props: object) => (
             <Tooltip content={`每页 ${props.currentPageSize} 项`}>
               <Button
-                variant="glass-floating"
+                variant={props.variant}
                 shape="circle"
                 tabindex="0"
                 {..._props}

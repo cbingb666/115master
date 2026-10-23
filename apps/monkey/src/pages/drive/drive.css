@@ -1,21 +1,12 @@
 .drive-page {
-  --drive-floating-gap: calc(var(--spacing) * 2);
-  --drive-bottom-gap: calc(env(safe-area-inset-bottom) + var(--drive-floating-gap));
-  --ui-header-offset: 0px;
-
-  [data-ui-header-content]::before {
-    animation-timeline: scroll(nearest);
-  }
-}
-
-.drive-search-page {
   --main-content-gutter: max(calc(var(--spacing) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
+  --ui-header-offset: 0px;
   --ui-header-gutter: var(--main-content-gutter);
   --drive-dock-width: calc(100dvw - var(--sider-width) - 1rem);
   --drive-bottom-gap: calc(env(safe-area-inset-bottom) + 1rem);
 }
 
-.drive-search-header {
+.drive-header {
   --drive-edge-direction: to bottom;
   /* 纹理延伸到侧栏背后，侧栏导航仍位于头部之上。 */
   z-index: calc(var(--ui-z-header) - 1);
@@ -29,6 +20,7 @@
     left: calc(-1 * var(--sider-width));
     bottom: -3rem;
     opacity: 0;
+    animation-timeline: scroll(nearest);
     animation-range: 0 3rem;
   }
 }
@@ -71,7 +63,7 @@
 }
 
 @supports not (animation-timeline: scroll()) {
-  .drive-search-header [data-ui-header-content]::before {
+  .drive-header [data-ui-header-content]::before {
     bottom: -1.5rem;
     opacity: 1;
     animation: none;
@@ -79,7 +71,7 @@
 }
 
 @media (pointer: coarse) {
-  .drive-search-header .drive-search-conditions button,
+  .drive-header .drive-search-conditions button,
   .drive-search-recovery button {
     min-width: 2.75rem;
     min-height: 2.75rem;
@@ -87,11 +79,11 @@
 }
 
 @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
-  .drive-search-header [data-ui-header-content]::before {
+  .drive-header [data-ui-header-content]::before {
     left: 0;
   }
 
-  .drive-search-bottom {
+  .drive-bottom-dock {
     --drive-menu-space: calc(max(1rem, env(safe-area-inset-right)) + 4rem);
     --drive-dock-width: calc(100dvw - var(--drive-menu-space) - 1rem);
     right: var(--drive-menu-space);
@@ -111,31 +103,18 @@
 }
 
 .drive-bottom-dock {
-  /* 沉浸式底栏：控件保持悬浮，底层向列表方向羽化过渡 */
-  &::before {
-    content: '';
-    position: absolute;
-    top: calc(-1 * var(--spacing) * 12);
-    right: 0;
-    bottom: calc(-1 * var(--drive-bottom-gap));
-    left: 0;
-    z-index: var(--ui-z-under);
-    pointer-events: none;
-    background: linear-gradient(to top, oklch(15% 0.01 260 / 0.3), transparent);
-  }
-}
-
-[data-theme='light'] .drive-bottom-dock:not(.drive-search-bottom)::before {
-  background: linear-gradient(to top, oklch(100% 0 0 / 0.6), transparent);
-}
-
-.drive-search-bottom {
   --drive-edge-direction: to top;
   isolation: isolate;
 
   &::before {
+    content: '';
+    position: absolute;
     top: -4rem;
     right: calc(-1 * var(--drive-menu-space, 0px));
+    bottom: calc(-1 * var(--drive-bottom-gap));
+    left: 0;
+    z-index: var(--ui-z-under);
+    pointer-events: none;
     opacity: 0;
   }
 
@@ -145,8 +124,8 @@
 }
 
 /* 上下边缘的渐变遮罩向内容一侧逐渐消退。 */
-.drive-search-header [data-ui-header-content]::before,
-.drive-search-bottom::before {
+.drive-header [data-ui-header-content]::before,
+.drive-bottom-dock::before {
   -webkit-backdrop-filter: blur(var(--ui-glass-blur-standard));
   backdrop-filter: blur(var(--ui-glass-blur-standard));
   -webkit-mask-image: linear-gradient(
@@ -177,7 +156,7 @@
   );
 }
 
-.drive-search-bottom::before {
+.drive-bottom-dock::before {
   /* 实心工具栏自带对比度，底沿只保留薄渐变，不模糊背后的卡片。 */
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -192,7 +171,7 @@
 }
 
 @media (width >= 40rem) and (pointer: fine), (width >= 40rem) and (height > 30rem) {
-  .drive-search-bottom {
+  .drive-bottom-dock {
     width: fit-content;
     max-width: var(--drive-dock-width);
     margin-inline: auto;
@@ -217,8 +196,8 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .drive-search-header [data-ui-header-content]::before,
-  .drive-search-bottom::before {
+  .drive-header [data-ui-header-content]::before,
+  .drive-bottom-dock::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: linear-gradient(
@@ -231,7 +210,7 @@
 }
 
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .drive-search-header [data-ui-header-content]::before {
+  .drive-header [data-ui-header-content]::before {
     background: linear-gradient(
       var(--drive-edge-direction),
       var(--color-base-100) 0%,

@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Pill, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
@@ -309,11 +309,14 @@ const TrashContent = defineComponent({
     }
 
     return () => (
-      <section class="drive-page flex min-w-0 flex-1 flex-col [--main-content-gutter:calc(var(--spacing)*4)]" aria-label="回收站" aria-busy={locked.value}>
+      <section class="drive-page flex min-w-0 flex-1 flex-col" aria-label="回收站" aria-busy={locked.value}>
         <Progress active={locked.value} />
         {selection.active.value
           ? (
               <SelectionHeader
+                class="drive-header"
+                align="end"
+                variant="plain"
                 count={chosen.value.length}
                 countLabel="项"
                 exitLabel="退出多选"
@@ -322,43 +325,43 @@ const TrashContent = defineComponent({
                 selectAllLabel="全选"
                 onSelectAll={() => !locked.value && selection.selectAll()}
                 v-slots={{
-                  exitIcon: () => <Icon class="text-xl" name={I.CLOSE} />,
-                  selectAllIcon: () => <Icon class="text-xl" name={I.SELECT_ALL} />,
+                  exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
+                  selectAllIcon: () => <Icon name={I.SELECT_ALL} aria-hidden="true" />,
                 }}
               />
             )
           : (
-              <Header>
+              <Header class="drive-header">
                 <HeaderStart>
-                  <Pill variant="glass-floating" class="gap-2 px-4">
-                    <Icon name={I.DELETE} aria-hidden="true" />
+                  <div class="flex min-h-10 items-center gap-2">
+                    <Icon name={I.DELETE} class="ui-text-muted" aria-hidden="true" />
                     <h1 class="text-base font-medium">回收站</h1>
-                  </Pill>
+                  </div>
                 </HeaderStart>
                 <HeaderEnd>
                   <div class="hidden items-center gap-2 @[480px]:inline-flex">
                     <Tooltip content="刷新回收站">
-                      <Button variant="glass-floating" shape="circle" aria-label="刷新回收站" disabled={locked.value} onClick={() => load()}>
+                      <Button variant="ghost" shape="circle" aria-label="刷新回收站" disabled={locked.value} onClick={() => load()}>
                         <Icon name={I.RESTART} class="text-xl" aria-hidden="true" />
                       </Button>
                     </Tooltip>
                     <Tooltip content="清空回收站">
-                      <Button variant="glass-floating" shape="circle" color="error" aria-label="清空回收站" disabled={locked.value || total.value === 0} onClick={() => confirm('clear')}>
+                      <Button variant="ghost" shape="circle" color="error" aria-label="清空回收站" disabled={locked.value || total.value === 0} onClick={() => confirm('clear')}>
                         <Icon name={I.DELETE} class="text-xl" aria-hidden="true" />
                       </Button>
                     </Tooltip>
                     {paginated.value && (
                       <fieldset disabled={locked.value} class="contents">
-                        <FilePageSizeSelector currentPageSize={size.value} onChangePageSize={limit => load(1, limit)} />
+                        <FilePageSizeSelector variant="ghost" currentPageSize={size.value} onChangePageSize={limit => load(1, limit)} />
                       </fieldset>
                     )}
-                    <FileViewType value={view.value} onUpdateValue={value => view.value = value} />
+                    <FileViewType variant="ghost" value={view.value} onUpdateValue={value => view.value = value} />
                   </div>
                   <div class="@[480px]:hidden">
                     <ResponsivePanel title="更多操作">
                       {{
                         target: (trigger: ResponsivePanelTrigger) => (
-                          <Button {...trigger} variant="glass-floating" shape="circle" disabled={locked.value}>
+                          <Button {...trigger} variant="ghost" shape="circle" disabled={locked.value}>
                             <Icon name={I.MORE} class="text-xl" aria-hidden="true" />
                           </Button>
                         ),
@@ -441,8 +444,8 @@ const TrashContent = defineComponent({
               </Header>
             )}
         <div class="px-(--main-content-gutter)">
-          <p class="text-base-content/50 py-2 text-xs">{`${total.value} 项`}</p>
-          {notice.value && <p role="status" class="text-base-content/70 py-2 text-sm">{notice.value}</p>}
+          <p class="ui-text-muted py-2 text-xs">{`${total.value} 项`}</p>
+          {notice.value && <p role="status" class="ui-text-muted py-2 text-sm">{notice.value}</p>}
           {error.value && <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />}
         </div>
         <div ref={list} class="relative flex-1 pt-2 pb-24">
@@ -477,14 +480,15 @@ const TrashContent = defineComponent({
             </div>
           )}
         </div>
-        <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center">
-          <FloatingDock contentKey={bottom.value}>
+        <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center" data-app-drive-bottom={bottom.value ?? undefined}>
+          <FloatingDock class="rounded-none" variant="plain" contentKey={bottom.value}>
             {bottom.value === 'actions'
-              ? <ActionBar groups={actions.value} />
+              ? <ActionBar groups={actions.value} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
                   <nav aria-label="回收站分页">
                     <fieldset disabled={locked.value}>
                       <Pagination
+                        variant="solid"
                         currentPage={page.value}
                         currentPageSize={size.value}
                         total={total.value}

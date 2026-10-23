@@ -69,6 +69,48 @@ export const Solid = meta.story({
   }),
 })
 
+export const SolidSmall = Solid.extend({
+  name: '紧凑实心工具栏',
+  args: { size: 'sm', currentPage: 1, total: 1230 },
+})
+
+SolidSmall.test('keeps compact controls inset within the solid surface', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+
+  try {
+    for (const width of [1280, 375]) {
+      await page.viewport(width, 800)
+      const surface = canvasElement.querySelector<HTMLElement>('[data-ui-pagination]')
+
+      if (!surface)
+        throw new Error('Compact solid pagination did not render its surface')
+
+      const jump = canvas.getByRole('textbox', { name: 'Jump to page' })
+      if (width === 1280) {
+        await expect(canvas.getByRole('button', { current: 'page' })).toHaveTextContent('1')
+        await expect(canvas.getByRole('button', { name: '41' })).toBeVisible()
+      }
+      if (width === 375)
+        await expect(jump).toHaveAttribute('placeholder', '1/41')
+
+      const bounds = surface.getBoundingClientRect()
+      const controls = [...canvas.getAllByRole('button'), jump]
+      await Promise.all(controls.map(async (control) => {
+        const rect = control.getBoundingClientRect()
+        await expect(rect.top - bounds.top).toBeGreaterThanOrEqual(4)
+        await expect(bounds.bottom - rect.bottom).toBeGreaterThanOrEqual(4)
+        if (control instanceof HTMLButtonElement)
+          await expect(rect.height).toBe(32)
+      }))
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
 export const Floating = meta.story({
   name: '浮动表面组合',
   args: {

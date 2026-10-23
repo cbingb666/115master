@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import { Button, Pagination, Pill } from '@115master/ui'
+import { Button, Pagination } from '@115master/ui'
 import { computed, hasInjectionContext, inject, ref, shallowRef } from 'vue'
 import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
@@ -91,21 +91,20 @@ export function useFileBrowserDialog() {
                 class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
                 data-file-browser-pagination
               >
-                <Pill as="div" variant="glass-floating" size="sm" class="h-auto justify-center p-0 sm:p-1">
-                  <Pagination
-                    currentPage={page.value}
-                    currentPageSize={size.value}
-                    size="sm"
-                    showSizeChanger={false}
-                    total={total.value}
-                    labels={PAGINATION_LABELS}
-                    onCurrentPageChange={value => page.value = value}
-                    onPageSizeChange={(value) => {
-                      size.value = value
-                      page.value = 1
-                    }}
-                  />
-                </Pill>
+                <Pagination
+                  variant="solid"
+                  currentPage={page.value}
+                  currentPageSize={size.value}
+                  size="sm"
+                  showSizeChanger={false}
+                  total={total.value}
+                  labels={PAGINATION_LABELS}
+                  onCurrentPageChange={value => page.value = value}
+                  onPageSizeChange={(value) => {
+                    size.value = value
+                    page.value = 1
+                  }}
+                />
               </div>
             )}
             {options.intent === 'move' && (

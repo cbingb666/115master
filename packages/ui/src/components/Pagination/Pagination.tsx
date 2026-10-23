@@ -197,9 +197,8 @@ export const Pagination = defineComponent({
         <div
           class={[
             'inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
-            small ? 'min-h-8 gap-1 p-0 text-xs' : 'min-h-10 gap-1.5 text-sm',
-            !small && (solid ? 'p-1' : 'p-1.5'),
-            solid && 'rounded-2xl bg-base-200',
+            small ? 'min-h-8 gap-1 text-xs' : 'min-h-10 gap-1.5 text-sm',
+            solid ? 'rounded-2xl bg-base-200 p-1' : small ? 'p-0' : 'p-1.5',
           ]}
           data-ui-pagination=""
         >

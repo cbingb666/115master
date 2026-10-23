@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -664,7 +664,7 @@ const Drive = defineComponent({
           aria-label="更多操作"
           aria-expanded={moreOpen.value}
           aria-haspopup="dialog"
-          variant={isSearch.value ? 'ghost' : 'glass-floating'}
+          variant="ghost"
           shape="circle"
           class={isSearch.value ? 'size-10' : 'size-11 sm:size-10'}
           onClick={() => {
@@ -679,7 +679,7 @@ const Drive = defineComponent({
 
     function renderSearchHeader() {
       return (
-        <Header class="drive-search-header">
+        <Header class="drive-header">
           <div class="flex w-full min-w-0 flex-col gap-2">
             <div class="drive-search-bar">
               <div class="drive-search-title flex min-w-0 items-center gap-2">
@@ -806,6 +806,9 @@ const Drive = defineComponent({
       if (selectMode.value && !dragging) {
         return (
           <SelectionHeader
+            class="drive-header"
+            align="end"
+            variant="plain"
             count={store.selection.count}
             countLabel="项"
             exitLabel="退出多选"
@@ -814,24 +817,25 @@ const Drive = defineComponent({
             selectAllLabel="全选"
             onSelectAll={selectAll}
             v-slots={{
-              exitIcon: () => <Icon class="text-xl" name={I.CLOSE} />,
-              selectAllIcon: () => <Icon class="text-xl" name={I.SELECT_ALL} />,
+              exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
+              selectAllIcon: () => <Icon name={I.SELECT_ALL} aria-hidden="true" />,
             }}
           />
         )
       }
       return (
-        <Header>
+        <Header class="drive-header">
           <HeaderStart>
             {icon.value === I.STAR
               ? (
-                  <Pill variant="glass-floating" class="gap-2 px-4 font-medium">
-                    <Icon name={I.STAR} size="lg" aria-hidden="true" />
-                    <span>星标</span>
-                  </Pill>
+                  <div class="flex min-h-10 items-center gap-2">
+                    <Icon name={I.STAR} class="ui-text-muted" aria-hidden="true" />
+                    <h1 class="text-base font-medium">星标</h1>
+                  </div>
                 )
               : (
                   <FilePath
+                    variant="ghost"
                     path={path.value}
                     icon={icon.value}
                     avatar={avatar.value}
@@ -845,29 +849,29 @@ const Drive = defineComponent({
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content={searchTooltip.value}>
-              <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={search.open}>
+              <Button aria-label="搜索" variant="ghost" shape="circle" onClick={search.open}>
                 <Icon class="text-xl" name={I.SEARCH} />
               </Button>
             </Tooltip>
             <div class="inline-flex">
-              <FileNewFolderButton onClick={actions.newFolder} />
+              <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
             </div>
             <div class="hidden @[480px]:inline-flex">
-              <TagFilterSelector value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
+              <TagFilterSelector variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
             </div>
             <div class="hidden @[480px]:inline-flex">
-              <FileFilterSelector value={store.query.type} onFilter={store.changeType} />
+              <FileFilterSelector variant="ghost" value={store.query.type} onFilter={store.changeType} />
             </div>
             <div class="hidden @[480px]:inline-flex">
-              <FileSortSelector {...sorter.value} onSort={store.changeSort} />
+              <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
             </div>
             {paginated.value && (
               <div class="hidden @[480px]:inline-flex">
-                <FilePageSizeSelector {...page.value} />
+                <FilePageSizeSelector {...page.value} variant="ghost" />
               </div>
             )}
             <div class="hidden @[480px]:inline-flex">
-              <FileViewType value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
+              <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
             </div>
             <div class="@[480px]:hidden">{renderMoreTarget()}</div>
           </HeaderEnd>
@@ -1084,15 +1088,15 @@ const Drive = defineComponent({
     function renderBottom() {
       return (
         <div
-          class={['drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center', isSearch.value && 'drive-search-bottom']}
+          class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center"
           data-app-drive-bottom={bottomMode.value ?? undefined}
         >
-          <FloatingDock class={isSearch.value ? 'rounded-none' : undefined} variant={isSearch.value ? 'plain' : 'glass-floating'} contentKey={bottomMode.value}>
+          <FloatingDock class="rounded-none" variant="plain" contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
-              ? <ActionBar groups={actions.groups} variant={isSearch.value ? 'solid' : 'ghost'} class={isSearch.value ? 'max-w-[var(--drive-dock-width)]!' : undefined} />
+              ? <ActionBar groups={actions.groups} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
                   <Pagination
-                    variant={isSearch.value ? 'solid' : 'ghost'}
+                    variant="solid"
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
                     showSizeChanger={false}
@@ -1121,9 +1125,9 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <Main ref={mainRef} class={['drive-page relative flex flex-col', isSearch.value ? 'drive-search-page min-h-dvh' : 'min-h-screen']}>
+          <Main ref={mainRef} class="drive-page relative flex min-h-dvh flex-col">
             <UploadDropzone
-              class={['flex flex-col', isSearch.value ? 'min-h-dvh' : 'min-h-screen']}
+              class="flex min-h-dvh flex-col"
               destination={uploads.location.value.value?.label}
               onFiles={dropFiles}
             >

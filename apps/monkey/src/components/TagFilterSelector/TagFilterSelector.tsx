@@ -1,4 +1,4 @@
-import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { ButtonProps, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
@@ -8,6 +8,10 @@ import TagFilterOptions from './TagFilterOptions'
 const TagFilterSelector = defineComponent({
   name: 'TagFilterSelector',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     value: {
       type: Array as PropType<readonly string[]>,
       required: true,
@@ -34,7 +38,7 @@ const TagFilterSelector = defineComponent({
               <Button
                 {...trigger}
                 aria-label={label.value}
-                variant="glass-floating"
+                variant={props.variant}
                 shape="circle"
                 class="relative"
               >

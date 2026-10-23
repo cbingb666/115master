@@ -18,7 +18,7 @@ import { routes } from './routes'
 
 const portrait = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><path d="M12 30a20 20 0 0 1 40 0v26H12z" fill="#334155"/><path d="M10 64c0-22 44-22 44 0" fill="#60a5fa"/><ellipse cx="32" cy="29" rx="13" ry="17" fill="#f5d0b5"/><path d="M18 27c-1-22 30-24 29 0-12-2-18-13-18-13s-2 10-11 13" fill="#334155"/></svg>')}`
 
-const meta = preview.type<{ args: { location: string, outcome: 'results' | 'empty' | 'error' | 'loading', actress?: boolean } }>().meta({
+const meta = preview.type<{ args: { location: string, outcome: 'results' | 'empty' | 'error' | 'loading', actress?: boolean, total?: number, fullscreen?: boolean } }>().meta({
   title: 'App/DriveHistoryHost',
   component: DriveHistoryHost,
   tags: ['autodocs', 'test'],
@@ -42,6 +42,7 @@ export const Navigation = meta.story({
       const route = computed(() => router.currentRoute.value.fullPath)
       const files = drive115.file.getFilesWithFallback
       const searchFiles = drive115.file.searchFiles
+      const trash = drive115.file.getRbList
       const search = useGlobalSearch()
       const savedSearch = { show: search.show.value, word: search.word.value, filters: search.filters.value, history: search.history.value, command: search.command.value, storage: localStorage.getItem('115Master_search_history') }
       search.close()
@@ -66,7 +67,7 @@ export const Navigation = meta.story({
       drive115.file.getFilesWithFallback = fn(async (params: Parameters<typeof files>[0]): Promise<Awaited<ReturnType<typeof files>>> => {
         requests.value += 1
         const folders = params.nf === '1'
-        const count = params.cid === 'empty' || params.type === 2 ? 0 : 80
+        const count = params.cid === 'empty' || params.type === 2 ? 0 : args.total ?? 80
         const offset = params.offset ?? 0
         return {
           state: true,
@@ -77,17 +78,17 @@ export const Navigation = meta.story({
           folder_count: folders ? count : 0,
           offset,
           cur: 1,
-          data: Array.from({ length: folders ? Math.min(count - offset, params.limit ?? 20) : count }, (_, index): Share.Entity.FilesItem => ({
+          data: Array.from({ length: Math.max(0, Math.min(count - offset, params.limit ?? (folders ? 20 : 80))) }, (_, index): Share.Entity.FilesItem => ({
             ...(folders
               ? { fc: 0 as const, cid: params.cid === 'a' && index + offset === 39 ? 'b' : `${params.cid}-${offset + index}` }
-              : { fc: 1 as const, fid: `${params.cid}-${index}` }),
+              : { fc: 1 as const, fid: `${params.cid}-${offset + index}` }),
             n: folders
               ? `${String(params.cid).toUpperCase()}-目录-${offset + index + 1}`
-              : `${String(params.cid).toUpperCase()}-文件-${index + 1}.png`,
+              : `${String(params.cid).toUpperCase()}-文件-${offset + index + 1}.png`,
             ns: '',
-            m: 0,
+            m: params.star ? 1 : 0,
             ico: folders ? 'folder' : 'png',
-            pc: `${params.cid}-${index}`,
+            pc: `${params.cid}-${offset + index}`,
             s: 1024,
             t: 1700000000,
             tu: 1700000000,
@@ -114,10 +115,39 @@ export const Navigation = meta.story({
                 fv: '',
                 fvs: '',
               }))
-            : [],
+            : params.cid === '0' ? [{ cid: '0', name: '根目录', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }] : [],
           order: 'file_name',
           is_asc: 1,
           fc_mix: 1,
+        }
+      })
+      drive115.file.getRbList = fn(async (params): Promise<Awaited<ReturnType<typeof trash>>> => {
+        requests.value += 1
+        const count = args.total ?? 80
+        const offset = params.offset ?? 0
+        const limit = params.limit ?? 80
+        return {
+          state: true,
+          code: 0,
+          message: '',
+          error: '',
+          count: String(count),
+          rb_pass: 1,
+          offset,
+          page_size: limit,
+          order: 'dtime',
+          is_asc: 0,
+          data: Array.from({ length: Math.max(0, Math.min(count - offset, limit)) }, (_, index): Share.Entity.RbItem => ({
+            id: `trash-${offset + index}`,
+            file_name: `已删除文件-${offset + index + 1}.png`,
+            type: '1',
+            file_size: '1048576',
+            dtime: '1790812800',
+            status: '0',
+            cid: 0,
+            parent_name: '根目录',
+            ico: 'png',
+          })),
         }
       })
       drive115.file.getShortcuts = fn(async (): Promise<Awaited<ReturnType<typeof shortcuts>>> => ({ state: true, code: 0, message: '', data: { list: [] } }))
@@ -228,6 +258,7 @@ export const Navigation = meta.story({
         disposePinia(pinia)
         drive115.file.getFilesWithFallback = files
         drive115.file.searchFiles = searchFiles
+        drive115.file.getRbList = trash
         search.show.value = savedSearch.show
         search.word.value = savedSearch.word
         search.filters.value = savedSearch.filters
@@ -257,13 +288,14 @@ export const Navigation = meta.story({
         failure,
         router,
         route,
-        searching: args.location.includes('/search/'),
+        fullscreen: args.fullscreen || args.location.includes('/search/'),
+        scrolling: args.location === '/drive/trash',
         marker: () => router.push({ query: { ...router.currentRoute.value.query, _modal: 'history-fixture' } }),
       }
     },
     template: `
       <div class="space-y-4">
-        <div :class="searching ? 'sr-only focus-within:not-sr-only' : 'flex flex-wrap items-center gap-3'">
+        <div :class="fullscreen ? 'sr-only focus-within:not-sr-only' : 'flex flex-wrap items-center gap-3'">
           <button type="button" class="btn" @click="router.push('/drive/b')">进入目录 B</button>
           <button type="button" class="btn" @click="router.push('/drive/empty')">进入空目录</button>
           <button type="button" class="btn" @click="router.back()">后退一步</button>
@@ -274,10 +306,112 @@ export const Navigation = meta.story({
           <output aria-label="当前位置">{{ route }}</output>
           <output aria-label="场景错误">{{ failure }}</output>
         </div>
-        <section aria-label="网盘历史场景" :class="searching ? 'fixed inset-0 overflow-hidden [contain:layout]' : 'relative h-[40rem] overflow-hidden [contain:layout]'"><div ref="container" /></section>
+        <section aria-label="网盘历史场景" :class="fullscreen ? ['fixed inset-0', scrolling ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden [contain:layout]'] : 'relative h-[40rem] overflow-hidden [contain:layout]'"><div ref="container" /></section>
       </div>
     `,
   }),
+})
+
+export const AllFiles = Navigation.extend({
+  name: '全部文件',
+  args: { location: '/drive/0', total: 83, fullscreen: true },
+})
+
+export const Starred = AllFiles.extend({
+  name: '星标',
+  args: { location: '/drive/star/0' },
+})
+
+export const Trash = AllFiles.extend({
+  name: '回收站',
+  args: { location: '/drive/trash' },
+  beforeEach: async () => {
+    await import('../pages/trash/trash')
+  },
+})
+
+async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | 'heading', title: string, list: string, file: string, action: string }) {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    await canvas.findByRole('list', { name: scenario.list })
+    for (const width of [1280, 320]) {
+      await page.viewport(width, 800)
+      const title = await canvas.findByRole(scenario.role, { name: scenario.title })
+      await expect(title).toBeVisible()
+      await expect(title.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+      await expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+      const next = canvas.getByRole('button', { name: '下一页' })
+      await waitFor(() => expect(next).toBeVisible())
+      await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+      if (width === 1280) {
+        await expect(canvas.getByRole('button', { name: '切换布局，当前列表' })).toBeVisible()
+        continue
+      }
+      const more = canvas.getByRole('button', { name: '更多操作' })
+      await expect(more).toBeVisible()
+      await expect(more.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+      await userEvent.click(more)
+      const dialog = await body.findByRole('dialog', { name: '更多操作' })
+      await waitFor(() => expect(within(dialog).getByRole('radiogroup', { name: '布局' })).toBeVisible())
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(body.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
+      const menu = canvas.getByRole('button', { name: '打开菜单' })
+      await expect(next.getBoundingClientRect().right + 16).toBeLessThanOrEqual(menu.getBoundingClientRect().left)
+    }
+    await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
+    await expect(await canvas.findByText(scenario.file, { exact: true })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '下一页' })).toBeDisabled()
+    const list = canvas.getByRole('list', { name: scenario.list })
+    const target = scenario.list === '回收站文件'
+      ? within(list).getByRole('button', { name: scenario.file })
+      : within(list).getByRole('checkbox', { name: `选择 ${scenario.file}` })
+    target.focus()
+    await userEvent.keyboard(' ')
+    const exit = await canvas.findByRole('button', { name: '退出多选' })
+    await expect(exit).toHaveTextContent('1 项')
+    const all = canvas.getByRole('button', { name: '全选' })
+    for (const width of [1280, 320]) {
+      await page.viewport(width, 800)
+      await waitFor(async () => {
+        await expect(exit).toBeVisible()
+        await expect(all).toBeVisible()
+        await expect(exit.getBoundingClientRect().left).toBeGreaterThanOrEqual(width / 2)
+        for (const control of [exit, all]) {
+          await expect(control.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+          await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+        }
+      })
+    }
+    await userEvent.click(all)
+    await expect(exit).toHaveTextContent('3 项')
+    await waitFor(() => expect(canvas.queryByRole('button', { name: '全选' })).not.toBeInTheDocument())
+    const action = canvas.getByRole('button', { name: scenario.action })
+    await waitFor(() => expect(action).toBeVisible())
+    action.focus()
+    await waitFor(() => expect(action.getBoundingClientRect().right + 8).toBeLessThanOrEqual(canvas.getByRole('button', { name: '打开菜单' }).getBoundingClientRect().left))
+    await userEvent.click(exit)
+    await expect(canvas.getByRole(scenario.role, { name: scenario.title })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: '上一页' })).toBeEnabled()
+    await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+}
+
+AllFiles.test('keeps header controls, pagination and selection actions reachable on desktops and small phones', async ({ canvasElement }) => {
+  await layout(canvasElement, { role: 'button', title: '查看路径，当前：根目录', list: '文件列表', file: '0-文件-81.png', action: '删除' })
+})
+
+Starred.test('keeps header controls, pagination and selection actions reachable on desktops and small phones', async ({ canvasElement }) => {
+  await layout(canvasElement, { role: 'heading', title: '星标', list: '文件列表', file: '0-文件-81.png', action: '删除' })
+})
+
+Trash.test('keeps header controls, pagination and selection actions reachable on desktops and small phones', async ({ canvasElement }) => {
+  await layout(canvasElement, { role: 'heading', title: '回收站', list: '回收站文件', file: '已删除文件-81.png', action: '彻底删除' })
 })
 
 export const Search = Navigation.extend({
@@ -1213,6 +1347,79 @@ Navigation.test('keeps the mobile filter chip and its clear action working', asy
   }
   finally {
     await page.viewport(1280, 720)
+  }
+})
+
+Navigation.test('keeps file browser header and footer controls reachable on desktop and narrow screens', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  try {
+    await canvas.findByText('A-文件-1.png')
+    for (const width of [1280, 320]) {
+      await page.viewport(width, 800)
+      await userEvent.click(canvas.getByRole('button', { name: '选择移动目录' }))
+      const dialog = await screen.findByRole('dialog', { name: '移动到' })
+      await waitFor(() => expect(dialog).toHaveAttribute('data-ui-modal-state', 'open'))
+      await waitFor(() => expect(within(dialog).getByText('A-目录-1')).toBeVisible())
+      const path = dialog.querySelector<HTMLElement>('[data-file-browser-path]')!
+      const pagination = dialog.querySelector<HTMLElement>('[data-file-browser-pagination]')!
+      const toolbar = within(dialog.querySelector<HTMLElement>('[data-file-browser-toolbar]')!)
+      const cancel = within(dialog).getByRole('button', { name: '取消' })
+      const confirm = within(dialog).getByRole('button', { name: '移动到此目录' })
+      await waitFor(async () => {
+        for (const control of [path, pagination, cancel, confirm, toolbar.getByRole('button', { name: '搜索' })]) {
+          await expect(control).toBeVisible()
+          const box = control.getBoundingClientRect()
+          await expect(box.left).toBeGreaterThanOrEqual(0)
+          await expect(box.right).toBeLessThanOrEqual(width)
+          await expect(box.top).toBeGreaterThanOrEqual(0)
+          await expect(box.bottom).toBeLessThanOrEqual(800)
+        }
+        const start = cancel.getBoundingClientRect()
+        const end = confirm.getBoundingClientRect()
+        const pages = pagination.getBoundingClientRect()
+        await expect(start.right).toBeLessThanOrEqual(end.left)
+        if (width === 1280)
+          await expect((start.left + end.right) / 2).toBeGreaterThan(width / 2)
+        await expect(pages.right <= start.left || pages.bottom <= start.top).toBe(true)
+      })
+      await expect(path).toHaveTextContent('目录 A')
+      await expect(confirm).toBeEnabled()
+      if (width === 320) {
+        const more = await toolbar.findByRole('button', { name: '更多操作' })
+        await expect(more).toBeVisible()
+        await expect(more.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+        await userEvent.click(more)
+        const tools = await screen.findByRole('dialog', { name: '目录操作' })
+        await waitFor(() => expect(within(tools).getByRole('button', { name: '关闭目录操作' })).toBeVisible())
+        await userEvent.click(within(tools).getByRole('button', { name: '关闭目录操作' }))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: '目录操作' })).not.toBeInTheDocument())
+      }
+      await userEvent.click(toolbar.getByRole('button', { name: '搜索' }))
+      const search = toolbar.getByRole('textbox', { name: '搜索目录' })
+      const collapse = toolbar.getByRole('button', { name: '取消' })
+      await waitFor(async () => {
+        await expect(search).toBeVisible()
+        await expect(search).toHaveFocus()
+        await expect(search.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
+        await expect(collapse.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+      })
+      await userEvent.click(collapse)
+      await waitFor(() => expect(toolbar.queryByRole('textbox', { name: '搜索目录' })).not.toBeInTheDocument())
+      await expect(toolbar.getByRole('button', { name: width === 320 ? '更多操作' : '新建文件夹' })).toBeVisible()
+      await expect(path).toHaveTextContent('目录 A')
+      await userEvent.click(within(dialog).getByRole('button', { name: '下一页' }))
+      await waitFor(() => expect(within(dialog).getByText('A-目录-21')).toBeVisible())
+      await expect(within(pagination).getByRole('button', { current: 'page' })).toHaveTextContent('2')
+      await userEvent.click(width === 320 ? confirm : cancel)
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: '移动到' })).not.toBeInTheDocument())
+    }
+    await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
   }
 })
 

@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { ButtonProps } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
@@ -14,6 +15,10 @@ import LocationIcon from '../LocationIcon/LocationIcon'
 export default defineComponent({
   name: 'FilePath',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     path: {
       type: Array as PropType<Share.Entity.PathItem[]>,
       required: true,
@@ -142,7 +147,7 @@ export default defineComponent({
         <Tooltip content="返回上级目录">
           <Button
             aria-label="返回上级目录"
-            variant="glass-floating"
+            variant={props.variant}
             shape="circle"
             class="data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary shrink-0 data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"
             data-drop-zone={hovering}
@@ -163,7 +168,7 @@ export default defineComponent({
           aria-haspopup="dialog"
           aria-label={`查看路径，当前：${current.value}`}
           aria-busy={loading.value || undefined}
-          variant="glass-floating"
+          variant={props.variant}
           disabled={!props.path.length}
           class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
           onClick={open}
