@@ -46,7 +46,7 @@ export type PopupRole = 'dialog' | 'menu' | 'listbox' | 'presentation'
 
 const materials: Record<PopupMaterial, string> = {
   floating: 'ui-surface-floating',
-  overlay: 'ui-glass-overlay',
+  overlay: 'ui-surface-overlay',
   panel: 'ui-surface-panel',
   none: '',
 }

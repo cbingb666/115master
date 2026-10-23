@@ -16,10 +16,6 @@ const props = {
     type: String as PropType<'start' | 'end'>,
     default: 'start',
   },
-  variant: {
-    type: String as PropType<'glass-floating' | 'plain'>,
-    default: 'glass-floating',
-  },
   count: {
     type: Number,
     required: true,
@@ -86,8 +82,8 @@ export const SelectionHeader = defineComponent({
         <Header data-ui-selection-header="">
           <Region class={props.align === 'end' ? 'ml-auto' : undefined}>
             <Button
-              class={['rounded-full', props.variant === 'plain' && 'text-sm whitespace-nowrap']}
-              variant={props.variant === 'plain' ? 'soft' : 'glass-floating'}
+              class="rounded-full text-sm whitespace-nowrap"
+              variant="soft"
               title={exit}
               aria-label={exit}
               onClick={() => props.onExit()}
@@ -111,7 +107,7 @@ export const SelectionHeader = defineComponent({
                 <div key="select-all" class="flex">
                   <Tooltip content={selectAll}>
                     <Button
-                      variant={props.variant === 'plain' ? 'ghost' : 'glass-floating'}
+                      variant="ghost"
                       shape="circle"
                       title={selectAll}
                       aria-label={selectAll}

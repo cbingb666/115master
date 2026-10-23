@@ -9,7 +9,6 @@ const meta = preview.meta({
   component: SelectionHeader,
   args: {
     align: 'start',
-    variant: 'glass-floating',
     count: 5,
     countLabel: 'items',
     exitLabel: 'Exit selection',
@@ -20,7 +19,6 @@ const meta = preview.meta({
   } satisfies SelectionHeaderProps,
   argTypes: {
     align: { control: 'inline-radio', options: ['start', 'end'] satisfies readonly NonNullable<SelectionHeaderProps['align']>[] },
-    variant: { control: 'select', options: ['glass-floating', 'plain'] satisfies readonly NonNullable<SelectionHeaderProps['variant']>[] },
   },
   render: args => ({
     components: { SelectionHeader },
@@ -47,7 +45,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'SelectionHeader 是选择模式的页面头部：展示选中数量并提供退出操作，可按调用方提供的回调显示全选。默认使用玻璃按钮；页面已有衬底时使用 plain，退出为 soft、全选为 ghost。操作默认靠左，align="end" 时整组靠右；全选由调用方通过 allSelected 控制隐藏。文案由调用方提供，图标通过 named slots 注入；组件不管理选择状态。',
+          'SelectionHeader 是选择模式的页面头部：展示选中数量并提供退出操作，可按调用方提供的回调显示全选。退出操作使用 soft、全选使用 ghost。操作默认靠左，align="end" 时整组靠右；全选由调用方通过 allSelected 控制隐藏。文案由调用方提供，图标通过 named slots 注入；组件不管理选择状态。',
       },
     },
   },
@@ -56,11 +54,6 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   name: '默认',
-})
-
-export const Plain = Default.extend({
-  name: '普通表面',
-  args: { variant: 'plain' },
 })
 
 export const End = Default.extend({

@@ -28,7 +28,7 @@ export const ThemeComposition = meta.story({
     },
     template: `
       <main class="bg-base-100 text-base-content min-h-screen p-6 sm:p-10">
-        <section class="ui-glass-panel mx-auto grid max-w-3xl gap-6 rounded-3xl p-6 sm:p-8">
+        <section class="ui-surface-panel mx-auto grid max-w-3xl gap-6 rounded-3xl p-6 sm:p-8">
           <header>
             <p class="text-base-content/60 text-sm">Monkey integration</p>
             <h1 class="text-2xl font-semibold">Application-owned styles</h1>
@@ -62,14 +62,14 @@ export const ThemeComposition = meta.story({
             </label>
           </div>
 
-          <Pill as="div" variant="glass-surface" class="h-auto justify-between gap-3 p-2">
+          <Pill as="div" variant="soft" class="h-auto justify-between gap-3 p-2">
             <span class="px-2 text-sm">
-              公共 Glass 承载应用控件
+              不透明主题表面承载应用控件
               <output class="block text-xs opacity-70" aria-live="polite" data-app-style-saves>
                 已保存 {{ saves }} 次
               </output>
             </span>
-            <Button variant="glass-inset" @click="save">保存</Button>
+            <Button variant="solid" color="primary" @click="save">保存</Button>
           </Pill>
         </section>
       </main>

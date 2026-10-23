@@ -29,7 +29,7 @@ describe('floatingDock', () => {
     expect(host.querySelector('[data-ui-floating-dock]')).toBeNull()
   })
 
-  it('keeps one Glass surface while keyed content changes', async () => {
+  it('keeps one continuous surface while keyed content changes', async () => {
     const host = document.createElement('div')
     const key = ref<'actions' | 'pagination'>('actions')
     const app = createApp({
@@ -43,14 +43,13 @@ describe('floatingDock', () => {
     apps.push(app)
 
     const surface = host.querySelector('[data-ui-floating-dock]')
-    expect(surface?.classList).toContain('ui-glass-floating')
-    expect(host.querySelectorAll('.ui-glass-floating')).toHaveLength(1)
+    expect(host.querySelectorAll('[data-ui-floating-dock]')).toHaveLength(1)
 
     key.value = 'pagination'
     await nextTick()
 
     expect(host.querySelector('[data-ui-floating-dock]')).toBe(surface)
-    expect(host.querySelectorAll('.ui-glass-floating')).toHaveLength(1)
+    expect(host.querySelectorAll('[data-ui-floating-dock]')).toHaveLength(1)
     expect(host.textContent).toContain('pagination')
   })
 

@@ -32,17 +32,13 @@ _Avoid_: 预设 Token、完整 Token 表
 由 `--ui-z-*` 公共 Token 与同名 `ui-z-*` 工具类承载的全局 z-index 语义序列，分组件内（under/raised/cover）、页面（elevated/dropdown/header/fab/scrim/sheet）、全局浮层（host/progress/menu/toast/tooltip/dnd/watermark）三段；progress 有意低于浮层，非交互 watermark 位于普通文档最高层，Modal 走原生 top layer 不参与本尺度。
 _Avoid_: 裸数值 z-index、组件私自定义层级
 
-**Glass 材质**：
-由承载场景选择的半透明表面语义，统一负责前景、背景、边框、高光、阴影与背景滤镜。
-_Avoid_: 玻璃工具类、透明背景
-
 **浮层表面**：
-由 UI Foundation 统一拥有的不透明中性表面，与 Glass 材质分开。`ui-surface-panel` 用于 Dialog、Drawer 与 Popup 的 `panel` 材质；`ui-surface-floating` 用于 Popup 的 `floating` 材质、右键菜单、下拉菜单、Tooltip 与自绘菜单的实际承载表面。两者默认均在暗色使用 `base-200`、亮色使用 `base-100`，统一轻边框与外阴影，不使用内侧高光或背景滤镜。公共 `--ui-surface-bg` 与 `--ui-surface-border` 分别表达实际承载色和边界；内部渐变、标题栏与操作区分隔线随承载表面取值。目录选择器等自带沉浸内容的表面可声明实际背景，例如文件浏览器主区选择 `base-100`、侧栏使用 `base-200`；仍复用公共材质，不另写边框、阴影或渐变。新嵌套表面重新采用主题默认背景，父表面的局部选择只供其内容与渐变继承。媒体 `overlay` 仍使用深色白字 Glass；Button、Pill 与播放器常驻控件继续沿用各自 Glass 材质。
-_Avoid_: 不透明 Glass、应用重复材质配方、菜单与控件共用材质覆盖
+由 UI Foundation 统一拥有的不透明表面。`ui-surface-panel` 用于 Dialog、Drawer 与 Popup 的 `panel` 材质；`ui-surface-floating` 用于 Popup 的 `floating` 材质、右键菜单、下拉菜单、Tooltip、浮动控件容器与自绘菜单的实际承载表面。两者默认均在暗色使用 `base-200`、亮色使用 `base-100`，统一轻边框与外阴影，不使用内侧高光或背景滤镜。媒体 `overlay` 使用不透明深色白字 `ui-surface-overlay`，在视频和封面等背景上保持稳定对比度。公共 `--ui-surface-bg` 与 `--ui-surface-border` 分别表达实际承载色和边界；内部渐变、标题栏与操作区分隔线随承载表面取值。目录选择器等自带沉浸内容的表面可声明实际背景，例如文件浏览器主区选择 `base-100`、侧栏使用 `base-200`；仍复用公共材质，不另写边框、阴影或渐变。新嵌套表面重新采用主题默认背景，父表面的局部选择只供其内容与渐变继承。
+_Avoid_: Glass、透景材质、应用重复材质配方、菜单与控件共用材质覆盖
 
-**Glass 材质连续性**：
-同一界面区域在状态切换中保留唯一、连续的 Glass 承载表面，仅让其内容与几何平滑变化，避免材质层数或滤镜所有权在过渡中改变。
-_Avoid_: Glass 交叉淡化、双层 Glass、替换材质表面
+**表面连续性**：
+同一界面区域在状态切换中保留唯一、连续的承载表面，仅让其内容与几何平滑变化，避免背景层数在过渡中改变。
+_Avoid_: 表面交叉淡化、重复承载表面
 
 **基础 Story**：
 在 UI Storybook 中独立证明公共 token、材质或组件契约的 hermetic 场景。
@@ -89,7 +85,7 @@ _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 _Avoid_: Responsive Menu、菜单项语义、业务面板
 
 **Popup**：
-位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。`material` 保留 `floating / panel / overlay / none`：`floating` 与 `panel` 使用对应的不透明浮层表面，`overlay` 使用媒体深色白字 Glass，`none` 由调用方拥有表面。使用可见材质时，Popup 自身拥有紧凑语义圆角，大屏（`sm` 起）上限为 `12px`、紧凑视口上限为 `16px`；`none` 不强制表面几何。
+位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。`material` 保留 `floating / panel / overlay / none`：`floating` 与 `panel` 使用对应的不透明中性浮层表面，`overlay` 使用不透明媒体深色白字表面，`none` 由调用方拥有表面。使用可见材质时，Popup 自身拥有紧凑语义圆角，大屏（`sm` 起）上限为 `12px`、紧凑视口上限为 `16px`；`none` 不强制表面几何。
 _Avoid_: Modal、Tooltip、Toast、泛指所有浮层
 
 **Popup Host**：
@@ -196,12 +192,12 @@ Modal 服务提供的单字段 Dialog 输入流程；输入具备可见或辅助
 _Avoid_: 静默校验、通用表单引擎
 
 **Button**：
-始终以原生按钮语义执行动作的控件；视觉可以呈现为 link 或 Glass，但不承担导航。
+始终以原生按钮语义执行动作的控件；视觉变体只改变外观，不承担导航。操作层级使用现有标准变体表达，不提供 Glass 变体。
 _Avoid_: 链接按钮、router button
 
 **Input**：
-保留原生单行文本输入语义的公共控件；统一 light / dark 表面、尺寸与焦点、错误、禁用反馈，不依赖 Glass 材质、阴影或背景滤镜。`variant` 为 `default / plain`，默认 `default` 使用不透明表面；`plain` 用于外层已有表面与轮廓的嵌入场景，背景透明、边缘平直，无静态边框和外扩焦点环，聚焦仅显示底部强调线。默认填满容器；`size` 为 `xs / sm / md / lg / xl`，默认 `md`，高度分别为 `24 / 32 / 40 / 48 / 56px`，与同尺寸 Button 对齐。`shape` 为 `default / pill`，默认 `default`，控制 default 变体的外形；`prefix / suffix` slots 承载调用方的装饰或动作，调用方选择能容纳于字段内的按钮尺寸。`class / style` 作用于组合外层，其余原生属性与事件透传到 input；支持 `v-model` 与 `value / onInput`。调用方拥有可访问名称、校验文案及 `aria-invalid / aria-describedby`。公开 `InputProps / InputSize / InputShape / InputVariant / InputHandle`，句柄提供原生 `element` 与 `focus / select`。
-_Avoid_: daisyUI 输入类组合、默认 Glass 输入、内置搜索业务、表单校验引擎、DOM 查询句柄
+保留原生单行文本输入语义的公共控件；统一 light / dark 表面、尺寸与焦点、错误、禁用反馈，不使用阴影或背景滤镜。`variant` 为 `default / plain`，默认 `default` 使用不透明表面；`plain` 用于外层已有表面与轮廓的嵌入场景，背景透明、边缘平直，无静态边框和外扩焦点环，聚焦仅显示底部强调线。默认填满容器；`size` 为 `xs / sm / md / lg / xl`，默认 `md`，高度分别为 `24 / 32 / 40 / 48 / 56px`，与同尺寸 Button 对齐。`shape` 为 `default / pill`，默认 `default`，控制 default 变体的外形；`prefix / suffix` slots 承载调用方的装饰或动作，调用方选择能容纳于字段内的按钮尺寸。`class / style` 作用于组合外层，其余原生属性与事件透传到 input；支持 `v-model` 与 `value / onInput`。调用方拥有可访问名称、校验文案及 `aria-invalid / aria-describedby`。公开 `InputProps / InputSize / InputShape / InputVariant / InputHandle`，句柄提供原生 `element` 与 `focus / select`。
+_Avoid_: daisyUI 输入类组合、内置搜索业务、表单校验引擎、DOM 查询句柄
 
 **Textarea**：
 与 Input 默认变体共享不透明表面、尺寸密度及状态反馈的原生多行文本控件；不提供 plain 变体。默认尺寸 `md`，默认填满容器，`rows` 决定初始行数，一行时与同尺寸 Input / Button 对齐，Enter 保留换行语义。属性、事件及 `class / style` 均作用于原生 textarea，支持 `v-model` 与 `value / onInput`；调用方拥有行数、布局、可访问名称和校验文案。公开 `TextareaProps / TextareaSize / TextareaHandle`，句柄提供原生 `element` 与 `focus / select`。
@@ -217,14 +213,14 @@ _Avoid_: 应用图标 registry、内置业务文案、集合状态管理、错�
 
 **Pagination**：
 应用无关的受控分页导航；统一响应式页码布局、跳页输入与每页数量选择，调用方拥有当前状态、总数、本地化文案及状态变更。`variant` 为 `ghost / solid`，默认 `ghost` 由调用方提供承载表面；`solid` 将控件收拢到同一个无边框、无阴影的中性实心表面，当前页通过相邻色阶和字重标记。
-_Avoid_: Pill 或 Glass 表面、数据请求、查询状态、内置业务文案、应用分页 store
+_Avoid_: Pill 表面、数据请求、查询状态、内置业务文案、应用分页 store
 
 **StatusFeedback**：
 应用无关的居中语义状态反馈；展示调用方提供的字符串消息，支持 status、标准尺寸以及由 callback 与 label 成对配置的重试、关闭和详情操作，图标通过 slot 注入。
 _Avoid_: Error 对象格式化、播放器错误码解释、剪贴板或弹窗副作用、应用图标注册表、内置业务文案、应用状态管理
 
 **SelectionHeader**：
-应用无关的选择模式页面头部；展示调用方提供的选中数量与退出文案，按回调提供带淡入淡出过渡的全选操作，并由调用方通过 allSelected 控制其隐藏。操作默认靠左，`align="end"` 时整组放在头部右侧。`variant` 默认为 `glass-floating`；页面已有渐隐衬底时使用 `plain`，退出按钮为 `soft`，全选按钮为 `ghost`。图标通过 slots 注入，不管理选择状态。
+应用无关的选择模式页面头部；展示调用方提供的选中数量与退出文案，按回调提供带淡入淡出过渡的全选操作，并由调用方通过 allSelected 控制其隐藏。操作默认靠左，`align="end"` 时整组放在头部右侧。退出按钮统一使用 `soft`，全选按钮统一使用 `ghost`；承载表面由页面拥有，不再提供材质变体。图标通过 slots 注入，不管理选择状态。
 _Avoid_: 选择状态管理、应用图标 registry、内置本地化文案、业务操作集合
 
 **Collection Selection**：
@@ -232,12 +228,12 @@ _Avoid_: 选择状态管理、应用图标 registry、内置本地化文案、�
 _Avoid_: 文件或标签业务状态、复选框 DOM 查询、调用方手写选择手势、应用级框选样式
 
 **Pill**：
-呈现胶囊几何的信息、组合布局或导航容器；不执行按钮动作。
+呈现胶囊几何的信息、组合布局或导航容器；不执行按钮动作。`variant` 为 `plain / soft / floating`，`floating` 使用公共不透明悬浮表面。
 _Avoid_: 胶囊按钮、Badge
 
 **FloatingDock**：
-由 `contentKey` 驱动显隐与内容身份的连续表面；默认 `glass-floating`，页面已有材质时使用 `plain`。统一负责表面进入退出、内容切换与 ResizeObserver 尺寸过渡，页面负责定位、对齐和背景羽化；`plain` 下材质也由页面拥有。
-_Avoid_: 页面底栏定位器、业务操作栏、Glass 交叉淡化
+由 `contentKey` 驱动显隐与内容身份的连续表面；`variant` 为 `plain / floating`，默认 `floating` 使用公共不透明悬浮表面，页面已有承载表面时使用 `plain`。统一负责表面进入退出、内容切换与 ResizeObserver 尺寸过渡，页面负责定位、对齐和背景羽化；`plain` 下表面也由页面拥有。
+_Avoid_: 页面底栏定位器、业务操作栏、表面交叉淡化
 
 **Header**：
 应用无关的吸附式页面头部外壳；随根滚动渐显衬底，并通过 HeaderStart 与 HeaderEnd 组合可收缩主内容和不收缩尾部操作。应用拥有业务内容，并可通过 `--ui-header-offset` 与 `--ui-header-gutter` 调整页面集成几何。

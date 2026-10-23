@@ -123,43 +123,19 @@
   }
 }
 
-/* 上下边缘的渐变遮罩向内容一侧逐渐消退。 */
+/* 实色衬底向内容一侧渐隐，不采样或模糊背后的文件内容。 */
 .drive-header [data-ui-header-content]::before,
 .drive-bottom-dock::before {
-  -webkit-backdrop-filter: blur(var(--ui-glass-blur-standard));
-  backdrop-filter: blur(var(--ui-glass-blur-standard));
-  -webkit-mask-image: linear-gradient(
-    var(--drive-edge-direction),
-    black 0%,
-    black 40%,
-    rgb(0 0 0 / 0.88) 58%,
-    rgb(0 0 0 / 0.5) 76%,
-    rgb(0 0 0 / 0.14) 91%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    var(--drive-edge-direction),
-    black 0%,
-    black 40%,
-    rgb(0 0 0 / 0.88) 58%,
-    rgb(0 0 0 / 0.5) 76%,
-    rgb(0 0 0 / 0.14) 91%,
-    transparent 100%
-  );
   background: linear-gradient(
     var(--drive-edge-direction),
-    color-mix(in oklab, var(--color-base-100) 64%, transparent) 0%,
-    color-mix(in oklab, var(--color-base-100) 52%, transparent) 38%,
-    color-mix(in oklab, var(--color-base-100) 28%, transparent) 70%,
-    color-mix(in oklab, var(--color-base-100) 8%, transparent) 90%,
+    var(--color-base-100) 0%,
+    var(--color-base-100) 55%,
     transparent 100%
   );
 }
 
 .drive-bottom-dock::before {
-  /* 实心工具栏自带对比度，底沿只保留薄渐变，不模糊背后的卡片。 */
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  /* 实心工具栏自带对比度，底沿只保留薄渐变。 */
   background: linear-gradient(
     to top,
     color-mix(in oklab, var(--color-base-100) 32%, transparent) 0%,
@@ -192,30 +168,5 @@
       -webkit-mask-composite: source-in;
       mask-composite: intersect;
     }
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .drive-header [data-ui-header-content]::before,
-  .drive-bottom-dock::before {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: linear-gradient(
-      var(--drive-edge-direction),
-      var(--color-base-100) 0%,
-      var(--color-base-100) 55%,
-      transparent 100%
-    );
-  }
-}
-
-@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .drive-header [data-ui-header-content]::before {
-    background: linear-gradient(
-      var(--drive-edge-direction),
-      var(--color-base-100) 0%,
-      var(--color-base-100) 55%,
-      transparent 100%
-    );
   }
 }

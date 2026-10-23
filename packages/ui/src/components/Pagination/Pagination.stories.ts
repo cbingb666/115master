@@ -122,7 +122,7 @@ export const Floating = meta.story({
     setup: () => ({ args }),
     template: `
       <div class="flex min-h-48 items-center justify-center bg-base-200 p-6">
-        <Pill as="div" variant="glass-floating" size="md" class="h-auto p-0">
+        <Pill as="div" variant="floating" size="md" class="h-auto p-0">
           <Pagination v-bind="args" />
         </Pill>
       </div>

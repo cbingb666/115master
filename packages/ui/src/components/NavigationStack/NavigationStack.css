@@ -19,7 +19,7 @@
     padding-block-start: env(safe-area-inset-top);
     padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
     border-bottom: var(--border) solid
-      var(--ui-surface-border, var(--ui-glass-border, color-mix(in oklab, var(--color-base-content) 10%, transparent)));
+      var(--ui-surface-border, color-mix(in oklab, var(--color-base-content) 10%, transparent));
   }
 
   .ui-navigation-stack__leading {
@@ -113,8 +113,8 @@
     pointer-events: none;
     background: linear-gradient(
       to bottom,
-      color-mix(in oklab, var(--ui-surface-bg, var(--ui-glass-bg, var(--color-base-100))) 96%, transparent) 0%,
-      color-mix(in oklab, var(--ui-surface-bg, var(--ui-glass-bg, var(--color-base-100))) 84%, transparent) 55%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent) 0%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 55%,
       transparent 100%
     );
     content: '';
@@ -238,7 +238,7 @@
     padding: 1rem max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
       max(1.25rem, env(safe-area-inset-left));
     border-top: var(--border) solid
-      var(--ui-surface-border, var(--ui-glass-border, color-mix(in oklab, var(--color-base-content) 10%, transparent)));
+      var(--ui-surface-border, color-mix(in oklab, var(--color-base-content) 10%, transparent));
   }
 
   @media (prefers-reduced-motion: reduce) {

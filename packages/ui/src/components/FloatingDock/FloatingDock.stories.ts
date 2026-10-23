@@ -3,14 +3,14 @@ import { FloatingDock } from '@115master/ui'
 import preview from '../../../.storybook/preview'
 
 const keys = [null, 'compact', 'wide'] as const satisfies readonly (FloatingDockContentKey | null)[]
-const variants = ['plain', 'glass-floating'] as const satisfies readonly FloatingDockProps['variant'][]
+const variants = ['plain', 'floating'] as const satisfies readonly FloatingDockProps['variant'][]
 
 const meta = preview.meta({
   title: 'UI/FloatingDock',
   component: FloatingDock,
   args: {
     contentKey: null,
-    variant: 'glass-floating',
+    variant: 'floating',
   },
   argTypes: {
     contentKey: {
@@ -21,7 +21,7 @@ const meta = preview.meta({
     variant: {
       control: 'select',
       options: variants,
-      description: '默认浮动 Glass；plain 用于页面已有材质的底部区域。',
+      description: '默认不透明浮动表面；plain 用于页面已有材质的底部区域。',
     },
   },
   render: args => ({
@@ -49,7 +49,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '底部浮动控件的连续表面：contentKey 控制显隐和内容身份，组件统一处理内容淡入淡出与 ResizeObserver 几何过渡；默认使用浮动 Glass，plain 由页面拥有材质，页面始终负责定位和背景羽化。',
+          '底部浮动控件的连续表面：contentKey 控制显隐和内容身份，组件统一处理内容淡入淡出与 ResizeObserver 几何过渡；默认使用不透明浮动表面，plain 由页面拥有材质，页面始终负责定位和背景羽化。',
       },
     },
   },

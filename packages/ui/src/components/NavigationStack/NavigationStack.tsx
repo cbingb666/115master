@@ -205,7 +205,7 @@ export const NavigationStack = defineComponent({
                   {props.canGoBack && (
                     <Button
                       key="back"
-                      variant={props.immersive ? 'glass-floating' : 'ghost'}
+                      variant="ghost"
                       shape={props.immersive ? 'circle' : 'square'}
                       size={props.size === 'sm' ? 'sm' : 'md'}
                       class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}
@@ -226,7 +226,7 @@ export const NavigationStack = defineComponent({
               </div>
 
               <Button
-                variant={props.immersive ? 'glass-floating' : 'ghost'}
+                variant="ghost"
                 shape={props.immersive ? 'circle' : 'square'}
                 size={props.size === 'sm' ? 'sm' : 'md'}
                 class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}

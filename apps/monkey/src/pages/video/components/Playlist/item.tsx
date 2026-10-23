@@ -91,7 +91,7 @@ const PlaylistItem = defineComponent({
                   )
                 : <div class="skeleton relative h-full w-full rounded-[inherit]" />}
 
-          <div class="ui-glass-overlay app-font-time absolute right-2 bottom-2 rounded-md px-1.5 py-0.5 text-xs font-medium tracking-tight">
+          <div class="ui-surface-overlay app-font-time absolute right-2 bottom-2 rounded-md px-1.5 py-0.5 text-xs font-medium tracking-tight">
             {formatTime(props.item.play_long)}
           </div>
 

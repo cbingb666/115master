@@ -117,7 +117,7 @@ const AccountPreferences = defineComponent({
             <Button
               class="w-full sm:w-auto sm:rounded-lg"
               color="error"
-              variant="glass-floating"
+              variant="solid"
               loading={busy.value}
               onClick={() => logout()}
             >

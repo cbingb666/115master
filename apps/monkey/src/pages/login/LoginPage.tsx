@@ -769,7 +769,7 @@ const LoginPage = defineComponent({
     return () => (
       <div class="bg-base-200 text-base-content flex min-h-dvh items-center justify-center px-4 py-8 sm:px-6">
         <main
-          class="ui-glass-floating border-base-content/10 w-full max-w-lg rounded-3xl border p-5 shadow-xl sm:p-7"
+          class="ui-surface-floating w-full max-w-lg rounded-3xl p-5 sm:p-7"
           data-login-page
         >
           <div class="mb-5 flex items-center gap-3">

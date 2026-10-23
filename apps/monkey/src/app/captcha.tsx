@@ -412,7 +412,7 @@ const CaptchaChallenge = defineComponent({
                       ))}
                     </div>
                     <div class="absolute inset-0 grid place-items-center">
-                      <div class="bg-base-100/80 text-base-content/55 flex items-center gap-3 rounded-full px-4 py-2 text-sm backdrop-blur-sm">
+                      <div class="bg-base-200 ui-text-muted flex items-center gap-3 rounded-full px-4 py-2 text-sm">
                         {loading.value && <span class="loading loading-spinner loading-sm text-primary" aria-hidden="true" />}
                         <span>{loading.value ? '正在加载验证码…' : '验证码暂不可用'}</span>
                       </div>

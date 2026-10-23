@@ -19,7 +19,7 @@
         <Button
           v-if="row.failed"
           size="sm"
-          variant="glass-floating"
+          variant="soft"
           :aria-label="`重试下载 ${row.item.n}`"
           :disabled="busy"
           @click="run([row])"
@@ -31,7 +31,7 @@
     <Button
       v-if="rows.some(row => row.failed)"
       size="sm"
-      variant="glass-floating"
+      variant="soft"
       :disabled="busy"
       @click="run(rows.filter(row => row.failed))"
     >

@@ -9,7 +9,7 @@
     @drop="drop"
   >
     <slot />
-    <div v-if="depth > 0" class="border-primary bg-base-100/90 pointer-events-none absolute inset-0 z-30 rounded-2xl border-2 border-dashed backdrop-blur-sm" role="status" aria-live="polite">
+    <div v-if="depth > 0" class="border-primary bg-base-100 pointer-events-none absolute inset-0 z-30 rounded-2xl border-2 border-dashed" role="status" aria-live="polite">
       <div class="sticky top-0 flex h-dvh max-h-full items-center justify-center p-6 text-center">
         <div class="flex max-w-lg flex-col items-center gap-4">
           <span class="bg-primary/10 text-primary flex size-20 items-center justify-center rounded-2xl">

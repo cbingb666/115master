@@ -1,6 +1,7 @@
-/* Task surfaces stay opaque; controls and media keep their own Glass material. */
+/* Shared opaque surfaces own their foreground, background, edge and shadow. */
 .ui-surface-panel,
-.ui-surface-floating {
+.ui-surface-floating,
+.ui-surface-overlay {
   --ui-surface-bg: var(--ui-surface-neutral-bg);
   --ui-surface-border: color-mix(in oklab, var(--color-base-content) 10%, transparent);
 
@@ -12,7 +13,9 @@
     0 12px 32px oklch(0% 0 0 / 0.16);
 }
 
-.ui-popup.ui-glass-overlay {
-  --ui-glass-border: oklch(100% 0 0 / 0.12);
-  --ui-glass-highlight: 0 0 0 transparent;
+.ui-surface-overlay {
+  --ui-surface-bg: oklch(22.7% 0.004 286.1);
+  --ui-surface-border: oklch(100% 0 0 / 0.12);
+
+  color: oklch(98% 0 0);
 }

@@ -11,7 +11,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Popup 是锚定元素或坐标的非模态临时交互表面；可见 Glass 材质默认拥有语义圆角，PopupHost 按打开顺序协调 Escape、外部点击和焦点返回，但不使页面 inert。',
+          'Popup 是锚定元素或坐标的非模态临时交互表面；可见表面默认拥有语义圆角，PopupHost 按打开顺序协调 Escape、外部点击和焦点返回，但不使页面 inert。',
       },
     },
   },

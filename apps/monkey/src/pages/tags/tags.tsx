@@ -186,8 +186,8 @@ const Tags = defineComponent({
         <Header>
           <HeaderStart>
             <Pill
-              variant="glass-floating"
-              class="text-base-content/70 cursor-default text-shadow-2xs"
+              variant="soft"
+              class="ui-text-muted cursor-default"
             >
               <Icon name={I.TAG} size="sm" />
               <span class="truncate">标签</span>
@@ -197,7 +197,7 @@ const Tags = defineComponent({
           <HeaderEnd>
             <SearchInput />
             <Button
-              variant="glass-floating"
+              variant="ghost"
               color="primary"
               class="gap-1"
               onClick={() => commands.open()}

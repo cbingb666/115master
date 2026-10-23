@@ -32,7 +32,7 @@ export default defineComponent({
             type="checkbox"
             class={[
               'checkbox checkbox-sm checked:bg-primary checked:text-primary-content checked:border-primary',
-              !props.selected ? 'group-data-[view-type=card]:border-black/25 group-data-[view-type=card]:bg-white/85 group-data-[view-type=card]:shadow-sm group-data-[view-type=card]:backdrop-blur-sm' : '',
+              !props.selected ? 'group-data-[view-type=card]:border-black/25 group-data-[view-type=card]:bg-white group-data-[view-type=card]:shadow-sm' : '',
             ]}
             aria-label={`选择 ${props.item.file_name}`}
             aria-hidden={!props.selecting}

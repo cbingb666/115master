@@ -183,12 +183,11 @@ export const Materials = meta.story({
   }),
 })
 
-Materials.test('renders distinct floating and media overlay materials', async ({ canvasElement }) => {
+Materials.test('renders opaque floating and media overlay surfaces', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
 
   await invoke(canvas.getByRole('button', { name: 'Floating 菜单' }))
   let menu = await canvas.findByRole('menu', { name: 'Floating 材质操作' })
-  const background = getComputedStyle(menu).backgroundColor
   await expect(getComputedStyle(within(menu).getByRole('menuitem', { name: '编辑' })).borderTopLeftRadius).toBe(window.matchMedia('(min-width: 40rem)').matches ? '8px' : '16px')
   await expect(getComputedStyle(menu).backdropFilter).toBe('none')
   await userEvent.keyboard('{Escape}')
@@ -199,8 +198,7 @@ Materials.test('renders distinct floating and media overlay materials', async ({
   await invoke(canvas.getByRole('button', { name: 'Overlay 菜单' }))
   menu = await canvas.findByRole('menu', { name: 'Overlay 材质操作' })
   await expect(getComputedStyle(within(menu).getByRole('menuitem', { name: '编辑' })).borderTopLeftRadius).toBe(window.matchMedia('(min-width: 40rem)').matches ? '8px' : '16px')
-  await expect(getComputedStyle(menu).backgroundColor).not.toBe(background)
-  await expect(getComputedStyle(menu).backdropFilter).not.toBe('none')
+  await expect(getComputedStyle(menu).backdropFilter).toBe('none')
   await userEvent.keyboard('{Escape}')
 })
 

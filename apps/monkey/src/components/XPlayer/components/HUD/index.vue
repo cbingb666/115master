@@ -66,13 +66,13 @@ import { Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
 const styles = clsx({
-  popup: 'ui-glass-overlay absolute top-6 left-6 overflow-hidden rounded-3xl',
+  popup: 'ui-surface-overlay absolute top-6 left-6 overflow-hidden rounded-3xl',
   wrap: 'flex items-center gap-2 px-4 py-2',
   content: 'flex flex-1 flex-col gap-1 px-1',
   icon: 'size-6',
   title: 'text-sm font-semibold',
   progress: 'progress progress-primary h-1 w-35',
-  value: 'text-base-content/70 text-sm font-semibold',
+  value: 'text-sm font-semibold text-white/70',
 })
 
 /** 获取播放器上下文 */

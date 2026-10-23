@@ -66,7 +66,7 @@ const meta = preview.meta({
             <p>Use the controls to explore the Dialog contract.</p>
 
             <template #actions>
-              <Button color="primary" :variant="args.immersive ? 'glass-floating' : undefined" @click="set(false)">Close Dialog</Button>
+              <Button color="primary" variant="solid" @click="set(false)">Close Dialog</Button>
             </template>
           </Dialog>
         </main>
@@ -695,7 +695,7 @@ export const ImmersiveHeader = meta.story({
           </div>
 
           <template #actions>
-            <Button variant="glass-floating" @click="open = false">Close immersive Dialog</Button>
+            <Button variant="ghost" @click="open = false">Close immersive Dialog</Button>
           </template>
         </Dialog>
       </main>

@@ -11,7 +11,7 @@ const FileFilterSelector = defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     value: {
       type: String,

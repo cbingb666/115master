@@ -31,13 +31,6 @@ const variants = [
   'link',
 ] as const satisfies readonly ButtonVariant[]
 
-const glass = [
-  'glass-surface',
-  'glass-inset',
-  'glass-floating',
-  'glass-overlay',
-] as const satisfies readonly ButtonVariant[]
-
 const sizes = [
   'xs',
   'sm',
@@ -74,7 +67,7 @@ const meta = preview.meta({
   },
   argTypes: {
     color: { control: 'select', options: colors },
-    variant: { control: 'select', options: [...variants, ...glass] },
+    variant: { control: 'select', options: variants },
     size: { control: 'inline-radio', options: sizes },
     shape: { control: 'inline-radio', options: shapes },
     type: { control: 'inline-radio', options: types },
@@ -88,7 +81,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Button 是执行即时动作的原生按钮；用于提交或触发操作。link 与 Glass 只改变外观，导航必须使用链接。',
+          'Button 是执行即时动作的原生按钮；用于提交或触发操作。各变体只改变外观，导航必须使用链接。',
       },
     },
   },
@@ -237,35 +230,6 @@ export const Width = meta.story({
       <div aria-label="Button width" class="w-full max-w-sm space-y-3 p-6">
         <div><Button>Available width</Button></div>
         <Button block>Available width</Button>
-      </div>
-    `,
-  }),
-})
-
-export const GlassVariants = meta.story({
-  name: 'Glass 变体',
-  parameters: {
-    controls: { disable: true },
-  },
-  render: () => ({
-    components: { Button },
-    template: `
-      <div aria-label="Glass Button contexts" class="grid gap-4 bg-base-200 p-6 sm:grid-cols-2">
-        <div class="rounded-box bg-base-100 p-6">
-          <Button variant="glass-surface">Surface</Button>
-        </div>
-        <div class="rounded-box bg-base-300 p-6">
-          <Button variant="glass-inset">Inset</Button>
-        </div>
-        <div
-          class="rounded-box p-6"
-          style="background: linear-gradient(135deg, var(--color-primary), var(--color-secondary) 50%, var(--color-neutral))"
-        >
-          <Button variant="glass-floating">Floating</Button>
-        </div>
-        <div class="rounded-box bg-neutral p-6">
-          <Button variant="glass-overlay">Overlay</Button>
-        </div>
       </div>
     `,
   }),

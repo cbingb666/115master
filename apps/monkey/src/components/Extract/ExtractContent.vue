@@ -15,11 +15,11 @@
             @navigate="navigate"
           />
           <div v-if="ready" role="group" aria-label="压缩包工具" class="col-start-2 row-start-2 flex items-center gap-2 pb-3">
-            <Button v-if="selection.active.value" aria-label="退出多选" title="取消选择" variant="glass-floating" class="rounded-full max-sm:w-10 max-sm:px-0" :disabled="busy" @click="selection.clear">
+            <Button v-if="selection.active.value" aria-label="退出多选" title="取消选择" variant="soft" class="rounded-full max-sm:w-10 max-sm:px-0" :disabled="busy" @click="selection.clear">
               <Icon :name="I.CLOSE" size="md" />
               <span class="tabular-nums max-sm:sr-only">{{ state.selected.size }} 项</span>
             </Button>
-            <Button v-if="!selection.allSelected.value" aria-label="全选已加载项" variant="glass-floating" class="rounded-full max-sm:w-10 max-sm:px-0" :disabled="busy || !state.items.length" @click="selection.selectAll">
+            <Button v-if="!selection.allSelected.value" aria-label="全选已加载项" variant="ghost" class="rounded-full max-sm:w-10 max-sm:px-0" :disabled="busy || !state.items.length" @click="selection.selectAll">
               <Icon :name="I.SELECT_ALL" size="md" />
               <span class="max-sm:sr-only">全选</span>
             </Button>

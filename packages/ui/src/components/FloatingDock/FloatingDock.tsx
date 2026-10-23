@@ -22,8 +22,8 @@ const props = {
     default: null,
   },
   variant: {
-    type: String as PropType<'plain' | 'glass-floating'>,
-    default: 'glass-floating',
+    type: String as PropType<'plain' | 'floating'>,
+    default: 'floating',
   },
 } as const
 
@@ -31,7 +31,7 @@ export type FloatingDockProps = ExtractPublicPropTypes<typeof props>
 
 /**
  * A continuous surface for bottom-of-page controls whose content can appear,
- * disappear, or change size. Floating Glass is the default; plain lets the
+ * disappear, or change size. An opaque floating surface is the default; plain lets the
  * page own the material as well as placement and backdrop.
  */
 export const FloatingDock = defineComponent({

@@ -96,9 +96,8 @@ const FileItemCheckbox = defineComponent({
             !props.selectMode && props.viewType === 'card' && 'group-data-[view-type=card]:group-hover:opacity-100 group-data-[view-type=card]:group-has-[:focus-visible]:opacity-100',
             !props.checked && `
               group-data-[view-type=card]:border-black/25
-              group-data-[view-type=card]:bg-white/85
+              group-data-[view-type=card]:bg-white
               group-data-[view-type=card]:shadow-sm
-              group-data-[view-type=card]:backdrop-blur-sm
             `,
           ]}
           v-show={!props.pathSelect}

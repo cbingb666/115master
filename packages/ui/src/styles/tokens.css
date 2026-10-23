@@ -1,9 +1,4 @@
 :root {
-  --ui-glass-blur-none: 0px;
-  --ui-glass-blur-standard: 20px;
-  --ui-glass-blur-strong: 32px;
-  --ui-glass-brightness: 100%;
-
   /*
    * 动效曲线：调用方按交互意图选择，不暴露 Sine / Quint / Expo 等数学实现。
    * standard 用于颜色、透明度及轻量状态变化。

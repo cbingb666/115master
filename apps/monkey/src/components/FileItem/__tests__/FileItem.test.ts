@@ -503,20 +503,4 @@ describe('fileItem', () => {
     expect(checkbox.className).not.toContain('group-data-[view-type=list]:transition-transform')
     expect(checkbox.classList).not.toContain('group-hover:opacity-100')
   })
-
-  it('卡片视图为未选中勾选框提供暗色封面上的对比底色', () => {
-    const root = mountItem()
-    const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-
-    expect(checkbox.classList).toContain('group-data-[view-type=card]:bg-white/85')
-    expect(checkbox.classList).toContain('group-data-[view-type=card]:border-black/25')
-  })
-
-  it('卡片视图的选中勾选框只使用 primary 反馈', () => {
-    const root = mountItem({ checked: true })
-    const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!
-
-    expect(checkbox.classList).not.toContain('group-data-[view-type=card]:bg-white/85')
-    expect(checkbox.classList).toContain('checked:bg-primary')
-  })
 })

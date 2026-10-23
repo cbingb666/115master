@@ -19,7 +19,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 
 | 类型 | 位置 | 负责证明 | 不得依赖 |
 | --- | --- | --- | --- |
-| UI Foundation 基础 Story | `packages/ui` | 公共组件、Theme、Token、Glass 和平台交互契约 | Monkey 路由、store、GM API、业务文案或挂载节点 |
+| UI Foundation 基础 Story | `packages/ui` | 公共组件、Theme、Token、浮层表面和平台交互契约 | Monkey 路由、store、GM API、业务文案或挂载节点 |
 | Monkey 组件 Story | `apps/monkey` | 应用自有组件的状态与行为 | 真实网络、非确定性宿主页面 |
 | Monkey 集成 Story | `apps/monkey` | UI Foundation 与路由、store、服务或应用样式的组合 | 重复 UI Foundation 已有的基础矩阵 |
 
@@ -43,7 +43,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 `title` 使用稳定、可预期的层级：
 
 - `UI/<Component>`：组件的基础契约；
-- `Foundations/<Concept>`：Theme、Token、Motion、Glass 等基础概念；
+- `Foundations/<Concept>`：Theme、Token、Motion、Surface 等基础概念；
 - `Integrations/<Scenario>`：多个公共能力或应用环境的组合；
 - `App/<Adapter>`：路由适配器等应用级契约。
 
@@ -70,7 +70,7 @@ Story 导出名必须使用稳定的 PascalCase 英文标识符，例如 `Defaul
 
 文件内建议按 `Default` → 视觉轴 → Content/States → Context/Responsive → Behavior 的阅读顺序导出。
 
-不得默认生成公开属性的全笛卡尔积。先分别覆盖每个公开轴，只在两个轴的组合产生新语义或新风险时增加代表性组合。例如 Glass variant 需要真实背景，应该与普通 variant 分开。
+不得默认生成公开属性的全笛卡尔积。先分别覆盖每个公开轴，只在两个轴的组合产生新语义或新风险时增加代表性组合。例如媒体 `overlay` 表面需要真实媒体背景，以验证深色白字的对比度。
 
 ## Args、Controls 与 Props 文档
 

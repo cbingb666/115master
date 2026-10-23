@@ -1,5 +1,5 @@
 <template>
-  <Button v-if="closable" class="ui-z-cover absolute top-4 right-4" variant="glass-floating" shape="circle" size="sm" aria-label="关闭" title="关闭" @click="$emit('close')">
+  <Button v-if="closable" class="ui-z-cover absolute top-4 right-4" variant="ghost" shape="circle" size="sm" aria-label="关闭" title="关闭" @click="$emit('close')">
     <Icon :name="I.CLOSE" aria-hidden="true" />
   </Button>
   <section aria-label="文件属性" :aria-busy="state.loading || state.video?.loading" :class="[scrollbar('sm'), closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]']" class="h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">

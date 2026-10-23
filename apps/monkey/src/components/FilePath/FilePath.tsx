@@ -17,7 +17,7 @@ export default defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     path: {
       type: Array as PropType<Share.Entity.PathItem[]>,

@@ -9,7 +9,7 @@ const FileNewFolderButton = defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     onClick: {
       type: Function as PropType<() => void>,

@@ -1,10 +1,10 @@
 @layer components {
-  .ui-popup:is(.ui-surface-floating, .ui-glass-overlay, .ui-surface-panel) {
+  .ui-popup:is(.ui-surface-floating, .ui-surface-overlay, .ui-surface-panel) {
     border-radius: min(var(--radius-box), 1rem);
   }
 
   @media (width >= 40rem) {
-    .ui-popup:is(.ui-surface-floating, .ui-glass-overlay, .ui-surface-panel) {
+    .ui-popup:is(.ui-surface-floating, .ui-surface-overlay, .ui-surface-panel) {
       border-radius: min(var(--radius-box), 0.75rem);
     }
   }

@@ -121,7 +121,7 @@ export const Toast = defineComponent({
 
     const toastClass = computed(() => {
       const baseClass = `
-        alert ui-glass-floating
+        alert
         app-animate-slide-in-right
         transition-all duration-300 ease-[var(--ui-ease-standard)]
         flex items-center
@@ -160,7 +160,7 @@ export const Toast = defineComponent({
             </div>
           )}
 
-          <div class={['text-sm wrap-break-word opacity-90', props.compact ? 'leading-snug' : 'leading-relaxed']}>
+          <div class={['text-sm wrap-break-word', props.compact ? 'leading-snug' : 'leading-relaxed']}>
             {slots.default
               ? slots.default()
               : isComponentContent.value

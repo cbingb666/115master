@@ -160,7 +160,7 @@ const Playlist = defineComponent({
               )}
             </div>
             <Button
-              variant="glass-floating"
+              variant="ghost"
               shape="circle"
               aria-label="关闭播放列表"
               title="关闭播放列表"

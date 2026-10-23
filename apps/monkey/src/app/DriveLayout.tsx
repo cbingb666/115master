@@ -32,7 +32,7 @@ export default defineComponent({
 
     return () => (
       <div class="flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]">
-        <Layout class="[--navbar-frosted-glass-height:var(--navbar-height)]">
+        <Layout>
           <Sider>
             <SiderContent onDragMove={(cid, items) => move.value?.(cid, items)} />
           </Sider>

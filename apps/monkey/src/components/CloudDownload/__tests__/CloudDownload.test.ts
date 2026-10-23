@@ -79,13 +79,6 @@ function button(root: ParentNode, name: string) {
   return result!
 }
 
-it('剪贴板操作使用非 glass 按钮', async () => {
-  const dialog = await mount()
-  const paste = button(dialog, '粘贴链接')
-  expect(paste.classList.contains('btn')).toBe(true)
-  expect([...paste.classList].some(name => name.startsWith('ui-glass-'))).toBe(false)
-})
-
 it('保存目录使用与种子文件一致的紧凑尺寸', async () => {
   const dialog = await mount('', [{ cid: '42', name: '云下载' }])
   const destination = dialog.querySelector<HTMLButtonElement>('button[aria-label^="选择保存目录"]')!
@@ -95,7 +88,7 @@ it('保存目录使用与种子文件一致的紧凑尺寸', async () => {
   expect([...name.classList]).toContain('text-sm')
 })
 
-it('种子文件的全选和清空使用 ghost 按钮', async () => {
+it('种子文件的全选和清空更新下载选择', async () => {
   const root = document.createElement('div')
   document.body.append(root)
   const state: TorrentDownloadState = {
@@ -107,15 +100,15 @@ it('种子文件的全选和清空使用 ghost 按钮', async () => {
     savepath: '旅行',
     uploaded: '云下载',
   }
-  const app = createApp({ render: () => h(TorrentDownload, { state }) })
+  const selection = vi.fn()
+  const app = createApp({ render: () => h(TorrentDownload, { state, onSelection: selection }) })
   app.mount(root)
   apps.push(app)
 
-  for (const name of ['全选', '清空']) {
-    const action = button(root, name)
-    expect(action.classList.contains('btn-ghost')).toBe(true)
-    expect([...action.classList].some(value => value.startsWith('ui-glass-'))).toBe(false)
-  }
+  button(root, '全选').click()
+  expect(selection).toHaveBeenLastCalledWith([0])
+  button(root, '清空').click()
+  expect(selection).toHaveBeenLastCalledWith([])
 })
 
 it('整个种子文件块使用箭头并打开文件选择', () => {

@@ -13,7 +13,7 @@ const FileSortSelector = defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     /**
      * 排序方式

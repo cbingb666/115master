@@ -1,4 +1,4 @@
-/* Pill owns capsule geometry; Glass scenarios stay in the shared material source. */
+/* Pill owns capsule geometry; floating surfaces use the shared surface source. */
 @layer components {
   .ui-pill {
     --ui-pill-size: calc(var(--size-field, 0.25rem) * 10);

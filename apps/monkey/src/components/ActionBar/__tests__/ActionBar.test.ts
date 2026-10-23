@@ -31,7 +31,6 @@ describe('actionBar', () => {
 
     expect(root?.tagName).toBe('DIV')
     expect(root?.classList).not.toContain('ui-pill')
-    expect(root?.classList).not.toContain('ui-glass-floating')
     expect(host.querySelector('.ui-pill')).toBeNull()
   })
 

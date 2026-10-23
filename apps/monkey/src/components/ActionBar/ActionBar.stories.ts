@@ -25,7 +25,7 @@ const meta = preview.meta({
     setup: () => ({ args }),
     template: `
       <div class="flex min-h-48 items-center justify-center bg-base-200 p-6">
-        <Pill as="div" variant="glass-floating" size="md" class="p-0">
+        <Pill as="div" variant="floating" size="md" class="p-0">
           <ActionBar v-bind="args" />
         </Pill>
       </div>
@@ -108,7 +108,7 @@ export const Overflow = meta.story({
     },
     template: `
       <section aria-label="窄屏文件操作" class="w-80 max-w-full">
-        <Pill as="div" variant="glass-floating" size="md" class="max-w-full p-0">
+        <Pill as="div" variant="floating" size="md" class="max-w-full p-0">
           <ActionBar :groups="groups" role="group" aria-label="文件操作" />
         </Pill>
         <output aria-live="polite" data-app-action-bar-result>{{ selected }}</output>

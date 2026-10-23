@@ -131,7 +131,7 @@ export const FileDrop: Story = {
               <span class="text-base-content/50 text-xs">面包屑目标</span>
               <FileDndTarget cid="root" @drop="drop('全部文件', $event)">
                 <template #default="{ targetProps, hovering }">
-                  <Pill v-bind="targetProps" variant="glass-surface" :data-drop-zone="hovering" class="data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset">
+                  <Pill v-bind="targetProps" variant="soft" :data-drop-zone="hovering" class="data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset">
                     全部文件
                   </Pill>
                 </template>

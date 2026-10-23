@@ -12,7 +12,7 @@
 
     <Button
       class="ui-z-cover absolute top-4 right-4"
-      variant="glass-floating"
+      variant="ghost"
       shape="circle"
       size="sm"
       aria-label="关闭"

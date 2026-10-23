@@ -6,9 +6,7 @@ import preview from '../../../.storybook/preview'
 const variants = [
   'plain',
   'soft',
-  'glass-surface',
-  'glass-floating',
-  'glass-overlay',
+  'floating',
 ] as const satisfies readonly PillVariant[]
 
 const sizes = [
@@ -97,33 +95,19 @@ export const Content = meta.story({
   }),
 })
 
-export const GlassVariants = meta.story({
-  name: 'Glass 变体',
+export const Variants = meta.story({
+  name: '变体',
   parameters: {
     controls: { disable: true },
   },
   render: () => ({
     components: { Pill },
+    setup: () => ({ variants }),
     template: `
-      <section aria-label="Pill variants" class="grid gap-4 bg-base-200 p-6 sm:grid-cols-2">
-        <div class="rounded-box bg-base-100 p-6">
-          <Pill>Plain</Pill>
-        </div>
-        <div class="rounded-box bg-base-100 p-6">
-          <Pill as="a" href="#soft" variant="soft">Soft</Pill>
-        </div>
-        <div class="rounded-box bg-base-100 p-6">
-          <Pill variant="glass-surface">Surface</Pill>
-        </div>
-        <div
-          class="rounded-box p-6"
-          style="background: linear-gradient(135deg, var(--color-primary), var(--color-secondary) 50%, var(--color-neutral))"
-        >
-          <Pill variant="glass-floating">Floating</Pill>
-        </div>
-        <div class="rounded-box bg-neutral p-6">
-          <Pill variant="glass-overlay">Overlay</Pill>
-        </div>
+      <section aria-label="Pill variants" class="flex flex-wrap items-center gap-4 bg-base-100 p-6">
+        <Pill v-for="variant in variants" :key="variant" :variant="variant">
+          {{ variant }}
+        </Pill>
       </section>
     `,
   }),

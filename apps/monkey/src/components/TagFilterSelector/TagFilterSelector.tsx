@@ -10,7 +10,7 @@ const TagFilterSelector = defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     value: {
       type: Array as PropType<readonly string[]>,

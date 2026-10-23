@@ -631,7 +631,7 @@ const Drive = defineComponent({
                       </span>
                       <Button
                         data-cancel-tags=""
-                        variant="glass-floating"
+                        variant="ghost"
                         size="sm"
                         onClick={() => more.value = 'menu'}
                       >
@@ -640,7 +640,7 @@ const Drive = defineComponent({
                       <Button
                         data-apply-tags=""
                         color="primary"
-                        variant="glass-floating"
+                        variant="solid"
                         size="sm"
                         onClick={() => {
                           store.changeTags(tagDraft.value)
@@ -808,7 +808,6 @@ const Drive = defineComponent({
           <SelectionHeader
             class="drive-header"
             align="end"
-            variant="plain"
             count={store.selection.count}
             countLabel="项"
             exitLabel="退出多选"

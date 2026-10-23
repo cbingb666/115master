@@ -20,8 +20,8 @@ const meta = preview.meta({
             </span>
           </HeaderStart>
           <HeaderEnd>
-            <Button variant="glass-floating" size="sm" type="button">Search</Button>
-            <Button variant="glass-floating" size="sm" type="button">Create</Button>
+            <Button variant="ghost" size="sm" type="button">Search</Button>
+            <Button variant="ghost" size="sm" type="button">Create</Button>
           </HeaderEnd>
         </Header>
       </div>
@@ -76,8 +76,8 @@ export const StickyScroll = meta.story({
             <span class="truncate text-lg font-medium">Scroll-responsive header</span>
           </HeaderStart>
           <HeaderEnd>
-            <Button variant="glass-floating" size="sm" type="button">Search</Button>
-            <Button variant="glass-floating" size="sm" type="button">More</Button>
+            <Button variant="ghost" size="sm" type="button">Search</Button>
+            <Button variant="ghost" size="sm" type="button">More</Button>
           </HeaderEnd>
         </Header>
         <main aria-label="Sample content" class="grid gap-4 p-6">

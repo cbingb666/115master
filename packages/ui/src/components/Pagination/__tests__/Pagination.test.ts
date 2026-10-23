@@ -49,12 +49,9 @@ describe('pagination', () => {
     expect(root.classList).not.toContain('px-3')
     expect(root.classList).not.toContain('py-1.5')
     expect(root.classList).not.toContain('ui-pill')
-    expect(root.classList).not.toContain('ui-glass-floating')
     expect(buttons).toHaveLength(7)
     expect(current?.classList).toContain('btn-soft')
     expect(buttons.filter(button => button !== current).every(button => button.classList.contains('btn-ghost'))).toBe(true)
-    expect(root.querySelector('button.ui-glass-surface')).toBeNull()
-    expect(root.querySelector('button.ui-glass-floating')).toBeNull()
     expect(root.querySelector('.btn-active')).toBeNull()
   })
 

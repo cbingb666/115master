@@ -11,7 +11,7 @@ const FilePageSizeSelector = defineComponent({
   props: {
     variant: {
       type: String as PropType<ButtonProps['variant']>,
-      default: 'glass-floating',
+      default: 'ghost',
     },
     currentPageSize: {
       type: Number,

@@ -24,10 +24,6 @@ export type ButtonVariant
     | 'dash'
     | 'ghost'
     | 'link'
-    | 'glass-surface'
-    | 'glass-inset'
-    | 'glass-floating'
-    | 'glass-overlay'
 
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 export type ButtonShape = 'default' | 'square' | 'circle'
@@ -46,16 +42,12 @@ const colors: Record<ButtonColor, string> = {
 }
 
 const variants: Record<ButtonVariant, string> = {
-  'solid': '',
-  'soft': 'btn-soft',
-  'outline': 'btn-outline',
-  'dash': 'btn-dash',
-  'ghost': 'btn-ghost',
-  'link': 'btn-link',
-  'glass-surface': 'ui-glass-surface',
-  'glass-inset': 'ui-glass-inset',
-  'glass-floating': 'ui-glass-floating',
-  'glass-overlay': 'ui-glass-overlay',
+  solid: '',
+  soft: 'btn-soft',
+  outline: 'btn-outline',
+  dash: 'btn-dash',
+  ghost: 'btn-ghost',
+  link: 'btn-link',
 }
 
 const sizes: Record<ButtonSize, string> = {
@@ -130,7 +122,7 @@ const props = {
 export type ButtonProps = ExtractPublicPropTypes<typeof props>
 
 /**
- * An application-agnostic native action button. Link and Glass variants only
+ * An application-agnostic native action button. Visual variants only
  * affect its appearance; the rendered control always remains a button.
  */
 export const Button = defineComponent({

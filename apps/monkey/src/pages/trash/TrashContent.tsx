@@ -316,7 +316,6 @@ const TrashContent = defineComponent({
               <SelectionHeader
                 class="drive-header"
                 align="end"
-                variant="plain"
                 count={chosen.value.length}
                 countLabel="项"
                 exitLabel="退出多选"
@@ -592,8 +591,8 @@ const TrashContent = defineComponent({
             ),
             actions: () => (
               <>
-                <Button variant="glass-floating" size="sm" disabled={busy.value} onClick={close}>取消</Button>
-                <Button variant="glass-floating" size="sm" color={destructive.value ? 'error' : 'primary'} type="submit" {...{ form }} disabled={destructive.value && stage.value === 'password' && !valid.value} loading={busy.value || stage.value === 'checking'}>
+                <Button variant="ghost" size="sm" disabled={busy.value} onClick={close}>取消</Button>
+                <Button variant="solid" size="sm" color={destructive.value ? 'error' : 'primary'} type="submit" {...{ form }} disabled={destructive.value && stage.value === 'password' && !valid.value} loading={busy.value || stage.value === 'checking'}>
                   {destructive.value && stage.value !== 'password'
                     ? { confirm: kind.value === 'delete' ? '确定' : '继续验证', checking: '检查中', setup: '我已完成，重新检查', upgrade: '我已完成，重新检查', error: '重试验证' }[stage.value]
                     : { restore: '确认还原', delete: '确认彻底删除', clear: '确认清空' }[kind.value]}
