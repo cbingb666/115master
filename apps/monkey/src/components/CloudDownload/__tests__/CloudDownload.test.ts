@@ -81,7 +81,7 @@ function button(root: ParentNode, name: string) {
 
 it('剪贴板操作使用非 glass 按钮', async () => {
   const dialog = await mount()
-  const paste = button(dialog, '从剪贴板粘贴')
+  const paste = button(dialog, '粘贴链接')
   expect(paste.classList.contains('btn')).toBe(true)
   expect([...paste.classList].some(name => name.startsWith('ui-glass-'))).toBe(false)
 })
@@ -151,7 +151,7 @@ it('仅在点击后读取剪贴板，追加链接并跳过重复项', async () =
   read.mockResolvedValue('https://example.com/a\nhttps://example.com/b\nhttps://example.com/b')
   const dialog = await mount('https://example.com/a')
   expect(read).not.toHaveBeenCalled()
-  button(dialog, '从剪贴板追加').click()
+  button(dialog, '追加链接').click()
   await vi.waitFor(() => {
     expect(dialog.querySelector('textarea')!.value).toBe('https://example.com/a\nhttps://example.com/b')
     expect(dialog.textContent).not.toContain('已添加')
@@ -164,7 +164,7 @@ it('空输入框可粘贴多种链接，不显示导入提示和撤销入口', a
   const text = 'magnet:?xt=urn:btih:0123456789012345678901234567890123456789\nftp://example.com/a\ned2k://|file|a|1|01234567890123456789012345678901|/'
   read.mockResolvedValue(text)
   const dialog = await mount()
-  button(dialog, '从剪贴板粘贴').click()
+  button(dialog, '粘贴链接').click()
   await vi.waitFor(() => expect(dialog.querySelector('textarea')!.value).toBe(text))
   expect(dialog.textContent).not.toContain('已添加')
   expect(dialog.textContent).not.toContain('撤销')
@@ -175,7 +175,7 @@ it.each(['拒绝授权', '不支持剪贴板'])('读取失败时保留原内容�
   if (reason === '不支持剪贴板')
     vi.stubGlobal('navigator', {})
   const dialog = await mount('https://example.com/original')
-  button(dialog, '从剪贴板追加').click()
+  button(dialog, '追加链接').click()
   await vi.waitFor(() => expect(dialog.textContent).toContain('无法读取剪贴板，请在输入框内粘贴（⌘V / Ctrl+V）'))
   const textarea = dialog.querySelector('textarea')!
   expect(textarea.value).toBe('https://example.com/original')
@@ -191,7 +191,7 @@ it.each([
 ])('没有可添加链接时保留原输入：$message', async ({ text, message }) => {
   read.mockResolvedValue(text)
   const dialog = await mount('https://example.com/original')
-  button(dialog, '从剪贴板追加').click()
+  button(dialog, '追加链接').click()
   await vi.waitFor(() => expect(dialog.textContent).toContain(message))
   expect(dialog.querySelector('textarea')!.value).toBe('https://example.com/original')
   expect(dialog.textContent).not.toContain('撤销')
@@ -203,12 +203,12 @@ it('读取期间阻止重复点击，完成后追加到最新输入', async () =
     complete = resolve
   }))
   const dialog = await mount('https://example.com/original')
-  button(dialog, '从剪贴板追加').click()
+  button(dialog, '追加链接').click()
   await vi.waitFor(() => expect(button(dialog, '读取中…').disabled).toBe(true))
   const textarea = dialog.querySelector('textarea')!
   textarea.value = 'https://example.com/manual'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   complete('https://example.com/new')
   await vi.waitFor(() => expect(textarea.value).toBe('https://example.com/manual\nhttps://example.com/new'))
-  expect(button(dialog, '从剪贴板追加').disabled).toBe(false)
+  expect(button(dialog, '追加链接').disabled).toBe(false)
 })

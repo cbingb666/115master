@@ -34,7 +34,7 @@ const meta = preview.type<{ args: { editing: boolean } }>().meta({
       <Dialog :open="open" :title="args.editing ? '编辑标签' : '新建标签'" close-on-backdrop @update:open="open = $event">
         <TagFormContent :form="form" />
         <template #actions>
-          <Button variant="soft" @click="open = false">取消</Button>
+          <Button variant="ghost" @click="open = false">取消</Button>
           <Button color="primary" variant="solid" @click="open = false">{{ args.editing ? '保存' : '创建' }}</Button>
         </template>
       </Dialog>

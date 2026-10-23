@@ -145,8 +145,17 @@ const CloudDownload = defineComponent({
             <div>
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span class="font-medium">下载链接</span>
-                <Button class="sm:rounded-lg" size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
-                  {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
+                <Button
+                  class="ui-text-muted enabled:hover:text-base-content disabled:text-base-content/25 shrink-0 gap-1.5 px-2 font-normal sm:rounded-lg"
+                  variant="ghost"
+                  size="sm"
+                  title={props.inputValue.trim() ? '从剪贴板追加链接' : '从剪贴板粘贴链接'}
+                  disabled={props.disabled}
+                  loading={reading.value}
+                  onClick={paste}
+                >
+                  {!reading.value && <Icon name={I.PASTE} size="sm" aria-hidden="true" />}
+                  {reading.value ? '读取中…' : props.inputValue.trim() ? '追加链接' : '粘贴链接'}
                 </Button>
               </div>
               <Textarea

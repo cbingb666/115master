@@ -808,7 +808,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {showCancel && (
                     <Button
                       class="sm:rounded-lg"
-                      variant="soft"
+                      variant="ghost"
                       disabled={!top || entry.pending}
                       onClick={() => cancel(runtime, entry, 'cancel')}
                     >

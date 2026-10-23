@@ -169,6 +169,7 @@ export const Gallery: Story = {
             { key: 'LEFT', value: I.LEFT },
             { key: 'MENU', value: I.MENU },
             { key: 'COPY', value: I.COPY },
+            { key: 'PASTE', value: I.PASTE },
             { key: 'DOWNLOAD', value: I.DOWNLOAD },
             { key: 'DELETE', value: I.DELETE },
             { key: 'CANCEL', value: I.CANCEL },

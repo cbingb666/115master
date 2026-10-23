@@ -16,6 +16,7 @@ export const I = {
   LEFT: 'ion:chevron-back',
   MENU: 'ion:menu',
   COPY: 'ion:copy',
+  PASTE: 'ion:clipboard-outline',
   DOWNLOAD: 'ion:download',
   DELETE: 'ion:trash-outline',
   RESTORE: 'ion:arrow-undo-outline',

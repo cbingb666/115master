@@ -112,7 +112,7 @@ export function useFileBrowserDialog() {
                 {blocked.value && (
                   <p role="status" class="text-error order-first w-full text-sm">不能移动到自身或其子目录</p>
                 )}
-                <Button class="sm:rounded-lg" variant="soft" onClick={() => instance?.close()}>取消</Button>
+                <Button class="sm:rounded-lg" variant="ghost" onClick={() => instance?.close()}>取消</Button>
                 <Button
                   class="sm:rounded-lg"
                   color="primary"

@@ -43,7 +43,7 @@ const meta = preview.meta({
         </CloudDownload>
         <template #actions>
           <CloudDownloadQuota :surplus="10" :count="20" />
-          <Button variant="soft" @click="open = false">取消</Button>
+          <Button variant="ghost" @click="open = false">取消</Button>
           <Button variant="solid" color="primary">开始下载</Button>
         </template>
       </Dialog>

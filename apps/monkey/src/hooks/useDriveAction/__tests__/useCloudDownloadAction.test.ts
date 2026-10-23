@@ -466,7 +466,7 @@ it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子�
   let finish!: (value: string) => void
   vi.stubGlobal('navigator', { clipboard: { readText: () => new Promise<string>(resolve => finish = resolve) } })
   await mount()
-  button('从剪贴板粘贴').click()
+  button('粘贴链接').click()
   await select()
   finish('magnet:?xt=urn:btih:late')
   await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
