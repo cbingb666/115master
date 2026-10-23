@@ -41,7 +41,7 @@ export const Overflow = meta.story({
     },
     template: `
       <main aria-label="Tag filter overflow" class="mx-auto max-w-96">
-        <div ref="container" class="ui-surface-floating overflow-hidden rounded-2xl" />
+        <div ref="container" class="ui-surface-floating overflow-hidden rounded-2xl sm:rounded-xl" />
         <output class="sr-only" aria-live="polite">{{ selected }}</output>
       </main>
     `,

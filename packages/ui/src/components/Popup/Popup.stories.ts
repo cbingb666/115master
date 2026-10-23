@@ -68,7 +68,7 @@ Stack.test('dismisses interactive Popups in LIFO order and restores each trigger
   const radius = Number.parseFloat(getComputedStyle(first).borderTopLeftRadius)
 
   await expect(radius).toBeGreaterThan(0)
-  await expect(radius).toBeLessThanOrEqual(16)
+  await expect(radius).toBeLessThanOrEqual(window.matchMedia('(min-width: 40rem)').matches ? 12 : 16)
   const secondTrigger = canvas.getByRole('button', { name: 'Open second Popup' })
   await userEvent.click(secondTrigger)
   await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Second Popup' })).toBeVisible())

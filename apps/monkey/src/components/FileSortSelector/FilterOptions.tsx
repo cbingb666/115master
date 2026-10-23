@@ -21,7 +21,7 @@ const FilterOptions = defineComponent({
 
     return () => (
       <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
-        <h3 id={label} class="text-base-content/65 pb-2 text-[0.9375rem] font-semibold">筛选</h3>
+        <h3 id={label} class="ui-text-muted pb-2 text-[0.9375rem] font-semibold">筛选</h3>
         <div
           class="grid grid-cols-4 gap-2"
           role="radiogroup"
@@ -38,9 +38,9 @@ const FilterOptions = defineComponent({
                 aria-checked={active}
                 aria-label={option.name}
                 class={{
-                  'flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 transition-colors ease-[var(--ui-ease-standard)]': true,
+                  'flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 transition-colors ease-[var(--ui-ease-standard)] sm:rounded-lg': true,
                   'bg-primary/10 text-primary': active,
-                  'bg-base-content/5 text-base-content/60 hover:bg-base-content/10': !active,
+                  'bg-base-content/5 text-base-content hover:bg-base-content/10': !active,
                 }}
                 onClick={() => props.onFilter(option.value)}
               >

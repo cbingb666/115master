@@ -186,11 +186,11 @@ export const ContextMenu = defineComponent({
           'role': 'menu',
           'class': [
             'ui-context-menu',
+            'ui-menu',
             'menu',
             '[--menu-active-fg:currentColor]',
             '[--menu-active-bg:color-mix(in_oklab,var(--color-base-content)_14%,transparent)]',
             'min-w-44',
-            'rounded-2xl',
             'p-1.5',
           ],
           'data-ui-context-menu': '',

@@ -81,7 +81,7 @@ _Avoid_: Monkey IconValue、业务 Action 继承、页面专属菜单渲染
 _Avoid_: 文件拖拽适配、业务 payload 类型、应用挂载节点
 
 **Responsive Menu**：
-由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载浮层表面的菜单圆角，标题和菜单项内容由应用提供。
+由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载浮层表面的菜单圆角。桌面外壳圆角由 Popup 拥有，普通菜单项圆角上限为 `8px`；标题和菜单项内容由应用提供。
 _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 
 **Responsive Panel**：
@@ -89,7 +89,7 @@ _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 _Avoid_: Responsive Menu、菜单项语义、业务面板
 
 **Popup**：
-位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。`material` 保留 `floating / panel / overlay / none`：`floating` 与 `panel` 使用对应的不透明浮层表面，`overlay` 使用媒体深色白字 Glass，`none` 由调用方拥有表面。使用可见材质时，Popup 自身拥有不超过 1rem 的紧凑语义圆角；`none` 不强制表面几何。
+位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。`material` 保留 `floating / panel / overlay / none`：`floating` 与 `panel` 使用对应的不透明浮层表面，`overlay` 使用媒体深色白字 Glass，`none` 由调用方拥有表面。使用可见材质时，Popup 自身拥有紧凑语义圆角，大屏（`sm` 起）上限为 `12px`、紧凑视口上限为 `16px`；`none` 不强制表面几何。
 _Avoid_: Modal、Tooltip、Toast、泛指所有浮层
 
 **Popup Host**：

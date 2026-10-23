@@ -170,7 +170,7 @@ export const ResponsiveMenu = defineComponent({
                   ref={menu}
                   id={id}
                   aria-label={props.title}
-                  class="menu min-w-44 rounded-2xl p-1.5 outline-none"
+                  class="ui-menu menu min-w-44 p-1.5 outline-none"
                   data-ui-responsive-menu="dropdown"
                   role="menu"
                   tabindex={-1}
@@ -196,7 +196,7 @@ export const ResponsiveMenu = defineComponent({
                   <ul
                     id={id}
                     aria-label={props.title}
-                    class="ui-responsive-menu__items menu w-full! flex-nowrap!"
+                    class="ui-responsive-menu__items ui-menu menu w-full! flex-nowrap!"
                     role="menu"
                     onClick={select}
                   >

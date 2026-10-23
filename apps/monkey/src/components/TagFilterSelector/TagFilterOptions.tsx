@@ -104,10 +104,10 @@ const TagFilterOptions = defineComponent({
         <div ref={header} class="tag-filter__header px-4 pt-3 pb-2">
           <div class="flex items-start justify-between gap-3 pb-2">
             <div>
-              <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">标签</h3>
+              <h3 id={label} class="ui-text-muted text-[0.9375rem] font-semibold">标签</h3>
             </div>
             {selected.value.size > 0 && (
-              <Button variant="ghost" size="xs" onClick={() => update(new Set())}>
+              <Button class="sm:rounded-lg" variant="ghost" size="xs" onClick={() => update(new Set())}>
                 清除
               </Button>
             )}
@@ -116,14 +116,13 @@ const TagFilterOptions = defineComponent({
           {store.tags.length > 0 && (
             <Input
               size="sm"
-              shape="pill"
               class="app-field-soft w-full"
               value={keyword.value}
               placeholder="搜索标签"
               aria-label="搜索标签"
               onInput={event => keyword.value = (event.target as HTMLInputElement).value}
             >
-              {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="text-base-content/50" /> }}
+              {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="ui-text-muted" aria-hidden="true" /> }}
             </Input>
           )}
 
@@ -153,7 +152,7 @@ const TagFilterOptions = defineComponent({
                       {{
                         icon: () => <Icon name={I.TAG} size="custom" />,
                         default: () => props.onManage && (
-                          <Button variant="ghost" size="sm" onClick={() => props.onManage?.()}>
+                          <Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => props.onManage?.()}>
                             去标签管理
                           </Button>
                         ),
@@ -161,14 +160,19 @@ const TagFilterOptions = defineComponent({
                     </Empty>
                   )
                 : list.value.length === 0
-                  ? <p class="text-base-content/60 py-6 text-center text-sm">无匹配标签</p>
+                  ? <p class="ui-text-muted py-6 text-center text-sm">无匹配标签</p>
                   : (
                       <ul class="flex flex-col gap-1">
                         {list.value.map((tag) => {
                           const blank = tag.color === LabelColor.Blank
                           return (
                             <li key={tag.id}>
-                              <label class="hover:bg-base-content/5 flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5">
+                              <label
+                                class={[
+                                  'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5',
+                                  selected.value.has(tag.id) ? 'bg-primary/10 text-primary' : 'hover:bg-base-content/5',
+                                ]}
+                              >
                                 <input
                                   type="checkbox"
                                   class="checkbox checkbox-sm checkbox-primary flex-none"
@@ -193,17 +197,18 @@ const TagFilterOptions = defineComponent({
 
         {props.actions && (
           <div ref={actions} class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
-            <span class="text-base-content/50 text-xs">{`已选 ${selected.value.size} 个`}</span>
+            <span class="ui-text-muted text-xs">{`已选 ${selected.value.size} 个`}</span>
             <div class="flex items-center gap-2">
               {props.onCancel && (
-                <Button data-cancel-tags="" variant="glass-floating" size="sm" onClick={() => props.onCancel?.()}>
+                <Button data-cancel-tags="" class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => props.onCancel?.()}>
                   取消
                 </Button>
               )}
               {props.onApply && (
                 <Button
                   data-apply-tags=""
-                  variant="glass-floating"
+                  class="sm:rounded-lg"
+                  variant="solid"
                   color="primary"
                   size="sm"
                   onClick={() => props.onApply?.(ids.value)}

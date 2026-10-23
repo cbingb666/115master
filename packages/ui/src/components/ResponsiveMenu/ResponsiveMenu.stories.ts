@@ -89,6 +89,8 @@ Default.test('switches surfaces by viewport and preserves dismissal, focus and s
     if (!surface)
       throw new Error('Responsive Menu did not render its public Popup surface')
     await expect(Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius)).toBeGreaterThan(0)
+    await expect(Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius)).toBeLessThanOrEqual(12)
+    await expect(getComputedStyle(rename).borderTopLeftRadius).toBe('8px')
     await waitFor(async () => {
       await expect(menu).toHaveFocus()
     })

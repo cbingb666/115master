@@ -55,7 +55,7 @@ const SortOptions = defineComponent({
     return () => (
       <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
         <header class="mb-1 flex min-h-10 items-center justify-between">
-          <h3 id={label} class="text-base-content/65 text-[0.9375rem] font-semibold">排序</h3>
+          <h3 id={label} class="ui-text-muted text-[0.9375rem] font-semibold">排序</h3>
           <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
             <span class="text-sm">目录置顶</span>
             <input
@@ -80,11 +80,11 @@ const SortOptions = defineComponent({
                 key={`${option.order}-${option.asc}`}
                 class={{
                   'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors ease-[var(--ui-ease-standard)]': true,
-                  'bg-primary/5 text-primary': on,
+                  'bg-primary/10 text-primary': on,
                   'hover:bg-base-content/5': !on,
                 }}
               >
-                <Icon class="text-base-content/70 w-5 shrink-0 text-base" name={option.typeIcon} />
+                <Icon class={['w-5 shrink-0 text-base', !on && 'ui-text-muted']} name={option.typeIcon} />
                 <span class="mr-auto text-sm whitespace-nowrap">{option.name}</span>
                 <input
                   class="radio radio-primary size-[1.125rem] shrink-0"

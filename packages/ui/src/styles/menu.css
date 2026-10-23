@@ -1,0 +1,9 @@
+/* daisyUI menus live in the utilities layer; keep their geometry override here. */
+@layer utilities {
+  @media (width >= 40rem) {
+    .ui-menu :where(li:not(.menu-title) > *:not(ul, menu, details, .menu-title, .btn, .ui-pill, .rounded-full)),
+    .ui-menu :where(li:not(.menu-title) > details > summary:not(.menu-title, .btn, .ui-pill, .rounded-full)) {
+      border-radius: min(var(--radius-field), 0.5rem);
+    }
+  }
+}

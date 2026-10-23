@@ -105,7 +105,7 @@ export const ActionMenu = defineComponent({
                         type="button"
                         role="menuitem"
                         class={[
-                          'ui-action-menu__item rounded-xl px-3',
+                          'ui-action-menu__item px-3 max-sm:rounded-xl',
                           tone === 'destructive' ? 'text-error' : '',
                         ]}
                         data-ui-action-menu-item={item.id}
