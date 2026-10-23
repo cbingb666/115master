@@ -35,15 +35,11 @@ pnpm test:coverage    # 测试覆盖率报告
 pnpm analyze          # 构建分析
 ```
 
-## 测试
+## 验证
 
-```bash
-pnpm test          # 运行所有测试
-pnpm test:watch    # 监听模式运行测试
-pnpm test:coverage # 运行测试并生成覆盖率报告
-```
+根据[验证范围](docs/agents/verification.md#验证范围)选择当前改动需要的检查；测试命令、浏览器矩阵与完整验证的触发条件统一见[验证平台](docs/agents/verification.md)。
 
-覆盖率使用 `v8` provider，输出 `text` 和 `html` 两种报告格式。运行 `pnpm test:coverage` 后，各包的覆盖率报告会生成在对应包的 `coverage/` 目录下。提交 PR 前建议先运行覆盖率检查，确保核心逻辑有测试覆盖。
+需要分析单测覆盖情况时，可运行 `pnpm test:coverage`，在相应包的 `coverage/` 目录查看报告。
 
 ## 版本管理
 
@@ -75,9 +71,8 @@ pnpm test:coverage # 运行测试并生成覆盖率报告
 1. Fork 本仓库并创建分支
 2. 完成开发和测试
 3. 运行 `pnpm changeset` 添加变更记录
-4. 确保 `pnpm type-check`、`pnpm lint` 和 `pnpm test` 通过
-5. 建议运行 `pnpm test:coverage` 检查测试覆盖情况
-6. 提交 PR
+4. 按[验证范围](docs/agents/verification.md#验证范围)完成相关检查
+5. 提交 PR
 
 ### 下载 PR 测试包
 

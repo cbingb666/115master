@@ -4,25 +4,14 @@
 
 monorepo 共享 ESLint 配置，基于 `@antfu/eslint-config`。
 
-## 导出
-
-```js
-import { baseConfig, tailwindConfig } from '@115master/eslint-config'
-```
+## 配置入口
 
 | 导出 | 说明 |
 |------|------|
-| `baseConfig` | 基础规则，启用 formatters + vue，含自定义 member-ordering、jsdoc 转换、block-order 等 |
-| `tailwindConfig` | Tailwind CSS 专用规则（`flat/recommended`），关闭 `no-custom-classname` |
+| [`baseConfig`](base.js) | 共享基础规则 |
+| [`tailwindConfig`](tailwind.js) | Tailwind CSS 专用规则 |
 
-## 关键规则
-
-- **`ts/explicit-member-accessibility`** — 强制显式成员可访问性，但不要求 `public`
-- **`@typescript-eslint/member-ordering`** — 成员排序
-- **`vue/block-order`** — 强制 `<template>` → `<script>` → `<style>` 顺序
-- **`jsdoc/convert-to-jsdoc-comments`** — 自动将 `/**` 注释转为 JSDoc（仅单行风格，仅变量/属性上下文）
-- **`unicorn/prefer-number-properties`** — 关闭
-- **`no-alert` / `no-console`** — 关闭
+规则与选项以配置源码为准，公共导出见 [index.js](index.js)。
 
 ## 使用
 
@@ -30,11 +19,10 @@ import { baseConfig, tailwindConfig } from '@115master/eslint-config'
 // eslint.config.js
 import { baseConfig, tailwindConfig } from '@115master/eslint-config'
 
-export default [
-  ...baseConfig,
-  ...tailwindConfig,
-]
+export default baseConfig.append(...tailwindConfig)
 ```
+
+只需要基础规则时直接 `export default baseConfig`；包专属配置通过 `append` 添加，共享规则在本包维护。
 
 ## 调试规则
 
