@@ -10,6 +10,7 @@ import HeaderInfo from '@/pages/video/components/HeaderInfo/index.vue'
 import preview from '../../../../../.storybook/preview'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlayerProvide } from '../../hooks/usePlayerProvide'
+import PlayAnimation from '../PlayAnimation/index.vue'
 import ControlBar from './ControlBar.vue'
 import ControlHeader from './ControlHeader.vue'
 import ControlMask from './ControlMask.vue'
@@ -29,7 +30,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
     },
   },
   render: args => ({
-    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost },
+    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation },
     setup() {
       const router = createRouter({
         history: createMemoryHistory(),
@@ -121,6 +122,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
         <PopupHost @active-change="active">
           <div class="relative h-[36rem]">
+            <PlayAnimation />
             <Controls>
               <ControlHeader>
                 <template #leading><BackButton /></template>

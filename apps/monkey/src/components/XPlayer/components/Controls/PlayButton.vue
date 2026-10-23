@@ -15,7 +15,7 @@ import { Button } from '@115master/ui'
 import { computed } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
-import PlayIcon from './PlayIcon.vue'
+import PlayIcon from '../PlayIcon.vue'
 
 const NAME = '播放/暂停'
 

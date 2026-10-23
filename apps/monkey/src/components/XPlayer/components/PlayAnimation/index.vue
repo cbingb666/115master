@@ -1,108 +1,81 @@
 <template>
   <div
-    v-if="visible"
-    :class="[styles.container, animationClass]"
+    ref="element"
+    class="pointer-events-none absolute inset-0 m-auto flex size-20 items-center justify-center rounded-full bg-black/30 text-white drop-shadow-xs/60"
+    :class="mode === 'ready' ? 'opacity-100' : 'opacity-0'"
+    role="status"
+    :aria-label="label"
+    :aria-hidden="mode === 'hidden'"
   >
-    <Icon :name="isShowPause ? I.PAUSE : I.PLAY" :class="styles.icon" />
+    <PlayIcon :paused="!pause" class="size-[61.8%]" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { usePreferredReducedMotion } from '@vueuse/core'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { I, Icon } from '@/icons'
-import { clsx } from '@/utils/clsx'
-
-/** 样式抽象 */
-const styles = clsx({
-  container: [
-    'absolute inset-0 m-auto',
-    'flex items-center justify-center',
-    'size-20 rounded-full bg-black/30 text-white drop-shadow-xs/60',
-  ],
-  icon: 'size-[61.8%]',
-})
+import PlayIcon from '../PlayIcon.vue'
 
 const { playerCore } = usePlayerContext()
-const visible = shallowRef(false)
-const isShowPause = shallowRef(false)
-const shouldAnimate = shallowRef(false)
+const element = shallowRef<HTMLDivElement | null>(null)
+const mode = shallowRef<'hidden' | 'ready' | 'feedback'>('hidden')
+const pause = shallowRef(false)
+const reduced = usePreferredReducedMotion()
+const label = computed(() => mode.value === 'ready' ? '等待播放' : pause.value ? '已暂停' : '正在播放')
+let animation: Animation | undefined
 
-/** 计算动画类名 */
-const animationClass = computed(() => {
-  if (shouldAnimate.value) {
-    return 'animate-[fadeOut_350ms_var(--ui-ease-linear)_forwards]'
-  }
-  return ''
-})
-
-/** 显示播放按钮（无动画，一直显示） */
-function showPlayButton() {
-  visible.value = true
-  isShowPause.value = false
-  shouldAnimate.value = false
+function cancel() {
+  animation?.cancel()
+  animation = undefined
 }
 
-/** 显示动画按钮（有淡出动画） */
-function showAnimationButton(paused: boolean) {
-  visible.value = true
-  isShowPause.value = paused
-  shouldAnimate.value = true
-
-  // 300ms 后隐藏
-  setTimeout(() => {
-    visible.value = false
-    shouldAnimate.value = false
-  }, 300)
-}
-
-/** 隐藏按钮 */
-function hideButton() {
-  visible.value = false
-  shouldAnimate.value = false
-}
-
-// 监听 canplay 状态
 watch(
-  () => playerCore.value?.canplay,
-  (value) => {
-    if (value) {
-      // canplay 为 true 时，如果是暂停状态则立刻无动画显示播放按钮
-      if (playerCore?.value?.paused) {
-        showPlayButton()
-      }
-    }
-    else {
-      // canplay 为 false 时隐藏按钮
-      hideButton()
-    }
-  },
-)
-
-// 监听播放状态变化（仅在 canplay 为 true 时生效）
-watch(
-  () => playerCore?.value?.paused,
-  (value) => {
-    // 只有在 canplay 为 true 时才响应 paused 变化
-    if (!playerCore?.value?.canplay) {
+  [playerCore, () => playerCore.value?.canplay, () => playerCore.value?.paused],
+  ([core, canplay, paused], [previous, available]) => {
+    cancel()
+    if (!canplay) {
+      mode.value = 'hidden'
       return
     }
+    if (core !== previous || !available) {
+      pause.value = false
+      mode.value = paused ? 'ready' : 'hidden'
+      return
+    }
+    if (!element.value)
+      return
 
-    // paused 变化时显示动画按钮并300ms内淡出
-    showAnimationButton(!!value)
+    // 中央反馈显示刚发生的动作，底栏图标显示下一步动作。
+    pause.value = !!paused
+    mode.value = 'feedback'
+    const effect = element.value.animate(
+      reduced.value === 'reduce'
+        ? [{ opacity: 1 }, { opacity: 1 }]
+        : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.4)' }],
+      {
+        delay: 200,
+        duration: 200,
+        fill: 'backwards',
+        easing: getComputedStyle(element.value).getPropertyValue('--ui-ease-exit').trim() || 'linear',
+      },
+    )
+    animation = effect
+    effect.onfinish = () => {
+      if (animation !== effect)
+        return
+      animation = undefined
+      mode.value = 'hidden'
+    }
   },
+  { immediate: true, flush: 'post' },
 )
-</script>
 
-<style>
-@keyframes fadeOut {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-}
-</style>
+watch(reduced, () => {
+  cancel()
+  if (mode.value === 'feedback')
+    mode.value = 'hidden'
+})
+
+onScopeDispose(cancel)
+</script>
