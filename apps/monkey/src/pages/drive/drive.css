@@ -178,6 +178,42 @@
   );
 }
 
+@media (width >= 40rem) and (pointer: fine), (width >= 40rem) and (height > 30rem) {
+  .drive-search-bottom {
+    width: fit-content;
+    max-width: var(--drive-dock-width);
+    margin-inline: auto;
+
+    &::before {
+      top: -5rem;
+      right: auto;
+      left: 50%;
+      width: min(calc(100% + 10rem), calc(100dvw - var(--sider-width)));
+      transform: translateX(-50%);
+      -webkit-mask-image: radial-gradient(
+        ellipse farthest-side at bottom,
+        black 0%,
+        rgb(0 0 0 / 0.98) 24%,
+        rgb(0 0 0 / 0.88) 42%,
+        rgb(0 0 0 / 0.6) 60%,
+        rgb(0 0 0 / 0.28) 76%,
+        rgb(0 0 0 / 0.06) 90%,
+        transparent 100%
+      );
+      mask-image: radial-gradient(
+        ellipse farthest-side at bottom,
+        black 0%,
+        rgb(0 0 0 / 0.98) 24%,
+        rgb(0 0 0 / 0.88) 42%,
+        rgb(0 0 0 / 0.6) 60%,
+        rgb(0 0 0 / 0.28) 76%,
+        rgb(0 0 0 / 0.06) 90%,
+        transparent 100%
+      );
+    }
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .drive-search-header [data-ui-header-content]::before,
   .drive-search-bottom::before {
