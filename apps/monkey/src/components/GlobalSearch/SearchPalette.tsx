@@ -455,7 +455,7 @@ const SearchPalette = defineComponent({
       return (
         <Input
           ref={input}
-          size={props.inline && !touch.value ? 'md' : 'lg'}
+          size={props.inline ? 'md' : 'lg'}
           variant="plain"
           class={['search-palette-field min-w-0 flex-1 gap-0', props.inline && !search.show.value && 'search-palette-field-collapsed']}
           role="combobox"
@@ -491,7 +491,7 @@ const SearchPalette = defineComponent({
                 variant="ghost"
                 size="xs"
                 shape="square"
-                class={['ml-2', touch.value && 'size-11']}
+                class={['ml-2', !props.inline && touch.value && 'size-11']}
                 onClick={() => {
                   change('')
                   focus()
@@ -639,7 +639,7 @@ const SearchPalette = defineComponent({
       ? (
           <div
             ref={root}
-            class={['search-palette relative w-full min-w-0', touch.value ? 'h-12' : 'h-10']}
+            class="search-palette relative h-10 w-full min-w-0"
             onKeydown={onKeydown}
             onFocusout={() => {
               void nextTick(() => {

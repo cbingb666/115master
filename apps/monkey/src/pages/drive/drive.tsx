@@ -666,7 +666,7 @@ const Drive = defineComponent({
           aria-haspopup="dialog"
           variant={isSearch.value ? 'ghost' : 'glass-floating'}
           shape="circle"
-          class="size-11 sm:size-10"
+          class={isSearch.value ? 'size-10' : 'size-11 sm:size-10'}
           onClick={() => {
             more.value = 'menu'
             moreOpen.value = true
@@ -688,7 +688,7 @@ const Drive = defineComponent({
                     aria-label="返回上一页"
                     variant="ghost"
                     shape="circle"
-                    class="size-11 shrink-0 sm:size-10"
+                    class="size-10 shrink-0"
                     onClick={() => history.back()}
                   >
                     <Icon name={I.LEFT} size="sm" aria-hidden="true" />
@@ -703,11 +703,11 @@ const Drive = defineComponent({
                 {selectMode.value
                   ? (
                       <div class="flex items-center gap-1">
-                        <Button variant="soft" size="sm" class="min-h-11 whitespace-nowrap" aria-label="退出多选" onClick={exitSelectMode}>
+                        <Button variant="soft" class="rounded-full text-sm whitespace-nowrap" aria-label="退出多选" onClick={exitSelectMode}>
                           <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
                           {`已选 ${store.selection.count} 项`}
                         </Button>
-                        <Button variant="ghost" shape="circle" class="size-11" aria-label={allSelected.value ? '取消全选' : '全选'} onClick={() => allSelected.value ? exitSelectMode() : selectAll()}>
+                        <Button variant="ghost" shape="circle" aria-label={allSelected.value ? '取消全选' : '全选'} onClick={() => allSelected.value ? exitSelectMode() : selectAll()}>
                           <Icon name={I.SELECT_ALL} aria-hidden="true" />
                         </Button>
                       </div>

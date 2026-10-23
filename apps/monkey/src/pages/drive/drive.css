@@ -36,7 +36,7 @@
 
 .drive-search-title {
   grid-area: title;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
 }
 
 .drive-search-input {
@@ -72,7 +72,7 @@
 }
 
 @media (pointer: coarse) {
-  .drive-search-header button,
+  .drive-search-header .drive-search-conditions button,
   .drive-search-recovery button,
   .drive-search-bottom button {
     min-width: 2.75rem;
