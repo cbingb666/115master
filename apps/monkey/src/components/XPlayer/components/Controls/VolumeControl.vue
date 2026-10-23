@@ -9,9 +9,7 @@
         <Button
           variant="ghost"
           shape="circle"
-          class="swap swap-rotate"
           :class="{
-            'swap-active': playerCore?.muted || playerCore?.isSuspended,
             'x-player-volume-resume': playerCore?.isSuspended,
           }"
           :aria-label="playerCore?.isSuspended ? '恢复音频' : muteTip"
@@ -20,8 +18,11 @@
           :aria-busy="restoring || undefined"
           @click="toggle"
         >
-          <Icon class="swap-off" :class="controlStyles.btn.icon" :name="icon" />
-          <Icon class="swap-on" :class="controlStyles.btn.icon" :name="icon" />
+          <VolumeIcon
+            :class="controlStyles.btn.icon"
+            :volume="playerCore?.volume ?? 0"
+            :muted="!!playerCore?.muted || !!playerCore?.isSuspended"
+          />
         </Button>
       </Tooltip>
     </template>
@@ -50,18 +51,13 @@ import { useThrottleFn } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
-import { getVolumeIcon } from '@/components/XPlayer/utils/icon'
-import { Icon } from '@/icons'
 import ExpandableControlGroup from './ExpandableControlGroup'
+import VolumeIcon from './VolumeIcon.vue'
 
 const { playerCore, hud, shortcuts } = usePlayerContext()
 const restoring = shallowRef(false)
 const handleWheelWithThrottle = useThrottleFn(handleWheel, 60)
 
-const icon = computed(() => getVolumeIcon(
-  playerCore.value?.volume ?? 0,
-  !!playerCore.value?.muted || !!playerCore.value?.isSuspended,
-))
 const muteKey = computed(() => shortcuts.getShortcutsTip('toggleMute'))
 const muteTip = computed(() => `静音${muteKey.value}`)
 const recoveryTip = computed(() => `恢复音频${muteKey.value ? ` · ${muteKey.value}` : ''}`)
