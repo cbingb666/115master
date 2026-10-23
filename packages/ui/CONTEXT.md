@@ -36,6 +36,10 @@ _Avoid_: 裸数值 z-index、组件私自定义层级
 由承载场景选择的半透明表面语义，统一负责前景、背景、边框、高光、阴影与背景滤镜。
 _Avoid_: 玻璃工具类、透明背景
 
+**浮层表面**：
+由 UI Foundation 统一拥有的不透明中性表面，与 Glass 材质分开。`ui-surface-panel` 用于 Dialog、Drawer 与 Popup 的 `panel` 材质；`ui-surface-floating` 用于 Popup 的 `floating` 材质、右键菜单、下拉菜单、Tooltip 与自绘菜单的实际承载表面。两者默认均在暗色使用 `base-200`、亮色使用 `base-100`，统一轻边框与外阴影，不使用内侧高光或背景滤镜。公共 `--ui-surface-bg` 与 `--ui-surface-border` 分别表达实际承载色和边界；内部渐变、标题栏与操作区分隔线随承载表面取值。目录选择器等自带沉浸内容的表面可声明实际背景，例如文件浏览器主区选择 `base-100`、侧栏使用 `base-200`；仍复用公共材质，不另写边框、阴影或渐变。新嵌套表面重新采用主题默认背景，父表面的局部选择只供其内容与渐变继承。媒体 `overlay` 仍使用深色白字 Glass；Button、Pill 与播放器常驻控件继续沿用各自 Glass 材质。
+_Avoid_: 不透明 Glass、应用重复材质配方、菜单与控件共用材质覆盖
+
 **Glass 材质连续性**：
 同一界面区域在状态切换中保留唯一、连续的 Glass 承载表面，仅让其内容与几何平滑变化，避免材质层数或滤镜所有权在过渡中改变。
 _Avoid_: Glass 交叉淡化、双层 Glass、替换材质表面
@@ -61,7 +65,7 @@ _Avoid_: Manager 完整矩阵、Monkey 基础矩阵
 _Avoid_: 组件基础 Story、重复 Story
 
 **Tooltip**：
-在锚点获得悬停或键盘焦点时显示的非交互补充说明；内容不能承载完成任务所必需的信息或操作。
+在锚点获得悬停或键盘焦点时显示的非交互补充说明；内容不能承载完成任务所必需的信息或操作。实际内容表面统一使用浮层表面的 `floating` 配色与边界。
 _Avoid_: Popover、菜单、可点击提示
 
 **Context Menu**：
@@ -77,7 +81,7 @@ _Avoid_: Monkey IconValue、业务 Action 继承、页面专属菜单渲染
 _Avoid_: 文件拖拽适配、业务 payload 类型、应用挂载节点
 
 **Responsive Menu**：
-由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载 Glass 材质的菜单表面圆角，标题和菜单项内容由应用提供。
+由锚点触发、按公共 sm 断点选择桌面 Popup Menu 或移动端 Modal Drawer 的临时操作表面；统一负责 Popup Host、Modal Host、定位、焦点、关闭语义，以及实际承载浮层表面的菜单圆角，标题和菜单项内容由应用提供。
 _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 
 **Responsive Panel**：
@@ -85,7 +89,7 @@ _Avoid_: App Modal Adapter、应用挂载节点、业务 Action 模型
 _Avoid_: Responsive Menu、菜单项语义、业务面板
 
 **Popup**：
-位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。使用 floating、overlay 或 panel 可见材质时，Popup 自身拥有不超过 1rem 的紧凑语义圆角；none 材质不强制表面几何。
+位于原界面之上的非模态临时交互表面；可以锚定元素或视口坐标，不使外部内容 inert，也不进入原生 top layer。`material` 保留 `floating / panel / overlay / none`：`floating` 与 `panel` 使用对应的不透明浮层表面，`overlay` 使用媒体深色白字 Glass，`none` 由调用方拥有表面。使用可见材质时，Popup 自身拥有不超过 1rem 的紧凑语义圆角；`none` 不强制表面几何。
 _Avoid_: Modal、Tooltip、Toast、泛指所有浮层
 
 **Popup Host**：
@@ -121,11 +125,11 @@ _Avoid_: dark class、应用颜色表
 _Avoid_: 转发壳迁移、少改文件
 
 **Modal**：
-使外部内容暂时不可交互、要求用户先处理当前流程的行为容器；它协调焦点、蒙层、关闭与生命周期，但不规定内部采用 Dialog 或 Drawer 形态。
+使外部内容暂时不可交互、要求用户先处理当前流程的行为容器；它协调焦点、蒙层、关闭与生命周期，但不规定内部采用 Dialog 或 Drawer 形态。Dialog 与 Drawer 的蒙层共享主题提供的公共 `--ui-modal-backdrop`，暗色为中性黑 `48%`、亮色为中性黑 `28%`，压暗背景而不抬亮暗色页面。
 _Avoid_: Dialog、Drawer、Popup、全局 Modal 管理器
 
 **Dialog**：
-带标题、内容与操作结构的任务表面，适合命令、确认、输入、选择或聚焦流程；公共受控组件与 Modal 服务默认组合 Modal 行为和沉浸式头尾渐变，按标题、描述与操作区的实际高度自动预留内容空间，紧凑视口内部呈现为 bottom sheet。`immersive=false` 恢复普通布局；`inset=false` 将滚动与留白交给自带布局的内容。自定义沉浸式头部通过 Dialog Header 组合，不复用内部结构类；非阻塞临时交互使用 Popup 组合对应内容。
+带标题、内容与操作结构的任务表面，适合命令、确认、输入、选择或聚焦流程；公共受控组件与 Modal 服务默认组合 Modal 行为、`panel` 浮层表面和沉浸式头尾渐变，按标题、描述与操作区的实际高度自动预留内容空间，紧凑视口内部呈现为 bottom sheet。头尾渐变随实际 `--ui-surface-bg` 取值。`immersive=false` 恢复普通布局；`inset=false` 将滚动与留白交给自带布局的内容。自定义沉浸式头部通过 Dialog Header 组合，不复用内部结构类；非阻塞临时交互使用 Popup 组合对应内容。
 _Avoid_: Modal、Drawer、Modal 服务、路由弹窗
 
 **Dialog Header**：
@@ -133,7 +137,7 @@ Dialog 内自定义沉浸式头部的公共组合表面；统一拥有紧凑视�
 _Avoid_: 页面 Header、应用渐变、`.ui-dialog__top` 深层样式复用
 
 **Drawer**：
-从视口边缘进入且不预设业务结构的表面，适合保留原页面上下文并承载调用方自己的完整内容；概念上不必然阻断页面，但公共受控组件与 Modal 服务默认组合 Modal 行为，非阻塞边缘内容不进入 Modal Stack。
+从视口边缘进入且不预设业务结构的表面，适合保留原页面上下文并承载调用方自己的完整内容；外壳使用 `panel` 浮层表面。概念上不必然阻断页面，但公共受控组件与 Modal 服务默认组合 Modal 行为，非阻塞边缘内容不进入 Modal Stack。
 _Avoid_: Modal、持久侧栏、Dialog
 
 **Modal Host**：

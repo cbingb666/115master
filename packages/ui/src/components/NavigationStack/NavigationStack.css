@@ -18,7 +18,8 @@
     min-height: calc(3.5rem + env(safe-area-inset-top));
     padding-block-start: env(safe-area-inset-top);
     padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
-    border-bottom: var(--border) solid var(--ui-glass-border);
+    border-bottom: var(--border) solid
+      var(--ui-surface-border, var(--ui-glass-border, color-mix(in oklab, var(--color-base-content) 10%, transparent)));
   }
 
   .ui-navigation-stack__leading {
@@ -112,15 +113,11 @@
     pointer-events: none;
     background: linear-gradient(
       to bottom,
-      oklch(0.278 0.0055 286.04 / 0.96) 0%,
-      oklch(0.278 0.0055 286.04 / 0.84) 55%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--ui-glass-bg, var(--color-base-100))) 96%, transparent) 0%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--ui-glass-bg, var(--color-base-100))) 84%, transparent) 55%,
       transparent 100%
     );
     content: '';
-  }
-
-  [data-theme='light'] .ui-navigation-stack--immersive .ui-navigation-stack__header::before {
-    background: linear-gradient(to bottom, oklch(100% 0 0 / 0.96) 0%, oklch(100% 0 0 / 0.84) 55%, transparent 100%);
   }
 
   .ui-navigation-stack--immersive .ui-navigation-stack__page {
@@ -240,7 +237,8 @@
     justify-content: flex-end;
     padding: 1rem max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
       max(1.25rem, env(safe-area-inset-left));
-    border-top: var(--border) solid var(--ui-glass-border);
+    border-top: var(--border) solid
+      var(--ui-surface-border, var(--ui-glass-border, color-mix(in oklab, var(--color-base-content) 10%, transparent)));
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -174,7 +174,7 @@ const FileBrowserLocations = defineComponent({
             'shrink-0 px-3 py-4',
             props.variant === 'sheet'
               ? 'w-full bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))]'
-              : 'bg-base-200 border-base-content/5 w-52 border-r',
+              : 'bg-base-200 border-base-content/10 w-52 border-r',
           ]}
           data-file-browser-locations={props.variant}
         >

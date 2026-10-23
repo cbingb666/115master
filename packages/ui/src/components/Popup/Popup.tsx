@@ -45,9 +45,9 @@ export type PopupCloseReason = 'escape' | 'outside'
 export type PopupRole = 'dialog' | 'menu' | 'listbox' | 'presentation'
 
 const materials: Record<PopupMaterial, string> = {
-  floating: 'ui-glass-floating',
+  floating: 'ui-surface-floating',
   overlay: 'ui-glass-overlay',
-  panel: 'ui-glass-panel',
+  panel: 'ui-surface-panel',
   none: '',
 }
 

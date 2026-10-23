@@ -49,7 +49,7 @@
   }
 
   .ui-dialog::backdrop {
-    background: color-mix(in oklab, var(--color-neutral) 42%, transparent);
+    background: var(--ui-modal-backdrop);
     opacity: 0;
     transition: opacity var(--ui-dialog-duration) var(--ui-ease-enter);
   }
@@ -139,7 +139,7 @@
     align-items: center;
     justify-content: flex-end;
     padding: 1rem 1.25rem 1.25rem;
-    border-top: var(--border) solid var(--ui-glass-border);
+    border-top: var(--border) solid var(--ui-surface-border);
   }
 
   .ui-dialog__actions > .ui-button {
@@ -224,8 +224,8 @@
     bottom: calc(-1 * var(--ui-dialog-immersive-fade));
     background: linear-gradient(
       to bottom,
-      oklch(0.278 0.0055 286.04 / 0.96) 0%,
-      oklch(0.278 0.0055 286.04 / 0.84) 55%,
+      color-mix(in oklab, var(--ui-surface-bg) 96%, transparent) 0%,
+      color-mix(in oklab, var(--ui-surface-bg) 84%, transparent) 55%,
       transparent 100%
     );
   }
@@ -236,18 +236,10 @@
     bottom: 0;
     background: linear-gradient(
       to top,
-      oklch(0.278 0.0055 286.04 / 0.96) 0%,
-      oklch(0.278 0.0055 286.04 / 0.84) 55%,
+      color-mix(in oklab, var(--ui-surface-bg) 96%, transparent) 0%,
+      color-mix(in oklab, var(--ui-surface-bg) 84%, transparent) 55%,
       transparent 100%
     );
-  }
-
-  [data-theme='light'] .ui-dialog--immersive :is(.ui-dialog__top, .ui-dialog__immersive-header)::before {
-    background: linear-gradient(to bottom, oklch(100% 0 0 / 0.96) 0%, oklch(100% 0 0 / 0.84) 55%, transparent 100%);
-  }
-
-  [data-theme='light'] .ui-dialog--immersive .ui-dialog__actions::before {
-    background: linear-gradient(to top, oklch(100% 0 0 / 0.96) 0%, oklch(100% 0 0 / 0.84) 55%, transparent 100%);
   }
 
   @media (width >= 40rem) {

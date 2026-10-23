@@ -22,7 +22,7 @@
 
     <div
       data-player-shortcuts-actions
-      class="from-base-100/95 via-base-100/70 pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-center bg-linear-to-t to-transparent px-3 pt-12 pb-3 sm:absolute sm:inset-x-0 sm:mx-0 sm:justify-end"
+      class="pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-center px-3 pt-12 pb-3 sm:absolute sm:inset-x-0 sm:mx-0 sm:justify-end"
     >
       <FloatingDock :content-key="shortcuts.hasCustomConfig.value ? 'custom' : 'default'">
         <div role="toolbar" aria-label="快捷键配置操作" class="flex items-center gap-1 p-1">
@@ -118,11 +118,11 @@ function handleFileChange(event: Event) {
 </script>
 
 <style>
-[data-theme='dark'] [data-player-shortcuts-actions] {
+[data-player-shortcuts-actions] {
   background: linear-gradient(
     to top,
-    oklch(0.278 0.0055 286.04 / 0.96) 0%,
-    oklch(0.278 0.0055 286.04 / 0.84) 55%,
+    color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent) 0%,
+    color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 55%,
     transparent 100%
   );
 }

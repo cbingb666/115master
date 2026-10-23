@@ -580,7 +580,7 @@ const FileBrowserView = defineComponent({
         <DialogHeader class="file-browser__header sm:col-span-2">
           <span
             aria-hidden="true"
-            class="bg-base-200 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 sm:block"
+            class="bg-base-200 border-base-content/10 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 border-r sm:block"
             data-app-file-browser-location-backdrop
           />
           <div

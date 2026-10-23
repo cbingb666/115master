@@ -207,7 +207,7 @@ export const Dialog = defineComponent({
         {(options: { interactive: boolean }) => (
           <div
             ref={panel}
-            class={['ui-dialog__panel', 'ui-glass-panel']}
+            class={['ui-dialog__panel', 'ui-surface-panel']}
             style={props.immersive && props.inset
               ? {
                   '--ui-dialog-header-height': `${top.height.value}px`,

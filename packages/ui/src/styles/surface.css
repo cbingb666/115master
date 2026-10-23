@@ -1,0 +1,18 @@
+/* Task surfaces stay opaque; controls and media keep their own Glass material. */
+.ui-surface-panel,
+.ui-surface-floating {
+  --ui-surface-bg: var(--ui-surface-neutral-bg);
+  --ui-surface-border: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+
+  color: var(--color-base-content);
+  background-color: var(--ui-surface-bg);
+  border: var(--border) solid var(--ui-surface-border);
+  box-shadow:
+    0 2px 8px oklch(0% 0 0 / 0.08),
+    0 12px 32px oklch(0% 0 0 / 0.16);
+}
+
+.ui-popup.ui-glass-overlay {
+  --ui-glass-border: oklch(100% 0 0 / 0.12);
+  --ui-glass-highlight: 0 0 0 transparent;
+}

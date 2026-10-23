@@ -32,7 +32,7 @@ export const Default = meta.story({
         <Button @click="open = true">Open generic Modal</Button>
         <output aria-live="polite" data-ui-modal-reason>{{ reason }}</output>
         <Modal v-model:open="open" label="Generic Modal surface" @close="reason = $event">
-          <section class="ui-glass-panel rounded-box min-w-64 p-6">
+          <section class="ui-surface-panel rounded-box min-w-64 p-6">
             <h2>Custom surface</h2>
             <Button class="mt-4" @click="open = false">Close generic Modal</Button>
           </section>

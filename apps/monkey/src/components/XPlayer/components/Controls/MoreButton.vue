@@ -23,7 +23,7 @@
     class="flex w-64 max-w-[calc(100vw-1.25rem)]"
     :style="{ maxHeight: `${height}px` }"
   >
-    <div class="x-player-settings-surface ui-glass-panel flex min-h-0 w-full overflow-hidden rounded-2xl" :class="page !== 'more' && 'x-player-settings-detail'">
+    <div class="x-player-settings-surface ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl" :class="page !== 'more' && 'x-player-settings-detail'">
       <NavigationStack
         size="sm"
         :show-header="page !== 'more'"

@@ -648,7 +648,7 @@ const SearchPalette = defineComponent({
               })
             }}
           >
-            <div class={['ui-z-menu text-base-content absolute inset-x-0 top-0 flex flex-col overflow-hidden bg-(--ui-field-surface) transition-shadow duration-150 motion-reduce:transition-none', search.show.value ? 'ring-base-content/10 rounded-2xl shadow-xl ring-1' : 'rounded-full']}>
+            <div class={['ui-z-menu text-base-content absolute inset-x-0 top-0 flex flex-col overflow-hidden transition-shadow duration-150 motion-reduce:transition-none', search.show.value ? 'ui-surface-floating rounded-2xl' : 'rounded-full bg-(--ui-field-surface)']}>
               <div class="mx-5 flex shrink-0 items-center">{renderInput()}</div>
               {search.show.value && (
                 <div

@@ -34,7 +34,7 @@ const meta = preview.meta({
     setup: () => ({ args }),
     template: `
       <main aria-label="Default Navigation Stack" class="p-6">
-        <div class="ui-glass-panel mx-auto max-w-xl overflow-hidden rounded-box">
+        <div class="ui-surface-panel mx-auto max-w-xl overflow-hidden rounded-box">
           <NavigationStack v-bind="args">
             <p>NavigationStack owns content navigation, not a modal surface.</p>
           </NavigationStack>

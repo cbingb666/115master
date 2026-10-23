@@ -1,5 +1,5 @@
 @layer components {
-  .ui-popup:is(.ui-glass-floating, .ui-glass-overlay, .ui-glass-panel) {
+  .ui-popup:is(.ui-surface-floating, .ui-glass-overlay, .ui-surface-panel) {
     border-radius: min(var(--radius-box), 1rem);
   }
 }

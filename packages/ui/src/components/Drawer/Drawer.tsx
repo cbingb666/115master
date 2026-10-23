@@ -167,7 +167,7 @@ export const Drawer = defineComponent({
           })}
         >
           {(options: { interactive: boolean }) => (
-            <div ref={panel} class="ui-drawer__panel ui-glass-panel" data-ui-drawer-panel="">
+            <div ref={panel} class="ui-drawer__panel ui-surface-panel" data-ui-drawer-panel="">
               {placement.value === 'bottom' && (
                 <div
                   class="ui-drawer__handle"

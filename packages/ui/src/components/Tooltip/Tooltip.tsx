@@ -289,7 +289,7 @@ export const Tooltip = defineComponent({
                 role="tooltip"
                 style={floatingStyles.value}
               >
-                <div class="tooltip-content">
+                <div class="tooltip-content ui-surface-floating">
                   {contents.value}
                 </div>
               </div>

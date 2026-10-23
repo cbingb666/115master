@@ -189,7 +189,7 @@ Materials.test('renders distinct floating and media overlay materials', async ({
   await invoke(canvas.getByRole('button', { name: 'Floating 菜单' }))
   let menu = await canvas.findByRole('menu', { name: 'Floating 材质操作' })
   const background = getComputedStyle(menu).backgroundColor
-  await expect(getComputedStyle(menu).backdropFilter).not.toBe('none')
+  await expect(getComputedStyle(menu).backdropFilter).toBe('none')
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
     await expect(canvas.queryByRole('menu')).not.toBeInTheDocument()

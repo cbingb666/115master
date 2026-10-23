@@ -44,7 +44,7 @@
   }
 
   .ui-drawer::backdrop {
-    background: color-mix(in oklab, var(--color-neutral) 42%, transparent);
+    background: var(--ui-modal-backdrop);
     opacity: 0;
     transition: opacity var(--ui-drawer-duration) var(--ui-ease-enter);
   }

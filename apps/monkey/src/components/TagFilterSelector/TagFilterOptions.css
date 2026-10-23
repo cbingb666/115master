@@ -1,5 +1,4 @@
 .tag-filter--immersive {
-  --tag-filter-surface: 0.278 0.0055 286.04;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -44,8 +43,8 @@
       bottom: -1.5rem;
       background: linear-gradient(
         to bottom,
-        oklch(var(--tag-filter-surface) / 0.96),
-        oklch(var(--tag-filter-surface) / 0.84) 65%,
+        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent),
+        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 65%,
         transparent
       );
     }
@@ -59,14 +58,10 @@
       bottom: 0;
       background: linear-gradient(
         to top,
-        oklch(var(--tag-filter-surface) / 0.96),
-        oklch(var(--tag-filter-surface) / 0.84) 65%,
+        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent),
+        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 65%,
         transparent
       );
     }
   }
-}
-
-[data-theme='light'] .tag-filter--immersive {
-  --tag-filter-surface: 100% 0 0;
 }
