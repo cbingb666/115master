@@ -37,7 +37,7 @@ const ThemeToggle = defineComponent({
         class={clsx({
           root: [
             'flex items-center gap-1 rounded-xl',
-            'bg-base-content/5 p-1',
+            'bg-base-200 p-1',
           ],
         }).root}
         role="radiogroup"

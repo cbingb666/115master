@@ -14,11 +14,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Quiet fields share the carrying panel's backdrop without a second frame. */
+/* Quiet fields retain the shared theme surface without a second frame. */
 @utility app-field-soft {
-  --ui-field-surface: color-mix(in oklab, var(--color-base-content) 5%, transparent);
   --ui-field-border: transparent;
   --ui-field-border-hover: transparent;
+}
+
+@utility app-field-choice {
+  background-color: var(--ui-field-surface);
+
+  @variant hover {
+    &:enabled {
+      background-color: color-mix(in oklab, var(--ui-field-surface) 90%, var(--color-base-content));
+    }
+  }
+
+  &:disabled {
+    background-color: var(--ui-field-muted);
+    color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
+    cursor: not-allowed;
+  }
 }
 
 @utility app-shadow {

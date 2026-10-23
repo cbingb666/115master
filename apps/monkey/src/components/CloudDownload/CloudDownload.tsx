@@ -145,7 +145,7 @@ const CloudDownload = defineComponent({
             <div>
               <div class="mb-2 flex items-center justify-between gap-2">
                 <span class="font-medium">下载链接</span>
-                <Button size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
+                <Button class="sm:rounded-lg" size="sm" disabled={props.disabled || reading.value} aria-busy={reading.value} onClick={paste}>
                   {reading.value ? '读取中…' : props.inputValue.trim() ? '从剪贴板追加' : '从剪贴板粘贴'}
                 </Button>
               </div>
@@ -180,7 +180,7 @@ const CloudDownload = defineComponent({
           {/* 当前选中的路径 */}
           <button
             aria-label={`选择保存目录，当前：${pathParts.value.lastPath?.name ?? '未选择'}`}
-            class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg"
             type="button"
             disabled={props.disabled}
             onClick={props.onSelectDirectory}

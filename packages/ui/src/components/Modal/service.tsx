@@ -807,6 +807,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   {actions ? render(runtime, entry, options.actions) : undefined}
                   {showCancel && (
                     <Button
+                      class="sm:rounded-lg"
                       variant="soft"
                       disabled={!top || entry.pending}
                       onClick={() => cancel(runtime, entry, 'cancel')}
@@ -816,6 +817,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                   )}
                   {showConfirm && (
                     <Button
+                      class="sm:rounded-lg"
                       color={options.confirmColor ?? 'primary'}
                       variant="solid"
                       disabled={!top}

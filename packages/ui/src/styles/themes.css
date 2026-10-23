@@ -56,7 +56,7 @@
   --color-accent-content: oklch(98% 0 0);
   --color-neutral: oklch(34.9% 0.003 286.2);
   --color-neutral-content: oklch(97.1% 0.003 286.4);
-  --ui-field-surface: var(--color-base-200);
+  --ui-field-surface: var(--color-base-300);
   --color-info: oklch(78.9% 0.122 230.8);
   --color-info-content: oklch(26% 0.05 231);
   --color-success: oklch(73% 0.194 147.4);

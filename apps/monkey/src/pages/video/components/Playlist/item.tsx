@@ -60,7 +60,7 @@ const PlaylistItem = defineComponent({
         aria-current={props.active ? 'true' : undefined}
         onClick={withModifiers(() => emit('play', props.item), ['prevent'])}
       >
-        <div class="group/cover relative flex aspect-video w-40 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl before:absolute before:inset-0 before:rounded-xl before:bg-black before:content-[''] sm:w-50">
+        <div class="group/cover relative flex aspect-video w-40 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl before:absolute before:inset-0 before:rounded-[inherit] before:bg-black before:content-[''] sm:w-50 sm:rounded-lg">
           {videoCover.error
             ? (
                 <div
@@ -81,7 +81,7 @@ const PlaylistItem = defineComponent({
                 </div>
               )
             : videoCover.isLoading
-              ? <div class="skeleton relative h-full w-full rounded-xl" />
+              ? <div class="skeleton relative h-full w-full rounded-[inherit]" />
               : videoCover.isReady
                 ? (
                     <img
@@ -89,7 +89,7 @@ const PlaylistItem = defineComponent({
                       class="relative block h-full w-full object-contain"
                     />
                   )
-                : <div class="skeleton relative h-full w-full rounded-xl" />}
+                : <div class="skeleton relative h-full w-full rounded-[inherit]" />}
 
           <div class="ui-glass-overlay app-font-time absolute right-2 bottom-2 rounded-md px-1.5 py-0.5 text-xs font-medium tracking-tight">
             {formatTime(props.item.play_long)}

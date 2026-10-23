@@ -1,11 +1,11 @@
 <template>
   <section aria-label="上传任务" class="flex flex-col gap-4">
-    <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center">
+    <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center sm:rounded-lg">
       <Icon :name="I.FILE_UPLOAD" size="custom" class="text-primary size-8" aria-hidden="true" />
       <p class="text-sm font-medium">
         拖入文件或文件夹
       </p>
-      <Button color="primary" variant="solid" size="sm" class="px-4" :disabled="busy" @click="emit('files')">
+      <Button color="primary" variant="solid" size="sm" class="px-4 sm:rounded-lg" :disabled="busy" @click="emit('files')">
         选择文件
       </Button>
     </div>
@@ -13,7 +13,7 @@
       <h3 class="font-medium">
         上传到
       </h3>
-      <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50" :disabled="busy" @click="emit('target')">
+      <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" :disabled="busy" @click="emit('target')">
         <span class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
           <Icon :name="I.LOCATION" size="sm" aria-hidden="true" />
         </span>
@@ -25,7 +25,7 @@
       </button>
       <div v-if="customTarget" class="border-base-content/10 flex items-center justify-between gap-2 border-t pt-2 text-xs">
         <span class="ui-text-muted">已指定位置</span>
-        <Button variant="ghost" size="xs" :disabled="busy" @click="emit('follow')">
+        <Button class="sm:rounded-lg" variant="ghost" size="xs" :disabled="busy" @click="emit('follow')">
           跟随当前目录
         </Button>
       </div>
@@ -48,18 +48,18 @@
     </div>
     <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-2" tabindex="0">
       <div class="border-base-content/10 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
-        <Button v-if="scoped.some(active)" variant="soft" size="sm" :disabled="busy" aria-label="全部暂停" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
+        <Button v-if="scoped.some(active)" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" aria-label="全部暂停" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
           暂停
         </Button>
-        <Button v-if="scoped.some(task => task.status === 'paused')" variant="soft" size="sm" :disabled="busy" aria-label="继续已暂停" @click="emit('resume', undefined, undefined, scoped.map(task => task.id))">
+        <Button v-if="scoped.some(task => task.status === 'paused')" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" aria-label="继续已暂停" @click="emit('resume', undefined, undefined, scoped.map(task => task.id))">
           继续
         </Button>
-        <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试失败任务" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
+        <Button v-if="scoped.some(task => task.status === 'failed' && task.remedy !== 'restart')" class="sm:rounded-lg" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试失败任务" @click="emit('retry', undefined, undefined, scoped.map(task => task.id))">
           重试
         </Button>
       </div>
       <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
-      <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3" :aria-label="`上传批次 ${group.name}`">
+      <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3 sm:rounded-xl" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2">
           <span class="ui-text-muted flex size-8 shrink-0 items-center justify-center">
             <Icon :name="group.single ? I.FILE_UPLOAD : I.NEW_FOLDER" size="sm" aria-hidden="true" />
@@ -97,7 +97,7 @@
           已完成 {{ group.summary.completed }}/{{ group.summary.count }}<span v-if="group.summary.issues"> · 待处理 {{ group.summary.issues }}</span>
         </p>
         <progress v-if="!group.single && group.items.some(active)" class="progress progress-primary mt-2 w-full" :aria-label="`${group.name} 上传进度`" :value="group.summary.percent" :max="100" />
-        <div v-if="group.items.some(task => task.status === 'needs-permission')" role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-3 rounded-xl border p-3">
+        <div v-if="group.items.some(task => task.status === 'needs-permission')" role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-3 rounded-xl border p-3 sm:rounded-lg">
           <p class="text-sm font-medium">
             需要授权读取 {{ permissions(group.items).length }} 个本地来源
           </p>
@@ -107,23 +107,23 @@
           <div class="mt-3 flex flex-col gap-2">
             <div v-for="source in permissions(group.items)" :key="source.id" class="flex items-center justify-between gap-3">
               <span class="min-w-0 text-sm break-all">来源：{{ source.name }}</span>
-              <Button color="primary" variant="solid" size="sm" class="shrink-0" :disabled="busy" :aria-label="`继续上传 ${source.name}`" @click="emit('authorize', group.id, source.id)">
+              <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" :disabled="busy" :aria-label="`继续上传 ${source.name}`" @click="emit('authorize', group.id, source.id)">
                 继续
               </Button>
             </div>
           </div>
         </div>
         <div v-if="!group.single || group.items.some(task => task.status === 'needs-permission')" class="border-base-content/10 mt-3 flex flex-wrap gap-2 border-t pt-3 empty:hidden" role="group" aria-label="本分类操作">
-          <Button v-if="!group.single && group.items.some(active)" variant="soft" size="sm" :disabled="busy" aria-label="暂停本分类任务" @click="emit('pause', undefined, group.id, group.items.map(task => task.id))">
+          <Button v-if="!group.single && group.items.some(active)" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" aria-label="暂停本分类任务" @click="emit('pause', undefined, group.id, group.items.map(task => task.id))">
             暂停
           </Button>
-          <Button v-if="!group.single && group.items.some(task => task.status === 'paused')" variant="soft" size="sm" :disabled="busy" aria-label="继续本分类已暂停" @click="emit('resume', undefined, group.id, group.items.map(task => task.id))">
+          <Button v-if="!group.single && group.items.some(task => task.status === 'paused')" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" aria-label="继续本分类已暂停" @click="emit('resume', undefined, group.id, group.items.map(task => task.id))">
             继续
           </Button>
-          <Button v-if="!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart')" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试本分类失败项" @click="emit('retry', undefined, group.id, group.items.map(task => task.id))">
+          <Button v-if="!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart')" class="sm:rounded-lg" variant="soft" color="primary" size="sm" :disabled="busy" aria-label="重试本分类失败项" @click="emit('retry', undefined, group.id, group.items.map(task => task.id))">
             重试
           </Button>
-          <Button v-if="!group.single && group.items.some(task => !finished(task) && !task.uncertain)" variant="ghost" color="error" size="sm" :disabled="busy" :aria-label="`取消 ${group.name} 当前分类的任务`" @click="ask(group.id)">
+          <Button v-if="!group.single && group.items.some(task => !finished(task) && !task.uncertain)" class="sm:rounded-lg" variant="ghost" color="error" size="sm" :disabled="busy" :aria-label="`取消 ${group.name} 当前分类的任务`" @click="ask(group.id)">
             取消
           </Button>
         </div>
@@ -136,9 +136,9 @@
             已完成文件将保留在网盘。
           </p>
           <div class="mt-2 flex gap-2">
-            <Button variant="solid" color="error" size="sm" :disabled="busy" @click="emit('cancel', undefined, undefined, cancelling.ids); cancelling = null">
+            <Button class="sm:rounded-lg" variant="solid" color="error" size="sm" :disabled="busy" @click="emit('cancel', undefined, undefined, cancelling.ids); cancelling = null">
               确认取消
-            </Button><Button variant="soft" size="sm" @click="cancelling = null">
+            </Button><Button class="sm:rounded-lg" variant="soft" size="sm" @click="cancelling = null">
               保留任务
             </Button>
           </div>
@@ -173,39 +173,39 @@
               </p>
             </details>
             <div v-if="!finished(task)" class="mt-2 flex flex-wrap gap-2">
-              <Button v-if="active(task)" variant="soft" size="sm" :disabled="busy" :aria-label="`暂停 ${task.name}`" @click="emit('pause', task.id)">
+              <Button v-if="active(task)" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" :aria-label="`暂停 ${task.name}`" @click="emit('pause', task.id)">
                 暂停
               </Button>
-              <Button v-if="task.status === 'paused'" variant="soft" size="sm" :disabled="busy" :aria-label="`继续 ${task.name}`" @click="emit('resume', task.id)">
+              <Button v-if="task.status === 'paused'" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" :aria-label="`继续 ${task.name}`" @click="emit('resume', task.id)">
                 继续
               </Button>
-              <Button v-if="task.status === 'failed' && (task.remedy === 'restart' || task.uncertain) && task.restartable" variant="soft" color="primary" size="sm" :disabled="busy" @click="task.uncertain ? decide(task.id, 'restart') : emit('restart', task.id)">
+              <Button v-if="task.status === 'failed' && (task.remedy === 'restart' || task.uncertain) && task.restartable" class="sm:rounded-lg" variant="soft" color="primary" size="sm" :disabled="busy" @click="task.uncertain ? decide(task.id, 'restart') : emit('restart', task.id)">
                 重新上传
               </Button>
-              <Button v-if="task.status === 'failed' && task.remedy !== 'restart'" variant="soft" color="primary" size="sm" :disabled="busy" @click="emit('retry', task.id)">
+              <Button v-if="task.status === 'failed' && task.remedy !== 'restart'" class="sm:rounded-lg" variant="soft" color="primary" size="sm" :disabled="busy" @click="emit('retry', task.id)">
                 {{ task.remedy === 'relogin' ? '重新登录' : task.remedy === 'verify' ? '去验证' : task.uncertain ? '核对结果' : '重试' }}
               </Button>
-              <Button v-if="!task.uncertain" variant="ghost" color="error" size="sm" :disabled="busy" :aria-label="`取消 ${task.name}`" @click="task.directory ? ask(group.id, task.id) : emit('cancel', task.id)">
+              <Button v-if="!task.uncertain" class="sm:rounded-lg" variant="ghost" color="error" size="sm" :disabled="busy" :aria-label="`取消 ${task.name}`" @click="task.directory ? ask(group.id, task.id) : emit('cancel', task.id)">
                 取消
               </Button>
             </div>
-            <Button v-if="task.uncertain && !active(task) && !finished(task)" variant="ghost" size="sm" :disabled="busy" @click="decide(task.id, 'forget')">
+            <Button v-if="task.uncertain && !active(task) && !finished(task)" class="sm:rounded-lg" variant="ghost" size="sm" :disabled="busy" @click="decide(task.id, 'forget')">
               结束追踪
             </Button>
             <div v-if="decision?.id === task.id" :id="`${id}-decision`" tabindex="-1" role="group" aria-label="登记结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
               <p>网盘中可能已有文件。重新上传可能产生重复文件；结束追踪不会删除网盘文件。</p>
               <div class="mt-2 flex gap-2">
-                <Button variant="solid" :color="decision.mode === 'restart' ? 'primary' : 'error'" size="sm" :disabled="busy" @click="decided(task.id)">
+                <Button class="sm:rounded-lg" variant="solid" :color="decision.mode === 'restart' ? 'primary' : 'error'" size="sm" :disabled="busy" @click="decided(task.id)">
                   {{ decision.mode === 'restart' ? '确认重新上传' : '确认结束追踪' }}
                 </Button>
-                <Button variant="soft" size="sm" @click="decision = null">
+                <Button class="sm:rounded-lg" variant="soft" size="sm" @click="decision = null">
                   返回
                 </Button>
               </div>
             </div>
           </li>
           <li v-if="group.visible.length > limit" class="py-2">
-            <Button variant="ghost" size="sm" @click="limit += 50">
+            <Button class="sm:rounded-lg" variant="ghost" size="sm" @click="limit += 50">
               显示更多文件
             </Button>
           </li>
@@ -213,7 +213,7 @@
       </article>
       <footer v-if="clearable" class="border-base-content/10 mt-1 flex items-center justify-between gap-3 border-t pt-2">
         <span class="ui-text-muted text-xs">共 {{ scoped.length }} 条记录</span>
-        <Button variant="ghost" size="sm" class="shrink-0" :disabled="busy" @click="clear">
+        <Button variant="ghost" size="sm" class="shrink-0 sm:rounded-lg" :disabled="busy" @click="clear">
           清空记录
         </Button>
       </footer>

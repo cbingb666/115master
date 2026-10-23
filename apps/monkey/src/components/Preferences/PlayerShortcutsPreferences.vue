@@ -5,7 +5,7 @@
         <h3 class="text-base-content mb-3 text-sm font-medium">
           {{ group.name }}
         </h3>
-        <div class="bg-base-content/5 divide-base-content/10 divide-y rounded-xl px-3">
+        <div class="divide-base-content/10 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
           <ShortcutsItem
             v-for="action in group.actions"
             :key="action.key"
@@ -27,15 +27,15 @@
       <FloatingDock :content-key="shortcuts.hasCustomConfig.value ? 'custom' : 'default'">
         <div role="toolbar" aria-label="快捷键配置操作" class="flex items-center gap-1 p-1">
           <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileChange">
-          <Button variant="ghost" size="sm" @click="handleImport">
+          <Button variant="ghost" size="sm" class="sm:rounded-lg" @click="handleImport">
             <Icon :name="I.IMPORT" class="size-3.5" />
             导入
           </Button>
-          <Button variant="ghost" size="sm" @click="handleExport">
+          <Button variant="ghost" size="sm" class="sm:rounded-lg" @click="handleExport">
             <Icon :name="I.EXPORT" class="size-3.5" />
             导出
           </Button>
-          <Button v-if="shortcuts.hasCustomConfig.value" variant="ghost" size="sm" @click="handleResetAll">
+          <Button v-if="shortcuts.hasCustomConfig.value" variant="ghost" size="sm" class="sm:rounded-lg" @click="handleResetAll">
             <Icon :name="I.RESET_ALL" class="size-3.5" />
             重置全部
           </Button>

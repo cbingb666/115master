@@ -53,7 +53,7 @@ const PlayerPreferences = defineComponent({
           <div class="flex flex-col gap-6 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-19 sm:pr-3 sm:pb-7 sm:pl-7 sm:[scrollbar-gutter:stable]">
             <section>
               <h3 class="text-base-content text-sm font-medium">控制</h3>
-              <div class="bg-base-content/5 divide-base-content/10 mt-3 divide-y rounded-xl px-3">
+              <div class="divide-base-content/10 mt-3 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
                 <div class="flex items-center justify-between gap-4 py-3">
                   <span class="min-w-0">
                     <span class="text-base-content block text-sm font-medium">自动播放</span>
@@ -77,10 +77,10 @@ const PlayerPreferences = defineComponent({
 
                 {NUMBERS.map(setting => (
                   <label key={setting.key} class="flex items-center justify-between gap-4 py-3">
-                    <span class="text-base-content text-sm font-medium">{setting.label}</span>
+                    <span class="text-base-content min-w-0 flex-1 text-sm font-medium">{setting.label}</span>
                     <Input
                       size="sm"
-                      class="w-30"
+                      class="w-30 shrink-0 text-right tabular-nums"
                       type="number"
                       aria-label={setting.label}
                       min={setting.min}
@@ -89,7 +89,7 @@ const PlayerPreferences = defineComponent({
                       value={preferences.value[setting.key]}
                       onInput={event => preferences.value[setting.key] = Number((event.target as HTMLInputElement).value)}
                     >
-                      {{ suffix: () => setting.suffix && <span>{setting.suffix}</span> }}
+                      {{ suffix: () => <span class="w-3 shrink-0 text-left">{setting.suffix}</span> }}
                     </Input>
                   </label>
                 ))}
@@ -98,7 +98,7 @@ const PlayerPreferences = defineComponent({
 
             <section>
               <h3 class="text-base-content text-sm font-medium">预览图</h3>
-              <div class="bg-base-content/5 divide-base-content/10 mt-3 divide-y rounded-xl px-3">
+              <div class="divide-base-content/10 mt-3 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
                 <label class="flex items-center justify-between gap-4 py-3">
                   <span class="text-base-content text-sm font-medium">自动缓冲预览图</span>
                   <input
@@ -111,10 +111,10 @@ const PlayerPreferences = defineComponent({
                 </label>
 
                 <label class="flex items-center justify-between gap-4 py-3">
-                  <span class="text-base-content text-sm font-medium">最大采样间隔</span>
+                  <span class="text-base-content min-w-0 flex-1 text-sm font-medium">最大采样间隔</span>
                   <select
                     aria-label="最大采样间隔"
-                    class="select select-sm w-30 appearance-none"
+                    class="select select-sm w-30 shrink-0 appearance-none text-right tabular-nums"
                     value={preferences.value.thumbnailsSamplingInterval}
                     onChange={event => preferences.value.thumbnailsSamplingInterval = Number((event.target as HTMLSelectElement).value)}
                   >

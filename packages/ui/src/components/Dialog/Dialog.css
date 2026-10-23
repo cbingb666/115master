@@ -260,7 +260,7 @@
 
     .ui-dialog__panel {
       max-height: 100%;
-      border-radius: var(--radius-box);
+      border-radius: min(var(--radius-box), 1rem);
       transform: translateY(0.5rem) scale(0.98);
     }
 

@@ -73,6 +73,24 @@ export const Uploading = meta.story({ name: '上传中', args: { state: { ...emp
 export const Parsing = meta.story({ name: '解析中', args: { state: { ...empty, filename: '旅行.torrent', phase: 'parsing', uploaded: '云下载' } } })
 export const Failure = meta.story({ name: '解析失败可重试', args: { state: { ...empty, filename: '旅行.torrent', uploaded: '云下载', error: '暂时无法解析，请重试' } } })
 
+Default.test('uses the same neutral surface for link and selection fields', async ({ canvasElement }) => {
+  const screen = within(canvasElement.ownerDocument.body)
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开种子下载' }))
+  const dialog = await screen.findByRole('dialog', { name: '种子下载' })
+  const view = within(dialog)
+  const links = view.getByRole('textbox', { name: '下载链接' })
+  await waitFor(() => expect(links).toBeVisible())
+  const color = getComputedStyle(links).backgroundColor
+  for (const field of [
+    view.getByRole('button', { name: '选择种子文件' }),
+    view.getByRole('button', { name: '选择保存目录，当前：未选择' }),
+  ]) {
+    await expect(getComputedStyle(field).backgroundColor).toBe(color)
+  }
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '种子下载' })).not.toBeInTheDocument())
+})
+
 Default.test('keeps the dialog open when cancelling the native file picker', async ({ canvasElement }) => {
   const screen = within(canvasElement.ownerDocument.body)
   await userEvent.click(within(canvasElement).getByRole('button', { name: '打开种子下载' }))

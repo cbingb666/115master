@@ -6,7 +6,7 @@
       <div class="relative min-w-0">
         <button
           type="button"
-          class="bg-base-content/10 hover:bg-base-content/15 rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg"
           :aria-label="state.filename ? '更换种子文件' : '选择种子文件'"
           :disabled="disabled || state.phase === 'submitting'"
           @click="picker?.click()"
@@ -39,10 +39,10 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span role="status" class="text-base-content/70 text-sm tabular-nums">已选 {{ state.selected.length }} / {{ state.files.length }} 个文件</span>
         <div class="flex gap-2">
-          <Button variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', state.files.map((_, index) => index))">
+          <Button class="sm:rounded-lg" variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', state.files.map((_, index) => index))">
             全选
           </Button>
-          <Button variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', [])">
+          <Button class="sm:rounded-lg" variant="ghost" size="sm" :disabled="disabled || state.phase === 'submitting'" @click="emit('selection', [])">
             清空
           </Button>
         </div>

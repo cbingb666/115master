@@ -64,7 +64,7 @@ const AccountPreferences = defineComponent({
                     <p class="text-base-content/60 text-sm">
                       {user.error instanceof Error ? user.error.message : '账号信息加载失败'}
                     </p>
-                    <Button size="sm" variant="soft" onClick={() => user.execute()}>重新加载</Button>
+                    <Button class="sm:rounded-lg" size="sm" variant="soft" onClick={() => user.execute()}>重新加载</Button>
                   </>
                 )}
           </div>
@@ -100,12 +100,12 @@ const AccountPreferences = defineComponent({
             </div>
 
             <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-              <div class="bg-base-content/5 min-w-0 rounded-xl px-3 py-2.5">
+              <div class="min-w-0 rounded-xl bg-(--ui-field-surface) px-3 py-2.5 sm:rounded-lg">
                 <dt class="text-base-content/55 text-xs">UID</dt>
                 <dd class="text-base-content mt-1 truncate font-medium">{uid}</dd>
               </div>
               {data.vip?.is_vip && data.vip.expire_str && (
-                <div class="bg-base-content/5 min-w-0 rounded-xl px-3 py-2.5">
+                <div class="min-w-0 rounded-xl bg-(--ui-field-surface) px-3 py-2.5 sm:rounded-lg">
                   <dt class="text-base-content/55 text-xs">会员到期</dt>
                   <dd class="text-base-content mt-1 truncate font-medium">{data.vip.expire_str}</dd>
                 </div>
@@ -115,7 +115,7 @@ const AccountPreferences = defineComponent({
 
           <section class="mt-auto flex pt-4 sm:justify-end">
             <Button
-              class="w-full sm:w-auto"
+              class="w-full sm:w-auto sm:rounded-lg"
               color="error"
               variant="glass-floating"
               loading={busy.value}
