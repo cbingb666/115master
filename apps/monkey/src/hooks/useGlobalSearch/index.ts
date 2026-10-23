@@ -1,134 +1,111 @@
+import type { Router } from 'vue-router'
 import { useStorage } from '@vueuse/core'
-import { ref, watch } from 'vue'
-import { router } from '@/app/router'
+import { computed, ref } from 'vue'
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+import { router as applicationRouter } from '@/app/router'
+import { searchFilters, searchIssue } from '@/utils/searchFilters'
+import { encodeTagIds } from '@/utils/tagFilter'
 
-const show = ref(false)
-const word = ref('')
 const history = useStorage<string[]>('115Master_search_history', [])
-const idx = ref(-1)
 
-const maxHistory = 10
-
-watch(word, (v, o) => {
-  if (v === o)
-    return
-  idx.value = -1
-})
-
-function isInputEmpty() {
-  return !word.value.trim()
-}
-
-function getCurrentSize() {
-  if (isInputEmpty())
-    return history.value.length
-  return 0
-}
-
-function addHistory(v: string) {
-  const value = v.trim()
-  if (!value)
-    return
-  history.value = [
-    value,
-    ...history.value.filter(item => item !== value),
-  ].slice(0, maxHistory)
-}
-
-function getCurrentWord() {
-  if (idx.value < 0)
-    return word.value
-  if (isInputEmpty())
-    return history.value[idx.value] ?? word.value
-  return word.value
-}
-
-function open() {
-  show.value = true
-  idx.value = -1
-}
-
-function close() {
-  show.value = false
-  idx.value = -1
-}
-
-function change(v: string) {
-  word.value = v
-  idx.value = -1
-}
-
-function setIndex(v: number) {
-  idx.value = v
-}
-
-function move(v: 1 | -1) {
-  const total = getCurrentSize()
-  if (!total) {
-    idx.value = -1
-    return
-  }
-  if (idx.value < 0) {
-    idx.value = v > 0 ? 0 : total - 1
-    return
-  }
-  const next = idx.value + v
-  if (next < 0) {
-    idx.value = -1
-    return
-  }
-  if (next >= total) {
-    idx.value = -1
-    return
-  }
-  idx.value = next
-}
-
-async function submit(v?: string) {
-  const value = (v ?? getCurrentWord() ?? '').trim()
-  if (!value)
-    return false
-  addHistory(value)
-  close()
-  await router.push({
-    path: '/drive/search/0',
-    query: { keyword: value, page: '1' },
+function editor() {
+  const show = ref(false)
+  const word = ref('')
+  const filters = ref(searchFilters())
+  const error = ref('')
+  const pending = ref(false)
+  const command = ref<string>()
+  const filtered = computed(() => {
+    const value = filters.value
+    return value.cid !== '0' || !!value.type || !!value.suffix || !!value.date || value.star || value.tags.length > 0
   })
-  return true
+  return { show, word, filters, error, pending, command, filtered }
 }
 
-function removeHistory(v: string) {
-  history.value = history.value.filter(item => item !== v)
-  if (!isInputEmpty())
-    return
-  const total = history.value.length
-  if (!total) {
-    idx.value = -1
-    return
+function bind(state: ReturnType<typeof editor>, router: Router) {
+  const { show, word, filters, error, pending, command, filtered } = state
+  function reset(entry?: string) {
+    const route = router.currentRoute.value
+    const searching = route.name === 'drive' && route.params.area === 'search'
+    word.value = searching && typeof route.query.keyword === 'string' ? route.query.keyword : ''
+    filters.value = searching
+      ? searchFilters(route.query, typeof route.params.cid === 'string' ? route.params.cid : '0')
+      : searchFilters()
+    error.value = ''
+    command.value = entry
   }
-  if (idx.value >= total)
-    idx.value = total - 1
-}
 
-function clearHistory() {
-  history.value = []
-  if (isInputEmpty())
-    idx.value = -1
-}
-
-export function useGlobalSearch() {
-  return {
-    show,
-    word,
-    history,
-    idx,
-    open,
-    close,
-    change,
-    setIndex,
-    move,
-    submit,
-    removeHistory,
-    clearHistory,
+  function open(entry?: string) {
+    reset(entry)
+    show.value = true
   }
+
+  function close() {
+    show.value = false
+  }
+
+  function change(value: string) {
+    word.value = value
+    error.value = ''
+  }
+
+  async function submit(input = word.value) {
+    const value = input.trim()
+    if (pending.value || (!value && !filtered.value))
+      return false
+    const current = { ...filters.value, tags: encodeTagIds(filters.value.tags) }
+    error.value = searchIssue({ ...current, keyword: value })
+    if (error.value)
+      return false
+    pending.value = true
+    try {
+      const failure = await router.push({
+        path: `/drive/search/${current.cid}`,
+        query: {
+          ...(value && { keyword: value }),
+          ...(current.type && { type: current.type }),
+          ...(current.suffix && { suffix: current.suffix }),
+          ...(current.tags && { tags: current.tags }),
+          ...(current.date && { date: current.date }),
+          ...(current.star && { star: '1' }),
+          page: '1',
+        },
+      })
+      if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+        error.value = '未能打开搜索结果，请重试'
+        return false
+      }
+      word.value = value
+      if (value)
+        history.value = [value, ...history.value.filter(item => item !== value)].slice(0, 10)
+      close()
+      return true
+    }
+    catch {
+      error.value = '未能打开搜索结果，请重试'
+      return false
+    }
+    finally {
+      pending.value = false
+    }
+  }
+
+  function removeHistory(value: string) {
+    history.value = history.value.filter(item => item !== value)
+  }
+
+  function clearHistory() {
+    history.value = []
+  }
+  return { ...state, history, reset, open: () => open(), openCommand: (entry = '@') => open(entry), close, change, submit, removeHistory, clearHistory }
+}
+
+const global = editor()
+
+export function createSearch(router = applicationRouter) {
+  return bind(editor(), router)
+}
+
+export function useGlobalSearch(router = applicationRouter) {
+  return bind(global, router)
 }

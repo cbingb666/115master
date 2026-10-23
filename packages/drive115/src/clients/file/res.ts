@@ -196,19 +196,20 @@ export type GetFilesMoveProgress = ApiResponseBase<{
 }>
 
 /** 搜索 */
+// 不支持的纯筛选可能返回 state: true、data: []，却缺失分页元数据。
 export type GetFilesSearch = ApiResponseBase<{
   /** 数据 */
   data: FilesItem[]
   /** 总数 */
-  count: number
+  count?: number
   /** 是否升序 */
   is_asc: Sorter['asc']
   /** 排序方式 */
   order: Sorter['o']
   /** 偏移量 */
-  offset: number
+  offset?: number
   /** 当前页 */
-  cur: number
+  cur?: number
 }>
 
 /** 置顶文件 */

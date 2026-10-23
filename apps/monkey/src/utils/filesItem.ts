@@ -10,3 +10,9 @@ export function isExtractable(item: Share.Entity.FilesItem) {
 export function getFilesItemId(item: Share.Entity.FilesItem): string {
   return item.fc === 0 ? item.cid : item.fid
 }
+
+/** Web 文件的 cid 指向所在目录；文件夹的 cid 是自身 ID，应使用 pid。 */
+export function getFilesItemParent(item: Share.Entity.FilesItem): string {
+  return (item.fc === 1 ? [item.cid, item.pid] : [item.pid])
+    .find(value => typeof value === 'string' && /^\d+$/.test(value)) ?? ''
+}

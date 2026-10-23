@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
 import { DndRoot, ModalHost } from '@115master/ui'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { router } from '@/app/router'
+import { actressFaceDB } from '@/utils/actressFaceDB'
 import FileItem from '../FileItem'
+
+vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
+vi.mock('@/utils/actressFaceDB', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
 
 vi.hoisted(() => {
   class MediaErrorStub {
@@ -46,6 +51,7 @@ vi.mock('../FileItemThumbnail', () => ({
 }))
 
 const apps: ReturnType<typeof createApp>[] = []
+const portrait = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="blue"/></svg>'
 const Host = defineComponent({
   setup: (_, { slots }) => () => h(ModalHost, null, {
     default: () => h(DndRoot, null, slots),
@@ -82,6 +88,11 @@ function mockIntersectionObserver() {
 function mountItem(options: {
   data?: Share.Entity.FilesItem
   keyword?: string
+  search?: boolean
+  location?: { name: string, path: string }
+  onMore?: (position: { x: number, y: number }) => void
+  onVisible?: () => void
+  onClick?: (event: MouseEvent) => void
   checked?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
@@ -112,7 +123,13 @@ function mountItem(options: {
   return root
 }
 
+beforeEach(() => {
+  vi.mocked(actressFaceDB.init).mockResolvedValue()
+  vi.mocked(actressFaceDB.findActress).mockResolvedValue(undefined)
+})
+
 afterEach(() => {
+  vi.clearAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   apps.splice(0).forEach(app => app.unmount())
@@ -120,6 +137,184 @@ afterEach(() => {
 })
 
 describe('fileItem', () => {
+  it.each(['list', 'card'] as const)('%s 结果保留演员目录头像，普通目录和失效头像不显示路径图标', async (viewType) => {
+    const viewport = mockIntersectionObserver()
+    vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
+    const root = mountItem({
+      viewType,
+      search: true,
+      data: { fc: 1, fid: 'result', cid: '42', n: '旅行.mp4' } as Share.Entity.FilesItem,
+      location: { name: '演员示例', path: '根目录 / 演员示例' },
+    })
+    await nextTick()
+    expect(actressFaceDB.findActress).not.toHaveBeenCalled()
+    viewport.show(root.querySelector('[role="listitem"]')!, true)
+    const location = root.querySelector('[aria-label="打开所在文件夹：旅行.mp4"]')!
+    await vi.waitFor(() => expect(location.querySelector('img')?.getAttribute('src')).toBe(portrait))
+    expect(actressFaceDB.findActress).toHaveBeenCalledWith('演员示例')
+    location.querySelector('img')!.dispatchEvent(new Event('error'))
+    await vi.waitFor(() => expect(location.querySelector('img')).toBeNull())
+    expect(location.querySelector('svg')).toBeNull()
+    expect(location.textContent).toContain('演员示例')
+
+    vi.mocked(actressFaceDB.findActress).mockResolvedValue(undefined)
+    const regular = mountItem({
+      viewType,
+      search: true,
+      data: { fc: 1, fid: 'ordinary', cid: '7', n: '资料.mp4' } as Share.Entity.FilesItem,
+      location: { name: '普通目录', path: '根目录 / 普通目录' },
+    })
+    await nextTick()
+    viewport.show(regular.querySelector('[role="listitem"]')!, true)
+    await vi.waitFor(() => expect(actressFaceDB.findActress).toHaveBeenCalledWith('普通目录'))
+    expect(regular.querySelector('[aria-label="打开所在文件夹：资料.mp4"] img')).toBeNull()
+    expect(regular.querySelector('[aria-label="打开所在文件夹：资料.mp4"] svg')).toBeNull()
+  })
+
+  it.each([false, true])('搜索列表的留白与主链接调用相同动作且不重复触发，多选=%s', (selectMode) => {
+    const activate = vi.fn()
+    const root = mountItem({ search: true, selectMode, onClick: activate })
+    root.querySelector<HTMLElement>('[role="listitem"]')!.click()
+    expect(activate).toHaveBeenCalledOnce()
+    root.querySelector<HTMLAnchorElement>('a')!.click()
+    expect(activate).toHaveBeenCalledTimes(2)
+  })
+
+  it('搜索结果在主链接之外展示所在目录和明确定位入口，普通目录不添加入口', () => {
+    const activate = vi.fn()
+    const root = mountItem({
+      data: { fc: 1, fid: 'result', cid: '42', pid: '0', n: '旅行记录.mp4' } as Share.Entity.FilesItem,
+      search: true,
+      location: { name: '旅行归档', path: '根目录 / 旅行归档' },
+      onClick: activate,
+    })
+    const locate = root.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行记录.mp4"]')
+    expect(locate).not.toBeNull()
+    expect(locate!.textContent).toContain('旅行归档')
+    expect(locate!.closest('a')).toBeNull()
+    locate!.click()
+    expect(router.push).toHaveBeenCalledWith('/drive/42')
+    expect(activate).not.toHaveBeenCalled()
+    expect(mountItem().querySelector('[aria-label^="打开所在文件夹"]')).toBeNull()
+  })
+
+  it.each(['list', 'card'] as const)('%s 搜索结果按文件名、所在目录、元信息阅读且操作各自独立', (viewType) => {
+    const activate = vi.fn()
+    const root = mountItem({
+      search: true,
+      viewType,
+      data: {
+        fc: 1,
+        fid: 'result',
+        cid: '42',
+        n: '旅行.mp4',
+        s: 1024,
+        t: '2024-01-02 03:04',
+        fl: [{ id: 'travel', name: '旅行' }],
+      } as Share.Entity.FilesItem,
+      location: { name: '旅行归档', path: '根目录 / 旅行归档' },
+      onClick: activate,
+    })
+    const name = root.querySelector<HTMLElement>('[title="旅行.mp4"]')!
+    const location = root.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行.mp4"]')!
+    const time = root.querySelector<HTMLElement>('[aria-label="创建时间：2024-01-02 03:04"]')!
+    const tag = root.querySelector<HTMLButtonElement>('[aria-label="筛选标签：旅行"]')!
+    expect(name.compareDocumentPosition(location) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(location.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(location.compareDocumentPosition(tag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(location.closest('a')).toBeNull()
+    expect(tag.closest('a')).toBeNull()
+    name.closest('a')!.click()
+    expect(activate).toHaveBeenCalledOnce()
+    location.click()
+    expect(router.push).toHaveBeenCalledWith('/drive/42')
+    expect(activate).toHaveBeenCalledOnce()
+    root.querySelector<HTMLElement>('#thumbnail')!.click()
+    expect(activate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['list', 'card'] as const)('%s 视图的目录入口保留完整路径提示，卡片优先显示末级目录名', (viewType) => {
+    const root = mountItem({
+      search: true,
+      viewType,
+      data: { fc: 1, fid: 'result', cid: '42', n: '旅行.mp4' } as Share.Entity.FilesItem,
+      location: { name: '旅行归档', path: '根目录 / 资料 / 旅行归档' },
+    })
+    const locate = root.querySelector<HTMLButtonElement>('[aria-label^="打开所在文件夹"]')!
+    expect(locate.textContent).toBe(viewType === 'card' ? '旅行归档' : '根目录 / 资料 / 旅行归档')
+    expect(locate.title).toBe('打开所在文件夹：根目录 / 资料 / 旅行归档')
+  })
+
+  it('未知父目录不伪装根目录；已知根目录可定位，文件夹结果定位其父级', () => {
+    const missing = mountItem({ search: true })
+    expect(missing.querySelector('[aria-label^="打开所在文件夹"]')).toBeNull()
+    expect(missing.textContent).toContain('所在目录未知')
+    const folder = mountItem({
+      search: true,
+      data: { fc: 0, cid: '42', pid: '0', n: '旅行归档' } as Share.Entity.FilesItem,
+    })
+    const locate = folder.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行归档"]')!
+    expect(locate.textContent).toContain('根目录')
+    locate.click()
+    expect(router.push).toHaveBeenCalledWith('/drive')
+  })
+
+  it.each(['list', 'card'] as const)('%s 搜索结果通过更多入口触发操作，不打开文件', (viewType) => {
+    const more = vi.fn()
+    const activate = vi.fn()
+    const name = '旅行记录-春季山间徒步与沿途风景合集及原始视频记录-完整版.mp4'
+    const root = mountItem({
+      search: true,
+      viewType,
+      data: { fc: 1, fid: 'long', cid: '42', n: name } as Share.Entity.FilesItem,
+      onMore: more,
+      onClick: activate,
+    })
+    const button = root.querySelector<HTMLButtonElement>(`[aria-label="更多操作：${name}"]`)!
+    expect(button).not.toBeNull()
+    expect(button.closest('a')).toBeNull()
+    button.click()
+    expect(more).toHaveBeenCalledOnce()
+    expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('仅可见搜索结果通知目录名称解析，不为不可见项或普通目录发起读取', async () => {
+    const viewport = mockIntersectionObserver()
+    const visible = vi.fn()
+    const ordinary = vi.fn()
+    const root = mountItem({ search: true, onVisible: visible })
+    const regular = mountItem({ onVisible: ordinary })
+    await nextTick()
+    expect(visible).not.toHaveBeenCalled()
+    viewport.show(root.querySelector('[data-view-type]')!, true)
+    viewport.show(regular.querySelector('[data-view-type]')!, true)
+    await nextTick()
+    expect(visible).toHaveBeenCalledOnce()
+    expect(ordinary).not.toHaveBeenCalled()
+  })
+
+  it('可见结果的父目录变化后重新通知解析，而非继续显示原目录', async () => {
+    const viewport = mockIntersectionObserver()
+    const visible = vi.fn()
+    const data = ref({ fc: 1, fid: 'same', cid: '42', n: '旅行.mp4' } as Share.Entity.FilesItem)
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      render: () => h(Host, null, {
+        default: () => h(FileItem, { data: data.value, search: true, onVisible: visible }),
+      }),
+    })
+    app.mount(root)
+    apps.push(app)
+    await nextTick()
+    viewport.show(root.querySelector('[data-view-type]')!, true)
+    await nextTick()
+    expect(visible).toHaveBeenCalledOnce()
+    data.value = { ...data.value, cid: '7' }
+    await nextTick()
+    expect(visible).toHaveBeenCalledTimes(2)
+  })
+
   it.each(['list', 'card'] as const)('%s 视图在接口未返回高亮 HTML 时仍标出搜索命中词', (viewType) => {
     const root = mountItem({
       data: { fc: 1, fid: 'search', n: 'Test-0-3600.mp4', ns: 'Test-0-3600.mp4' } as Share.Entity.FilesItem,

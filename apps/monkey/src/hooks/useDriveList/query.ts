@@ -2,6 +2,7 @@ import type { Api, Share } from '@115master/drive115'
 import { Core } from '@115master/drive115'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
+import { searchDate, searchIssue } from '@/utils/searchFilters'
 
 interface DriveListProfile {
   size: number
@@ -14,6 +15,8 @@ interface DriveListProfile {
   nf: string
   keyword: string
   tags: string
+  date: string
+  star: string
 }
 
 export interface DriveListRequest extends DriveListProfile {
@@ -51,8 +54,10 @@ function normalize(
   response: Api.FileApi.Res.Files | Api.FileApi.Res.GetFilesSearch,
   request: DriveListRequest,
 ): DriveListPage {
+  if (!Array.isArray(response.data) || typeof response.count !== 'number' || !Number.isFinite(response.count) || response.count < 0)
+    throw new Core.Drive115Error('文件列表响应不完整，请重试', Core.Drive115ErrorCode.Unknown)
   return {
-    items: (response.data ?? []).map(normalizeItem),
+    items: response.data.map(normalizeItem),
     total: response.count,
     path: 'path' in response ? response.path : [],
     page: request.page,
@@ -98,6 +103,7 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
     ...(request.suffix && { suffix: request.suffix }),
     ...(request.type && { type: Number(request.type) }),
     ...(request.fc && { fc: Number(request.fc) as Api.FileApi.Req.GetFilesSearch['fc'] }),
+    ...(searchDate(request.date) && { date: searchDate(request.date) }),
     ...((request.order || request.asc || request.fcMix) && {
       o: request.order as Share.Base.Sorter['o'],
       asc: request.asc as Share.Base.Sorter['asc'],
@@ -107,6 +113,11 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
 }
 
 export async function fetchDriveListPage(request: DriveListRequest, signal?: AbortSignal): Promise<DriveListPage> {
+  if (request.search || request.tags) {
+    const issue = searchIssue({ ...request, star: request.star === '1' })
+    if (issue)
+      throw new Core.Drive115Error(issue, Core.Drive115ErrorCode.Unknown)
+  }
   const response = request.search || request.tags
     ? await drive115.file.searchFiles(searchParams(request), signal)
     : await drive115.file.getFilesWithFallback(listParams(request), signal)

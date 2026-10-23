@@ -457,17 +457,17 @@ describe('useDriveList', () => {
   })
 
   it.each([
-    { area: 'star', tags: [], patch: { m: 0 as const } },
-    { area: 'all', tags: ['a'], patch: { fl: [] } },
-  ])('更新后退出当前筛选：$area / $tags', async ({ area, tags, patch }) => {
+    { area: 'star', tags: [], star: '', patch: { m: 0 as const } },
+    { area: 'all', tags: ['a'], star: '', patch: { fl: [] } },
+  ])('更新后退出当前筛选：$area / $tags', async ({ area, tags, star, patch }) => {
     const response = filesRes([{ ...item('1'), m: 1 }, item('2')])
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(response)
     vi.mocked(file.searchFiles).mockResolvedValue(response as never)
     const list = scope.run(() => useDriveList({
-      source: { area, cid: '0' },
+      source: { area, cid: '0', search: area === 'search' },
       page: ref(1),
       size: ref(20),
-      filter: { tags },
+      filter: { tags, star },
     }))!
     await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
     await list.beginMutation()([{ id: '1', patch }])
@@ -486,6 +486,7 @@ describe('useDriveList', () => {
       source: { area, cid: '0', search },
       page: ref(1),
       size: ref(20),
+      filter: { keyword: search ? 'file' : '' },
     }))!
     await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
     await list.beginMutation()([{ id: '1', destination: '10' }])
@@ -653,6 +654,32 @@ describe('useDriveList', () => {
       }),
       expect.anything(),
     )
+  })
+
+  it('搜索排序保留筛选并回到第一页，不修改所在目录的排序偏好', async () => {
+    const page = ref(2)
+    vi.mocked(file.searchFiles).mockResolvedValue(filesRes([item('matched')], 83) as never)
+    const list = scope.run(() => useDriveList({
+      source: { area: 'search', cid: '42', search: true },
+      page,
+      size: ref(80),
+      filter: { keyword: '旅行', tags: ['travel'], type: '2', date: '2026-10' },
+    }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
+    await list.changeSort('file_size', 0, 1)
+    expect(page.value).toBe(1)
+    expect(file.setFilesOrder).not.toHaveBeenCalled()
+    expect(file.searchFiles).toHaveBeenLastCalledWith(expect.objectContaining({
+      cid: '42',
+      search_value: '旅行',
+      file_label: 'travel',
+      type: 2,
+      date: '2026-10',
+      offset: 0,
+      o: 'file_size',
+      asc: 0,
+      fc_mix: 1,
+    }), expect.anything())
   })
 
   it('直接暴露归一化 items，并在来源变化时回到第一页', async () => {

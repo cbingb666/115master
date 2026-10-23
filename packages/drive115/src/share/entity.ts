@@ -25,8 +25,8 @@ export interface FileItemBase {
   pc: string
   /** 文件大小 */
   s: number | string
-  /** 创建时间 */
-  t: number
+  /** 创建时间；搜索接口可能返回 YYYY-MM-DD 或秒级时间戳字符串。 */
+  t: number | string
   /** 更新时间 */
   tu: number
   /** 播放时长 */

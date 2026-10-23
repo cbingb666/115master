@@ -1,5 +1,6 @@
 import type { SlotsType } from 'vue'
 import { Button, Drawer, scrollbar } from '@115master/ui'
+import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { I, Icon } from '@/icons'
@@ -34,6 +35,11 @@ const MobileSider = defineComponent({
 
     const route = useRoute()
     watch(() => route.path, close)
+    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    watch(compact, (value) => {
+      if (!value)
+        close()
+    })
 
     return () => (
       <>
@@ -43,7 +49,7 @@ const MobileSider = defineComponent({
           shape="circle"
           aria-label="打开菜单"
           data-ui-mobile-sider-trigger
-          class="ui-z-fab fixed right-4 bottom-4 shadow-lg sm:hidden"
+          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] hidden shadow-lg"
           onClick={open}
         >
           <Icon name={I.MENU} class="text-xl" />
@@ -54,7 +60,7 @@ const MobileSider = defineComponent({
           label="导航菜单"
           placement="bottom"
           size="lg"
-          class="sm:hidden"
+          class="app-compact:open:flex hidden"
           style="--ui-drawer-size: min(80dvh, 44rem)"
           onUpdate:open={value => isOpen.value = value}
           onClosed={closed}

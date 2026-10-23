@@ -34,6 +34,8 @@ interface DriveListFilter {
   tags?: Input<readonly string[]>
   fc?: Input<string | number>
   nf?: Input<string>
+  date?: Input<string>
+  star?: Input<string>
 }
 
 interface UseDriveListOptions {
@@ -69,6 +71,8 @@ export function useDriveList(options: UseDriveListOptions) {
     tags: encodeTagIds(read(options.filter?.tags, [])),
     fc: String(read(options.filter?.fc, '')),
     nf: read(options.filter?.nf, ''),
+    date: read(options.filter?.date, ''),
+    star: read(options.filter?.star, ''),
     order: requested.value.order ?? '',
     asc: requested.value.asc ?? 0,
     fcMix: requested.value.fcMix ?? 0,
@@ -205,7 +209,7 @@ export function useDriveList(options: UseDriveListOptions) {
           ? change.patch
           : { ...change.patch, pid: change.destination }
         const remove = change.remove
-          || (origin.area === 'star' && !origin.search && !origin.tags && patch?.m !== undefined && Number(patch.m) === 0)
+          || (((origin.area === 'star' && !origin.search && !origin.tags) || origin.star === '1') && patch?.m !== undefined && Number(patch.m) === 0)
           || (patch?.fl !== undefined && !!origin.tags && origin.tags.split(',').some(id => !patch.fl!.some(tag => tag.id === id)))
           || (change.destination !== undefined && origin.area === 'all' && !origin.search && !origin.tags && change.destination !== origin.cid)
         return [change.id, { ...change, patch, remove }] as const
@@ -302,7 +306,7 @@ export function useDriveList(options: UseDriveListOptions) {
     if (added.length === 0 && !removed && !(move.removed && incomplete))
       return
     const filtered = request.value.area !== 'all' || request.value.search || request.value.tags || request.value.keyword
-      || request.value.type || request.value.suffix || request.value.fc || request.value.nf
+      || request.value.type || request.value.suffix || request.value.fc || request.value.nf || request.value.date || request.value.star
     if (filtered || !data || incomplete || order.value === 'file_name' || order.value === 'user_otime'
       || (mode.value === 'pagination' && items.value.length + added.length > request.value.size)) {
       stale.value = 1
@@ -401,12 +405,12 @@ export function useDriveList(options: UseDriveListOptions) {
     asc: Share.Base.Sorter['asc'],
     fcMix: Share.Base.Sorter['fc_mix'],
   ) {
-    if (disposed || !enabled.value || request.value.search)
+    if (disposed || !enabled.value)
       return false
     const origin = request.value
     const session = activation
     const cid = request.value.cid
-    if (!request.value.tags) {
+    if (!request.value.search && !request.value.tags) {
       try {
         await drive115.file.setFilesOrder({
           file_id: cid,
@@ -456,6 +460,8 @@ export function useDriveList(options: UseDriveListOptions) {
       () => request.value.type,
       () => request.value.fc,
       () => request.value.nf,
+      () => request.value.date,
+      () => request.value.star,
       () => request.value.size,
       mode,
     ],

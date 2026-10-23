@@ -1,12 +1,13 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, SelectionHeader, Tooltip } from '@115master/ui'
-import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
-import { computed, defineComponent, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
+import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderDragMove } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
-import { router } from '@/app/router'
 import {
   ActionBar,
   FileFilterSelector,
@@ -29,19 +30,23 @@ import {
   useFileSelection,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
 import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
-import { useGlobalSearch } from '@/hooks/useGlobalSearch'
+import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
+import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
-import { getFilesItemId } from '@/utils/filesItem'
+import { errorFeedback } from '@/utils/errorFeedback'
+import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
+import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { useDrivePageActions } from './useDrivePageActions'
 import './drive.css'
 
@@ -85,6 +90,8 @@ const Drive = defineComponent({
     },
   },
   setup: (props) => {
+    const router = useRouter()
+    const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
     const browser = useFileBrowserDialog()
     let complete = store.active ? store.beginRefresh() : async () => false
@@ -166,10 +173,30 @@ const Drive = defineComponent({
 
     const shortcuts = useShortcutStore()
     const modal = useAppModal()
-    const search = useGlobalSearch()
+    const search = useGlobalSearch(router)
+    const inlineSearch = createSearch(router)
+    watch([() => store.active, () => store.route.fullPath], () => inlineSearch.close())
+    watch([
+      () => store.active,
+      () => store.route.path,
+      () => store.query.keyword,
+      () => JSON.stringify(searchFilters(store.route.query, store.nav.cid)),
+    ], () => {
+      if (store.active)
+        inlineSearch.reset()
+    }, { immediate: true })
+    watch(search.show, (open) => {
+      if (open)
+        inlineSearch.close()
+    })
+    function editSearch(entry?: string) {
+      inlineSearch.command.value = entry
+      inlineSearch.show.value = true
+    }
     const bp = useBreakpoints(breakpointsTailwind)
     const desktop = bp.greater('sm')
-    const searchTooltip = computed(() => desktop.value ? '搜索 (⌘K)' : '搜索')
+    const short = useMediaQuery('(max-height: 500px)')
+    const searchTooltip = computed(() => desktop.value ? `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})` : '搜索')
     const viewType = computed({
       get: () => store.viewType,
       set: (value: 'list' | 'card') => store.viewType = value,
@@ -186,6 +213,11 @@ const Drive = defineComponent({
     })[more.value])
     const items = computed(() => store.items)
     const isSearch = computed(() => store.nav.area === 'search')
+    const locations = useDriveFolderNames(() => store.active && isSearch.value)
+    watch(() => [store.active, isSearch.value, store.nav.cid] as const, () => {
+      if (store.active && isSearch.value)
+        locations.resolve(store.nav.cid)
+    }, { immediate: true })
     const paginated = computed(() => store.mode === 'pagination')
     const path = computed(() => {
       if (store.query.tags || store.nav.area !== 'all')
@@ -193,10 +225,10 @@ const Drive = defineComponent({
       return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '根目录' } : item)
     })
     const icon = computed(() => {
-      if (store.query.tags)
-        return I.TAG
       if (isSearch.value)
         return I.SEARCH
+      if (store.query.tags)
+        return I.TAG
       if (store.nav.area === 'star')
         return I.STAR
       return store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER
@@ -342,7 +374,44 @@ const Drive = defineComponent({
       order: store.order ?? 'user_ptime',
     }))
     const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
-    const filtered = computed(() => Boolean(store.query.type) || store.tagIds.length > 0)
+    const filtered = computed(() => Boolean(store.query.type || store.query.suffix || store.query.date || store.query.star) || store.tagIds.length > 0)
+    const conditions = computed(() => ([
+      { key: 'type', active: !!store.query.type, label: `类型：${filter.value.name}`, text: filter.value.name, icon: filter.value.icon, command: '@type:' },
+      { key: 'tags', active: store.tagIds.length > 0, label: `标签：${store.tagNames.join('、')}`, text: store.tagNames.join('、'), icon: I.TAG, command: '#' },
+      { key: 'suffix', active: !!store.query.suffix, label: `扩展名：.${store.query.suffix}`, text: `.${store.query.suffix}`, icon: I.DOCUMENT, command: '@ext:' },
+      { key: 'date', active: !!store.query.date, label: `创建日期：${store.query.date}`, text: `创建于 ${store.query.date}`, icon: I.SORT_CREATED, command: '@date:' },
+      { key: 'star', active: store.query.star === '1', label: '星标筛选', text: '仅星标', icon: I.STAR, command: '@' },
+    ] as const).filter(item => item.active))
+    const issue = computed(() => isSearch.value ? searchIssue({ ...store.query, star: store.query.star === '1' }) : '')
+    const directory = computed(() => locations.folders.get(store.nav.cid)?.name ?? `目录 ${store.nav.cid}`)
+    const scope = computed(() => store.nav.cid === '0' ? '全部文件' : `${directory.value}（含子目录）`)
+    const summary = computed(() => {
+      if (issue.value)
+        return '请调整搜索条件'
+      if (store.loading)
+        return '正在搜索…'
+      if (store.error)
+        return '搜索未完成'
+      if (store.refreshing)
+        return '正在更新…'
+      if (paginated.value && store.total > 0) {
+        const start = (store.query.page - 1) * store.query.size + 1
+        const end = Math.min(start + items.value.length - 1, store.total)
+        return `${start.toLocaleString()}–${end.toLocaleString()} / 共 ${store.total.toLocaleString()} 项`
+      }
+      return `${store.total.toLocaleString()} 项结果`
+    })
+
+    function clearSearch(key?: Parameters<typeof store.clearFilters>[0]) {
+      const defaults = searchFilters({}, store.nav.cid)
+      const filters = key ? { ...searchFilters(store.route.query, store.nav.cid), [key]: defaults[key] } : defaults
+      if (searchIssue({ ...filters, keyword: store.query.keyword, tags: filters.tags.join(',') })) {
+        inlineSearch.open()
+        inlineSearch.filters.value = filters
+        return
+      }
+      void store.clearFilters(key)
+    }
     const sort = computed(() => SORT_OPTIONS.find(option => (
       option.order === sorter.value.order && option.asc === sorter.value.asc
     )) ?? SORT_OPTIONS[0]!)
@@ -417,6 +486,19 @@ const Drive = defineComponent({
           role="group"
           aria-label="更多操作设置"
         >
+          {isSearch.value && (
+            <button
+              type="button"
+              aria-label={`排序，当前${sort.value.name}`}
+              class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left"
+              onClick={() => more.value = 'sort'}
+            >
+              <Icon class="ui-text-muted text-lg" name={sort.value.icon} aria-hidden="true" />
+              <span class="flex-1 text-sm">排序</span>
+              <span class="ui-text-muted text-sm">{sort.value.name}</span>
+              <Icon class="ui-text-muted" name={I.RIGHT} aria-hidden="true" />
+            </button>
+          )}
           {!isSearch.value && (
             <div class="bg-base-content/5 overflow-hidden rounded-xl">
               <button
@@ -476,41 +558,250 @@ const Drive = defineComponent({
             </button>
           )}
 
-          <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
-            <span class="text-sm">布局</span>
-            <div
-              class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
-              role="radiogroup"
-              aria-label="布局"
-            >
-              {([
-                { icon: I.LIST, name: '列表', value: 'list' as const },
-                { icon: I.GRID, name: '卡片', value: 'card' as const },
-              ]).map(option => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-label={option.name}
-                  aria-checked={viewType.value === option.value}
-                  class={{
-                    'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
-                    'bg-base-100 text-primary shadow-sm': viewType.value === option.value,
-                    'text-base-content/60': viewType.value !== option.value,
-                  }}
-                  onClick={() => viewType.value = option.value}
-                >
-                  <Icon name={option.icon} />
-                  {option.name}
-                </button>
-              ))}
+          {!isSearch.value && (
+            <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
+              <span class="text-sm">布局</span>
+              <div
+                class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
+                role="radiogroup"
+                aria-label="布局"
+              >
+                {([
+                  { icon: I.LIST, name: '列表', value: 'list' as const },
+                  { icon: I.GRID, name: '卡片', value: 'card' as const },
+                ]).map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-label={option.name}
+                    aria-checked={viewType.value === option.value}
+                    class={{
+                      'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
+                      'bg-base-100 text-primary shadow-sm': viewType.value === option.value,
+                      'text-base-content/60': viewType.value !== option.value,
+                    }}
+                    onClick={() => viewType.value = option.value}
+                  >
+                    <Icon name={option.icon} />
+                    {option.name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </section>
       )
     }
 
+    function renderMoreDialog() {
+      return (
+        <Dialog
+          open={moreOpen.value}
+          label="更多操作"
+          inset={false}
+          size={isSearch.value ? 'md' : 'lg'}
+          onUpdate:open={value => moreOpen.value = value}
+          onClosed={() => more.value = 'menu'}
+        >
+          {{
+            default: () => (
+              <NavigationStack
+                fill={!isSearch.value || more.value === 'tags'}
+                immersive={!isSearch.value || more.value === 'tags'}
+                class={isSearch.value && more.value !== 'tags' ? 'max-h-[calc(100dvh-1rem)] w-full' : 'h-[min(32rem,calc(100dvh-1rem))] w-full'}
+                title={moreTitle.value}
+                pageKey={more.value}
+                depth={more.value === 'menu' ? 0 : 1}
+                canGoBack={more.value !== 'menu'}
+                backLabel="返回更多操作"
+                closeLabel="关闭更多操作"
+                onBack={() => more.value = 'menu'}
+                onDismiss={() => moreOpen.value = false}
+              >
+                {renderMore()}
+              </NavigationStack>
+            ),
+            ...(more.value === 'tags'
+              ? {
+                  actions: () => (
+                    <>
+                      <span class="text-base-content/50 w-full basis-full text-xs max-sm:[&~.ui-button]:basis-0">
+                        {`已选 ${tagDraft.value.length} 个`}
+                      </span>
+                      <Button
+                        data-cancel-tags=""
+                        variant="glass-floating"
+                        size="sm"
+                        onClick={() => more.value = 'menu'}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        data-apply-tags=""
+                        color="primary"
+                        variant="glass-floating"
+                        size="sm"
+                        onClick={() => {
+                          store.changeTags(tagDraft.value)
+                          moreOpen.value = false
+                        }}
+                      >
+                        应用筛选
+                      </Button>
+                    </>
+                  ),
+                }
+              : {}),
+          }}
+        </Dialog>
+      )
+    }
+
+    function renderMoreTarget() {
+      return (
+        <Button
+          aria-label="更多操作"
+          aria-expanded={moreOpen.value}
+          aria-haspopup="dialog"
+          variant={isSearch.value ? 'ghost' : 'glass-floating'}
+          shape="circle"
+          class="size-11 sm:size-10"
+          onClick={() => {
+            more.value = 'menu'
+            moreOpen.value = true
+          }}
+        >
+          <Icon class="text-xl" name={I.MORE} />
+        </Button>
+      )
+    }
+
+    function renderSearchHeader() {
+      return (
+        <Header class="drive-search-header">
+          <div class="flex w-full min-w-0 flex-col gap-2">
+            <div class="drive-search-bar">
+              <div class="drive-search-title flex min-w-0 items-center gap-2">
+                {history?.canBack.value && (
+                  <Button
+                    aria-label="返回上一页"
+                    variant="ghost"
+                    shape="circle"
+                    class="size-11 shrink-0 sm:size-10"
+                    onClick={() => history.back()}
+                  >
+                    <Icon name={I.LEFT} size="sm" aria-hidden="true" />
+                  </Button>
+                )}
+                <h1 class="text-base font-medium whitespace-nowrap">搜索</h1>
+              </div>
+              <div class="drive-search-input min-w-0">
+                <SearchPalette inline active={store.active} search={inlineSearch} />
+              </div>
+              <div class="drive-search-actions flex items-center justify-end gap-2">
+                {selectMode.value
+                  ? (
+                      <div class="flex items-center gap-1">
+                        <Button variant="soft" size="sm" class="min-h-11 whitespace-nowrap" aria-label="退出多选" onClick={exitSelectMode}>
+                          <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                          {`已选 ${store.selection.count} 项`}
+                        </Button>
+                        <Button variant="ghost" shape="circle" class="size-11" aria-label={allSelected.value ? '取消全选' : '全选'} onClick={() => allSelected.value ? exitSelectMode() : selectAll()}>
+                          <Icon name={I.SELECT_ALL} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    )
+                  : (
+                      <>
+                        <div class="shrink-0">
+                          <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
+                        </div>
+                        {renderMoreTarget()}
+                      </>
+                    )}
+              </div>
+            </div>
+            <div class="drive-search-conditions flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" aria-label="搜索条件">
+              <Button
+                aria-label={conditions.value.length ? `筛选，已应用 ${conditions.value.length} 项` : '筛选'}
+                variant="ghost"
+                size="sm"
+                class="min-h-11 shrink-0 gap-1.5 px-3 text-xs font-normal sm:min-h-8"
+                onClick={() => editSearch('@')}
+              >
+                <Icon name={I.FILTER} size="xs" aria-hidden="true" />
+                筛选
+                {conditions.value.length > 0 && <span class="ui-text-muted tabular-nums">{conditions.value.length}</span>}
+              </Button>
+              <Button
+                aria-label={`修改搜索范围：${scope.value}`}
+                title={store.nav.cid === '0' ? scope.value : `${locations.folders.get(store.nav.cid)?.path ?? directory.value}（含子目录）`}
+                variant="ghost"
+                size="sm"
+                class="min-h-11 min-w-0 shrink gap-1.5 px-2 text-xs font-normal sm:min-h-8"
+                onClick={() => editSearch('@scope:')}
+              >
+                <Icon name={store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                <span class="truncate">
+                  {store.nav.cid === '0'
+                    ? '全部文件'
+                    : (
+                        <>
+                          {directory.value}
+                          <span class="hidden @[880px]:inline">及子目录</span>
+                        </>
+                      )}
+                </span>
+                <Icon name={I.EXPAND} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+              </Button>
+              {conditions.value.length > 0 && (
+                <div role="group" aria-label="已应用筛选" class={[...scrollbar('xs'), 'drive-search-chips order-last flex w-full min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap @[880px]:order-none @[880px]:w-auto @[880px]:flex-1']}>
+                  {conditions.value.map(item => (
+                    <span key={item.key} class="inline-flex shrink-0 items-center rounded-lg">
+                      <Button
+                        aria-label={`编辑${item.label}`}
+                        title={item.label}
+                        variant="ghost"
+                        size="sm"
+                        class="h-11 max-w-48 min-w-0 gap-1.5 rounded-l-lg rounded-r-none px-2 text-xs font-normal sm:h-8"
+                        onClick={() => editSearch(item.command)}
+                      >
+                        <Icon name={item.icon} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                        <span class="truncate">{item.text}</span>
+                      </Button>
+                      <Button
+                        aria-label={`移除${item.label}`}
+                        title={`移除${item.label}`}
+                        variant="ghost"
+                        size="sm"
+                        shape="square"
+                        class="size-11 rounded-l-none rounded-r-lg sm:size-8"
+                        onClick={() => clearSearch(item.key)}
+                      >
+                        <Icon name={I.CLOSE} size="xs" class="ui-text-muted" aria-hidden="true" />
+                      </Button>
+                    </span>
+                  ))}
+                  <Button variant="ghost" size="sm" class="ui-text-muted min-h-11 shrink-0 gap-1.5 px-2 text-xs font-normal sm:min-h-8" onClick={() => clearSearch()}>
+                    <Icon name={I.RESET} size="xs" aria-hidden="true" />
+                    清除筛选
+                  </Button>
+                </div>
+              )}
+              <span role="status" aria-label="搜索状态" aria-live="polite" class="drive-search-status ui-text-muted ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap tabular-nums">
+                {(store.loading || store.refreshing) && <span class="loading loading-spinner size-3" aria-hidden="true" />}
+                {summary.value}
+              </span>
+            </div>
+          </div>
+        </Header>
+      )
+    }
+
     function renderHeader(dragging: boolean) {
+      if (isSearch.value)
+        return renderSearchHeader()
       // 拖拽期间保留目录导航，提供上级目录投放目标。
       if (selectMode.value && !dragging) {
         return (
@@ -554,132 +845,39 @@ const Drive = defineComponent({
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content={searchTooltip.value}>
-              <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={() => search.open()}>
+              <Button aria-label="搜索" variant="glass-floating" shape="circle" onClick={search.open}>
                 <Icon class="text-xl" name={I.SEARCH} />
               </Button>
             </Tooltip>
-            {!isSearch.value && (
-              <div class="inline-flex">
-                <FileNewFolderButton onClick={actions.newFolder} />
+            <div class="inline-flex">
+              <FileNewFolderButton onClick={actions.newFolder} />
+            </div>
+            <div class="hidden @[480px]:inline-flex">
+              <TagFilterSelector value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
+            </div>
+            <div class="hidden @[480px]:inline-flex">
+              <FileFilterSelector value={store.query.type} onFilter={store.changeType} />
+            </div>
+            <div class="hidden @[480px]:inline-flex">
+              <FileSortSelector {...sorter.value} onSort={store.changeSort} />
+            </div>
+            {paginated.value && (
+              <div class="hidden @[480px]:inline-flex">
+                <FilePageSizeSelector {...page.value} />
               </div>
             )}
             <div class="hidden @[480px]:inline-flex">
-              <TagFilterSelector
-                value={store.tagIds}
-                onApply={store.changeTags}
-                onManage={() => router.push('/tags')}
-              />
+              <FileViewType value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
             </div>
-            {isSearch.value
-              ? paginated.value && (
-                <div class="hidden @[480px]:inline-flex">
-                  <FilePageSizeSelector {...page.value} />
-                </div>
-              )
-              : (
-                  <>
-                    <div class="hidden @[480px]:inline-flex">
-                      <FileFilterSelector value={store.query.type} onFilter={store.changeType} />
-                    </div>
-                    <div class="hidden @[480px]:inline-flex">
-                      <FileSortSelector
-                        {...sorter.value}
-                        onSort={store.changeSort}
-                      />
-                    </div>
-                    {paginated.value && (
-                      <div class="hidden @[480px]:inline-flex">
-                        <FilePageSizeSelector {...page.value} />
-                      </div>
-                    )}
-                  </>
-                )}
-            <div class="hidden @[480px]:inline-flex">
-              <FileViewType
-                value={viewType.value}
-                onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
-              />
-            </div>
-            <div class="@[480px]:hidden">
-              <Button
-                aria-label="更多操作"
-                aria-expanded={moreOpen.value}
-                aria-haspopup="dialog"
-                variant="glass-floating"
-                shape="circle"
-                onClick={() => {
-                  more.value = 'menu'
-                  moreOpen.value = true
-                }}
-              >
-                <Icon class="text-xl" name={I.MORE} />
-              </Button>
-            </div>
-            <Dialog
-              open={moreOpen.value}
-              label="更多操作"
-              inset={false}
-              size="lg"
-              onUpdate:open={value => moreOpen.value = value}
-              onClosed={() => more.value = 'menu'}
-            >
-              {{
-                default: () => (
-                  <NavigationStack
-                    fill
-                    immersive
-                    class="h-[min(32rem,calc(100dvh-1rem))] w-full"
-                    title={moreTitle.value}
-                    pageKey={more.value}
-                    depth={more.value === 'menu' ? 0 : 1}
-                    canGoBack={more.value !== 'menu'}
-                    backLabel="返回更多操作"
-                    closeLabel="关闭更多操作"
-                    onBack={() => more.value = 'menu'}
-                    onDismiss={() => moreOpen.value = false}
-                  >
-                    {renderMore()}
-                  </NavigationStack>
-                ),
-                ...(more.value === 'tags'
-                  ? {
-                      actions: () => (
-                        <>
-                          <span class="text-base-content/50 w-full basis-full text-xs max-sm:[&~.ui-button]:basis-0">
-                            {`已选 ${tagDraft.value.length} 个`}
-                          </span>
-                          <Button
-                            data-cancel-tags=""
-                            variant="glass-floating"
-                            size="sm"
-                            onClick={() => more.value = 'menu'}
-                          >
-                            取消
-                          </Button>
-                          <Button
-                            data-apply-tags=""
-                            color="primary"
-                            variant="glass-floating"
-                            size="sm"
-                            onClick={() => {
-                              store.changeTags(tagDraft.value)
-                              moreOpen.value = false
-                            }}
-                          >
-                            应用筛选
-                          </Button>
-                        </>
-                      ),
-                    }
-                  : {}),
-              }}
-            </Dialog>
+            <div class="@[480px]:hidden">{renderMoreTarget()}</div>
           </HeaderEnd>
         </Header>
       )
     }
 
     function renderFilters() {
+      if (isSearch.value)
+        return
       if (store.tagIds.length === 0 && !store.query.type)
         return
 
@@ -771,6 +969,50 @@ const Drive = defineComponent({
     }
 
     function renderList(dragging: boolean) {
+      if (isSearch.value && (store.error || (!store.loading && store.total === 0))) {
+        const feedback = store.error ? errorFeedback(store.error) : undefined
+        return (
+          <div class="drive-search-recovery flex flex-1 flex-col items-center justify-center gap-4 px-(--main-content-gutter) pt-6 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pb-20">
+            {store.error
+              ? (
+                  <>
+                    <StatusFeedback
+                      status={issue.value ? 'info' : 'error'}
+                      size={short.value ? 'xs' : 'sm'}
+                      padded={false}
+                      class="max-w-lg wrap-anywhere"
+                      message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
+                    />
+                    <div class="flex flex-col items-center gap-2">
+                      <div class="flex flex-wrap justify-center gap-2">
+                        {!issue.value && <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={() => { void store.refresh() }}>重试搜索</Button>}
+                        <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
+                      </div>
+                      {!issue.value && feedback?.onDetail && <Button variant="link" size="xs" class="ui-text-muted min-h-11 font-normal sm:min-h-8" onClick={feedback.onDetail}>{feedback.detailLabel}</Button>}
+                    </div>
+                  </>
+                )
+              : (
+                  <Empty description="没有找到匹配的文件" size="lg" showImage={!short.value} class="max-w-lg p-0">
+                    {{
+                      icon: () => <Icon name={I.SEARCH} aria-hidden="true" />,
+                      default: () => (
+                        <div class="flex flex-col items-center gap-4">
+                          <p class="ui-text-muted text-center text-sm">{filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}</p>
+                          <div class="flex flex-wrap justify-center gap-2">
+                            <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
+                            {store.nav.cid !== '0' && (
+                              <Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
+                            )}
+                          </div>
+                        </div>
+                      ),
+                    }}
+                  </Empty>
+                )}
+          </div>
+        )
+      }
       return (
         <FileList
           class="
@@ -794,10 +1036,8 @@ const Drive = defineComponent({
           onLoadMore={store.loadMore}
         >
           {{
-            ...(filtered.value && {
-              emptyAction: () => (
-                <Button variant="soft" onClick={store.clearFilters}>清除筛选</Button>
-              ),
+            ...(!isSearch.value && filtered.value && {
+              emptyAction: () => <Button variant="soft" onClick={() => store.clearFilters()}>清除筛选</Button>,
             }),
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
@@ -808,6 +1048,9 @@ const Drive = defineComponent({
                 viewType={viewType.value}
                 selectMode={selectMode.value}
                 keyword={store.isSearch || store.query.tags ? store.query.keyword : ''}
+                search={isSearch.value}
+                location={locations.folders.get(getFilesItemParent(item))}
+                onVisible={() => locations.resolve(getFilesItemParent(item))}
                 cid={store.nav.cid}
                 order={store.order}
                 asc={store.asc}
@@ -840,10 +1083,10 @@ const Drive = defineComponent({
 
     function renderBottom() {
       return (
-        <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center">
+        <div class={['drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center', isSearch.value && 'drive-search-bottom']}>
           <FloatingDock contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
-              ? <ActionBar groups={actions.groups} />
+              ? <ActionBar groups={actions.groups} class={isSearch.value ? 'max-w-[var(--drive-dock-width)]!' : undefined} />
               : (
                   <Pagination
                     currentPage={store.query.page}
@@ -874,13 +1117,14 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <Main ref={mainRef} class="drive-page relative flex min-h-screen flex-col">
+          <Main ref={mainRef} class={['drive-page relative flex flex-col', isSearch.value ? 'drive-search-page min-h-dvh' : 'min-h-screen']}>
             <UploadDropzone
-              class="flex min-h-screen flex-col"
+              class={['flex flex-col', isSearch.value ? 'min-h-dvh' : 'min-h-screen']}
               destination={uploads.location.value.value?.label}
               onFiles={dropFiles}
             >
               {renderHeader(store.active && active)}
+              {renderMoreDialog()}
               <ActionMenu
                 aria-label="文件操作"
                 groups={pathActions.groups}
@@ -889,7 +1133,7 @@ const Drive = defineComponent({
                 onUpdate:open={open => pathMenuShow.value = open}
               />
               {renderFilters()}
-              <section class="flex-1" aria-label="文件内容" onContextmenu={handleBlankContextmenu}>
+              <section class="flex flex-1 flex-col" aria-label="文件内容" aria-busy={store.loading || store.refreshing} onContextmenu={handleBlankContextmenu}>
                 {renderList(store.active && active)}
               </section>
               <ActionMenu

@@ -78,7 +78,7 @@ const FileItemThumbnail = defineComponent({
             aspect-square cursor-grab rounded-full
             group-data-[view-type=card]:absolute group-data-[view-type=card]:h-[61%]!
             group-data-[view-type=card]:rounded-full
-            group-data-[view-type=card]:border-3 group-data-[view-type=list]:size-13
+            group-data-[view-type=card]:border-3 group-data-[view-type=list]:size-[calc(var(--file-thumbnail-size,3.5rem)_-_0.25rem)]
             group-data-[view-type=list]:border
           "
           imgClass="object-top"
@@ -173,7 +173,7 @@ const FileItemThumbnail = defineComponent({
             group-data-[view-type=card]:relative
             group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[70%]
             group-data-[view-type=card]:rounded-md
-            group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-14
+            group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
             group-data-[view-type=list]:rounded-sm
             group-data-[view-type=list]:ring-1
           "
@@ -200,7 +200,7 @@ const FileItemThumbnail = defineComponent({
           <div
             class="
               group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%]
-              group-data-[view-type=list]:size-14
+              group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
             "
             data-video-cover-error-fallback=""
           >

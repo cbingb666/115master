@@ -125,6 +125,18 @@ it('一次清除类型和标签筛选并回到第一页，保留目录及无关�
   )
 })
 
+it('搜索中移除单项筛选时保留关键词、范围和其他筛选，并回到第一页', async () => {
+  const { store, router } = await setup('/drive/search/42?keyword=旅行&type=2&tags=travel&date=2026-10&suffix=png&page=3')
+  expect(store.path[0]?.name).toBe('搜索: 旅行')
+  store.selection.radio(store.items[0]!)
+
+  await store.clearFilters('type')
+
+  expect(router.currentRoute.value.path).toBe('/drive/search/42')
+  expect(router.currentRoute.value.query).toEqual({ keyword: '旅行', tags: 'travel', date: '2026-10', suffix: 'png' })
+  expect(store.selection.count).toBe(0)
+})
+
 it('刷新替换已选文件的数据后清除旧选择，避免操作不可见的旧条目', async () => {
   const { store } = await setup('/drive/42')
   store.selection.radio(store.items[0]!)
@@ -332,4 +344,21 @@ it('地址替换同时改变筛选和页码时只请求目标页且不回写第�
     expect.objectContaining({ file_label: 'tag', offset: 4, limit: 2 }),
     expect.anything(),
   )
+})
+
+it('命令搜索的组合筛选传到接口，翻页后仍保留', async () => {
+  const { store, scope, history, router } = await setup('/drive/search/42?keyword=旅行&type=4&suffix=mp4&tags=a,b&date=2026-10')
+  const filters = { cid: '42', search_value: '旅行', type: 4, suffix: 'mp4', file_label: 'a,b', date: '2026-10' }
+  expect(drive115.file.searchFiles).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, offset: 0 }), expect.anything())
+  store.changePage(2)
+  await vi.waitFor(() => expect(drive115.file.searchFiles).toHaveBeenLastCalledWith(
+    expect.objectContaining({ ...filters, offset: 2 }),
+    expect.anything(),
+  ))
+  await store.clearFilters()
+  const cleared = scope.run(() => createDriveSession(history.current.value!, router))!
+  expect(cleared.query.date).toBe('')
+  expect(cleared.query.star).toBe('')
+  expect(cleared.query.suffix).toBe('')
+  expect(store.query.date).toBe('2026-10')
 })

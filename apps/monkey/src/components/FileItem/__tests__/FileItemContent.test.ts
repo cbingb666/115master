@@ -2,32 +2,106 @@
 import type { Share } from '@115master/drive115'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { router } from '@/app/router'
 import FileItemContent from '../FileItemContent'
 
-vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
+vi.mock('@/app/router', () => ({
+  router: {
+    push: vi.fn(),
+    currentRoute: {
+      value: {
+        name: 'drive',
+        path: '/drive/search/42',
+        params: { area: 'search', cid: '42' },
+        query: { keyword: '旅行', type: '4', date: '2026-10', suffix: 'mp4', tags: 'travel', page: '3' },
+      },
+    },
+  },
+}))
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mount(n: string, ns?: string) {
+function render(data: Share.Entity.FilesItem, search = false, keyword = '', viewType: 'list' | 'card' = 'list') {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({
     render: () => h(FileItemContent, {
-      data: { n, ns, fc: 1 } as Share.Entity.FilesItem,
+      data,
+      search,
+      keyword,
+      viewType,
       pathSelect: false,
     }),
   })
   app.mount(root)
   apps.push(app)
-  return root.querySelector<HTMLElement>('[title]')!
+  return root
+}
+
+function mount(n: string, ns?: string) {
+  return render({ n, ns, fc: 1 } as Share.Entity.FilesItem).querySelector<HTMLElement>('[title]')!
 }
 
 afterEach(() => {
+  vi.clearAllMocks()
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
 })
 
 describe('fileItemContent search names', () => {
+  it.each([
+    { keyword: '旅行.mp4', ns: '' },
+    { keyword: '', ns: '<em>旅行.mp4</em>' },
+  ])('保留扩展名时仍保留跨文件名和后缀的命中范围：%j', ({ keyword, ns }) => {
+    const root = render({ fc: 1, n: '旅行.mp4', ns } as Share.Entity.FilesItem, true, keyword)
+    const name = root.querySelector<HTMLElement>('[title="旅行.mp4"]')!
+    expect(name.textContent).toBe('旅行.mp4')
+    expect([...name.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('旅行.mp4')
+  })
+
+  it('条目只显示日期时间，悬停和无障碍说明保留创建时间含义', () => {
+    const data = { fc: 1, n: '旅行.mp4', t: '2024-01-02 03:04' } as Share.Entity.FilesItem
+    for (const search of [false, true]) {
+      const root = render(data, search)
+      const time = root.querySelector<HTMLElement>('[data-tip="创建时间"]')
+      expect(time).not.toBeNull()
+      expect(time!.title).toBe('创建时间：2024-01-02 03:04')
+      expect(time!.getAttribute('aria-label')).toBe('创建时间：2024-01-02 03:04')
+      expect(time!.textContent).toBe('2024-01-02 03:04')
+      expect(root.querySelector('[data-tip="修改时间"]')).toBeNull()
+    }
+  })
+
+  it.each([false, true])('列表中大小在时间之前：search=%s', (search) => {
+    const root = render({ fc: 1, n: '旅行.mp4', s: 1024, t: '2024-01-02 03:04' } as Share.Entity.FilesItem, search)
+    expect(root.textContent).toMatch(/1 KB[\s\S]*2024-01-02 03:04/)
+  })
+
+  it('搜索卡片仍按时间、大小显示', () => {
+    const root = render({ fc: 1, n: '旅行.mp4', s: 1024, t: '2024-01-02 03:04' } as Share.Entity.FilesItem, true, '', 'card')
+    expect(root.textContent).toMatch(/2024-01-02 03:04[\s\S]*1 KB/)
+  })
+
+  it('搜索结果点标签追加筛选且保留目录、关键词及其他条件，回到第一页', () => {
+    const root = render({ fc: 1, n: '旅行.mp4', fl: [{ id: 'coast', name: '海岸' }] } as Share.Entity.FilesItem, true)
+    root.querySelector<HTMLButtonElement>('[aria-label="筛选标签：海岸"]')!.click()
+    expect(router.push).toHaveBeenCalledWith({
+      path: '/drive/search/42',
+      query: { keyword: '旅行', type: '4', date: '2026-10', suffix: 'mp4', tags: 'coast,travel', page: '1' },
+    })
+  })
+
+  it('重复点击已选标签不会重复编码，普通目录仍使用原有标签浏览入口', () => {
+    const data = { fc: 1, n: '旅行.mp4', fl: [{ id: 'travel', name: '旅行' }] } as Share.Entity.FilesItem
+    render(data, true).querySelector<HTMLButtonElement>('[aria-label="筛选标签：旅行"]')!.click()
+    expect(router.push).toHaveBeenLastCalledWith({
+      path: '/drive/search/42',
+      query: { keyword: '旅行', type: '4', date: '2026-10', suffix: 'mp4', tags: 'travel', page: '1' },
+    })
+    render(data).querySelector<HTMLButtonElement>('[aria-label="筛选标签：旅行"]')!.click()
+    expect(router.push).toHaveBeenLastCalledWith({ name: 'drive', query: { tags: 'travel' } })
+  })
+
   it.each([
     '<em style="color:red;background:yellow">Test-0</em>',
     '<font color="red" style="background:yellow">Test-0</font>',

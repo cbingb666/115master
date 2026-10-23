@@ -25,11 +25,11 @@ export interface RouteNamedMap {
     'drive',
     '/drive/:area?/:cid?',
     {
-      area?: 'all' | 'recent' | 'trash' | 'star' | 'share'
+      area?: 'all' | 'recent' | 'trash' | 'star' | 'share' | 'search'
       cid: string
     },
     {
-      area?: 'all' | 'recent' | 'trash' | 'star' | 'share'
+      area?: 'all' | 'recent' | 'trash' | 'star' | 'share' | 'search'
       cid: string
     }
   >

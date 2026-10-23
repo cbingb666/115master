@@ -8,6 +8,137 @@
   }
 }
 
+.drive-search-page {
+  --main-content-gutter: max(calc(var(--spacing) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
+  --ui-header-gutter: var(--main-content-gutter);
+  --drive-dock-width: calc(100dvw - var(--sider-width) - 1rem);
+}
+
+.drive-search-header {
+  padding-top: env(safe-area-inset-top);
+
+  [data-ui-header-content]::before {
+    bottom: -3rem;
+    opacity: 0;
+    -webkit-backdrop-filter: blur(var(--ui-glass-blur-standard));
+    backdrop-filter: blur(var(--ui-glass-blur-standard));
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 40%,
+      rgb(0 0 0 / 0.88) 58%,
+      rgb(0 0 0 / 0.5) 76%,
+      rgb(0 0 0 / 0.14) 91%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      black 40%,
+      rgb(0 0 0 / 0.88) 58%,
+      rgb(0 0 0 / 0.5) 76%,
+      rgb(0 0 0 / 0.14) 91%,
+      transparent 100%
+    );
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--color-base-100) 64%, transparent) 0%,
+      color-mix(in oklab, var(--color-base-100) 52%, transparent) 38%,
+      color-mix(in oklab, var(--color-base-100) 28%, transparent) 70%,
+      color-mix(in oklab, var(--color-base-100) 8%, transparent) 90%,
+      transparent 100%
+    );
+    animation-range: 0 3rem;
+  }
+}
+
+.drive-search-bar {
+  display: grid;
+  grid-template-areas: 'title actions' 'input input';
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.drive-search-title {
+  grid-area: title;
+  min-height: 2.75rem;
+}
+
+.drive-search-input {
+  grid-area: input;
+  width: 100%;
+  max-width: 40rem;
+  justify-self: center;
+}
+
+.drive-search-actions {
+  grid-area: actions;
+}
+
+@container (width >= 40rem) {
+  .drive-search-bar {
+    grid-template-areas: 'title input actions';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+@container (width >= 56rem) {
+  .drive-search-bar {
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, 40rem) minmax(10rem, 1fr);
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  .drive-search-header [data-ui-header-content]::before {
+    bottom: -1.5rem;
+    opacity: 1;
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .drive-search-header [data-ui-header-content]::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(to bottom, var(--color-base-100) 0%, var(--color-base-100) 55%, transparent 100%);
+  }
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .drive-search-header [data-ui-header-content]::before {
+    background: linear-gradient(to bottom, var(--color-base-100) 0%, var(--color-base-100) 55%, transparent 100%);
+  }
+}
+
+@media (pointer: coarse) {
+  .drive-search-header button,
+  .drive-search-recovery button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+  .drive-search-bottom {
+    --drive-menu-space: calc(max(1rem, env(safe-area-inset-right)) + 4rem);
+    --drive-dock-width: calc(100dvw - var(--drive-menu-space) - 1rem);
+    right: var(--drive-menu-space);
+  }
+}
+
+@media (pointer: coarse) and (height <= 30rem) {
+  .drive-search-conditions {
+    flex-wrap: nowrap;
+  }
+
+  .drive-search-chips {
+    order: 0;
+    flex: 1;
+    width: auto;
+  }
+}
+
 .drive-bottom-dock {
   /* 沉浸式底栏：控件保持悬浮，底层向列表方向羽化过渡 */
   &::before {

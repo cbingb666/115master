@@ -1,3 +1,9 @@
+@custom-variant app-compact {
+  @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+    @slot;
+  }
+}
+
 @utility app-font-time {
   font-feature-settings: 'case' 1;
   font-variant-numeric: tabular-nums;

@@ -1,13 +1,16 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeElement } from '@vueuse/core'
-import type { PropType } from 'vue'
+import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import { Button } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
-import { defineComponent, withModifiers } from 'vue'
+import { computed, defineComponent, inject, shallowRef, watch, withModifiers } from 'vue'
+import { routerKey } from 'vue-router'
+import { router as applicationRouter } from '@/app/router'
+import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
-import { getFilesItemId } from '@/utils/filesItem'
+import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
 import { appearance } from './appearance'
@@ -15,6 +18,7 @@ import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
 import { useFileItem } from './useFileItem'
+import './search.css'
 
 const FileItem = defineComponent({
   name: 'FileItem',
@@ -32,6 +36,15 @@ const FileItem = defineComponent({
       type: String,
       default: '',
     },
+    search: {
+      type: Boolean,
+      default: false,
+    },
+    location: {
+      type: Object as PropType<{ name: string, path: string }>,
+      default: undefined,
+    },
+    onVisible: Function as PropType<() => void>,
     index: {
       type: Number,
       default: 0,
@@ -110,6 +123,7 @@ const FileItem = defineComponent({
     },
   },
   setup: (props, { slots, attrs }) => {
+    const router = inject(routerKey, applicationRouter)
     const {
       itemRef,
       isVideo,
@@ -131,6 +145,15 @@ const FileItem = defineComponent({
       onExtract: props.onExtract,
     })
     const inViewport = useViewportVisibility(itemRef)
+    const parent = computed(() => getFilesItemParent(props.data))
+    const location = computed(() => props.location?.path || (parent.value === '0' ? '根目录' : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
+    const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
+    const failed = shallowRef<string>()
+
+    watch([inViewport, () => props.search, parent], ([visible, searching]) => {
+      if (visible && searching)
+        props.onVisible?.()
+    }, { immediate: true })
 
     function handleClick(event: Event) {
       if (event.target instanceof Element && event.target.closest('[data-file-tag], [data-video-cover-error-action]')) {
@@ -147,6 +170,82 @@ const FileItem = defineComponent({
     /** 触摸仅在多选态启用；路径选择模式保持禁用。 */
     function disabled(event: PointerEvent) {
       return props.pathSelect || (event.pointerType === 'touch' && !props.selectMode)
+    }
+
+    function more() {
+      return props.onMore && (
+        <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end pl-2'}>
+          <Button
+            variant={props.viewType === 'card' ? 'solid' : 'ghost'}
+            size={props.viewType === 'card' ? 'xs' : 'sm'}
+            shape="circle"
+            class={!props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100'}
+            aria-label={`更多操作：${props.data.n}`}
+            aria-haspopup="menu"
+            aria-expanded={props.menuOpen}
+            title="更多"
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation()
+              const button = event.currentTarget as HTMLElement
+              button.focus({ preventScroll: true })
+              const bounds = button.getBoundingClientRect()
+              props.onMore?.({ x: bounds.left, y: bounds.bottom })
+            }}
+          >
+            <Icon name={I.MORE} size="sm" aria-hidden="true" />
+          </Button>
+        </div>
+      )
+    }
+
+    function thumbnail() {
+      return (
+        <FileDndSource
+          items={() => props.dragPayload?.() ?? [props.data]}
+          disabled={disabled}
+        >
+          {{ default: ({ sourceProps }: { sourceProps: FileDndSourceBindings }) => (
+            <span
+              class={[`
+                  group-data-[view-type=card]:bg-base-content/10 flex items-center
+                  justify-center group-data-[select-mode=true]:touch-none
+                  group-data-[view-type=card]:relative group-data-[view-type=card]:aspect-video
+                  group-data-[view-type=card]:w-full
+                  group-data-[view-type=card]:rounded-lg group-data-[view-type=list]:relative
+                  group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
+                `, props.search && 'file-search-thumbnail']}
+              onMousedown={handleMouseDown}
+              {...sourceProps}
+            >
+              {slots.thumbnail?.({
+                data: props.data,
+                isFolder: isFolder.value,
+                isVideo: isVideo.value,
+                actressUrl: hasActressCover.value ? actressAsyncState.state.value?.url : undefined,
+                videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
+                videoCoverLoading: isVideoCoverLoading.value,
+                videoCoverError: videoCoverResult?.videoCover.error,
+                onVideoCoverRetry: videoCoverResult?.retry,
+                hasImagePreview: hasImagePreview.value,
+                onMouseDown: handleMouseDown,
+              }) ?? (
+                <FileItemThumbnail
+                  data={props.data}
+                  isFolder={isFolder.value}
+                  isVideo={isVideo.value}
+                  actressUrl={hasActressCover.value ? actressAsyncState.state.value?.url : undefined}
+                  videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
+                  videoCoverLoading={isVideoCoverLoading.value}
+                  videoCoverError={videoCoverResult?.videoCover.error}
+                  onVideoCoverRetry={videoCoverResult?.retry}
+                  hasImagePreview={hasImagePreview.value}
+                  onMouseDown={handleMouseDown}
+                />
+              )}
+            </span>
+          ) }}
+        </FileDndSource>
+      )
     }
 
     return () => (
@@ -166,6 +265,7 @@ const FileItem = defineComponent({
               appearance,
               attrs.class,
               props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-action]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-action]]:bottom-0',
+              props.search && 'file-search-item',
             ]}
             data-checked={props.checked}
             data-dragging={props.dragging}
@@ -178,6 +278,13 @@ const FileItem = defineComponent({
             aria-posinset={props.index + 1}
             aria-setsize={props.setsize || undefined}
             role="listitem"
+            onClick={(event) => {
+              if (!props.search || event.defaultPrevented)
+                return
+              if (event.target instanceof Element && event.target.closest('a, button, input, label'))
+                return
+              handleClick(event)
+            }}
             onContextmenu={event => props.onContextmenu(event)}
           >
             {/* 复选框 */}
@@ -193,10 +300,67 @@ const FileItem = defineComponent({
               onEnter={open}
             />
 
-            {/* 链接区域 */}
-            <Link
-              class={[
-                `
+            {props.search
+              ? (
+                  <>
+                    {thumbnail()}
+                    <FileItemContent
+                      data={props.data}
+                      keyword={props.keyword}
+                      search
+                      viewType={props.viewType}
+                      pathSelect={props.pathSelect}
+                    >
+                      {{
+                        name: ({ content }: { content: VNodeChild }) => (
+                          <Link
+                            class="file-search-link focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2"
+                            {...link.value}
+                            draggable={false}
+                            onClickCapture={withModifiers(handleClick, ['prevent'])}
+                          >
+                            {content}
+                          </Link>
+                        ),
+                        location: () => (
+                          parent.value
+                            ? (
+                                <Button
+                                  variant="link"
+                                  size="sm"
+                                  aria-label={`打开所在文件夹：${props.data.n}`}
+                                  title={`打开所在文件夹：${location.value}`}
+                                  class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
+                                  onClick={(event: MouseEvent) => {
+                                    event.stopPropagation()
+                                    void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
+                                  }}
+                                >
+                                  {avatar.value && avatar.value !== failed.value && (
+                                    <img
+                                      src={avatar.value}
+                                      alt=""
+                                      aria-hidden="true"
+                                      class="border-base-content/10 size-4 shrink-0 rounded-full border object-cover object-top"
+                                      draggable={false}
+                                      onError={(event) => {
+                                        failed.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
+                                      }}
+                                    />
+                                  )}
+                                  <span class="min-w-0 truncate">{props.viewType === 'card' ? props.location?.name || location.value : location.value}</span>
+                                </Button>
+                              )
+                            : <span class="file-search-location ui-text-muted min-w-0 truncate text-xs">{location.value}</span>
+                        ),
+                      }}
+                    </FileItemContent>
+                  </>
+                )
+              : (
+                  <Link
+                    class={[
+                      `
             focus-visible:outline-primary
             cursor-default
             group-data-[select-mode=true]:cursor-pointer group-data-[view-type=card]:flex
@@ -207,92 +371,28 @@ const FileItem = defineComponent({
             group-data-[view-type=list]:py-1
             focus:outline-none focus-visible:outline-2
           `,
-                inViewport.value
-                  ? 'group-data-[view-type=list]:transition-[padding-left] group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-out motion-reduce:transition-none'
-                  : '',
-                props.selectMode && props.viewType === 'list' ? 'pl-9' : '',
-              ]}
-              {...link.value}
-              draggable={false}
-              onClickCapture={withModifiers(handleClick, ['prevent'])}
-            >
-              {/* 缩略图容器 */}
-              <FileDndSource
-                items={() => props.dragPayload?.() ?? [props.data]}
-                disabled={disabled}
-              >
-                {{ default: ({ sourceProps }: { sourceProps: FileDndSourceBindings }) => (
-                  <span
-                    class="
-                  group-data-[view-type=card]:bg-base-content/10 flex items-center
-                  justify-center group-data-[select-mode=true]:touch-none
-                  group-data-[view-type=card]:relative group-data-[view-type=card]:aspect-video
-                  group-data-[view-type=card]:w-full
-                  group-data-[view-type=card]:rounded-lg group-data-[view-type=list]:relative
-                  group-data-[view-type=list]:size-14
-                "
-                    onMousedown={handleMouseDown}
-                    {...sourceProps}
+                      inViewport.value
+                        ? 'group-data-[view-type=list]:transition-[padding-left] group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-out motion-reduce:transition-none'
+                        : '',
+                      props.selectMode && props.viewType === 'list' ? 'pl-9' : '',
+                    ]}
+                    {...link.value}
+                    draggable={false}
+                    onClickCapture={withModifiers(handleClick, ['prevent'])}
                   >
-                    {slots.thumbnail?.({
-                      data: props.data,
-                      isFolder: isFolder.value,
-                      isVideo: isVideo.value,
-                      actressUrl: hasActressCover.value ? actressAsyncState.state.value?.url : undefined,
-                      videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
-                      videoCoverLoading: isVideoCoverLoading.value,
-                      videoCoverError: videoCoverResult?.videoCover.error,
-                      onVideoCoverRetry: videoCoverResult?.retry,
-                      hasImagePreview: hasImagePreview.value,
-                      onMouseDown: handleMouseDown,
-                    }) ?? (
-                      <FileItemThumbnail
-                        data={props.data}
-                        isFolder={isFolder.value}
-                        isVideo={isVideo.value}
-                        actressUrl={hasActressCover.value ? actressAsyncState.state.value?.url : undefined}
-                        videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
-                        videoCoverLoading={isVideoCoverLoading.value}
-                        videoCoverError={videoCoverResult?.videoCover.error}
-                        onVideoCoverRetry={videoCoverResult?.retry}
-                        hasImagePreview={hasImagePreview.value}
-                        onMouseDown={handleMouseDown}
-                      />
-                    )}
-                  </span>
-                ) }}
-              </FileDndSource>
+                    {thumbnail()}
 
-              {/* 内容区域 */}
-              <FileItemContent
-                data={props.data}
-                keyword={props.keyword}
-                pathSelect={props.pathSelect}
-              />
-            </Link>
-            {props.onMore && (
-              <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : 'flex w-11 shrink-0 items-center justify-end pl-2'}>
-                <Button
-                  variant={props.viewType === 'card' ? 'solid' : 'ghost'}
-                  size={props.viewType === 'card' ? 'xs' : 'sm'}
-                  shape="circle"
-                  class={!props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100'}
-                  aria-label={`更多操作：${props.data.n}`}
-                  aria-haspopup="menu"
-                  aria-expanded={props.menuOpen}
-                  title="更多"
-                  onClick={(event: MouseEvent) => {
-                    event.stopPropagation()
-                    const button = event.currentTarget as HTMLElement
-                    button.focus({ preventScroll: true })
-                    const bounds = button.getBoundingClientRect()
-                    props.onMore?.({ x: bounds.left, y: bounds.bottom })
-                  }}
-                >
-                  <Icon name={I.MORE} size="sm" aria-hidden="true" />
-                </Button>
-              </div>
-            )}
+                    {/* 内容区域 */}
+                    <FileItemContent
+                      data={props.data}
+                      keyword={props.keyword}
+                      search={props.search}
+                      viewType={props.viewType}
+                      pathSelect={props.pathSelect}
+                    />
+                  </Link>
+                )}
+            {more()}
           </div>
         ) }}
       </FileDndTarget>

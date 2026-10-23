@@ -16,16 +16,16 @@ const DesktopSider = defineComponent({
           bg-base-200
           border-base-content/10
           ui-z-header
-          fixed
-          top-2 bottom-2
-          left-2 flex
+          app-compact:hidden
+          fixed top-2
+          bottom-2 left-2
+          flex
           w-[calc(var(--sider-width)-var(--spacing)*2)]
           flex-col
           rounded-2xl
           border
           px-4
           pb-4
-          max-sm:hidden
         "
       >
         {slots.default?.()}

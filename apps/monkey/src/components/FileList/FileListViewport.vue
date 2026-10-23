@@ -53,7 +53,7 @@ import type { MaybeElement } from '@vueuse/core'
 import type { VNodeChild } from 'vue'
 import { Empty, Progress, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
-import { breakpointsTailwind, unrefElement, useBreakpoints, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
+import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { group } from './layout'
@@ -104,19 +104,25 @@ defineSlots<{
 const track = ref<HTMLElement>()
 const sentinel = ref<HTMLElement>()
 const margin = shallowRef(0)
+const width = shallowRef(0)
 const focus = shallowRef<number>()
 const paused = shallowRef(!props.active)
 let offset = 0
-const breakpoints = useBreakpoints(breakpointsTailwind)
-const sm = breakpoints.greaterOrEqual('sm')
-const xxl = breakpoints.greaterOrEqual('2xl')
-const columns = computed(() => props.viewType === 'list' ? 1 : props.columns ?? (xxl.value ? 5 : sm.value ? 4 : 2))
-const gap = computed(() => props.viewType === 'list' ? 4 : sm.value ? 16 : 8)
+const gap = computed(() => props.viewType === 'list' ? 4 : width.value >= 640 ? 16 : 8)
+/** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
+const columns = computed(() => props.viewType === 'list'
+  ? 1
+  : props.columns ?? Math.max(
+    width.value >= 320 + gap.value ? 2 : 1,
+    Math.floor((width.value + gap.value) / (200 + gap.value)),
+  ))
 const rows = computed(() => group(props.items, columns.value))
 
 watch(() => props.active, (active) => {
-  if (active)
+  if (active) {
+    void nextTick(updateMargin)
     return
+  }
   paused.value = true
   offset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
 }, { flush: 'sync' })
@@ -138,12 +144,14 @@ function range(value: Range) {
 function updateMargin() {
   if (!props.active || !track.value)
     return
+  const rect = track.value.getBoundingClientRect()
+  width.value = rect.width
   const scroll = props.getScrollElement?.()
   if (!scroll) {
-    margin.value = track.value.getBoundingClientRect().top + window.scrollY
+    margin.value = rect.top + window.scrollY
     return
   }
-  margin.value = track.value.getBoundingClientRect().top
+  margin.value = rect.top
     - scroll.getBoundingClientRect().top
     + scroll.scrollTop
     - scroll.clientTop

@@ -28,7 +28,7 @@ export interface TopShortcut {
   file_id: string
 }
 
-/** 获取文件搜索结果请求参数 */
+/** 获取文件搜索结果请求参数。此接口忽略 star，星标应使用文件列表接口。 */
 export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   /** 空间ID */
   aid: number
@@ -38,9 +38,7 @@ export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   suffix?: string
   /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍；99.其他 */
   type?: number
-  /** 是否星标 */
-  star?: number
-  /** 搜索内容 */
+  /** 搜索内容；为空时需提供 date 或 file_label，type/suffix/cid 不能单独触发搜索。 */
   search_value: string
   /** 是否统计目录数，这样就会增加 "folder_count" 和 "file_count" 字段作为统计 */
   count_folders?: 0 | 1

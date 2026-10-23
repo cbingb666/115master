@@ -1,0 +1,21 @@
+.search-palette-field {
+  border-inline-width: 0;
+}
+
+.search-palette-field:not(:has(input[aria-invalid='true'])) {
+  --ui-field-accent: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+
+  border-bottom-width: 1px;
+  border-bottom-color: var(--ui-field-accent);
+}
+
+.search-palette-field-collapsed:not(:has(input[aria-invalid='true'])) {
+  border-bottom-color: transparent;
+}
+
+@media (forced-colors: active) {
+  .search-palette-field:has(input:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

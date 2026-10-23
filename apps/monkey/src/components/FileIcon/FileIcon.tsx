@@ -25,7 +25,7 @@ export default defineComponent({
           <Image
             class={[
               'relative cursor-grab',
-              props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%] group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-14',
+              props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%] group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
             ]}
             src={icon}
             fit="contain"
@@ -41,7 +41,7 @@ export default defineComponent({
           class={[
             'relative cursor-grab',
             !folder && 'object-contain',
-            props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-14',
+            props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
             !folder && !props.fill && 'group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)]',
           ]}
           onMousedown={props.onMouseDown}

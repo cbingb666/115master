@@ -32,6 +32,58 @@ const meta = preview.meta({
 
 export const Default = meta.story({})
 
+export const Responsive = meta.story({
+  name: '卡片随容器宽度排版',
+  args: { viewType: 'card' },
+  parameters: { controls: { disable: true } },
+  render: args => ({
+    components: { FileList },
+    setup() {
+      const scroll = ref<HTMLElement>()
+      const width = ref('wide')
+      const widths: Record<string, string> = { wide: 'w-[880px]', medium: 'w-[660px]', narrow: 'w-[352px]' }
+      return { args, scroll, width, widths, getScrollElement: () => scroll.value }
+    },
+    template: `
+      <div class="space-y-4">
+        <div class="flex flex-wrap gap-2" aria-label="容器宽度">
+          <button type="button" class="btn btn-sm" @click="width = 'wide'">宽容器</button>
+          <button type="button" class="btn btn-sm" @click="width = 'medium'">中容器</button>
+          <button type="button" class="btn btn-sm" @click="width = 'narrow'">窄容器</button>
+        </div>
+        <section ref="scroll" aria-label="卡片文件浏览" class="h-96 max-w-full overflow-auto" :class="widths[width]">
+          <FileList v-bind="args" :get-scroll-element="getScrollElement">
+            <template #item="{ item }"><article role="listitem" :aria-label="item.n" class="bg-base-200 flex h-40 min-w-0 items-center justify-center rounded-lg p-4">{{ item.n }}</article></template>
+          </FileList>
+        </section>
+      </div>
+    `,
+  }),
+})
+
+Responsive.test('fits cards to the available container width and retains their nodes while resizing', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    await page.viewport(1280, 800)
+    const first = await canvas.findByRole('listitem', { name: '文件 1' })
+    for (const [name, count] of [['宽容器', 4], ['中容器', 3], ['窄容器', 2]] as const) {
+      await userEvent.click(canvas.getByRole('button', { name }))
+      await waitFor(() => {
+        const top = first.getBoundingClientRect().top
+        expect(canvas.getByRole('listitem', { name: `文件 ${count}` }).getBoundingClientRect().top).toBe(top)
+        expect(canvas.getByRole('listitem', { name: `文件 ${count + 1}` }).getBoundingClientRect().top).toBeGreaterThan(top)
+        expect(first.getBoundingClientRect().width).toBeGreaterThanOrEqual(160)
+      })
+      await expect(canvas.getByRole('listitem', { name: '文件 1' })).toBe(first)
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
 export const Retained = meta.story({
   name: '保留历史页面',
   parameters: { controls: { disable: true } },

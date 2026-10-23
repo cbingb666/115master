@@ -1,6 +1,6 @@
 import type { InjectionKey, ShallowRef } from 'vue'
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
-import { onScopeDispose, shallowRef } from 'vue'
+import { computed, onScopeDispose, shallowRef } from 'vue'
 
 export interface DriveEntry {
   id: number
@@ -20,7 +20,7 @@ export function createDriveHistory(router: Router) {
   const entries = shallowRef<DriveEntry[]>([])
   const current = shallowRef<DriveEntry>()
   const records: { route: RouteLocationNormalizedLoaded, entry?: DriveEntry }[] = []
-  let cursor = 0
+  const cursor = shallowRef(0)
   let serial = 0
   const history = router.options.history
   const marker = '115masterDrivePosition'
@@ -28,7 +28,7 @@ export function createDriveHistory(router: Router) {
   const replace = history.replace
   function position() {
     const value = history.state[marker]
-    return typeof value === 'number' ? value : cursor
+    return typeof value === 'number' ? value : cursor.value
   }
   // 每个真实 history entry 带自己的位置；被取消的导航不能覆盖另一场 pop。
   replace.call(history, history.location, { ...history.state, [marker]: 0 })
@@ -47,11 +47,11 @@ export function createDriveHistory(router: Router) {
     const target = position()
     const previous = current.value
     const record = records[target]
-    const travelling = target !== cursor && record !== undefined
+    const travelling = target !== cursor.value && record !== undefined
     const retained = record?.entry && key(record.entry.route.value) === key(route)
       ? record.entry
       : previous && (key(previous.route.value) === key(route)
-        || (target === cursor && previous.route.value.path === route.path && records.filter(record => record.entry === previous).length === 1))
+        || (target === cursor.value && previous.route.value.path === route.path && records.filter(record => record.entry === previous).length === 1))
         ? previous
         : undefined
     const entry = route.name === 'drive'
@@ -65,10 +65,10 @@ export function createDriveHistory(router: Router) {
       entry.active.value = true
       if (!travelling)
         entry.route.value = route
-      if (travelling && target > cursor && previous !== entry)
+      if (travelling && target > cursor.value && previous !== entry)
         entry.refresh.value++
     }
-    cursor = target
+    cursor.value = target
     entries.value = [...new Set(records.flatMap(record => record.entry ? [record.entry] : []))]
   }
 
@@ -86,15 +86,18 @@ export function createDriveHistory(router: Router) {
     entries.value.forEach(entry => entry.active.value = false)
   })
 
+  const previous = computed(() => records.slice(0, cursor.value).reduce((found, record, index) => record.entry && record.entry !== current.value && !record.route.query._modal && !record.route.query.fb_cid ? index : found, -1))
+  const canBack = computed(() => previous.value >= 0)
+
   function back() {
-    const index = records.slice(0, cursor).reduce((found, record, index) => record.entry && !record.route.query._modal && !record.route.query.fb_cid ? index : found, -1)
+    const index = previous.value
     if (index < 0)
       return false
-    router.go(index - cursor)
+    router.go(index - cursor.value)
     return true
   }
 
-  return { entries, current, back }
+  return { entries, current, canBack, back }
 }
 
 export type DriveHistory = ReturnType<typeof createDriveHistory>

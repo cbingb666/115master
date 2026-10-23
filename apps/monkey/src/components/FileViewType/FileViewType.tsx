@@ -1,3 +1,4 @@
+import type { ButtonProps } from '@115master/ui'
 import type { PropType } from 'vue'
 import { Button, Tooltip } from '@115master/ui'
 import { useCycleList } from '@vueuse/core'
@@ -23,6 +24,10 @@ const VIEW_TYPE_VALUES = VIEW_TYPE_OPTIONS.map(option => option.value)
 const FileViewType = defineComponent({
   name: 'FileViewType',
   props: {
+    variant: {
+      type: String as PropType<ButtonProps['variant']>,
+      default: 'glass-floating',
+    },
     value: {
       type: String as PropType<ViewType>,
       default: 'list',
@@ -60,7 +65,7 @@ const FileViewType = defineComponent({
       <Tooltip content={currentOption.value.name}>
         <Button
           aria-label={`切换布局，当前${currentOption.value.name}`}
-          variant="glass-floating"
+          variant={props.variant}
           shape="circle"
           onClick={handleCycle}
         >

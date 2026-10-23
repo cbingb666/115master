@@ -52,6 +52,29 @@ async function travel(router: Awaited<ReturnType<typeof setup>>['router'], delta
   await completed
 }
 
+it('返回能力只计算不同文件页，忽略当前页面的弹窗历史', async () => {
+  const { router, history } = await setup()
+  expect(history.canBack.value).toBe(false)
+  await router.push({ query: { ...router.currentRoute.value.query, _modal: 'dialog' } })
+  await router.push({ query: { ...router.currentRoute.value.query, fb_cid: '42' } })
+  expect(history.canBack.value).toBe(false)
+  expect(history.back()).toBe(false)
+  await router.push('/drive/42')
+  expect(history.canBack.value).toBe(true)
+  const completed = new Promise<void>((resolve) => {
+    const remove = router.afterEach(() => {
+      remove()
+      resolve()
+    })
+  })
+  expect(history.back()).toBe(true)
+  await completed
+  expect(router.currentRoute.value.fullPath).toBe('/drive/search/0?keyword=film&page=3')
+  expect(history.canBack.value).toBe(false)
+  await travel(router, 3)
+  expect(history.canBack.value).toBe(true)
+})
+
 it('浏览器前进刷新已有会话，弹窗前后退不刷新底层列表', async () => {
   const { router, history } = await setup()
   const original = history.current.value!

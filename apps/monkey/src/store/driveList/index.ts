@@ -80,6 +80,8 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     suffix: field('suffix', ''),
     type: field('type', ''),
     tags: field('tags', ''),
+    date: field('date', ''),
+    star: field('star', ''),
     page: entry
       ? ref(Math.max(1, Number(route.value.query.page) || 1))
       : useRouteQuery<number>('page', 1, { transform: Number }),
@@ -123,6 +125,8 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       suffix: query.suffix,
       type: query.type,
       tags: tagIds,
+      date: query.date,
+      star: query.star,
     },
     onSortError: cause => appLogger.warn(
       '排序保存失败',
@@ -144,12 +148,12 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   const hasMore = list.hasMore
 
   const path = computed((): Share.Entity.PathItem[] => {
-    if (query.tags.value)
-      return [virtualPath('0', `标签： ${tagNames.value.join('、')}`)]
     if (isSearch.value) {
       const keyword = query.keyword.value.trim()
       return [virtualPath('0', keyword ? `搜索: ${keyword}` : '搜索')]
     }
+    if (query.tags.value)
+      return [virtualPath('0', `标签： ${tagNames.value.join('、')}`)]
     if (nav.area.value === 'star')
       return [virtualPath('0', '星标')]
     return list.path.value
@@ -185,14 +189,13 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     })
   }
 
-  function clearFilters() {
+  function clearFilters(key?: 'type' | 'tags' | 'suffix' | 'date' | 'star') {
     selection.clear()
     return router.push({
       query: {
         ...router.currentRoute.value.query,
         page: undefined,
-        type: undefined,
-        tags: undefined,
+        ...Object.fromEntries((key ? [key] : ['type', 'tags', 'suffix', 'date', 'star']).map(key => [key, undefined])),
       },
     })
   }
@@ -260,6 +263,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     beginRefresh,
     query,
     tagIds,
+    tagNames,
     nav,
     selection,
     items,

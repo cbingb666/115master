@@ -34,7 +34,7 @@ const meta = preview.meta({
 export const Default = meta.story({})
 
 export const Metadata = meta.story({
-  name: '大小与修改时间',
+  name: '时间与文件大小',
   parameters: { controls: { disable: true } },
   render: () => ({
     components: { DndRoot, FileItem },
@@ -56,7 +56,7 @@ export const Metadata = meta.story({
   }),
 })
 
-Metadata.test('separates sizes and dates without overflowing narrow file rows', async ({ canvasElement }) => {
+Metadata.test('places sizes before time without overflowing narrow file rows', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   try {
@@ -73,7 +73,9 @@ Metadata.test('separates sizes and dates without overflowing narrow file rows', 
         await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
         if (index === 2)
           continue
-        const size = within(row).getByText(['1 KB', '2 MB', '', '1.25 GB'][index]!).getBoundingClientRect()
+        const bytes = within(row).getByText(['1 KB', '2 MB', '', '1.25 GB'][index]!)
+        const size = bytes.getBoundingClientRect()
+        await expect(bytes.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
         await expect(size.left).toBeGreaterThanOrEqual(bounds.left)
         await expect(size.right).toBeLessThanOrEqual(bounds.right)
         if (Math.abs(time.top - size.top) < 1) {
@@ -89,16 +91,228 @@ Metadata.test('separates sizes and dates without overflowing narrow file rows', 
   }
 })
 
-Metadata.test('aligns desktop modification times with the right edge of each row', async ({ canvasElement }) => {
+Metadata.test('aligns desktop size and time columns across rows with missing sizes', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   try {
     await page.viewport(1024, 844)
+    const columns: { time: number, size?: number }[] = []
     for (const [index, row] of within(canvasElement).getAllByRole('listitem').entries()) {
       const date = within(row).getByText(`${2020 + index}-01-01 08:00`)
+      const time = date.getBoundingClientRect()
       const range = document.createRange()
       range.selectNodeContents(date)
       await expect(Math.abs(range.getBoundingClientRect().right - row.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
+      if (index === 2) {
+        columns.push({ time: time.left })
+        continue
+      }
+      const bytes = within(row).getByText(['1 KB', '2 MB', '', '1.25 GB'][index]!)
+      const size = bytes.getBoundingClientRect()
+      range.selectNodeContents(bytes)
+      await expect(Math.abs(range.getBoundingClientRect().right - size.right)).toBeLessThanOrEqual(1)
+      await expect(bytes.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      await expect(time.left - size.right).toBeGreaterThanOrEqual(8)
+      columns.push({ time: time.left, size: size.right })
+    }
+    for (const column of columns) {
+      await expect(column.time).toBeCloseTo(columns[0]!.time, 0)
+      if (column.size !== undefined)
+        await expect(column.size).toBeCloseTo(columns[0]!.size!, 0)
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+const results = [
+  { ...data, fid: 'search-travel', cid: '0', n: '旅行记录.mp4', s: 1024, t: '2024-01-02 03:04', is_top: 1, m: 1, fl: [{ id: 'travel', name: '旅行', color: '#ff6666' }] },
+  { ...data, fid: 'search-long', cid: '0', n: '旅行记录-春季山间徒步与沿途风景合集-归档记录.txt', s: 2 * 1024 ** 2, t: '2023-01-02 03:04' },
+  { ...data, fid: 'search-empty', cid: '0', n: '未提供大小.txt', t: '2022-01-02 03:04' },
+] as Share.Entity.FilesItem[]
+
+export const SearchResults = meta.story({
+  name: '搜索结果信息层级',
+  parameters: { controls: { disable: true } },
+  render: () => ({
+    components: { DndRoot, FileItem, Icon },
+    setup: () => ({ views: ['list', 'card'], files: results, I, more: () => {} }),
+    template: `
+      <DndRoot>
+        <div class="grid max-w-3xl gap-8 p-4">
+          <section v-for="view in views" :key="view" :aria-label="view === 'list' ? '列表搜索结果' : '卡片搜索结果'">
+            <h2 class="mb-3 text-sm font-medium">{{ view === 'list' ? '列表搜索结果' : '卡片搜索结果' }}</h2>
+            <div role="list" :aria-label="view === 'list' ? '搜索列表' : '搜索卡片'" :class="view === 'card' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : ''">
+              <FileItem v-for="(file, index) in view === 'list' ? files : files.slice(0, 1)" :key="file.fid" :data="file" :index="index" search :view-type="view" :location="{ name: '根目录', path: '根目录' }" :on-more="more">
+                <template #thumbnail><span class="flex size-full items-center justify-center" role="img" aria-label="文件图标"><Icon :name="I.DOCUMENT" size="custom" class="ui-text-muted size-10 max-h-full max-w-full" aria-hidden="true" /></span></template>
+              </FileItem>
+            </div>
+          </section>
+        </div>
+      </DndRoot>
+    `,
+  }),
+})
+
+SearchResults.test('places the folder below the filename and status below the folder with independent controls', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 844)
+      for (const list of within(canvasElement).getAllByRole('list')) {
+        for (const [index, row] of within(list).getAllByRole('listitem').entries()) {
+          const canvas = within(row)
+          const name = canvas.getByTitle(results[index]!.n)
+          const folder = canvas.getByRole('button', { name: `打开所在文件夹：${results[index]!.n}` })
+          const filename = name.getBoundingClientRect()
+          const location = folder.getBoundingClientRect()
+          await expect(location.top).toBeGreaterThanOrEqual(filename.bottom)
+          await expect(location.top - filename.bottom).toBeLessThanOrEqual(5)
+          await expect(location.left).toBeCloseTo(filename.left, 0)
+          await expect(name.compareDocumentPosition(folder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+          await expect(folder.closest('a')).toBeNull()
+          await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+          if (index !== 0)
+            continue
+          const label = canvas.getByRole('button', { name: '筛选标签：旅行' })
+          for (const status of [canvas.getByText('已置顶'), canvas.getByText('已星标'), label]) {
+            await expect(status.getBoundingClientRect().top).toBeGreaterThanOrEqual(location.bottom)
+            await expect(folder.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+          }
+          await expect(label.closest('a')).toBeNull()
+        }
+      }
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+SearchResults.test('aligns five desktop columns for icon, content, size, time and more', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1024, 844)
+    const columns: { time: number, size?: number, more: number }[] = []
+    for (const [index, row] of within(within(canvasElement).getByRole('list', { name: '搜索列表' })).getAllByRole('listitem').entries()) {
+      const canvas = within(row)
+      const icon = canvas.getByRole('img', { name: '文件图标' }).getBoundingClientRect()
+      const name = canvas.getByTitle(results[index]!.n).getBoundingClientRect()
+      const folder = canvas.getByRole('button', { name: `打开所在文件夹：${results[index]!.n}` }).getBoundingClientRect()
+      const date = canvas.getByLabelText(`创建时间：${results[index]!.t}`)
+      const time = date.getBoundingClientRect()
+      const more = canvas.getByRole('button', { name: `更多操作：${results[index]!.n}` }).getBoundingClientRect()
+      await expect(icon.right).toBeLessThanOrEqual(name.left)
+      await expect(folder.right).toBeLessThanOrEqual(time.left)
+      await expect(time.right).toBeLessThanOrEqual(more.left)
+      await expect(Math.abs(time.top + time.height / 2 - (icon.top + icon.height / 2))).toBeLessThanOrEqual(1)
+      await expect(Math.abs(more.top + more.height / 2 - (icon.top + icon.height / 2))).toBeLessThanOrEqual(1)
+      if (!results[index]!.s) {
+        columns.push({ time: time.left, more: more.left })
+        continue
+      }
+      const bytes = canvas.getByText(index === 0 ? '1 KB' : '2 MB')
+      const size = bytes.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(bytes)
+      await expect(Math.abs(range.getBoundingClientRect().right - size.right)).toBeLessThanOrEqual(1)
+      await expect(bytes.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      await expect(name.right).toBeLessThanOrEqual(size.left)
+      if (index === 0) {
+        for (const status of [canvas.getByText('已置顶'), canvas.getByText('已星标'), canvas.getByRole('button', { name: '筛选标签：旅行' })]) {
+          await expect(status.getBoundingClientRect().left).toBeGreaterThanOrEqual(name.left)
+          await expect(status.getBoundingClientRect().right).toBeLessThanOrEqual(size.left)
+        }
+      }
+      await expect(size.right).toBeLessThanOrEqual(time.left)
+      await expect(Math.abs(size.top + size.height / 2 - (time.top + time.height / 2))).toBeLessThanOrEqual(1)
+      columns.push({ time: time.left, size: size.right, more: more.left })
+    }
+    for (const column of columns) {
+      await expect(column.time).toBeCloseTo(columns[0]!.time, 0)
+      await expect(column.more).toBeCloseTo(columns[0]!.more, 0)
+      if (column.size !== undefined)
+        await expect(column.size).toBeCloseTo(columns[0]!.size!, 0)
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+SearchResults.test('stacks size above time in one mobile column between file content and more', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    for (const width of [320, 390, 640, 767]) {
+      await page.viewport(width, 844)
+      const columns: { left: number, right: number }[] = []
+      const list = within(canvasElement).getByRole('list', { name: '搜索列表' })
+      for (const [index, row] of within(list).getAllByRole('listitem').entries()) {
+        const canvas = within(row)
+        const date = canvas.getByLabelText(`创建时间：${results[index]!.t}`)
+        const time = date.getBoundingClientRect()
+        const name = canvas.getByTitle(results[index]!.n).getBoundingClientRect()
+        const folder = canvas.getByRole('button', { name: `打开所在文件夹：${results[index]!.n}` }).getBoundingClientRect()
+        const more = canvas.getByRole('button', { name: `更多操作：${results[index]!.n}` }).getBoundingClientRect()
+        await expect(name.right).toBeLessThanOrEqual(time.left)
+        await expect(folder.right).toBeLessThanOrEqual(time.left)
+        await expect(time.right).toBeLessThanOrEqual(more.left)
+        await expect(more.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+        await expect(date.scrollWidth).toBeLessThanOrEqual(date.clientWidth)
+        await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+        columns.push({ left: time.left, right: time.right })
+        if (index === 0) {
+          for (const status of [canvas.getByText('已置顶'), canvas.getByText('已星标'), canvas.getByRole('button', { name: '筛选标签：旅行' })]) {
+            await expect(status.getBoundingClientRect().left).toBeGreaterThanOrEqual(name.left)
+            await expect(status.getBoundingClientRect().right).toBeLessThanOrEqual(time.left)
+          }
+        }
+        if (!results[index]!.s)
+          continue
+        const size = canvas.getByText(index === 0 ? '1 KB' : '2 MB').getBoundingClientRect()
+        await expect(time.top).toBeGreaterThanOrEqual(size.bottom)
+        await expect(size.left).toBeCloseTo(time.left, 0)
+        await expect(size.right).toBeCloseTo(time.right, 0)
+      }
+      for (const column of columns) {
+        await expect(column.left).toBeCloseTo(columns[0]!.left, 0)
+        await expect(column.right).toBeCloseTo(columns[0]!.right, 0)
+      }
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+SearchResults.test('keeps time before right-aligned size in cards', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    for (const width of [320, 1024]) {
+      await page.viewport(width, 844)
+      const row = within(within(canvasElement).getByRole('list', { name: '搜索卡片' })).getByRole('listitem')
+      const canvas = within(row)
+      const date = canvas.getByLabelText('创建时间：2024-01-02 03:04')
+      const bytes = canvas.getByText('1 KB')
+      const name = canvas.getByTitle('旅行记录.mp4').closest('a')
+      if (!name)
+        throw new Error('Search result did not render its filename link')
+      const time = date.getBoundingClientRect()
+      const size = bytes.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(bytes)
+      await expect(date.compareDocumentPosition(bytes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      await expect(Math.abs(range.getBoundingClientRect().right - name.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
+      if (Math.abs(time.top - size.top) < 1) {
+        await expect(size.left - time.right).toBeGreaterThanOrEqual(8)
+        continue
+      }
+      await expect(size.top).toBeGreaterThanOrEqual(time.bottom)
     }
   }
   finally {
@@ -112,41 +326,49 @@ export const StripedRows = meta.story({
   render: () => ({
     components: { DndRoot, FileItem },
     setup: () => ({
+      searches: [false, true],
       files: Array.from({ length: 4 }, (_, index) => ({ ...data, fid: `file-${index}`, n: `记录 ${index + 1}.txt` })),
     }),
     template: `
       <DndRoot>
         <p>文件列表悬停反馈</p>
-        <div role="list" aria-label="文件列表">
-          <FileItem v-for="(file, index) in files" :key="file.fid" :data="file" :index="index" :checked="index >= 2" />
-        </div>
+        <section v-for="search in searches" :key="String(search)" class="mb-4">
+          <h2>{{ search ? '搜索列表' : '常规列表' }}</h2>
+          <div role="list" :aria-label="search ? '搜索文件列表' : '常规文件列表'">
+            <FileItem v-for="(file, index) in files" :key="file.fid" :data="file" :index="index" :search="search" :checked="index >= 2" />
+          </div>
+        </section>
       </DndRoot>
     `,
   }),
 })
 
-StripedRows.test('highlights both stripes on hover and preserves selection', async ({ canvasElement }) => {
+StripedRows.test('shows alternating rows and preserves hover and selection in normal and search lists', async ({ canvasElement }) => {
   /** 原生指针移动才能触发浏览器 CSS :hover。 */
   const { page } = await import('vitest/browser')
   const canvas = within(canvasElement)
-  const rows = canvas.getAllByRole('listitem')
   const outside = page.getByText('文件列表悬停反馈')
   await outside.hover()
-  const colors: string[] = []
-  for (const row of rows) {
-    const before = getComputedStyle(row).backgroundColor
-    await page.elementLocator(row).hover()
-    await expect(row.getAnimations()).toHaveLength(0)
-    const hovered = getComputedStyle(row).backgroundColor
-    await expect(hovered).not.toBe(before)
-    colors.push(hovered)
-    await outside.hover()
-    await expect(row.getAnimations()).toHaveLength(0)
-    await expect(getComputedStyle(row).backgroundColor).toBe(before)
+  for (const list of canvas.getAllByRole('list')) {
+    const rows = within(list).getAllByRole('listitem')
+    await expect(getComputedStyle(rows[0]!).backgroundColor).not.toBe(getComputedStyle(rows[1]!).backgroundColor)
+    await expect(getComputedStyle(rows[2]!).backgroundColor).toBe(getComputedStyle(rows[3]!).backgroundColor)
+    const colors: string[] = []
+    for (const row of rows) {
+      const before = getComputedStyle(row).backgroundColor
+      await page.elementLocator(row).hover()
+      await expect(row.getAnimations()).toHaveLength(0)
+      const hovered = getComputedStyle(row).backgroundColor
+      await expect(hovered).not.toBe(before)
+      colors.push(hovered)
+      await outside.hover()
+      await expect(row.getAnimations()).toHaveLength(0)
+      await expect(getComputedStyle(row).backgroundColor).toBe(before)
+    }
+    await expect(colors[0]).toBe(colors[1])
+    await expect(colors[2]).toBe(colors[3])
+    await expect(colors[2]).not.toBe(colors[0])
   }
-  await expect(colors[0]).toBe(colors[1])
-  await expect(colors[2]).toBe(colors[3])
-  await expect(colors[2]).not.toBe(colors[0])
 })
 
 export const MoreActions = meta.story({
