@@ -152,6 +152,7 @@ _Avoid_: Modal Stack、设置面板、路由容器、模态外壳
 
 **Modal 服务**：
 由 UI 基础包提供的应用无关命令式协调层，将配置对象形式的 alert、confirm、prompt、自定义 Dialog 或显式 Drawer 流程转换为同一 Modal Stack 中的条目。Dialog 流程默认采用沉浸式布局、自动内容留白与主次分明的操作按钮（确认 solid、取消 soft），遵循公共 Dialog 的 `immersive` 和 `inset` 选项；确认按钮默认使用 primary，可通过 `confirmColor` 指定语义色（如删除操作使用 error）。
+Prompt 的 `inputClass` 作用于完整 Input 字段表面或原生 Textarea，供单次调用调整布局或使用应用样式；不改变输入、焦点、校验与提交语义，缺省时保留默认字段样式。
 _Avoid_: Popup 服务、Dialog Host、路由弹窗服务
 
 **Modal 服务实例**：

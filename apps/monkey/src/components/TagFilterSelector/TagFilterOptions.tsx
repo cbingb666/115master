@@ -117,7 +117,7 @@ const TagFilterOptions = defineComponent({
             <Input
               size="sm"
               shape="pill"
-              class="w-full"
+              class="app-field-soft w-full"
               value={keyword.value}
               placeholder="搜索标签"
               aria-label="搜索标签"

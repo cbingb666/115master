@@ -158,7 +158,7 @@ const PreferencesContent = defineComponent({
                 <span class="text-base-content text-sm font-medium">加载方式</span>
                 <select
                   id="drive-list-load-mode"
-                  class="select select-sm w-full appearance-none"
+                  class="app-field-soft select select-sm w-full appearance-none"
                   value={mode.value}
                   onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
                 >

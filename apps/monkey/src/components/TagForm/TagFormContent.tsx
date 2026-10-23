@@ -37,7 +37,7 @@ const TagFormContent = defineComponent({
         <label class="flex flex-col gap-1.5">
           <span class="text-base-content/70 text-sm">名称</span>
           <Input
-            class="w-full"
+            class="app-field-soft w-full"
             value={props.form.name}
             maxlength={TAG_NAME_MAX_LENGTH}
             placeholder={`最多 ${TAG_NAME_MAX_LENGTH} 个字符`}

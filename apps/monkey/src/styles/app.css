@@ -8,6 +8,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Quiet fields share the carrying panel's backdrop without a second frame. */
+@utility app-field-soft {
+  --ui-field-surface: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  --ui-field-border: transparent;
+  --ui-field-border-hover: transparent;
+}
+
 @utility app-shadow {
   box-shadow:
     0 1px 1px rgba(0, 0, 0, 0.01),
@@ -74,13 +81,6 @@
 
   .app-preferences-dialog [data-player-shortcuts-content] {
     --ui-scrollbar-track-inset-end: 4rem;
-  }
-
-  /* Keep borderless fields visible over the panel's changing backdrop. */
-  .app-player-preferences {
-    --ui-field-surface: color-mix(in oklab, var(--color-base-content) 5%, transparent);
-    --ui-field-border: transparent;
-    --ui-field-border-hover: transparent;
   }
 
   .app-player-preferences input[type='number'] {

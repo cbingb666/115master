@@ -1,9 +1,9 @@
-import { nextTick, onBeforeUnmount, watch } from 'vue'
+import { Button, Dialog, NavigationStack } from '@115master/ui'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import preview from '../../../.storybook/preview'
-import { closePreferencesDialog, selectPreferenceSection, usePreferencesDialog, usePreferencesDialogState } from './dialog'
 import PlayerPreferences from './PlayerPreferences'
-import { PreferencesDialog } from './PreferencesDialog'
 
 const meta = preview.meta({
   title: 'App/PlayerPreferences',
@@ -21,51 +21,61 @@ const meta = preview.meta({
     },
   },
   render: args => ({
-    components: { PreferencesDialog },
+    components: { Button, Dialog, NavigationStack, PlayerPreferences },
     setup() {
       const preferences = usePlayerPreferences()
-      const dialog = usePreferencesDialogState()
-      const open = usePreferencesDialog()
+      const open = ref(false)
+      const title = computed(() => args.tab === 'shortcuts' ? '快捷键设置' : '播放设置')
       const key = 'x-player-preferences'
-      const saved = {
-        preferences: preferences.value,
-        storage: localStorage.getItem(key),
-        visible: dialog.visible.value,
-        section: dialog.section.value,
+      let saved: { preferences: typeof preferences.value, storage: string | null } | undefined
+
+      function show() {
+        saved = {
+          preferences: preferences.value,
+          storage: localStorage.getItem(key),
+        }
+        preferences.value = {
+          ...saved.preferences,
+          autoPlay: true,
+          longPressPlaybackRate: 3,
+          seekSeconds: 5,
+          highSpeedSeekSeconds: 30,
+          percentageSeek: 10,
+          autoLoadThumbnails: true,
+          thumbnailsSamplingInterval: 60,
+          shortcutsPreference: { actionKeyBindings: {} },
+        }
+        open.value = true
       }
-      preferences.value = {
-        ...saved.preferences,
-        autoPlay: true,
-        longPressPlaybackRate: 3,
-        seekSeconds: 5,
-        highSpeedSeekSeconds: 30,
-        percentageSeek: 10,
-        autoLoadThumbnails: true,
-        thumbnailsSamplingInterval: 60,
-        shortcutsPreference: { actionKeyBindings: {} },
-      }
-      watch(() => args.tab, tab => open(['player', tab ?? 'play']), { immediate: true })
-      onBeforeUnmount(() => {
-        if (saved.visible)
-          open(saved.section)
-        else
-          closePreferencesDialog()
-        selectPreferenceSection(saved.section)
-        preferences.value = saved.preferences
+
+      function restore() {
+        if (!saved)
+          return
+        const original = saved
+        saved = undefined
+        preferences.value = original.preferences
         void nextTick(() => {
-          if (preferences.value !== saved.preferences)
+          if (preferences.value !== original.preferences)
             return
-          if (saved.storage === null) {
+          if (original.storage === null) {
             localStorage.removeItem(key)
             return
           }
-          localStorage.setItem(key, saved.storage)
+          localStorage.setItem(key, original.storage)
         })
-      })
+      }
+
+      onBeforeUnmount(restore)
+      return { args, open, title, show, restore }
     },
     template: `
-      <div class="fixed inset-0 bg-linear-to-br from-amber-900 via-zinc-500 to-sky-900">
-        <PreferencesDialog />
+      <div class="rounded-2xl bg-linear-to-br from-amber-900 via-zinc-500 to-sky-900 p-8">
+        <Button @click="show">打开{{ title }}</Button>
+        <Dialog v-model:open="open" class="app-preferences-dialog" label="播放器偏好" size="lg" :inset="false" @closed="restore">
+          <NavigationStack immersive :title="title" :page-key="args.tab ?? 'play'" close-label="关闭偏好设置" @dismiss="open = false">
+            <PlayerPreferences :tab="args.tab" />
+          </NavigationStack>
+        </Dialog>
       </div>
     `,
   }),
@@ -76,4 +86,30 @@ export const Default = meta.story({ name: '播放设置' })
 export const Shortcuts = Default.extend({
   name: '快捷键设置',
   args: { tab: 'shortcuts' },
+})
+
+Default.test('opens playback settings only after explicit activation', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
+  const trigger = canvas.getByRole('button', { name: '打开播放设置' })
+  await userEvent.click(trigger)
+  const dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  await expect(within(dialog).getByRole('spinbutton', { name: '长按倍速' })).toHaveValue(3)
+  await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await expect(trigger).toHaveFocus()
+})
+
+Shortcuts.test('opens shortcut settings only after explicit activation', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
+  const trigger = canvas.getByRole('button', { name: '打开快捷键设置' })
+  await userEvent.click(trigger)
+  const dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  await waitFor(() => expect(within(dialog).getByRole('toolbar', { name: '快捷键配置操作' })).toBeVisible())
+  await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await expect(trigger).toHaveFocus()
 })

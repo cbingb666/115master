@@ -58,7 +58,7 @@ const ThemeToggle = defineComponent({
                   'flex items-center justify-center gap-1',
                   'text-xs transition-colors ease-[var(--ui-ease-standard)]',
                   active
-                    ? 'text-base-content border-(--ui-field-border) bg-(--ui-field-surface)'
+                    ? 'app-field-soft text-base-content border-(--ui-field-border) bg-(--ui-field-surface)'
                     : 'text-base-content/60 hover:text-base-content border-transparent',
                 ],
               }).btn}
