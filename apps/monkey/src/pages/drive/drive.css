@@ -17,9 +17,16 @@
 
 .drive-search-header {
   --drive-edge-direction: to bottom;
+  /* 纹理延伸到侧栏背后，侧栏导航仍位于头部之上。 */
+  z-index: calc(var(--ui-z-header) - 1);
   padding-top: env(safe-area-inset-top);
 
+  [data-ui-header-content] {
+    overflow-x: visible;
+  }
+
   [data-ui-header-content]::before {
+    left: calc(-1 * var(--sider-width));
     bottom: -3rem;
     opacity: 0;
     animation-range: 0 3rem;
@@ -81,6 +88,10 @@
 }
 
 @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+  .drive-search-header [data-ui-header-content]::before {
+    left: 0;
+  }
+
   .drive-search-bottom {
     --drive-menu-space: calc(max(1rem, env(safe-area-inset-right)) + 4rem);
     --drive-dock-width: calc(100dvw - var(--drive-menu-space) - 1rem);
