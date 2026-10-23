@@ -37,7 +37,7 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 
 ## 验证入口
 
-完整链路是 `type-check → test → test:stories → build-storybook`；平台图解见 [verification-architecture.md](./verification-architecture.md)。下面的入口可独立运行，执行范围由上表决定。
+完整链路是 `type-check → test → test:stories → build-storybook`。下面的入口可独立运行，执行范围由上表决定。
 
 ### ① 单元测试（`pnpm test`）
 
