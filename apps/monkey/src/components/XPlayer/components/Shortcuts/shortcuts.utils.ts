@@ -284,11 +284,9 @@ export function getDisplayKeyNameMap(): DisplayKeyNameMap {
 export function formatKeyDisplay(keyBinding: KeyBindingStr): string {
   const displayKeyNameMap = getDisplayKeyNameMap()
   const keyBindingArr = keyBindingParse(keyBinding)
-  return keyBindingStringify(
-    keyBindingArr.map((key) => {
-      return capitalize(displayKeyNameMap[key] || key)
-    }),
-  ).replace(KEY_BINDING_SEPARATOR, ` ${KEY_BINDING_SEPARATOR} `)
+  return keyBindingArr
+    .map(key => capitalize(displayKeyNameMap[key] || key))
+    .join(` ${KEY_BINDING_SEPARATOR} `)
 }
 
 /**

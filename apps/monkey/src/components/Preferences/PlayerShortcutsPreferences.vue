@@ -1,6 +1,6 @@
 <template>
   <div class="relative flex min-h-0 flex-col sm:h-full" data-player-shortcuts-preferences>
-    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-19 sm:pr-3 sm:pb-32 sm:pl-7 sm:[scrollbar-gutter:stable]">
+    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]">
       <section v-for="group in groups" :key="group.key">
         <h3 class="text-base-content mb-3 text-sm font-medium">
           {{ group.name }}
@@ -22,32 +22,30 @@
 
     <div
       data-player-shortcuts-actions
-      class="pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-center px-3 pt-12 pb-3 sm:absolute sm:inset-x-0 sm:mx-0 sm:justify-end"
+      class="pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-end px-1 pt-12 pb-1 sm:absolute sm:inset-x-0 sm:mx-0 sm:px-6 sm:pb-6"
     >
-      <FloatingDock :content-key="shortcuts.hasCustomConfig.value ? 'custom' : 'default'">
-        <div role="toolbar" aria-label="快捷键配置操作" class="flex items-center gap-1 p-1">
-          <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileChange">
-          <Button variant="ghost" size="sm" class="sm:rounded-lg" @click="handleImport">
-            <Icon :name="I.IMPORT" class="size-3.5" />
-            导入
-          </Button>
-          <Button variant="ghost" size="sm" class="sm:rounded-lg" @click="handleExport">
-            <Icon :name="I.EXPORT" class="size-3.5" />
-            导出
-          </Button>
-          <Button v-if="shortcuts.hasCustomConfig.value" variant="ghost" size="sm" class="sm:rounded-lg" @click="handleResetAll">
-            <Icon :name="I.RESET_ALL" class="size-3.5" />
-            重置全部
-          </Button>
-        </div>
-      </FloatingDock>
+      <div role="toolbar" aria-label="快捷键配置操作" class="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+        <input ref="fileInputRef" type="file" accept=".json" class="hidden" @change="handleFileChange">
+        <Button variant="solid" size="sm" class="sm:rounded-lg" @click="handleImport">
+          <Icon :name="I.IMPORT" size="sm" aria-hidden="true" />
+          导入
+        </Button>
+        <Button variant="solid" size="sm" class="sm:rounded-lg" @click="handleExport">
+          <Icon :name="I.EXPORT" size="sm" aria-hidden="true" />
+          导出
+        </Button>
+        <Button v-if="shortcuts.hasCustomConfig.value" variant="solid" size="sm" class="sm:rounded-lg" @click="handleResetAll">
+          <Icon :name="I.RESET_ALL" size="sm" aria-hidden="true" />
+          重置全部
+        </Button>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import { Button, FloatingDock } from '@115master/ui'
+import { Button } from '@115master/ui'
 import { computed, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import ShortcutsItem from '@/components/XPlayer/components/Shortcuts/components/ShortcutsItem.vue'

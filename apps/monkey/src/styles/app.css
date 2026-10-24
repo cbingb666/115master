@@ -92,6 +92,12 @@
   --ui-surface-bg: var(--color-base-100);
 }
 
+@media (width >= 40rem) {
+  .app-preferences-dialog [data-ui-dialog-panel] {
+    --ui-surface-bg: var(--color-base-100);
+  }
+}
+
 @layer components {
   .app-preferences-dialog {
     --app-preferences-height: 80dvh;
@@ -140,13 +146,15 @@
     }
 
     .app-preferences-dialog .ui-navigation-stack__content {
+      --ui-scrollbar-track-inset-start: 0.5rem;
+
       overflow-y: hidden;
     }
 
     .app-preferences-dialog .ui-navigation-stack__page {
       block-size: 100%;
-      /* 留白交给各分栏的滚动容器，让内容从悬浮标题栏下方滚过。 */
-      padding: 0 0 0 1.25rem !important;
+      /* 桌面头部独立占行，留白与滚动交给下方各分栏。 */
+      padding: 0 !important;
     }
   }
 }

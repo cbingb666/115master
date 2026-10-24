@@ -115,13 +115,13 @@ const AccountPreferences = defineComponent({
 
           <section class="mt-auto flex pt-4 sm:justify-end">
             <Button
-              class="w-full sm:w-auto sm:rounded-lg"
-              color="error"
+              class="sm:rounded-lg"
+              size="sm"
               variant="solid"
               loading={busy.value}
               onClick={() => logout()}
             >
-              <Icon name={I.LOGOUT} />
+              <Icon name={I.LOGOUT} size="sm" aria-hidden="true" />
               退出登录
             </Button>
           </section>

@@ -1,6 +1,7 @@
-import { Dialog, NavigationStack } from '@115master/ui'
+import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent } from 'vue'
+import { I, Icon } from '@/icons'
 import {
   closePreferencesDialog,
   resetPreferencesDialog,
@@ -42,7 +43,8 @@ export const PreferencesDialog = defineComponent({
 
     const navigation = () => (
       <NavigationStack
-        immersive
+        immersive={!desktop.value}
+        showHeader={!desktop.value}
         title={title.value}
         pageKey={pageKey.value}
         depth={depth.value}
@@ -52,11 +54,28 @@ export const PreferencesDialog = defineComponent({
         onBack={() => selectPreferenceSection(parent.value)}
         onDismiss={closePreferencesDialog}
       >
-        <PreferencesContent
-          section={state.section.value}
-          onUpdate:section={selectPreferenceSection}
-          onLoggedOut={closePreferencesDialog}
-        />
+        <div class="relative flex min-h-0 flex-col sm:h-full">
+          <div aria-hidden="true" class="bg-base-200 pointer-events-none absolute inset-y-0 left-0 hidden w-44 sm:block" />
+          {desktop.value && (
+            <header class="relative flex h-16 shrink-0 items-center justify-between gap-4 px-6">
+              <h2 class="text-base-content text-base font-semibold">偏好设置</h2>
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="sm"
+                aria-label="关闭偏好设置"
+                onClick={closePreferencesDialog}
+              >
+                <Icon name={I.CLOSE} class="size-5" aria-hidden="true" />
+              </Button>
+            </header>
+          )}
+          <PreferencesContent
+            section={state.section.value}
+            onUpdate:section={selectPreferenceSection}
+            onLoggedOut={closePreferencesDialog}
+          />
+        </div>
       </NavigationStack>
     )
 

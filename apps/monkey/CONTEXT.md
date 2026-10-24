@@ -132,6 +132,7 @@ export const drive115 = new Drive115({
 - 播放内核：`@libmedia/avplayer` + `hls.js` + `m3u8-parser`；`utils/clipper/` 提供 m3u8 剪辑。
 - 视频页（`pages/video/index.vue`）通过 `data/useData*` 组合数据：文件信息、播放历史、书签、影片信息（jav 源）、播放列表、字幕（`@115master/subtitle-source`）、缩略图、视频源、用户偏好。
 - 播放器偏好 UI 由应用级 `components/Preferences/` 承载；XPlayer 只发出打开“播放”或“快捷键”偏好的意图，不持有应用级 Dialog。
+- 快捷键由 `ShortcutsItem` 协调动作行内的录入区，`KeyRecorder` 持有单次录制与焦点会话。浏览时悬停或键盘聚焦展开删除，录制时仅显示取消；完整组合键松开后才保存。数字绑定保留配置顺序，对应其跳转百分比。
 
 ### 用户脚本机制
 
@@ -167,7 +168,7 @@ export const drive115 = new Drive115({
 - **Popup / Modal Host**：MASTER 与独立 Vue 挂载各自提供 Popup Host；阻塞流程只放一个 `ModalHost`，命令式 `ModalService`、声明式 `Modal`、`Dialog` 和 `Drawer` 共享严格 LIFO Stack。
 - **Dialog 默认布局**：Dialog 与 Modal 服务的 alert / confirm / prompt / open 默认采用沉浸式头尾渐变；服务确认按钮使用实色语义强调，取消使用 soft 次级按钮。普通内容直接渲染，由 Dialog 按标题与操作区实际高度自动留白，不再手写顶部和底部补偿。自带滚动布局的窗口通过 `inset: false`（组件为 `inset={false}`）管理自身留白；需要普通布局时显式设置 `immersive: false`。
 - **CSS 层顺序**：`main.ts` 优先导入 `styles/layers.css`，在 userscript 注入组件样式前注册 `properties / theme / base / components / utilities` 顺序，避免后加载的基础重置覆盖组件布局。
-- **NavigationStack 组合**：NavigationStack 只负责受控内容导航，不拥有 open 状态或模态外壳；偏好设置组合 `Dialog size="lg" inset={false}` 与 `NavigationStack immersive`，由 Dialog 内部选择桌面 panel 或移动 bottom sheet。桌面端顶部留白放在各分栏滚动容器内，让内容滚过悬浮标题栏下方；移动端标题栏预留拖拽把手空间。调用方拥有页面标识、层级和关闭状态。
+- **NavigationStack 组合**：NavigationStack 只负责受控内容导航，不拥有 open 状态或模态外壳；偏好设置组合 `Dialog size="lg" inset={false}` 与 NavigationStack，由 Dialog 内部选择桌面 panel 或移动 bottom sheet。桌面端隐藏 NavigationStack 标题栏，由应用提供独立占行的设置头部，下方各分栏独立滚动；移动端使用 `immersive` 标题栏并预留拖拽把手空间。调用方拥有页面标识、层级和关闭状态。
 - **Drawer 尺寸**：优先使用 `sm / md / lg / full` 语义档；确有连续响应宽度时只覆盖公共 `--ui-drawer-size`，不依赖 UI 内部 panel 类或自定义 z-index。
 - **TSX + SFC 混用**：App 骨架、drive 页用 `.tsx`（`defineComponent` + JSX）；UI 组件多用 `.vue` SFC。
 - **路径别名**：`@/` → `src/`。

@@ -1,45 +1,62 @@
 <template>
-  <div :class="[styles.row]">
-    <span :class="styles.label">
-      {{ action.name }}
-    </span>
-    <div :class="styles.keysWrapper">
-      <div :class="styles.keys">
+  <div
+    role="group"
+    :aria-label="`${action.name}快捷键`"
+    :aria-describedby="conflictMessage ? conflictId : undefined"
+    :class="styles.row"
+  >
+    <span class="min-w-0 text-sm">{{ action.name }}</span>
+    <div :class="styles.controls">
+      <div
+        v-show="editingBinding !== 'add'"
+        :class="[editingBinding === null && isNumericBindings ? styles.numericBindings : styles.bindings, editingBinding !== null && 'w-full']"
+      >
         <template v-for="(keyStr, index) in keyBindings" :key="index">
+          <span v-if="index && !isNumericBindings" v-show="editingBinding === null" class="ui-text-muted px-0.5 text-xs" aria-hidden="true">或</span>
           <KeyRecorder
+            v-show="editingBinding === null || editingBinding === index"
+            :ref="instance => setRecorderRef(index, instance)"
+            :class="editingBinding === index ? 'w-full' : undefined"
             :model-value="keyStr"
             :error="isError(keyStr)"
             :label="action.name"
+            :icon-only="keyBindings.some(Boolean)"
             :record-state="props.model.recordState"
+            @editing-change="handleEditingChange(index, $event)"
             @update:model-value="handleUpdate(index, $event)"
           />
         </template>
-        <KeyRecorder
-          v-if="shouldShowAddRecorder"
-          model-value=""
-          :label="action.name"
-          :record-state="props.model.recordState"
-          @update:model-value="handleUpdate(keyBindings.length, $event)"
-        />
       </div>
-      <span v-if="conflictMessage" :class="styles.conflict">{{ conflictMessage }}</span>
-      <span>{{ action.tip }}</span>
+      <KeyRecorder
+        v-if="shouldShowAddRecorder"
+        v-show="editingBinding === null || editingBinding === 'add'"
+        ref="addRecorderRef"
+        model-value=""
+        :label="action.name"
+        :icon-only="keyBindings.some(Boolean)"
+        :record-state="props.model.recordState"
+        @editing-change="handleEditingChange('add', $event)"
+        @update:model-value="handleUpdate(keyBindings.length, $event)"
+      />
+      <Button
+        v-if="isModified"
+        v-show="editingBinding === null"
+        variant="ghost"
+        size="xs"
+        :aria-label="`重置${action.name}快捷键`"
+        title="恢复默认"
+        @click="handleReset"
+      >
+        <Icon :name="I.RESET" class="size-3.5" aria-hidden="true" />
+      </Button>
     </div>
-    <Button
-      v-if="isModified"
-      variant="ghost"
-      size="xs"
-      shape="circle"
-      :class="styles.reset"
-      title="重置"
-      @click="handleReset"
-    >
-      <Icon :name="I.RESET" class="size-4" />
-    </Button>
+    <span v-if="conflictMessage" :id="conflictId" class="text-error text-xs sm:col-start-2 sm:text-right" aria-live="polite">{{ conflictMessage }}</span>
+    <span v-if="action.tip" class="ui-text-muted text-xs sm:col-span-2">{{ action.tip }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import type { useShortcutsModel } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
 import type { ActionKey, ActionMetadata, KeyBindings, KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 /**
@@ -48,7 +65,7 @@ import type { ActionKey, ActionMetadata, KeyBindings, KeyBindingStr } from '@/co
  */
 
 import { Button } from '@115master/ui'
-import { computed } from 'vue'
+import { computed, nextTick, shallowRef, useId } from 'vue'
 import {
   hasEmptyKeybindings,
   isMaxKeybindings,
@@ -71,32 +88,36 @@ const emit = defineEmits<{
 }>()
 
 const styles = clsx({
-  row: [
-    'group/row',
-    'relative',
-    'grid grid-cols-[96px_minmax(0,1fr)_auto] items-start sm:grid-cols-[110px_1fr_auto]',
-    'gap-2 px-3 py-4 sm:gap-4 sm:px-4',
-    'before:[""]',
-    'before:absolute',
-    'before:inset-x-3 sm:before:inset-x-4',
-    'before:inset-y-0',
-    'before:border-b-1',
-    'before:border-base-content/10',
-    'before:pointer-events-none',
-    'last:before:border-b-0',
+  row: 'grid grid-cols-1 gap-x-4 gap-y-2 py-3 sm:min-h-14 sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2.5fr)] sm:items-center',
+  controls: 'flex min-h-8 min-w-0 flex-wrap items-center justify-end gap-1.5 [@media(pointer:coarse)]:min-h-11',
+  bindings: 'flex min-w-0 flex-wrap items-center justify-end gap-1',
+  numericBindings: [
+    'flex max-w-full min-w-0 flex-wrap items-center justify-end rounded-md',
+    'bg-[var(--ui-surface-bg,var(--color-base-100))]',
+    '[--key-recorder-padding:0.375rem] [--key-recorder-surface:transparent]',
   ],
-  label: [
-    'text-base-content/90 truncate text-sm font-medium',
-    'pt-1',
-  ],
-  keysWrapper: 'flex flex-col',
-  keys: [
-    'flex flex-wrap items-center',
-    'gap-x-2 gap-y-2',
-  ],
-  reset: 'mt-0.5',
-  conflict: 'text-error mt-1 text-xs font-medium',
 })
+
+const conflictId = useId()
+const editingBinding = shallowRef<number | 'add' | null>(null)
+const isNumericBindings = computed(() => props.keyBindings.length > 3 && props.keyBindings.every(key => /^\d$/.test(key)))
+
+const recorders = new Map<number, InstanceType<typeof KeyRecorder>>()
+const addRecorderRef = shallowRef<InstanceType<typeof KeyRecorder>>()
+
+function setRecorderRef(index: number, instance: Element | ComponentPublicInstance | null) {
+  if (instance)
+    recorders.set(index, instance as InstanceType<typeof KeyRecorder>)
+  else
+    recorders.delete(index)
+}
+
+function handleEditingChange(index: number | 'add', editing: boolean) {
+  if (editing)
+    editingBinding.value = index
+  else if (editingBinding.value === index)
+    editingBinding.value = null
+}
 
 /** 默认绑定键 */
 const defaultKeyBindings = computed(() => {
@@ -172,7 +193,8 @@ function isError(keyStr: KeyBindingStr) {
 }
 
 /** 处理更新 */
-function handleUpdate(index: number, value: KeyBindingStr) {
+async function handleUpdate(index: number, value: KeyBindingStr) {
+  const isAppending = Boolean(value) && index === props.keyBindings.length
   const arr = [...props.keyBindings]
   if (value) {
     arr[index] = value
@@ -181,10 +203,23 @@ function handleUpdate(index: number, value: KeyBindingStr) {
     arr.splice(index, 1)
   }
   emit('update:key-bindings', arr)
+  if (!value || isAppending) {
+    await nextTick()
+    if (!value) {
+      const target = recorders.get(Math.min(index, props.keyBindings.length - 1)) || addRecorderRef.value
+      target?.focus()
+    }
+    else if (!shouldShowAddRecorder.value) {
+      recorders.get(index)?.focus()
+    }
+  }
 }
 
 /** 重置 */
-function handleReset() {
+async function handleReset() {
   emit('reset')
+  await nextTick()
+  const target = recorders.get(0) || addRecorderRef.value
+  target?.focus()
 }
 </script>

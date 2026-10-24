@@ -1,44 +1,59 @@
 <template>
-  <div
-    ref="containerRef"
-    :class="[styles.base]"
-    :data-recording="isRecording"
-    :data-error="props.error"
-    role="button"
-    :aria-label="accessibleLabel"
-    tabindex="0"
-    @focus="handleStartRecording"
-    @blur="handleStopRecording"
-    @keydown.self="handleKeyDown"
-    @keyup.self="handleKeyUp"
-  >
-    <kbd v-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
-    <span v-else-if="isRecording" :class="styles.recordingText">录制中...</span>
-    <Icon v-else :class="styles.placeholder" :name="I.PLUS" />
-    <Button
-      v-if="modelValue && !isRecording"
-      color="error"
-      size="xs"
-      shape="circle"
-      :class="styles.remove"
-      :aria-label="`删除${props.label}`"
-      @click.stop="handleRemove"
+  <div :class="[styles.base, isEditing ? styles.editing : props.error ? styles.error : modelValue && styles.bound]" @focusout="handleFocusOut" @keydown="handleSessionKeyDown">
+    <button
+      ref="buttonRef"
+      type="button"
+      :class="[styles.record, isEditing ? styles.editingRecord : !modelValue && styles.add]"
+      :aria-label="accessibleLabel"
+      :aria-pressed="isRecording"
+      :aria-invalid="props.error || undefined"
+      :aria-describedby="isRecording ? instructionId : undefined"
+      :title="modelValue ? '点击修改快捷键' : '添加快捷键'"
+      @click="handleStartRecording"
+      @blur="handleStopRecording"
+      @keydown="handleKeyDown"
+      @keyup="handleKeyUp"
     >
-      <Icon :name="I.CLOSE" class="size-5" />
-    </Button>
+      <template v-if="isRecording">
+        <kbd v-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
+        <span v-else>按下快捷键</span>
+        <span :id="instructionId" class="sr-only">Esc 取消</span>
+      </template>
+      <kbd v-else-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
+      <template v-else>
+        <Icon size="xs" :name="I.PLUS" aria-hidden="true" />
+        <span v-if="!props.iconOnly">添加快捷键</span>
+      </template>
+    </button>
+    <span v-if="isEditing" aria-hidden="true" class="bg-base-content/10 h-4 w-px shrink-0" />
+    <span v-if="isEditing" class="inline-flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        :class="[styles.action, styles.cancel]"
+        :aria-label="`取消${props.label}录入`"
+        title="取消录入"
+        @click="handleCancel"
+      >
+        <Icon :name="I.CLOSE" size="xs" aria-hidden="true" />
+      </button>
+    </span>
+    <button
+      v-else-if="modelValue"
+      type="button"
+      :class="[styles.action, styles.remove]"
+      :aria-label="`删除${props.label}：${formatKeyDisplay(modelValue)}`"
+      title="删除快捷键"
+      @click="handleRemove"
+    >
+      <Icon :name="I.DELETE" size="xs" class="shrink-0" aria-hidden="true" />
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { useRecordState } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
 import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-/**
- * 组件: 快捷键录制
- * @description 用于录制、显示、移除快捷键
- */
-
-import { Button } from '@115master/ui'
-import { computed, onBeforeUnmount, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useId } from 'vue'
 import {
   formatKeyDisplay,
   getKeyBindingStringFromEvent,
@@ -51,77 +66,70 @@ const props = withDefaults(defineProps<{
   modelValue?: KeyBindingStr
   error?: boolean
   label?: string
+  iconOnly?: boolean
   recordState: ReturnType<typeof useRecordState>
 }>(), {
   modelValue: '',
   error: false,
   label: '快捷键',
+  iconOnly: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: KeyBindingStr]
+  'editing-change': [editing: boolean]
 }>()
 
 const styles = clsx({
-  base: [
-    'group/recorder',
-    'relative flex items-center justify-center',
-    'h-7 min-w-20 px-2 sm:min-w-25',
-    'rounded-full',
-    'cursor-pointer select-none',
-    'text-xs',
-    'bg-(--ui-field-surface)',
-    'border-1 border-(--ui-field-border)',
-    'tooltip tooltip-bottom tooltip-error',
-    'transition-all ease-[var(--ui-ease-standard)]',
-    'hover:border-(--ui-field-border-hover)',
-    'data-[recording="true"]:border-primary/70',
-    'data-[recording="true"]:ring-3',
-    'data-[recording="true"]:ring-primary/30',
-    'data-[recording="true"]:bg-primary/15',
-    'data-[error="true"]:border-error/60',
-    'data-[error="true"]:bg-error/30',
+  base: 'key-recorder inline-flex max-w-full min-w-0 items-center rounded-lg',
+  editing: 'w-full gap-1 bg-[color-mix(in_oklab,var(--color-primary)_6%,var(--ui-surface-bg,var(--color-base-100)))] pr-1',
+  record: [
+    'flex min-h-8 max-w-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-[var(--key-recorder-padding,0.625rem)] py-1.5',
+    'text-sm font-medium select-none',
+    '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
+    'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
   ],
-  kbd: 'text-base-content/90 font-sans font-semibold ',
-  placeholder: 'text-base-content/30 size-4',
-  recordingText: 'text-base-content font-semibold',
-  remove: [
-    'absolute -top-2.5 -right-2 p-1',
-    'opacity-0',
-    'group-hover/recorder:opacity-100',
+  bound: 'text-base-content bg-[var(--key-recorder-surface,var(--ui-surface-bg,var(--color-base-100)))] hover:bg-(--ui-field-muted)',
+  add: 'ui-text-muted bg-transparent hover:bg-(--ui-field-muted)',
+  editingRecord: 'text-primary flex-1 justify-start text-left',
+  action: [
+    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors',
+    '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
+    'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
   ],
+  cancel: 'ui-text-muted hover:text-base-content',
+  remove: 'key-recorder__remove ui-text-muted hover:text-error focus-visible:text-error overflow-hidden',
+  error: 'text-error bg-[color-mix(in_oklab,var(--color-error)_12%,var(--key-recorder-surface,var(--ui-surface-bg,var(--color-base-100))))]',
+  kbd: 'min-w-0 font-sans font-medium [overflow-wrap:anywhere]',
 })
 
-const containerRef = shallowRef<HTMLDivElement>()
+const buttonRef = shallowRef<HTMLButtonElement>()
+const instructionId = useId()
+const isEditing = shallowRef(false)
 const isRecording = shallowRef(false)
 const tempKeys = shallowRef<KeyBindingStr>('')
 
-/**
- * 显示值
- */
 const displayValue = computed(() => {
   const value = isRecording.value ? tempKeys.value : props.modelValue
   return value ? formatKeyDisplay(value) : ''
 })
 
 const accessibleLabel = computed(() => {
-  return `${props.label}：${displayValue.value || '添加快捷键'}`
+  return `${props.label}：${displayValue.value || (isRecording.value ? '按下快捷键' : '添加快捷键')}`
 })
 
-/**
- * 开始录制
- */
 function handleStartRecording() {
   if (isRecording.value)
     return
+  focus()
+  isEditing.value = true
+  emit('editing-change', true)
   isRecording.value = true
   tempKeys.value = ''
   props.recordState.startRecording()
 }
 
-/**
- * 停止录制并丢弃未完成的按键
- */
+/** 停止捕获按键；焦点仍在录入区内时保留取消入口。 */
 function handleStopRecording() {
   if (!isRecording.value)
     return
@@ -130,53 +138,125 @@ function handleStopRecording() {
   props.recordState.stopRecording()
 }
 
-onBeforeUnmount(handleStopRecording)
-
-/**
- * 按键按下事件处理
- * @param event 按键事件
- */
-function handleKeyDown(event: KeyboardEvent) {
-  if (!isRecording.value)
+function handleEndEditing() {
+  handleStopRecording()
+  if (!isEditing.value)
     return
+  isEditing.value = false
+  emit('editing-change', false)
+}
 
-  if (event.key === 'Tab')
+function handleFocusOut(event: FocusEvent) {
+  const container = event.currentTarget as HTMLElement
+  if (!(event.relatedTarget instanceof Node) || !container.contains(event.relatedTarget))
+    handleEndEditing()
+}
+
+function handleSessionKeyDown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !isEditing.value)
     return
-
   event.preventDefault()
   event.stopPropagation()
+  handleCancel()
+}
+
+onBeforeUnmount(handleEndEditing)
+
+function isUnresolvedKey(event: KeyboardEvent) {
+  return event.isComposing || ['Dead', 'Process', 'Unidentified'].includes(event.key)
+}
+
+function handleKeyDown(event: KeyboardEvent) {
+  if (isUnresolvedKey(event)) {
+    tempKeys.value = ''
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
 
   if (event.key === 'Escape') {
-    handleStopRecording()
-    containerRef.value?.blur()
+    handleSessionKeyDown(event)
     return
   }
 
-  if (event.repeat)
+  if (!isRecording.value) {
+    if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault()
+      event.stopPropagation()
+      handleStartRecording()
+    }
     return
+  }
 
-  tempKeys.value = getKeyBindingStringFromEvent(event)
+  if (event.key === 'Tab') {
+    handleStopRecording()
+    return
+  }
+
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat)
+    tempKeys.value = getKeyBindingStringFromEvent(event)
 }
 
-/**
- * 按键抬起事件处理
- */
 function handleKeyUp(event: KeyboardEvent) {
-  if (!isRecording.value)
+  if (!isRecording.value || event.key === 'Tab')
     return
   event.preventDefault()
   event.stopPropagation()
+  if (isUnresolvedKey(event)) {
+    tempKeys.value = ''
+    return
+  }
   if (tempKeys.value && !isOnlyModifier(tempKeys.value)) {
     emit('update:modelValue', tempKeys.value)
-    handleStopRecording()
-    containerRef.value?.blur()
+    handleEndEditing()
   }
 }
 
-/**
- * 移除快捷键
- */
-function handleRemove() {
+function focus() {
+  buttonRef.value?.focus()
+}
+
+defineExpose({ focus })
+
+async function handleCancel() {
+  handleEndEditing()
+  await nextTick()
+  focus()
+}
+
+async function handleRemove() {
+  handleEndEditing()
   emit('update:modelValue', '')
+  await nextTick()
+  focus()
 }
 </script>
+
+<style scoped>
+@media (hover: hover) and (pointer: fine) {
+  .key-recorder__remove {
+    width: 0;
+    min-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      width 180ms var(--ui-ease-move),
+      opacity 120ms var(--ui-ease-standard);
+  }
+
+  .key-recorder:hover .key-recorder__remove,
+  .key-recorder:focus-within .key-recorder__remove {
+    width: 2rem;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key-recorder__remove {
+    transition: none;
+  }
+}
+</style>

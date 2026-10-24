@@ -79,11 +79,12 @@ const PreferencesContent = defineComponent({
       const showMenu = props.section === null
 
       return (
-        <div class="flex flex-col gap-4 sm:h-full sm:min-h-0 sm:flex-row sm:gap-0">
+        <div class="relative flex flex-col gap-4 sm:min-h-0 sm:flex-1 sm:flex-row sm:gap-0">
           {/* 桌面端:始终显示左侧菜单,移动端:仅在 menu 层级显示 */}
           <nav
+            aria-label="偏好设置分类"
             class={[
-              'border-base-content/10 flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-40 sm:overflow-y-auto sm:border-r sm:pt-19 sm:pr-3 sm:pb-5',
+              'flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-44 sm:overflow-y-auto sm:px-3 sm:py-5',
               showMenu
                 ? 'w-full'
                 : 'hidden sm:flex',
@@ -102,6 +103,7 @@ const PreferencesContent = defineComponent({
                       : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
                   ]}
                   aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
+                  aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
                   onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
                 >
                   <Icon name={ICONS[section.id]} class="text-base" />
@@ -110,7 +112,7 @@ const PreferencesContent = defineComponent({
                 </button>
 
                 {section.id === 'player' && display.value === 'player' && isDesktop.value && (
-                  <div class="border-base-content/10 ml-5 flex flex-col gap-1 border-l pl-3">
+                  <div class="ml-5 flex flex-col gap-1 pl-3">
                     {PLAYER_PREFERENCE_SECTIONS.map(child => (
                       <button
                         key={child.id}
@@ -139,18 +141,17 @@ const PreferencesContent = defineComponent({
               'flex-1 sm:min-h-0',
               display.value === 'player'
                 ? 'sm:overflow-hidden'
-                : 'sm:overflow-y-auto sm:px-7 sm:pt-19 sm:pb-7',
+                : 'sm:overflow-y-auto sm:p-6',
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >
             {display.value === 'appearance' && (
-              <div class="flex flex-col gap-4">
-                <div>
-                  <h3 class="text-base-content text-sm font-medium">主题</h3>
-                  <p class="text-base-content/60 mt-1 text-xs">切换浅色、深色或跟随系统。</p>
-                </div>
-                <ThemeToggle />
-              </div>
+              <section aria-label="外观">
+                <label class="flex max-w-xs flex-col gap-2">
+                  <span class="text-base-content text-sm font-medium">主题</span>
+                  <ThemeToggle />
+                </label>
+              </section>
             )}
 
             {display.value === 'files' && (
