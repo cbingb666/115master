@@ -6,6 +6,8 @@
 
 本节是本仓库选择验证范围的唯一来源；其他指引和 Story 检查清单引用本节，不另设全量验证要求。先按改动选择最小有效范围，失败、出现新改动或发现未覆盖风险时再扩大。
 
+Agent 默认按受影响的 Story 和环境定向验证。全仓库或整包的全量 Storybook 矩阵（含 `pnpm verify`、手动完整 CI 及等效拆分执行）须先说明原因、范围和命令，取得用户明确同意；下表触发条件不构成授权。
+
 | 改动范围 | 本地完成条件 |
 | --- | --- |
 | 纯文档 | 检查差异、链接与适用的格式规则 |
@@ -54,7 +56,7 @@ Agent 根据已明确的需求与现有公共接口选择测试接缝，无需�
 - 两个包均使用 `vitest run --project="storybook-*"`，不会重复运行 unit project。
 - main 推送 CI 使用独立的 `test:stories:ci`：ui 仅运行 `storybook-light`，monkey 仅运行 `storybook-dark`，并保留 monkey 的浏览器文件串行限制。PR 不运行 Storybook 浏览器测试；完整命令与矩阵不变。
 - a11y：monkey 侧 `a11y.test: 'todo'`（存量违规，见「已知限制」），ui 侧 `'error'`。
-- 定向运行可在包级 `test:stories` 后追加 Story 文件；单个主题用 `pnpm --filter <pkg> exec vitest run --project=storybook-dark <story>`，Monkey 追加 `--browser.fileParallelism=false`。
+- 定向运行：`pnpm --filter <pkg> exec vitest run --project=storybook-dark <story>`，Monkey 追加 `--browser.fileParallelism=false`。包级 `test:stories <story>` 只限制文件，仍运行该文件的全部环境。
 
 ### ③ Storybook 静态构建（`pnpm build-storybook`）
 
@@ -113,7 +115,7 @@ PR CI 不拦截 Storybook 浏览器测试覆盖的问题；main 推送仅检查 
 | 支柱 | 并行方式 |
 | ---- | ---- |
 | 单测 | 按包分工：`pnpm --filter <pkg> test` |
-| Storybook 浏览器测试 | 按包及相关文件分工：`pnpm --filter <pkg> test:stories <file>`；主题范围按上表选择 |
+| Storybook 浏览器测试 | 按包、相关文件及受影响环境分工，命令见上方「Storybook 浏览器测试」 |
 
 ### 共享资源的独占操作
 

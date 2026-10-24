@@ -4,7 +4,7 @@
 
 - 先定位需求对应的行为或界面状态，阅读相关实现与测试；例如区分菜单“启用态”和鼠标“按下态”。有影响验收结果的歧义时才询问。
 - 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动再读 [UI 规范](docs/agents/ui-conventions.md) 的相关章节。
-- 验证范围统一按 [验证平台](docs/agents/verification.md#验证范围) 选择。新增或修复公开行为遵循其中的 Red-Green-Refactor；通过所选检查后即可交付，追加验证须有新改动、失败或未解决风险。
+- 验证范围统一按 [验证平台](docs/agents/verification.md#验证范围) 选择；全量 Storybook 矩阵须用户明确同意。新增或修复公开行为遵循其中的 Red-Green-Refactor；通过所选检查后即可交付，追加验证须有新改动、失败或未解决风险。
 - 只读取当前改动所属包的指引和相关主题。架构、组件参数与历史决策按需查阅，不预读所有文档。
 - 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。同一输出目录不能同时运行多个构建。
 
@@ -20,7 +20,7 @@ pnpm exec turbo run build --filter=@115master/ui  # 按包构建，复用缓存
 pnpm --filter @115master/monkey test <file>       # 定向单测
 pnpm storybook:ui                   # UI Foundation，6006
 pnpm storybook:monkey               # Monkey 集成，6007
-pnpm verify                        # 完整验证；触发条件见验证平台
+pnpm verify                        # 完整验证；范围与授权见验证平台
 ```
 
 其他命令见 [package.json](package.json)，包括全包 build / type-check / lint、Storybook 与测试入口、缓存清理。`build:plus` 与 `dev:plus` 均通过 `VITE_PLUS_VERSION=true` 启用 Monkey 的实验功能。`pnpm changeset` 仅由用户执行。
