@@ -241,6 +241,19 @@ const PreferencesContent = defineComponent({
                       <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
                     </a>
                     <a
+                      class={[preferenceStyles.row, '-mx-3 px-3 text-sm transition-colors hover:bg-(--ui-field-muted)']}
+                      href={`${PKG.bugs.url}/new/choose`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="提交反馈"
+                    >
+                      <span class="flex items-center gap-2">
+                        <Icon name={I.FEEDBACK} class="text-base" aria-hidden="true" />
+                        <span>提交反馈</span>
+                      </span>
+                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
+                    </a>
+                    <a
                       class={[preferenceStyles.row, '-mx-3 rounded-b-xl px-3 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-b-lg']}
                       href={PKG.funding}
                       target="_blank"

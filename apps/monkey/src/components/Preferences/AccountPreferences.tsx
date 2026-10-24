@@ -1,8 +1,10 @@
 import { Button, Image } from '@115master/ui'
+import { format } from '@115master/utils'
 import { defineComponent, ref } from 'vue'
 import { showLogin } from '@/app/login'
 import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
+import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { preferenceStyles } from './preferenceStyles'
@@ -17,6 +19,7 @@ const AccountPreferences = defineComponent({
   setup(_, { emit }) {
     const modal = useAppModal()
     const user = useUserAqStore()
+    const space = useDriveSpaceInfoStore()
     const busy = ref(false)
     const error = ref('')
 
@@ -82,9 +85,18 @@ const AccountPreferences = defineComponent({
       const uid = String(data.uid)
       const name = data.uname?.trim()
       const displayName = name && name !== uid ? name : ''
+      const vip = data.vip
+      const membership = vip?.is_vip == null
+        ? '暂不可用'
+        : !vip.is_vip
+            ? '普通用户'
+            : vip.desc?.trim() || (vip.is_forever ? '永久会员' : 'VIP 用户')
+      const capacity = space.state?.state === true ? space.state.data?.space_info : undefined
+      const capacityReady = !space.isLoading && !space.error && capacity
+        && [capacity.all_total, capacity.all_use, capacity.all_remain].every(item => item && isNonNegativeNumber(item.size))
 
       return (
-        <div class={[preferenceStyles.page, 'h-full']} data-account-preferences>
+        <div class={[preferenceStyles.page, 'min-h-full']} data-account-preferences>
           <section>
             <h3 class={preferenceStyles.sectionTitle}>账号信息</h3>
             <dl class={preferenceStyles.group}>
@@ -102,26 +114,62 @@ const AccountPreferences = defineComponent({
                       </div>
                     )}
                   />
-                  <div class="min-w-0">
-                    {displayName && <p class="text-base-content truncate text-sm">{displayName}</p>}
-                    <p class={['ui-text-muted flex items-center gap-1 text-xs', displayName && 'mt-0.5']}>
-                      {data.vip?.is_vip && <Icon name={I.STAR_RATING} size="xs" class="text-warning shrink-0" aria-hidden="true" />}
-                      {data.vip?.is_vip ? (data.vip.desc || 'VIP 用户') : '普通用户'}
-                    </p>
-                  </div>
+                  <p class="text-base-content min-w-0 truncate text-sm">{displayName || '115 用户'}</p>
                 </dd>
               </div>
               <div class={preferenceStyles.row}>
                 <dt class={preferenceStyles.label}>UID</dt>
                 <dd class="text-base-content min-w-0 truncate text-right text-sm tabular-nums">{uid}</dd>
               </div>
-              {data.vip?.is_vip && data.vip.expire_str && (
+              <div class={preferenceStyles.row}>
+                <dt class={preferenceStyles.label}>会员状态</dt>
+                <dd class="text-base-content min-w-0 text-right text-sm">{membership}</dd>
+              </div>
+              {vip?.is_vip && !vip.is_forever && vip.expire_str && (
                 <div class={preferenceStyles.row}>
                   <dt class={preferenceStyles.label}>会员到期</dt>
-                  <dd class="text-base-content min-w-0 truncate text-right text-sm tabular-nums">{data.vip.expire_str}</dd>
+                  <dd class="text-base-content min-w-0 truncate text-right text-sm tabular-nums">{vip.expire_str}</dd>
                 </div>
               )}
             </dl>
+          </section>
+
+          <section aria-label="网盘容量">
+            <h3 class={preferenceStyles.sectionTitle}>网盘容量</h3>
+            <div class={preferenceStyles.group}>
+              {capacityReady && capacity
+                ? (
+                    <div class="py-3">
+                      <dl class="grid grid-cols-3 gap-3">
+                        {([
+                          ['总容量', capacity.all_total],
+                          ['已用容量', capacity.all_use],
+                          ['剩余容量', capacity.all_remain],
+                        ] as const).map(([label, value]) => (
+                          <div key={label} class="min-w-0 text-center first:text-left last:text-right">
+                            <dt class="ui-text-muted text-xs">{label}</dt>
+                            <dd class="text-base-content mt-1 text-sm [overflow-wrap:anywhere] tabular-nums">
+                              {value.size === 0 ? '0 B' : (typeof value.size_format === 'string' && value.size_format.trim()) || format.fileSize(value.size)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {capacity.all_total.size > 0 && (
+                        <progress class="progress progress-primary mt-3 block h-1 w-full" aria-label="网盘容量使用情况" max={capacity.all_total.size} value={capacity.all_use.size} />
+                      )}
+                    </div>
+                  )
+                : (
+                    <div class={preferenceStyles.row}>
+                      <span class="ui-text-muted text-sm" role="status">{space.isLoading ? '加载中…' : '暂不可用'}</span>
+                      {!space.isLoading && (
+                        <Button size="sm" variant="ghost" class="sm:rounded-lg" aria-label="重新加载网盘容量" onClick={() => space.execute()}>
+                          重试
+                        </Button>
+                      )}
+                    </div>
+                  )}
+            </div>
           </section>
 
           <section class="mt-auto flex justify-end pt-4">
@@ -149,3 +197,7 @@ const AccountPreferences = defineComponent({
 })
 
 export default AccountPreferences
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}

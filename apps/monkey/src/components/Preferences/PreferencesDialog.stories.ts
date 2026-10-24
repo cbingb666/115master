@@ -11,11 +11,13 @@ import preview from '../../../.storybook/preview'
 import { closePreferencesDialog, resetPreferencesDialog, usePreferencesDialog } from './dialog'
 import { PreferencesDialog } from './PreferencesDialog'
 
-const meta = preview.type<{ args: { section: PreferenceSection } }>().meta({
+type AccountScenario = 'normal' | 'permanent' | 'statistics-error'
+
+const meta = preview.type<{ args: { section: PreferenceSection, accountScenario: AccountScenario } }>().meta({
   title: 'App/PreferencesDialog',
   component: PreferencesDialog,
   tags: ['autodocs', 'test'],
-  args: { section: ['appearance'] },
+  args: { section: ['appearance'], accountScenario: 'normal' },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -43,6 +45,23 @@ const meta = preview.type<{ args: { section: PreferenceSection } }>().meta({
       const pinia = createPinia()
       getCurrentInstance()?.appContext.app.use(pinia)
       const getUserAq = drive115.user.getUserAq
+      const getFilesIndexInfo = drive115.file.getFilesIndexInfo
+      drive115.file.getFilesIndexInfo = async () => {
+        if (args.accountScenario === 'statistics-error')
+          throw new Error('容量信息暂不可用')
+        return {
+          state: true,
+          code: 0,
+          message: '',
+          data: {
+            space_info: {
+              all_total: { size: 2 * 1024 ** 4, size_format: '2 TB' },
+              all_use: { size: 1.25 * 1024 ** 4, size_format: '1.25 TB' },
+              all_remain: { size: 0.75 * 1024 ** 4, size_format: '0.75 TB' },
+            },
+          },
+        }
+      }
       drive115.user.getUserAq = async () => {
         if (args.section[0] === 'account') {
           return {
@@ -59,12 +78,12 @@ const meta = preview.type<{ args: { section: PreferenceSection } }>().meta({
               birthday: '',
               vip: {
                 is_vip: true,
-                is_global_vip: false,
-                is_forever: false,
+                is_global_vip: true,
+                is_forever: args.accountScenario === 'permanent',
                 vip: true,
-                desc: 'VIP 用户',
+                desc: args.accountScenario === 'permanent' ? '永久会员' : 'VIP 用户',
                 expire: '',
-                expire_str: '2031-11-16',
+                expire_str: args.accountScenario === 'permanent' ? '' : '2031-11-16',
                 mark: 0,
                 mark3: 0,
               },
@@ -96,6 +115,7 @@ const meta = preview.type<{ args: { section: PreferenceSection } }>().meta({
         closePreferencesDialog()
         resetPreferencesDialog()
         drive115.user.getUserAq = getUserAq
+        drive115.file.getFilesIndexInfo = getFilesIndexInfo
         disposePinia(pinia)
         preferences.value = savedPreferences
         void nextTick(() => {
@@ -125,6 +145,16 @@ export const Account = Default.extend({
   args: { section: ['account'] },
 })
 
+export const PermanentAccount = Account.extend({
+  name: '永久会员',
+  args: { accountScenario: 'permanent' },
+})
+
+export const AccountStatisticsError = Account.extend({
+  name: '账号统计暂不可用',
+  args: { accountScenario: 'statistics-error' },
+})
+
 export const Files = Default.extend({
   name: '文件列表设置',
   args: { section: ['files'] },
@@ -143,6 +173,74 @@ export const Shortcuts = Default.extend({
 export const About = Default.extend({
   name: '关于',
   args: { section: ['about'] },
+})
+
+async function openAccountDialog(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开偏好设置' }))
+  const dialog = await body.findByRole('dialog')
+  const canvas = within(dialog)
+  await waitFor(async () => {
+    await expect(dialog).toBeVisible()
+    await expect(canvas.getAllByRole('region', { name: '网盘容量' })).toHaveLength(1)
+    await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+  })
+  return { canvas, dialog }
+}
+
+async function closeAccountDialog(dialog: HTMLElement) {
+  const body = within(dialog.ownerDocument.body)
+  await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+}
+
+Account.test('shows account statistics and keeps logout reachable without horizontal overflow at 320px', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(320, 740)
+    const { canvas, dialog } = await openAccountDialog(canvasElement)
+    const capacity = within(canvas.getByRole('region', { name: '网盘容量' }))
+    for (const value of ['2 TB', '1.25 TB', '0.75 TB'])
+      await expect(await capacity.findByText(value)).toBeVisible()
+    await expect(capacity.getByRole('progressbar', { name: '网盘容量使用情况' })).toBeVisible()
+    await expect(canvas.getByText('VIP 用户')).toBeVisible()
+    await expect(canvas.queryByRole('region', { name: '云下载配额' })).not.toBeInTheDocument()
+
+    const logout = canvas.getByRole('button', { name: '退出登录' })
+    logout.focus()
+    await waitFor(async () => {
+      await expect(logout).toHaveFocus()
+      const bounds = logout.getBoundingClientRect()
+      await expect(bounds.top).toBeGreaterThanOrEqual(0)
+      await expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight)
+      await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
+    })
+    await expect(capacity.getByText('1.25 TB')).toBeInTheDocument()
+    await closeAccountDialog(dialog)
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+PermanentAccount.test('shows permanent membership without an expiry row', async ({ canvasElement }) => {
+  const { canvas, dialog } = await openAccountDialog(canvasElement)
+  await expect(canvas.getByText('永久会员')).toBeVisible()
+  await expect(canvas.queryByText('会员到期')).not.toBeInTheDocument()
+  await closeAccountDialog(dialog)
+})
+
+AccountStatisticsError.test('keeps the profile visible and offers a retry for unavailable capacity', async ({ canvasElement }) => {
+  const { canvas, dialog } = await openAccountDialog(canvasElement)
+  const capacity = within(canvas.getByRole('region', { name: '网盘容量' }))
+  await expect(canvas.getByText('演示用户')).toBeVisible()
+  await expect(canvas.getByText('VIP 用户')).toBeVisible()
+  await waitFor(async () => {
+    await expect(capacity.getByRole('status')).toHaveTextContent('暂不可用')
+  })
+  await expect(capacity.getByRole('button', { name: '重新加载网盘容量' })).toBeVisible()
+  await closeAccountDialog(dialog)
 })
 
 Default.test('switches desktop sections and returns focus after closing', async ({ canvasElement }) => {
@@ -269,11 +367,13 @@ Default.test('keeps appearance, file loading, playback and about pages usable wi
     await settledPage('偏好设置')
     await userEvent.click(canvas.getByRole('button', { name: '关于' }))
     await settledPage('关于')
-    for (const name of ['GitHub 主页', '赞助']) {
+    for (const name of ['GitHub 主页', '提交反馈', '赞助']) {
       const link = canvas.getByRole('link', { name })
       await contained(link)
       await expect(link).toHaveAttribute('href', expect.stringMatching(/^https:\/\//))
     }
+    await expect(canvas.getByRole('link', { name: '提交反馈' })).toHaveAttribute('href', 'https://github.com/cbingb666/115master/issues/new/choose')
+    await expect(canvas.getByRole('link', { name: '提交反馈' })).toHaveAttribute('target', '_blank')
     await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
     await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
     await expect(trigger).toHaveFocus()

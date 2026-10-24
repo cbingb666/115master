@@ -29,6 +29,7 @@ export const I = {
   SHORTCUT: 'ion:navigate-outline',
   LOCATION: 'ion:location-outline',
   RENAME: 'ion:create-outline',
+  FEEDBACK: 'ion:chatbox-ellipses-outline',
   EXPORT: 'ion:exit',
   IMPORT: 'ion:enter',
   VIEW: 'ion:eye',

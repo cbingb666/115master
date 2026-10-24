@@ -290,6 +290,7 @@ export const Gallery: Story = {
             { key: 'FLASK', value: I.FLASK },
             { key: 'FILE_UPLOAD', value: I.FILE_UPLOAD },
             { key: 'QA', value: I.QA },
+            { key: 'FEEDBACK', value: I.FEEDBACK },
           ],
         },
         {
