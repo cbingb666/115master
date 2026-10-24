@@ -15,7 +15,7 @@ const meta = preview.meta({
   parameters: {
     docs: {
       description: {
-        component: '原位快捷键键帽。浏览时悬停或键盘聚焦后展开删除，触屏保留删除入口；录制时只显示取消。Tab 停止捕获按键，焦点离开、Esc 或取消均保留原绑定。',
+        component: '原位快捷键键帽。浏览时悬停或键盘聚焦后在键帽内推开文字、显示删除，外部尺寸保持稳定；触屏保留删除入口，录制时只显示取消。Tab 停止捕获按键，焦点离开、Esc 或取消均保留原绑定。',
       },
     },
   },
@@ -194,21 +194,28 @@ InDialog.test('cancels from the editing action without clearing the current bind
   await expect(canvas.getByRole('button', { name: '删除快捷键：Space' })).toBeInTheDocument()
 })
 
-InDialog.test('expands removal on hover without reserving space and keeps it available through keyboard focus', async ({ canvasElement }) => {
+InDialog.test('reveals removal inside the keycap without resizing it and keeps it available through keyboard focus', async ({ canvasElement }) => {
   const { page, userEvent: native } = await import('vitest/browser')
   const { canvas } = await open(canvasElement)
   const recorder = canvas.getByRole('button', { name: '快捷键：Space' })
   const remove = canvas.getByRole('button', { name: '删除快捷键：Space' })
   const before = canvas.getByRole('button', { name: '前一个控件' })
   await page.elementLocator(before).hover()
-  await waitFor(() => expect(remove.getBoundingClientRect().width).toBe(0))
+  await waitFor(() => expect(remove).not.toBeVisible())
   const original = recorder.getBoundingClientRect()
+  const label = within(recorder).getByText('Space')
+  const originalLabel = label.getBoundingClientRect()
   await page.elementLocator(recorder).hover()
   await waitFor(() => expect(remove).toBeVisible())
-  await waitFor(() => expect(remove.getBoundingClientRect().width).toBe(32))
+  await waitFor(() => expect(remove.getBoundingClientRect().width).toBe(24))
+  await expect(recorder.getBoundingClientRect().width).toBeCloseTo(original.width, 2)
+  await waitFor(() => expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(original.right + 0.5))
+  await waitFor(() => expect(label.getBoundingClientRect().x).toBeLessThan(originalLabel.x))
+  await waitFor(() => expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(remove.getBoundingClientRect().left + 0.5))
   await expect(recorder.getBoundingClientRect().x).toBe(original.x)
   await page.elementLocator(before).hover()
-  await waitFor(() => expect(remove.getBoundingClientRect().width).toBe(0))
+  await waitFor(() => expect(remove).not.toBeVisible())
+  await waitFor(() => expect(label.getBoundingClientRect().x).toBeCloseTo(originalLabel.x, 2))
   await userEvent.click(before)
   await native.tab()
   await expect(recorder).toHaveFocus()

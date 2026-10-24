@@ -1,6 +1,6 @@
 import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent } from 'vue'
+import { computed, defineComponent, provide, shallowRef } from 'vue'
 import { I, Icon } from '@/icons'
 import {
   closePreferencesDialog,
@@ -9,6 +9,7 @@ import {
   usePreferencesDialogState,
 } from './dialog'
 import PreferencesContent from './PreferencesContent'
+import { PreferencesSearchTargetKey } from './searchTarget'
 import { parentPreferenceSection, preferenceSectionLabel } from './sections'
 
 export const PreferencesDialog = defineComponent({
@@ -17,6 +18,9 @@ export const PreferencesDialog = defineComponent({
   setup() {
     const state = usePreferencesDialogState()
     const desktop = useMediaQuery('(min-width: 640px)')
+    const headerSearchElement = shallowRef<HTMLElement | null>(null)
+    const showShortcutSearch = computed(() => state.section.value?.[0] === 'player' && state.section.value[1] === 'shortcuts')
+    provide(PreferencesSearchTargetKey, computed(() => desktop.value && showShortcutSearch.value ? headerSearchElement.value : null))
     const title = computed(() => {
       if (desktop.value || state.section.value === null)
         return '偏好设置'
@@ -57,8 +61,9 @@ export const PreferencesDialog = defineComponent({
         <div class="relative flex min-h-0 flex-col sm:h-full">
           <div aria-hidden="true" class="bg-base-200 pointer-events-none absolute inset-y-0 left-0 hidden w-44 sm:block" />
           {desktop.value && (
-            <header class="relative flex h-16 shrink-0 items-center justify-between gap-4 px-6">
-              <h2 class="text-base-content text-base font-semibold">偏好设置</h2>
+            <header class="relative flex h-16 shrink-0 items-center justify-between gap-6 px-6">
+              <h2 class="text-base-content w-38 shrink-0 text-base font-semibold">偏好设置</h2>
+              {showShortcutSearch.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
               <Button
                 variant="ghost"
                 shape="circle"

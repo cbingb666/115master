@@ -166,3 +166,121 @@ Default.test('keeps mobile navigation and returns through each preference level'
     await page.viewport(viewport.width, viewport.height)
   }
 })
+
+Shortcuts.test('keeps recording and fixed progress slots usable at 320px', async ({ canvasElement }) => {
+  const { page, userEvent: native } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    await page.viewport(320, 740)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: '打开偏好设置' }))
+    const dialog = await body.findByRole('dialog', { name: '快捷键' })
+    await waitFor(async () => {
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+    })
+    const canvas = within(dialog)
+    await waitFor(() => expect(canvas.getAllByRole('textbox', { name: '搜索快捷键' })).toHaveLength(1))
+    const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+    await userEvent.type(search, '跳转')
+    const progress = canvas.getByRole('group', { name: '0-90% 跳转快捷键' })
+    const slots = within(progress)
+    const target = slots.getByRole('button', { name: '0-90% 跳转 20%：2' })
+    const height = progress.getBoundingClientRect().height
+    await userEvent.click(target)
+    await expect(progress.getBoundingClientRect().height).toBeCloseTo(height, 2)
+    await native.keyboard('j')
+    await expect(slots.getByRole('button', { name: '0-90% 跳转 30%：3' })).toBeVisible()
+    await userEvent.click(slots.getByRole('button', { name: '删除0-90% 跳转 20%：J' }))
+    const empty = slots.getByRole('button', { name: '0-90% 跳转 20%：添加快捷键' })
+    await expect(empty).toHaveFocus()
+    await expect(slots.getByRole('button', { name: '0-90% 跳转 30%：3' })).toBeVisible()
+    await native.keyboard('{Enter}k')
+    await expect(slots.getByRole('button', { name: '0-90% 跳转 20%：K' })).toBeVisible()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, '播放/暂停')
+    const row = canvas.getByRole('group', { name: '播放/暂停快捷键' })
+    const recorder = within(row).getByRole('button', { name: '播放/暂停：Space' })
+    const rowHeight = row.getBoundingClientRect().height
+    await userEvent.click(recorder)
+    await expect(row.getBoundingClientRect().height).toBeCloseTo(rowHeight, 2)
+    await native.keyboard('{Escape}')
+    await expect(recorder).toHaveFocus()
+    await expect(recorder).toHaveTextContent('Space')
+    await expect(dialog).toBeVisible()
+    await native.keyboard('{Enter}{Control>}{Alt>}{Shift>}{ArrowRight}{/Shift}{/Alt}{/Control}')
+    await expect(recorder).toHaveTextContent('→')
+    await expect(recorder).toHaveAttribute('aria-pressed', 'false')
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    await expect(recorder.getBoundingClientRect().right).toBeLessThanOrEqual(row.getBoundingClientRect().right + 1)
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
+    await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+Shortcuts.test('keeps shortcut search in the desktop title bar and available after navigation and resizing', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    await page.viewport(1024, 800)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: '打开偏好设置' }))
+    const dialog = await body.findByRole('dialog', { name: '偏好设置' })
+    const canvas = within(dialog)
+    await waitFor(async () => {
+      await expect(dialog).toBeVisible()
+      await expect(canvas.getAllByRole('textbox', { name: '搜索快捷键' })).toHaveLength(1)
+      await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+    })
+    const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+    const heading = canvas.getByRole('heading', { name: '偏好设置' })
+    await expect(search).toHaveAttribute('placeholder', '搜索')
+    await expect(heading.closest('header')).toContainElement(search)
+    const searchBounds = search.getBoundingClientRect()
+    const headingBounds = heading.getBoundingClientRect()
+    await expect(Math.abs(searchBounds.y + searchBounds.height / 2 - headingBounds.y - headingBounds.height / 2)).toBeLessThanOrEqual(1)
+
+    await userEvent.type(search, '静音')
+    await expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible()
+    await expect(canvas.queryByRole('group', { name: '播放/暂停快捷键' })).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: '清空搜索' }))
+    await expect(search).toHaveValue('')
+    await expect(canvas.getByRole('group', { name: '播放/暂停快捷键' })).toBeVisible()
+
+    const navigation = within(canvas.getByRole('navigation', { name: '偏好设置分类' }))
+    await userEvent.click(navigation.getByRole('button', { name: '播放' }))
+    await waitFor(() => expect(canvas.queryByRole('textbox', { name: '搜索快捷键' })).not.toBeInTheDocument())
+    await userEvent.click(navigation.getByRole('button', { name: '快捷键' }))
+    await waitFor(() => expect(canvas.getAllByRole('textbox', { name: '搜索快捷键' })).toHaveLength(1))
+
+    await page.viewport(320, 740)
+    await waitFor(async () => {
+      await expect(dialog).toHaveAccessibleName('快捷键')
+      await expect(canvas.getAllByRole('textbox', { name: '搜索快捷键' })).toHaveLength(1)
+      await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+    })
+    const mobileSearch = canvas.getByRole('textbox', { name: '搜索快捷键' })
+    await expect(mobileSearch).toBeVisible()
+    await expect(mobileSearch).toHaveAttribute('placeholder', '搜索')
+    await userEvent.type(mobileSearch, '静音')
+    await expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible()
+    await expect(canvas.queryByRole('group', { name: '播放/暂停快捷键' })).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: '清空搜索' }))
+    await expect(mobileSearch).toHaveValue('')
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
+    const mobileBounds = mobileSearch.getBoundingClientRect()
+    const dialogBounds = dialog.getBoundingClientRect()
+    await expect(mobileBounds.left).toBeGreaterThanOrEqual(dialogBounds.left)
+    await expect(mobileBounds.right).toBeLessThanOrEqual(dialogBounds.right)
+    await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})

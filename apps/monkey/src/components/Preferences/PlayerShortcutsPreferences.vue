@@ -1,11 +1,29 @@
 <template>
   <div class="relative flex min-h-0 flex-col sm:h-full" data-player-shortcuts-preferences>
-    <div data-player-shortcuts-content class="flex flex-col gap-6 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]">
+    <Teleport :to="headerSearchTarget" :disabled="!headerSearchTarget">
+      <div class="min-w-0" :class="!headerSearchTarget && 'shrink-0 pb-5 sm:pt-6 sm:pr-[calc(1.5rem+var(--ui-scrollbar-size,0.5rem))] sm:pl-6'">
+        <Input ref="searchInputRef" v-model="searchQuery" size="sm" class="app-field-soft" aria-label="搜索快捷键" placeholder="搜索">
+          <template #prefix>
+            <Icon :name="I.SEARCH" size="sm" class="ui-text-muted" aria-hidden="true" />
+          </template>
+          <template v-if="searchQuery" #suffix>
+            <Button variant="ghost" size="xs" shape="square" aria-label="清空搜索" title="清空搜索" @click="clearSearch">
+              <Icon :name="I.CLOSE" size="xs" aria-hidden="true" />
+            </Button>
+          </template>
+        </Input>
+        <p role="status" aria-live="polite" class="sr-only">
+          {{ searchFeedback }}
+        </p>
+      </div>
+    </Teleport>
+
+    <div data-player-shortcuts-content class="flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]" :class="headerSearchTarget && 'sm:pt-6'">
       <section v-for="group in groups" :key="group.key">
-        <h3 class="text-base-content mb-3 text-sm font-medium">
+        <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">
           {{ group.name }}
         </h3>
-        <div class="divide-base-content/10 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
+        <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
           <ShortcutsItem
             v-for="action in group.actions"
             :key="action.key"
@@ -13,11 +31,23 @@
             :action="action.config"
             :key-bindings="action.keyBindings"
             :model="shortcuts"
-            @update:key-bindings="shortcuts.updateActionKeyBindings(action.key, $event)"
-            @reset="shortcuts.resetActionKeyBindings(action.key)"
+            @update:key-bindings="handleActionChange(action.key, () => shortcuts.updateActionKeyBindings(action.key, $event))"
+            @reset="handleActionChange(action.key, () => shortcuts.resetActionKeyBindings(action.key))"
           />
         </div>
       </section>
+
+      <div v-if="!groups.length" class="flex flex-col items-center gap-2 py-10 text-center">
+        <p class="text-sm font-medium">
+          未找到匹配的快捷键
+        </p>
+        <p class="ui-text-muted text-xs">
+          试试其他操作名或快捷键
+        </p>
+        <Button variant="ghost" size="sm" aria-label="清空搜索并显示全部" @click="clearSearch">
+          清空搜索
+        </Button>
+      </div>
     </div>
 
     <div
@@ -44,16 +74,19 @@
 </template>
 
 <script setup lang="ts">
-import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import { Button } from '@115master/ui'
-import { computed, shallowRef } from 'vue'
+import type { InputHandle } from '@115master/ui'
+import type { ActionKey, ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import { Button, Input } from '@115master/ui'
+import { computed, inject, nextTick, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import ShortcutsItem from '@/components/XPlayer/components/Shortcuts/components/ShortcutsItem.vue'
 import { ACTION_GROUPS, EXPORT_FILE_PREFIX } from '@/components/XPlayer/components/Shortcuts/shortcuts.const'
 import { useShortcutsModel } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
+import { formatKeyDisplay } from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
+import { PreferencesSearchTargetKey } from './searchTarget'
 
 const preferences = usePlayerPreferences()
 const modal = useAppModal()
@@ -62,15 +95,49 @@ const preference = computed<ShortcutsPreference>({
   set: value => preferences.value.shortcutsPreference = value,
 })
 const shortcuts = useShortcutsModel(preference, () => VIDEO_SHORTCUTS)
+const headerSearchTarget = inject(PreferencesSearchTargetKey, shallowRef(null))
 const fileInputRef = shallowRef<HTMLInputElement>()
+const searchInputRef = shallowRef<InputHandle>()
+const searchQuery = shallowRef('')
+const searchFeedback = shallowRef('')
+const searchTerms = computed(() => searchQuery.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean))
 const actions = computed(() => shortcuts.getActionList())
 const groups = computed(() => Object.values(ACTION_GROUPS)
   .map(group => ({
     key: group.key,
     name: group.name,
-    actions: actions.value.filter(action => action.config.group?.key === group.key),
+    actions: actions.value.filter((action) => {
+      if (action.config.group?.key !== group.key)
+        return false
+      const displayedBindings = action.keyBindings.map(formatKeyDisplay)
+      const searchable = [action.config.name, group.name, ...action.keyBindings, ...displayedBindings, ...displayedBindings.map(value => value.replace(/\s+/g, ''))]
+        .join(' ')
+        .toLocaleLowerCase()
+      return searchTerms.value.every(term => searchable.includes(term))
+    }),
   }))
   .filter(group => group.actions.length > 0))
+watch(searchQuery, () => searchFeedback.value = '')
+
+async function handleActionChange(actionKey: ActionKey, change: () => void) {
+  const focused = document.activeElement
+  const name = shortcuts.mergedActionMap.value[actionKey]?.name ?? '快捷键'
+  searchFeedback.value = ''
+  change()
+  await nextTick()
+  const stillVisible = groups.value.some(group => group.actions.some(action => action.key === actionKey))
+  if (!searchTerms.value.length || stillVisible || !focused || focused.isConnected)
+    return
+
+  searchFeedback.value = `已更新「${name}」`
+  searchInputRef.value?.focus({ preventScroll: true })
+  searchInputRef.value?.select()
+}
+
+function clearSearch() {
+  searchQuery.value = ''
+  searchInputRef.value?.focus()
+}
 
 function handleImport() {
   fileInputRef.value?.click()
@@ -85,8 +152,14 @@ function handleExport() {
   URL.revokeObjectURL(url)
 }
 
-function handleResetAll() {
-  if (confirm('确定重置所有快捷键？'))
+async function handleResetAll() {
+  const confirmed = await modal.confirm({
+    title: '重置全部快捷键',
+    content: '所有自定义快捷键将恢复为默认设置。',
+    confirmText: '恢复默认',
+    cancelText: '取消',
+  })
+  if (confirmed)
     shortcuts.resetAllActionKeyBindings()
 }
 

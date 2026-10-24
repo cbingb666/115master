@@ -141,6 +141,7 @@ const PLAY_ACTION_MAP = withGroup({
   progress: {
     name: '0-90% 跳转',
     maxShortcuts: 10,
+    bindingSlots: ['0%', '10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%'],
     keydown: (ctx, _event, action) => {
       const index = action.index
       const percentage = index / 10

@@ -13,10 +13,10 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function mount(bindings: string[], customBindings?: string[], maxShortcuts?: number) {
+function mount(bindings: string[], customBindings?: string[], maxShortcuts?: number, bindingSlots?: readonly string[]) {
   const host = document.createElement('div')
   document.body.append(host)
-  const action = { name: '测试动作', maxShortcuts }
+  const action = { name: '测试动作', maxShortcuts, bindingSlots }
   const preference = ref<ShortcutsPreference>({
     actionKeyBindings: customBindings ? { test: customBindings } : {},
   })
@@ -101,7 +101,14 @@ it('restores defaults and returns keyboard focus to the first binding', async ()
 it('shows conflict feedback alongside the visible binding', () => {
   const { host } = mount(['Space'])
   expect(host.textContent).toContain('冲突')
+  expect(host.textContent).toContain('播放/暂停')
+  expect(host.textContent).not.toContain('快捷键重复')
   expect(host.querySelector('[aria-label="测试动作：Space"]')?.getAttribute('aria-invalid')).toBe('true')
+})
+
+it('identifies a repeated binding within the same action', () => {
+  const { host } = mount(['k', 'k'])
+  expect(host.textContent).toContain('快捷键重复')
 })
 
 it('focuses the new binding when adding it reaches the maximum and removes the add control', async () => {
@@ -130,4 +137,73 @@ it('keeps every numeric binding visible and preserves its configured order', () 
 it('uses an existing empty binding as the sole add slot', () => {
   const { host } = mount([''])
   expect(host.querySelectorAll('[aria-label="测试动作：添加快捷键"]')).toHaveLength(1)
+})
+
+const percentageSlots = ['0%', '10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%']
+const percentageBindings = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+
+it('shows the percentage label for each of the ten fixed binding slots', () => {
+  const { host } = mount(percentageBindings, undefined, 10, percentageSlots)
+  for (const [index, slot] of percentageSlots.entries()) {
+    expect([...host.querySelectorAll('*')].some(element => element.textContent === slot)).toBe(true)
+    expect(host.querySelector(`[aria-label="测试动作 ${slot}：${percentageBindings[index]}"]`)).not.toBeNull()
+  }
+  expect(host.querySelectorAll('[aria-label^="测试动作 "]')).toHaveLength(10)
+  expect(host.querySelector('[aria-label="测试动作：添加快捷键"]')).toBeNull()
+})
+
+it('clears and refills the 20% slot without moving the 30% binding', async () => {
+  const { host, model } = mount(percentageBindings, undefined, 10, percentageSlots)
+  const remove = host.querySelector<HTMLButtonElement>('[aria-label="删除测试动作 20%：2"]')
+  expect(remove).not.toBeNull()
+  remove!.click()
+  await nextTick()
+  expect(model.mergedActionKeyBindings.value.test).toEqual(['0', '1', '', '3', '4', '5', '6', '7', '8', '9'])
+  expect(host.querySelector('[aria-label="测试动作 30%：3"]')).not.toBeNull()
+  const empty = host.querySelector<HTMLButtonElement>('[aria-label="测试动作 20%：添加快捷键"]')
+  expect(empty).not.toBeNull()
+  expect(document.activeElement).toBe(empty)
+  empty!.click()
+  empty!.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  empty!.dispatchEvent(new KeyboardEvent('keyup', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(model.mergedActionKeyBindings.value.test).toEqual(['0', '1', 'j', '3', '4', '5', '6', '7', '8', '9'])
+  expect(host.querySelector('[aria-label="测试动作 20%：J"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="测试动作 30%：3"]')).not.toBeNull()
+  expect(model.recordState.isRecording.value).toBe(false)
+})
+
+it('keeps all percentage slot labels after replacing a number with a letter', async () => {
+  const { host, model } = mount(percentageBindings, undefined, 10, percentageSlots)
+  const recorder = host.querySelector<HTMLButtonElement>('[aria-label="测试动作 20%：2"]')
+  expect(recorder).not.toBeNull()
+  recorder!.click()
+  recorder!.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  recorder!.dispatchEvent(new KeyboardEvent('keyup', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  await nextTick()
+  for (const slot of percentageSlots)
+    expect([...host.querySelectorAll('*')].some(element => element.textContent === slot)).toBe(true)
+  expect(host.querySelectorAll('[aria-label^="测试动作 "]')).toHaveLength(10)
+  expect(host.querySelector('[aria-label="测试动作 20%：J"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="测试动作 30%：3"]')).not.toBeNull()
+  expect(host.textContent).not.toContain('或')
+  expect(model.mergedActionKeyBindings.value.test[2]).toBe('j')
+})
+
+it('shows ten empty fixed slots for cleared bindings and fills only the selected slot', async () => {
+  const { host, model } = mount(percentageBindings, [], 10, percentageSlots)
+  for (const slot of percentageSlots) {
+    expect([...host.querySelectorAll('*')].some(element => element.textContent === slot)).toBe(true)
+    expect(host.querySelector(`[aria-label="测试动作 ${slot}：添加快捷键"]`)).not.toBeNull()
+  }
+  expect(host.querySelectorAll('[aria-label^="测试动作 "]')).toHaveLength(10)
+  const empty = host.querySelector<HTMLButtonElement>('[aria-label="测试动作 80%：添加快捷键"]')!
+  empty.click()
+  empty.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  empty.dispatchEvent(new KeyboardEvent('keyup', { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(model.mergedActionKeyBindings.value.test).toEqual(['', '', '', '', '', '', '', '', 'j', ''])
+  expect(host.querySelector('[aria-label="测试动作 80%：J"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="测试动作 90%：添加快捷键"]')).not.toBeNull()
+  expect(model.recordState.isRecording.value).toBe(false)
 })

@@ -3,7 +3,7 @@
     <button
       ref="buttonRef"
       type="button"
-      :class="[styles.record, isEditing ? styles.editingRecord : !modelValue && styles.add]"
+      :class="[styles.record, modelValue && !isEditing && styles.binding, isEditing ? styles.editingRecord : !modelValue && styles.add]"
       :aria-label="accessibleLabel"
       :aria-pressed="isRecording"
       :aria-invalid="props.error || undefined"
@@ -15,28 +15,37 @@
       @keyup="handleKeyUp"
     >
       <template v-if="isRecording">
+        <span class="bg-primary size-1.5 shrink-0 rounded-full motion-safe:animate-pulse" aria-hidden="true" />
         <kbd v-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
-        <span v-else>按下快捷键</span>
+        <span v-else class="inline-flex">
+          <span>按下快捷键</span>
+          <span aria-hidden="true" class="inline-flex">
+            <span
+              v-for="dot in 3"
+              :key="dot"
+              class="inline-block motion-safe:animate-pulse motion-safe:[animation-duration:1.2s]"
+              :class="{ 'motion-safe:[animation-delay:200ms]': dot === 2, 'motion-safe:[animation-delay:400ms]': dot === 3 }"
+            >.</span>
+          </span>
+        </span>
         <span :id="instructionId" class="sr-only">Esc 取消</span>
       </template>
-      <kbd v-else-if="displayValue" :class="styles.kbd">{{ displayValue }}</kbd>
+      <kbd v-else-if="displayValue" class="key-recorder__label" :class="styles.kbd">{{ displayValue }}</kbd>
       <template v-else>
-        <Icon size="xs" :name="I.PLUS" aria-hidden="true" />
-        <span v-if="!props.iconOnly">添加快捷键</span>
+        <Icon v-if="props.iconOnly" size="xs" :name="I.PLUS" aria-hidden="true" />
+        <span v-else>未设置</span>
       </template>
     </button>
-    <span v-if="isEditing" aria-hidden="true" class="bg-base-content/10 h-4 w-px shrink-0" />
-    <span v-if="isEditing" class="inline-flex shrink-0 items-center gap-0.5">
-      <button
-        type="button"
-        :class="[styles.action, styles.cancel]"
-        :aria-label="`取消${props.label}录入`"
-        title="取消录入"
-        @click="handleCancel"
-      >
-        <Icon :name="I.CLOSE" size="xs" aria-hidden="true" />
-      </button>
-    </span>
+    <button
+      v-if="isEditing"
+      type="button"
+      :class="[styles.action, styles.cancel]"
+      :aria-label="`取消${props.label}录入`"
+      title="取消录入"
+      @click="handleCancel"
+    >
+      <Icon :name="I.CLOSE" size="xs" aria-hidden="true" />
+    </button>
     <button
       v-else-if="modelValue"
       type="button"
@@ -81,25 +90,35 @@ const emit = defineEmits<{
 }>()
 
 const styles = clsx({
-  base: 'key-recorder inline-flex max-w-full min-w-0 items-center rounded-lg',
-  editing: 'w-full gap-1 bg-[color-mix(in_oklab,var(--color-primary)_6%,var(--ui-surface-bg,var(--color-base-100)))] pr-1',
+  base: 'key-recorder relative inline-flex max-w-full min-w-0 items-center overflow-hidden rounded-lg transition-colors',
+  editing: 'w-full bg-[color-mix(in_oklab,var(--color-primary)_8%,var(--ui-field-surface))]',
   record: [
-    'flex min-h-8 max-w-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-[var(--key-recorder-padding,0.625rem)] py-1.5',
+    'flex min-h-8 max-w-full flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5',
     'text-sm font-medium select-none',
     '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
     'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
   ],
-  bound: 'text-base-content bg-[var(--key-recorder-surface,var(--ui-surface-bg,var(--color-base-100)))] hover:bg-(--ui-field-muted)',
-  add: 'ui-text-muted bg-transparent hover:bg-(--ui-field-muted)',
-  editingRecord: 'text-primary flex-1 justify-start text-left',
+  binding: 'key-recorder__binding min-w-[var(--key-recorder-min-width,5.5rem)] [@media(pointer:coarse)]:min-w-[max(2.75rem,var(--key-recorder-min-width,4rem))]',
+  bound: 'text-base-content bg-(--ui-field-surface) hover:bg-(--ui-field-muted)',
+  add: 'ui-text-muted min-w-0 bg-transparent hover:bg-(--ui-field-muted)',
+  editingRecord: 'text-primary min-w-0 flex-1 justify-start text-left',
   action: [
-    'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors',
+    'flex size-8 shrink-0 cursor-pointer items-center justify-center transition-colors',
+    'bg-[color-mix(in_oklab,var(--color-base-content)_8%,var(--ui-field-surface))]',
     '[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
     'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
   ],
-  cancel: 'ui-text-muted hover:text-base-content',
-  remove: 'key-recorder__remove ui-text-muted hover:text-error focus-visible:text-error overflow-hidden',
-  error: 'text-error bg-[color-mix(in_oklab,var(--color-error)_12%,var(--key-recorder-surface,var(--ui-surface-bg,var(--color-base-100))))]',
+  cancel: [
+    'ui-text-muted hover:text-base-content h-auto self-stretch',
+    'hover:bg-[color-mix(in_oklab,var(--color-base-content)_12%,var(--ui-field-surface))]',
+    'focus-visible:bg-[color-mix(in_oklab,var(--color-base-content)_12%,var(--ui-field-surface))]',
+  ],
+  remove: [
+    'key-recorder__remove ui-text-muted overflow-hidden',
+    'hover:text-error hover:bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))]',
+    'focus-visible:text-error focus-visible:bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))]',
+  ],
+  error: 'text-error bg-[color-mix(in_oklab,var(--color-error)_12%,var(--ui-field-surface))]',
   kbd: 'min-w-0 font-sans font-medium [overflow-wrap:anywhere]',
 })
 
@@ -236,25 +255,47 @@ async function handleRemove() {
 
 <style scoped>
 @media (hover: hover) and (pointer: fine) {
+  .key-recorder__binding {
+    padding-inline: 1.375rem;
+  }
+
+  .key-recorder__label {
+    transition: transform 180ms var(--ui-ease-move);
+  }
+
   .key-recorder__remove {
-    width: 0;
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 1.5rem;
+    height: 100%;
     min-width: 0;
     opacity: 0;
     pointer-events: none;
+    transform: translateX(0.25rem);
     transition:
-      width 180ms var(--ui-ease-move),
-      opacity 120ms var(--ui-ease-standard);
+      transform 180ms var(--ui-ease-move),
+      opacity 120ms var(--ui-ease-standard),
+      background-color 120ms var(--ui-ease-standard),
+      color 120ms var(--ui-ease-standard);
+  }
+
+  .key-recorder:hover .key-recorder__label,
+  .key-recorder:focus-within .key-recorder__label {
+    transform: translateX(-0.75rem);
   }
 
   .key-recorder:hover .key-recorder__remove,
   .key-recorder:focus-within .key-recorder__remove {
-    width: 2rem;
     opacity: 1;
     pointer-events: auto;
+    transform: translateX(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .key-recorder,
+  .key-recorder__label,
   .key-recorder__remove {
     transition: none;
   }

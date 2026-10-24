@@ -3,29 +3,34 @@
     role="group"
     :aria-label="`${action.name}快捷键`"
     :aria-describedby="conflictMessage ? conflictId : undefined"
-    :class="styles.row"
+    :class="[styles.row, hasSlots ? 'grid-cols-1' : styles.standardRow]"
   >
-    <span class="min-w-0 text-sm">{{ action.name }}</span>
-    <div :class="styles.controls">
+    <span class="min-w-0 text-sm" :class="hasSlots && 'pr-8'">{{ action.name }}</span>
+    <div :class="[styles.controls, hasSlots && 'w-full']">
       <div
         v-show="editingBinding !== 'add'"
-        :class="[editingBinding === null && isNumericBindings ? styles.numericBindings : styles.bindings, editingBinding !== null && 'w-full']"
+        :class="[hasSlots ? styles.slotBindings : styles.bindings, editingBinding !== null && 'w-full']"
       >
-        <template v-for="(keyStr, index) in keyBindings" :key="index">
-          <span v-if="index && !isNumericBindings" v-show="editingBinding === null" class="ui-text-muted px-0.5 text-xs" aria-hidden="true">或</span>
+        <div
+          v-for="(binding, index) in bindings"
+          v-show="editingBinding === null || editingBinding === index"
+          :key="index"
+          :class="[hasSlots ? styles.slot : 'contents', hasSlots && editingBinding === index && 'col-span-full self-center']"
+        >
+          <span v-if="hasSlots" class="ui-text-muted text-[11px] leading-4 tabular-nums">{{ binding.slot }}</span>
+          <span v-else-if="index" v-show="editingBinding === null" class="ui-text-muted px-1 text-xs [@media(pointer:coarse)]:hidden" aria-hidden="true">或</span>
           <KeyRecorder
-            v-show="editingBinding === null || editingBinding === index"
             :ref="instance => setRecorderRef(index, instance)"
-            :class="editingBinding === index ? 'w-full' : undefined"
-            :model-value="keyStr"
-            :error="isError(keyStr)"
-            :label="action.name"
-            :icon-only="keyBindings.some(Boolean)"
+            :class="[hasSlots && 'w-full', editingBinding === index && 'w-full']"
+            :model-value="binding.value"
+            :error="isError(binding.value)"
+            :label="binding.slot ? `${action.name} ${binding.slot}` : action.name"
+            :icon-only="hasSlots || keyBindings.some(Boolean)"
             :record-state="props.model.recordState"
             @editing-change="handleEditingChange(index, $event)"
             @update:model-value="handleUpdate(index, $event)"
           />
-        </template>
+        </div>
       </div>
       <KeyRecorder
         v-if="shouldShowAddRecorder"
@@ -43,6 +48,7 @@
         v-show="editingBinding === null"
         variant="ghost"
         size="xs"
+        :class="hasSlots ? 'absolute top-2 right-0' : undefined"
         :aria-label="`重置${action.name}快捷键`"
         title="恢复默认"
         @click="handleReset"
@@ -50,8 +56,8 @@
         <Icon :name="I.RESET" class="size-3.5" aria-hidden="true" />
       </Button>
     </div>
-    <span v-if="conflictMessage" :id="conflictId" class="text-error text-xs sm:col-start-2 sm:text-right" aria-live="polite">{{ conflictMessage }}</span>
-    <span v-if="action.tip" class="ui-text-muted text-xs sm:col-span-2">{{ action.tip }}</span>
+    <span v-if="conflictMessage" :id="conflictId" class="text-error col-span-full text-right text-xs" aria-live="polite">{{ conflictMessage }}</span>
+    <span v-if="action.tip" class="ui-text-muted col-span-full text-xs">{{ action.tip }}</span>
   </div>
 </template>
 
@@ -88,19 +94,20 @@ const emit = defineEmits<{
 }>()
 
 const styles = clsx({
-  row: 'grid grid-cols-1 gap-x-4 gap-y-2 py-3 sm:min-h-14 sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2.5fr)] sm:items-center',
+  row: 'relative grid gap-x-4 gap-y-2 py-2.5',
+  standardRow: 'min-h-13 grid-cols-1 items-center sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2.5fr)]',
   controls: 'flex min-h-8 min-w-0 flex-wrap items-center justify-end gap-1.5 [@media(pointer:coarse)]:min-h-11',
   bindings: 'flex min-w-0 flex-wrap items-center justify-end gap-1',
-  numericBindings: [
-    'flex max-w-full min-w-0 flex-wrap items-center justify-end rounded-md',
-    'bg-[var(--ui-surface-bg,var(--color-base-100))]',
-    '[--key-recorder-padding:0.375rem] [--key-recorder-surface:transparent]',
-  ],
+  slotBindings: 'grid min-h-79 w-full grid-cols-2 gap-x-2 gap-y-3 py-1 [--key-recorder-min-width:0rem] sm:min-h-31 sm:grid-cols-5 [@media(pointer:coarse)]:min-h-94 [@media(pointer:coarse)]:grid-cols-2',
+  slot: 'flex min-w-0 flex-col items-center gap-1',
 })
 
 const conflictId = useId()
 const editingBinding = shallowRef<number | 'add' | null>(null)
-const isNumericBindings = computed(() => props.keyBindings.length > 3 && props.keyBindings.every(key => /^\d$/.test(key)))
+const hasSlots = computed(() => Boolean(props.action.bindingSlots?.length))
+const bindings = computed(() => props.action.bindingSlots?.length
+  ? props.action.bindingSlots.map((slot, index) => ({ slot, value: props.keyBindings[index] || '' }))
+  : props.keyBindings.map(value => ({ slot: undefined, value })))
 
 const recorders = new Map<number, InstanceType<typeof KeyRecorder>>()
 const addRecorderRef = shallowRef<InstanceType<typeof KeyRecorder>>()
@@ -141,12 +148,13 @@ const conflictMessage = computed(() => {
   let hasSelfConflict = false
   const otherConflictNames = new Set<string>()
 
-  keyBindings.forEach((keyBinding) => {
+  keyBindings.forEach((keyBinding, index) => {
     const list = conflicts.get(keyBinding)
     if (list) {
       list.forEach((item) => {
         if (item.actionKey === props.actionKey) {
-          hasSelfConflict = true
+          if (item.index !== index)
+            hasSelfConflict = true
         }
         else {
           const action = actionMap[item.actionKey]
@@ -166,7 +174,7 @@ const conflictMessage = computed(() => {
 
   if (otherConflictNames.size > 0) {
     const names = Array.from(otherConflictNames).map(n => `「${n}」`).join('、')
-    messages.push(`与 ${names} 冲突`)
+    messages.push(`与${names}冲突`)
   }
 
   return messages.join('，')
@@ -174,6 +182,8 @@ const conflictMessage = computed(() => {
 
 /** 是否显示添加录制器 */
 const shouldShowAddRecorder = computed(() => {
+  if (hasSlots.value)
+    return false
   /** 检查是否超过最大快捷键数量 */
   const overflow = isMaxKeybindings(props.keyBindings, props.action)
   if (overflow) {
@@ -194,9 +204,9 @@ function isError(keyStr: KeyBindingStr) {
 
 /** 处理更新 */
 async function handleUpdate(index: number, value: KeyBindingStr) {
-  const isAppending = Boolean(value) && index === props.keyBindings.length
-  const arr = [...props.keyBindings]
-  if (value) {
+  const isAppending = !hasSlots.value && Boolean(value) && index === props.keyBindings.length
+  const arr = hasSlots.value ? bindings.value.map(binding => binding.value) : [...props.keyBindings]
+  if (value || hasSlots.value) {
     arr[index] = value
   }
   else if (index < props.keyBindings.length) {
@@ -206,7 +216,7 @@ async function handleUpdate(index: number, value: KeyBindingStr) {
   if (!value || isAppending) {
     await nextTick()
     if (!value) {
-      const target = recorders.get(Math.min(index, props.keyBindings.length - 1)) || addRecorderRef.value
+      const target = recorders.get(hasSlots.value ? index : Math.min(index, props.keyBindings.length - 1)) || addRecorderRef.value
       target?.focus()
     }
     else if (!shouldShowAddRecorder.value) {

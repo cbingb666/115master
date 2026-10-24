@@ -84,6 +84,8 @@ export interface ActionMetadata {
    * @default undefined 无限制
    */
   maxShortcuts?: number
+  /** 有标签的固定绑定位置；清除绑定时保留空槽，不改变其他位置的含义。 */
+  bindingSlots?: readonly string[]
   /**
    * 操作提示说明
    * @description 在设置界面以 tooltip 形式显示的额外说明文本

@@ -132,7 +132,7 @@ export const drive115 = new Drive115({
 - 播放内核：`@libmedia/avplayer` + `hls.js` + `m3u8-parser`；`utils/clipper/` 提供 m3u8 剪辑。
 - 视频页（`pages/video/index.vue`）通过 `data/useData*` 组合数据：文件信息、播放历史、书签、影片信息（jav 源）、播放列表、字幕（`@115master/subtitle-source`）、缩略图、视频源、用户偏好。
 - 播放器偏好 UI 由应用级 `components/Preferences/` 承载；XPlayer 只发出打开“播放”或“快捷键”偏好的意图，不持有应用级 Dialog。
-- 快捷键由 `ShortcutsItem` 协调动作行内的录入区，`KeyRecorder` 持有单次录制与焦点会话。浏览时悬停或键盘聚焦展开删除，录制时仅显示取消；完整组合键松开后才保存。数字绑定保留配置顺序，对应其跳转百分比。
+- 快捷键由 `PlayerShortcutsPreferences` 按动作、分组与键位搜索，`ShortcutsItem` 协调动作行内的录入区，`KeyRecorder` 持有单次录制与焦点会话。浏览时悬停或键盘聚焦后在键帽内推开文字、显示删除，外部尺寸保持稳定；触屏保留删除入口，录制时仅显示取消。完整组合键松开后才保存。百分比跳转通过动作元数据 `bindingSlots` 展示固定的 0%～90% 槽位，清除时保留空字符串和位置，不移动其他键的跳转目标。
 
 ### 用户脚本机制
 

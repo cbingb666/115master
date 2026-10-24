@@ -196,3 +196,186 @@ Shortcuts.test('returns focus to the first key after restoring defaults', async 
   await waitFor(() => expect(canvas.getByRole('button', { name: '播放/暂停：Space' })).toBeVisible())
   await expect(canvas.getByRole('button', { name: '播放/暂停：Space' })).toHaveFocus()
 })
+
+Shortcuts.test('shortcut search matches action names, groups, raw bindings and displayed keys', async ({ canvasElement }) => {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+
+  await userEvent.type(search, '声音')
+  await waitFor(() => expect(canvas.getByRole('heading', { name: '声音' })).toBeVisible())
+  await expect(canvas.getAllByRole('group')).toHaveLength(3)
+  await expect(canvas.queryByRole('group', { name: '播放/暂停快捷键' })).not.toBeInTheDocument()
+  await expect(canvas.getByRole('group', { name: '音量 +快捷键' })).toBeVisible()
+  await expect(canvas.getByRole('group', { name: '音量 -快捷键' })).toBeVisible()
+  await expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible()
+
+  await userEvent.clear(search)
+  await userEvent.type(search, '声音   静音')
+  await expect(canvas.getAllByRole('group')).toHaveLength(1)
+  await expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible()
+
+  for (const query of ['  arROWright  ', '→', '播放    →']) {
+    await userEvent.clear(search)
+    await userEvent.type(search, query)
+    await expect(canvas.getAllByRole('group')).toHaveLength(1)
+    await expect(canvas.getByRole('group', { name: '快进快捷键' })).toBeVisible()
+  }
+})
+
+Shortcuts.test('shortcut search shows an empty result and clears back to unchanged bindings', async ({ canvasElement }) => {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+  const actionCount = canvas.getAllByRole('group').length
+  await userEvent.type(search, '不存在的操作')
+  await expect(canvas.getByText('未找到匹配的快捷键')).toBeVisible()
+  await expect(canvas.queryByRole('group')).not.toBeInTheDocument()
+  await expect(canvas.getByRole('button', { name: '清空搜索并显示全部' })).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '清空搜索并显示全部' }))
+  await expect(search).toHaveValue('')
+  await expect(search).toHaveFocus()
+  await expect(canvas.getAllByRole('group')).toHaveLength(actionCount)
+  await expect(canvas.getByRole('button', { name: '播放/暂停：Space' })).toBeVisible()
+
+  await userEvent.type(search, '静音')
+  await userEvent.click(canvas.getByRole('button', { name: '清空搜索' }))
+  await expect(search).toHaveValue('')
+  await expect(search).toHaveFocus()
+  await expect(canvas.getAllByRole('group')).toHaveLength(actionCount)
+})
+
+Shortcuts.test('shortcut search ends recording without changing the hidden action', async ({ canvasElement }) => {
+  const { userEvent: native } = await import('vitest/browser')
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停：Space' }))
+  await userEvent.click(search)
+  await userEvent.type(search, '静音')
+  await expect(canvas.queryByRole('group', { name: '播放/暂停快捷键' })).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '清空搜索' }))
+  const play = canvas.getByRole('button', { name: '播放/暂停：Space' })
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(play)
+  await native.keyboard('z')
+  await expect(canvas.getByRole('button', { name: '播放/暂停：Z' })).toBeVisible()
+})
+
+Shortcuts.test('confirms resetting all customized shortcuts in the application dialog', async ({ canvasElement }) => {
+  const { userEvent: native } = await import('vitest/browser')
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const body = within(canvasElement.ownerDocument.body)
+  const dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停：Space' }))
+  await native.keyboard('q')
+  await expect(canvas.getByRole('button', { name: '播放/暂停：Q' })).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '重置全部' }))
+  let confirmation = await body.findByRole('dialog', { name: '重置全部快捷键' })
+  await userEvent.click(within(confirmation).getByRole('button', { name: '取消' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '重置全部快捷键' })).not.toBeInTheDocument())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '播放/暂停：Q' })).toBeVisible())
+
+  await userEvent.click(canvas.getByRole('button', { name: '重置全部' }))
+  confirmation = await body.findByRole('dialog', { name: '重置全部快捷键' })
+  await userEvent.click(within(confirmation).getByRole('button', { name: '恢复默认' }))
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '重置全部快捷键' })).not.toBeInTheDocument())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '播放/暂停：Space' })).toBeVisible())
+  await expect(canvas.queryByRole('button', { name: '重置全部' })).not.toBeInTheDocument()
+})
+
+Shortcuts.test('shortcut search restores focus and selects the query when a changed binding leaves the results', async ({ canvasElement }) => {
+  const { userEvent: native } = await import('vitest/browser')
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' }) as HTMLInputElement
+  await userEvent.type(search, 'Space')
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停：Space' }))
+  await native.keyboard('j')
+
+  await expect(canvas.queryByRole('group', { name: '播放/暂停快捷键' })).not.toBeInTheDocument()
+  await expect(search).toHaveValue('Space')
+  await expect(search).toHaveFocus()
+  await expect(search.selectionStart).toBe(0)
+  await expect(search.selectionEnd).toBe('Space'.length)
+  await expect(canvas.getByRole('status')).toHaveTextContent('已更新「播放/暂停」')
+  await expect(canvas.queryByRole('group')).not.toBeInTheDocument()
+  await expect(canvas.getByText('未找到匹配的快捷键')).toBeVisible()
+
+  await userEvent.clear(search)
+  await expect(canvas.getByRole('button', { name: '播放/暂停：J' })).toBeVisible()
+  await expect(canvas.queryByText('已更新「播放/暂停」')).not.toBeInTheDocument()
+})
+
+Shortcuts.test('shortcut search matches compact displayed combinations while retaining multiple search terms', async ({ canvasElement }) => {
+  const { userEvent: native } = await import('vitest/browser')
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停：Space' }))
+  await native.keyboard('{Control>}k{/Control}')
+  await expect(canvas.getByRole('button', { name: '播放/暂停：Ctrl + K' })).toBeVisible()
+
+  for (const query of ['Ctrl+K', 'Ctrl + K', '播放   ctrl+k']) {
+    await userEvent.clear(search)
+    await userEvent.type(search, query)
+    await expect(canvas.getAllByRole('group')).toHaveLength(1)
+    await expect(canvas.getByRole('group', { name: '播放/暂停快捷键' })).toBeVisible()
+  }
+})
+
+Shortcuts.test('keeps shortcut search at the top of the desktop dialog while the action list scrolls', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1024, 800)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+    const canvas = within(dialog)
+    await waitFor(() => expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false))
+    const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+    const searchTop = search.getBoundingClientRect().top
+    const headingBottom = canvas.getByRole('heading', { name: '快捷键设置' }).getBoundingClientRect().bottom
+    const last = canvas.getByRole('button', { name: 'Statistics：⇧ + S' })
+    last.focus()
+    await expect(last).toHaveFocus()
+
+    await waitFor(() => {
+      const dialogBounds = dialog.getBoundingClientRect()
+      const lastBounds = last.getBoundingClientRect()
+      const searchBounds = search.getBoundingClientRect()
+      expect(lastBounds.top).toBeGreaterThanOrEqual(dialogBounds.top)
+      expect(lastBounds.bottom).toBeLessThanOrEqual(dialogBounds.bottom)
+      expect(searchBounds.top).toBeGreaterThanOrEqual(Math.max(0, headingBottom))
+      expect(searchBounds.bottom).toBeLessThanOrEqual(Math.min(window.innerHeight, dialogBounds.bottom))
+      expect(Math.abs(searchBounds.top - searchTop)).toBeLessThan(1)
+    })
+
+    await userEvent.type(search, '静音')
+    await expect(canvas.getAllByRole('group')).toHaveLength(1)
+    await expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible()
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+Shortcuts.test('keeps shortcut search free of persistent result counts and recording instructions', async ({ canvasElement }) => {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开快捷键设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const canvas = within(dialog)
+  const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
+  await expect(canvas.queryByText(/\d+\s*项操作/)).not.toBeInTheDocument()
+  await expect(canvas.queryByText('点击按键修改 · 松开保存 · Esc 取消')).not.toBeInTheDocument()
+
+  await userEvent.type(search, '静音')
+  await waitFor(() => expect(canvas.getByRole('group', { name: '静音快捷键' })).toBeVisible())
+  await expect(canvas.queryByText(/\d+\s*项操作/)).not.toBeInTheDocument()
+  await expect(canvas.queryByText('点击按键修改 · 松开保存 · Esc 取消')).not.toBeInTheDocument()
+})
