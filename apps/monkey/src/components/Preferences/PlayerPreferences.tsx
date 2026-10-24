@@ -5,6 +5,7 @@ import { defineComponent } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
+import { preferenceStyles } from './preferenceStyles'
 
 export function usePlayerPreferencesDialog() {
   const open = usePreferencesDialog()
@@ -50,16 +51,16 @@ const PlayerPreferences = defineComponent({
     return () => (
       <div class="app-player-preferences flex min-h-0 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class="app-field-soft flex flex-col gap-6 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
+          <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
             <section>
-              <h3 class="text-base-content text-sm font-medium">控制</h3>
-              <div class="divide-base-content/10 mt-3 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
-                <div class="flex items-center justify-between gap-4 py-3">
-                  <span class="min-w-0">
-                    <span class="text-base-content block text-sm font-medium">自动播放</span>
-                    <span class="text-base-content/55 mt-0.5 block text-xs">进入播放页后自动开始播放。</span>
+              <h3 class={preferenceStyles.sectionTitle}>控制</h3>
+              <div class={preferenceStyles.group}>
+                <div class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>
+                    <span class="block">自动播放</span>
+                    <span class="ui-text-muted mt-0.5 block text-xs">进入播放页后自动开始播放。</span>
                     <a
-                      class="link link-hover text-base-content/55 mt-1 block text-xs"
+                      class="link link-hover ui-text-muted mt-1 block text-xs"
                       href="https://github.com/cbingb666/115master/discussions/206"
                       target="_blank"
                     >
@@ -76,8 +77,8 @@ const PlayerPreferences = defineComponent({
                 </div>
 
                 {NUMBERS.map(setting => (
-                  <label key={setting.key} class="flex items-center justify-between gap-4 py-3">
-                    <span class="text-base-content min-w-0 flex-1 text-sm font-medium">{setting.label}</span>
+                  <label key={setting.key} class={preferenceStyles.row}>
+                    <span class={preferenceStyles.label}>{setting.label}</span>
                     <Input
                       size="sm"
                       class="w-30 shrink-0 text-right tabular-nums"
@@ -97,10 +98,10 @@ const PlayerPreferences = defineComponent({
             </section>
 
             <section>
-              <h3 class="text-base-content text-sm font-medium">预览图</h3>
-              <div class="divide-base-content/10 mt-3 divide-y rounded-xl bg-(--ui-field-surface) px-3 sm:rounded-lg">
-                <label class="flex items-center justify-between gap-4 py-3">
-                  <span class="text-base-content text-sm font-medium">自动缓冲预览图</span>
+              <h3 class={preferenceStyles.sectionTitle}>预览图</h3>
+              <div class={preferenceStyles.group}>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>自动缓冲预览图</span>
                   <input
                     type="checkbox"
                     aria-label="自动缓冲预览图"
@@ -110,8 +111,8 @@ const PlayerPreferences = defineComponent({
                   />
                 </label>
 
-                <label class="flex items-center justify-between gap-4 py-3">
-                  <span class="text-base-content min-w-0 flex-1 text-sm font-medium">最大采样间隔</span>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>最大采样间隔</span>
                   <select
                     aria-label="最大采样间隔"
                     class="select select-sm w-30 shrink-0 appearance-none text-right tabular-nums"

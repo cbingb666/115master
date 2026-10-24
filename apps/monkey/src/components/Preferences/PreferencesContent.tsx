@@ -13,6 +13,7 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
 import PlayerPreferences from './PlayerPreferences'
+import { preferenceStyles } from './preferenceStyles'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
 const ICONS = {
@@ -141,32 +142,46 @@ const PreferencesContent = defineComponent({
               'flex-1 sm:min-h-0',
               display.value === 'player'
                 ? 'sm:overflow-hidden'
-                : 'sm:overflow-y-auto sm:p-6',
+                : 'sm:mr-2 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >
             {display.value === 'appearance' && (
-              <section aria-label="外观">
-                <label class="flex max-w-xs flex-col gap-2">
-                  <span class="text-base-content text-sm font-medium">主题</span>
-                  <ThemeToggle />
-                </label>
-              </section>
+              <div class={preferenceStyles.page}>
+                <section aria-label="外观">
+                  <h3 class={preferenceStyles.sectionTitle}>显示</h3>
+                  <div class={preferenceStyles.group}>
+                    <label class={preferenceStyles.row}>
+                      <span class={preferenceStyles.label}>主题</span>
+                      <span class="w-40 max-w-3/5 shrink-0">
+                        <ThemeToggle />
+                      </span>
+                    </label>
+                  </div>
+                </section>
+              </div>
             )}
 
             {display.value === 'files' && (
-              <label class="flex max-w-xs flex-col gap-2" for="drive-list-load-mode">
-                <span class="text-base-content text-sm font-medium">加载方式</span>
-                <select
-                  id="drive-list-load-mode"
-                  class="app-field-soft select select-sm w-full appearance-none"
-                  value={mode.value}
-                  onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
-                >
-                  <option value="pagination">分页加载</option>
-                  <option value="infinite">滚动无限加载</option>
-                </select>
-              </label>
+              <div class={preferenceStyles.page}>
+                <section aria-label="文件列表">
+                  <h3 class={preferenceStyles.sectionTitle}>文件浏览</h3>
+                  <div class={preferenceStyles.group}>
+                    <label class={preferenceStyles.row} for="drive-list-load-mode">
+                      <span class={preferenceStyles.label}>加载方式</span>
+                      <select
+                        id="drive-list-load-mode"
+                        class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
+                        value={mode.value}
+                        onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
+                      >
+                        <option value="pagination">分页加载</option>
+                        <option value="infinite">滚动无限加载</option>
+                      </select>
+                    </label>
+                  </div>
+                </section>
+              </div>
             )}
 
             {display.value === 'account' && (
@@ -197,40 +212,48 @@ const PreferencesContent = defineComponent({
             )}
 
             {display.value === 'about' && (
-              <div class="flex flex-col gap-4 text-sm">
-                <div>
-                  <h3 class="text-base-content font-medium">{GM_info.script.name}</h3>
-                  <p class="text-base-content/60 mt-1 text-xs">
-                    v
-                    {PKG.version}
-                  </p>
-                </div>
-                <div class="flex flex-col gap-2">
-                  <a
-                    class="hover:bg-base-content/10 flex items-center justify-between rounded-lg bg-(--ui-field-surface) px-3 py-2"
-                    href={PKG.homepage}
-                    target="_blank"
-                    title="GitHub 主页"
-                  >
-                    <span class="flex items-center gap-2">
-                      <Icon name={I.GITHUB} class="text-base" />
-                      <span>GitHub 主页</span>
-                    </span>
-                    <Icon name={I.RIGHT} class="text-base-content/40 text-base" />
-                  </a>
-                  <a
-                    class="hover:bg-base-content/10 flex items-center justify-between rounded-lg bg-(--ui-field-surface) px-3 py-2"
-                    href={PKG.funding}
-                    target="_blank"
-                    title="赞助"
-                  >
-                    <span class="flex items-center gap-2">
-                      <Icon name={I.SPONSOR} class="text-base" />
-                      <span>赞助</span>
-                    </span>
-                    <Icon name={I.RIGHT} class="text-base-content/40 text-base" />
-                  </a>
-                </div>
+              <div class={preferenceStyles.page}>
+                <section aria-label="应用信息">
+                  <h3 class={preferenceStyles.sectionTitle}>应用</h3>
+                  <div class={preferenceStyles.group}>
+                    <div class={preferenceStyles.row}>
+                      <span class={preferenceStyles.label}>{GM_info.script.name}</span>
+                      <span class="ui-text-muted shrink-0 text-xs tabular-nums">
+                        v
+                        {PKG.version}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+                <section aria-label="相关链接">
+                  <h3 class={preferenceStyles.sectionTitle}>相关链接</h3>
+                  <div class={preferenceStyles.group}>
+                    <a
+                      class={[preferenceStyles.row, '-mx-3 rounded-t-xl px-3 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-t-lg']}
+                      href={PKG.homepage}
+                      target="_blank"
+                      title="GitHub 主页"
+                    >
+                      <span class="flex items-center gap-2">
+                        <Icon name={I.GITHUB} class="text-base" aria-hidden="true" />
+                        <span>GitHub 主页</span>
+                      </span>
+                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
+                    </a>
+                    <a
+                      class={[preferenceStyles.row, '-mx-3 rounded-b-xl px-3 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-b-lg']}
+                      href={PKG.funding}
+                      target="_blank"
+                      title="赞助"
+                    >
+                      <span class="flex items-center gap-2">
+                        <Icon name={I.SPONSOR} class="text-base" aria-hidden="true" />
+                        <span>赞助</span>
+                      </span>
+                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
+                    </a>
+                  </div>
+                </section>
               </div>
             )}
           </div>
