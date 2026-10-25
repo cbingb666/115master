@@ -30,7 +30,7 @@
         />
       </Button>
       <div class="pointer-events-none absolute right-2 bottom-1.5 flex gap-1">
-        <Button variant="ghost" size="xs" shape="circle" class="x-player-subtitle-action text-base-content/65 pointer-events-auto shrink-0" :aria-label="`查看 ${item.label}`" title="查看字幕" :disabled="!item.raw" @click="view(item)">
+        <Button variant="ghost" size="xs" shape="circle" class="x-player-subtitle-action text-base-content/65 pointer-events-auto shrink-0" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" title="查看字幕" :disabled="!item.raw && !item.url" @click="view(item)">
           <Icon :name="I.VIEW" size="sm" aria-hidden="true" />
         </Button>
         <Button variant="ghost" size="xs" shape="circle" class="x-player-subtitle-action text-base-content/65 pointer-events-auto shrink-0" :aria-label="`下载 ${item.label}`" title="下载字幕" :disabled="!item.raw" @click="download(item)">
@@ -49,29 +49,27 @@ import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 
+const emit = defineEmits<{ preview: [subtitle: Subtitle, scrollTop: number] }>()
 const { subtitles } = usePlayerContext()
 const list = useTemplateRef('list')
 
 onMounted(() => {
   const selected = list.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+  const container = scrollContainer()
+  if (!container)
+    return
 
   /** 首次绘制前完成定位；只操作最近的滚动容器，避免连带滚动播放器或宿主页面。 */
-  for (let container = list.value?.parentElement; container; container = container.parentElement) {
-    if (!['auto', 'scroll'].includes(getComputedStyle(container).overflowY))
-      continue
-
-    const bounds = container.getBoundingClientRect()
-    /** 弹窗入场时可能整体缩放，先把屏幕坐标还原为滚动容器的布局坐标。 */
-    const scale = bounds.height / container.offsetHeight
-    container.scrollTo({
-      top: selected
-        ? container.scrollTop + (selected.getBoundingClientRect().top - bounds.top) / scale
-        - container.clientTop - (container.clientHeight - selected.offsetHeight) / 2
-        : 0,
-      behavior: 'instant',
-    })
-    break
-  }
+  const bounds = container.getBoundingClientRect()
+  /** 弹窗入场时可能整体缩放，先把屏幕坐标还原为滚动容器的布局坐标。 */
+  const scale = bounds.height / container.offsetHeight
+  container.scrollTo({
+    top: selected
+      ? container.scrollTop + (selected.getBoundingClientRect().top - bounds.top) / scale
+      - container.clientTop - (container.clientHeight - selected.offsetHeight) / 2
+      : 0,
+    behavior: 'instant',
+  })
 })
 
 function url(subtitle: Subtitle) {
@@ -92,8 +90,22 @@ function download(subtitle: Subtitle) {
 }
 
 function view(subtitle: Subtitle) {
-  const href = url(subtitle)
-  if (!window.open(href, '_blank'))
-    window.location.href = href
+  emit('preview', subtitle, scrollContainer()?.scrollTop ?? 0)
 }
+
+function scrollContainer() {
+  for (let container = list.value?.parentElement; container; container = container.parentElement) {
+    if (['auto', 'scroll'].includes(getComputedStyle(container).overflowY))
+      return container
+  }
+}
+
+function restore(state: { id: string, scrollTop: number }) {
+  scrollContainer()?.scrollTo({ top: state.scrollTop, behavior: 'instant' })
+  const trigger = [...list.value?.querySelectorAll<HTMLElement>('[data-app-subtitle-preview]') ?? []]
+    .find(element => element.dataset.appSubtitlePreview === state.id)
+  trigger?.focus({ preventScroll: true })
+}
+
+defineExpose({ restore })
 </script>

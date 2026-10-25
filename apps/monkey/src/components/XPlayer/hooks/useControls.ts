@@ -52,6 +52,7 @@ export function useControls(ctx: PlayerContext) {
       || focused.value
       || isDragging.value
       || hasOpenPopup.value
+      || !!ctx.subtitles.previewed.value
       || ctx.rootPropsVm.showPlaylist.value,
   )
 
@@ -118,8 +119,8 @@ export function useControls(ctx: PlayerContext) {
     startAutoHideTimer()
   }
 
-  watch(ctx.rootPropsVm.showPlaylist, (open) => {
-    if (open) {
+  watch([ctx.rootPropsVm.showPlaylist, ctx.subtitles.previewed], ([playlist, preview]) => {
+    if (playlist || preview) {
       show()
       stopAutoHideTimer()
       return

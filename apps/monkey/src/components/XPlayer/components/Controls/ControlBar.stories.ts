@@ -11,6 +11,7 @@ import preview from '../../../../../.storybook/preview'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlayerProvide } from '../../hooks/usePlayerProvide'
 import PlayAnimation from '../PlayAnimation/index.vue'
+import PlayerViewport from '../PlayerViewport.vue'
 import ControlBar from './ControlBar.vue'
 import ControlHeader from './ControlHeader.vue'
 import ControlMask from './ControlMask.vue'
@@ -30,7 +31,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     },
   },
   render: args => ({
-    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation },
+    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport },
     setup() {
       const router = createRouter({
         history: createMemoryHistory(),
@@ -64,8 +65,8 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           : []),
         subtitles: ref(args.subtitles
           ? [
-              { id: 'zh', label: '简体中文', srclang: 'zh', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n你好']) },
-              { id: 'en', label: 'English', srclang: 'en', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\nHello']) },
+              { id: 'zh', label: '简体中文', srclang: 'zh', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n你好\n\n2\n00:01:08,500 --> 00:01:11,200\n点击此句跳转']) },
+              { id: 'en', label: 'English', srclang: 'en', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\nHello\n\n2\n00:01:12,040 --> 00:01:14,600\nSeek to this line']) },
               ...Array.from({ length: 6 }, (_, index) => ({ id: `sample-${index}`, label: index === 0 ? '示例影片.2026.1080p.简体中文字幕' : `示例字幕 ${index + 3}`, srclang: 'zh', kind: 'subtitles' as const, format: 'srt', source: 'Thunder', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n示例']) })),
             ]
           : []),
@@ -113,6 +114,8 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         setPlaybackRate: (value: number) => { props.playbackRate = value },
         toggleMute: () => { core.muted = !core.muted },
         togglePlay: () => { core.paused = !core.paused },
+        seek: async (time: number) => { core.currentTime = time },
+        pause: async () => { core.paused = true },
         init: async () => {},
         load: async () => {},
         destroy: async () => {},
@@ -129,7 +132,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     template: `
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
         <PopupHost @active-change="active">
-          <div class="relative h-[36rem]">
+          <PlayerViewport class="h-[36rem]">
             <PlayAnimation />
             <Controls>
               <ControlHeader>
@@ -141,9 +144,9 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
               <ControlMask />
               <ControlBar />
             </Controls>
-          </div>
+          </PlayerViewport>
         </PopupHost>
-        <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }}</output>
+        <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
       </div>
     `,
@@ -510,6 +513,119 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
 })
 
 export const Subtitles = meta.story({ name: '字幕与倍速', args: { subtitles: true } })
+
+Subtitles.test('seeks directly from a subtitle cue while preserving playback and the selected subtitle', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const documentPage = within(document.body)
+  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+  const settings = within(await documentPage.findByRole('dialog', { name: '播放器更多设置' }))
+  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
+  await userEvent.click(await settings.findByRole('button', { name: '简体中文' }))
+  const view = settings.getByRole('button', { name: '查看 English' })
+  view.focus()
+  await userEvent.keyboard('{Enter}')
+  const panel = await canvas.findByRole('complementary', { name: '字幕预览' })
+  const preview = within(panel)
+  const english = await preview.findByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  await userEvent.click(english)
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 72.04')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(preview.getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('English')
+  await expect(panel).toBeVisible()
+
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停Space' }))
+  await userEvent.selectOptions(preview.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
+  const chinese = await preview.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  chinese.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放 / 进度 68.5')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(panel).toBeVisible()
+})
+
+Subtitles.test('previews beside the video without applying, seeking or pausing and returns to the same subtitle action', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+  const initialWidth = viewport.getBoundingClientRect().width
+  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+  const settings = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
+  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
+  await userEvent.click(await settings.findByRole('button', { name: '简体中文' }))
+  const view = settings.getByRole('button', { name: '查看 示例字幕 8' })
+  view.focus()
+  await userEvent.keyboard('{Enter}')
+
+  const preview = within(await canvas.findByRole('complementary', { name: '字幕预览' }))
+  await preview.findByText('示例', { exact: true })
+  await expect(page.queryByRole('dialog', { name: '播放器更多设置' })).not.toBeInTheDocument()
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
+  await expect(preview.getByRole('button', { name: '关闭字幕预览' })).toHaveFocus()
+  await expect(viewport.getBoundingClientRect().width).toBeLessThan(initialWidth)
+  await expect(canvas.getByRole('complementary', { name: '字幕预览' }).getBoundingClientRect().left).toBeGreaterThanOrEqual(viewport.getBoundingClientRect().right)
+
+  const text = preview.getByText('示例', { exact: true })
+  const fullscreen = document.fullscreenElement
+  await userEvent.click(text)
+  await userEvent.dblClick(text)
+  await expect(fireEvent.contextMenu(text)).toBe(true)
+  fireEvent.wheel(text, { deltaY: 120 })
+  await expect(document.fullscreenElement).toBe(fullscreen)
+  await expect(page.queryByRole('menu', { name: '播放器操作' })).not.toBeInTheDocument()
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('音量 60 / 有声 / 音轨 1 / 暂停 / 进度 0')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('倍速 1 / 字幕 简体中文')
+
+  preview.getByRole('tab', { name: '原文' }).focus()
+  await userEvent.keyboard(' ')
+  await expect(preview.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 0')
+  await userEvent.click(preview.getByRole('button', { name: '使用此字幕' }))
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 示例字幕 8')
+  await expect(preview.getByRole('button', { name: '使用中' })).toBeDisabled()
+  await userEvent.selectOptions(preview.getByRole('combobox', { name: '选择要预览的字幕' }), 'en')
+  await preview.findByText('Hello', { exact: true })
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 示例字幕 8')
+  await userEvent.keyboard('{Escape}')
+
+  const returned = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
+  await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕预览' })).not.toBeInTheDocument())
+  await expect(returned.getByRole('button', { name: '查看 示例字幕 8' })).toHaveFocus()
+  await expect(returned.getByRole('button', { name: '示例字幕 8' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(viewport.getBoundingClientRect().width).toBeCloseTo(initialWidth, 0)
+})
+
+Subtitles.test('keeps subtitle text readable below the video in a narrow viewport', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const documentPage = within(document.body)
+  try {
+    await page.viewport(390, 844)
+    await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+    const settings = within(await documentPage.findByRole('dialog', { name: '播放器更多设置' }))
+    await userEvent.click(settings.getByRole('button', { name: '字幕' }))
+    const view = await settings.findByRole('button', { name: '查看 English' })
+    view.focus()
+    await userEvent.keyboard('{Enter}')
+    const panel = await canvas.findByRole('complementary', { name: '字幕预览' })
+    const preview = within(panel)
+    await preview.findByText('Hello', { exact: true })
+    const video = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+    await waitFor(() => {
+      expect(preview.getByRole('tabpanel').getBoundingClientRect().height).toBeGreaterThanOrEqual(80)
+      expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(video.getBoundingClientRect().bottom)
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+      expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    })
+    await userEvent.click(preview.getByRole('button', { name: '关闭字幕预览' }))
+    await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕预览' })).not.toBeInTheDocument())
+    await documentPage.findByRole('dialog', { name: '播放器更多设置' })
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
 
 Subtitles.test('moves subtitles into more while preserving selection and return focus', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

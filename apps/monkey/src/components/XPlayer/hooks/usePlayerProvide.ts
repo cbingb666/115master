@@ -159,13 +159,13 @@ export function usePlayerProvide(
   const progressBar = useProgressBar(context)
   context.progressBar = progressBar
 
-  /** 控制栏 */
-  const controls = useControls(context)
-  context.controls = controls
-
   /** 字幕 */
   const subtitles = useSubtitles(context)
   context.subtitles = subtitles
+
+  /** 控制栏 */
+  const controls = useControls(context)
+  context.controls = controls
 
   /** 源 */
   const source = useSources(context)

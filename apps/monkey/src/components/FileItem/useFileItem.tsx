@@ -23,6 +23,7 @@ interface UseFileItemOptions {
   order?: Share.Base.Sorter['o']
   asc?: Share.Base.Sorter['asc']
   onPreview?: (data: Share.Entity.FilesItem) => void
+  onSubtitlePreview?: (data: Share.Entity.FilesItem) => void
   onExtract?: (data: Share.Entity.FilesItem) => void | Promise<void>
 }
 
@@ -101,6 +102,7 @@ export function useFileItem(options: UseFileItemOptions) {
       alert: opts => modal.alert(opts),
       folderPreview,
       onPreview: options.onPreview,
+      onSubtitlePreview: options.onSubtitlePreview,
       onExtract: options.onExtract,
     })
   }

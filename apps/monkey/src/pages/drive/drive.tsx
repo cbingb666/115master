@@ -31,6 +31,7 @@ import {
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
+import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
 import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
@@ -48,6 +49,7 @@ import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { useDrivePageActions } from './useDrivePageActions'
+import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
 interface PathMenu {
@@ -285,12 +287,17 @@ const Drive = defineComponent({
     const { preview } = useFilePreview({
       get listData() { return items.value },
     })
+    const subtitlePreview = useDriveSubtitlePreview({
+      items: () => items.value,
+      active: () => store.active,
+    })
 
     function openItem(item: Share.Entity.FilesItem) {
       return openFilesItem(item, {
         router,
         alert: opts => modal.alert(opts),
         onPreview: preview,
+        onSubtitlePreview: subtitlePreview.open,
         onExtract: actions.extract,
       })
     }
@@ -1067,6 +1074,7 @@ const Drive = defineComponent({
                 asc={store.asc}
                 {...itemProps(item, dragging)}
                 onPreview={() => preview(item)}
+                onSubtitlePreview={subtitlePreview.open}
                 onExtract={actions.extract}
               />
             ),
@@ -1132,7 +1140,7 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <Main ref={mainRef} class="drive-page relative flex min-h-dvh flex-col">
+          <Main ref={mainRef} class="drive-page relative flex min-h-dvh flex-col" data-app-drive-subtitle={subtitlePreview.previewId.value ? '' : undefined}>
             <UploadDropzone
               class="flex min-h-dvh flex-col"
               destination={uploads.location.value.value?.label}
@@ -1163,6 +1171,17 @@ const Drive = defineComponent({
               />
               {renderBottom()}
             </UploadDropzone>
+            {subtitlePreview.previewId.value && (
+              <div class="drive-subtitle-preview ui-z-header" data-app-subtitle-preview>
+                <SubtitlePreview
+                  items={subtitlePreview.items.value}
+                  previewId={subtitlePreview.previewId.value}
+                  load={subtitlePreview.load}
+                  onUpdate:previewId={(id: string) => subtitlePreview.previewId.value = id}
+                  onClose={() => subtitlePreview.close()}
+                />
+              </div>
+            )}
           </Main>
         ) }}
       </DndMonitor>

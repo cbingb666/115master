@@ -6,6 +6,42 @@
   --drive-bottom-gap: calc(env(safe-area-inset-bottom) + 1rem);
 }
 
+.drive-subtitle-preview {
+  position: fixed;
+  inset: auto 0 0;
+  height: min(70dvh, 40rem);
+  border-radius: 1rem 1rem 0 0;
+}
+
+.drive-page[data-app-drive-subtitle] {
+  padding-bottom: min(70dvh, 40rem);
+}
+
+.drive-page[data-app-drive-subtitle] .drive-bottom-dock {
+  bottom: calc(min(70dvh, 40rem) + var(--drive-bottom-gap));
+}
+
+@media (width >= 64rem) {
+  .drive-page[data-app-drive-subtitle] {
+    --drive-subtitle-width: 26.25rem;
+    --drive-dock-width: calc(100dvw - var(--sider-width) - var(--drive-subtitle-width) - 1rem);
+    padding-right: var(--drive-subtitle-width);
+    padding-bottom: 0;
+  }
+
+  .drive-subtitle-preview {
+    inset: 0 0 0 auto;
+    width: var(--drive-subtitle-width);
+    height: auto;
+    border-radius: 0;
+  }
+
+  .drive-page[data-app-drive-subtitle] .drive-bottom-dock {
+    right: var(--drive-subtitle-width);
+    bottom: var(--drive-bottom-gap);
+  }
+}
+
 .drive-header {
   --drive-edge-direction: to bottom;
   /* 纹理延伸到侧栏背后，侧栏导航仍位于头部之上。 */

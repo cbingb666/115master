@@ -4,91 +4,94 @@
     :class="[
       styles.root,
       { [styles.fullscreen]: fullscreen.isFullscreen },
+      ctx.subtitles.previewed.value && !fullscreen.isFullscreen.value && 'min-h-[36rem] sm:min-h-0',
     ]"
   >
     <PopupHost class="contents" @active-change="handlePopupActive">
-      <!-- SVG滤镜定义，使用v-html渲染 -->
-      <div v-html="videoEnhance.renderFilter.value" />
+      <PlayerViewport class="h-full">
+        <!-- SVG滤镜定义，使用v-html渲染 -->
+        <div v-html="videoEnhance.renderFilter.value" />
 
-      <!-- 视频容器 -->
-      <div
-        ref="playerElementRef"
-        :class="styles.videoPlayer"
-        :style="[
-          transform.transformStyle.value,
-          videoEnhance.getFilterStyle.value,
-        ]"
-      />
+        <!-- 视频容器 -->
+        <div
+          ref="playerElementRef"
+          :class="styles.videoPlayer"
+          :style="[
+            transform.transformStyle.value,
+            videoEnhance.getFilterStyle.value,
+          ]"
+        />
 
-      <!-- 播放/暂停动画 -->
-      <PlayAnimation />
+        <!-- 播放/暂停动画 -->
+        <PlayAnimation />
 
-      <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
+        <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
 
-      <!-- 字幕 -->
-      <Subtitle />
+        <!-- 字幕 -->
+        <Subtitle />
 
-      <!-- 视频控制栏 -->
-      <Controls>
-        <ControlsHeader>
-          <template v-if="$slots.headerLeading" #leading>
-            <slot name="headerLeading" v-bind="{ ctx }" />
-          </template>
-          <template #left>
-            <slot name="headerLeft" v-bind="{ ctx }" />
-          </template>
-          <template v-if="$slots.headerDetails" #details>
-            <slot name="headerDetails" v-bind="{ ctx }" />
-          </template>
-          <template #right>
-            <div class="flex items-center gap-2">
-              <SourceWarning :warning="source.warning.value" />
-              <slot name="headerRight" v-bind="{ ctx }" />
-            </div>
-          </template>
-        </ControlsHeader>
-        <ControlsMask />
-        <ControlsBar />
-      </Controls>
+        <!-- 视频控制栏 -->
+        <Controls>
+          <ControlsHeader>
+            <template v-if="$slots.headerLeading" #leading>
+              <slot name="headerLeading" v-bind="{ ctx }" />
+            </template>
+            <template #left>
+              <slot name="headerLeft" v-bind="{ ctx }" />
+            </template>
+            <template v-if="$slots.headerDetails" #details>
+              <slot name="headerDetails" v-bind="{ ctx }" />
+            </template>
+            <template #right>
+              <div class="flex items-center gap-2">
+                <SourceWarning :warning="source.warning.value" />
+                <slot name="headerRight" v-bind="{ ctx }" />
+              </div>
+            </template>
+          </ControlsHeader>
+          <ControlsMask />
+          <ControlsBar />
+        </Controls>
 
-      <!-- 状态HUD显示 -->
-      <HUD />
+        <!-- 状态HUD显示 -->
+        <HUD />
 
-      <!-- 错误提示 -->
-      <ErrorStatusFeedback
-        v-if="playerCore?.loadError"
-        :class="styles.error"
-        :error="playerCore.loadError"
-        title="播放器错误"
-        detail-label="查看播放器错误"
-        close-label="忽略错误"
-        :on-close="closeError"
-      />
+        <!-- 错误提示 -->
+        <ErrorStatusFeedback
+          v-if="playerCore?.loadError"
+          :class="styles.error"
+          :error="playerCore.loadError"
+          title="播放器错误"
+          detail-label="查看播放器错误"
+          close-label="忽略错误"
+          :on-close="closeError"
+        />
 
-      <!-- 加载动画 -->
-      <Loading v-else-if="playerCore?.isLoading" />
+        <!-- 加载动画 -->
+        <Loading v-else-if="playerCore?.isLoading" />
 
-      <!-- 调试面板 -->
-      <Statistics />
+        <!-- 调试面板 -->
+        <Statistics />
 
-      <!-- 右键菜单 -->
-      <ActionMenu
-        :open="contextMenu.visible.value"
-        :position="contextMenu.position.value"
-        :groups="contextMenu.groups.value"
-        aria-label="播放器操作"
-        @update:open="(visible: boolean) => contextMenu.visible.value = visible"
-      />
+        <!-- 右键菜单 -->
+        <ActionMenu
+          :open="contextMenu.visible.value"
+          :position="contextMenu.position.value"
+          :groups="contextMenu.groups.value"
+          aria-label="播放器操作"
+          @update:open="(visible: boolean) => contextMenu.visible.value = visible"
+        />
 
-      <!-- 恢复容器 -->
-      <div
-        v-if="source.isInterrupt.value"
-        :class="styles.resumeContainer"
-      >
-        <Button variant="solid" :class="styles.resumeButton" @click="source.resumeSource">
-          恢复播放
-        </Button>
-      </div>
+        <!-- 恢复容器 -->
+        <div
+          v-if="source.isInterrupt.value"
+          :class="styles.resumeContainer"
+        >
+          <Button variant="solid" :class="styles.resumeButton" @click="source.resumeSource">
+            恢复播放
+          </Button>
+        </div>
+      </PlayerViewport>
     </PopupHost>
   </div>
 </template>
@@ -108,6 +111,7 @@ import SourceWarning from './components/Controls/SourceWarning.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
+import PlayerViewport from './components/PlayerViewport.vue'
 import SeekAnimation from './components/SeekAnimation/index.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Statistics from './components/Statistics/index.vue'

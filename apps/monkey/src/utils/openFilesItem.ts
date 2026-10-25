@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import { isExtractable } from '@/utils/filesItem'
+import { getSubtitleFileFormat, isExtractable } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 
 /** 文件项的可打开链接：路由跳转 / 外链 / 无（图片预览或不支持） */
@@ -39,6 +39,7 @@ export interface OpenFilesItemCtx {
   alert: (opts: { title?: string, content: string, confirmText?: string }) => void
   folderPreview?: { open: (item: Share.Entity.FilesItem) => Promise<void> } | null
   onPreview?: (item: Share.Entity.FilesItem) => void
+  onSubtitlePreview?: (item: Share.Entity.FilesItem) => void
   onExtract?: (item: Share.Entity.FilesItem) => void | Promise<void>
 }
 
@@ -49,6 +50,10 @@ export async function openFilesItem(
 ): Promise<void> {
   if (isExtractable(item) && ctx.onExtract) {
     await ctx.onExtract(item)
+    return
+  }
+  if (getSubtitleFileFormat(item) && ctx.onSubtitlePreview) {
+    ctx.onSubtitlePreview(item)
     return
   }
   const link = resolveFileLink(item)

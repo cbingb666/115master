@@ -229,6 +229,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const logger = ctx.logger.sub('useAvPlayerCore')
   /** 是否正在跳转 */
   let seeking = false
+  let seekRequest: { paused: boolean } | undefined
   let revision = 0
   /** 播放器引用 */
   const playerRef = shallowRef<AVPlayer | null>(null)
@@ -342,6 +343,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const methods: PlayerCoreMethods = {
     init: async (container) => {
       const request = ++revision
+      seekRequest = undefined
+      seeking = false
       try {
         const AVPlayer = await loadESM<AVPlayerConstructor>({
           pkgName: '@libmedia/avplayer',
@@ -403,6 +406,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       }
     },
     load: async (url, _lastTime) => {
+      seekRequest = undefined
+      seeking = false
       lastTime.value = _lastTime ?? null
       const player = checkPlayer()
       await player
@@ -484,6 +489,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       )
     },
     play: () => {
+      if (seekRequest)
+        seekRequest.paused = false
       const player = checkPlayer()
       state.paused.value = false
       return player
@@ -504,6 +511,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         })
     },
     pause: () => {
+      if (seekRequest)
+        seekRequest.paused = true
       const player = checkPlayer()
       state.paused.value = true
       return player.pause()
@@ -544,16 +553,30 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       state.autoPlay.value = autoPlay
     },
     seek: async (time) => {
-      seeking = true
       const player = checkPlayer()
+      const request = { paused: state.paused.value }
+      seekRequest = request
+      seeking = true
       state.currentTime.value = time
-      await player.seek(BigInt(Math.floor(time * 1000)))
-      await nextTick()
-      seeking = false
+      try {
+        await player.seek(BigInt(Math.floor(time * 1000)))
+        await nextTick()
+        /** 解码器从结尾跳转可能自行播放，沿用等待期间用户最新的播放意图。 */
+        if (seekRequest === request && player === playerRef.value && request.paused)
+          await methods.pause()
+      }
+      finally {
+        if (seekRequest === request) {
+          seekRequest = undefined
+          seeking = false
+        }
+      }
     },
     /** 销毁 */
     destroy: async () => {
       revision++
+      seekRequest = undefined
+      seeking = false
       // 销毁事件监听
       offEvents()
       // 暂停收集统计信息

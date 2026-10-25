@@ -14,14 +14,14 @@
       <!-- 视频控制栏 -->
       <div
         :ref="controls.mainRef"
-        :class="[styles.controlBar.mainContent]"
+        :class="[styles.controlBar.mainContent, ctx.subtitles.previewed.value && '@max-[48rem]/player:px-3 @max-[48rem]/player:pb-3']"
       >
         <div :class="styles.controlBar.subBar">
           <div :class="styles.controlBar.subBarLeft" />
           <div :class="styles.controlBar.subBarRight" />
         </div>
         <div
-          :class="[styles.controlBar.mainBar]"
+          :class="[styles.controlBar.mainBar, ctx.subtitles.previewed.value && '@max-[48rem]/player:flex-wrap']"
         >
           <div :class="styles.controlBar.mainBarLeft">
             <PlayerControlSurface>
@@ -42,11 +42,11 @@
             </PlayerControlSurface>
             <!-- 音量胶囊向上扩展 -->
             <VolumeControl />
-            <PlayerControlSurface class="hidden lg:flex">
+            <PlayerControlSurface :class="ctx.subtitles.previewed.value ? 'hidden lg:flex @max-[48rem]/player:hidden!' : 'hidden lg:flex'">
               <TimeDisplay />
             </PlayerControlSurface>
           </div>
-          <div :class="styles.controlBar.mainBarCenter">
+          <div :class="[styles.controlBar.mainBarCenter, ctx.subtitles.previewed.value && '@max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0']">
             <!-- 进度条 -->
             <ProgressBar data-app-player-progress />
           </div>

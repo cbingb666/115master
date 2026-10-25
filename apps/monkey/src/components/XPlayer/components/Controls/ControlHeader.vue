@@ -8,7 +8,7 @@
     <div
       v-if="show"
       ref="controlHeaderRef"
-      :class="[styles.root]"
+      :class="[styles.root, subtitles.previewed.value && 'max-sm:hidden @max-[24rem]/player:hidden']"
     >
       <div
         :class="[
@@ -52,7 +52,7 @@ defineSlots<{
   right: () => void
 }>()
 
-const { controls } = usePlayerContext()
+const { controls, subtitles } = usePlayerContext()
 
 const styles = clsx({
   root: [

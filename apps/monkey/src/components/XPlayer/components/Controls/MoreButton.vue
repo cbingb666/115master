@@ -22,6 +22,8 @@
     material="none"
     class="flex w-64 max-w-[calc(100vw-1.25rem)]"
     :style="{ maxHeight: `${height}px` }"
+    @opened="restorePreviewFocus"
+    @closed="openPendingPreview"
   >
     <div class="x-player-settings-surface ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl" :class="page !== 'more' && 'x-player-settings-detail'">
       <NavigationStack
@@ -56,7 +58,7 @@
               <Icon :name="I.RIGHT" size="sm" class="opacity-60 group-disabled:opacity-100" aria-hidden="true" />
             </Button>
           </div>
-          <SubtitleSettings v-else-if="page === 'subtitle'" />
+          <SubtitleSettings v-else-if="page === 'subtitle'" ref="subtitleSettings" @preview="previewSubtitle" />
           <PlaybackRateSettings v-else-if="page === 'rate'" />
           <TransformSettings v-else-if="page === 'transform'" />
           <VideoEnhanceSettings v-else-if="page === 'color'" />
@@ -82,9 +84,10 @@
 
 <script setup lang="ts">
 import type { PopupPlacement } from '@115master/ui'
+import type { Subtitle } from '@/components/XPlayer/types'
 import { Button, NavigationStack, Popup } from '@115master/ui'
 import { useElementBounding, useWindowSize } from '@vueuse/core'
-import { computed, nextTick, onScopeDispose, shallowRef, useId } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
@@ -100,6 +103,7 @@ import './PlayerControlSurface.css'
 const ctx = usePlayerContext()
 const anchor = shallowRef<HTMLElement>()
 const content = shallowRef<HTMLElement>()
+const subtitleSettings = useTemplateRef('subtitleSettings')
 const open = shallowRef(false)
 const id = useId()
 const options = computed(() => ({
@@ -126,7 +130,56 @@ const below = computed(() => Math.max(0, viewport.height.value - bounds.bottom.v
 const placement = computed<PopupPlacement>(() => above.value >= 160 || above.value >= below.value ? 'top-end' : 'bottom-end')
 const height = computed(() => Math.min(480, placement.value === 'top-end' ? above.value : below.value))
 
+let previewReturn: {
+  id: string
+  scrollTop: number
+  list: typeof ctx.subtitles.list.value
+  sources: typeof ctx.rootProps.sources.value
+} | undefined
+let pendingPreview: Subtitle | undefined
+
+function previewSubtitle(subtitle: Subtitle, scrollTop: number) {
+  previewReturn = { id: subtitle.id, scrollTop, list: ctx.subtitles.list.value, sources: ctx.rootProps.sources.value }
+  pendingPreview = subtitle
+  open.value = false
+}
+
+function openPendingPreview() {
+  const subtitle = pendingPreview
+  pendingPreview = undefined
+  if (!subtitle || !previewReturn || previewReturn.list !== ctx.subtitles.list.value || previewReturn.sources !== ctx.rootProps.sources.value)
+    return
+  /** 等 Popup 结算焦点后挂载侧栏，避免它把阅读焦点还给“更多”。 */
+  ctx.subtitles.openPreview(subtitle)
+}
+
+watch(ctx.subtitles.previewId, (id, previous) => {
+  if (id) {
+    open.value = false
+    return
+  }
+  if (!previous || !previewReturn)
+    return
+  if (previewReturn.list !== ctx.subtitles.list.value || previewReturn.sources !== ctx.rootProps.sources.value) {
+    previewReturn = undefined
+    return
+  }
+  page.value = 'subtitle'
+  /** 为重新进入的 Popup 保留可返回的锚点，再由 opened 恢复列表内的原操作。 */
+  anchor.value?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+  open.value = true
+})
+
+function restorePreviewFocus() {
+  if (!previewReturn)
+    return
+  subtitleSettings.value?.restore(previewReturn)
+  previewReturn = undefined
+}
+
 function openSubtitles() {
+  previewReturn = undefined
+  pendingPreview = undefined
   page.value = 'subtitle'
   open.value = true
 }
@@ -135,6 +188,8 @@ ctx.eventMitt.on(EVENTS.OPEN_SUBTITLE_SETTINGS, openSubtitles)
 onScopeDispose(() => ctx.eventMitt.off(EVENTS.OPEN_SUBTITLE_SETTINGS, openSubtitles))
 
 function toggle() {
+  previewReturn = undefined
+  pendingPreview = undefined
   page.value = 'more'
   open.value = !open.value
 }

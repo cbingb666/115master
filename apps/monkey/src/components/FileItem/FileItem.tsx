@@ -102,6 +102,10 @@ const FileItem = defineComponent({
       type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
       default: () => {},
     },
+    onSubtitlePreview: {
+      type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
+      default: undefined,
+    },
     onExtract: {
       type: Function as PropType<(data: Share.Entity.FilesItem) => void | Promise<void>>,
       default: undefined,
@@ -142,6 +146,7 @@ const FileItem = defineComponent({
       order: props.order,
       asc: props.asc,
       onPreview: props.onPreview,
+      onSubtitlePreview: props.onSubtitlePreview,
       onExtract: props.onExtract,
     })
     const inViewport = useViewportVisibility(itemRef)
