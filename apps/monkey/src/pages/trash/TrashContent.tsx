@@ -338,12 +338,12 @@ const TrashContent = defineComponent({
                   </div>
                 </HeaderStart>
                 <HeaderEnd>
+                  <Tooltip content="刷新回收站">
+                    <Button variant="ghost" shape="circle" aria-label="刷新回收站" disabled={locked.value} onClick={() => load()}>
+                      <Icon name={I.RESTART} class="text-xl" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
                   <div class="hidden items-center gap-2 @[480px]:inline-flex">
-                    <Tooltip content="刷新回收站">
-                      <Button variant="ghost" shape="circle" aria-label="刷新回收站" disabled={locked.value} onClick={() => load()}>
-                        <Icon name={I.RESTART} class="text-xl" aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
                     <Tooltip content="清空回收站">
                       <Button variant="ghost" shape="circle" color="error" aria-label="清空回收站" disabled={locked.value || total.value === 0} onClick={() => confirm('clear')}>
                         <Icon name={I.DELETE} class="text-xl" aria-hidden="true" />
@@ -366,18 +366,6 @@ const TrashContent = defineComponent({
                         ),
                         default: (panel: ResponsivePanelActions) => (
                           <div class="flex min-w-56 flex-col gap-2 p-2">
-                            <Button
-                              variant="ghost"
-                              class="justify-start"
-                              disabled={locked.value}
-                              onClick={() => {
-                                panel.close()
-                                void load()
-                              }}
-                            >
-                              <Icon name={I.RESTART} aria-hidden="true" />
-                              刷新回收站
-                            </Button>
                             {paginated.value && (
                               <label class="flex min-h-12 items-center justify-between gap-4 px-4 text-sm">
                                 每页数量

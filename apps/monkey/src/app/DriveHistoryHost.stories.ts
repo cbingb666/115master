@@ -1643,3 +1643,49 @@ Navigation.test('retains the actual drive page on back and only refreshes direct
   await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 3 次')
   await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
 })
+
+async function refreshAtWidths(canvasElement: HTMLElement) {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    for (const width of [390, 1280]) {
+      await page.viewport(width, 800)
+      const refresh = await canvas.findByRole('button', { name: /^刷新(?:回收站)?$/ })
+      await waitFor(() => expect(refresh).toBeVisible())
+      await waitFor(() => expect(refresh).toBeEnabled())
+      const requests = canvas.getByLabelText('列表请求次数').textContent
+      await userEvent.click(refresh)
+      await waitFor(() => expect(canvas.getByLabelText('列表请求次数').textContent).not.toBe(requests))
+      await waitFor(() => expect(refresh).toBeEnabled())
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+}
+
+AllFiles.test('refresh is directly available on narrow and wide screens', async ({ canvasElement }) => refreshAtWidths(canvasElement))
+Starred.test('refresh is directly available on narrow and wide screens', async ({ canvasElement }) => refreshAtWidths(canvasElement))
+Trash.test('refresh is directly available on narrow and wide screens', async ({ canvasElement }) => refreshAtWidths(canvasElement))
+
+Navigation.test('file browser refresh is directly available on a narrow screen', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    await page.viewport(390, 800)
+    await userEvent.click(await canvas.findByRole('button', { name: '选择移动目录' }))
+    const dialog = within(await within(document.body).findByRole('dialog', { name: '移动到' }))
+    const refresh = await dialog.findByRole('button', { name: '刷新' })
+    await waitFor(() => expect(refresh).toBeVisible())
+    await waitFor(() => expect(refresh).toBeEnabled())
+    const requests = canvas.getByLabelText('列表请求次数').textContent
+    await userEvent.click(refresh)
+    await waitFor(() => expect(canvas.getByLabelText('列表请求次数').textContent).not.toBe(requests))
+    await userEvent.click(dialog.getByRole('button', { name: /^取消$/ }))
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})

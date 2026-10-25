@@ -69,6 +69,8 @@ vi.mock('$', async original => ({
   GM_setValue: vi.fn(),
 }))
 
+vi.mock('assjs', () => ({ default: vi.fn() }))
+
 const apps: ReturnType<typeof createApp>[] = []
 
 beforeEach(() => {
@@ -924,4 +926,42 @@ it.each([
     expect(document.activeElement).toBe(button)
   })
   expect(router.currentRoute.value.fullPath).toBe(path)
+})
+
+it.each(['/drive/42', '/drive/star/0'])('%s 的页头刷新按钮显示最新文件且加载期间不可重复点击', async (path) => {
+  const root = await mount(path)
+  await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
+  const refresh = root.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')
+  expect(refresh).not.toBeNull()
+  let finish!: (value: unknown) => void
+  api.getFilesWithFallback.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+  refresh!.click()
+  await nextTick()
+  expect(refresh!.disabled).toBe(true)
+  refresh!.click()
+  finish({ state: true, data: [{ fc: 0, cid: '11', pid: '42', n: '刷新后的目录', s: 0, t: 0 }], count: 1, path: [] })
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('刷新后的目录'))
+  expect(refresh!.disabled).toBe(false)
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+})
+
+it('文件浏览器页头刷新当前目录', async () => {
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => void browser.pick({ intent: 'move', initialCid: '42' }) }, '选择目录')
+    },
+  })
+  const root = await mount('/drive/42', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择目录')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-empty]')).not.toBeNull())
+  const view = document.querySelector('[data-app-file-browser-active="true"]')!
+  const refresh = view.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')
+  expect(refresh).not.toBeNull()
+  api.getFilesWithFallback.mockResolvedValue({ state: true, data: [{ fc: 0, cid: '11', pid: '42', n: '新的可选目录', s: 0, t: 0 }], count: 1, path: [] })
+  refresh!.click()
+  await vi.waitFor(() => expect(view.querySelector('[role="listitem"]')?.textContent).toContain('新的可选目录'))
+  expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42', nf: '1' }), expect.any(AbortSignal))
+  ;[...view.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+  await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
 })

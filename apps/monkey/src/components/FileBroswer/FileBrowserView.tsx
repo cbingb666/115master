@@ -662,6 +662,21 @@ const FileBrowserView = defineComponent({
                 )}
 
                 {!searchExpanded.value && (
+                  <Tooltip content="刷新">
+                    <Button
+                      aria-label="刷新"
+                      variant="ghost"
+                      shape="circle"
+                      class="shrink-0"
+                      disabled={!props.active || explorer.loading.value || explorer.refreshing.value}
+                      onClick={() => props.active && void explorer.refresh()}
+                    >
+                      <Icon class="text-xl" name={I.RESTART} aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                )}
+
+                {!searchExpanded.value && (
                   <Tooltip content="搜索">
                     <Button
                       aria-label="搜索"

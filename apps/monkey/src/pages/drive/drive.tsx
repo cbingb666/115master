@@ -850,6 +850,11 @@ const Drive = defineComponent({
                 )}
           </HeaderStart>
           <HeaderEnd>
+            <Tooltip content="刷新">
+              <Button aria-label="刷新" variant="ghost" shape="circle" disabled={store.loading || store.refreshing} onClick={() => void store.refresh()}>
+                <Icon class="text-xl" name={I.RESTART} aria-hidden="true" />
+              </Button>
+            </Tooltip>
             <Tooltip content={searchTooltip.value}>
               <Button aria-label="搜索" variant="ghost" shape="circle" onClick={search.open}>
                 <Icon class="text-xl" name={I.SEARCH} />
