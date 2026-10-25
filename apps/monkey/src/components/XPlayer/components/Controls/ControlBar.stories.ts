@@ -1,5 +1,5 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
-import type { XPlayerProps } from '../../types'
+import type { VideoSource, XPlayerProps } from '../../types'
 import { PopupHost } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, reactive, ref, shallowReactive, shallowRef } from 'vue'
@@ -16,11 +16,11 @@ import ControlHeader from './ControlHeader.vue'
 import ControlMask from './ControlMask.vue'
 import Controls from './index.vue'
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false },
+  args: { suspended: false, subtitles: false, qualities: false },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -56,7 +56,12 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
       } as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
       const root = shallowRef<HTMLDivElement | null>(null)
       const props = shallowReactive<XPlayerProps>({
-        sources: ref([]),
+        sources: ref<VideoSource[]>(args.qualities
+          ? [
+              { name: 'Ultra', url: '/example-ultra.mp4', type: 'auto', extension: 'mp4', quality: 2160, displayQuality: 'Ultra' },
+              { name: '720P', url: '/example-720.mp4', type: 'auto', extension: 'mp4', quality: 720 },
+            ]
+          : []),
         subtitles: ref(args.subtitles
           ? [
               { id: 'zh', label: '简体中文', srclang: 'zh', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n你好']) },
@@ -80,7 +85,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
         highSpeedSeekSeconds: 30,
         percentageSeek: 10,
       })
-      const ctx = usePlayerProvide({ rootRef: root, playerElementRef: shallowRef(null) }, props, (event, value) => {
+      const ctx = usePlayerProvide({ rootRef: root, playerElementRef: root }, props, (event, value) => {
         if (event === 'update:disabledHDR' && typeof value === 'boolean')
           props.disabledHDR = value
       })
@@ -108,9 +113,12 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean } }>(
         setPlaybackRate: (value: number) => { props.playbackRate = value },
         toggleMute: () => { core.muted = !core.muted },
         togglePlay: () => { core.paused = !core.paused },
+        init: async () => {},
+        load: async () => {},
         destroy: async () => {},
       })
       ctx.playerCore.value = core as unknown as NonNullable<PlayerContext['playerCore']['value']>
+      ctx.driver.switchDriver = async () => {}
       function active(value: boolean) {
         ctx.popupActive.value = value
         ctx.controls.setHasOpenPopup(value)
@@ -464,6 +472,41 @@ Default.test('opens the quality menu from the control bar', async ({ canvasEleme
   await userEvent.click(quality)
   const menu = await within(document.body).findByRole('menu', { name: '画质' })
   await waitFor(() => expect(menu).toBeVisible())
+})
+
+export const Qualities = meta.story({ name: '画质选择', args: { qualities: true } })
+
+Qualities.test('selects quality with the keyboard and returns focus after dismissal', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  const trigger = canvas.getByRole('button', { name: 'Ultra' })
+
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(trigger)
+
+  const menu = await page.findByRole('menu', { name: '画质' })
+  const qualities = within(menu)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(qualities.getByRole('menuitemradio', { name: 'Ultra' })).toHaveAttribute('aria-checked', 'true')
+  const lowerQuality = qualities.getByRole('menuitemradio', { name: '720P' })
+  await expect(lowerQuality).toHaveAttribute('aria-checked', 'false')
+  lowerQuality.focus()
+  await expect(lowerQuality).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+
+  await waitFor(() => expect(page.queryByRole('menu', { name: '画质' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('button', { name: '720P' })).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(trigger)
+
+  const reopened = within(await page.findByRole('menu', { name: '画质' }))
+  await expect(reopened.getByRole('menuitemradio', { name: '720P' })).toHaveAttribute('aria-checked', 'true')
+  await expect(reopened.getByRole('menuitemradio', { name: 'Ultra' })).toHaveAttribute('aria-checked', 'false')
+  await userEvent.keyboard('{Escape}')
+
+  await waitFor(() => expect(page.queryByRole('menu', { name: '画质' })).not.toBeInTheDocument())
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(trigger).toHaveFocus()
 })
 
 export const Subtitles = meta.story({ name: '字幕与倍速', args: { subtitles: true } })

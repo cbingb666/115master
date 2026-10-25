@@ -5,34 +5,40 @@
     size="sm"
     :class="styles.btnText.root"
     :title="qualityTip"
+    aria-haspopup="menu"
+    :aria-expanded="menuVisible"
+    :aria-controls="id"
     @click="toggleMenu"
   >
     <span>{{ currentQuality }}</span>
   </Button>
   <Popup
+    :id="id"
     v-model:open="menuVisible"
     :anchor="buttonRef"
     placement="top"
     role="menu"
     aria-label="画质"
+    class="x-player-settings-surface"
   >
-    <ul :class="styles.menu.root">
+    <ul class="flex min-w-32 flex-col gap-0.5 p-2" role="none">
       <li
         v-for="item in source.list.value"
         :key="item.quality"
+        role="none"
       >
-        <a
-
-          :class="[
-            styles.menu.a,
-            {
-              [styles.menu.active]: item.quality === source.current.value?.quality,
-            },
-          ]"
+        <Button
+          variant="ghost"
+          size="sm"
+          block
+          role="menuitemradio"
+          class="min-h-9 justify-start rounded-lg border-0 px-2"
+          :active="item.quality === source.current.value?.quality"
+          :aria-checked="item.quality === source.current.value?.quality"
           @click="handleQualityChange(item)"
         >
           {{ getDisplayQuality(item) }}
-        </a>
+        </Button>
       </li>
     </ul>
   </Popup>
@@ -41,15 +47,17 @@
 <script setup lang="ts">
 import type { VideoSource } from '@/components/XPlayer/types'
 import { Button, Popup } from '@115master/ui'
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, useId } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
+import './PlayerControlSurface.css'
 
 const styles = controlStyles
 
 const { source, shortcuts } = usePlayerContext()
 const menuVisible = shallowRef(false)
 const buttonRef = shallowRef<HTMLElement>()
+const id = useId()
 
 const NAME = '画质'
 
