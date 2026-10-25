@@ -1,30 +1,61 @@
 import type { XPlayerProps } from '@/components/XPlayer/types'
+import { Button } from '@115master/ui'
 import { expect, waitFor } from 'storybook/test'
-import { ref, shallowReactive, shallowRef } from 'vue'
+import { getCurrentInstance, ref, shallowReactive, shallowRef } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import ControlHeader from '@/components/XPlayer/components/Controls/ControlHeader.vue'
+import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { usePlayerProvide } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { I, Icon } from '@/icons'
+import BackButton from '@/pages/video/components/BackButton.vue'
 import preview from '../../../../../.storybook/preview'
+import HeaderTags from './HeaderTags.vue'
 import HeaderInfo from './index.vue'
 
-const meta = preview.meta({
+const fileInfo = {
+  isLoading: false,
+  isReady: true,
+  state: { file_name: 'Test-0-120s.mp4', file_size: 2222981, pick_code: 'video' },
+} as unknown as InstanceType<typeof HeaderInfo>['$props']['fileInfo']
+
+const playlist = {
+  state: {
+    path: [{ cid: '1', name: 'Test Video' }],
+    data: Array.from({ length: 4 }, (_, index) => ({
+      pc: index === 3 ? 'video' : `video-${index}`,
+      fl: [{ id: '1', name: 'test', color: '' }],
+    })),
+  },
+} as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
+
+const meta = preview.type<{ args: { narrow: boolean } }>().meta({
   title: 'App/VideoHeaderInfo',
   component: HeaderInfo,
   tags: ['autodocs', 'test'],
+  args: { narrow: false, fileInfo, playlist },
   parameters: {
     controls: { disable: true },
-    docs: { description: { component: '播放器头部文件信息；加载占位应与文件标题对齐，并为两侧操作保留空间。' } },
+    docs: { description: { component: '播放器头部的文件名、大小与所在目录；长名称自动省略，目录可直接打开。' } },
   },
 })
 
 export const Bright = meta.story({
   name: '亮画面信息层级',
-  render: () => ({
-    components: { ControlHeader, HeaderInfo },
+  render: args => ({
+    components: { BackButton, Button, ControlHeader, HeaderInfo, HeaderTags, Icon, PlayerControlSurface },
     setup() {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/', component: { render: () => null } },
+          { path: '/drive/:cid?', name: 'drive', component: { render: () => null } },
+        ],
+      })
+      getCurrentInstance()?.appContext.app.use(router)
       const root = shallowRef<HTMLDivElement | null>(null)
       const props = shallowReactive<XPlayerProps>({
         sources: ref([]),
-        subtitles: ref([{ id: 'caption', label: 'SNOS-197', srclang: 'ja', kind: 'subtitles', format: 'srt', raw: new Blob([]) }]),
+        subtitles: ref([{ id: 'caption', label: '简体中文.srt', srclang: 'zh', kind: 'subtitles', format: 'srt', raw: new Blob([]) }]),
         subtitlesReady: ref(true),
         subtitlesLoading: ref(false),
         showPlaylist: false,
@@ -44,27 +75,36 @@ export const Bright = meta.story({
       const ctx = usePlayerProvide({ rootRef: root, playerElementRef: shallowRef(null) }, props, () => {})
       // 直接构造已选择字幕的初始状态，父 Canvas 不触发交互。
       ctx.subtitles.current.value = props.subtitles.value?.[0] ?? null
-      const file = {
-        isLoading: false,
-        isReady: true,
-        state: { file_name: '4K2.ME@SNOS-197.MP4', file_size: 6818260582, pick_code: 'video' },
-      } as unknown as InstanceType<typeof HeaderInfo>['$props']['fileInfo']
-      const playlist = {
-        state: {
-          path: [{ cid: '1', name: '2. 🇯🇵 - Japanese' }, { cid: '2', name: '楓ふうあ' }],
-          data: Array.from({ length: 101 }, (_, index) => ({ pc: index === 1 ? 'video' : `video-${index}` })),
-        },
-      } as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
-      return { root, file, playlist }
+      return { args, root, I }
     },
     template: `
-      <section ref="root" aria-label="亮画面播放器头部" class="relative h-72 max-w-4xl overflow-hidden bg-[#d4d4d4]">
+      <section ref="root" aria-label="亮画面播放器头部" :class="args.narrow ? 'w-96' : 'w-[960px]'" class="relative h-72 max-w-full overflow-hidden bg-linear-to-br from-red-600 via-cyan-400 to-fuchsia-600">
         <ControlHeader>
-          <template #left><HeaderInfo :file-info="file" :playlist="playlist" /></template>
+          <template #leading><BackButton cid="1" /></template>
+          <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" /></template>
+          <template #details><HeaderTags :file-info="args.fileInfo" :playlist="args.playlist" /></template>
+          <template #right>
+            <PlayerControlSurface>
+              <Button variant="ghost" shape="circle" aria-label="播放列表" title="播放列表">
+                <Icon :name="I.PLAYLIST" aria-hidden="true" />
+              </Button>
+            </PlayerControlSurface>
+          </template>
         </ControlHeader>
       </section>
     `,
   }),
+})
+
+export const Narrow = Bright.extend({
+  name: '窄屏长文件名',
+  args: {
+    narrow: true,
+    fileInfo: {
+      ...fileInfo,
+      state: { ...fileInfo.state, file_name: 'Test-0-120s-海边日落与城市漫步-原始素材.mp4' },
+    },
+  },
 })
 
 export const Loading = meta.story({
@@ -81,7 +121,7 @@ export const Loading = meta.story({
       return { ready, playlist, loading: { ...ready, isLoading: true, isReady: false } }
     },
     template: `
-      <div class="space-y-8 bg-neutral p-4">
+      <div data-theme="dark" class="space-y-8 bg-neutral p-4">
         <section v-for="width in ['w-[960px]', 'w-[480px]']" :key="width" :class="width" aria-label="头部加载布局">
           <div v-for="state in ['loading', 'ready']" :key="state" class="flex items-start justify-between gap-3 p-6">
             <button class="h-11 w-12 shrink-0" aria-label="返回">←</button>
@@ -109,7 +149,7 @@ export const Overflow = meta.story({
       return { file, playlists }
     },
     template: `
-      <div class="space-y-6 bg-neutral p-6">
+      <div data-theme="dark" class="space-y-6 bg-neutral p-6">
         <section v-for="width in ['w-[960px]', 'w-60']" :key="width" :class="width" aria-label="目录缩略布局" class="space-y-6">
           <div v-for="(playlist, index) in playlists" :key="index" class="grid grid-cols-[1.25rem_minmax(0,1fr)] [--x-player-header-columns:subgrid]">
             <HeaderInfo :file-info="file" :playlist="playlist" />

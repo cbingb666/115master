@@ -16,14 +16,14 @@
           <h2 data-app-video-title :class="styles.fileInfo.name" :title="name">
             {{ name }}
           </h2>
-          <span aria-hidden="true" class="shrink-0 text-xs text-white/25">·</span>
+          <span aria-hidden="true" class="ui-text-muted shrink-0 text-xs">·</span>
           <span :class="styles.fileInfo.size">
             {{ format.fileSize(Number(fileInfo.state?.file_size)) }}
           </span>
         </div>
       </div>
       <div v-if="path.length" class="col-span-full grid min-w-0 grid-cols-subgrid items-start gap-x-2 text-[13px] leading-5">
-        <Icon :name="I.PATH" size="sm" class="mt-0.5 justify-self-start text-white/65" role="img" aria-label="目录" aria-hidden="false" />
+        <Icon :name="I.PATH" size="sm" class="ui-text-muted mt-0.5 justify-self-start" role="img" aria-label="目录" aria-hidden="false" />
         <nav aria-label="目录" :class="styles.fileInfo.path.container">
           <ul class="min-w-0">
             <li v-for="item in path" :key="item.cid" class="min-w-0 before:shrink-0">
@@ -61,16 +61,15 @@ const styles = clsx({
   },
   /** 文件信息样式 */
   fileInfo: {
-    container: 'col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-2',
-    title: 'col-span-full flex min-w-0 items-center gap-2.5',
-    name: 'min-w-0 truncate text-lg leading-7 font-semibold text-white sm:text-xl',
-    position: 'inline-flex shrink-0 items-center justify-center rounded-md bg-white/10 px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap text-white/80 tabular-nums',
-    size: 'shrink-0 text-xs leading-5 whitespace-nowrap text-white/65',
+    container: 'col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-0.5',
+    title: 'col-span-full flex min-w-0 items-center gap-2',
+    name: 'min-w-0 truncate text-base leading-7 font-semibold text-white sm:text-lg',
+    position: 'ui-text-muted bg-base-300 inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap tabular-nums',
+    size: 'ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap',
     path: {
       container: [
         'breadcrumbs',
-        'min-w-0 p-0 text-[13px] leading-5 text-white/85 [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:text-white [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-white/60',
-        'app-text-shadow-dark',
+        'min-w-0 p-0 text-[13px] leading-5 text-white [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-white',
       ],
     },
   },

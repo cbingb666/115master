@@ -10,7 +10,6 @@
       ref="controlHeaderRef"
       :class="[styles.root]"
     >
-      <div :class="styles.bg" />
       <div
         :class="[
           styles.content.root,
@@ -19,9 +18,9 @@
         <div v-if="$slots.leading" class="shrink-0">
           <slot name="leading" />
         </div>
-        <div :class="styles.content.body">
+        <div data-theme="dark" :class="styles.content.body">
           <slot name="left" />
-          <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1 empty:hidden">
+          <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-0.5 empty:hidden">
             <slot name="details" />
             <SubtitleInfo />
           </div>
@@ -61,15 +60,10 @@ const styles = clsx({
     'transform-gpu',
   ],
   content: {
-    root: 'relative flex items-start gap-4 px-5 py-6 drop-shadow-[0_1px_2px_rgb(0_0_0/0.5)] sm:px-6',
+    root: 'relative flex items-start gap-3 px-4 py-5 sm:px-6',
     /** 辅助信息使用固定图标列，序号只参与标题行布局。 */
-    body: 'grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-1 [--x-player-header-columns:subgrid] [&>*]:col-span-full',
+    body: 'grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 bg-transparent drop-shadow-[0_1px_1px_rgb(0_0_0/0.8)] [--x-player-header-columns:subgrid] [&>*]:col-span-full',
   },
-  bg: [
-    'absolute inset-0 bottom-[-100%]',
-    'bg-[linear-gradient(to_bottom,rgba(0,0,0,0.78)_0%,rgba(0,0,0,0.62)_35%,rgba(0,0,0,0.3)_65%,rgba(0,0,0,0)_100%)]',
-    'pointer-events-none',
-  ],
 })
 
 const controlHeaderRef = shallowRef<HTMLDivElement | null>(null)
