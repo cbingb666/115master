@@ -34,7 +34,7 @@ const MobileSider = defineComponent({
     }
 
     const route = useRoute()
-    watch(() => route.path, close)
+    watch(() => route.fullPath, close)
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     watch(compact, (value) => {
       if (!value)
@@ -69,7 +69,7 @@ const MobileSider = defineComponent({
             data-ui-mobile-sider
             class={[
               ...scrollbar(),
-              'flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4',
+              'flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3',
             ]}
           >
             {slots.default?.()}

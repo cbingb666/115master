@@ -248,4 +248,99 @@ describe('文件列表操作的局部更新', () => {
     expect(store.selection.values).toEqual([failed])
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
   })
+
+  it('向文件和文件夹追加标签，保留各自已有标签并跳过已包含目标的项', async () => {
+    const { store } = await setup()
+    const originalLabel = { id: 'existing', name: '原有标签', color: '#123456', sort: '0', create_time: 0, update_time: 0 }
+    const targetLabel = { id: 'target', name: '待看', color: '#654321', sort: '1', create_time: 0, update_time: 0 }
+    store.items[0]!.fl = [originalLabel]
+    store.items[1]!.fl = [targetLabel]
+    store.items[1]!.fc = 0
+    store.items[1]!.cid = 'folder'
+    useTagStore().tags = [{ id: 'target', name: '待看', color: '#654321', sort: 1 }]
+    const untouched = store.items[1]
+
+    await useTagAction().addTag(store.items, 'target')
+
+    expect(drive115.tag.setFileLabels).toHaveBeenCalledExactlyOnceWith('a', ['existing', 'target'])
+    expect(store.items[0]?.fl).toEqual([originalLabel, targetLabel])
+    expect(store.items[1]).toBe(untouched)
+    expect(modal.open).not.toHaveBeenCalled()
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
+  })
+
+  it('拖到标签后部分成功只更新成功项，并保留失败项供重试', async () => {
+    const { store } = await setup()
+    useTagStore().tags = [{ id: 'tag', name: '标签', color: '#fff', sort: 0 }]
+    store.selection.selectAll(store.items)
+    const failed = store.items[1]!
+    vi.mocked(drive115.tag.setFileLabels).mockImplementation(async id => ({ state: id === 'a' }) as never)
+
+    await useTagAction().addTag(store.items, 'tag')
+
+    expect(store.items[0]?.fl).toEqual([expect.objectContaining({ id: 'tag' })])
+    expect(store.items[1]).toBe(failed)
+    expect(store.selection.values).toEqual([failed])
+    expect(modal.error).toHaveBeenCalledWith('1 个文件打标签失败：file-b')
+  })
+
+  it('拖到标签后全部失败时保留列表与选择', async () => {
+    const { store } = await setup()
+    useTagStore().tags = [{ id: 'tag', name: '标签', color: '#fff', sort: 0 }]
+    vi.mocked(drive115.tag.setFileLabels).mockResolvedValue({ state: false } as never)
+    const original = store.items
+    const selected = store.selection.values
+
+    await useTagAction().addTag(store.items, 'tag')
+
+    expect(store.items).toBe(original)
+    expect(store.selection.values).toEqual(selected)
+    expect(modal.error).toHaveBeenCalledWith('2 个文件打标签失败：a.mp4、file-b')
+  })
+
+  it('追加标签期间离开目录，不修改新列表与新选择', async () => {
+    const { store } = await setup()
+    useTagStore().tags = [{ id: 'tag', name: '标签', color: '#fff', sort: 0 }]
+    let resolve!: (value: Awaited<ReturnType<typeof drive115.tag.setFileLabels>>) => void
+    vi.mocked(drive115.tag.setFileLabels).mockReturnValueOnce(new Promise((done) => {
+      resolve = done
+    }))
+    const pending = useTagAction().addTag([store.items[0]!], 'tag')
+    navCid.value = '10'
+    await vi.waitFor(() => expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2))
+    store.selection.radio(store.items[1]!)
+    const original = store.items
+    const selected = store.selection.values
+    resolve({ state: true } as never)
+    await pending
+
+    expect(store.items).toBe(original)
+    expect(store.items[0]?.fl).toBeUndefined()
+    expect(store.selection.values).toEqual(selected)
+  })
+
+  it('同一文件正在写入标签时明确阻止并发覆盖，完成后重试保留新标签', async () => {
+    const { store } = await setup()
+    useTagStore().tags = [
+      { id: 'first', name: '待看', color: '#123456', sort: 0 },
+      { id: 'second', name: '工作', color: '#654321', sort: 1 },
+    ]
+    let resolve!: (value: Awaited<ReturnType<typeof drive115.tag.setFileLabels>>) => void
+    vi.mocked(drive115.tag.setFileLabels).mockReturnValueOnce(new Promise((done) => {
+      resolve = done
+    }))
+    const action = useTagAction()
+    const pending = action.addTag([store.items[0]!], 'first')
+
+    await action.addTag([store.items[0]!], 'second')
+
+    expect(drive115.tag.setFileLabels).toHaveBeenCalledExactlyOnceWith('a', ['first'])
+    expect(modal.error).toHaveBeenCalledWith('部分文件正在更新标签，请稍后重试')
+    resolve({ state: true } as never)
+    await pending
+    await action.addTag([store.items[0]!], 'second')
+
+    expect(drive115.tag.setFileLabels).toHaveBeenLastCalledWith('a', ['first', 'second'])
+    expect(store.items[0]?.fl?.map(tag => tag.id)).toEqual(['first', 'second'])
+  })
 })

@@ -24,8 +24,8 @@ const DesktopSider = defineComponent({
           flex-col
           rounded-2xl
           border
-          px-4
-          pb-4
+          px-3
+          pb-3
         "
       >
         {slots.default?.()}

@@ -24,12 +24,13 @@ const SiderMenuButton = defineComponent({
       <Button
         variant="ghost"
         size="sm"
-        shape="square"
+        aria-label="偏好设置"
         title="偏好设置"
-        class="self-start"
+        class="ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
         onClick={show}
       >
-        <Icon name={I.SETTINGS} size="custom" class="size-4.5" />
+        <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
+        <span>偏好设置</span>
       </Button>
     )
   },

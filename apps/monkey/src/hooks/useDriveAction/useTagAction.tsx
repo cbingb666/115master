@@ -40,6 +40,7 @@ export function useTagAction(options: TagActionOptions = {}) {
   const tagStore = useTagStore()
   const commands = useTagManagement()
   const drive = options.onApplied ? undefined : useDriveStore()
+  const applyingIds = new Set<string>()
 
   /** 单文件写回；失败抛 `Drive115Error`（经 `handle()` 边界归一，保留 action 分类） */
   async function applyOne(fileId: string, labelIds: string[]) {
@@ -98,6 +99,75 @@ export function useTagAction(options: TagActionOptions = {}) {
       .forEach(item => drive.selection.toggle(item, true))
   }
 
+  async function applyChanges(
+    items: Share.Entity.FilesItem[],
+    changes: FileTagChange[],
+    commit = drive?.beginMutation(),
+  ) {
+    // setFileLabels 全量替换标签；同一页面不能用旧快照覆盖尚未完成的写入。
+    if (changes.some(change => applyingIds.has(change.fileId)))
+      throw new Error('部分文件正在更新标签，请稍后重试')
+    changes.forEach(change => applyingIds.add(change.fileId))
+    try {
+      const failed = await applyAll(changes)
+      const failedIds = new Set(failed.map(f => f.id))
+      await reportResult(failed, new Map(items.map(item => [getFilesItemId(item), item.n])))
+
+      const successful = changes.filter(change => !failedIds.has(change.fileId))
+      if (successful.length === 0)
+        return
+      if (options.onApplied) {
+        await options.onApplied()
+        return
+      }
+      const applied = await commit?.(successful.map(change => ({
+        id: change.fileId,
+        patch: {
+          fl: change.labelIds.flatMap((id) => {
+            const tag = tagStore.tags.find(tag => tag.id === id)
+            const original = items.find(item => getFilesItemId(item) === change.fileId)?.fl?.find(tag => tag.id === id)
+            return tag
+              ? [{
+                  id,
+                  name: tag.name,
+                  color: tag.color,
+                  sort: String(tag.sort),
+                  create_time: tag.createTime ?? 0,
+                  update_time: tag.updateTime ?? 0,
+                }]
+              : original ? [original] : []
+          }),
+        },
+      })))
+      if (applied && failedIds.size > 0)
+        reselectFailed([...failedIds])
+    }
+    finally {
+      changes.forEach(change => applyingIds.delete(change.fileId))
+    }
+  }
+
+  /** 投放到标签时仅追加该标签，保留每个文件或文件夹的其他标签。 */
+  async function addTag(items: Share.Entity.FilesItem[], tagId: string): Promise<void> {
+    if (!tagId || items.length === 0)
+      return
+    const files = items.map(item => ({
+      id: getFilesItemId(item),
+      tagIds: (item.fl ?? []).map(tag => tag.id),
+    }))
+    const checked = intersectTagIds(files)
+    checked.add(tagId)
+    const changes = resolveFileTagChanges(files, checked)
+    if (changes.length === 0)
+      return
+    try {
+      await applyChanges(items, changes)
+    }
+    catch (error) {
+      await reportError(error)
+    }
+  }
+
   async function tagBatch(items: Share.Entity.FilesItem[]): Promise<void> {
     const commit = drive?.beginMutation()
     const files: FileTagInput[] = items.map(item => ({
@@ -105,7 +175,6 @@ export function useTagAction(options: TagActionOptions = {}) {
       tagIds: (item.fl ?? []).map(t => t.id),
     }))
     const intersection = intersectTagIds(files)
-    const nameById = new Map(items.map(item => [getFilesItemId(item), item.n]))
 
     // 标签目录：打开时若为空先 load；重置搜索词（dialog 内临时态，不进 URL）
     if (tagStore.tags.length === 0)
@@ -126,40 +195,7 @@ export function useTagAction(options: TagActionOptions = {}) {
         return false
       pickerState.submitting = true
       try {
-        const failed = await applyAll(changes)
-        const failedIds = failed.map(f => f.id)
-
-        await reportResult(failed, nameById)
-
-        // 成功项已生效：更新徽章；失败项按 id 重新勾选以保留重试入口。全失败则不动列表。
-        if (changes.length - failedIds.length > 0) {
-          if (options.onApplied) {
-            await options.onApplied()
-          }
-          else if (drive) {
-            const applied = await commit?.(changes.filter(change => !failedIds.includes(change.fileId)).map(change => ({
-              id: change.fileId,
-              patch: {
-                fl: change.labelIds.flatMap((id) => {
-                  const tag = tagStore.tags.find(tag => tag.id === id)
-                  const original = items.find(item => getFilesItemId(item) === change.fileId)?.fl?.find(tag => tag.id === id)
-                  return tag
-                    ? [{
-                        id,
-                        name: tag.name,
-                        color: tag.color,
-                        sort: String(tag.sort),
-                        create_time: tag.createTime ?? 0,
-                        update_time: tag.updateTime ?? 0,
-                      }]
-                    : original ? [original] : []
-                }),
-              },
-            })))
-            if (applied && failedIds.length > 0)
-              reselectFailed(failedIds)
-          }
-        }
+        await applyChanges(items, changes, commit)
       }
       catch (e) {
         await reportError(e)
@@ -190,5 +226,5 @@ export function useTagAction(options: TagActionOptions = {}) {
     })
   }
 
-  return { tagBatch }
+  return { tagBatch, addTag }
 }

@@ -3,8 +3,9 @@ import { I } from '@/icons'
 
 export const MENU_CONFIG: MenuItem[] = [
   {
+    id: 'files',
     icon: I.ALL_FILE,
-    name: '根目录',
+    name: '全部文件',
     to: {
       name: 'drive',
       params: {
@@ -16,13 +17,8 @@ export const MENU_CONFIG: MenuItem[] = [
       notParams: { area: ['star', 'recent', 'trash', 'share', 'search'] },
     },
   },
-  // {
-  //   icon: 'material-symbols:save-clock',
-  //   iconColor: 'text-blue-100',
-  //   name: '最近添加',
-  //   to: '/drive/recent',
-  // },
   {
+    id: 'star',
     icon: I.STAR,
     name: '星标',
     to: '/drive/star',
@@ -31,12 +27,8 @@ export const MENU_CONFIG: MenuItem[] = [
       params: { area: 'star' },
     },
   },
-  // {
-  //   icon: 'material-icon-theme:folder-shared',
-  //   name: '分享',
-  //   to: '/drive/share',
-  // },
   {
+    id: 'trash',
     icon: I.DELETE,
     name: '回收站',
     to: { name: 'trash' },

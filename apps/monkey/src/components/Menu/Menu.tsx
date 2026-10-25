@@ -7,12 +7,21 @@ import { MENU_CONFIG } from './config'
 
 const Menu = defineComponent({
   name: 'Menu',
+  props: {
+    personalLocationActive: {
+      type: Boolean,
+      default: false,
+    },
+  },
   slots: Object as SlotsType<{
     default: () => void
   }>,
-  setup: () => {
+  setup: (props) => {
+    const route = useRoute()
+
     function isActive(menu: MenuItem) {
-      const route = useRoute()
+      if (menu.id === 'files' && props.personalLocationActive)
+        return false
 
       // 优先使用 activeMatch 进行匹配
       if (menu.activeMatch) {
@@ -42,31 +51,36 @@ const Menu = defineComponent({
     }
 
     return () => (
-      <ul class="flex w-full flex-col gap-0.5 rounded-xl p-1">
-        {
-          MENU_CONFIG.map(menu => (
-            <li key={menu.name}>
-              <RouterLink
-                class={[
-                  'flex h-9 w-full items-center justify-start gap-2 rounded-lg border border-transparent px-3 text-sm font-normal sm:h-8',
-                  isActive(menu) && 'bg-primary/10 border-primary/10 font-medium',
-                ]}
-                to={menu.to}
-              >
-                <Icon
-                  size="custom"
+      <nav aria-label="文件导航">
+        <ul class="flex w-full flex-col gap-0.5">
+          {MENU_CONFIG.map((menu) => {
+            const active = isActive(menu)
+            return (
+              <li key={menu.id}>
+                <RouterLink
                   class={[
-                    'size-4.5 shrink-0',
-                    menu.iconColor,
+                    'hover:bg-base-content/5 flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm sm:h-8.5 [@media(pointer:coarse)]:h-11',
+                    active && 'bg-primary/10 text-primary font-medium',
                   ]}
-                  name={menu.icon}
-                />
-                {menu.name}
-              </RouterLink>
-            </li>
-          ))
-        }
-      </ul>
+                  activeClass=""
+                  exactActiveClass=""
+                  ariaCurrentValue="false"
+                  aria-current={active ? 'page' : undefined}
+                  to={menu.to}
+                >
+                  <Icon
+                    size="custom"
+                    class={['size-5 shrink-0', active ? 'text-primary' : 'ui-text-muted', menu.iconColor]}
+                    name={menu.icon}
+                    aria-hidden="true"
+                  />
+                  {menu.name}
+                </RouterLink>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
     )
   },
 })

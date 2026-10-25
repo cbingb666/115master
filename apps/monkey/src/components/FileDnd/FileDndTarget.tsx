@@ -5,13 +5,13 @@ import { DndTarget } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 
-/** 文件投放目标适配：统一拒绝拖入被拖集合自身。 */
+/** 文件投放目标；指定目录时，拒绝把目录投放到自身。 */
 const FileDndTarget = defineComponent({
   name: 'FileDndTarget',
   props: {
     cid: {
       type: String,
-      required: true,
+      default: undefined,
     },
     disabled: {
       type: Boolean,

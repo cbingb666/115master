@@ -7,27 +7,39 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { computed, createApp, defineComponent, h, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { FileDndSource } from '@/components/FileDnd'
+import { Layout } from '@/components/Layout'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { useTagStore } from '@/store/tagList'
 import { actressFaceCache } from '@/utils/cache/actressFaceCache'
 import { drive115 } from '@/utils/drive115Instance'
 import preview from '../../../.storybook/preview'
+import Sider from './Sider'
 import SiderContent from './SiderContent'
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { shell: boolean, longNames: boolean } }>().meta({
   title: 'App/SiderContent',
   component: SiderContent,
+  args: { shell: false, longNames: false },
+  beforeEach: () => {
+    localStorage.removeItem('115Master_sider_shortcuts_expanded')
+    localStorage.removeItem('115Master_sider_tags_expanded')
+    return () => {
+      localStorage.removeItem('115Master_sider_shortcuts_expanded')
+      localStorage.removeItem('115Master_sider_tags_expanded')
+    }
+  },
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
-    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放；拖动达到阈值后才排序，右键保持原有操作菜单。快捷入口和标签的更多按钮在悬停、键盘聚焦或菜单打开时显示，触屏常显。' } },
+    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放。排序提示在对应入口悬停或键盘聚焦时显示。快捷入口和标签的更多按钮在悬停、键盘聚焦或菜单打开时显示，触屏常显。' } },
   },
-  render: () => ({
+  render: args => ({
     setup() {
       const container = ref<HTMLElement>()
       const requests = ref(0)
       const dropped = ref('尚未移动')
+      const tagged = ref('尚未添加标签')
       const failure = ref('无错误')
       const pinia = createPinia()
       const router = createRouter({
@@ -45,7 +57,7 @@ const meta = preview.meta({
       const avatars = actressFaceCache.getActressData
       const files = drive115.file.getFilesWithFallback
       let items = [
-        { file_id: 'zip', file_name: 'Test Zip', sort: '30' },
+        { file_id: 'zip', file_name: args.longNames ? '旅行摄影素材与尚未整理的原始视频文件夹' : 'Test Zip', sort: '30' },
         { file_id: 'video', file_name: 'Test Video', sort: '20' },
         { file_id: 'cloud', file_name: '云下载', sort: '10' },
       ]
@@ -71,7 +83,7 @@ const meta = preview.meta({
           all_remain: { size: 3072, size_format: '3 KB' },
         } },
       }))
-      drive115.tag.getLabels = fn(async (): Promise<Awaited<ReturnType<typeof labels>>> => ({ state: true, code: 0, message: '', data: { list: [] } }))
+      drive115.tag.getLabels = fn(async (): Promise<Awaited<ReturnType<typeof labels>>> => ({ state: true, code: 0, message: '', data: { list: [{ id: '7', name: '待整理', color: '#8964FF', sort: 1 }] } }))
       actressFaceCache.getActressData = fn(async () => ({ imageMap: [], timestamp: Number.MAX_SAFE_INTEGER }))
       drive115.file.getFilesWithFallback = fn(async (): Promise<Awaited<ReturnType<typeof files>>> => ({
         state: true,
@@ -94,14 +106,18 @@ const meta = preview.meta({
         messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '此项为必填。' },
         onError: error => failure.value = error instanceof Error ? error.message : String(error),
       })
+      const content = () => h(SiderContent, {
+        onDragMove: (cid, files) => dropped.value = `${files[0]?.n} → ${cid}`,
+        onDragTag: (tagId, files) => tagged.value = `${files[0]?.n} → ${tagId}`,
+      })
       const app = createApp({
         render: () => h(PopupHost, {}, {
           default: () => h(DndRoot, {}, {
             default: () => h(ModalHost, { service: modal }, {
               default: () => [
-                h('aside', { class: 'flex h-[34rem] w-64 flex-col' }, [h(SiderContent, {
-                  onDragMove: (cid, files) => dropped.value = `${files[0]?.n} → ${cid}`,
-                })]),
+                args.shell
+                  ? h(Layout, null, { default: () => h(Sider, null, { default: content }) })
+                  : h('aside', { class: 'bg-base-200 flex h-[42rem] w-[248px] flex-col rounded-2xl border border-base-content/10 px-3 pb-3' }, [content()]),
                 h(FileDndSource, { items: () => [{ fid: 'demo', fc: 1, n: '演示视频.mp4', ico: 'mp4' } as Share.Entity.FilesItem] }, {
                   default: ({ sourceProps }: { sourceProps: DndSourceBindings }) => h('button', { ...sourceProps, type: 'button', class: 'btn mt-4' }, '拖动演示文件'),
                 }),
@@ -132,16 +148,17 @@ const meta = preview.meta({
         actressFaceCache.getActressData = avatars
         drive115.file.getFilesWithFallback = files
       })
-      return { container, route, requests, order, dropped, failure }
+      return { container, route, requests, order, dropped, tagged, failure, shell: args.shell }
     },
     template: `
-      <div class="flex flex-wrap items-start gap-8">
+      <div class="flex flex-wrap items-start gap-8" :class="shell ? 'sm:ml-64' : ''">
         <div ref="container" />
         <div class="space-y-2 text-sm">
           <output class="block" aria-label="当前位置">{{ route }}</output>
           <output class="block" aria-label="快捷入口顺序">{{ order }}</output>
           <output class="block" aria-label="排序请求次数">{{ requests }}</output>
           <output class="block" aria-label="文件移动结果">{{ dropped }}</output>
+          <output class="block" aria-label="标签投放结果">{{ tagged }}</output>
           <output class="block" aria-label="场景错误">{{ failure }}</output>
         </div>
       </div>
@@ -150,6 +167,145 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({ name: '快捷入口排序与更多操作' })
+
+export const Shell = meta.story({ name: '完整侧栏与移动抽屉', args: { shell: true } })
+
+export const LongNames = meta.story({ name: '长目录名与排序提示', args: { longNames: true } })
+
+async function shortNavigation(canvasElement: HTMLElement, width: number) {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const screen = within(canvasElement.ownerDocument.body)
+  try {
+    await page.viewport(width, 600)
+    if (width < 640)
+      await userEvent.click(await screen.findByRole('button', { name: '打开菜单' }))
+    const logo = await screen.findByRole('img', { name: '115Master' })
+    const createTag = await screen.findByRole('button', { name: '新建标签' })
+    const space = screen.getByRole('group', { name: '存储空间' })
+    const middle = screen.getByRole('region')
+    const offline = screen.getByRole('button', { name: '离线下载' })
+    const files = screen.getByRole('link', { name: '全部文件' })
+    await waitFor(() => expect(document.getAnimations().some(animation => animation.playState === 'running')).toBe(false))
+    const initialLogoTop = logo.getBoundingClientRect().top
+    const initialOfflineTop = offline.getBoundingClientRect().top
+    const initialFilesTop = files.getBoundingClientRect().top
+    const initialSpaceTop = space.getBoundingClientRect().top
+    createTag.focus()
+    await waitFor(() => {
+      expect(middle.scrollTop).toBeGreaterThan(0)
+      expect(createTag.getBoundingClientRect().bottom).toBeLessThanOrEqual(space.getBoundingClientRect().top)
+    })
+    await expect(logo.getBoundingClientRect().top).toBeCloseTo(initialLogoTop, 0)
+    await expect(offline.getBoundingClientRect().top).toBeCloseTo(initialOfflineTop, 0)
+    await expect(files.getBoundingClientRect().top).toBeCloseTo(initialFilesTop, 0)
+    await expect(createTag).toHaveFocus()
+    await expect(space.getBoundingClientRect().top).toBeCloseTo(initialSpaceTop, 0)
+    await expect(screen.getByRole('link', { name: '返回 115 官方页面' })).toBeVisible()
+    await expect(screen.getByRole('button', { name: '偏好设置' })).toBeVisible()
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+}
+
+Shell.test('keeps header and footer fixed while scrolling the middle in a short desktop window', async ({ canvasElement }) => {
+  await shortNavigation(canvasElement, 682)
+})
+
+Shell.test('keeps header and footer fixed while scrolling the middle in a short mobile window', async ({ canvasElement }) => {
+  await shortNavigation(canvasElement, 390)
+})
+
+Default.test('reveals sorting guidance only inside the hovered shortcut without shifting its name', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  const first = await canvas.findByRole('link', { name: 'Test Zip' })
+  const second = canvas.getByRole('link', { name: 'Test Video' })
+  const firstHint = within(first).getByText('拖动排序')
+  const secondHint = within(second).getByText('拖动排序')
+  const name = within(first).getByText('Test Zip')
+  const bounds = name.getBoundingClientRect()
+  await page.elementLocator(canvas.getByRole('button', { name: '快捷入口' })).hover()
+  await waitFor(() => {
+    expect(firstHint.checkVisibility({ opacityProperty: true })).toBe(false)
+    expect(secondHint.checkVisibility({ opacityProperty: true })).toBe(false)
+  })
+  await page.elementLocator(first).hover()
+  await waitFor(() => expect(firstHint.checkVisibility({ opacityProperty: true })).toBe(true))
+  await expect(secondHint.checkVisibility({ opacityProperty: true })).toBe(false)
+  await expect(name.getBoundingClientRect().x).toBe(bounds.x)
+  await expect(name.getBoundingClientRect().width).toBe(bounds.width)
+  await page.elementLocator(second).hover()
+  await waitFor(() => {
+    expect(firstHint.checkVisibility({ opacityProperty: true })).toBe(false)
+    expect(secondHint.checkVisibility({ opacityProperty: true })).toBe(true)
+  })
+})
+
+Default.test('adds a tag to dropped files without sorting shortcuts or navigating', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const target = await canvas.findByRole('link', { name: '待整理' })
+  const file = canvas.getByRole('button', { name: '拖动演示文件' })
+  try {
+    await mouse('mousePressed', file)
+    await mouse('mouseMoved', file, -8)
+    await mouse('mouseMoved', target)
+    await expect(target).toHaveAttribute('data-drop-zone', 'true')
+    const more = canvas.getByRole('button', { name: '更多操作：待整理' })
+    await mouse('mouseMoved', more)
+    await expect(target).toHaveAttribute('data-drop-zone', 'true')
+    await mouse('mouseReleased', more)
+    await waitFor(() => expect(canvas.getByLabelText('标签投放结果')).toHaveTextContent('演示视频.mp4 → 7'))
+    await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
+    await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
+  }
+  finally {
+    await mouse('mouseReleased', file)
+  }
+})
+
+Default.test('collapses groups independently and restores their links when expanded', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const shortcut = await canvas.findByRole('link', { name: 'Test Zip' })
+  const tag = canvas.getByRole('link', { name: '待整理' })
+  const shortcuts = canvas.getByRole('button', { name: '快捷入口' })
+  const tags = canvas.getByRole('button', { name: '标签' })
+  await expect(within(shortcuts).queryByText('3')).not.toBeInTheDocument()
+  await expect(within(tags).queryByText('1')).not.toBeInTheDocument()
+  await userEvent.click(shortcuts)
+  await expect(shortcuts).toHaveAttribute('aria-expanded', 'false')
+  await expect(shortcut).not.toBeVisible()
+  await expect(within(shortcuts).queryByText('3')).not.toBeInTheDocument()
+  await expect(tag).toBeVisible()
+  await userEvent.click(tags)
+  await expect(tag).not.toBeVisible()
+  await expect(within(tags).queryByText('1')).not.toBeInTheDocument()
+  await userEvent.click(shortcuts)
+  await userEvent.click(tags)
+  await expect(shortcut).toBeVisible()
+  await expect(tag).toBeVisible()
+})
+
+Default.test('reaches new tag after the tag list and hides it with the collapsed group', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  const nav = within(await canvas.findByRole('navigation', { name: '标签' }))
+  const more = nav.getByRole('button', { name: '更多操作：待整理' })
+  const create = nav.getByRole('button', { name: '新建标签' })
+  more.focus()
+  await userEvent.keyboard('{Tab}')
+  await expect(create).toHaveFocus()
+  await userEvent.keyboard('{Enter}')
+  const dialog = await screen.findByRole('dialog', { name: '新建标签' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  await userEvent.click(screen.getByRole('button', { name: '取消' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建标签' })).not.toBeInTheDocument())
+  await userEvent.click(nav.getByRole('button', { name: '标签' }))
+  await expect(create).not.toBeVisible()
+  await userEvent.click(nav.getByRole('button', { name: '标签' }))
+  await expect(create).toBeVisible()
+})
 
 async function mouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', element: Element, dy = 0) {
   const { cdp } = await import('vitest/browser')
@@ -180,7 +336,7 @@ Default.test('drags the whole shortcut row to reorder without navigating', async
     await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
     await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
     await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
-    await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
+    await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
   }
   finally {
     await mouse('mouseReleased', source)
@@ -196,7 +352,7 @@ Default.test('keeps clicks, slight movement, and the shortcut context menu worki
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/zip'))
   await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
   await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
-  await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
+  await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
   await userEvent.pointer({ target: source, keys: '[MouseRight]' })
   const screen = within(canvasElement.ownerDocument.body)
   await waitFor(() => expect(screen.getByRole('menuitem', { name: '删除' })).toBeVisible())
@@ -213,7 +369,7 @@ Default.test('supports keyboard sorting and keeps file drops independent from so
   await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   source.focus()
-  await waitFor(() => expect(canvas.getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(true))
+  await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(true))
   await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
   await waitFor(() => expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Video → Test Zip → 云下载'))
   await expect(source).toHaveFocus()
@@ -334,7 +490,11 @@ export const Tags = meta.story({
         setup() {
           // 侧栏场景不挂载文件列表会话，因此不请求文件数据。
           provide(driveStoreKey, createDriveSession(undefined, router))
-          return () => h(PopupHost, null, { default: () => h(ModalHost, { service: modal }, { default: () => h(SiderContent) }) })
+          return () => h(PopupHost, null, {
+            default: () => h(DndRoot, null, {
+              default: () => h(ModalHost, { service: modal }, { default: () => h(SiderContent) }),
+            }),
+          })
         },
       })
       const app = createApp(Content).use(pinia).use(router)

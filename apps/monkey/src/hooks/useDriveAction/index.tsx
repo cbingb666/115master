@@ -15,7 +15,7 @@ export function useDriveAction() {
   const { deleteBatch } = useDeleteAction()
   const { cloudDownload } = useCloudDownloadAction()
   const { downloadBatch } = useDownloadAction()
-  const { tagBatch } = useTagAction()
+  const { tagBatch, addTag } = useTagAction()
   const { setShortcut } = useShortcutAction()
   const { extract } = useExtractAction()
   const { showItemInfo } = useFileInfoAction()
@@ -32,6 +32,7 @@ export function useDriveAction() {
     cloudDownload,
     downloadBatch,
     tagBatch,
+    addTag,
     setShortcut,
     extract,
     showItemInfo,

@@ -4,9 +4,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import Menu from './Menu'
 
 const routes = [
-  { path: '/drive', name: 'drive', component: { template: '<div />' } },
-  { path: '/drive/star', name: 'drive-star', component: { template: '<div />' } },
   { path: '/drive/trash', name: 'trash', component: { template: '<div />' } },
+  { path: '/drive/:area?/:cid?', name: 'drive', component: { template: '<div />' } },
 ]
 
 /** 创建 router 并安装到当前 app，然后导航到指定路径 */
@@ -22,31 +21,34 @@ function useRouter(path: string) {
 const meta = {
   title: 'UI/Menu',
   component: Menu,
+  args: {
+    personalLocationActive: false,
+  },
   parameters: {
     docs: {
       description: {
         component:
-          '侧边栏导航菜单：按 `MENU_CONFIG` 渲染导航项（图标 + 文字），通过 `activeMatch`（路由名 + params 匹配）高亮当前项。依赖 vue-router（RouterLink + useRoute）。',
+          '文件导航：在全部文件、星标和回收站之间切换。快捷入口或标签为当前位置时，全部文件不重复标记。',
       },
     },
   },
-  tags: ['autodocs'],
+  tags: ['autodocs', 'test'],
 } satisfies Meta<typeof Menu>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Basic: Story = {
-  name: '根目录（默认高亮）',
-  render: () => ({
+  name: '全部文件（默认高亮）',
+  render: args => ({
     components: { Menu },
     setup() {
       useRouter('/drive')
-      return {}
+      return { args }
     },
     template: `
       <div class="w-52 rounded-2xl bg-base-200 p-2">
-        <Menu />
+        <Menu v-bind="args" />
       </div>
     `,
   }),
@@ -54,15 +56,15 @@ export const Basic: Story = {
 
 export const StarActive: Story = {
   name: '星标页高亮',
-  render: () => ({
+  render: args => ({
     components: { Menu },
     setup() {
       useRouter('/drive/star')
-      return {}
+      return { args }
     },
     template: `
       <div class="w-52 rounded-2xl bg-base-200 p-2">
-        <Menu />
+        <Menu v-bind="args" />
       </div>
     `,
   }),

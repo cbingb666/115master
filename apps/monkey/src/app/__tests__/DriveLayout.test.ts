@@ -14,6 +14,7 @@ import { uploads } from '@/uploads/runtime'
 const api = vi.hoisted(() => ({
   getShortcuts: vi.fn(),
   getLabels: vi.fn(),
+  addLabels: vi.fn(),
   getRbList: vi.fn(),
   getFilesIndexInfo: vi.fn(),
   getFilesWithFallback: vi.fn(),
@@ -29,7 +30,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
-  drive115: { file: api, tag: { getLabels: api.getLabels }, upload: { account: api.account }, offline: { getOfflineDownloadPath: api.getOfflineDownloadPath } },
+  drive115: { file: api, tag: { getLabels: api.getLabels, addLabels: api.addLabels }, upload: { account: api.account }, offline: { getOfflineDownloadPath: api.getOfflineDownloadPath } },
 }))
 
 const databases = vi.hoisted(() => new Map<string, Map<string, unknown>>())
@@ -122,7 +123,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(path = '/drive/trash', content?: VNodeChild) {
+async function mount(path = '/drive/trash', content?: VNodeChild, expectedTagContent: string | null = '待整理') {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
@@ -141,7 +142,8 @@ async function mount(path = '/drive/trash', content?: VNodeChild) {
 
   await vi.waitFor(() => {
     expect(root.querySelector('nav[aria-label="快捷入口"]')?.textContent ?? '').toContain('旅行资料')
-    expect(root.querySelector('nav[aria-label="标签"]')?.textContent ?? '').toContain('待整理')
+    if (expectedTagContent !== null)
+      expect(root.querySelector('nav[aria-label="标签"]')?.textContent ?? '').toContain(expectedTagContent)
   })
   return root
 }
@@ -166,6 +168,95 @@ it('切换文件夹时保留侧栏节点和滚动位置', async () => {
   await router.push('/drive/42')
   expect(root.querySelector('[role="region"][aria-label="快捷入口和标签"]')).toBe(sider)
   expect(sider.scrollTop).toBe(120)
+})
+
+it('侧栏分组可独立折叠，切换路由和重新挂载后保留选择', async () => {
+  const root = await mount('/drive/0')
+  const region = root.querySelector<HTMLElement>('[role="region"][aria-label="快捷入口和标签"]')!
+  const shortcuts = region.querySelector<HTMLButtonElement>('button[aria-label="快捷入口"]')
+  const tags = region.querySelector<HTMLButtonElement>('button[aria-label="标签"]')
+  expect(shortcuts).not.toBeNull()
+  expect(tags).not.toBeNull()
+  expect(shortcuts!.getAttribute('aria-expanded')).toBe('true')
+  expect(tags!.getAttribute('aria-expanded')).toBe('true')
+  expect(shortcuts!.textContent).not.toMatch(/\d/)
+  expect(tags!.textContent).toBe('标签')
+  shortcuts!.click()
+  await nextTick()
+  expect(shortcuts!.getAttribute('aria-expanded')).toBe('false')
+  expect(document.getElementById(shortcuts!.getAttribute('aria-controls')!)!.hidden).toBe(true)
+  expect(tags!.getAttribute('aria-expanded')).toBe('true')
+  expect(shortcuts!.textContent).toBe('快捷入口')
+
+  await router.push('/drive/star')
+  expect(shortcuts!.getAttribute('aria-expanded')).toBe('false')
+  apps.pop()!.unmount()
+  root.remove()
+  const remounted = await mount('/drive/0')
+  await vi.waitFor(() => {
+    const group = remounted.querySelector<HTMLButtonElement>('button[aria-label="快捷入口"]')
+    expect(group?.getAttribute('aria-expanded')).toBe('false')
+    expect(group?.textContent).toBe('快捷入口')
+  })
+})
+
+it('侧栏折叠状态在桌面和移动抽屉之间同步', async () => {
+  const root = await mount('/drive/0')
+  root.querySelector<HTMLButtonElement>('button[aria-label="标签"]')!.click()
+  root.querySelector<HTMLButtonElement>('button[aria-label="打开菜单"]')!.click()
+  await vi.waitFor(() => {
+    const group = document.querySelector('[data-ui-mobile-sider] button[aria-label="标签"]')
+    expect(group?.getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+it('空标签分组仍可展开，并从列表底部创建第一个标签', async () => {
+  api.getLabels.mockResolvedValue({ state: true, data: { list: [] } })
+  api.addLabels.mockResolvedValue({
+    state: true,
+    data: [{ id: '8', name: '第一个标签', color: '#000000', sort: '1' }],
+  })
+  const root = await mount('/drive/0', undefined, null)
+  const tags = root.querySelector<HTMLElement>('nav[aria-label="标签"]')
+  expect(tags).not.toBeNull()
+  const toggle = tags!.querySelector<HTMLButtonElement>('button[aria-label="标签"]')!
+  const create = tags!.querySelector<HTMLButtonElement>('button[aria-label="新建标签"]')!
+  const panel = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(panel.contains(create)).toBe(true)
+  toggle.click()
+  await nextTick()
+  expect(panel.hidden).toBe(true)
+  toggle.click()
+  await nextTick()
+  expect(panel.hidden).toBe(false)
+  create.click()
+
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] input')).not.toBeNull())
+  const input = document.querySelector<HTMLInputElement>('dialog[open] input')!
+  const dialog = input.closest('dialog')!
+  input.value = '第一个标签'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '创建')!.click()
+  await vi.waitFor(() => {
+    expect(tags!.querySelector('a')?.textContent).toContain('第一个标签')
+  })
+})
+
+it.each([
+  ['/drive/42', '旅行资料'],
+  ['/drive?tags=7', '待整理'],
+])('打开 %s 时侧栏只有一个当前位置', async (path, name) => {
+  api.getFiles.mockResolvedValue({ state: true, data: [], count: 0, path: [] })
+  api.searchFiles.mockResolvedValue({ state: true, data: [], count: 0, path: [] })
+  const root = await mount(path)
+  const region = root.querySelector('[role="region"][aria-label="快捷入口和标签"]')!
+  const sidebar = region.parentElement!
+  await vi.waitFor(() => {
+    const current = sidebar.querySelectorAll('a[aria-current="page"]')
+    expect(current).toHaveLength(1)
+    expect(current[0]!.textContent).toContain(name)
+  })
 })
 
 it('从子目录后退时直接显示原列表节点和滚动位置，不重新请求', async () => {

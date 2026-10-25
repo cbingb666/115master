@@ -17,6 +17,8 @@ export interface MenuItemActiveMatch {
  * 菜单项
  */
 export interface MenuItem {
+  /** 导航位置 */
+  id: 'files' | 'star' | 'trash'
   /** 图标 */
   icon: IconValue
   /** 图标颜色 */

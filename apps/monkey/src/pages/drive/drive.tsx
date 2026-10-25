@@ -6,7 +6,7 @@ import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
-import { useSiderDragMove } from '@/app/DriveLayout'
+import { useSiderFileActions } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
 import {
   ActionBar,
@@ -366,7 +366,10 @@ const Drive = defineComponent({
       return actions.dragMove(cid, originItems, exitSelectMode)
     }
 
-    useSiderDragMove(handleDragMove, () => store.active)
+    useSiderFileActions({
+      move: handleDragMove,
+      addTag: (tagId, files) => action.addTag(files, tagId),
+    }, () => store.active)
 
     const sorter = computed(() => ({
       asc: store.asc ?? 0,
