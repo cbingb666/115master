@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  assjs@0.1.4:
+    hash: qchb5ko3yitbbv6cbiybzmjn3y
+    path: patches/assjs@0.1.4.patch
+
 importers:
 
   .:
@@ -74,6 +79,9 @@ importers:
       '@vueuse/router':
         specifier: ^14.1.0
         version: 14.2.1(vue-router@4.6.4(vue@3.5.27(typescript@5.9.3)))(vue@3.5.27(typescript@5.9.3))
+      assjs:
+        specifier: 0.1.4
+        version: 0.1.4(patch_hash=qchb5ko3yitbbv6cbiybzmjn3y)
       big-integer:
         specifier: ^1.6.52
         version: 1.6.52
@@ -6206,7 +6214,7 @@ snapshots:
       '@libmedia/cheap': 1.2.0
       '@libmedia/common': 2.2.0
       ass-compiler: 0.1.16
-      assjs: 0.1.4
+      assjs: 0.1.4(patch_hash=qchb5ko3yitbbv6cbiybzmjn3y)
 
   '@libmedia/avprotocol@1.2.0':
     dependencies:
@@ -7466,7 +7474,7 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  assjs@0.1.4: {}
+  assjs@0.1.4(patch_hash=qchb5ko3yitbbv6cbiybzmjn3y): {}
 
   ast-types@0.16.1:
     dependencies:

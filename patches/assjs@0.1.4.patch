@@ -1,0 +1,44 @@
+diff --git a/dist/ass.js b/dist/ass.js
+index 6d80e42ba96b22e37068d56f7f323a968adfa9f8..a5051b000467f1321988029b974e146a3efa47ef 100644
+--- a/dist/ass.js
++++ b/dist/ass.js
+@@ -1440,7 +1440,6 @@ function createDialogue(dialogue, store) {
+ 
+       cssVars.push(...createAnimatableVars(tag));
+       if (!drawing) {
+-        cssText += `font-family:"${tag.fn}";`;
+         cssText += tag.b ? `font-weight:${tag.b === 1 ? 'bold' : tag.b};` : '';
+         cssText += tag.i ? 'font-style:italic;' : '';
+         cssText += (tag.u || tag.s) ? `text-decoration:${tag.u ? 'underline' : ''} ${tag.s ? 'line-through' : ''};` : '';
+@@ -1504,6 +1503,9 @@ function createDialogue(dialogue, store) {
+           }
+         }
+         $span.style.cssText += cssText;
++        if (!drawing) {
++          $span.style.fontFamily = `"${CSS.escape(tag.fn)}"`;
++        }
+         cssVars.forEach(([k, v]) => {
+           $span.style.setProperty(k, v);
+         });
+diff --git a/src/renderer/dom.js b/src/renderer/dom.js
+index e4876724a0333863e7fa2d8a49b0654adada2792..82d7c956146f15cac13d283e921ea7dad48d332f 100644
+--- a/src/renderer/dom.js
++++ b/src/renderer/dom.js
+@@ -46,7 +46,6 @@ export function createDialogue(dialogue, store) {
+ 
+       cssVars.push(...createAnimatableVars(tag));
+       if (!drawing) {
+-        cssText += `font-family:"${tag.fn}";`;
+         cssText += tag.b ? `font-weight:${tag.b === 1 ? 'bold' : tag.b};` : '';
+         cssText += tag.i ? 'font-style:italic;' : '';
+         cssText += (tag.u || tag.s) ? `text-decoration:${tag.u ? 'underline' : ''} ${tag.s ? 'line-through' : ''};` : '';
+@@ -110,6 +109,9 @@ export function createDialogue(dialogue, store) {
+           }
+         }
+         $span.style.cssText += cssText;
++        if (!drawing) {
++          $span.style.fontFamily = `"${CSS.escape(tag.fn)}"`;
++        }
+         cssVars.forEach(([k, v]) => {
+           $span.style.setProperty(k, v);
+         });

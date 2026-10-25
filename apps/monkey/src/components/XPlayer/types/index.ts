@@ -84,7 +84,7 @@ export interface SubtitleBase {
   /** 字幕原始文本 */
   raw?: Blob
   /** 字幕格式 */
-  format: 'srt' | 'vtt' | string
+  format: 'srt' | 'vtt' | 'ass' | string
   /** 字幕名称 */
   label: string
   /** 字幕语言 */

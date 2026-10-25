@@ -55,6 +55,11 @@
     "turbo": "^2.3.4",
     "typescript": "^5.7.3"
   },
+  "pnpm": {
+    "patchedDependencies": {
+      "assjs@0.1.4": "patches/assjs@0.1.4.patch"
+    }
+  },
   "simple-git-hooks": {
     "pre-commit": "pnpm type-check && pnpm lint-staged"
   },

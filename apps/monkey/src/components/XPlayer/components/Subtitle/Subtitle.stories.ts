@@ -1,0 +1,221 @@
+import type { PlayerContext } from '../../hooks/usePlayerProvide'
+import type { Subtitle as SubtitleTrack } from '../../types'
+import { Button } from '@115master/ui'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { provide, reactive, ref, shallowRef } from 'vue'
+import preview from '../../../../../.storybook/preview'
+import { EventMitt, EVENTS } from '../../events'
+import { PlayerSymbol } from '../../hooks/usePlayerProvide'
+import Subtitle from './index.vue'
+
+const ass = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 640
+PlayResY: 360
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,28,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,1,2,20,20,20,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\an8\\pos(320,30)\\c&H00FFFF&}上方标题
+Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,第一行\\N第二行
+Dialogue: 1,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\an7\\pos(30,150)\\b1}同步注释
+Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,后续字幕
+`
+
+function track(format: string, text: string): SubtitleTrack {
+  return {
+    id: format,
+    format,
+    label: `${format.toUpperCase()} 字幕`,
+    srclang: 'zh-CN',
+    kind: 'subtitles',
+    raw: new Blob([text], { type: 'text/plain;charset=utf-8' }),
+  }
+}
+
+const meta = preview.meta({
+  title: 'UI/XPlayer/Subtitle',
+  component: Subtitle,
+  tags: ['autodocs', 'test'],
+  parameters: {
+    controls: { disable: true },
+    docs: {
+      description: {
+        component: '显示当前选择的字幕。ASS 字幕按原有颜色、位置和换行呈现，并随播放时间和画面尺寸变化。',
+      },
+    },
+  },
+  render: () => ({
+    components: { Button, Subtitle },
+    setup() {
+      const root = shallowRef<HTMLDivElement | null>(null)
+      const canvas = shallowRef<HTMLCanvasElement | null>(null)
+      const assTrack = track('ass', ass)
+      const srtTrack = track('srt', '1\n00:00:01,000 --> 00:00:05,000\nSRT 字幕内容\n')
+      const vttTrack = track('vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nVTT 字幕内容\n')
+      const fontTrack = {
+        ...track('ass', ass
+          .replace('Style: Default,Arial,', 'Style: Default,Arial";background-image:var(--ass-story-background);font-family:"Arial,')
+          .replace('上方标题', '字体示例')),
+        id: 'ass-font',
+      }
+      const motionTrack = {
+        ...track('ass', ass.replace('Dialogue: 0,0:00:06.00', 'Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\an7\\move(40,100,520,100)}移动字幕\nDialogue: 0,0:00:06.00')),
+        id: 'ass-motion',
+      }
+      const current = shallowRef<SubtitleTrack | null>(assTrack)
+      const narrow = ref(false)
+      const core = reactive({
+        currentTime: 2,
+        paused: true,
+        isLoading: false,
+        playbackRate: 1,
+        videoWidth: 640,
+        videoHeight: 360,
+        getRenderElement: () => canvas.value,
+      })
+      const eventMitt = new EventMitt()
+      const ctx = {
+        refs: { rootRef: root, playerElementRef: root },
+        subtitles: { current },
+        playerCore: shallowRef(core),
+        cssVar: { safeAreaBottom: ref('0px') },
+        eventMitt,
+        logger: console,
+      } as unknown as PlayerContext
+      provide(PlayerSymbol, ctx)
+      function seek(time: number) {
+        core.currentTime = time
+        eventMitt.emit(EVENTS.SEEKING, ctx)
+        eventMitt.emit(EVENTS.SEEKED, ctx)
+      }
+      return { root, canvas, current, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
+    },
+    template: `
+      <div class="space-y-4">
+        <div
+          ref="root"
+          role="group"
+          aria-label="视频画面"
+          class="relative aspect-video w-full overflow-hidden rounded-xl bg-black [--ass-story-background:linear-gradient(red,red)]"
+          :class="narrow ? 'max-w-[320px]' : 'max-w-[640px]'"
+        >
+          <canvas ref="canvas" width="640" height="360" class="absolute inset-0 size-full" aria-hidden="true" />
+          <Subtitle />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <Button @click="current = assTrack">ASS 字幕</Button>
+          <Button @click="current = srtTrack">SRT 字幕</Button>
+          <Button @click="current = vttTrack">VTT 字幕</Button>
+          <Button @click="current = fontTrack">特殊字体字幕</Button>
+          <Button @click="current = motionTrack">动画字幕</Button>
+          <Button @click="current = null">关闭字幕</Button>
+          <Button @click="seek(7)">跳至 7 秒</Button>
+          <Button @click="seek(2)">跳至 2 秒</Button>
+          <Button @click="narrow = !narrow">切换画面尺寸</Button>
+          <Button @click="core.paused = !core.paused">{{ core.paused ? '播放' : '暂停' }}</Button>
+          <Button @click="core.playbackRate = 2">两倍速</Button>
+        </div>
+        <output aria-label="播放时间">{{ core.currentTime }} 秒</output>
+      </div>
+    `,
+  }),
+})
+
+export const Default = meta.story({ name: 'ASS 字幕' })
+
+Default.test('preserves ASS colors, positioning, line breaks and simultaneous dialogue', async ({ canvasElement }) => {
+  const picture = within(within(canvasElement).getByRole('group', { name: '视频画面' }))
+  const title = await picture.findByText('上方标题')
+  const first = await picture.findByText('第一行')
+  const second = await picture.findByText('第二行')
+  const note = await picture.findByText('同步注释')
+  await expect(title).toBeVisible()
+  await expect(first).toBeVisible()
+  await expect(second).toBeVisible()
+  await expect(note).toBeVisible()
+  await expect(getComputedStyle(title).color).toBe('rgb(255, 255, 0)')
+  await waitFor(() => {
+    expect(title.getBoundingClientRect().bottom).toBeLessThan(first.getBoundingClientRect().top)
+    expect(second.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().top)
+    expect(note.getBoundingClientRect().left).toBeLessThan(first.getBoundingClientRect().left)
+  })
+})
+
+Default.test('seeks both directions and clears the previous track when switching or disabling subtitles', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  await expect(await picture.findByText('上方标题')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '跳至 7 秒' }))
+  await expect(await picture.findByText('后续字幕')).toBeVisible()
+  await expect(picture.queryByText('上方标题')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '跳至 2 秒' }))
+  await expect(await picture.findByText('上方标题')).toBeVisible()
+  await expect(picture.queryByText('后续字幕')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: 'SRT 字幕' }))
+  await expect(await picture.findByText('SRT 字幕内容')).toBeVisible()
+  await expect(picture.queryByText('上方标题')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: 'VTT 字幕' }))
+  await expect(await picture.findByText('VTT 字幕内容')).toBeVisible()
+  await expect(picture.queryByText('SRT 字幕内容')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
+  await expect(await picture.findByText('上方标题')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '关闭字幕' }))
+  await waitFor(() => expect(picture.queryByText('上方标题')).not.toBeInTheDocument())
+})
+
+Default.test('scales ASS placement and text with the video picture', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = canvas.getByRole('group', { name: '视频画面' })
+  const title = await within(picture).findByText('上方标题')
+  const initialFontSize = Number.parseFloat(getComputedStyle(title).fontSize)
+  const initialWidth = picture.getBoundingClientRect().width
+  await userEvent.click(canvas.getByRole('button', { name: '切换画面尺寸' }))
+  await waitFor(() => {
+    const resized = within(picture).getByText('上方标题')
+    expect(picture.getBoundingClientRect().width).toBeCloseTo(initialWidth / 2, 0)
+    expect(Number.parseFloat(getComputedStyle(resized).fontSize)).toBeCloseTo(initialFontSize / 2, 0)
+    expect(resized.getBoundingClientRect().left).toBeGreaterThanOrEqual(picture.getBoundingClientRect().left)
+    expect(resized.getBoundingClientRect().right).toBeLessThanOrEqual(picture.getBoundingClientRect().right)
+  })
+})
+
+Default.test('treats subtitle font names as text without applying extra CSS declarations', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '特殊字体字幕' }))
+  const text = await within(canvas.getByRole('group', { name: '视频画面' })).findByText('字体示例')
+  await expect(text).toBeVisible()
+  await expect(getComputedStyle(text).backgroundImage).toBe('none')
+})
+
+Default.test('plays ASS motion at the selected speed and freezes it while paused', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = canvas.getByRole('group', { name: '视频画面' })
+  await userEvent.click(canvas.getByRole('button', { name: '动画字幕' }))
+  await expect(await within(picture).findByText('移动字幕')).toBeVisible()
+  const animations = () => picture.getAnimations({ subtree: true })
+  await waitFor(() => {
+    expect(animations()).toHaveLength(1)
+    expect(animations()[0].playState).toBe('paused')
+  })
+  await userEvent.click(canvas.getByRole('button', { name: '两倍速' }))
+  await waitFor(() => expect(animations()[0].playbackRate).toBe(2))
+  await userEvent.click(canvas.getByRole('button', { name: '播放' }))
+  await waitFor(() => expect(animations()[0].playState).toBe('running'))
+  const position = () => within(picture).getByText('移动字幕').getBoundingClientRect().left
+  const before = position()
+  await waitFor(() => expect(position()).toBeGreaterThan(before + 1))
+  await userEvent.click(canvas.getByRole('button', { name: '暂停' }))
+  await waitFor(() => {
+    expect(animations()[0].playState).toBe('paused')
+    expect(animations()[0].playbackRate).toBe(2)
+  })
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  const paused = position()
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  await expect(position()).toBeCloseTo(paused, 1)
+})

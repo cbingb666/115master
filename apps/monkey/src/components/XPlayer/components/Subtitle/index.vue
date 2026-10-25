@@ -1,29 +1,29 @@
 <template>
-  <div v-if="subtitles.current.value" :class="styles.container">
+  <div class="pointer-events-none absolute inset-0">
+    <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" />
     <div
-      v-if="currentSubtitle"
+      v-else-if="currentSubtitle"
       :class="styles.content"
       :style="{
         fontSize,
         transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
       }"
     >
-      {{ cleanedText }}
+      {{ currentSubtitle.text.replace(/<[^>]*>?/g, '') }}
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Subtitle } from '@/components/XPlayer/types'
 import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
+import AssSubtitle from './AssSubtitle.vue'
 
 const styles = clsx({
-  container: 'absolute inset-0',
   content: [
     'absolute bottom-[3%] left-1/2 mx-auto max-w-[80%] px-6',
     'bg-black/60 text-center whitespace-pre-wrap text-white',
@@ -33,156 +33,79 @@ const styles = clsx({
 })
 
 const { subtitles, cssVar, refs, playerCore, logger } = usePlayerContext()
-/** 安全区域底部 */
-const safeAreaBottom = computed(() => cssVar?.safeAreaBottom.value)
-/** 当前字幕 */
-const current = computed(() => subtitles.current.value)
-/** 当前字幕文本 */
-const text = shallowRef<string | null>(null)
-/** 视频元素的边界 */
+const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
 const playerElementBounding = useElementBounding(refs.playerElementRef)
-/** 字幕字体大小 */
-const fontSize = computed(
-  () => `${playerElementBounding.height.value * 0.044}px`,
-)
-/**
- * 解析后的字幕
- */
-const subtitleParsed = shallowRef<
-  {
-    start: string
-    end: string
-    text: string
-    st: number
-    et: number
-  }[]
->([])
-/**
- * 当前字幕
- */
-const currentSubtitle = computed(() => {
-  return subtitleParsed.value.find((subtitle) => {
-    if (!playerCore.value) {
-      return false
-    }
-    return (
-      subtitle.st <= playerCore.value?.currentTime
-      && subtitle.et >= playerCore.value?.currentTime
-    )
+const fontSize = computed(() => `${playerElementBounding.height.value * 0.044}px`)
+const loaded = shallowRef<{ format: string, text: string } | null>(null)
+
+function timeToSeconds(time: string) {
+  return time.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0)
+}
+
+const cues = computed(() => {
+  if (!loaded.value || loaded.value.format === 'ass')
+    return []
+
+  const text = loaded.value.format === 'srt'
+    ? subtitle.srtToVtt(loaded.value.text)
+    : loaded.value.text
+
+  return text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).flatMap((block) => {
+    const lines = block.trim().split('\n')
+    if (/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0]))
+      return []
+
+    const index = lines.findIndex(line => line.includes('-->'))
+    if (index < 0)
+      return []
+
+    const match = lines[index].match(/^(\S+)\s+-->\s+(\S+)/)
+    if (!match)
+      return []
+
+    const start = timeToSeconds(match[1])
+    const end = timeToSeconds(match[2])
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+      return []
+
+    return [{ start, end, text: lines.slice(index + 1).join('\n') }]
   })
 })
-/** 清理后的字幕文本 */
-const cleanedText = computed(() => {
-  return currentSubtitle.value?.text.replace(/<[^>]*>?/g, '')
+
+const currentSubtitle = computed(() => {
+  const time = playerCore.value?.currentTime
+  return time === undefined ? undefined : cues.value.find(cue => cue.start <= time && time < cue.end)
 })
 
-/**
- * 将时间转换为秒
- * @param time 时间字符串, 格式为 HH:MM:SS.MS
- * @returns 秒
- */
-function timeToSeconds(time: string) {
-  const [hours = 0, minutes = 0, seconds = 0] = time.split(':').map(Number)
-  const [secondsPart = '0', msPart = '0'] = seconds.toString().split('.')
-
-  return (
-    hours * 3600
-    + minutes * 60
-    + parseInt(secondsPart)
-    + parseInt(msPart) / 1000
-  )
-}
-
-/**
- * 解析字幕VTT格式
- * @param text 字幕文本
- */
-function parseSubtitleVTT(text: string) {
-  const blocks = text.split(/\n\n/).filter(block => block.trim() !== '')
-  const subtitles = []
-  for (const block of blocks) {
-    if (/WEBVTT/.test(block))
-      continue
-
-    const lines = block.split(/\n/)
-    /** 首行视为时间，其余为文本 */
-    const time = lines.shift() ?? ''
-    const text = lines.join('\n') ?? ''
-
-    const [start, end] = time.split('-->')
-    const st = timeToSeconds(start.trim())
-    const et = timeToSeconds(end.trim())
-    subtitles.push({ start, end, text, st, et })
-  }
-  subtitleParsed.value = subtitles
-}
-
-/**
- * 解析字幕
- * @param text 字幕文本
- */
-function parseSubtitle(text: string, format: Subtitle['format']) {
-  let formatedText: string | undefined
-  switch (format) {
-    case 'srt':
-      formatedText = subtitle.srtToVtt(text)
-      break
-    case 'vtt':
-      formatedText = text
-      break
-    default:
-      logger.warn('不支持的字幕格式:', format)
-      return
-  }
-  if (!formatedText)
+watch(() => subtitles.current.value, async (current, _, onCleanup) => {
+  loaded.value = null
+  if (!current)
     return
-  parseSubtitleVTT(formatedText)
-}
 
-/**
- * 从URL加载字幕并转换为Blob
- * @param url 字幕URL
- */
-async function fetchSubtitleBlob(url: string) {
-  const response = await fetch(url)
-  const arrayBuffer = await response.arrayBuffer()
-  return convertToUtf8Blob(arrayBuffer)
-}
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
 
-async function processRawSubtitle(raw: Blob, format: Subtitle['format']) {
-  const text = await raw.text()
-  parseSubtitle(text, format)
-}
-
-async function processUrlSubtitle(url: string, format: Subtitle['format']) {
-  const blob = await fetchSubtitleBlob(url)
-  parseSubtitle(await blob.text(), format)
-}
-
-/**
- * 加载字幕
- * @param subtitle 字幕
- */
-async function loadSubtitle(subtitle: Subtitle | null) {
-  if (!subtitle) {
-    text.value = null
-    return
-  }
   try {
-    if (subtitle.raw) {
-      processRawSubtitle(subtitle.raw, subtitle.format)
+    const format = current.format.trim().toLowerCase()
+    if (!['srt', 'vtt', 'ass'].includes(format)) {
+      logger.warn('不支持的字幕格式:', current.format)
+      return
     }
-    else if (subtitle.url) {
-      processUrlSubtitle(subtitle.url, subtitle.format)
+
+    let raw = current.raw
+    if (!raw && current.url) {
+      const response = await fetch(current.url, { signal: controller.signal })
+      if (!response.ok)
+        throw new Error(`字幕下载失败: HTTP ${response.status}`)
+      raw = convertToUtf8Blob(await response.arrayBuffer())
     }
+    const text = await raw?.text()
+    if (!controller.signal.aborted && text)
+      loaded.value = { format, text }
   }
   catch (error) {
-    logger.error('加载字幕失败:', error)
-    text.value = null
+    if (!controller.signal.aborted)
+      logger.error('加载字幕失败:', error)
   }
-}
-
-watch(current, () => {
-  loadSubtitle(current.value)
-})
+}, { immediate: true })
 </script>

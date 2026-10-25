@@ -1,0 +1,203 @@
+// @vitest-environment jsdom
+
+import type { PlayerContext } from '../../../hooks/usePlayerProvide'
+import type { Subtitle as SubtitleTrack } from '../../../types'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
+import { EventMitt } from '../../../events'
+import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
+import Subtitle from '../index.vue'
+
+vi.mock('assjs', () => ({
+  default: class {
+    private element = document.createElement('div')
+
+    constructor(content: string, _video: HTMLVideoElement, options: { container: HTMLElement }) {
+      this.element.textContent = content
+      options.container.append(this.element)
+    }
+
+    destroy() {
+      this.element.remove()
+    }
+  },
+}))
+
+let app: ReturnType<typeof createApp> | undefined
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  vi.unstubAllGlobals()
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function track(text: string | Promise<string>, format = 'srt'): SubtitleTrack {
+  return {
+    id: typeof text === 'string' ? text : 'delayed',
+    label: '字幕',
+    srclang: 'zh-CN',
+    kind: 'subtitles',
+    format,
+    raw: Object.assign(new Blob(), { text: () => Promise.resolve(text) }),
+  }
+}
+
+function srt(text: string) {
+  return `1\n00:00:01,000 --> 00:00:04,000\n${text}\n`
+}
+
+async function settle() {
+  await Promise.resolve()
+  await nextTick()
+  await Promise.resolve()
+  await nextTick()
+}
+
+async function mount(initial: SubtitleTrack | null = null) {
+  const host = document.createElement('div')
+  const current = shallowRef<SubtitleTrack | null>(initial)
+  const core = reactive({
+    currentTime: 2,
+    paused: true,
+    isLoading: false,
+    playbackRate: 1,
+    videoWidth: 640,
+    videoHeight: 360,
+    getRenderElement: () => null,
+  })
+  const logger = { error: vi.fn(), warn: vi.fn() }
+  app = createApp({
+    setup() {
+      const ctx = {
+        refs: { rootRef: shallowRef(host), playerElementRef: shallowRef(host) },
+        subtitles: { current },
+        playerCore: shallowRef(core),
+        cssVar: { safeAreaBottom: shallowRef('0px') },
+        eventMitt: new EventMitt(),
+        logger,
+      } as unknown as PlayerContext
+      provide(PlayerSymbol, ctx)
+      return () => h(Subtitle)
+    },
+  })
+  app.mount(host)
+  await settle()
+  return { host, current, core, logger }
+}
+
+it('loads an already selected SRT track when mounted and follows playback time', async () => {
+  const { host, core } = await mount(track(srt('首选字幕')))
+  await vi.waitFor(() => expect(host.textContent).toContain('首选字幕'))
+  core.currentTime = 5
+  await nextTick()
+  expect(host.textContent).not.toContain('首选字幕')
+})
+
+it('keeps VTT cue text visible only during its time range', async () => {
+  const { host, current, core } = await mount()
+  current.value = track('WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nVTT 字幕\n', 'vtt')
+  await vi.waitFor(() => expect(host.textContent).toContain('VTT 字幕'))
+  core.currentTime = 5
+  await nextTick()
+  expect(host.textContent).not.toContain('VTT 字幕')
+})
+
+it('clears the previous subtitle while loading another and ignores older results', async () => {
+  const { host, current } = await mount()
+  current.value = track(srt('已加载字幕'))
+  await vi.waitFor(() => expect(host.textContent).toContain('已加载字幕'))
+
+  const older = deferred<string>()
+  current.value = track(older.promise)
+  await settle()
+  expect(host.textContent).not.toContain('已加载字幕')
+  current.value = track(srt('最新字幕'))
+  await vi.waitFor(() => expect(host.textContent).toContain('最新字幕'))
+  older.resolve(srt('过期字幕'))
+  await settle()
+  expect(host.textContent).toContain('最新字幕')
+  expect(host.textContent).not.toContain('过期字幕')
+})
+
+it('does not restore a pending subtitle after subtitles are disabled and enabled again', async () => {
+  const older = deferred<string>()
+  const { host, current } = await mount()
+  current.value = track(older.promise)
+  await settle()
+  current.value = null
+  await settle()
+  older.resolve(srt('已关闭字幕'))
+  await settle()
+  current.value = track(srt('重新选择字幕'))
+  await vi.waitFor(() => expect(host.textContent).toContain('重新选择字幕'))
+  expect(host.textContent).not.toContain('已关闭字幕')
+})
+
+it('clears previous text when selecting an unsupported format', async () => {
+  const { host, current } = await mount()
+  current.value = track(srt('原字幕'))
+  await vi.waitFor(() => expect(host.textContent).toContain('原字幕'))
+  current.value = track('unsupported subtitle', 'unknown')
+  await settle()
+  expect(host.textContent).not.toContain('原字幕')
+})
+
+it('reports failed URL loads and removes the previous subtitle', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('network unavailable'))
+  vi.stubGlobal('fetch', fetch)
+  const { host, current, logger } = await mount()
+  current.value = track(srt('原字幕'))
+  await vi.waitFor(() => expect(host.textContent).toContain('原字幕'))
+  current.value = { ...track(''), raw: undefined, url: 'https://example.com/subtitle.srt' }
+  await vi.waitFor(() => expect(logger.error).toHaveBeenCalled())
+  expect(host.textContent).not.toContain('原字幕')
+})
+
+it('rejects unsuccessful HTTP responses without displaying their body as subtitles', async () => {
+  const response = {
+    ok: false,
+    status: 404,
+    arrayBuffer: vi.fn().mockResolvedValue(new TextEncoder().encode(srt('错误响应字幕')).buffer),
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+  const { host, current, logger } = await mount()
+  current.value = { ...track(''), raw: undefined, url: 'https://example.com/missing.srt' }
+  await vi.waitFor(() => expect(logger.error).toHaveBeenCalled())
+  expect(host.textContent).not.toContain('错误响应字幕')
+  expect(response.arrayBuffer).not.toHaveBeenCalled()
+})
+
+it.each(['disable', 'unmount'] as const)('cancels a URL request on %s and ignores its late response', async (action) => {
+  const response = deferred<{ ok: boolean, arrayBuffer: () => Promise<ArrayBuffer> }>()
+  const fetch = vi.fn((_url: string, _options?: RequestInit) => response.promise)
+  vi.stubGlobal('fetch', fetch)
+  const { host, current, logger } = await mount()
+  current.value = { ...track(''), raw: undefined, url: 'https://example.com/delayed.srt' }
+  await settle()
+  const signal = fetch.mock.calls[0]?.[1]?.signal
+  expect(signal).toBeDefined()
+  if (action === 'disable') {
+    current.value = null
+  }
+  else {
+    app?.unmount()
+    app = undefined
+  }
+  await settle()
+  expect(signal?.aborted).toBe(true)
+  response.resolve({
+    ok: true,
+    arrayBuffer: async () => new TextEncoder().encode(srt('过期网络字幕')).buffer,
+  })
+  await settle()
+  expect(host.textContent).not.toContain('过期网络字幕')
+  expect(logger.error).not.toHaveBeenCalled()
+})
