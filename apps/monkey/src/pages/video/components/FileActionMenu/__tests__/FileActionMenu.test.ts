@@ -21,6 +21,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     ['star', '星标'],
     ['tag', '打标签'],
     ['rename', '重命名'],
+    ['download', '下载'],
     ['info', '查看信息'],
     ['delete', '删除'],
   ].map(([id, label]) => ({ id, label, icon: I.MOVE, onAction: vi.fn() }))
@@ -38,6 +39,7 @@ it.each([true, false])('文件工具栏按菜单分组显示并复用点击操�
     '移动',
     '提到上级',
     '重命名',
+    '下载',
     '查看信息',
     '删除',
   ])

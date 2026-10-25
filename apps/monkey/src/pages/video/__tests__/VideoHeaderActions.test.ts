@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
-import { createModalService, ModalHost } from '@115master/ui'
+import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import type { XPlayerProps } from '@/components/XPlayer/types'
+import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { createApp, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 const state = vi.hoisted(() => ({
@@ -10,6 +12,7 @@ const state = vi.hoisted(() => ({
   file: true,
   playlist: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
+  contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
 }))
 
 beforeEach(() => {
@@ -17,6 +20,7 @@ beforeEach(() => {
   state.file = true
   state.playlist = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
+  state.contextMenuGroups = undefined
 })
 
 vi.mock('@115master/ui', async (original) => {
@@ -31,9 +35,13 @@ vi.mock('@/components/XPlayer/index.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
-      setup: (_, { slots }) => () => h('header', slots.headerRight?.({
-        ctx: { shortcuts: { getShortcutsTip: () => '' } },
-      })),
+      props: ['contextMenuGroups'],
+      setup(props, { slots }) {
+        state.contextMenuGroups = props.contextMenuGroups
+        return () => h('header', slots.headerRight?.({
+          ctx: { shortcuts: { getShortcutsTip: () => '' } },
+        }))
+      },
     }),
   }
 })
@@ -165,7 +173,7 @@ function render() {
 }
 
 it.each([
-  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '查看信息', '删除', 'IINA 播放'] },
+  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '下载', '查看信息', '删除', 'IINA 播放'] },
   { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },
   { file: true, playlist: true, disabled: [] },
 ])('keeps every header action present while enabling ready actions: $file / $playlist', async (phase) => {
@@ -184,6 +192,7 @@ it.each([
     '移动',
     '提到上级',
     '重命名',
+    '下载',
     '查看信息',
     '删除',
     'IINA 播放',
@@ -191,6 +200,40 @@ it.each([
   ])
   // 磁力下载的目录就绪行为由该组件的集成测试覆盖。
   expect(buttons.filter(button => button.disabled).map(button => button.getAttribute('aria-label'))).toEqual(phase.disabled)
+})
+
+it.each([
+  { file: false, disabled: true },
+  { file: true, disabled: false },
+])('播放器右键菜单的下载入口按文件信息就绪状态启用：$file', async (phase) => {
+  state.file = phase.file
+  state.playlist = false
+  state.path = []
+  await render()
+  expect(state.contextMenuGroups).toBeTypeOf('function')
+  const groups = state.contextMenuGroups!({} as PlayerContext)
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    render: () => h(PopupHost, null, {
+      default: () => h(ActionMenu, { 'open': true, groups, 'aria-label': '播放器操作' }),
+    }),
+  })
+  app.mount(root)
+  try {
+    await vi.waitFor(() => {
+      const menu = document.querySelector('[role="menu"][aria-label="播放器操作"]')
+      expect(menu).not.toBeNull()
+      const download = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+        .find(item => item.textContent?.trim() === '下载')
+      expect(download).toBeDefined()
+      expect(download!.disabled).toBe(phase.disabled)
+    })
+  }
+  finally {
+    app.unmount()
+    root.remove()
+  }
 })
 
 it('keeps improve visible but disabled at the root directory', async () => {

@@ -99,6 +99,16 @@ describe('网盘文件下载', () => {
   it('从操作栏将单文件交给浏览器，保留列表与选择', async () => {
     const { root, store } = mount([file()])
 
+    expect([...root.querySelectorAll('button[aria-label]')].map(button => button.getAttribute('aria-label'))).toEqual([
+      '置顶',
+      '星标',
+      '打标签',
+      '移动',
+      '重命名',
+      '下载',
+      '查看信息',
+      '删除',
+    ])
     button('下载').click()
 
     await vi.waitFor(() => expect(boundary.send).toHaveBeenCalledWith(
@@ -120,7 +130,16 @@ describe('网盘文件下载', () => {
 
     button('文件菜单').click()
     await vi.waitFor(() => {
-      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      expect(items.map(item => item.textContent?.trim())).toEqual([
+        '置顶',
+        '星标',
+        '打标签',
+        '移动',
+        '下载',
+        '删除',
+      ])
+      const item = items
         .find(item => item.textContent?.trim() === '下载')
       expect(item).toBeDefined()
       item!.click()

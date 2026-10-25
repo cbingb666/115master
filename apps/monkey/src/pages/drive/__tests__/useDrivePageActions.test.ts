@@ -95,8 +95,8 @@ describe('useDrivePageActions', () => {
 
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
       ['top', 'star', 'tag', 'shortcut'],
-      ['download', 'extract', 'move', 'improve', 'rename'],
-      ['info'],
+      ['extract', 'move', 'improve', 'rename'],
+      ['download', 'info'],
       ['delete'],
     ])
     expect(toValue(action('top').label)).toBe('取消置顶')

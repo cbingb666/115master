@@ -174,6 +174,7 @@ import XPlayer from '@/components/XPlayer/index.vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { PLUS_VERSION } from '@/constants'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
+import { useDownloadAction } from '@/hooks/useDriveAction/useDownloadAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
@@ -269,6 +270,7 @@ const DataMark = useMark(DataFileInfo)
 /** 文件基础操作 */
 const fileAction = useFileAction()
 const { showInfo } = useFileInfoAction()
+const { downloadBatch } = useDownloadAction()
 /** 移动操作 */
 const moveAction = useMoveAction()
 /** 删除操作 */
@@ -346,6 +348,22 @@ const hasNext = computed(() => {
  * 文件动作配置
  */
 const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
+  {
+    id: 'download',
+    label: '下载',
+    icon: I.DOWNLOAD,
+    disabled: !fileReady.value,
+    onAction: () => {
+      if (!fileReady.value)
+        return
+      downloadBatch([{
+        fc: 1,
+        fid: DataFileInfo.state.file_id,
+        n: DataFileInfo.state.file_name,
+        pc: DataFileInfo.state.pick_code,
+      } as Share.Entity.FileItem])
+    },
+  },
   {
     id: 'info',
     label: '查看信息',

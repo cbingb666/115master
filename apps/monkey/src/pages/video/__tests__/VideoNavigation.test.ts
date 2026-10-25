@@ -18,6 +18,12 @@ const api = vi.hoisted(() => ({
   playlist: vi.fn(),
   subtitles: vi.fn(),
   attributes: vi.fn(),
+  openDownload: vi.fn(),
+}))
+
+vi.mock('$', async original => ({
+  ...await original<typeof import('$')>(),
+  GM_openInTab: api.openDownload,
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
@@ -168,6 +174,21 @@ it('播放列表未就绪时仍可查看当前文件信息', async () => {
   expect(root.querySelector('[aria-label="重命名"]')).toHaveProperty('disabled', true)
 })
 
+it('播放列表未就绪时仍可从顶部菜单下载当前视频原文件', async () => {
+  api.playlist.mockReturnValue(new Promise(() => {}))
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="下载"]')?.disabled).toBe(false))
+  root.querySelector<HTMLButtonElement>('[aria-label="下载"]')!.click()
+
+  await vi.waitFor(() => expect(api.openDownload).toHaveBeenCalledExactlyOnceWith(
+    'https://video.example/A.mp4',
+    { active: false, insert: true },
+  ))
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('A.mp4')
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('已交给浏览器')
+  expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4')
+})
+
 it('旧历史查询迟到时，实际播放地址和文件标题仍属于当前视频', async () => {
   const history = deferred<{ data: { time: number } }>()
   api.history.mockReturnValueOnce(history.promise)
@@ -237,6 +258,7 @@ it('新视频等待历史和文件信息期间，迟到的旧信息不会显示�
 
   expect(root.querySelector('[data-app-video-title-skeleton]')).not.toBeNull()
   expect(root.querySelector<HTMLButtonElement>('button[aria-label="星标"]')?.disabled).toBe(true)
+  expect(root.querySelector<HTMLButtonElement>('button[aria-label="下载"]')?.disabled).toBe(true)
   expect(document.title).toBe('video-test')
 
   currentInfo.resolve({ parent_id: '42', file_id: 'B', file_name: 'B.mp4', pick_code: 'B' })
@@ -244,6 +266,12 @@ it('新视频等待历史和文件信息期间，迟到的旧信息不会显示�
   await vi.advanceTimersByTimeAsync(100)
   expect(root.querySelector('[data-app-video-title]')?.textContent?.trim()).toBe('B.MP4')
   expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
+  root.querySelector<HTMLButtonElement>('button[aria-label="下载"]')!.click()
+  await vi.waitFor(() => expect(api.openDownload).toHaveBeenCalledExactlyOnceWith(
+    'https://video.example/B.mp4',
+    { active: false, insert: true },
+  ))
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('B.mp4')
 })
 
 it('浏览器后退和前进后，地址与标题保持当前导航，旧响应不能覆盖', async () => {

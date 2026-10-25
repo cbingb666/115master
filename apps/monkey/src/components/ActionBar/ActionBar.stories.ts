@@ -9,8 +9,11 @@ import ActionBar from './ActionBar'
 
 const groups = [
   [
-    { id: 'download', label: '下载', leading: actionIcon(I.DOWNLOAD), onSelect: () => {} },
     { id: 'move', label: '移动', leading: actionIcon(I.MOVE), onSelect: () => {} },
+  ],
+  [
+    { id: 'download', label: '下载', leading: actionIcon(I.DOWNLOAD), onSelect: () => {} },
+    { id: 'info', label: '查看信息', leading: actionIcon(I.TOAST_INFO), onSelect: () => {} },
   ],
   [
     { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: () => {} },
@@ -57,8 +60,7 @@ export const Solid = meta.story({
         { id: 'star', label: '星标', leading: actionIcon(I.STAR), onSelect: () => {} },
         { id: 'tag', label: '打标签', leading: actionIcon(I.TAG), onSelect: () => {} },
       ],
-      [groups[0][1]],
-      groups[1],
+      ...groups,
     ],
   },
   render: args => ({
@@ -89,21 +91,30 @@ export const Overflow = meta.story({
     components: { ActionBar, Pill },
     setup() {
       const selected = ref('尚未操作')
-      const groups = [([
-        ['top', '置顶', I.TOP],
-        ['star', '星标', I.STAR],
-        ['tag', '打标签', I.TAG],
-        ['download', '下载', I.DOWNLOAD],
-        ['move', '移动', I.MOVE],
-        ['improve', '提到上级', I.FILE_IMPROVE],
-        ['rename', '重命名', I.RENAME],
-        ['delete', '删除', I.DELETE],
-      ] as const).map(([id, label, icon]) => ({
+      const groups = ([
+        [
+          ['top', '置顶', I.TOP],
+          ['star', '星标', I.STAR],
+          ['tag', '打标签', I.TAG],
+        ],
+        [
+          ['move', '移动', I.MOVE],
+          ['improve', '提到上级', I.FILE_IMPROVE],
+          ['rename', '重命名', I.RENAME],
+        ],
+        [
+          ['download', '下载', I.DOWNLOAD],
+          ['info', '查看信息', I.TOAST_INFO],
+        ],
+        [
+          ['delete', '删除', I.DELETE],
+        ],
+      ] as const).map(group => group.map(([id, label, icon]) => ({
         id,
         label,
         leading: actionIcon(icon),
         onSelect: () => { selected.value = label },
-      }))] satisfies ActionMenuGroup[]
+      }))) satisfies ActionMenuGroup[]
       return { groups, selected }
     },
     template: `

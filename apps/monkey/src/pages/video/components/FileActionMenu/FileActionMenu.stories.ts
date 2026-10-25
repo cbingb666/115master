@@ -12,6 +12,7 @@ const actions = [
   { id: 'move', label: '移动', icon: I.MOVE },
   { id: 'improve', label: '提到上级', icon: I.FILE_IMPROVE },
   { id: 'rename', label: '重命名', icon: I.RENAME },
+  { id: 'download', label: '下载', icon: I.DOWNLOAD },
   { id: 'info', label: '查看信息', icon: I.TOAST_INFO },
   { id: 'delete', label: '删除', icon: I.DELETE, tone: 'destructive' as const },
 ]
@@ -70,9 +71,10 @@ Loading.test('keeps button positions stable across loading, ready and root state
   const canvas = within(canvasElement)
   const buttons = canvas.getAllByRole('button')
   const positions = buttons.map(button => button.getBoundingClientRect())
-  await expect(buttons).toHaveLength(7)
+  await expect(buttons).toHaveLength(8)
   for (const button of buttons)
     await expect(button).toBeDisabled()
+  await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
 
   for (const phase of ['ready', 'root', 'loading']) {
     await userEvent.selectOptions(canvas.getByRole('combobox', { name: '数据状态' }), phase)
@@ -87,6 +89,12 @@ Loading.test('keeps button positions stable across loading, ready and root state
     }
     if (phase === 'root')
       await expect(canvas.getByRole('button', { name: '提到上级' })).toHaveAttribute('title', '已在根目录')
+    if (phase !== 'loading') {
+      await userEvent.click(canvas.getByRole('button', { name: '查看信息' }))
+      await expect(canvas.getByRole('status')).toHaveTextContent('查看信息')
+      await userEvent.click(canvas.getByRole('button', { name: '下载' }))
+      await expect(canvas.getByRole('status')).toHaveTextContent('下载')
+    }
   }
-  await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
+  await expect(canvas.getByRole('status')).toHaveTextContent('下载')
 })

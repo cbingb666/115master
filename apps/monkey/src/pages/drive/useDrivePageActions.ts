@@ -232,8 +232,8 @@ export function useDrivePageActions(
 
   const groups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
-    [atoms.download, atoms.extract, atoms.move, atoms.improve, atoms.rename],
-    [atoms.info],
+    [atoms.extract, atoms.move, atoms.improve, atoms.rename],
+    [atoms.download, atoms.info],
     [atoms.delete],
   ]
 
