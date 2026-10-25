@@ -99,7 +99,20 @@
 }
 
 @layer components {
+  .app-sider-shortcut-icon {
+    opacity: 0;
+  }
+
   @media (hover: hover) {
+    .app-sider-shortcut-icon {
+      opacity: 1;
+    }
+
+    .app-sider-shortcut:hover .app-sider-shortcut-icon,
+    .app-sider-shortcut:has(:focus-visible) .app-sider-shortcut-icon {
+      opacity: 0;
+    }
+
     .app-sider-shortcut-handle {
       opacity: 0;
       pointer-events: none;

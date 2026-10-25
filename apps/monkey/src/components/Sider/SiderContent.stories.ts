@@ -226,6 +226,9 @@ Default.test('reveals only the hovered shortcut handle without shifting its name
   const secondHint = canvas.getByRole('button', { name: '拖动排序：Test Video' })
   const name = within(first).getByText('Test Zip')
   const bounds = name.getBoundingClientRect()
+  const tag = canvas.getByRole('link', { name: '待整理' })
+  const tagName = within(tag).getByText('待整理')
+  await expect(bounds.x - first.getBoundingClientRect().x).toBeCloseTo(tagName.getBoundingClientRect().x - tag.getBoundingClientRect().x, 0)
   await expect(canvas.queryByText('拖动排序')).not.toBeInTheDocument()
   await page.elementLocator(canvas.getByRole('button', { name: '快捷入口' })).hover()
   await waitFor(() => {
