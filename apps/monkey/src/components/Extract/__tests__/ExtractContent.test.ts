@@ -60,7 +60,7 @@ it('默认不选择，按钮在全部解压和解压所选之间切换', async (
   const extraction = createExtraction(api as unknown as Drive115['extract'], 'pick')
   await extraction.start()
   const host = await mount(extraction)
-  expect(host.querySelector('button[aria-label="查看路径，当前：资料.zip"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="当前位置：资料.zip"]')).not.toBeNull()
   const save = host.querySelector<HTMLButtonElement>('button[aria-label="全部解压"]')!
   expect(save).not.toBeNull()
   expect(save.disabled).toBe(false)
@@ -107,7 +107,7 @@ it('像 Drive 一样打开目录、返回上级，并在多选时切换选择而
   expect(host.querySelector('input[aria-label="选择 文档"]')).not.toBeNull()
   folder.click()
   await nextTick()
-  expect(host.querySelector('button[aria-label="查看路径，当前：资料.zip"]')).not.toBeNull()
+  expect(host.querySelector('[aria-label="当前位置：资料.zip"]')).not.toBeNull()
   expect(host.textContent).not.toContain('说明.txt')
   const background = vi.fn()
   document.addEventListener('keydown', background)

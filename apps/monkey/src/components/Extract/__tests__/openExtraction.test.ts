@@ -304,7 +304,7 @@ it('快捷解压准备期间保持当前列表，不闪过同名子目录且仅�
   const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
   button.click()
   await vi.waitFor(() => expect(task.folders.addFolder).toHaveBeenCalledTimes(1))
-  expect(document.querySelector('button[aria-label="查看路径，当前：资料.zip"]')).not.toBeNull()
+  expect(document.querySelector('[aria-label="当前位置：资料.zip"]')).not.toBeNull()
   expect(document.querySelector('a[aria-label="选择文件 说明.txt"]')).not.toBeNull()
   expect(document.body.textContent).not.toContain('内部.txt')
   expect(button.getAttribute('aria-busy')).toBe('true')

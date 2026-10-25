@@ -37,6 +37,20 @@ const meta = preview.meta({
 
 export const Default = meta.story({ name: '目录路径' })
 
+export const Root = meta.story({
+  name: '仅一级目录',
+  args: {
+    path: [{ cid: '0', pid: '0', name: '根目录', aid: '1', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }],
+    parent: undefined,
+  },
+})
+
+Root.test('一级目录只显示当前位置，不提供路径下拉', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByText('根目录')).toBeVisible()
+  await expect(canvas.queryByRole('button', { name: '查看路径，当前：根目录' })).not.toBeInTheDocument()
+})
+
 export const Loading = meta.story({
   name: '加载目录',
   args: { path: [], parent: undefined },

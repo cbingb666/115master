@@ -45,6 +45,7 @@ export default defineComponent({
     const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
     const anchor = shallowRef<HTMLDivElement>()
     const size = useElementSize(anchor)
+    const hasHierarchy = computed(() => props.path.length > 1)
     const loading = computed(() => !props.path.length && !props.fallback)
     const width = shallowRef<number>()
     watch(loading, (active) => {
@@ -55,13 +56,19 @@ export default defineComponent({
     const id = `file-path-${useId()}`
     const sheet = shallowRef<ReturnType<typeof modal.open>>()
     watch(mobile, close)
+    watch(hasHierarchy, (available) => {
+      if (!available) {
+        close()
+        sheet.value?.close()
+      }
+    })
     watch(() => props.dragging, (active) => {
       if (!active)
         close()
     })
     /** 拖拽光标层覆盖页面，通过指针坐标检测目录入口，而非元素的 enter 事件。 */
     useEventListener(document, 'pointermove', (event) => {
-      if (!props.dragging || !props.onDragMove || mobile.value || expanded.value || props.path.length < 2)
+      if (!props.dragging || !props.onDragMove || mobile.value || expanded.value || !hasHierarchy.value)
         return
       const rect = anchor.value?.getBoundingClientRect()
       if (rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom)
@@ -160,19 +167,9 @@ export default defineComponent({
       )
     }
 
-    function target() {
+    function location() {
       return (
-        <Button
-          aria-controls={id}
-          aria-expanded={mobile.value ? !!sheet.value : expanded.value}
-          aria-haspopup="dialog"
-          aria-label={`查看路径，当前：${current.value}`}
-          aria-busy={loading.value || undefined}
-          variant={props.variant}
-          disabled={!props.path.length}
-          class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
-          onClick={open}
-        >
+        <>
           <span
             aria-hidden="true"
             class={['size-6 shrink-0', loading.value && 'bg-base-content/10 rounded-md motion-safe:animate-pulse']}
@@ -202,6 +199,31 @@ export default defineComponent({
                   </span>
                 </span>
               )}
+        </>
+      )
+    }
+
+    function target() {
+      if (props.path.length === 1) {
+        return (
+          <div role="group" aria-label={`当前位置：${current.value}`} aria-current="location" class="flex h-10 w-full min-w-0 items-center gap-2 px-4 text-left">
+            {location()}
+          </div>
+        )
+      }
+      return (
+        <Button
+          aria-controls={id}
+          aria-expanded={mobile.value ? !!sheet.value : expanded.value}
+          aria-haspopup="dialog"
+          aria-label={`查看路径，当前：${current.value}`}
+          aria-busy={loading.value || undefined}
+          variant={props.variant}
+          disabled={!props.path.length}
+          class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
+          onClick={open}
+        >
+          {location()}
           <Icon class={['text-base-content/50 shrink-0', loading.value && 'invisible']} name={I.EXPAND} size="sm" />
         </Button>
       )
@@ -212,6 +234,8 @@ export default defineComponent({
     }
 
     function open() {
+      if (!hasHierarchy.value)
+        return
       if (!mobile.value) {
         expanded.value = !expanded.value
         return

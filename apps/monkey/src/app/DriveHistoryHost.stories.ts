@@ -330,7 +330,7 @@ export const Trash = AllFiles.extend({
   },
 })
 
-async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | 'heading', title: string, list: string, file: string, action: string }) {
+async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | 'heading' | 'group', title: string, list: string, file: string, action: string }) {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   const canvas = within(canvasElement)
@@ -403,7 +403,7 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
 }
 
 AllFiles.test('keeps header controls, pagination and selection actions reachable on desktops and small phones', async ({ canvasElement }) => {
-  await layout(canvasElement, { role: 'button', title: '查看路径，当前：根目录', list: '文件列表', file: '0-文件-81.png', action: '删除' })
+  await layout(canvasElement, { role: 'group', title: '当前位置：根目录', list: '文件列表', file: '0-文件-81.png', action: '删除' })
 })
 
 Starred.test('keeps header controls, pagination and selection actions reachable on desktops and small phones', async ({ canvasElement }) => {
