@@ -23,7 +23,7 @@ const DndLayer = defineComponent({
       return (
         <>
           <div
-            class="fixed inset-0 cursor-grabbing"
+            class="pointer-events-none fixed inset-0"
             data-ui-dnd-cursor
             style="z-index:var(--ui-z-dnd)"
           />

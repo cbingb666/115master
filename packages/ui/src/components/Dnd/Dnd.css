@@ -1,0 +1,5 @@
+/* 保留全屏拖拽光标，让原生滚轮仍命中下方的滚动容器。 */
+:root:has([data-ui-dnd-cursor]),
+:root:has([data-ui-dnd-cursor]) * {
+  cursor: grabbing !important;
+}

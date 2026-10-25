@@ -1,4 +1,6 @@
+import type { CDPSession } from '@vitest/browser-playwright'
 import { DndMonitor, DndRoot, DndSource, DndTarget } from '@115master/ui'
+import { expect, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
@@ -176,4 +178,67 @@ export const MultipleTargets = meta.story({
       </DndRoot>
     `,
   }),
+})
+
+export const Scrolling = meta.story({
+  name: '拖拽时滚动',
+  render: () => ({
+    components: { DndMonitor, DndRoot, DndSource, DndTarget },
+    setup() {
+      const result = ref('等待投放')
+      return { result, payload: () => '报告', drop: (name: string) => result.value = `已投放到${name}` }
+    },
+    template: `
+      <DndRoot>
+        <div class="p-6">
+          <div role="region" aria-label="可滚动列表" tabindex="0" class="h-60 overflow-auto">
+            <DndSource :payload="payload">
+              <template #default="{ sourceProps }">
+                <div v-bind="sourceProps" class="bg-base-200 flex h-16 cursor-grab items-center">报告</div>
+              </template>
+              <template #ghost>正在移动报告</template>
+            </DndSource>
+            <DndTarget v-for="name in ['目录一', '目录二', '目录三']" :key="name" @drop="drop(name)">
+              <template #default="{ targetProps, hovering }">
+                <div v-bind="targetProps" :aria-label="name" :data-hovering="hovering"
+                  class="data-[hovering=true]:bg-primary/10 flex h-30 items-center">{{ name }}</div>
+              </template>
+            </DndTarget>
+          </div>
+          <DndMonitor>
+            <template #default="{ active }"><p>{{ active ? '拖拽中' : '空闲' }}</p></template>
+          </DndMonitor>
+          <output>{{ result }}</output>
+        </div>
+      </DndRoot>
+    `,
+  }),
+})
+
+Scrolling.test('scrolls with the wheel while dragging and drops on the target now under the stationary pointer', async ({ canvasElement }) => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const canvas = within(canvasElement)
+  const list = canvas.getByRole('region', { name: '可滚动列表' })
+  const box = list.getBoundingClientRect()
+  const frame = window.frameElement?.getBoundingClientRect()
+  const x = box.x + box.width / 2 + (frame?.x ?? 0)
+  const y = box.y + (frame?.y ?? 0)
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 32 })
+  await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y: y + 32, button: 'left', buttons: 1, clickCount: 1 })
+  try {
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 130, buttons: 1 })
+    await waitFor(() => expect(canvas.getByText('拖拽中')).toBeVisible())
+    await expect(canvas.getByLabelText('目录一')).toHaveAttribute('data-hovering', 'true')
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: y + 130, deltaX: 0, deltaY: 120, buttons: 1 })
+    await waitFor(() => expect(list.scrollTop).toBe(120))
+    await waitFor(() => expect(canvas.getByLabelText('目录二')).toHaveAttribute('data-hovering', 'true'))
+    await expect(getComputedStyle(canvas.getByLabelText('目录二')).cursor).toBe('grabbing')
+  }
+  finally {
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y + 130, button: 'left', buttons: 0, clickCount: 1 })
+  }
+  await expect(canvas.getByText('空闲')).toBeVisible()
+  await expect(canvas.getByText('已投放到目录二')).toBeVisible()
+  await expect(getComputedStyle(canvas.getByLabelText('目录二')).cursor).not.toBe('grabbing')
 })

@@ -1,6 +1,7 @@
 @import './Button/Button.css';
 @import './CollectionSelection/CollectionSelection.css';
 @import './Dialog/Dialog.css';
+@import './Dnd/Dnd.css';
 @import './Modal/Modal.css';
 @import './FloatingDock/FloatingDock.css';
 @import './Input/Input.css';

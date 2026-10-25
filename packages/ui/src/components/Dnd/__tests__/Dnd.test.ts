@@ -234,6 +234,22 @@ describe('dndTarget', () => {
     expect(drop).not.toHaveBeenCalled()
   })
 
+  it('滚动后鼠标不动也更新投放目标', async () => {
+    const drop = vi.fn()
+    const root = mount({ drop })
+    start(root)
+    document.dispatchEvent(pointer('pointermove', 150, 150))
+    await nextTick()
+    expect(root.querySelector('#target')?.getAttribute('data-hovering')).toBe('true')
+
+    rect(root.querySelector('#target')!, { left: 100, top: 0, right: 200, bottom: 100 })
+    root.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(root.querySelector('#target')?.getAttribute('data-hovering')).toBe('false')
+    document.dispatchEvent(pointer('pointerup', 150, 150))
+    expect(drop).not.toHaveBeenCalled()
+  })
+
   it('拖到视口边缘触发自动滚动', async () => {
     window.scrollBy = vi.fn()
     const root = mount()

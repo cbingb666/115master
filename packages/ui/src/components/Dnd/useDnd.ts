@@ -110,11 +110,22 @@ function createDnd(): DndContext {
     }
   }
 
+  function refreshTarget() {
+    const current = session.value
+    if (current) {
+      session.value = {
+        ...current,
+        target: hit(current.x, current.y, current.payload),
+      }
+    }
+  }
+
   function clearDrag() {
     cancelAnimationFrame(raf)
     scroller = null
     document.documentElement.style.userSelect = ''
     document.removeEventListener('pointermove', move)
+    document.removeEventListener('scroll', refreshTarget, true)
     window.removeEventListener('pointerup', drop, true)
     window.removeEventListener('pointercancel', cancel, true)
     document.removeEventListener('touchmove', prevent)
@@ -147,10 +158,7 @@ function createDnd(): DndContext {
         window.scrollBy(0, dy)
       else
         scroller?.scrollBy({ top: dy })
-      session.value = {
-        ...current,
-        target: hit(current.x, current.y, current.payload),
-      }
+      refreshTarget()
     }
     raf = requestAnimationFrame(scroll)
   }
@@ -190,6 +198,7 @@ function createDnd(): DndContext {
       scroller = nearestScroller(moveEvent.target as HTMLElement)
       document.documentElement.style.userSelect = 'none'
       document.addEventListener('pointermove', move)
+      document.addEventListener('scroll', refreshTarget, true)
       // 光标层位于 Popup 外，须先于其 document 捕获监听结束会话，避免释放被吞掉。
       window.addEventListener('pointerup', drop, true)
       window.addEventListener('pointercancel', cancel, true)
