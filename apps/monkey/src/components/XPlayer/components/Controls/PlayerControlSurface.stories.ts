@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import preview from '../../../../../.storybook/preview'
+import PlayIcon from '../PlayIcon.vue'
 import PlayerControlSurface from './PlayerControlSurface'
 
 const meta = preview.meta({
@@ -23,7 +24,7 @@ const meta = preview.meta({
 export const PlayerControls = meta.story({
   name: '播放器控制栏',
   render: () => ({
-    components: { Button, Icon, PlayerControlSurface },
+    components: { Button, Icon, PlayIcon, PlayerControlSurface },
     setup: () => ({ I, controlStyles, action: ref('未操作') }),
     template: `
       <div class="flex min-h-72 items-end gap-4 rounded-3xl bg-neutral p-8">
@@ -32,7 +33,7 @@ export const PlayerControls = meta.story({
             <Icon :name="I.PREV" :class="controlStyles.btn.icon" />
           </Button>
           <Button variant="ghost" shape="circle" aria-label="暂停" @click="action = '暂停'">
-            <Icon :name="I.PAUSE" :class="controlStyles.btn.icon" />
+            <PlayIcon :paused="false" :class="controlStyles.btn.icon" />
           </Button>
           <Button variant="ghost" shape="circle" aria-label="下一集" @click="action = '下一集'">
             <Icon :name="I.NEXT" :class="controlStyles.btn.icon" />

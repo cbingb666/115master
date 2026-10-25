@@ -1,5 +1,5 @@
 <template>
-  <svg class="play-icon" :data-paused="paused" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+  <svg class="play-icon" :data-paused="paused" viewBox="2 2 20 20" fill="currentColor" aria-hidden="true" focusable="false">
     <rect class="left" width="24" height="24" />
     <rect class="right" width="24" height="24" />
   </svg>
