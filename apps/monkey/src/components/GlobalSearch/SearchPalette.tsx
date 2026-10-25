@@ -535,7 +535,7 @@ const SearchPalette = defineComponent({
                   focus()
                 }}
               >
-                清空历史
+                清空
               </button>
             </div>
           )}
