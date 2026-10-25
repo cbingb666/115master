@@ -619,12 +619,25 @@ const SearchPalette = defineComponent({
               {!touch.value && (
                 <span class="flex items-center gap-5">
                   {[
-                    ...(!compact.value ? [mode.value === 'commands' ? ['⇥', 'Tab', '补全'] : mode.value === 'tags' ? ['␣', 'Space', '多选'] : ['↑↓', 'ArrowUp / ArrowDown', '选择']] : []),
-                    ...(!compact.value || populated.value ? [['↵', 'Enter', mode.value === 'search' ? '搜索' : mode.value === 'commands' ? '添加' : '确认']] : []),
-                    ['⎋', 'Escape', mode.value === 'search' ? '关闭' : '返回'],
-                  ].map(([symbol, key, label]) => (
+                    ...(!compact.value ? [mode.value === 'commands' ? ['Tab', '补全'] : mode.value === 'tags' ? ['Space', '多选'] : ['ArrowUp / ArrowDown', '选择']] : []),
+                    ...(!compact.value || populated.value ? [['Enter', mode.value === 'search' ? '搜索' : mode.value === 'commands' ? '添加' : '确认']] : []),
+                    ['Escape', mode.value === 'search' ? '关闭' : '返回'],
+                  ].map(([key, label]) => (
                     <span key={key} class="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <kbd aria-label={key} title={key} class="font-sans text-sm leading-none">{symbol}</kbd>
+                      <kbd aria-label={key} title={key} class="inline-flex h-4 shrink-0 items-center justify-center font-sans text-xs leading-4">
+                        {key === 'ArrowUp / ArrowDown'
+                          ? (
+                              <>
+                                <Icon aria-hidden="true" name={I.KEY_UP} size="xs" />
+                                <Icon aria-hidden="true" name={I.KEY_DOWN} size="xs" class="-ml-1" />
+                              </>
+                            )
+                          : key === 'Enter'
+                            ? <Icon aria-hidden="true" name={I.KEY_ENTER} size="xs" />
+                            : key === 'Escape'
+                              ? <Icon aria-hidden="true" name={I.KEY_ESCAPE} size="xs" />
+                              : key}
+                      </kbd>
                       <span>{label}</span>
                     </span>
                   ))}
