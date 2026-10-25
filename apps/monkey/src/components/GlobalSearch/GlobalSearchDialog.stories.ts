@@ -10,10 +10,11 @@ import { userSettings } from '@/utils/userSettings'
 import preview from '../../../.storybook/preview'
 import GlobalSearchDialog from './GlobalSearchDialog'
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { history: string[] } }>().meta({
   title: 'App/GlobalSearchDialog',
   component: GlobalSearchDialog,
   tags: ['autodocs', 'test'],
+  args: { history: ['旅行照片', '会议记录'] },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -22,7 +23,7 @@ const meta = preview.meta({
       },
     },
   },
-  render: () => ({
+  render: args => ({
     components: { Button },
     setup() {
       const container = ref<HTMLElement>()
@@ -49,10 +50,10 @@ const meta = preview.meta({
         limit: userSettings.value.searchHistoryLimit,
         push: router.push,
       }
-      userSettings.value.searchHistoryLimit = 10
+      userSettings.value.searchHistoryLimit = Math.max(10, args.history.length)
       search.close()
       search.change('')
-      search.history.value = ['旅行照片', '会议记录']
+      search.history.value = args.history
       router.currentRoute.value = router.resolve('/drive/42') as typeof router.currentRoute.value
       router.push = async (target) => {
         const keyword = typeof target === 'string' ? '' : target.query?.keyword
@@ -605,4 +606,46 @@ Default.test('submits a keyword directly when no history suggestions match', asy
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(body.queryByRole('dialog', { name: '全局搜索' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('status', { name: '搜索提交' })).toHaveTextContent('已搜索：123')
+})
+
+export const LongHistory = Default.extend({
+  name: '较多搜索历史',
+  args: { history: Array.from({ length: 60 }, (_, index) => `搜索记录 ${index + 1}`) },
+})
+
+LongHistory.test('scrolls only the candidate list while keeping the input and actions fixed', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    for (const size of [{ width: 1024, height: 480 }, { width: 1024, height: 240 }, { width: 390, height: 600 }]) {
+      await page.viewport(size.width, size.height)
+      await userEvent.click(within(canvasElement).getByRole('button', { name: '打开全局搜索' }))
+      const dialog = await body.findByRole('dialog', { name: '全局搜索' })
+      const canvas = within(dialog)
+      const input = canvas.getByRole('combobox', { name: '搜索文件' })
+      const clear = canvas.getByRole('button', { name: '清空历史' })
+      const scope = canvas.getByRole('button', { name: '搜索范围：全部文件' })
+      const listbox = canvas.getByRole('listbox', { name: '搜索候选项' })
+      await waitFor(() => expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false))
+      const fixed = [input, clear, scope].map(element => element.getBoundingClientRect().top)
+      const last = canvas.getByRole('option', { name: /^搜索记录 60$/ })
+      last.scrollIntoView({ block: 'nearest' })
+      scope.focus()
+      await waitFor(() => {
+        const box = last.getBoundingClientRect()
+        expect(last.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))).toBe(true)
+        for (const [index, element] of [input, clear, scope].entries())
+          expect(element.getBoundingClientRect().top).toBeCloseTo(fixed[index], 1)
+      })
+      // Scrolling a candidate must leave every surrounding surface at its original offset.
+      for (let parent = listbox.parentElement?.parentElement; parent && parent !== dialog; parent = parent.parentElement)
+        expect(parent.scrollTop).toBe(0)
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
 })

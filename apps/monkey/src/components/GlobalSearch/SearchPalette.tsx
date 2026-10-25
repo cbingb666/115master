@@ -547,7 +547,7 @@ const SearchPalette = defineComponent({
               个 · 同时包含
             </p>
           )}
-          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto', compact.value && 'hidden']}>
+          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain', compact.value && 'hidden']}>
             <div id={`${id}-options`} role="listbox" aria-label="搜索候选项" aria-multiselectable={mode.value === 'tags' || undefined} aria-busy={tagging.value && tags.loading}>
               {options.value.map((option, index) => (
                 <div
@@ -690,15 +690,15 @@ const SearchPalette = defineComponent({
             open={search.show.value}
             label="全局搜索"
             size="md"
-            class="sm:items-start sm:pt-[12dvh]"
+            class="sm:items-start sm:pt-[12dvh] [&_.ui-dialog__content]:flex [&_.ui-dialog__content]:flex-col [&_.ui-dialog__content]:overflow-hidden"
             inset={false}
             closeOnEscape={false}
             initialFocus={() => input.value?.element}
             onKeydown={onKeydown}
             onUpdate:open={open => !open && search.close()}
           >
-            <div class="flex max-h-[80dvh] flex-col pt-5 sm:pt-0">
-              <div class="mx-5 flex items-center pt-1 pb-2">{renderInput()}</div>
+            <div class="flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:pt-0">
+              <div class="mx-5 flex shrink-0 items-center pt-1 pb-2">{renderInput()}</div>
               {renderSuggestions()}
             </div>
           </Dialog>
