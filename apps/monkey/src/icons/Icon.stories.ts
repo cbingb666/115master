@@ -251,6 +251,7 @@ export const Gallery: Story = {
           label: '文件 / 标签 / 排序',
           icons: [
             { key: 'ALL_FILE', value: I.ALL_FILE },
+            { key: 'FILE_INFO', value: I.FILE_INFO },
             { key: 'FILE_FOLDER', value: I.FILE_FOLDER },
             { key: 'FILE_IMAGE', value: I.FILE_IMAGE },
             { key: 'FILE_IMPROVE', value: I.FILE_IMPROVE },

@@ -13,7 +13,7 @@ const actions = [
   { id: 'improve', label: '提到上级', icon: I.FILE_IMPROVE },
   { id: 'rename', label: '重命名', icon: I.RENAME },
   { id: 'download', label: '下载', icon: I.DOWNLOAD },
-  { id: 'info', label: '查看信息', icon: I.TOAST_INFO },
+  { id: 'info', label: '查看信息', icon: I.FILE_INFO },
   { id: 'delete', label: '删除', icon: I.DELETE, tone: 'destructive' as const },
 ]
 

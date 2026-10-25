@@ -149,7 +149,7 @@ export function useDrivePageActions(
     info: {
       id: 'info',
       label: '查看信息',
-      leading: actionIcon(I.TOAST_INFO),
+      leading: actionIcon(I.FILE_INFO),
       visible: computed(() => values.value.length === 1 && getFilesItemId(values.value[0]!) !== '0'),
       onSelect: () => {
         if (values.value.length === 1)

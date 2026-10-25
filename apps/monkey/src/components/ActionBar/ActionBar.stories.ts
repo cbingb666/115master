@@ -10,10 +10,11 @@ import ActionBar from './ActionBar'
 const groups = [
   [
     { id: 'move', label: '移动', leading: actionIcon(I.MOVE), onSelect: () => {} },
+    { id: 'improve', label: '提到上级', leading: actionIcon(I.FILE_IMPROVE), onSelect: () => {} },
   ],
   [
     { id: 'download', label: '下载', leading: actionIcon(I.DOWNLOAD), onSelect: () => {} },
-    { id: 'info', label: '查看信息', leading: actionIcon(I.TOAST_INFO), onSelect: () => {} },
+    { id: 'info', label: '查看信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {} },
   ],
   [
     { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: () => {} },
@@ -104,7 +105,7 @@ export const Overflow = meta.story({
         ],
         [
           ['download', '下载', I.DOWNLOAD],
-          ['info', '查看信息', I.TOAST_INFO],
+          ['info', '查看信息', I.FILE_INFO],
         ],
         [
           ['delete', '删除', I.DELETE],

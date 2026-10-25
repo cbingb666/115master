@@ -1,5 +1,6 @@
-<svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="3 0 20 20" fill="currentColor" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
   <g transform="rotate(45 12 12)">
-    <path d="M8 2.625a.875.875 0 0 0-.849 1.087l1.14 4.56-2.436 2.657a.875.875 0 0 0-.23.591v1.98c0 .483.392.875.875.875h4.625V21a.875.875 0 0 0 1.75 0v-6.625H17.5a.875.875 0 0 0 .875-.875v-1.98a.875.875 0 0 0-.23-.591L15.71 8.272l1.14-4.56A.875.875 0 0 0 16 2.625H8Z" />
+    <path d="M8 3.5h8l-1.25 5 2.75 3v2H6.5v-2l2.75-3-1.25-5Z" />
+    <path d="M12 13.5V21" />
   </g>
 </svg>

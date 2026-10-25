@@ -17,14 +17,14 @@ export const I = {
   MENU: 'ion:menu',
   COPY: 'ion:copy',
   PASTE: 'ion:clipboard-outline',
-  DOWNLOAD: 'ion:download',
+  DOWNLOAD: 'ion:download-outline',
   DELETE: 'ion:trash-outline',
   RESTORE: 'ion:arrow-undo-outline',
   BACKSPACE: 'ion:backspace-outline',
   CANCEL: 'ion:close-circle',
   TOP: 'custom:top',
   TOP_SOLID: 'custom:top-solid',
-  MOVE: 'ion:arrow-forward',
+  MOVE: 'custom:arrow-forward',
   DRAG_HANDLE: 'custom:drag-handle',
   SHORTCUT: 'ion:navigate-outline',
   LOCATION: 'ion:location-outline',
@@ -108,6 +108,7 @@ export const I = {
 
   // === 文件 ===
   ALL_FILE: 'ion:file-tray-full-outline',
+  FILE_INFO: 'ion:information-circle-outline',
   FILE_FOLDER: 'custom:folder',
   FILE_IMAGE: 'custom:image-file',
   FILE_VIDEO: 'ion:film',
@@ -115,10 +116,10 @@ export const I = {
   FILE_SOFTWARE: 'ion:apps-outline',
   FILE_ARCHIVE: 'ion:archive-outline',
   FILE_OTHER: 'ion:ellipsis-horizontal-circle-outline',
-  FILE_IMPROVE: 'ion:arrow-up',
+  FILE_IMPROVE: 'custom:arrow-up',
 
   // === 标签 ===
-  TAG: 'ion:pricetags-outline',
+  TAG: 'ion:pricetag-outline',
   SELECT_ALL: 'ion:checkmark-done-outline',
   INVERT: 'ion:swap-vertical-outline',
 
