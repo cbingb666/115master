@@ -90,6 +90,31 @@ export const Shortcuts = Default.extend({
   args: { tab: 'shortcuts' },
 })
 
+Default.test('shows autoplay guidance only when help is activated', async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开播放设置' }))
+  const dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  const settings = within(dialog)
+  await expect(settings.queryByText('进入播放页后自动开始播放。')).not.toBeInTheDocument()
+  await expect(settings.queryByRole('link', { name: '如何开启声音？' })).not.toBeInTheDocument()
+  const help = settings.getByRole('button', { name: '自动播放帮助' })
+  help.focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(body.getByText('进入播放页后自动开始播放。')).toBeVisible())
+  const panel = body.getByRole('dialog', { name: '自动播放帮助' })
+  await waitFor(() => {
+    const anchor = help.getBoundingClientRect()
+    const bounds = panel.getBoundingClientRect()
+    expect(Math.abs(bounds.left - anchor.left)).toBeLessThan(2)
+    expect(bounds.top).toBeGreaterThanOrEqual(anchor.bottom)
+  })
+  await expect(body.getByRole('link', { name: '如何开启声音？' })).toHaveAttribute('href', 'https://github.com/cbingb666/115master/discussions/206')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(body.queryByText('进入播放页后自动开始播放。')).not.toBeInTheDocument())
+  await expect(help).toHaveFocus()
+  await expect(settings.getByRole('checkbox', { name: '自动播放' })).toBeChecked()
+})
+
 Default.test('opens playback settings only after explicit activation', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const body = within(canvasElement.ownerDocument.body)

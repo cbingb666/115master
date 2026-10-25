@@ -9,9 +9,11 @@ const meta = preview.meta({
   component: ResponsivePanel,
   args: {
     title: 'File display options',
-  },
+    placement: 'bottom-end',
+  } satisfies ResponsivePanelProps,
   argTypes: {
     title: { control: 'text' },
+    placement: { control: 'select', options: ['top', 'top-start', 'top-end', 'right', 'right-start', 'right-end', 'bottom', 'bottom-start', 'bottom-end', 'left', 'left-start', 'left-end'] },
   },
   render: (args: ResponsivePanelProps) => ({
     components: { Button, ResponsivePanel },
@@ -23,7 +25,7 @@ const meta = preview.meta({
     },
     template: `
       <main aria-label="Responsive Panel behavior" class="flex min-h-80 flex-col items-center justify-center gap-3 p-8">
-        <ResponsivePanel :title="args.title">
+        <ResponsivePanel v-bind="args">
           <template #target="trigger">
             <Button v-bind="trigger">Open options</Button>
           </template>

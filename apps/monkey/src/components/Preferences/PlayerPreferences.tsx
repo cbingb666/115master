@@ -1,8 +1,10 @@
+import type { ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
-import { Input } from '@115master/ui'
+import { Button, Input, ResponsivePanel } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import { I, Icon } from '@/icons'
 import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
 import { preferenceStyles } from './preferenceStyles'
@@ -56,17 +58,31 @@ const PlayerPreferences = defineComponent({
               <h3 class={preferenceStyles.sectionTitle}>控制</h3>
               <div class={preferenceStyles.group}>
                 <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>
-                    <span class="block">自动播放</span>
-                    <span class="ui-text-muted mt-0.5 block text-xs">进入播放页后自动开始播放。</span>
-                    <a
-                      class="link link-hover ui-text-muted mt-1 block text-xs"
-                      href="https://github.com/cbingb666/115master/discussions/206"
-                      target="_blank"
-                    >
-                      如何开启声音？
-                    </a>
-                  </span>
+                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                    <span>自动播放</span>
+                    <ResponsivePanel title="自动播放帮助" placement="bottom-start">
+                      {{
+                        target: (trigger: ResponsivePanelTrigger) => (
+                          <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
+                            <Icon name={I.QA} size="sm" aria-hidden="true" />
+                          </Button>
+                        ),
+                        default: () => (
+                          <div class="space-y-2 p-3 text-sm">
+                            <p class="ui-text-muted">进入播放页后自动开始播放。</p>
+                            <a
+                              class="link link-hover"
+                              href="https://github.com/cbingb666/115master/discussions/206"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              如何开启声音？
+                            </a>
+                          </div>
+                        ),
+                      }}
+                    </ResponsivePanel>
+                  </div>
                   <input
                     type="checkbox"
                     aria-label="自动播放"

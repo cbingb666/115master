@@ -1,8 +1,10 @@
 import type {
   ExtractPublicPropTypes,
+  PropType,
   SlotsType,
   VNodeChild,
 } from 'vue'
+import type { PopupPlacement } from '../Popup/Popup'
 import {
   defineComponent,
   onBeforeUnmount,
@@ -30,6 +32,10 @@ const props = {
   title: {
     type: String,
     required: true,
+  },
+  placement: {
+    type: String as PropType<PopupPlacement>,
+    default: 'bottom-end',
   },
 } as const
 
@@ -103,7 +109,7 @@ export const ResponsivePanel = defineComponent({
               <Popup
                 open={open.value}
                 anchor={anchor.value}
-                placement="bottom-end"
+                placement={props.placement}
                 role="dialog"
                 aria-label={props.title}
                 class="ui-responsive-panel__dropdown"
