@@ -57,6 +57,7 @@ const SearchPalette = defineComponent({
     const list = shallowRef<HTMLElement>()
     const id = useId()
     const composing = ref(false)
+    const focused = ref(false)
     const touch = useMediaQuery('(pointer: coarse), (width < 40rem)')
     const router = inject(routerKey, applicationRouter)
     const search = props.search
@@ -468,9 +469,13 @@ const SearchPalette = defineComponent({
           aria-invalid={!!(error.value || search.error.value)}
           autocomplete="off"
           spellcheck={false}
-          placeholder={mode.value === 'search' ? '搜索文件…（@筛选 #标签）' : mode.value === 'commands' ? '输入筛选命令…' : '搜索标签'}
+          placeholder={mode.value === 'search' ? `搜索文件${focused.value ? '，输入 @ 筛选或 # 选择标签' : ''}` : mode.value === 'commands' ? '输入筛选命令…' : '搜索标签'}
           value={value.value}
-          onFocus={expand}
+          onFocus={() => {
+            focused.value = true
+            expand()
+          }}
+          onBlur={() => focused.value = false}
           onClick={expand}
           onInput={(event) => {
             expand()

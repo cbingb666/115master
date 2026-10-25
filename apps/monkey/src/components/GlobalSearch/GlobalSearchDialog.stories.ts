@@ -90,6 +90,35 @@ const meta = preview.meta({
 
 export const Default = meta.story({ name: '命令面板搜索' })
 
+Default.test('shows filter and tag guidance only while the search input is focused', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(canvas.getByRole('button', { name: '打开全局搜索' }))
+  const dialog = await body.findByRole('dialog', { name: '全局搜索' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const input = within(dialog).getByRole('combobox', { name: '搜索文件' })
+  const focusedPlaceholder = '搜索文件，输入 @ 筛选或 # 选择标签'
+  await waitFor(() => expect(input).toHaveFocus())
+  await expect(input).toHaveAttribute('placeholder', focusedPlaceholder)
+  within(dialog).getByRole('button', { name: '清空历史' }).focus()
+  await expect(input).not.toHaveFocus()
+  await expect(input).toHaveAttribute('placeholder', '搜索文件')
+  await expect(dialog).toBeVisible()
+  await userEvent.click(input)
+  await expect(input).toHaveAttribute('placeholder', focusedPlaceholder)
+  await userEvent.type(input, '旅行')
+  await expect(input).toHaveValue('旅行')
+  await userEvent.click(within(dialog).getByRole('button', { name: '清除输入' }))
+  await expect(input).toHaveFocus()
+  await expect(input).toHaveValue('')
+  await expect(input).toHaveAttribute('placeholder', focusedPlaceholder)
+  await userEvent.type(input, '@')
+  await expect(input).toHaveAttribute('placeholder', '输入筛选命令…')
+  await userEvent.keyboard('{Escape}')
+  await userEvent.type(input, '#')
+  await expect(input).toHaveAttribute('placeholder', '搜索标签')
+})
+
 Default.test('focuses and clears search while preserving composition before Enter submission', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const body = within(canvasElement.ownerDocument.body)
