@@ -1,5 +1,5 @@
 import type { ThemeMode } from './theme'
-import { GM_getValue, GM_setValue } from '$'
+import { appLogger } from './logger'
 
 /** 用户设置接口 */
 interface Settings {
@@ -13,6 +13,21 @@ interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   enableFilelistPreview: true,
   theme: 'system',
+}
+
+const STORAGE_KEY = '115Master_user_settings'
+
+/** 本地设置由站点共享，只接收已知字段的有效值。 */
+function normalizeSettings(value: unknown): Settings {
+  const settings = { ...DEFAULT_SETTINGS }
+  if (typeof value !== 'object' || value === null)
+    return settings
+
+  if ('enableFilelistPreview' in value && typeof value.enableFilelistPreview === 'boolean')
+    settings.enableFilelistPreview = value.enableFilelistPreview
+  if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
+    settings.theme = value.theme
+  return settings
 }
 
 /** 监听任务接口 */
@@ -56,17 +71,15 @@ export class UserSettings {
 
   /** 创建用户设置 */
   private create() {
-    const namespace = 'USER_SETTINGS'
-    const value = GM_getValue(namespace) ?? {}
-    const userSettings = { ...DEFAULT_SETTINGS, ...value }
+    const userSettings = this.load()
     const proxy = new Proxy(userSettings, {
       get: (target, key) => {
-        return target[key]
+        return Reflect.get(target, key)
       },
       set: (target, key, newValue) => {
-        const oldValue = target[key]
-        target[key] = newValue
-        GM_setValue(namespace, target)
+        const oldValue = Reflect.get(target, key)
+        Reflect.set(target, key, newValue)
+        this.save(target)
         // 触发相关的watch回调
         this.watchTasks.forEach((task) => {
           if (task.key === key) {
@@ -78,6 +91,26 @@ export class UserSettings {
       },
     })
     return proxy
+  }
+
+  private load(): Settings {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY)
+      return normalizeSettings(stored === null ? undefined : JSON.parse(stored))
+    }
+    catch (error) {
+      appLogger.warn('读取用户设置失败', error)
+      return { ...DEFAULT_SETTINGS }
+    }
+  }
+
+  private save(settings: Settings) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    }
+    catch (error) {
+      appLogger.warn('保存用户设置失败', error)
+    }
   }
 }
 

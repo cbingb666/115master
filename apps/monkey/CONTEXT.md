@@ -47,7 +47,7 @@ src/
 ├── utils/
 │   ├── drive115Instance.ts  # drive115 单例
 │   ├── request/gmRequest.ts # GM_xmlhttpRequest 封装（Pro API 请求）
-│   ├── userSettings.ts      # GM_getValue/setValue 设置 + watch
+│   ├── userSettings.ts      # localStorage 设置 + watch
 │   ├── theme.ts             # data-theme 主题驱动
 │   ├── cache/               # 各类 CacheCore 缓存（封面/字幕/图片/jav…）
 │   ├── clipper/             # m3u8 视频剪辑
@@ -144,7 +144,7 @@ export const drive115 = new Drive115({
 
 ### 用户设置与主题
 
-- `userSettings`（`utils/userSettings.ts`）— `Proxy` 包裹 `GM_getValue/setValue`（命名空间 `USER_SETTINGS`），`.value` 读写、`.watch(key, cb)` 响应变化。现有字段：`enableFilelistPreview`、`theme`。
+- `userSettings`（`utils/userSettings.ts`）— 仅同步使用 `localStorage`（key 为 `115Master_user_settings`），保留 `Proxy` 的 `.value` 读写与 `.watch(key, cb)` 变化通知。本地 key 缺失时使用默认设置。现有字段：`enableFilelistPreview`、`theme`；读取时校验字段类型与主题取值，存储读写失败时仍可使用当前设置。
 - `usePlayerPreferences`（`hooks/usePlayerPreferences.ts`）— 应用级单例 `useStorage`，沿用 `x-player-preferences`，由视频页与通用偏好共享。
 - `utils/theme.ts` — `data-theme` 写到 `#my-app`，支持 `system/light/dark`；`userSettings.theme` 驱动，系统主题变化时 `resolvedTheme` 回填。
 
