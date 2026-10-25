@@ -32,7 +32,7 @@ const meta = preview.type<{ args: { shell: boolean, longNames: boolean } }>().me
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
-    docs: { description: { component: '侧栏快捷入口支持点击导航、整行拖动排序和文件投放。排序提示在对应入口悬停或键盘聚焦时显示。快捷入口和标签的更多按钮在悬停、键盘聚焦或菜单打开时显示，触屏常显。' } },
+    docs: { description: { component: '侧栏快捷入口支持点击导航、通过左侧图标拖动排序和文件投放。拖动图标在对应入口悬停或键盘聚焦时显示。快捷入口和标签的更多按钮在悬停、键盘聚焦或菜单打开时显示，触屏常显。' } },
   },
   render: args => ({
     setup() {
@@ -170,7 +170,7 @@ export const Default = meta.story({ name: '快捷入口排序与更多操作' })
 
 export const Shell = meta.story({ name: '完整侧栏与移动抽屉', args: { shell: true } })
 
-export const LongNames = meta.story({ name: '长目录名与排序提示', args: { longNames: true } })
+export const LongNames = meta.story({ name: '长目录名与拖动图标', args: { longNames: true } })
 
 async function shortNavigation(canvasElement: HTMLElement, width: number) {
   const { page } = await import('vitest/browser')
@@ -217,15 +217,16 @@ Shell.test('keeps header and footer fixed while scrolling the middle in a short 
   await shortNavigation(canvasElement, 390)
 })
 
-Default.test('reveals sorting guidance only inside the hovered shortcut without shifting its name', async ({ canvasElement }) => {
+Default.test('reveals only the hovered shortcut handle without shifting its name', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const canvas = within(canvasElement)
   const first = await canvas.findByRole('link', { name: 'Test Zip' })
   const second = canvas.getByRole('link', { name: 'Test Video' })
-  const firstHint = within(first).getByText('拖动排序')
-  const secondHint = within(second).getByText('拖动排序')
+  const firstHint = canvas.getByRole('button', { name: '拖动排序：Test Zip' })
+  const secondHint = canvas.getByRole('button', { name: '拖动排序：Test Video' })
   const name = within(first).getByText('Test Zip')
   const bounds = name.getBoundingClientRect()
+  await expect(canvas.queryByText('拖动排序')).not.toBeInTheDocument()
   await page.elementLocator(canvas.getByRole('button', { name: '快捷入口' })).hover()
   await waitFor(() => {
     expect(firstHint.checkVisibility({ opacityProperty: true })).toBe(false)
@@ -322,7 +323,33 @@ async function mouse(type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', elem
   })
 }
 
-Default.test('drags the whole shortcut row to reorder without navigating', async ({ canvasElement }) => {
+Default.test('drags only the shortcut handle to reorder without navigating', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const source = await canvas.findByRole('link', { name: 'Test Zip' })
+  const target = canvas.getByRole('link', { name: '云下载' })
+  const handle = canvas.getByRole('button', { name: '拖动排序：Test Zip' })
+  await mouse('mouseMoved', source)
+  await mouse('mouseMoved', handle)
+  await expect(getComputedStyle(handle).cursor).toBe('grab')
+  try {
+    await mouse('mousePressed', handle)
+    await expect(getComputedStyle(handle).cursor).toBe('grabbing')
+    await mouse('mouseMoved', handle, 8)
+    await mouse('mouseMoved', target)
+    await mouse('mouseReleased', target)
+    await waitFor(() => expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Video → 云下载 → Test Zip'))
+    await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('1')
+    await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
+    await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
+    await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
+    await waitFor(() => expect(handle.checkVisibility({ opacityProperty: true })).toBe(false))
+  }
+  finally {
+    await mouse('mouseReleased', source)
+  }
+})
+
+Default.test('does not sort when dragging the shortcut name', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const source = await canvas.findByRole('link', { name: 'Test Zip' })
   const target = canvas.getByRole('link', { name: '云下载' })
@@ -331,12 +358,8 @@ Default.test('drags the whole shortcut row to reorder without navigating', async
     await mouse('mouseMoved', source, 8)
     await mouse('mouseMoved', target)
     await mouse('mouseReleased', target)
-    await waitFor(() => expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Video → 云下载 → Test Zip'))
-    await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('1')
-    await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/0')
-    await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
-    await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
-    await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
+    await expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Zip → Test Video → 云下载')
+    await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
   }
   finally {
     await mouse('mouseReleased', source)
@@ -352,7 +375,7 @@ Default.test('keeps clicks, slight movement, and the shortcut context menu worki
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/zip'))
   await expect(canvas.getByLabelText('排序请求次数')).toHaveTextContent('0')
   await mouse('mouseMoved', canvas.getByLabelText('当前位置'))
-  await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(false))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '拖动排序：Test Zip' }).checkVisibility({ opacityProperty: true })).toBe(false))
   await userEvent.pointer({ target: source, keys: '[MouseRight]' })
   const screen = within(canvasElement.ownerDocument.body)
   await waitFor(() => expect(screen.getByRole('menuitem', { name: '删除' })).toBeVisible())
@@ -369,7 +392,7 @@ Default.test('supports keyboard sorting and keeps file drops independent from so
   await session.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   await session.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
   source.focus()
-  await waitFor(() => expect(within(source).getByText('拖动排序').checkVisibility({ opacityProperty: true })).toBe(true))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '拖动排序：Test Zip' }).checkVisibility({ opacityProperty: true })).toBe(true))
   await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
   await waitFor(() => expect(canvas.getByLabelText('快捷入口顺序')).toHaveTextContent('Test Video → Test Zip → 云下载'))
   await expect(source).toHaveFocus()

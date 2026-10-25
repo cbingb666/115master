@@ -99,31 +99,16 @@
 }
 
 @layer components {
-  /* 名称渐隐后露出当前行底色，悬停、选中和投放状态无需另外匹配渐变底色。 */
-  .app-sider-shortcut-name {
-    mask-image: var(--app-sider-shortcut-name-mask, none);
-  }
-
-  .app-sider-shortcut-hint {
-    opacity: var(--app-sider-shortcut-hint-opacity, 0);
-    transition: opacity 150ms;
-  }
-
-  .app-sider-shortcut:has(:focus-visible) {
-    --app-sider-shortcut-name-mask: linear-gradient(to right, #000 calc(100% - 3.75rem), #0000 calc(100% - 3rem));
-    --app-sider-shortcut-hint-opacity: 1;
-  }
-
   @media (hover: hover) {
-    .app-sider-shortcut:hover {
-      --app-sider-shortcut-name-mask: linear-gradient(to right, #000 calc(100% - 3.75rem), #0000 calc(100% - 3rem));
-      --app-sider-shortcut-hint-opacity: 1;
+    .app-sider-shortcut-handle {
+      opacity: 0;
+      pointer-events: none;
     }
-  }
 
-  @media (prefers-reduced-motion: reduce) {
-    .app-sider-shortcut-hint {
-      transition: none;
+    .app-sider-shortcut:hover .app-sider-shortcut-handle,
+    .app-sider-shortcut:has(:focus-visible) .app-sider-shortcut-handle {
+      opacity: 1;
+      pointer-events: auto;
     }
   }
 

@@ -369,10 +369,21 @@ const SiderContent = defineComponent({
                                     >
                                       {{ default: ({ targetProps: fileTarget, hovering: fileHovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
                                         <div ref={fileTarget.ref} class={['relative h-(--sider-row-height)', active && dragging.value === item.id && 'opacity-20']}>
+                                          <button
+                                            type="button"
+                                            class="app-sider-shortcut-handle ui-text-muted absolute inset-y-0 left-0 flex w-7 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
+                                            aria-label={`拖动排序：${item.name}`}
+                                            aria-description="按住拖动，或按 Alt 加上、下方向键调整位置"
+                                            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                                            onPointerdown={event => start(item.id, event, sourceProps)}
+                                            onKeydown={event => reorder(item.id, event)}
+                                          >
+                                            <Icon name={I.DRAG_HANDLE} size="sm" aria-hidden="true" />
+                                          </button>
                                           <RouterLink
                                             class={[
                                               rowClass,
-                                              'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary cursor-grab touch-pan-y select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
+                                              'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary pl-8 select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
                                               activeShortcut.value === item.id && 'bg-primary/10 text-primary font-medium',
                                               shortcutContext.value?.id === item.id && 'ring-primary/40 ring-1 ring-inset',
                                             ]}
@@ -382,20 +393,14 @@ const SiderContent = defineComponent({
                                             aria-current={activeShortcut.value === item.id ? 'page' : undefined}
                                             data-drop-zone={fileHovering}
                                             title={item.name}
-                                            aria-description="拖动排序，或按 Alt 加上、下方向键调整位置"
+                                            aria-description="按 Alt 加上、下方向键调整位置"
                                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                                             draggable={false}
                                             to={{ name: 'drive', params: { cid: item.id } }}
-                                            onPointerdown={event => start(item.id, event, sourceProps)}
                                             onKeydown={event => reorder(item.id, event)}
                                           >
                                             <LocationIcon avatar={avatars.value[item.name.trim()]} />
-                                            <span class="relative min-w-0 flex-1">
-                                              <span class="app-sider-shortcut-name block truncate">{item.name}</span>
-                                              <span aria-hidden="true" class="app-sider-shortcut-hint ui-text-muted pointer-events-none absolute inset-y-0 right-0 flex items-center whitespace-nowrap">
-                                                <span class="badge badge-xs bg-base-300 border-0 px-0.5 text-[10px] font-normal">拖动排序</span>
-                                              </span>
-                                            </span>
+                                            <span class="min-w-0 flex-1 truncate">{item.name}</span>
                                           </RouterLink>
                                           {more(item.name, shortcutContext.value?.id === item.id, event => openShortcutMenu(item.id, item.name, event))}
                                         </div>
@@ -407,7 +412,7 @@ const SiderContent = defineComponent({
                                       class="bg-base-200 relative h-11 rounded-lg text-sm shadow-xl sm:h-8.5 [@media(pointer:coarse)]:h-11"
                                       style={`width:${dragWidth.value}px`}
                                     >
-                                      <span class="flex h-full items-center gap-2.5 pr-10 pl-3">
+                                      <span class="flex h-full items-center gap-2.5 pr-10 pl-8">
                                         <LocationIcon avatar={avatars.value[item.name.trim()]} />
                                         <span class="min-w-0 truncate">{item.name}</span>
                                       </span>
