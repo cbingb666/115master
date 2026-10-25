@@ -96,7 +96,8 @@ export class Thunder {
   }
 
   private async getSubtitleBlob(url: string): Promise<Blob> {
-    const response = await this.request.get(url)
+    /** 保留原始字节，避免请求层在识别字幕编码前按 UTF-8 解码。 */
+    const response = await this.request.get(url, { responseType: 'arraybuffer' })
     return response.blob()
   }
 }

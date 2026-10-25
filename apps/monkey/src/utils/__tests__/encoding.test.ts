@@ -1,0 +1,104 @@
+import { Buffer } from 'node:buffer'
+import { describe, expect, it, vi } from 'vitest'
+import { convertToUtf8Blob } from '../encoding'
+
+vi.mock('../logger', () => ({ appLogger: { warn: vi.fn() } }))
+
+const timing = '1\r\n00:00:01,000 --> 00:00:03,000\r\n'
+const legacySamples = [
+  {
+    encoding: 'GBK',
+    hex: 'd6d0cec4d7d6c4bbb2e2cad4a3bac4e3bac3a3acbbb6d3adc0b4b5bdd5e2c0efa1a3ced2c3c7d5fdd4dabcecb2e9d7d6c4bbb1e0c2ebcac7b7f1d5fdc8b7a1a3',
+    text: '中文字幕测试：你好，欢迎来到这里。我们正在检查字幕编码是否正确。',
+  },
+  {
+    encoding: 'Big5',
+    hex: 'a4a4a4e5a672b9f5b4fab8d5a147a741a66ea141c577aaefa8d3a8ecb36fb8cca143a7daadcca5bfa662c0cbac64a672b9f5bd73bd58ac4fa75fa5bfbd54a143',
+    text: '中文字幕測試：你好，歡迎來到這裡。我們正在檢查字幕編碼是否正確。',
+  },
+  {
+    encoding: 'Shift-JIS',
+    hex: '93fa967b8cea82cc8e9a968b83658358836782c582b7814282b182f182c982bf82cd814295b68e9a8352815b836882f08a6d944682b582c482a282dc82b78142',
+    text: '日本語の字幕テストです。こんにちは。文字コードを確認しています。',
+  },
+  {
+    encoding: 'EUC-KR',
+    hex: 'c7d1b1b9beee20c0dab8b720c5d7bdbac6aec0d4b4cfb4d92e20bec8b3e7c7cfbcbcbfe42e20b9aec0da20c0cec4dab5f9c0bb20c8aec0cec7cfb0ed20c0d6bdc0b4cfb4d92e',
+    text: '한국어 자막 테스트입니다. 안녕하세요. 문자 인코딩을 확인하고 있습니다.',
+  },
+  {
+    encoding: 'Windows-1252',
+    hex: '436166e92c2064e96ae02076752e20566f696ce020756e65207363e86e6520e02076e97269666965722c206ff920ea7465732d766f7573203f',
+    text: 'Café, déjà vu. Voilà une scène à vérifier, où êtes-vous ?',
+  },
+]
+
+describe('字幕编码转换', () => {
+  it.each(['', 'plain ASCII\r\n', `${timing}中文、日本語、한국어、😀\r\n`])('保留 UTF-8 文本 %j', async (text) => {
+    const converted = convertToUtf8Blob(new TextEncoder().encode(text).buffer)
+    expect(await converted.text()).toBe(text)
+    expect(converted.type).toBe('text/plain;charset=utf-8')
+  })
+
+  it.each(['utf8', 'utf16le', 'utf16be'])('优先采用 %s BOM，不被错误的字符集声明覆盖', async (encoding) => {
+    const text = `${timing}中文、日本語、😀\r\n`
+    const bytes = encoding === 'utf8'
+      ? Buffer.from(`\uFEFF${text}`, 'utf8')
+      : Buffer.from(`\uFEFF${text}`, 'utf16le')
+    if (encoding === 'utf16be')
+      bytes.swap16()
+
+    const converted = convertToUtf8Blob(Uint8Array.from(bytes).buffer, 'text/plain; charset=windows-1252')
+    expect(await converted.text()).toBe(text)
+  })
+
+  it.each(['utf16le', 'utf16be'])('识别无 BOM 的 %s 字幕，包括仅含 ASCII 的正文', async (encoding) => {
+    for (const text of [`${timing}中文、日本語、😀\r\n`, `${timing}Hello!\r\n`]) {
+      const bytes = Buffer.from(text, 'utf16le')
+      if (encoding === 'utf16be')
+        bytes.swap16()
+      expect(await convertToUtf8Blob(Uint8Array.from(bytes).buffer).text()).toBe(text)
+    }
+  })
+
+  it.each(legacySamples)('自动识别 $encoding 字幕，保留原有换行', async ({ hex, text }) => {
+    const bytes = new Uint8Array([
+      ...new TextEncoder().encode(timing),
+      ...Buffer.from(hex, 'hex'),
+      0x0D,
+      0x0A,
+    ])
+    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe(`${timing}${text}\r\n`)
+  })
+
+  it('自动识别 GB18030 字幕中的四字节字符', async () => {
+    const { hex, text } = legacySamples[0]!
+    const bytes = Uint8Array.from(Buffer.from(`${hex}9439fc36`, 'hex'))
+    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe(`${text}😀`)
+  })
+
+  it.each([
+    { hex: 'd6d0cec4', contentType: 'text/plain; charset=gbk', text: '中文' },
+    { hex: 'a4a4a4e5', contentType: 'TEXT/PLAIN; Charset = "Big5"; name=subtitle.srt', text: '中文' },
+    { hex: 'c3a9', contentType: 'text/plain; charset=\'windows-1252\'', text: 'Ã©' },
+    { hex: '9439fc36', contentType: 'text/plain; charset=gb18030', text: '😀' },
+  ])('采用字符集声明解码短文本：$contentType', async ({ hex, contentType, text }) => {
+    expect(await convertToUtf8Blob(Uint8Array.from(Buffer.from(hex, 'hex')).buffer, contentType).text()).toBe(text)
+  })
+
+  it.each(['text/plain; charset=not-an-encoding', 'text/plain; charset=""', 'text/plain'])('忽略无效或缺失的字符集声明：%s', async (contentType) => {
+    const text = `${timing}中文、日本語、😀`
+    expect(await convertToUtf8Blob(new TextEncoder().encode(text).buffer, contentType).text()).toBe(text)
+  })
+
+  it('声明的编码无法完整解码时，仍尝试自动识别', async () => {
+    const { hex, text } = legacySamples[0]!
+    const bytes = Uint8Array.from(Buffer.from(hex, 'hex'))
+    expect(await convertToUtf8Blob(bytes.buffer, 'text/plain; charset=utf-8').text()).toBe(text)
+  })
+
+  it('不将包含孤立 NUL 的 UTF-8 文本误判为 UTF-16', async () => {
+    const text = `${timing}你好\u0000，世界😀`
+    expect(await convertToUtf8Blob(new TextEncoder().encode(text).buffer).text()).toBe(text)
+  })
+})

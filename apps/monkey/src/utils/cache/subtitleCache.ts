@@ -26,7 +26,8 @@ export class SubtitleCache extends CacheCore<SubtitleCacheItem> {
     super({
       name: STORE_NAME,
       storeName: 'subtitle_cache',
-      version: 2,
+      /** 旧缓存可能已被请求层转码，不能再作为原始字节识别编码。 */
+      version: 3,
       logger: appLogger.sub('SubtitleCache'),
     })
   }

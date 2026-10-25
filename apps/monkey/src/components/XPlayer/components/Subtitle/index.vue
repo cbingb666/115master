@@ -97,7 +97,7 @@ watch(() => subtitles.current.value, async (current, _, onCleanup) => {
       const response = await fetch(current.url, { signal: controller.signal })
       if (!response.ok)
         throw new Error(`字幕下载失败: HTTP ${response.status}`)
-      raw = convertToUtf8Blob(await response.arrayBuffer())
+      raw = convertToUtf8Blob(await response.arrayBuffer(), response.headers.get('content-type') ?? '')
     }
     const text = await raw?.text()
     if (!controller.signal.aborted && text)

@@ -30,7 +30,7 @@ export function useDataSubtitles() {
     label: subtitle.title,
     srclang: subtitle.targetLanguage,
     source: 'Subtitle Cat',
-    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer()),
+    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
     format: subtitle.format,
     kind: 'subtitles' as const,
   })
@@ -66,7 +66,7 @@ export function useDataSubtitles() {
       label: string.removeFileExtension(subtitle.title),
       srclang: 'zh-CN',
       source: 'Thunder',
-      raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer()),
+      raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
       format: subtitle.format,
       kind: 'subtitles' as const,
     } satisfies Subtitle)))
@@ -85,7 +85,7 @@ export function useDataSubtitles() {
         const isUpload = !!subtitle.file_id
         const res = await fetchRequest.get(url.href)
         const arrayBuffer = await res.arrayBuffer()
-        const blob = await convertToUtf8Blob(arrayBuffer)
+        const blob = convertToUtf8Blob(arrayBuffer, res.headers.get('content-type') ?? '')
         return {
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,

@@ -28,7 +28,7 @@ export class SubtitleCat {
   }
 
   async getSubtitleBlob(url: string): Promise<Blob> {
-    const response = await this.request.get(url)
+    const response = await this.request.get(url, { responseType: 'arraybuffer' })
     return response.blob()
   }
 

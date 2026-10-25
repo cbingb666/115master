@@ -10,7 +10,7 @@ function createMockResponse(body: () => unknown): Response {
   } as Response
 }
 
-function createMockRequest(get: (url: string) => Promise<Response>): IRequest {
+function createMockRequest(get: IRequest['get']): IRequest {
   return {
     get,
     post: vi.fn(),
@@ -139,6 +139,48 @@ describe('subtitleSource.Thunder', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0].title).toBe('ok')
+  })
+
+  it('preserves GBK subtitle bytes before encoding detection', async () => {
+    const subtitleUrl = 'https://example.com/movie.chs.srt'
+    const bytes = new Uint8Array([
+      ...new TextEncoder().encode('1\r\n00:00:01,000 --> 00:00:03,000\r\n'),
+      0xD6,
+      0xD0,
+      0xCE,
+      0xC4, // GBK 编码的「中文」
+    ])
+    const request = createMockRequest(vi.fn<IRequest['get']>(async (url, options) => {
+      if (url.includes('/oracle/subtitle')) {
+        return new Response(JSON.stringify({
+          code: 0,
+          result: 'ok',
+          data: [{
+            gcid: 'gbk',
+            cid: '1',
+            url: subtitleUrl,
+            ext: 'srt',
+            name: 'movie.chs.srt',
+            extra_name: '',
+            score: 90,
+          }],
+        }))
+      }
+
+      // GM 默认文本响应会先按 UTF-8 解码，二进制响应才保留原始字节。
+      return new Response(options?.responseType === 'arraybuffer'
+        ? bytes
+        : new TextDecoder().decode(bytes))
+    }))
+    const thunder = new Thunder({ request })
+
+    const result = await thunder.fetchSubtitle(keyword)
+
+    expect(result).toHaveLength(1)
+    const downloaded = await result[0].raw.arrayBuffer()
+    expect(new Uint8Array(downloaded)).toEqual(bytes)
+    expect(new TextDecoder('gbk').decode(downloaded))
+      .toBe('1\r\n00:00:01,000 --> 00:00:03,000\r\n中文')
   })
 
   it('throws when request fails', async () => {

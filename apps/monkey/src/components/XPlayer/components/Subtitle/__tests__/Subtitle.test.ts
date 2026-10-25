@@ -150,6 +150,23 @@ it('clears previous text when selecting an unsupported format', async () => {
   expect(host.textContent).not.toContain('原字幕')
 })
 
+it('uses the declared charset when loading URL subtitles', async () => {
+  const bytes = new Uint8Array([
+    ...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:04,000\n'),
+    0xA4,
+    0xA4,
+    0xA4,
+    0xE5,
+  ])
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(bytes, {
+    headers: { 'content-type': 'text/plain; charset=big5' },
+  })))
+  const { host, logger } = await mount({ ...track(''), raw: undefined, url: 'https://example.com/big5.srt' })
+
+  await vi.waitFor(() => expect(host.textContent).toContain('中文'))
+  expect(logger.error).not.toHaveBeenCalled()
+})
+
 it('reports failed URL loads and removes the previous subtitle', async () => {
   const fetch = vi.fn().mockRejectedValue(new Error('network unavailable'))
   vi.stubGlobal('fetch', fetch)
@@ -176,7 +193,7 @@ it('rejects unsuccessful HTTP responses without displaying their body as subtitl
 })
 
 it.each(['disable', 'unmount'] as const)('cancels a URL request on %s and ignores its late response', async (action) => {
-  const response = deferred<{ ok: boolean, arrayBuffer: () => Promise<ArrayBuffer> }>()
+  const response = deferred<Response>()
   const fetch = vi.fn((_url: string, _options?: RequestInit) => response.promise)
   vi.stubGlobal('fetch', fetch)
   const { host, current, logger } = await mount()
@@ -193,10 +210,7 @@ it.each(['disable', 'unmount'] as const)('cancels a URL request on %s and ignore
   }
   await settle()
   expect(signal?.aborted).toBe(true)
-  response.resolve({
-    ok: true,
-    arrayBuffer: async () => new TextEncoder().encode(srt('过期网络字幕')).buffer,
-  })
+  response.resolve(new Response(new TextEncoder().encode(srt('过期网络字幕'))))
   await settle()
   expect(host.textContent).not.toContain('过期网络字幕')
   expect(logger.error).not.toHaveBeenCalled()

@@ -10,7 +10,7 @@ function createMockResponse(body: () => string | Blob): Response {
   } as Response
 }
 
-function createMockRequest(get: (url: string) => Promise<Response>): IRequest {
+function createMockRequest(get: IRequest['get']): IRequest {
   return {
     get,
     post: vi.fn(),
@@ -72,6 +72,20 @@ describe('subtitleSource.SubtitleCat', () => {
 
     expect(result).toEqual([])
     expect(request.get).not.toHaveBeenCalled()
+  })
+
+  it('preserves subtitle bytes and the declared charset', async () => {
+    const bytes = new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])
+    const request = createMockRequest(vi.fn<IRequest['get']>(async (_url, options) => new Response(
+      options?.responseType === 'arraybuffer' ? bytes : new TextDecoder().decode(bytes),
+      { headers: { 'content-type': 'text/plain; charset=big5' } },
+    )))
+    const cat = new SubtitleCat({ request })
+
+    const raw = await cat.getSubtitleBlob('https://example.com/subtitle.srt')
+
+    expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
+    expect(raw.type).toBe('text/plain; charset=big5')
   })
 
   it('fetches, parses and downloads subtitles', async () => {

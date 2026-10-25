@@ -88,4 +88,22 @@ describe('合并后保留 main 的字幕行为', () => {
     expect(await Promise.all(subtitles.state.value.map(item => item.raw?.text())))
       .toEqual(['中文', '中文', '中文'])
   })
+
+  it('使用三个来源返回的字符集声明解码短字幕', async () => {
+    const raw = new Blob([new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])], { type: 'text/plain; charset=big5' })
+    mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt' }])
+    mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'movie', raw, format: 'srt' }])
+    mocks.movies.mockResolvedValue({
+      data: { list: [{ sid: 'built-in', title: 'movie', type: 'srt', url: 'https://example.com/subtitle' }] },
+    })
+    mocks.get.mockImplementation(async () => new Response(raw))
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', 'movie')
+
+    expect(subtitles.error.value).toBeUndefined()
+    expect(subtitles.state.value).toHaveLength(3)
+    expect(await Promise.all(subtitles.state.value.map(item => item.raw?.text())))
+      .toEqual(['中文', '中文', '中文'])
+  })
 })
