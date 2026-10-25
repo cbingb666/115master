@@ -6,10 +6,12 @@ import type {
 } from './sections'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
+import { Input } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
+import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
 import PlayerPreferences from './PlayerPreferences'
@@ -20,6 +22,7 @@ const ICONS = {
   account: I.ACCOUNT,
   appearance: I.THEME_LIGHT,
   files: I.LIST,
+  search: I.SEARCH,
   player: I.PLAY,
   about: I.ABOUT,
 } satisfies Record<PreferenceSectionRoot, IconValue>
@@ -48,6 +51,7 @@ const PreferencesContent = defineComponent({
 
   setup(props, { emit }) {
     const mode = useDriveListMode()
+    const search = useSearchPreferences()
     const isDesktop = ref(false)
     let mql: MediaQueryList | undefined
 
@@ -180,6 +184,39 @@ const PreferencesContent = defineComponent({
                       </select>
                     </label>
                   </div>
+                </section>
+              </div>
+            )}
+
+            {display.value === 'search' && (
+              <div class={preferenceStyles.page}>
+                <section aria-label="搜索历史">
+                  <h3 class={preferenceStyles.sectionTitle}>搜索历史</h3>
+                  <div class={preferenceStyles.group}>
+                    <label class={preferenceStyles.row} for="search-history-limit">
+                      <span class={preferenceStyles.label}>保留条数</span>
+                      <Input
+                        id="search-history-limit"
+                        type="number"
+                        min="0"
+                        max={Number.MAX_SAFE_INTEGER}
+                        step="1"
+                        size="sm"
+                        class="app-field-soft w-24 shrink-0"
+                        aria-describedby="search-history-limit-help"
+                        value={search.limit.value}
+                        onChange={(event) => {
+                          const input = event.target as HTMLInputElement
+                          if (input.value !== '' && input.validity.valid)
+                            search.limit.value = input.valueAsNumber
+                          input.value = String(search.limit.value)
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <p id="search-history-limit-help" class="ui-text-muted mt-2 px-3 text-xs">
+                    设为 0 不保留搜索历史。减少条数会删除较早的记录。
+                  </p>
                 </section>
               </div>
             )}

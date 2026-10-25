@@ -1,12 +1,12 @@
 import type { Router } from 'vue-router'
-import { useStorage } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
+import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { encodeTagIds } from '@/utils/tagFilter'
 
-const history = useStorage<string[]>('115Master_search_history', [])
+const { history } = useSearchPreferences()
 
 function editor() {
   const show = ref(false)
@@ -77,7 +77,7 @@ function bind(state: ReturnType<typeof editor>, router: Router) {
       }
       word.value = value
       if (value)
-        history.value = [value, ...history.value.filter(item => item !== value)].slice(0, 10)
+        history.value = [value, ...history.value.filter(item => item !== value)]
       close()
       return true
     }

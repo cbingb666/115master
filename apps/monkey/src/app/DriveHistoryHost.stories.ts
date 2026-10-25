@@ -11,6 +11,7 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { actressFaceCache } from '@/utils/cache/actressFaceCache'
 import { drive115 } from '@/utils/drive115Instance'
+import { userSettings } from '@/utils/userSettings'
 import preview from '../../.storybook/preview'
 import DriveHistoryHost from './DriveHistoryHost'
 import { createAppModalService } from './modalAdapter'
@@ -44,8 +45,9 @@ export const Navigation = meta.story({
       const searchFiles = drive115.file.searchFiles
       const trash = drive115.file.getRbList
       const search = useGlobalSearch()
-      const savedSearch = { show: search.show.value, word: search.word.value, filters: search.filters.value, history: search.history.value, command: search.command.value, storage: localStorage.getItem('115Master_search_history') }
+      const savedSearch = { show: search.show.value, word: search.word.value, filters: search.filters.value, history: search.history.value, command: search.command.value, limit: userSettings.value.searchHistoryLimit }
       search.close()
+      userSettings.value.searchHistoryLimit = 10
       search.history.value = ['旅行记录', '旅行照片', '会议记录']
       const shortcuts = drive115.file.getShortcuts
       const space = drive115.file.getFilesIndexInfo
@@ -262,16 +264,9 @@ export const Navigation = meta.story({
         search.show.value = savedSearch.show
         search.word.value = savedSearch.word
         search.filters.value = savedSearch.filters
+        userSettings.value.searchHistoryLimit = savedSearch.limit
         search.history.value = savedSearch.history
         search.command.value = savedSearch.command
-        void nextTick(() => {
-          if (search.history.value !== savedSearch.history)
-            return
-          if (savedSearch.storage === null)
-            localStorage.removeItem('115Master_search_history')
-          else
-            localStorage.setItem('115Master_search_history', savedSearch.storage)
-        })
         drive115.file.getShortcuts = shortcuts
         drive115.file.getFilesIndexInfo = space
         drive115.tag.getLabels = labels

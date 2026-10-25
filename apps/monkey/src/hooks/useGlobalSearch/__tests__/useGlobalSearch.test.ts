@@ -3,6 +3,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { router } from '@/app/router'
+import { userSettings, UserSettings } from '@/utils/userSettings'
 import { createSearch, useGlobalSearch } from '../index'
 
 vi.mock('@/app/router', () => ({
@@ -16,6 +17,7 @@ const search = useGlobalSearch()
 
 beforeEach(async () => {
   await router.push('/drive/42')
+  userSettings.value.searchHistoryLimit = 10
   search.close()
   search.clearHistory()
   search.open()
@@ -110,4 +112,40 @@ it('refreshes a closed result-page editor from the current URL without opening i
   expect(inline.word.value).toBe('旅行')
   expect(inline.filters.value.type).toBe('2')
   expect(inline.filters.value.tags).toEqual(['travel'])
+})
+
+it('stores recent searches with preferences, respects the limit and trims immediately', async () => {
+  userSettings.value.searchHistoryLimit = 2
+  await search.submit('一')
+  await search.submit('二')
+  await search.submit('三')
+  await search.submit('二')
+  expect(search.history.value).toEqual(['二', '三'])
+  expect(new UserSettings().value.searchHistory).toEqual(['二', '三'])
+  expect(new UserSettings().value.searchHistoryLimit).toBe(2)
+  expect(localStorage.getItem('115Master_search_history')).toBeNull()
+  userSettings.value.searchHistoryLimit = 1
+  expect(search.history.value).toEqual(['二'])
+  userSettings.value.searchHistoryLimit = 0
+  expect(search.history.value).toEqual([])
+  expect(await search.submit('四')).toBe(true)
+  expect(new UserSettings().value.searchHistory).toEqual([])
+})
+
+it('persists history deletion and clearing with preferences', async () => {
+  await search.submit('一')
+  await search.submit('二')
+  search.removeHistory('一')
+  expect(new UserSettings().value.searchHistory).toEqual(['二'])
+  search.clearHistory()
+  expect(new UserSettings().value.searchHistory).toEqual([])
+})
+
+it('supports retaining more than ten searches', async () => {
+  userSettings.value.searchHistoryLimit = 12
+  for (let index = 0; index < 13; index++)
+    await search.submit(`关键词 ${index}`)
+  expect(search.history.value).toHaveLength(12)
+  expect(search.history.value[0]).toBe('关键词 12')
+  expect(search.history.value[11]).toBe('关键词 1')
 })

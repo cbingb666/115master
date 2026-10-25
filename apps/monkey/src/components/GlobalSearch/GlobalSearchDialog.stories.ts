@@ -2,10 +2,11 @@ import type { CDPSession } from '@vitest/browser-playwright'
 import { Button, createModalService, ModalHost } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { createApp, h, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createApp, h, onBeforeUnmount, onMounted, ref } from 'vue'
 import { router } from '@/app/router'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useTagStore } from '@/store/tagList'
+import { userSettings } from '@/utils/userSettings'
 import preview from '../../../.storybook/preview'
 import GlobalSearchDialog from './GlobalSearchDialog'
 
@@ -39,16 +40,16 @@ const meta = preview.meta({
       onMounted(() => app.mount(container.value!))
       const search = useGlobalSearch()
       const submitted = ref('尚未搜索')
-      const key = '115Master_search_history'
       const saved = {
         show: search.show.value,
         word: search.word.value,
         history: search.history.value,
         filters: search.filters.value,
         route: router.currentRoute.value,
-        storage: localStorage.getItem(key),
+        limit: userSettings.value.searchHistoryLimit,
         push: router.push,
       }
+      userSettings.value.searchHistoryLimit = 10
       search.close()
       search.change('')
       search.history.value = ['旅行照片', '会议记录']
@@ -64,17 +65,9 @@ const meta = preview.meta({
         router.currentRoute.value = saved.route
         search.show.value = saved.show
         search.change(saved.word)
+        userSettings.value.searchHistoryLimit = saved.limit
         search.history.value = saved.history
         search.filters.value = saved.filters
-        void nextTick(() => {
-          if (search.history.value !== saved.history || search.word.value !== saved.word)
-            return
-          if (saved.storage === null) {
-            localStorage.removeItem(key)
-            return
-          }
-          localStorage.setItem(key, saved.storage)
-        })
       })
       return { open: search.open, submitted, container }
     },

@@ -27,11 +27,17 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
     },
   },
   beforeEach() {
+    const savedSearchLimit = userSettings.value.searchHistoryLimit
+    const savedSearchHistory = userSettings.value.searchHistory
+    userSettings.value.searchHistoryLimit = 10
+    userSettings.value.searchHistory = []
     const savedTheme = userSettings.value.theme
     const savedLoadMode = localStorage.getItem(DRIVE_LIST_MODE_KEY)
     userSettings.value.theme = 'system'
     localStorage.setItem(DRIVE_LIST_MODE_KEY, 'pagination')
     return () => {
+      userSettings.value.searchHistoryLimit = savedSearchLimit
+      userSettings.value.searchHistory = savedSearchHistory
       userSettings.value.theme = savedTheme
       if (savedLoadMode === null)
         localStorage.removeItem(DRIVE_LIST_MODE_KEY)
@@ -158,6 +164,11 @@ export const AccountStatisticsError = Account.extend({
 export const Files = Default.extend({
   name: '文件列表设置',
   args: { section: ['files'] },
+})
+
+export const Search = Default.extend({
+  name: '搜索设置',
+  args: { section: ['search'] },
 })
 
 export const Playback = Default.extend({
@@ -499,4 +510,28 @@ Shortcuts.test('keeps shortcut search in the desktop title bar and available aft
   finally {
     await page.viewport(viewport.width, viewport.height)
   }
+})
+
+Search.test('saves the history limit and restores it after reopening preferences', async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body)
+  const trigger = within(canvasElement).getByRole('button', { name: '打开偏好设置' })
+  await userEvent.click(trigger)
+  const dialog = await body.findByRole('dialog')
+  const canvas = within(dialog)
+  const limit = canvas.getByRole('spinbutton', { name: '保留条数' })
+  await expect(limit).toHaveValue(10)
+  await userEvent.clear(limit)
+  await userEvent.type(limit, '25')
+  await userEvent.tab()
+  await expect(limit).toHaveValue(25)
+  await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await userEvent.click(trigger)
+  const reopened = within(await body.findByRole('dialog'))
+  await expect(reopened.getByRole('spinbutton', { name: '保留条数' })).toHaveValue(25)
+  await userEvent.clear(reopened.getByRole('spinbutton', { name: '保留条数' }))
+  await userEvent.type(reopened.getByRole('spinbutton', { name: '保留条数' }), '0')
+  await userEvent.tab()
+  await expect(reopened.getByRole('spinbutton', { name: '保留条数' })).toHaveValue(0)
+  await userEvent.click(reopened.getByRole('button', { name: '关闭偏好设置' }))
 })

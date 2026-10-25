@@ -13,7 +13,7 @@ vi.mock('$', () => ({ GM_getValue: mocks.getValue, GM_setValue: mocks.setValue }
 vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
-const defaults = { theme: 'system', enableFilelistPreview: true }
+const defaults = { theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [] }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -31,7 +31,7 @@ describe('user settings storage', () => {
     settings.value.theme = 'dark'
     settings.value.enableFilelistPreview = false
 
-    const saved = { theme: 'dark', enableFilelistPreview: false }
+    const saved = { ...defaults, theme: 'dark', enableFilelistPreview: false }
     expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual(saved)
     expect(new UserSettings().value).toEqual(saved)
     expect(mocks.getValue).not.toHaveBeenCalled()
@@ -110,4 +110,19 @@ describe('user settings storage', () => {
     expect(themeListener).toHaveBeenCalledTimes(1)
     expect(previewListener).toHaveBeenCalledWith(true, false)
   })
+})
+
+it('validates and deduplicates stored search history within the configured limit', () => {
+  localStorage.setItem(storageKey, JSON.stringify({ searchHistoryLimit: 2, searchHistory: ['一', 42, '', '一', '二', '三'] }))
+  expect(new UserSettings().value.searchHistory).toEqual(['一', '二'])
+})
+
+it.each([-1, 1.5, '20', null])('rejects invalid search history limits: %j', (searchHistoryLimit) => {
+  localStorage.setItem(storageKey, JSON.stringify({ searchHistoryLimit, searchHistory: {} }))
+  expect(new UserSettings().value).toEqual(defaults)
+})
+
+it('ignores the retired history key', () => {
+  localStorage.setItem('115Master_search_history', JSON.stringify(['旧记录']))
+  expect(new UserSettings().value.searchHistory).toEqual([])
 })
