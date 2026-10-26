@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle } from '@115master/ui'
 import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
+import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
 import { ActionMenu, Button, DialogHeader, Input, scrollbar, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
@@ -20,11 +21,14 @@ import {
   SORT_OPTIONS,
   SortOptions,
 } from '@/components'
+import { useActivePreference } from '@/hooks/useActivePreference'
 import { useActressAvatar, useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useDriveList } from '@/hooks/useDriveList'
+import { useDriveListMode } from '@/hooks/useDriveListMode'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -56,6 +60,10 @@ const FileBrowserView = defineComponent({
     size: {
       type: Object as () => Ref<number>,
       required: false,
+    },
+    mode: {
+      type: Object as PropType<Ref<DriveListMode>>,
+      required: true,
     },
     total: {
       type: Object as () => Ref<number>,
@@ -93,20 +101,10 @@ const FileBrowserView = defineComponent({
     const keyword = ref(props.keyword?.value ?? '')
     const scrollRef = ref<HTMLDivElement>()
     const getScrollElement = () => scrollRef.value
-    const preference = useStorage<'list' | 'card'>('115Master_file_browser_view_type', 'list')
-    const viewType = shallowRef(preference.value)
+    const viewType = useActivePreference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_file_browser_view_type', 'list'), () => props.active)
     const menus = shallowRef(0)
     const sheets = new Set<ReturnType<typeof modal.open>>()
     let activation = 0
-
-    watch(preference, (value) => {
-      if (props.active)
-        viewType.value = value
-    })
-    watch(viewType, (value) => {
-      if (props.active)
-        preference.value = value
-    })
 
     /** 移动端搜索展开交互：默认仅搜索图标，点击后展开搜索框并 focus，同时隐藏操作按钮 */
     const breakpoints = useBreakpoints(breakpointsTailwind)
@@ -118,7 +116,9 @@ const FileBrowserView = defineComponent({
       area: computed(() => keyword.value.trim() ? 'search' : nav.area.value),
     }
     const page = props.page ?? shallowRef(1)
-    const size = props.size ?? shallowRef(20)
+    const size = useActivePreference<number>(useFilePageSize(), () => props.active, props.size)
+    const mode = useActivePreference<DriveListMode>(useDriveListMode(), () => props.active, props.mode)
+    const paginated = computed(() => mode.value === 'pagination')
     const explorer = useDriveList({
       source: {
         cid: source.cid,
@@ -127,6 +127,7 @@ const FileBrowserView = defineComponent({
       },
       page,
       size,
+      mode,
       active: () => props.active,
       filter: { keyword, fc: 1, nf: '1' },
     })
@@ -437,18 +438,22 @@ const FileBrowserView = defineComponent({
                             <span class="text-base-content/50 text-sm">{currentSort.value.name}</span>
                             <Icon class="text-base-content/40" name={I.RIGHT} />
                           </button>
-                          <div class="border-base-content/10 mx-3 border-t" />
-                          <button
-                            type="button"
-                            aria-label={`每页数量，当前${size.value}项`}
-                            class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                            onClick={() => page.value = 'page'}
-                          >
-                            <Icon class="text-base-content/70 text-lg" name={I.DOCUMENT} />
-                            <span class="flex-1 text-sm">每页数量</span>
-                            <span class="text-base-content/50 text-sm">{`${size.value} 项`}</span>
-                            <Icon class="text-base-content/40" name={I.RIGHT} />
-                          </button>
+                          {paginated.value && (
+                            <>
+                              <div class="border-base-content/10 mx-3 border-t" />
+                              <button
+                                type="button"
+                                aria-label={`每页数量，当前${size.value}项`}
+                                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                                onClick={() => page.value = 'page'}
+                              >
+                                <Icon class="text-base-content/70 text-lg" name={I.DOCUMENT} />
+                                <span class="flex-1 text-sm">每页数量</span>
+                                <span class="text-base-content/50 text-sm">{`${size.value} 项`}</span>
+                                <Icon class="text-base-content/40" name={I.RIGHT} />
+                              </button>
+                            </>
+                          )}
                         </div>
 
                         <div class="bg-base-content/5 flex min-h-14 items-center gap-3 rounded-xl px-3">
@@ -709,11 +714,13 @@ const FileBrowserView = defineComponent({
                     : (
                         <div key={menus.value} class="ui-z-elevated relative flex shrink-0 items-center gap-2">
                           <FileNewFolderButton variant="ghost" onClick={handleNewFolder} />
-                          <FilePageSizeSelector
-                            variant="ghost"
-                            currentPageSize={size.value}
-                            onChangePageSize={explorer.changeSize}
-                          />
+                          {paginated.value && (
+                            <FilePageSizeSelector
+                              variant="ghost"
+                              currentPageSize={size.value}
+                              onChangePageSize={explorer.changeSize}
+                            />
+                          )}
                           <FileSortSelector
                             variant="ghost"
                             asc={explorer.asc.value || 0}
@@ -765,6 +772,11 @@ const FileBrowserView = defineComponent({
           "
           loading={explorer.loading.value}
           refreshing={explorer.refreshing.value}
+          infinite={!paginated.value}
+          hasMore={explorer.hasMore.value}
+          loadingMore={explorer.loadingMore.value}
+          loadMoreError={explorer.moreError.value}
+          onLoadMore={explorer.loadMore}
           error={explorer.error.value ?? null}
           empty={!explorer.loading.value && explorer.items.value.length === 0}
         >

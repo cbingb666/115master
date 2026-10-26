@@ -454,6 +454,11 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
     row.querySelector<HTMLAnchorElement>('a')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('99'))
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('普通目录'))
+    localStorage.setItem('115Master_file_page_size', '50')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_file_page_size', newValue: '50', storageArea: localStorage }))
+    localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_drive_list_load_mode', newValue: 'infinite', storageArea: localStorage }))
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-sentinel]')).not.toBeNull())
     const requested = api.getFilesWithFallback.mock.calls.length
     const searched = api.searchFiles.mock.calls.length
     router.back()
@@ -464,8 +469,14 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
     expect(input.value).toBe('资料')
     expect(first.querySelector('[role="listitem"]')).toBe(row)
     expect(scroll.scrollTop).toBe(120)
+    expect(first.querySelector('[data-file-list-sentinel]')).toBeNull()
+    expect(localStorage.getItem('115Master_file_page_size')).toBe('50')
+    expect(localStorage.getItem('115Master_drive_list_load_mode')).toBe('infinite')
     expect(api.searchFiles).toHaveBeenCalledTimes(searched)
     expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+    row.querySelector<HTMLAnchorElement>('a')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-sentinel]')).not.toBeNull())
+    expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ nf: '1', limit: 50 }), expect.anything())
   }
   finally {
     ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
@@ -964,4 +975,44 @@ it('文件浏览器页头刷新当前目录', async () => {
   expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42', nf: '1' }), expect.any(AbortSignal))
   ;[...view.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
   await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+})
+
+it.each(['upload', 'save'] as const)('%s 目录选择使用共享的每批条数和加载方式', async (intent) => {
+  localStorage.setItem('115Master_file_page_size', '50')
+  localStorage.setItem('115Master_drive_list_load_mode', 'infinite')
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getOfflineDownloadPath.mockResolvedValue({ state: true, data: [] })
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [{ fc: 0, cid: '99', pid: '42', n: '可选目录', s: 0, t: 0 }],
+    count: 100,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '当前位置' }],
+  })
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => browser.pick({ intent, initialCid: '42' }) }, '选择位置')
+    },
+  })
+  const root = await mount('/drive/42', h(Opener))
+  ;[...root.querySelectorAll('button')].find(button => button.textContent === '选择位置')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('可选目录'))
+  const view = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const dialog = view.closest('dialog')!
+  try {
+    expect(api.getFilesWithFallback).toHaveBeenCalledWith(expect.objectContaining({ nf: '1', limit: 50 }), expect.anything())
+    expect(view.querySelector('[data-file-list-sentinel]')).not.toBeNull()
+    expect(dialog.querySelector('[data-file-browser-pagination]')).toBeNull()
+    localStorage.setItem('115Master_file_page_size', '30')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_file_page_size', newValue: '30', storageArea: localStorage }))
+    localStorage.setItem('115Master_drive_list_load_mode', 'pagination')
+    window.dispatchEvent(new StorageEvent('storage', { key: '115Master_drive_list_load_mode', newValue: 'pagination', storageArea: localStorage }))
+    await vi.waitFor(() => expect(view.querySelector('[data-file-list-sentinel]')).toBeNull())
+    await vi.waitFor(() => expect(dialog.querySelector('[data-file-browser-pagination]')).not.toBeNull())
+    expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 30 }), expect.anything())
+  }
+  finally {
+    ;[...dialog.querySelectorAll('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
+    await vi.waitFor(() => expect(document.body.contains(view)).toBe(false))
+  }
 })

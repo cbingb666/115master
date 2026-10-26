@@ -206,7 +206,7 @@ const PreferencesContent = defineComponent({
                     </label>
                   </div>
                   <p id="file-page-size-help" class="ui-text-muted mt-2 px-3 text-xs">
-                    适用于网盘和回收站。滚动无限加载时，每次加载相同条数。
+                    适用于网盘、回收站和目录选择。滚动无限加载时，每次加载相同条数。
                   </p>
                 </section>
               </div>

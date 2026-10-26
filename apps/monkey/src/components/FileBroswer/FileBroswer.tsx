@@ -1,10 +1,13 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
+import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
 import { PopupHost } from '@115master/ui'
 import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
+import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useStackNav } from '@/hooks/useDriveNav'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import FileBrowserView from './FileBrowserView'
 
 /** 弹窗的每次目录访问保留独立视图；外部确认目标与分页只跟随当前访问。 */
@@ -16,6 +19,7 @@ export default defineComponent({
     cid: { type: Object as PropType<Ref<string>>, required: true },
     page: Object as PropType<Ref<number>>,
     size: Object as PropType<Ref<number>>,
+    mode: { type: Object as PropType<Ref<DriveListMode>>, required: true },
     total: Object as PropType<Ref<number>>,
     keyword: Object as PropType<Ref<string>>,
     currentPathRef: Object as PropType<Ref<Partial<Share.Entity.PathItem>[] | null>>,
@@ -24,6 +28,8 @@ export default defineComponent({
   },
   setup(props) {
     const nav = props.nav ?? useStackNav(props.defaultCid)
+    const pageSize = useFilePageSize()
+    const loadMode = useDriveListMode()
     let initialized = false
     function visit(entry: NavEntry) {
       const first = !initialized
@@ -33,7 +39,8 @@ export default defineComponent({
         nav: { ...nav, cid: entry.cid, area: entry.area },
         cid: ref(entry.cid.value),
         page: shallowRef(first ? props.page?.value ?? 1 : 1),
-        size: shallowRef(props.size?.value ?? 20),
+        size: shallowRef(first && props.size ? props.size.value : pageSize.value),
+        mode: shallowRef(first ? props.mode.value : loadMode.value),
         total: shallowRef(0),
         keyword: ref(first ? props.keyword?.value ?? '' : ''),
         path: shallowRef<Partial<Share.Entity.PathItem>[] | null>(null),
@@ -61,6 +68,10 @@ export default defineComponent({
       if (!syncing && value !== undefined && current.value)
         current.value.size.value = value
     }, { flush: 'sync' })
+    watch(() => props.mode.value, (value) => {
+      if (!syncing && current.value)
+        current.value.mode.value = value
+    }, { flush: 'sync' })
     watch(() => props.keyword?.value, (value) => {
       if (!syncing && value !== undefined && current.value)
         current.value.keyword.value = value
@@ -71,6 +82,7 @@ export default defineComponent({
         return
       syncing = true
       props.cid.value = active.cid.value
+      props.mode.value = active.mode.value
       if (props.page)
         props.page.value = active.page.value
       if (props.size)
@@ -104,6 +116,7 @@ export default defineComponent({
               cid={visit.cid}
               page={visit.page}
               size={visit.size}
+              mode={visit.mode}
               total={visit.total}
               keyword={visit.keyword}
               currentPathRef={visit.path}

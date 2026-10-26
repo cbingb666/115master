@@ -6,8 +6,9 @@ import { Core } from '@115master/drive115'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
-import { computed, hasInjectionContext, inject, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, hasInjectionContext, inject, nextTick, reactive, ref, watch } from 'vue'
 import { router as applicationRouter } from '@/app/router'
+import { useActivePreference } from '@/hooks/useActivePreference'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { usePathNav } from '@/hooks/useDriveNav'
@@ -62,18 +63,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     })
   }
   function preference<T extends string | number>(saved: Ref<T>): Ref<T> {
-    if (!entry)
-      return saved
-    const value = shallowRef(saved.value) as Ref<T>
-    watch(value, (next) => {
-      if (active.value)
-        saved.value = next
-    }, { flush: 'sync' })
-    watch(saved, (next) => {
-      if (active.value)
-        value.value = next
-    }, { flush: 'sync' })
-    return value
+    return entry ? useActivePreference(saved, active) : saved
   }
   const query = {
     keyword: field('keyword', '', true),

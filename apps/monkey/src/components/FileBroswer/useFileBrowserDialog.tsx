@@ -5,7 +5,9 @@ import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { router as applicationRouter } from '@/app/router'
 import { PAGINATION_LABELS } from '@/constants'
+import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useQueryNav } from '@/hooks/useDriveNav'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useShortcutStore } from '@/store/shortcutList'
 import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
@@ -42,6 +44,8 @@ export function useFileBrowserDialog() {
   const modal = useAppModal()
   const router = hasInjectionContext() ? inject(routerKey, applicationRouter) : applicationRouter
   const shortcuts = useShortcutStore()
+  const pageSize = useFilePageSize()
+  const loadMode = useDriveListMode()
 
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
     const copy = options.intent === 'move'
@@ -56,7 +60,8 @@ export function useFileBrowserDialog() {
     const blocked = computed(() => exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
     const valid = computed(() => !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
     const page = shallowRef(1)
-    const size = shallowRef(20)
+    const size = shallowRef(pageSize.value)
+    const mode = shallowRef(loadMode.value)
     const total = shallowRef(0)
     const locations = createLocationCatalog([
       createRootLocationSource(),
@@ -86,7 +91,7 @@ export function useFileBrowserDialog() {
         inset: false,
         actions: () => (
           <>
-            {total.value > size.value && (
+            {mode.value === 'pagination' && total.value > size.value && (
               <div
                 class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
                 data-file-browser-pagination
@@ -138,6 +143,7 @@ export function useFileBrowserDialog() {
               cid={cid}
               page={page}
               size={size}
+              mode={mode}
               total={total}
               keyword={keyword}
               defaultCid={options.initialCid || '0'}

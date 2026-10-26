@@ -69,7 +69,7 @@ export const Navigation = meta.story({
       drive115.file.getFilesWithFallback = fn(async (params: Parameters<typeof files>[0]): Promise<Awaited<ReturnType<typeof files>>> => {
         requests.value += 1
         const folders = params.nf === '1'
-        const count = params.cid === 'empty' || params.type === 2 ? 0 : args.total ?? 80
+        const count = params.cid === 'empty' || params.type === 2 ? 0 : args.total ?? (folders ? 160 : 80)
         const offset = params.offset ?? 0
         return {
           state: true,
@@ -80,9 +80,9 @@ export const Navigation = meta.story({
           folder_count: folders ? count : 0,
           offset,
           cur: 1,
-          data: Array.from({ length: Math.max(0, Math.min(count - offset, params.limit ?? (folders ? 20 : 80))) }, (_, index): Share.Entity.FilesItem => ({
+          data: Array.from({ length: Math.max(0, Math.min(count - offset, params.limit ?? 80)) }, (_, index): Share.Entity.FilesItem => ({
             ...(folders
-              ? { fc: 0 as const, cid: params.cid === 'a' && index + offset === 39 ? 'b' : `${params.cid}-${offset + index}` }
+              ? { fc: 0 as const, cid: params.cid === 'a' && index + offset === 159 ? 'b' : `${params.cid}-${offset + index}` }
               : { fc: 1 as const, fid: `${params.cid}-${offset + index}` }),
             n: folders
               ? `${String(params.cid).toUpperCase()}-目录-${offset + index + 1}`
@@ -1383,7 +1383,7 @@ Navigation.test('keeps file browser header and footer controls reachable on desk
       await expect(toolbar.getByRole('button', { name: width === 320 ? '更多操作' : '新建文件夹' })).toBeVisible()
       await expect(path).toHaveTextContent('目录 A')
       await userEvent.click(within(dialog).getByRole('button', { name: '下一页' }))
-      await waitFor(() => expect(within(dialog).getByText('A-目录-21')).toBeVisible())
+      await waitFor(() => expect(within(dialog).getByText('A-目录-81')).toBeVisible())
       await expect(within(pagination).getByRole('button', { current: 'page' })).toHaveTextContent('2')
       await userEvent.click(width === 320 ? confirm : cancel)
       await waitFor(() => expect(screen.queryByRole('dialog', { name: '移动到' })).not.toBeInTheDocument())
@@ -1482,16 +1482,16 @@ Navigation.test('retains dialog directory views on back and restores the underly
   await waitFor(() => expect(history.getByRole('button', { name: '后退' })).toBeEnabled())
   await expect(history.getByRole('button', { name: '前进' })).toBeDisabled()
   await userEvent.click(within(dialog).getByRole('button', { name: '下一页' }))
-  await waitFor(() => expect(within(dialog).getByText('A-目录-21')).toBeVisible())
+  await waitFor(() => expect(within(dialog).getByText('A-目录-81')).toBeVisible())
   const first = dialog.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
   const scroll = first.querySelector<HTMLElement>('[data-file-browser-scroll]')!
   scroll.scrollTop = scroll.scrollHeight
   scroll.dispatchEvent(new Event('scroll'))
-  await waitFor(() => expect(within(first).getByText('A-目录-40')).toBeVisible())
+  await waitFor(() => expect(within(first).getByText('A-目录-160')).toBeVisible())
   await expect(scroll.scrollTop).toBeGreaterThan(100)
   const position = scroll.scrollTop
-  const folder = within(first).getByText('A-目录-40').closest('[role="listitem"]')
-  await userEvent.click(within(first).getByText('A-目录-40'))
+  const folder = within(first).getByText('A-目录-160').closest('[role="listitem"]')
+  await userEvent.click(within(first).getByText('A-目录-160'))
   await waitFor(() => expect(within(dialog).getByText('B-目录-1')).toBeVisible())
   const second = dialog.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
   const child = within(second).getByText('B-目录-1').closest<HTMLElement>('[role="listitem"]')!
@@ -1507,7 +1507,7 @@ Navigation.test('retains dialog directory views on back and restores the underly
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
     await expect(dialog.querySelector('[data-app-file-browser-active="true"]')).toBe(first)
     await expect(scroll.scrollTop).toBe(position)
-    await expect(within(first).getByText('A-目录-40').closest('[role="listitem"]')).toBe(folder)
+    await expect(within(first).getByText('A-目录-160').closest('[role="listitem"]')).toBe(folder)
     await expect(child.checkVisibility({ opacityProperty: true, visibilityProperty: true })).toBe(false)
   }
   await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 4 次')
@@ -1682,5 +1682,56 @@ Navigation.test('file browser refresh is directly available on a narrow screen',
   }
   finally {
     await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+Navigation.test('uses shared page size and infinite loading in the directory picker with retry', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await canvas.findByText('A-文件-1.png')
+  function save(key: string, value: string) {
+    localStorage.setItem(key, value)
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: localStorage }))
+  }
+  save('115Master_file_page_size', '30')
+  save('115Master_drive_list_load_mode', 'infinite')
+  await nextTick()
+  const original = drive115.file.getFilesWithFallback
+  let fail = true
+  drive115.file.getFilesWithFallback = async (params, signal) => {
+    if (params.nf === '1' && params.offset === 30 && fail) {
+      fail = false
+      throw new Error('目录加载失败')
+    }
+    return original(params, signal)
+  }
+  try {
+    await userEvent.click(canvas.getByRole('button', { name: '选择移动目录' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '移动到' })
+    const view = dialog.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+    await waitFor(() => expect(within(view).getByText('A-目录-1')).toBeVisible())
+    await expect(dialog.querySelector('[data-file-browser-pagination]')).toBeNull()
+    await expect(within(view).queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
+    const scroll = view.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+    scroll.scrollTop = scroll.scrollHeight
+    scroll.dispatchEvent(new Event('scroll'))
+    const retry = await within(view).findByRole('button', { name: '加载失败，点击重试' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(Number(view.querySelector('[data-file-list-total]')?.getAttribute('data-file-list-total'))).toBeGreaterThanOrEqual(60))
+    scroll.scrollTop = 0
+    scroll.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(within(view).getByText('A-目录-1')).toBeVisible())
+    save('115Master_file_page_size', '50')
+    save('115Master_drive_list_load_mode', 'pagination')
+    await waitFor(() => expect(dialog.querySelector('[data-file-browser-pagination]')).not.toBeNull())
+    await waitFor(() => expect(view.querySelector('[data-file-list-sentinel]')).toBeNull())
+    await expect(within(view).getByRole('button', { name: '每页数量，当前50项' })).toBeVisible()
+    await userEvent.click(within(view).getByRole('button', { name: '每页数量，当前50项' }))
+    await userEvent.click(within(canvasElement.ownerDocument.body).getByText('100', { exact: true }))
+    await waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('100'))
+    await expect(within(view).getByRole('button', { name: '每页数量，当前100项' })).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+  }
+  finally {
+    drive115.file.getFilesWithFallback = original
   }
 })
