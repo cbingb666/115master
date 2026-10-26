@@ -18,7 +18,7 @@ export const appearance = `
   data-[dropzone=true]:ring-2
   data-[dropzone=true]:ring-inset
   data-[view-type=card]:flex-col
-  data-[view-type=card]:rounded-lg
+  data-[view-type=card]:rounded-none
   data-[view-type=card]:data-[checked=true]:ring-6
   data-[view-type=list]:items-stretch
   data-[view-type=list]:overflow-x-clip

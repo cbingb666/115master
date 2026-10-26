@@ -216,7 +216,7 @@ const FileItem = defineComponent({
                   justify-center group-data-[select-mode=true]:touch-none
                   group-data-[view-type=card]:relative group-data-[view-type=card]:aspect-video
                   group-data-[view-type=card]:w-full
-                  group-data-[view-type=card]:rounded-lg group-data-[view-type=list]:relative
+                  group-data-[view-type=list]:relative
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
                 `, props.search && 'file-search-thumbnail']}
               onMousedown={handleMouseDown}

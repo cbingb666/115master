@@ -97,7 +97,7 @@ const FileItemThumbnail = defineComponent({
             `
               absolute inset-0 m-auto h-full w-full
               cursor-grab overflow-hidden bg-clip-padding
-              group-data-[view-type=card]:overflow-hidden group-data-[view-type=card]:rounded-lg
+              group-data-[view-type=card]:overflow-hidden
               group-data-[view-type=list]:rounded-md
             `,
             !coverLoading.value && 'group-data-[view-type=list]:bg-base-content/10',
