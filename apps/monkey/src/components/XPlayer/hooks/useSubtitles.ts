@@ -52,6 +52,7 @@ export function useSubtitles(ctx: PlayerContext) {
       && source === ctx.source?.current.value
 
     try {
+      applyPreview(subtitle.id)
       await core.seek(Math.max(0, Math.min(time, core.duration)))
     }
     catch (error) {

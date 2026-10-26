@@ -13,6 +13,7 @@
         :items="subtitles.list.value ?? []"
         :preview-id="subtitles.previewed.value.id"
         :current-id="subtitles.current.value?.id"
+        :current-time="playerCore?.canplay ? playerCore.currentTime : undefined"
         :can-apply="true"
         :can-seek="true"
         :seek-disabled="seekDisabled"

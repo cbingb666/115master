@@ -15,8 +15,8 @@ describe('parseSubtitlePreview', () => {
     ].join('\r\n')
 
     expect(parseSubtitlePreview(text, 'SRT')).toEqual([
-      { start: '00:01:08.500', startSeconds: 68.5, end: '00:01:11.200', text: '你还记得吗？\nDo you remember?' },
-      { start: '00:01:12.040', startSeconds: 72.04, end: '00:01:14.600', text: '下一条台词' },
+      { start: '00:01:08.500', startSeconds: 68.5, end: '00:01:11.200', endSeconds: 71.2, text: '你还记得吗？\nDo you remember?' },
+      { start: '00:01:12.040', startSeconds: 72.04, end: '00:01:14.600', endSeconds: 74.6, text: '下一条台词' },
     ])
   })
 
@@ -43,19 +43,19 @@ describe('parseSubtitlePreview', () => {
     ].join('\n')
 
     expect(parseSubtitlePreview(text, 'vtt')).toEqual([
-      { start: '01:08.500', startSeconds: 68.5, end: '01:11.200', text: '第一行\n第二行' },
+      { start: '01:08.500', startSeconds: 68.5, end: '01:11.200', endSeconds: 71.2, text: '第一行\n第二行' },
     ])
   })
 
   it.each([
-    { start: '01:02:03.045', end: '01:02:04.000', startSeconds: 3723.045 },
-    { start: '02:03.045', end: '02:04.000', startSeconds: 123.045 },
-    { start: '00:00.001', end: '00:01.000', startSeconds: 0.001 },
-  ])('exposes the exact seek time for VTT cue $start', ({ start, end, startSeconds }) => {
+    { start: '01:02:03.045', end: '01:02:04.000', startSeconds: 3723.045, endSeconds: 3724 },
+    { start: '02:03.045', end: '02:04.000', startSeconds: 123.045, endSeconds: 124 },
+    { start: '00:00.001', end: '00:01.000', startSeconds: 0.001, endSeconds: 1 },
+  ])('exposes the exact seek time for VTT cue $start', ({ start, end, startSeconds, endSeconds }) => {
     const text = `WEBVTT\n\n${start} --> ${end}\n台词`
 
     expect(parseSubtitlePreview(text, 'vtt')).toEqual([
-      { start, startSeconds, end, text: '台词' },
+      { start, startSeconds, end, endSeconds, text: '台词' },
     ])
   })
 
@@ -69,7 +69,7 @@ describe('parseSubtitlePreview', () => {
     ].join('\n')
 
     expect(parseSubtitlePreview(text, 'vtt')).toEqual([
-      { start: '00:00:01.000', startSeconds: 1, end: '00:00:04.000', text: '你好\n"A & B" <3 > 1 \'字幕\'\u00A0!🌊\n下一行\u200E\u200F' },
+      { start: '00:00:01.000', startSeconds: 1, end: '00:00:04.000', endSeconds: 4, text: '你好\n"A & B" <3 > 1 \'字幕\'\u00A0!🌊\n下一行\u200E\u200F' },
     ])
   })
 
@@ -97,7 +97,7 @@ describe('parseSubtitlePreview', () => {
 
   it('does not mistake a cue identifier beginning with NOTE for a comment', () => {
     expect(parseSubtitlePreview('NOTEintro\n00:00:01.000 --> 00:00:02.000\n台词', 'vtt')).toEqual([
-      { start: '00:00:01.000', startSeconds: 1, end: '00:00:02.000', text: '台词' },
+      { start: '00:00:01.000', startSeconds: 1, end: '00:00:02.000', endSeconds: 2, text: '台词' },
     ])
   })
 
@@ -122,7 +122,7 @@ describe('parseSubtitlePreview', () => {
     ].join('\n')
 
     expect(parseSubtitlePreview(text, 'vtt')).toEqual([
-      { start: '00:00:08.000', startSeconds: 8, end: '00:00:09.000', text: '有效台词' },
+      { start: '00:00:08.000', startSeconds: 8, end: '00:00:09.000', endSeconds: 9, text: '有效台词' },
     ])
   })
 

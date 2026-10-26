@@ -514,7 +514,7 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
 
 export const Subtitles = meta.story({ name: '字幕与倍速', args: { subtitles: true } })
 
-Subtitles.test('seeks directly from a subtitle cue while preserving playback and the selected subtitle', async ({ canvasElement }) => {
+Subtitles.test('seeks and uses the previewed subtitle while highlighting the current cue and preserving playback', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const documentPage = within(document.body)
   await userEvent.click(canvas.getByRole('button', { name: '更多' }))
@@ -529,7 +529,9 @@ Subtitles.test('seeks directly from a subtitle cue while preserving playback and
   const english = await preview.findByRole('button', { name: /^跳转到 00:01:12\.040/ })
   await userEvent.click(english)
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 72.04')
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 English')
+  await expect(english).toHaveAttribute('aria-current', 'time')
+  await expect(preview.getByRole('button', { name: '使用中' })).toBeDisabled()
   await expect(preview.getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('English')
   await expect(panel).toBeVisible()
 
@@ -539,6 +541,7 @@ Subtitles.test('seeks directly from a subtitle cue while preserving playback and
   chinese.focus()
   await userEvent.keyboard('{Enter}')
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放 / 进度 68.5')
+  await expect(chinese).toHaveAttribute('aria-current', 'time')
   await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
   await expect(panel).toBeVisible()
 })

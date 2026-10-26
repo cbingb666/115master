@@ -4,6 +4,7 @@ export interface SubtitlePreviewCue {
   start: string
   startSeconds: number
   end: string
+  endSeconds: number
   text: string
 }
 
@@ -81,7 +82,7 @@ export function parseSubtitlePreview(text: string, format: string): SubtitlePrev
 
     const text = plainText(lines.slice(timeIndex + 1).join('\n'))
     if (text)
-      cues.push({ start, startSeconds, end, text })
+      cues.push({ start, startSeconds, end, endSeconds, text })
   }
 
   return cues

@@ -65,8 +65,9 @@
           <component
             :is="canSeek ? 'button' : 'div'"
             :type="canSeek ? 'button' : undefined"
-            class="block w-full space-y-1.5 rounded-lg px-2 py-3 text-left"
-            :class="canSeek && 'hover:bg-base-content/5 focus-visible:outline-primary cursor-pointer transition-colors ease-[var(--ui-ease-standard)] focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-50'"
+            class="aria-[current=time]:bg-primary/15 block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
+            :aria-current="isCurrentCue(cue) ? 'time' : undefined"
+            :class="canSeek && 'hover:bg-base-content/5 focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default'"
             :aria-label="canSeek ? `跳转到 ${cue.start}：${cue.text}` : undefined"
             :aria-disabled="canSeek ? seekDisabled : undefined"
             :title="canSeek ? `跳转到 ${cue.start}` : undefined"
@@ -96,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
 import { computed, nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
@@ -107,6 +109,7 @@ const props = withDefaults(defineProps<{
   items: readonly SubtitlePreviewItem[]
   previewId: string
   currentId?: string | null
+  currentTime?: number
   canApply?: boolean
   canSeek?: boolean
   seekDisabled?: boolean
@@ -134,6 +137,10 @@ onMounted(async () => {
 
 function selectSubtitle(event: Event) {
   emit('update:previewId', (event.target as HTMLSelectElement).value)
+}
+
+function isCurrentCue(cue: SubtitlePreviewCue) {
+  return props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
 }
 
 function navigateViews(event: KeyboardEvent, value: typeof mode.value) {

@@ -23,6 +23,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
     canApply: { control: 'boolean' },
     canSeek: { control: 'boolean' },
     seekDisabled: { control: 'boolean' },
+    currentTime: { control: 'number' },
     load: { control: false },
     fixture: { control: false },
   },
@@ -44,7 +45,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
     },
     template: `
       <div class="h-[40rem] w-full max-w-[26.25rem] overflow-hidden rounded-xl border border-base-content/10">
-        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :seek-disabled="args.seekDisabled" :current-id="currentId" :load="load" @apply="currentId = $event" @seek="time = $event" @close="open = false" />
+        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :seek-disabled="args.seekDisabled" :current-id="currentId" :current-time="time ?? args.currentTime" :load="load" @apply="currentId = $event" @seek="time = $event; currentId = previewId" @close="open = false" />
         <p v-else role="status" class="p-5">已关闭字幕预览</p>
       </div>
       <output v-if="args.canApply" class="mt-3 block text-sm" aria-label="当前字幕">{{ currentId }}</output>
@@ -97,18 +98,21 @@ Default.test('focuses the close action and closes with Escape', async ({ canvasE
   await expect(canvas.getByRole('status')).toHaveTextContent('已关闭字幕预览')
 })
 
-export const Player = meta.story({ name: '播放器中的预览', args: { canApply: true, canSeek: true } })
+export const Player = meta.story({ name: '播放器中的预览', args: { canApply: true, canSeek: true, currentTime: 68.5 } })
 
-Player.test('seeks to the cue start with the mouse and keyboard without applying the preview', async ({ canvasElement }) => {
+Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const first = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  await expect(first).toHaveAttribute('aria-current', 'time')
   await userEvent.click(first)
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('68.5')
   const second = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
   second.focus()
   await userEvent.keyboard('{Enter}')
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('72.04')
-  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('zh')
+  await expect(second).toHaveAttribute('aria-current', 'time')
+  await expect(first).not.toHaveAttribute('aria-current')
+  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('dual')
 })
 
 export const SeekUnavailable = Player.extend({ name: '暂时无法跳转', args: { seekDisabled: true } })
@@ -117,6 +121,9 @@ SeekUnavailable.test('keeps unavailable cue actions focusable without seeking', 
   const canvas = within(canvasElement)
   const cue = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
   await expect(cue).toHaveAttribute('aria-disabled', 'true')
+  // 暂时不能跳转时仍需保持整份台词的阅读亮度。
+  for (const line of canvas.getAllByRole('button', { name: /^跳转到/ }))
+    await expect(line).toHaveStyle({ opacity: '1' })
   cue.focus()
   await userEvent.keyboard('{Enter}')
   await expect(cue).toHaveFocus()

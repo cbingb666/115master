@@ -122,7 +122,7 @@ describe('字幕预览', () => {
     await expect(subtitles.loadPreview('missing', signal)).rejects.toThrow('字幕不存在')
   })
 
-  it.each([true, false])('跳到台词的毫秒位置，保留已用字幕、侧栏和原暂停状态：%s', async (paused) => {
+  it.each([true, false])('跳到台词的毫秒位置并使用预览字幕，保留侧栏和原暂停状态：%s', async (paused) => {
     const { subtitles, core, onSubtitleChange } = await preview(paused)
     await subtitles.seekPreview(15.125)
     expect(core.seek).toHaveBeenCalledWith(15.125)
@@ -130,10 +130,12 @@ describe('字幕预览', () => {
     expect(core.paused).toBe(paused)
     expect(core.play).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
-    expect(subtitles.current.value?.id).toBe('zh')
+    expect(subtitles.current.value?.id).toBe('en')
     expect(subtitles.previewId.value).toBe('en')
-    expect(onSubtitleChange).not.toHaveBeenCalled()
+    expect(onSubtitleChange).toHaveBeenCalledTimes(1)
     expect(subtitles.previewSeeking.value).toBe(false)
+    await subtitles.seekPreview(16)
+    expect(onSubtitleChange).toHaveBeenCalledTimes(1)
   })
 
   it.each([PlayerCoreType.Native, PlayerCoreType.Hls, PlayerCoreType.AvPlayer])('等待字幕跳转期间主动播放，不被暂停恢复覆盖：%s', async (type) => {

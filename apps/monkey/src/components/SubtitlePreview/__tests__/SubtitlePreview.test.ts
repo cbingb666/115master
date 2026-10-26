@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+
+import { afterEach, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, ref } from 'vue'
+import SubtitlePreview from '../SubtitlePreview.vue'
+
+let app: ReturnType<typeof createApp> | undefined
+afterEach(() => {
+  app?.unmount()
+  document.body.replaceChildren()
+})
+
+it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {
+  const currentTime = ref<number>()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\n第一句\n\n2\n00:00:02,000 --> 00:00:04,000\n第二句'])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentTime: currentTime.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
+  const highlighted = () => Array.from(host.querySelectorAll('[aria-current="time"]'), cue => cue.textContent?.trim())
+  expect(highlighted()).toEqual([])
+  for (const [time, expected] of [
+    [0.999, []],
+    [1, ['第一句']],
+    [2, ['第一句', '第二句']],
+    [3, ['第二句']],
+    [4, []],
+    [1.5, ['第一句']],
+    [undefined, []],
+  ] as const) {
+    currentTime.value = time
+    await nextTick()
+    const active = highlighted()
+    expect(active).toHaveLength(expected.length)
+    expected.forEach((text, index) => expect(active[index]).toContain(text))
+  }
+})
