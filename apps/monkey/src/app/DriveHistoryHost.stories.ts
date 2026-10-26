@@ -59,9 +59,9 @@ export const Navigation = meta.story({
       // 头像库使用确定的数据库快照，目录场景不访问远程数据库或发送宿主通知。
       actressFaceCache.getActressData = fn(async () => ({ imageMap: [], timestamp: Number.MAX_SAFE_INTEGER }))
       actressFaceDB.findActress = fn(async name => args.actress && name === '演员示例' ? { url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 } : undefined)
-      const preferences = ['115Master_pageSize', '115Master_drive_list_load_mode', '115Master_drive_view_type', '115Master_file_browser_view_type']
+      const preferences = ['115Master_file_page_size', '115Master_drive_list_load_mode', '115Master_drive_view_type', '115Master_file_browser_view_type']
         .map(key => ({ key, value: localStorage.getItem(key) }))
-      localStorage.setItem('115Master_pageSize', '80')
+      localStorage.setItem('115Master_file_page_size', '80')
       localStorage.setItem('115Master_drive_list_load_mode', 'pagination')
       localStorage.setItem('115Master_drive_view_type', 'list')
       localStorage.setItem('115Master_file_browser_view_type', 'list')

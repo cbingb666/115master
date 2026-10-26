@@ -746,7 +746,7 @@ it('手机端清除文件类型筛选后，删除只作用于重新选择的当�
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }))
-  localStorage.setItem('115Master_pageSize', '1')
+  localStorage.setItem('115Master_file_page_size', '1')
   api.getFilesWithFallback.mockResolvedValueOnce({
     state: true,
     data: [{ fc: 1, fid: 'video-old', cid: '42', pid: '42', n: '旧视频.mp4', ico: 'mp4', s: 1, t: 0 }],

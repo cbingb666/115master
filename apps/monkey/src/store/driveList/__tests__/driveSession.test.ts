@@ -49,7 +49,7 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   localStorage.clear()
-  localStorage.setItem('115Master_pageSize', '2')
+  localStorage.setItem('115Master_file_page_size', '2')
   vi.clearAllMocks()
   const response = files([{
     fc: 1,

@@ -32,6 +32,8 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
     userSettings.value.searchHistoryLimit = 10
     userSettings.value.searchHistory = []
     const savedTheme = userSettings.value.theme
+    const savedPageSize = localStorage.getItem('115Master_file_page_size')
+    localStorage.removeItem('115Master_file_page_size')
     const savedLoadMode = localStorage.getItem(DRIVE_LIST_MODE_KEY)
     userSettings.value.theme = 'system'
     localStorage.setItem(DRIVE_LIST_MODE_KEY, 'pagination')
@@ -39,6 +41,10 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
       userSettings.value.searchHistoryLimit = savedSearchLimit
       userSettings.value.searchHistory = savedSearchHistory
       userSettings.value.theme = savedTheme
+      if (savedPageSize === null)
+        localStorage.removeItem('115Master_file_page_size')
+      else
+        localStorage.setItem('115Master_file_page_size', savedPageSize)
       if (savedLoadMode === null)
         localStorage.removeItem(DRIVE_LIST_MODE_KEY)
       else
@@ -350,6 +356,11 @@ Default.test('keeps appearance, file loading, playback and about pages usable wi
     await expect(loadMode).toHaveValue('pagination')
     await userEvent.selectOptions(loadMode, 'infinite')
     await expect(loadMode).toHaveValue('infinite')
+    const pageSize = canvas.getByRole('combobox', { name: '每页条数' })
+    await contained(pageSize)
+    await expect(pageSize).toHaveValue('30')
+    await userEvent.selectOptions(pageSize, '100')
+    await expect(pageSize).toHaveValue('100')
 
     await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
     await settledPage('偏好设置')
@@ -533,5 +544,26 @@ Search.test('saves the history limit and restores it after reopening preferences
   await userEvent.type(reopened.getByRole('spinbutton', { name: '保留条数' }), '0')
   await userEvent.tab()
   await expect(reopened.getByRole('spinbutton', { name: '保留条数' })).toHaveValue(0)
+  await userEvent.click(reopened.getByRole('button', { name: '关闭偏好设置' }))
+})
+
+Files.test('saves page size for both loading modes after reopening preferences', async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body)
+  const trigger = within(canvasElement).getByRole('button', { name: '打开偏好设置' })
+  await userEvent.click(trigger)
+  const canvas = within(await body.findByRole('dialog'))
+  const size = canvas.getByRole('combobox', { name: '每页条数' })
+  await expect(size).toHaveValue('30')
+  await userEvent.selectOptions(size, '100')
+  await userEvent.selectOptions(canvas.getByRole('combobox', { name: '加载方式' }), 'infinite')
+  await expect(size).toHaveValue('100')
+  await userEvent.selectOptions(size, '500')
+  await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await userEvent.click(trigger)
+  const reopened = within(await body.findByRole('dialog'))
+  await expect(reopened.getByRole('combobox', { name: '每页条数' })).toHaveValue('500')
+  await userEvent.selectOptions(reopened.getByRole('combobox', { name: '加载方式' }), 'pagination')
+  await expect(reopened.getByRole('combobox', { name: '每页条数' })).toHaveValue('500')
   await userEvent.click(reopened.getByRole('button', { name: '关闭偏好设置' }))
 })

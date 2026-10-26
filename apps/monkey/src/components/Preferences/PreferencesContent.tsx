@@ -10,7 +10,9 @@ import { Input } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
+import { PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
+import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
@@ -51,6 +53,8 @@ const PreferencesContent = defineComponent({
 
   setup(props, { emit }) {
     const mode = useDriveListMode()
+    const pageSize = useFilePageSize()
+    const pageSizeOptions = computed(() => [...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, pageSize.value])].sort((a, b) => a - b))
     const search = useSearchPreferences()
     const isDesktop = ref(false)
     let mql: MediaQueryList | undefined
@@ -183,7 +187,27 @@ const PreferencesContent = defineComponent({
                         <option value="infinite">滚动无限加载</option>
                       </select>
                     </label>
+                    <label class={preferenceStyles.row} for="file-page-size">
+                      <span class={preferenceStyles.label}>每页条数</span>
+                      <select
+                        id="file-page-size"
+                        class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
+                        aria-describedby="file-page-size-help"
+                        value={pageSize.value}
+                        onChange={event => pageSize.value = Number((event.target as HTMLSelectElement).value)}
+                      >
+                        {pageSizeOptions.value.map(size => (
+                          <option key={size} value={size}>
+                            {size}
+                            {' 条'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
+                  <p id="file-page-size-help" class="ui-text-muted mt-2 px-3 text-xs">
+                    适用于网盘和回收站。滚动无限加载时，每次加载相同条数。
+                  </p>
                 </section>
               </div>
             )}

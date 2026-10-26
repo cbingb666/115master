@@ -70,7 +70,7 @@ vi.mock('@vueuse/core', () => ({
   useStorage: (key: string, defaultValue: unknown) => ref(
     key === '115Master_drive_list_load_mode'
       ? storage.mode
-      : key === '115Master_pageSize' ? storage.size : defaultValue,
+      : key === '115Master_file_page_size' ? storage.size : defaultValue,
   ),
 }))
 

@@ -18,7 +18,7 @@ export const FRIENDLY_ERROR_MESSAGE = {
 }
 
 /** 分页默认每页大小 */
-export const PAGINATION_DEFAULT_PAGE_SIZE = 256
+export const PAGINATION_DEFAULT_PAGE_SIZE = 30
 
 /** 分页默认每页大小选项 */
 export const PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS = [30, 50, 100, 300, 500, 1000]
