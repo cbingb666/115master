@@ -85,6 +85,7 @@ const FileItemCheckbox = defineComponent({
               checkbox checkbox-sm
               checked:bg-primary checked:text-primary-content
               checked:border-primary
+              group-data-[view-type=card]:focus-visible:outline-primary
               group-data-[view-type=card]:transition-opacity group-data-[view-type=card]:duration-300
               group-data-[view-type=card]:ease-[var(--ui-ease-standard)]
               group-data-[view-type=list]:opacity-100
@@ -95,9 +96,10 @@ const FileItemCheckbox = defineComponent({
               : 'group-data-[view-type=card]:opacity-0',
             !props.selectMode && props.viewType === 'card' && 'group-data-[view-type=card]:group-hover:opacity-100 group-data-[view-type=card]:group-has-[:focus-visible]:opacity-100',
             !props.checked && `
-              group-data-[view-type=card]:border-black/25
-              group-data-[view-type=card]:bg-white
-              group-data-[view-type=card]:shadow-sm
+              group-data-[view-type=card]:border-base-content/50
+              group-data-[view-type=card]:bg-base-200
+              group-data-[view-type=card]:hover:border-primary
+              group-data-[view-type=card]:shadow-none
             `,
           ]}
           v-show={!props.pathSelect}
