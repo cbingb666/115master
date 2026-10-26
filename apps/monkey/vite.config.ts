@@ -143,6 +143,7 @@ export default defineConfig({
             util.dataUrl(';window.dayjs=dayjs;'),
           ),
           'hls.js': _cdn('Hls', 'dist/hls.min.js'),
+          'jschardet': _cdn('jschardet', 'dist/jschardet.min.js'),
           'm3u8-parser': _cdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
           'photoswipe': _cdn(
             'photoswipe',

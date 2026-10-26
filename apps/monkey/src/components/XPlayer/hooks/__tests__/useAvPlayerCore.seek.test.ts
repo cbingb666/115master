@@ -23,13 +23,15 @@ const boundary = vi.hoisted(() => {
     },
   }
 })
-vi.mock('@libmedia/avplayer', () => ({ Events: { PLAYING: 'playing', PAUSED: 'paused' } }))
 vi.mock('@/utils/loadESM', () => ({
-  loadESM: async () => class {
-    constructor() {
-      return boundary.engine
-    }
-  },
+  loadESM: async () => ({
+    default: class {
+      constructor() {
+        return boundary.engine
+      }
+    },
+    Events: { PLAYING: 'playing', PAUSED: 'paused' },
+  }),
 }))
 
 const scopes: ReturnType<typeof effectScope>[] = []

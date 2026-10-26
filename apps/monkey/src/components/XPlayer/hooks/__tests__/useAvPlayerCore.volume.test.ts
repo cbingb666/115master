@@ -21,11 +21,14 @@ const engine = vi.hoisted(() => ({
 }))
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
 vi.mock('@/utils/loadESM', () => ({
-  loadESM: async () => class {
-    constructor() {
-      return engine
-    }
-  },
+  loadESM: async () => ({
+    default: class {
+      constructor() {
+        return engine
+      }
+    },
+    Events: {},
+  }),
 }))
 
 const scopes: ReturnType<typeof effectScope>[] = []

@@ -5,7 +5,6 @@ import type { AVCodecParameters, AVRational } from '@libmedia/avutil'
 import type { Data } from '@libmedia/common'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { Events as AVPlayerEvents } from '@libmedia/avplayer'
 import { AVCodecID } from '@libmedia/avutil'
 import { useDebounceFn, useElementSize, useIntervalFn } from '@vueuse/core'
 import { get } from 'lodash'
@@ -121,8 +120,8 @@ export const PICK_STATS_KEYS: (keyof Stats)[] = [
   'videoStutter',
 ]
 
-/** 添加构造函数类型定义 */
-type AVPlayerConstructor = new (options: AVPlayerOptions) => AVPlayer
+/** 外部播放器模块类型 */
+type AVPlayerModule = typeof import('@libmedia/avplayer')
 
 /** 获取 wasm 地址 */
 function getWasmUrl(...args: GetWasmArgs) {
@@ -346,7 +345,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       seekRequest = undefined
       seeking = false
       try {
-        const AVPlayer = await loadESM<AVPlayerConstructor>({
+        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<AVPlayerModule>({
           pkgName: '@libmedia/avplayer',
           path: 'dist/esm/avplayer.js',
           varName: 'AVPlayer',
