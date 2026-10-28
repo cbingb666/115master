@@ -4,7 +4,7 @@
     :class="[
       styles.root,
       { [styles.fullscreen]: fullscreen.isFullscreen },
-      ctx.subtitles.previewed.value && !fullscreen.isFullscreen.value && 'min-h-[36rem] sm:min-h-0',
+      ctx.subtitles.panelOpen.value && !fullscreen.isFullscreen.value && 'min-h-[36rem] sm:min-h-0',
     ]"
   >
     <PopupHost class="contents" @active-change="handlePopupActive">
@@ -122,6 +122,7 @@ import { usePlayerProvide } from './hooks/usePlayerProvide'
 const props = withDefaults(defineProps<XPlayerProps>(), {
   onThumbnailRequest: undefined,
   onSubtitleChange: undefined,
+  subtitleAppearance: () => ({ size: 100, position: 24, style: 'background' }),
   hlsConfig: () => ({}),
   avPlayerConfig: () => ({}),
   quality: 0,

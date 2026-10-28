@@ -32,6 +32,7 @@ import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
+import { canPickFile } from './fileSelection'
 import FileBrowserLocations from './locations/FileBrowserLocations'
 
 type ThumbnailProps = InstanceType<typeof FileItemThumbnail>['$props']
@@ -93,6 +94,8 @@ const FileBrowserView = defineComponent({
       type: Object as PropType<LocationCatalog>,
       required: true,
     },
+    fileExtensions: Array as PropType<readonly string[]>,
+    onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
   setup(props) {
     const modal = useAppModal()
@@ -129,7 +132,11 @@ const FileBrowserView = defineComponent({
       size,
       mode,
       active: () => props.active,
-      filter: { keyword, fc: 1, nf: '1' },
+      filter: {
+        keyword,
+        fc: () => props.onPickFile ? '' : 1,
+        nf: () => props.onPickFile ? '' : '1',
+      },
     })
     const { newFolder, renameItem } = useFileAction()
     const { deleteBatch } = useDeleteAction()
@@ -496,9 +503,15 @@ const FileBrowserView = defineComponent({
     }
 
     function handleClickItem(data: Share.Entity.FilesItem) {
-      if (props.active && data.fc === 0)
+      if (!props.active)
+        return
+      if (data.fc === 0)
         nav.push(data.cid)
+      else if (canPickFile(data, props.fileExtensions))
+        props.onPickFile?.(data)
     }
+
+    const disabledFile = (item: Share.Entity.FilesItem) => !!props.onPickFile && item.fc === 1 && !canPickFile(item, props.fileExtensions)
 
     async function handleSort(
       order: Share.Base.Sorter['o'],
@@ -627,8 +640,8 @@ const FileBrowserView = defineComponent({
                     ]}
                     value={keywordInput.value}
                     type="text"
-                    placeholder="搜索目录"
-                    aria-label="搜索目录"
+                    placeholder={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
+                    aria-label={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
                     onInput={e => keywordInput.value = (e.target as HTMLInputElement).value}
                     onKeyup={(e: KeyboardEvent) => {
                       if (!props.active || e.key !== 'Enter')
@@ -783,21 +796,27 @@ const FileBrowserView = defineComponent({
           {{
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
-                class="data-[view-type=list]:px-6"
+                class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
+                aria-disabled={disabledFile(item) || undefined}
+                aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
                 key={getFilesItemId(item)}
                 data={item}
                 keyword={keyword.value}
                 index={index}
                 setsize={explorer.items.value.length}
                 pathSelect={true}
+                disabled={disabledFile(item)}
                 viewType={viewType.value}
                 cid={source.cid.value}
                 order={explorer.order.value}
                 asc={explorer.asc.value}
                 onClick={() => handleClickItem(item)}
-                onContextmenu={(e: MouseEvent) => handleContextmenu(item, e)}
+                onContextmenu={(e: MouseEvent) => {
+                  if (!disabledFile(item))
+                    handleContextmenu(item, e)
+                }}
                 menuOpen={contextmenuShow.value && contextmenuItem.value === item}
-                onMore={position => openMenu(item, position)}
+                onMore={disabledFile(item) ? undefined : position => openMenu(item, position)}
               >
                 {{
                   thumbnail: (thumbnailProps: ThumbnailProps) => (

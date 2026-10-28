@@ -25,6 +25,8 @@ export default defineComponent({
     currentPathRef: Object as PropType<Ref<Partial<Share.Entity.PathItem>[] | null>>,
     nav: Object as PropType<HistoryNav>,
     locations: { type: Object as PropType<LocationCatalog>, required: true },
+    fileExtensions: Array as PropType<readonly string[]>,
+    onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
   setup(props) {
     const nav = props.nav ?? useStackNav(props.defaultCid)
@@ -121,6 +123,8 @@ export default defineComponent({
               keyword={visit.keyword}
               currentPathRef={visit.path}
               locations={props.locations}
+              fileExtensions={props.fileExtensions}
+              onPickFile={props.onPickFile}
             />
           </div>
         ))}

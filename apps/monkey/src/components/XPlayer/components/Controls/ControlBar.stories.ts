@@ -1,6 +1,6 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import type { VideoSource, XPlayerProps } from '../../types'
-import { PopupHost } from '@115master/ui'
+import { PopupHost, useModal } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -17,22 +17,23 @@ import ControlHeader from './ControlHeader.vue'
 import ControlMask from './ControlMask.vue'
 import Controls from './index.vue'
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false, qualities: false },
+  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false },
   parameters: {
     controls: { disable: true },
     docs: {
       description: {
-        component: '单行播放器控制栏。音量胶囊向上扩展，更多设置在按钮上方的同一面板内切换，进度条的位置和长度保持稳定。',
+        component: '播放器控制栏。字幕从更多菜单进入播放器侧栏，其他设置在按钮上方切换；音量向上展开，窄屏时进度条独立一行。',
       },
     },
   },
   render: args => ({
     components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport },
     setup() {
+      const modal = useModal()
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [
@@ -70,8 +71,21 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
               ...Array.from({ length: 6 }, (_, index) => ({ id: `sample-${index}`, label: index === 0 ? '示例影片.2026.1080p.简体中文字幕' : `示例字幕 ${index + 3}`, srclang: 'zh', kind: 'subtitles' as const, format: 'srt', source: 'Thunder', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n示例']) })),
             ]
           : []),
-        subtitlesReady: ref(true),
-        subtitlesLoading: ref(false),
+        subtitlesReady: ref(args.subtitleState !== 'loading'),
+        subtitlesLoading: ref(args.subtitleState === 'loading'),
+        subtitlesFailedSources: ref(['failed', 'partial'].includes(args.subtitleState) ? ['迅雷'] : []),
+        onSubtitleRetry: async () => {
+          props.subtitlesLoading.value = true
+          await Promise.resolve()
+          props.subtitlesFailedSources!.value = []
+          props.subtitlesLoading.value = false
+          props.subtitlesReady.value = true
+        },
+        onSubtitlePick: async () => {
+          const selected = await modal.confirm({ title: '选择网盘字幕', content: '网盘字幕.srt', confirmText: '选择此文件' })
+          return selected ? { id: 'drive:subtitle', label: '网盘字幕.srt', format: 'srt', source: '网盘字幕', kind: 'subtitles', srclang: '', raw: new Blob(['1\n00:00:00,000 --> 00:00:02,000\n从网盘添加的台词']) } : null
+        },
+        subtitleAppearance: { size: 100, position: 24, style: 'background' },
         showPlaylist: false,
         volume: 60,
         muted: false,
@@ -86,9 +100,14 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         highSpeedSeekSeconds: 30,
         percentageSeek: 10,
       })
+      if (args.invalidSubtitle) {
+        props.subtitles.value?.push({ id: 'invalid', label: '损坏的字幕', srclang: '', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['没有时间信息']) })
+      }
       const ctx = usePlayerProvide({ rootRef: root, playerElementRef: root }, props, (event, value) => {
         if (event === 'update:disabledHDR' && typeof value === 'boolean')
           props.disabledHDR = value
+        if (event === 'update:subtitleAppearance' && typeof value === 'object' && value && 'size' in value)
+          props.subtitleAppearance = value
       })
       /** 媒体解码边界使用确定状态；控制栏、播放器 hooks 与 Popup Host 均使用真实实现。 */
       const core = reactive({
@@ -148,6 +167,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         </PopupHost>
         <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
+        <output aria-label="字幕显示偏好" class="sr-only">字号 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
       </div>
     `,
   }),
@@ -407,8 +427,7 @@ Default.test('keeps more settings and their detail pages anchored above the cont
     })
   }
   await stable()
-  await expect(settings.getByRole('button', { name: '字幕' })).toBeDisabled()
-  await expect(settings.getByRole('button', { name: '字幕' })).toHaveTextContent('未找到字幕')
+  await expect(settings.getByRole('button', { name: '字幕' })).toBeEnabled()
   await userEvent.click(settings.getByRole('button', { name: '倍速' }))
   await waitFor(() => expect(settings.getByRole('heading', { name: '倍速' })).toBeVisible())
   const speed = settings.getByRole('slider', { name: '播放倍速' })
@@ -512,105 +531,174 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
   await expect(trigger).toHaveFocus()
 })
 
-export const Subtitles = meta.story({ name: '字幕与倍速', args: { subtitles: true } })
+export const Subtitles = meta.story({ name: '字幕选择与阅读', args: { subtitles: true } })
+export const SubtitleLoading = meta.story({ name: '字幕查找中', args: { subtitles: true, subtitleState: 'loading' } })
+export const SubtitleFailure = meta.story({ name: '字幕获取失败', args: { subtitleState: 'failed' } })
+export const SubtitlePartialFailure = meta.story({ name: '部分字幕可用', args: { subtitles: true, subtitleState: 'partial' } })
+export const SubtitleInvalid = meta.story({ name: '字幕无法启用', args: { subtitles: true, invalidSubtitle: true } })
 
-Subtitles.test('seeks and uses the previewed subtitle while highlighting the current cue and preserving playback', async ({ canvasElement }) => {
+async function openSubtitlePanel(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
-  const documentPage = within(document.body)
+  const existing = canvas.queryByRole('complementary', { name: '字幕' })
+  if (existing)
+    return within(existing)
   await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-  const settings = within(await documentPage.findByRole('dialog', { name: '播放器更多设置' }))
-  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
-  await userEvent.click(await settings.findByRole('button', { name: '简体中文' }))
-  const view = settings.getByRole('button', { name: '查看 English' })
-  view.focus()
+  const more = within(await within(document.body).findByRole('dialog', { name: '播放器更多设置' }))
+  const entry = more.getByRole('button', { name: '字幕' })
+  await expect(entry).toBeEnabled()
+  await userEvent.click(entry)
+  return within(await canvas.findByRole('complementary', { name: '字幕' }))
+}
+
+async function selectSubtitle(canvasElement: HTMLElement, label: string) {
+  const settings = await openSubtitlePanel(canvasElement)
+  await userEvent.click(await settings.findByRole('button', { name: label }))
+  await waitFor(() => expect(within(canvasElement).getByRole('status', { name: '设置状态' })).toHaveTextContent(`字幕 ${label}`))
+  await expect(within(canvasElement).getByRole('complementary', { name: '字幕' })).toBeVisible()
+  await userEvent.click(settings.getByRole('button', { name: '关闭字幕面板' }))
+  await waitFor(() => expect(within(canvasElement).queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument())
+}
+
+Default.test('keeps the subtitle entry available when no subtitles were found', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const trigger = canvas.getByRole('button', { name: '更多' })
+  await expect(trigger).toBeEnabled()
+  const settings = await openSubtitlePanel(canvasElement)
+  await expect(settings.getByText('未找到字幕')).toBeVisible()
+  await userEvent.click(settings.getByRole('button', { name: '重新查找' }))
+  await expect(settings.getByText('未找到字幕')).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveFocus())
+})
+
+Subtitles.test('opens subtitle selection from more in the existing sidebar and keeps it open after switching', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  await expect(canvas.queryByRole('button', { name: '字幕' })).not.toBeInTheDocument()
+  const trigger = canvas.getByRole('button', { name: '更多' })
+  await userEvent.click(trigger)
+  const more = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
+  const entry = more.getByRole('button', { name: '字幕' })
+  entry.focus()
   await userEvent.keyboard('{Enter}')
+  const sidebar = await canvas.findByRole('complementary', { name: '字幕' })
+  const settings = within(sidebar)
+  const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+  await expect(page.queryByRole('dialog', { name: '播放器更多设置' })).not.toBeInTheDocument()
+  await expect(sidebar).not.toHaveAttribute('aria-modal')
+  await expect(sidebar.getBoundingClientRect().left).toBeGreaterThanOrEqual(viewport.getBoundingClientRect().right)
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停Space' }))
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放 / 进度 874')
+  await expect(sidebar).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '播放/暂停Space' }))
+  await userEvent.click(settings.getByRole('button', { name: '简体中文' }))
+  await waitFor(() => expect(settings.getByRole('button', { name: '简体中文' })).toHaveAttribute('aria-pressed', 'true'))
+  await expect(sidebar).toBeVisible()
+  await expect(settings.getByText('使用中')).toBeVisible()
+  await expect(settings.getByRole('button', { name: '查看 简体中文' })).toBeVisible()
+  await userEvent.click(settings.getByRole('button', { name: 'English' }))
+  await waitFor(() => expect(settings.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true'))
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 English')
+  const off = settings.getByRole('button', { name: '关闭字幕' })
+  await userEvent.click(off)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 关闭'))
+  await expect(sidebar).toBeVisible()
+  await expect(off).toHaveAttribute('aria-disabled', 'true')
+  await expect(off).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument())
+  await expect(trigger).toHaveFocus()
+})
+
+Subtitles.test('seeks from timestamps without applying the previewed subtitle or changing playback', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await selectSubtitle(canvasElement, '简体中文')
+  const settings = await openSubtitlePanel(canvasElement)
+  await userEvent.click(settings.getByRole('button', { name: '查看 English' }))
   const panel = await canvas.findByRole('complementary', { name: '字幕预览' })
   const preview = within(panel)
-  const english = await preview.findByRole('button', { name: /^跳转到 00:01:12\.040/ })
-  await userEvent.click(english)
+  await preview.findByText('Seek to this line')
+  await expect(preview.getByRole('status', { name: '播放使用的字幕' })).toHaveTextContent('简体中文')
+  await userEvent.click(preview.getByText('Seek to this line'))
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
+  const timestamp = preview.getByRole('button', { name: '跳转到 00:01:12.040' })
+  await userEvent.click(timestamp)
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 72.04')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(timestamp).toHaveAttribute('aria-current', 'time')
+  await userEvent.click(preview.getByRole('button', { name: '使用此字幕' }))
+  await waitFor(() => expect(preview.getByRole('button', { name: '使用中' })).toBeDisabled())
   await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 English')
-  await expect(english).toHaveAttribute('aria-current', 'time')
-  await expect(preview.getByRole('button', { name: '使用中' })).toBeDisabled()
-  await expect(preview.getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('English')
   await expect(panel).toBeVisible()
-
   await userEvent.click(canvas.getByRole('button', { name: '播放/暂停Space' }))
   await userEvent.selectOptions(preview.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
-  const chinese = await preview.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  const chinese = await preview.findByRole('button', { name: '跳转到 00:01:08.500' })
   chinese.focus()
   await userEvent.keyboard('{Enter}')
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放 / 进度 68.5')
-  await expect(chinese).toHaveAttribute('aria-current', 'time')
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
-  await expect(panel).toBeVisible()
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 English')
 })
 
-Subtitles.test('previews beside the video without applying, seeking or pausing and returns to the same subtitle action', async ({ canvasElement }) => {
+Subtitles.test('returns to the same list action while closing reading ends the task', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const page = within(document.body)
   const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
   const initialWidth = viewport.getBoundingClientRect().width
-  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-  const settings = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
-  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
-  await userEvent.click(await settings.findByRole('button', { name: '简体中文' }))
+  await selectSubtitle(canvasElement, '简体中文')
+  const settings = await openSubtitlePanel(canvasElement)
+  const listBounds = canvas.getByRole('complementary', { name: '字幕' }).getBoundingClientRect()
   const view = settings.getByRole('button', { name: '查看 示例字幕 8' })
   view.focus()
   await userEvent.keyboard('{Enter}')
-
-  const preview = within(await canvas.findByRole('complementary', { name: '字幕预览' }))
-  await preview.findByText('示例', { exact: true })
-  await expect(page.queryByRole('dialog', { name: '播放器更多设置' })).not.toBeInTheDocument()
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
-  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
-  await expect(preview.getByRole('button', { name: '关闭字幕预览' })).toHaveFocus()
+  const panel = await canvas.findByRole('complementary', { name: '字幕预览' })
+  const preview = within(panel)
+  const text = await preview.findByText('示例', { exact: true })
+  await expect(preview.getByRole('button', { name: '关闭台词面板' })).toHaveFocus()
   await expect(viewport.getBoundingClientRect().width).toBeLessThan(initialWidth)
-  await expect(canvas.getByRole('complementary', { name: '字幕预览' }).getBoundingClientRect().left).toBeGreaterThanOrEqual(viewport.getBoundingClientRect().right)
-
-  const text = preview.getByText('示例', { exact: true })
+  await expect(panel.getBoundingClientRect().left).toBeCloseTo(listBounds.left, 0)
+  await expect(panel.getBoundingClientRect().width).toBeCloseTo(listBounds.width, 0)
   const fullscreen = document.fullscreenElement
-  await userEvent.click(text)
   await userEvent.dblClick(text)
   await expect(fireEvent.contextMenu(text)).toBe(true)
   fireEvent.wheel(text, { deltaY: 120 })
   await expect(document.fullscreenElement).toBe(fullscreen)
   await expect(page.queryByRole('menu', { name: '播放器操作' })).not.toBeInTheDocument()
-  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('音量 60 / 有声 / 音轨 1 / 暂停 / 进度 0')
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('倍速 1 / 字幕 简体中文')
-
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
   preview.getByRole('tab', { name: '原文' }).focus()
   await userEvent.keyboard(' ')
   await expect(preview.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 0')
-  await userEvent.click(preview.getByRole('button', { name: '使用此字幕' }))
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 示例字幕 8')
-  await expect(preview.getByRole('button', { name: '使用中' })).toBeDisabled()
-  await userEvent.selectOptions(preview.getByRole('combobox', { name: '选择要预览的字幕' }), 'en')
-  await preview.findByText('Hello', { exact: true })
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 示例字幕 8')
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
+  await userEvent.click(preview.getByRole('button', { name: '返回字幕列表' }))
+  const returned = within(await page.findByRole('complementary', { name: '字幕' }))
+  await waitFor(() => expect(returned.getByRole('button', { name: '查看 示例字幕 8' })).toHaveFocus())
+  await expect(canvas.queryByRole('complementary', { name: '字幕预览' })).not.toBeInTheDocument()
+  await userEvent.click(returned.getByRole('button', { name: '查看 English' }))
+  const reading = within(await canvas.findByRole('complementary', { name: '字幕预览' }))
+  await reading.findByText('Hello', { exact: true })
   await userEvent.keyboard('{Escape}')
-
-  const returned = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
   await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕预览' })).not.toBeInTheDocument())
-  await expect(returned.getByRole('button', { name: '查看 示例字幕 8' })).toHaveFocus()
-  await expect(returned.getByRole('button', { name: '示例字幕 8' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument()
+  await expect(canvas.getByRole('button', { name: '更多' })).toHaveFocus()
   await expect(viewport.getBoundingClientRect().width).toBeCloseTo(initialWidth, 0)
 })
 
-Subtitles.test('keeps subtitle text readable below the video in a narrow viewport', async ({ canvasElement }) => {
+Subtitles.test('keeps subtitle selection and reading below the video on small screens', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const original = { width: window.innerWidth, height: window.innerHeight }
   const canvas = within(canvasElement)
   const documentPage = within(document.body)
   try {
     await page.viewport(390, 844)
-    await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-    const settings = within(await documentPage.findByRole('dialog', { name: '播放器更多设置' }))
-    await userEvent.click(settings.getByRole('button', { name: '字幕' }))
-    const view = await settings.findByRole('button', { name: '查看 English' })
-    view.focus()
-    await userEvent.keyboard('{Enter}')
+    const settings = await openSubtitlePanel(canvasElement)
+    const sidebar = canvas.getByRole('complementary', { name: '字幕' })
+    const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+    await expect(sidebar).not.toHaveAttribute('aria-modal')
+    await expect(documentPage.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(sidebar.getBoundingClientRect().top).toBeGreaterThanOrEqual(viewport.getBoundingClientRect().bottom)
+      expect(sidebar.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    })
+    await userEvent.click(settings.getByRole('button', { name: '查看 English' }))
     const panel = await canvas.findByRole('complementary', { name: '字幕预览' })
     const preview = within(panel)
     await preview.findByText('Hello', { exact: true })
@@ -621,172 +709,91 @@ Subtitles.test('keeps subtitle text readable below the video in a narrow viewpor
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
       expect(panel.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
     })
-    await userEvent.click(preview.getByRole('button', { name: '关闭字幕预览' }))
+    await userEvent.click(preview.getByRole('button', { name: '关闭台词面板' }))
     await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕预览' })).not.toBeInTheDocument())
-    await documentPage.findByRole('dialog', { name: '播放器更多设置' })
+    await expect(documentPage.queryByRole('dialog')).not.toBeInTheDocument()
   }
   finally {
     await page.viewport(original.width, original.height)
   }
 })
 
-Subtitles.test('moves subtitles into more while preserving selection and return focus', async ({ canvasElement }) => {
+Subtitles.test('reveals the current subtitle when reopening a long list without scrolling the page', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const page = within(document.body)
-  await expect(canvas.queryByRole('button', { name: /^字幕/ })).not.toBeInTheDocument()
-  await expect(canvas.queryByRole('button', { name: /^倍速/ })).not.toBeInTheDocument()
-  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-  const panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  const settings = within(panel)
-  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
-  const chinese = await settings.findByRole('button', { name: '简体中文' })
-  const disable = settings.getByRole('button', { name: '关闭字幕' })
-  await expect(disable).toBeDisabled()
-  await expect(within(settings.getByRole('group', { name: '字幕' })).queryByRole('button', { name: '关闭字幕' })).not.toBeInTheDocument()
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-  const footer = disable.getBoundingClientRect()
-  const last = settings.getByRole('button', { name: '示例字幕 8' })
-  last.focus()
-  await waitFor(() => {
-    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(disable.getBoundingClientRect().top)
-    expect(Math.abs(disable.getBoundingClientRect().y - footer.y)).toBeLessThanOrEqual(1)
-  })
-  chinese.focus()
-  await userEvent.keyboard('{Enter}')
-  await expect(chinese).toHaveAttribute('aria-pressed', 'true')
-  await expect(disable).toBeEnabled()
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
-  await expect(settings.getByRole('button', { name: '查看 简体中文' })).toBeEnabled()
-  await expect(settings.getByRole('button', { name: '下载 简体中文' })).toBeEnabled()
-  await expect(within(chinese).queryByRole('button')).not.toBeInTheDocument()
-  const view = settings.getByRole('button', { name: '查看 简体中文' })
-  const label = within(chinese).getByText('简体中文')
-  await expect(view.getBoundingClientRect().top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom)
-  await expect(chinese.getBoundingClientRect().right).toBeGreaterThan(view.getBoundingClientRect().right)
-  await expect(page.getAllByRole('dialog')).toHaveLength(1)
-  await userEvent.click(settings.getByRole('button', { name: '返回' }))
-  const entry = await settings.findByRole('button', { name: '字幕' })
-  await waitFor(() => expect(entry).toHaveFocus())
-  await expect(entry).toHaveTextContent('简体中文')
-  await userEvent.click(entry)
-  await userEvent.click(await settings.findByRole('button', { name: 'English' }))
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 English')
-  await userEvent.click(settings.getByRole('button', { name: '关闭字幕' }))
-  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 关闭')
-  await expect(settings.getByRole('button', { name: '关闭字幕' })).toBeDisabled()
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument())
-  await expect(canvas.getByRole('button', { name: '更多' })).toHaveFocus()
-})
-
-Subtitles.test('reveals the selected subtitle from the first frame when entering the list', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const page = within(document.body)
-  const trigger = canvas.getByRole('button', { name: '更多' })
-  await userEvent.click(trigger)
-  let panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  await userEvent.click(within(panel).getByRole('button', { name: '字幕' }))
-  const last = await within(panel).findByRole('button', { name: '示例字幕 8' })
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-  await expect(last.getBoundingClientRect().bottom).toBeGreaterThan(within(panel).getByRole('button', { name: '关闭字幕' }).getBoundingClientRect().top)
-  last.focus()
-  await userEvent.keyboard('{Enter}')
-  await expect(last).toHaveAttribute('aria-pressed', 'true')
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument())
-
-  await userEvent.click(trigger)
-  panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-  const settings = within(panel)
+  await selectSubtitle(canvasElement, '示例字幕 8')
   const scroll = window.scrollY
-
-  async function enter(name: string) {
-    function position() {
-      const bounds = settings.getByRole('button', { name }).getBoundingClientRect()
-      // 以行高归一化，区分弹窗整体缩放与列表内部的滚动。
-      return {
-        top: (bounds.top - settings.getByRole('heading', { name: '字幕' }).getBoundingClientRect().bottom) / bounds.height,
-        bottom: (settings.getByRole('button', { name: '关闭字幕' }).getBoundingClientRect().top - bounds.bottom) / bounds.height,
-      }
-    }
-    // 同步派发真实按钮的点击，在第一个绘制帧检查，不等待滚动到位。
-    fireEvent.click(settings.getByRole('button', { name: '字幕' }))
-    const first = await new Promise<{ top: number, bottom: number }>((resolve) => {
-      requestAnimationFrame(() => resolve(position()))
-    })
-    await expect(first.top).toBeGreaterThanOrEqual(0)
-    await expect(first.bottom).toBeGreaterThanOrEqual(0)
-    await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-    await expect(position().top).toBeCloseTo(first.top, 3)
-    await expect(window.scrollY).toBe(scroll)
-  }
-
-  await enter('示例字幕 8')
-  await expect(settings.getByRole('button', { name: '示例字幕 8' })).toHaveAttribute('aria-pressed', 'true')
-  await userEvent.click(settings.getByRole('button', { name: '返回' }))
-  await waitFor(() => expect(settings.getByRole('button', { name: '字幕' })).toHaveFocus())
-  await enter('示例字幕 8')
-  await userEvent.click(settings.getByRole('button', { name: '关闭字幕' }))
-  await userEvent.click(settings.getByRole('button', { name: '返回' }))
-  await waitFor(() => expect(settings.getByRole('button', { name: '字幕' })).toHaveFocus())
-  await enter('简体中文')
+  const settings = await openSubtitlePanel(canvasElement)
+  const selected = settings.getByRole('button', { name: '示例字幕 8' })
+  const panel = page.getByRole('complementary', { name: '字幕' })
+  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
+  await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected.getBoundingClientRect().top).toBeGreaterThanOrEqual(settings.getByRole('heading', { name: '字幕' }).getBoundingClientRect().bottom)
+  await expect(selected.getBoundingClientRect().bottom).toBeLessThanOrEqual(settings.getByRole('button', { name: '添加字幕' }).getBoundingClientRect().top)
+  await expect(window.scrollY).toBe(scroll)
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(canvas.getByRole('button', { name: '更多' })).toHaveFocus())
 })
 
-Subtitles.test('fades only the edges that have more content to scroll', async ({ canvasElement }) => {
-  await userEvent.click(within(canvasElement).getByRole('button', { name: '更多' }))
-  const panel = await within(document.body).findByRole('dialog', { name: '播放器更多设置' })
-  const settings = within(panel)
-  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
-  const group = await settings.findByRole('group', { name: '字幕' })
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
+SubtitleLoading.test('allows available subtitles to be selected while other sources are loading', async ({ canvasElement }) => {
+  const settings = await openSubtitlePanel(canvasElement)
+  await expect(settings.getByText('正在查找更多字幕，已有结果可以使用。')).toBeVisible()
+  await expect(settings.getByRole('button', { name: '简体中文' })).toBeEnabled()
+  await expect(settings.getByRole('button', { name: '重新查找' })).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(settings.getByRole('button', { name: '简体中文' }))
+  await waitFor(() => expect(within(canvasElement).getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文'))
+})
 
-  function viewport(element: HTMLElement) {
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-      if (getComputedStyle(parent).overflowY === 'auto')
-        return parent
-    }
-    throw new Error('Menu has no scroll viewport')
-  }
+SubtitleFailure.test('distinguishes fetch failure from no results and retries in place', async ({ canvasElement }) => {
+  const settings = await openSubtitlePanel(canvasElement)
+  await expect(settings.getByRole('alert')).toHaveTextContent('暂时无法获取字幕')
+  await expect(settings.queryByText('未找到字幕')).not.toBeInTheDocument()
+  await userEvent.click(settings.getByRole('button', { name: '重试查找' }))
+  await waitFor(() => expect(settings.getByText('未找到字幕')).toBeVisible())
+  await expect(settings.queryByRole('alert')).not.toBeInTheDocument()
+})
 
-  const scroll = viewport(group)
-  async function edges(top: boolean, bottom: boolean) {
-    await waitFor(() => {
-      /** 读取浏览器实际绘制的遮罩透明度，不依赖组件的滚动状态或实现类名。 */
-      const mask = getComputedStyle(scroll).maskImage
-      const colors = mask.match(/rgba?\([^)]+\)/g) ?? []
-      expect(colors.length).toBeGreaterThanOrEqual(2)
-      expect(colors[0]).toBe(top ? 'rgba(0, 0, 0, 0)' : 'rgb(0, 0, 0)')
-      expect(colors[colors.length - 1]).toBe(bottom ? 'rgba(0, 0, 0, 0)' : 'rgb(0, 0, 0)')
-    })
-  }
+SubtitlePartialFailure.test('retains usable subtitles when another source fails', async ({ canvasElement }) => {
+  const settings = await openSubtitlePanel(canvasElement)
+  await expect(settings.getByText('部分字幕暂时无法获取')).toBeVisible()
+  await expect(settings.getByRole('button', { name: '简体中文' })).toBeEnabled()
+  await userEvent.click(settings.getByRole('button', { name: '重试查找' }))
+  await waitFor(() => expect(settings.queryByText('部分字幕暂时无法获取')).not.toBeInTheDocument())
+  await expect(settings.getByRole('button', { name: '简体中文' })).toBeVisible()
+})
 
-  await expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight)
-  await edges(false, true)
-  scroll.scrollTo({ top: (scroll.scrollHeight - scroll.clientHeight) / 2, behavior: 'instant' })
-  await edges(true, true)
-  scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
-  await edges(true, false)
-  scroll.scrollTo({ top: 0, behavior: 'instant' })
-  await edges(false, true)
+SubtitleInvalid.test('shows selection failure while retaining the subtitle already in use', async ({ canvasElement }) => {
+  await selectSubtitle(canvasElement, '简体中文')
+  const settings = await openSubtitlePanel(canvasElement)
+  const invalid = settings.getByRole('button', { name: '损坏的字幕' })
+  invalid.focus()
+  await userEvent.keyboard('{Enter}')
+  await waitFor(() => expect(settings.getByRole('alert')).toHaveTextContent('没有可显示的台词'))
+  await expect(within(canvasElement).getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文')
+  await expect(settings.getByRole('button', { name: '简体中文' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(settings.getByRole('button', { name: '重试启用' })).toBeEnabled()
+})
 
-  await userEvent.click(settings.getByRole('button', { name: '返回' }))
-  await userEvent.click(await settings.findByRole('button', { name: '倍速' }))
-  await settings.findByRole('slider', { name: '播放倍速' })
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-  await waitFor(() => expect(scroll.scrollHeight).toBe(scroll.clientHeight))
-  await edges(false, false)
+Subtitles.test('opens the same subtitle panel from the header and restores focus', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  await selectSubtitle(canvasElement, '示例字幕 8')
+  const entry = canvas.getByRole('button', { name: '选择字幕：示例字幕 8' })
+  await userEvent.click(entry)
+  const panel = within(await page.findByRole('complementary', { name: '字幕' }))
+  await expect(panel.getByRole('button', { name: '示例字幕 8' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(entry).toHaveFocus())
 })
 
 Subtitles.test('keeps subtitle information in the header clear of expanded volume', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const page = within(document.body)
-  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-  const settings = within(await page.findByRole('dialog', { name: '播放器更多设置' }))
-  await userEvent.click(settings.getByRole('button', { name: '字幕' }))
+  const settings = await openSubtitlePanel(canvasElement)
   await userEvent.click(await settings.findByRole('button', { name: '简体中文' }))
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument())
+  await expect(page.queryByRole('dialog')).not.toBeInTheDocument()
 
   const details = canvas.getByRole('group', { name: '当前字幕' })
   await waitFor(() => expect(details).toBeVisible())
@@ -841,38 +848,112 @@ Subtitles.test('keeps subtitle information in the header clear of expanded volum
   await expect(details).toBeVisible()
 })
 
-Subtitles.test('opens subtitle selection directly from the header', async ({ canvasElement }) => {
+Subtitles.test('adjusts subtitle timing independently and keeps display preferences across selections', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const page = within(document.body)
-  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
-  let panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  await userEvent.click(within(panel).getByRole('button', { name: '字幕' }))
-  const last = await within(panel).findByRole('button', { name: '示例字幕 8' })
-  last.focus()
-  await userEvent.keyboard('{Enter}')
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument())
+  await selectSubtitle(canvasElement, '简体中文')
+  let panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '时间与显示' }))
+  await panel.findByRole('group', { name: '时间与显示' })
+  await userEvent.click(panel.getByRole('button', { name: '延后 0.5 秒' }))
+  await expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('延后 0.5 秒')
+  fireEvent.input(panel.getByRole('slider', { name: '字幕字号' }), { target: { value: '120' } })
+  fireEvent.input(panel.getByRole('slider', { name: '字幕底部距离' }), { target: { value: '40' } })
+  await userEvent.click(panel.getByRole('radio', { name: '描边' }))
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字号 120 / 底部距离 40 / 样式 outline')
+  await userEvent.click(panel.getByRole('button', { name: '返回字幕列表' }))
+  await userEvent.click(await panel.findByRole('button', { name: 'English' }))
+  panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '时间与显示' }))
+  await waitFor(() => expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('与视频同步'))
+  await expect(panel.getByRole('slider', { name: '字幕字号' })).toHaveValue('120')
+  await userEvent.click(panel.getByRole('button', { name: '返回字幕列表' }))
+  await userEvent.click(await panel.findByRole('button', { name: '简体中文' }))
+  panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '时间与显示' }))
+  await waitFor(() => expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('延后 0.5 秒'))
+  await userEvent.click(panel.getByRole('button', { name: '恢复同步' }))
+  await expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('与视频同步')
+})
 
-  const entry = canvas.getByRole('button', { name: '选择字幕：示例字幕 8' })
-  await userEvent.click(entry)
-  panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  const selected = await within(panel).findByRole('button', { name: '示例字幕 8' })
-  await expect(selected).toHaveAttribute('aria-pressed', 'true')
-  await Promise.allSettled(panel.getAnimations({ subtree: true }).map(animation => animation.finished))
-  await expect(selected.getBoundingClientRect().top).toBeGreaterThanOrEqual(within(panel).getByRole('heading', { name: '字幕' }).getBoundingClientRect().bottom)
-  await expect(selected.getBoundingClientRect().bottom).toBeLessThanOrEqual(within(panel).getByRole('button', { name: '关闭字幕' }).getBoundingClientRect().top)
-  await expect(page.getAllByRole('dialog')).toHaveLength(1)
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument())
-  await expect(entry).toHaveFocus()
+Default.test('adds a local subtitle without search results and leaves failed imports recoverable', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '添加字幕' }))
+  const file = await panel.findByLabelText('选择本地字幕文件')
+  await userEvent.upload(file, new File(['没有台词时间'], '无效.srt', { type: 'text/plain' }))
+  await expect(await panel.findByRole('alert')).toHaveTextContent('没有可显示的台词')
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 关闭')
+  await userEvent.upload(file, new File(['1\n00:00:00,000 --> 00:00:02,000\n手动添加的台词'], '我的字幕.srt', { type: 'text/plain' }))
+  await waitFor(() => expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 我的字幕.srt'))
+  await expect(await panel.findByRole('button', { name: '我的字幕.srt' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(panel.getByRole('button', { name: '查看 我的字幕.srt' }))
+  await expect(await canvas.findByText('手动添加的台词', { exact: true })).toBeVisible()
+})
 
+Subtitles.test('adds a subtitle chosen from the drive and returns to the list', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await selectSubtitle(canvasElement, '简体中文')
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '添加字幕' }))
+  await userEvent.click(await panel.findByRole('button', { name: '从网盘选择' }))
+  const picker = within(await within(document.body).findByRole('dialog', { name: '选择网盘字幕' }))
+  await userEvent.click(await picker.findByRole('button', { name: '选择此文件' }))
+  await waitFor(() => expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 网盘字幕.srt'))
+  const returned = within(await within(document.body).findByRole('complementary', { name: '字幕' }))
+  await expect(await returned.findByRole('button', { name: '网盘字幕.srt' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+Subtitles.test('keeps keyboard focus inside settings and returns to the originating action', async ({ canvasElement }) => {
+  const panel = await openSubtitlePanel(canvasElement)
+  const action = panel.getByRole('button', { name: '时间与显示' })
+  action.focus()
   await userEvent.keyboard('{Enter}')
-  panel = await page.findByRole('dialog', { name: '播放器更多设置' })
-  const chinese = await within(panel).findByRole('button', { name: '简体中文' })
-  chinese.focus()
+  await waitFor(() => expect(panel.getByRole('group', { name: '时间与显示' })).toBeVisible())
+  await expect(within(document.body).getByRole('complementary', { name: '字幕' })).toContainElement(document.activeElement as HTMLElement)
+  const back = panel.getByRole('button', { name: '返回字幕列表' })
+  back.focus()
   await userEvent.keyboard('{Enter}')
-  await expect(canvas.getByRole('button', { name: '选择字幕：简体中文' })).toBeInTheDocument()
-  await userEvent.click(within(panel).getByRole('button', { name: '关闭字幕' }))
-  await waitFor(() => expect(canvas.queryByRole('button', { name: /^选择字幕：/ })).not.toBeInTheDocument())
-  await expect(within(panel).getByRole('button', { name: '关闭字幕' })).toBeDisabled()
+  await waitFor(() => expect(panel.getByRole('button', { name: '时间与显示' })).toHaveFocus())
+  await userEvent.click(panel.getByRole('button', { name: '添加字幕' }))
+  await waitFor(() => expect(panel.getByRole('group', { name: '添加字幕' })).toBeVisible())
+  await expect(within(document.body).getByRole('complementary', { name: '字幕' })).toContainElement(document.activeElement as HTMLElement)
+  await userEvent.click(panel.getByRole('button', { name: '返回字幕列表' }))
+  await waitFor(() => expect(panel.getByRole('button', { name: '添加字幕' })).toHaveFocus())
+})
+
+Subtitles.test('returns from a cancelled drive picker to the subtitle sidebar on small screens', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const body = within(document.body)
+  try {
+    await page.viewport(390, 844)
+    const panel = await openSubtitlePanel(canvasElement)
+    await userEvent.click(panel.getByRole('button', { name: '添加字幕' }))
+    await userEvent.click(await panel.findByRole('button', { name: '从网盘选择' }))
+    const picker = within(await body.findByRole('dialog', { name: '选择网盘字幕' }))
+    await userEvent.click(picker.getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: '选择网盘字幕' })).not.toBeInTheDocument())
+    const restored = within(await body.findByRole('complementary', { name: '字幕' }))
+    await waitFor(() => expect(restored.getByRole('button', { name: '从网盘选择' })).toHaveFocus())
+    await expect(restored.queryByRole('alert')).not.toBeInTheDocument()
+    await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 关闭')
+    await userEvent.click(restored.getByRole('button', { name: '关闭字幕面板' }))
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
+
+Subtitles.test('restores focus after cancelling the desktop drive picker', async ({ canvasElement }) => {
+  const panel = await openSubtitlePanel(canvasElement)
+  const body = within(document.body)
+  await userEvent.click(panel.getByRole('button', { name: '添加字幕' }))
+  await userEvent.click(await panel.findByRole('button', { name: '从网盘选择' }))
+  const picker = within(await body.findByRole('dialog', { name: '选择网盘字幕' }))
+  await userEvent.click(picker.getByRole('button', { name: '取消' }))
+  const restored = await body.findByRole('complementary', { name: '字幕' })
+  await Promise.allSettled(restored.getAnimations({ subtree: true }).map(animation => animation.finished))
+  await waitFor(() => expect(within(restored).getByRole('button', { name: '从网盘选择' })).toHaveFocus())
+  await expect(within(restored).queryByRole('alert')).not.toBeInTheDocument()
 })

@@ -8,11 +8,18 @@ import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import Subtitle from '../index.vue'
 
+const assFailure = vi.hoisted(() => ({ active: false, clocks: [] as HTMLVideoElement[] }))
+
 vi.mock('assjs', () => ({
   default: class {
     private element = document.createElement('div')
 
-    constructor(content: string, _video: HTMLVideoElement, options: { container: HTMLElement }) {
+    constructor(content: string, video: HTMLVideoElement, options: { container: HTMLElement }) {
+      if (assFailure.active)
+        throw new Error('ASS render failed')
+      assFailure.clocks.push(video)
+      /** jsdom 不提供 Web Animations；此替身仅验证传给 ASS 的媒体时钟。 */
+      options.container.getAnimations = () => []
       this.element.textContent = content
       options.container.append(this.element)
     }
@@ -29,6 +36,8 @@ afterEach(() => {
   app?.unmount()
   app = undefined
   vi.unstubAllGlobals()
+  assFailure.active = false
+  assFailure.clocks = []
 })
 
 function deferred<T>() {
@@ -64,6 +73,7 @@ async function settle() {
 async function mount(initial: SubtitleTrack | null = null) {
   const host = document.createElement('div')
   const current = shallowRef<SubtitleTrack | null>(initial)
+  const delay = shallowRef(0)
   const core = reactive({
     currentTime: 2,
     paused: true,
@@ -74,11 +84,13 @@ async function mount(initial: SubtitleTrack | null = null) {
     getRenderElement: () => null,
   })
   const logger = { error: vi.fn(), warn: vi.fn() }
+  const reportRenderError = vi.fn()
   app = createApp({
     setup() {
       const ctx = {
         refs: { rootRef: shallowRef(host), playerElementRef: shallowRef(host) },
-        subtitles: { current },
+        subtitles: { current, delay, reportRenderError },
+        rootProps: {},
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom: shallowRef('0px') },
         eventMitt: new EventMitt(),
@@ -90,7 +102,7 @@ async function mount(initial: SubtitleTrack | null = null) {
   })
   app.mount(host)
   await settle()
-  return { host, current, core, logger }
+  return { host, current, delay, core, logger, reportRenderError }
 }
 
 it('loads an already selected SRT track when mounted and follows playback time', async () => {
@@ -108,6 +120,57 @@ it('keeps VTT cue text visible only during its time range', async () => {
   core.currentTime = 5
   await nextTick()
   expect(host.textContent).not.toContain('VTT 字幕')
+})
+
+it.each(['srt', 'vtt'])('updates %s cue timing immediately when subtitles are delayed or advanced', async (format) => {
+  const text = format === 'srt' ? srt('时间调整字幕') : 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n时间调整字幕\n'
+  const { host, delay, core } = await mount(track(text, format))
+  await vi.waitFor(() => expect(host.textContent).toContain('时间调整字幕'))
+  delay.value = 1.5
+  await nextTick()
+  expect(host.textContent).not.toContain('时间调整字幕')
+  expect(core.currentTime).toBe(2)
+  core.currentTime = 2.5
+  await nextTick()
+  expect(host.textContent).toContain('时间调整字幕')
+  core.currentTime = 5.5
+  await nextTick()
+  expect(host.textContent).not.toContain('时间调整字幕')
+
+  core.currentTime = 0.5
+  delay.value = -0.5
+  await nextTick()
+  expect(host.textContent).toContain('时间调整字幕')
+  delay.value = 0
+  await nextTick()
+  expect(host.textContent).not.toContain('时间调整字幕')
+  expect(core.currentTime).toBe(0.5)
+})
+
+it('updates the ASS media clock and refreshes paused dialogue when the subtitle delay changes', async () => {
+  const { delay, core } = await mount(track('[Script Info]\nScriptType: v4.00+\n', 'ass'))
+  await vi.waitFor(() => expect(assFailure.clocks).toHaveLength(1))
+  const clock = assFailure.clocks[0]!
+  const seek = vi.fn()
+  clock.addEventListener('seeking', seek)
+  expect(clock.currentTime).toBe(2)
+  delay.value = 1.5
+  await nextTick()
+  expect(clock.currentTime).toBe(0.5)
+  expect(seek).toHaveBeenCalledOnce()
+  delay.value = -0.5
+  await nextTick()
+  expect(clock.currentTime).toBe(2.5)
+  expect(seek).toHaveBeenCalledTimes(2)
+  expect(core.currentTime).toBe(2)
+  expect(core.paused).toBe(true)
+  expect(assFailure.clocks).toHaveLength(1)
+
+  app?.unmount()
+  app = undefined
+  delay.value = 0
+  await nextTick()
+  expect(seek).toHaveBeenCalledTimes(2)
 })
 
 it('clears the previous subtitle while loading another and ignores older results', async () => {
@@ -214,4 +277,22 @@ it.each(['disable', 'unmount'] as const)('cancels a URL request on %s and ignore
   await settle()
   expect(host.textContent).not.toContain('过期网络字幕')
   expect(logger.error).not.toHaveBeenCalled()
+})
+
+it('reports ASS rendering failure to subtitle selection without failing the video', async () => {
+  assFailure.active = true
+  const subtitle = track('[Script Info]\nScriptType: v4.00+\n', 'ass')
+  const { reportRenderError, core } = await mount(subtitle)
+  await vi.waitFor(() => expect(reportRenderError).toHaveBeenCalledWith(subtitle.id, expect.any(Error)))
+  expect(core.currentTime).toBe(2)
+})
+
+it('reports unsupported formats and URL failures to subtitle selection', async () => {
+  const { current, reportRenderError } = await mount()
+  const unsupported = track('unsupported', 'unknown')
+  current.value = unsupported
+  await vi.waitFor(() => expect(reportRenderError).toHaveBeenCalledWith(unsupported.id, expect.any(Error)))
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  current.value = { ...track('remote'), raw: undefined, url: 'https://example.com/missing.srt' }
+  await vi.waitFor(() => expect(reportRenderError).toHaveBeenCalledWith('remote', expect.any(Error)))
 })

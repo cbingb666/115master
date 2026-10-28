@@ -8,7 +8,7 @@
     <div
       v-if="show"
       ref="controlHeaderRef"
-      :class="[styles.root, subtitles.previewed.value && 'max-sm:hidden @max-[24rem]/player:hidden']"
+      :class="[styles.root, subtitles.panelOpen.value && 'max-sm:hidden @max-[24rem]/player:hidden']"
     >
       <div
         :class="[

@@ -44,3 +44,111 @@ it('高亮播放时间内的台词，包含起点、排除终点，并支持重�
     expected.forEach((text, index) => expect(active[index]).toContain(text))
   }
 })
+
+it('点击台词只阅读，只有时间按钮跳转，使用字幕后继续阅读', async () => {
+  const currentId = ref('zh')
+  const seek = vi.fn()
+  const close = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'zh', label: '简体中文', format: 'srt' }, { id: 'en', label: 'English', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\nHello'])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'en',
+      currentId: currentId.value,
+      canApply: true,
+      canSeek: true,
+      load,
+      onSeek: seek,
+      onApply: (id: string) => currentId.value = id,
+      onClose: close,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  const line = [...host.querySelectorAll<HTMLElement>('li *')].find(element => element.textContent === 'Hello')!
+  expect(line).toBeDefined()
+  line.click()
+  expect(seek).not.toHaveBeenCalled()
+  expect(currentId.value).toBe('zh')
+
+  const time = host.querySelector<HTMLButtonElement>('button[aria-label^="跳转到"]')!
+  time.click()
+  expect(seek).toHaveBeenCalledWith(1)
+  expect(currentId.value).toBe('zh')
+  expect(time.textContent).not.toContain('Hello')
+  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
+  const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
+  apply.click()
+  await nextTick()
+  expect(currentId.value).toBe('en')
+  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('English')
+  expect(host.querySelector('aside')).not.toBeNull()
+  expect(close).not.toHaveBeenCalled()
+})
+
+it('播放器可返回字幕列表或单独关闭台词面板', async () => {
+  const back = vi.fn()
+  const close = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'zh', label: '简体中文', format: 'srt' }],
+      previewId: 'zh',
+      canReturn: true,
+      canApply: true,
+      load: async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\n你好']),
+      onBack: back,
+      onClose: close,
+    }),
+  })
+  app.mount(host)
+  await nextTick()
+  const returnButton = host.querySelector<HTMLButtonElement>('button[aria-label="返回字幕列表"]')
+  expect(returnButton).not.toBeNull()
+  returnButton!.click()
+  expect(back).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
+  host.querySelector<HTMLButtonElement>('button[aria-label="关闭台词面板"]')!.click()
+  expect(close).toHaveBeenCalledOnce()
+  expect(back).toHaveBeenCalledOnce()
+})
+
+it('启用期间保留原字幕信息，失败后可重试当前预览字幕', async () => {
+  const applyPending = ref(true)
+  const applyError = ref<string | null>(null)
+  const apply = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'zh', label: '简体中文', format: 'srt' }, { id: 'en', label: 'English', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\nHello'])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'en',
+      currentId: 'zh',
+      canApply: true,
+      applyPending: applyPending.value,
+      applyError: applyError.value,
+      load,
+      onApply: apply,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  const pending = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '正在启用…')
+  expect(pending).toBeDefined()
+  expect(pending!.disabled).toBe(true)
+  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
+  applyPending.value = false
+  applyError.value = '字幕加载失败，请重试'
+  await nextTick()
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('字幕加载失败，请重试')
+  const retry = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '重试启用')!
+  expect(retry.disabled).toBe(false)
+  retry.click()
+  expect(apply).toHaveBeenCalledWith('en')
+})

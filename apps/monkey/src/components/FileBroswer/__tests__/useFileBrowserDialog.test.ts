@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { VNode } from 'vue'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useFileBrowserDialog } from '../useFileBrowserDialog'
 
@@ -39,5 +40,58 @@ it('uses upload wording when choosing an upload destination', async () => {
     confirmText: '上传到此目录',
   }))
   await expect(result).resolves.toBe(false)
+  expect(mocks.dispose).toHaveBeenCalledOnce()
+})
+
+it('offers a single-file picker and returns cancellation without choosing a directory', async () => {
+  await expect(useFileBrowserDialog().pick({
+    intent: 'file',
+    initialCid: '42',
+    title: '选择字幕',
+    extensions: ['srt', 'vtt', 'ass'],
+  })).resolves.toBe(false)
+
+  expect(mocks.modal.open).toHaveBeenCalledWith(expect.objectContaining({
+    label: '选择字幕',
+    showConfirm: false,
+    showCancel: true,
+  }))
+  expect(mocks.dispose).toHaveBeenCalledOnce()
+})
+
+it('returns the chosen file only after the picker closes', async () => {
+  let finish!: (value: { reason: string }) => void
+  const close = vi.fn()
+  mocks.modal.open.mockReturnValue({ close, closed: new Promise(resolve => finish = resolve) })
+  const chosen = { fc: 1, fid: 'subtitle-1', n: '字幕.SRT', ico: 'srt', pc: 'pick-1' }
+  const result = useFileBrowserDialog().pick({ intent: 'file', initialCid: '42', extensions: ['srt'] })
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const content: VNode = options.content()
+  const browser = (content.children as VNode[])[0]!
+
+  browser.props?.onPickFile(chosen)
+  expect(close).toHaveBeenCalledOnce()
+  finish({ reason: 'dismiss' })
+  await expect(result).resolves.toEqual(chosen)
+  expect(mocks.dispose).toHaveBeenCalledOnce()
+})
+
+it.each(['save', 'upload', 'move'] as const)('keeps the %s directory selection result', async (intent) => {
+  let finish!: (value: { reason: string }) => void
+  mocks.modal.open.mockReturnValue({ close: vi.fn(), closed: new Promise(resolve => finish = resolve) })
+  const picker = useFileBrowserDialog()
+  const result = intent === 'move'
+    ? picker.pick({ intent, initialCid: '42' })
+    : picker.pick({ intent, initialCid: '42' })
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const content: VNode = options.content()
+  const browser = (content.children as VNode[])[0]!
+  browser.props!.currentPathRef.value = [{ cid: '42', name: '电影' }]
+  options.onConfirm()
+  finish({ reason: 'confirm' })
+
+  await expect(result).resolves.toEqual(intent === 'move'
+    ? { cid: '42' }
+    : { cid: '42', path: [{ cid: '42', name: '电影' }] })
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })

@@ -12,14 +12,15 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('阅读字幕时保留播放器操作，关闭预览后恢复自动隐藏', async () => {
+it('字幕列表打开时保留播放器操作，关闭侧栏后恢复自动隐藏', async () => {
   vi.useFakeTimers()
-  const previewed = shallowRef<PlayerContext['subtitles']['previewed']['value']>(null)
+  const panelOpen = ref(false)
   const host = document.createElement('div')
   const ctx = {
     refs: { rootRef: shallowRef(null) },
     rootPropsVm: { showPlaylist: ref(false) },
-    subtitles: { previewed },
+    subtitles: { previewed: shallowRef(null), panelOpen },
+    modal: { active: ref(false) },
   } as unknown as PlayerContext
   let controls: ReturnType<typeof useControls>
   app = createApp({
@@ -29,14 +30,51 @@ it('阅读字幕时保留播放器操作，关闭预览后恢复自动隐藏', a
     },
   })
   app.mount(host)
-  previewed.value = { id: 'zh', label: '中文', srclang: 'zh', kind: 'subtitles', format: 'srt', raw: new Blob(['你好']) }
+  panelOpen.value = true
   controls!.wake()
   await vi.advanceTimersByTimeAsync(1100)
   expect(host.textContent).toBe('播放器操作可用')
 
-  previewed.value = null
+  panelOpen.value = false
   await nextTick()
   await vi.advanceTimersByTimeAsync(1100)
   await nextTick()
+  expect(host.textContent).toBe('播放器操作已隐藏')
+})
+
+it('字幕抽屉打开时不因计时或鼠标离开而隐藏，关闭后恢复自动隐藏', async () => {
+  vi.useFakeTimers()
+  const modalActive = ref(false)
+  const host = document.createElement('div')
+  const ctx = {
+    refs: { rootRef: shallowRef(host) },
+    rootPropsVm: { showPlaylist: ref(false) },
+    subtitles: { previewed: shallowRef(null), panelOpen: ref(false) },
+    modal: { active: modalActive },
+  } as unknown as PlayerContext
+  let controls: ReturnType<typeof useControls>
+  app = createApp({
+    setup() {
+      controls = useControls(ctx)
+      return () => h('output', controls.visible.value ? '播放器操作可用' : '播放器操作已隐藏')
+    },
+  })
+  app.mount(host)
+  controls!.wake()
+  await vi.advanceTimersByTimeAsync(500)
+  modalActive.value = true
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(1100)
+  expect(host.textContent).toBe('播放器操作可用')
+
+  host.dispatchEvent(new MouseEvent('mouseleave'))
+  await vi.advanceTimersByTimeAsync(50)
+  expect(host.textContent).toBe('播放器操作可用')
+
+  modalActive.value = false
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(500)
+  expect(host.textContent).toBe('播放器操作可用')
+  await vi.advanceTimersByTimeAsync(600)
   expect(host.textContent).toBe('播放器操作已隐藏')
 })

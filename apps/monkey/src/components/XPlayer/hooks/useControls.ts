@@ -52,7 +52,8 @@ export function useControls(ctx: PlayerContext) {
       || focused.value
       || isDragging.value
       || hasOpenPopup.value
-      || !!ctx.subtitles.previewed.value
+      || ctx.modal.active.value
+      || ctx.subtitles.panelOpen.value
       || ctx.rootPropsVm.showPlaylist.value,
   )
 
@@ -119,8 +120,8 @@ export function useControls(ctx: PlayerContext) {
     startAutoHideTimer()
   }
 
-  watch([ctx.rootPropsVm.showPlaylist, ctx.subtitles.previewed], ([playlist, preview]) => {
-    if (playlist || preview) {
+  watch([ctx.rootPropsVm.showPlaylist, ctx.subtitles.panelOpen, ctx.modal.active], ([playlist, subtitlePanel, modal]) => {
+    if (playlist || subtitlePanel || modal) {
       show()
       stopAutoHideTimer()
       return

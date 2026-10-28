@@ -97,10 +97,19 @@ export interface SubtitleBase {
   source?: string
   /** 字幕来源 ICON */
   sourceIcon?: string
+  /** 字幕延后秒数；负值为提前 */
+  delay?: number
 }
 
 /** 字幕 */
 export type Subtitle = RequireAtLeastOne<SubtitleBase, 'url' | 'raw'>
+
+/** 普通文本字幕的显示偏好。ASS 沿用文件内的排版。 */
+export interface SubtitleAppearance {
+  size: number
+  position: number
+  style: 'background' | 'outline'
+}
 
 /**
  * 播放器属性
@@ -122,6 +131,14 @@ export interface XPlayerProps {
   subtitlesReady: Ref<boolean>
   /** 字幕加载中 */
   subtitlesLoading: Ref<boolean>
+  /** 暂时无法获取字幕的来源 */
+  subtitlesFailedSources?: Ref<string[]>
+  /** 重新查找字幕 */
+  onSubtitleRetry?: () => Promise<unknown>
+  /** 选择一份网盘字幕；取消返回 null */
+  onSubtitlePick?: () => Promise<Subtitle | null>
+  /** 字幕显示偏好 */
+  subtitleAppearance?: SubtitleAppearance
   /** 上次播放时间 */
   lastTime?: number
   /** 自动缓冲缩略图 */
@@ -179,6 +196,8 @@ export interface XPlayerProps {
 }
 
 export interface XPlayerEmit {
+  /** 字幕显示偏好 */
+  'update:subtitleAppearance': [SubtitleAppearance]
   /** 播放列表 */
   'update:showPlaylist': [boolean]
   /** 音量 */

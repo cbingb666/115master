@@ -22,6 +22,7 @@
           v-model:seek-seconds="preferences.seekSeconds"
           v-model:high-speed-seek-seconds="preferences.highSpeedSeekSeconds"
           v-model:percentage-seek="preferences.percentageSeek"
+          v-model:subtitle-appearance="preferences.subtitleAppearance"
           :class="[styles.player.video]"
           :style="{
             aspectRatio,
@@ -31,6 +32,9 @@
           :last-time="DataHistory.lastTime.value"
           :subtitles-loading="DataSubtitles.isLoading"
           :subtitles-ready="DataSubtitles.isReady"
+          :subtitles-failed-sources="DataSubtitles.failedSources"
+          :on-subtitle-retry="DataSubtitles.retry"
+          :on-subtitle-pick="subtitleImport.pick"
           :shortcuts-ext="extShortcuts"
           :context-menu-groups="contextActions"
           :has-previous="hasPrevious"
@@ -211,6 +215,7 @@ import { useParamsVideoPage } from './data/useParamsVideoPage'
 import { useDataSubtitles } from './data/useSubtitlesData'
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
+import { useSubtitleImport } from './useSubtitleImport'
 
 const styles = clsx({
   // 容器样式
@@ -261,6 +266,7 @@ const DataSubtitles = useDataSubtitles()
 const DataMovieInfo = useDataMovieInfo()
 /** 文件信息 */
 const DataFileInfo = useDataFileInfo()
+const subtitleImport = useSubtitleImport({ initialCid: () => DataFileInfo.isReady ? DataFileInfo.state.parent_id : '0' })
 /** 播放列表 */
 const DataPlaylist = useDataPlaylist()
 /** 历史记录 */
@@ -715,7 +721,7 @@ async function loadData(pickCode: string, isFirst: boolean, active: () => boolea
         DataMovieInfo.javBusState.execute(0, avNumber)
       }
       // 加载字幕
-      DataSubtitles.execute(0, pickCode, res.file_name, avNumber)
+      DataSubtitles.execute(0, pickCode, res.file_name, avNumber ?? '')
 
       // 加载播放列表（cid 变化时或首次加载）
       if (res.parent_id && shouldLoadPlaylist) {

@@ -17,7 +17,7 @@
         type="button"
         :class="styles.button"
         :aria-label="`选择字幕：${currentSubtitle.label}`"
-        aria-haspopup="dialog"
+        :aria-expanded="subtitles.panelOpen.value"
         @click="eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)"
       >
         <Icon :name="I.SUBTITLES" size="sm" :class="styles.icon" role="img" aria-label="字幕" aria-hidden="false" />

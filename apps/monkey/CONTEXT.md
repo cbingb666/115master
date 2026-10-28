@@ -80,6 +80,7 @@ src/
 - `app/driveHistory.ts` 跟踪浏览器 history entry；每次文件页访问持有自己的会话，`_modal` / `fb_cid` 弹窗历史共享底层文件页。后退直接显示原页面和原滚动容器，不重新挂载、不请求列表；前进到另一个已有文件页会话显式刷新，弹窗前进/后退不刷新底层列表。
 - `DriveHistoryHost` 保留可达历史会话的页面实例、独立滚动容器和虚拟列表测量；隐藏页面保持布局尺寸并以 `inert` 停止交互。失活容器以无过渡的 `opacity: 0` 立即隐藏整个子树，不能只依赖 `visibility: hidden`，否则空状态或缩略图自身的显隐过渡会短暂穿透隐藏容器。新导航分支截断前进历史后，只释放已不可达的会话。这些状态仅在当前文档生命周期内保留，整页重载不恢复。
 - 文件浏览器弹窗由 `FileBroswer` 宿主保留每次访问的 `FileBrowserView`，缓存范围是本次打开弹窗；后退显示原列表与滚动容器，前进到已有的另一访问显式刷新。`useQueryNav` 用独立的 `history.state` 标记识别弹窗记录，沿用同一 Router 的浏览器历史；`fb_cid` / `_modal` 变化不创建底层网盘页会话，关闭时清理弹窗导航监听与历史方法封装。无 Router 的场景使用 `useStackNav` 的内存访问栈。
+- `useFileBrowserDialog().pick()` 的 `move / save / upload` 选择目标目录，`file` 选择单个文件并返回 `FileItem`；取消返回 `false`。文件模式用 `extensions` 限制可选格式，目录仍用于导航，不支持的文件保留禁用说明；选择文件不打开其原始链接。
 - 网盘页 `drive.tsx` 用 `ActionMenuGroup` 声明式描述操作，由 `@115master/ui` 的 `ActionMenu` 渲染；同一分组也供 `ActionBar` 消费。
 
 ### 状态管理：Pinia store + hooks 组合
@@ -132,6 +133,9 @@ export const drive115 = new Drive115({
 - 播放内核：`@libmedia/avplayer` + `hls.js` + `m3u8-parser`；`utils/clipper/` 提供 m3u8 剪辑。
 - 视频页（`pages/video/index.vue`）通过 `data/useData*` 组合数据：文件信息、播放历史、书签、影片信息（jav 源）、播放列表、字幕（`@115master/subtitle-source`）、缩略图、视频源、用户偏好。
 - 播放器偏好 UI 由应用级 `components/Preferences/` 承载；XPlayer 只发出打开“播放”或“快捷键”偏好的意图，不持有应用级 Dialog。
+- 字幕选择、台词预览和时间跳转分别由 `useSubtitles` 管理；预览不会启用字幕。每份字幕独立保存时间偏移，正值表示延后，渲染使用 `currentTime - delay`、台词跳转使用 `cueTime + delay`；当前字幕的偏移随 `subtitlePreference` 保存，字号、位置与文字样式由 `usePlayerPreferences.subtitleAppearance` 跨视频保存，ASS 保留文件内的排版。
+- 字幕入口位于“更多”菜单及顶栏当前字幕名称，统一打开播放器内侧栏。`useSubtitles.panelOpen` 独立于预览条目，承载字幕切换、查找反馈、显示设置与添加字幕；查看台词及返回列表不关闭侧栏，视频源更换或字幕会话清空时关闭。侧栏打开期间保留播放器操作。
+- 手动字幕在 `useSubtitles` 内与自动查找结果合并，验证成功后才加入并启用；视频会话清空时释放。网盘选择与下载由视频页的 `useSubtitleImport` 提供，XPlayer 通过 `onSubtitlePick` 获取字幕，不持有网盘 API。
 - 快捷键由 `PlayerShortcutsPreferences` 按动作、分组与键位搜索，`ShortcutsItem` 协调动作行内的录入区，`KeyRecorder` 持有单次录制与焦点会话。浏览时悬停或键盘聚焦后在键帽内推开文字、显示删除，外部尺寸保持稳定；触屏保留删除入口，录制时仅显示取消。完整组合键松开后才保存。百分比跳转通过动作元数据 `bindingSlots` 展示固定的 0%～90% 槽位，清除时保留空字符串和位置，不移动其他键的跳转目标。
 
 ### 用户脚本机制

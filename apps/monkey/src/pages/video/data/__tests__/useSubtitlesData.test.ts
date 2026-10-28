@@ -42,6 +42,20 @@ vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn() } }))
 
 const { useDataSubtitles } = await import('../useSubtitlesData')
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+function subtitle(id: string) {
+  return { id, title: 'movie', raw: new Blob(['subtitle']), format: 'srt' }
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.movies.mockResolvedValue({ data: { list: [] } })
@@ -69,6 +83,17 @@ describe('合并后保留 main 的字幕行为', () => {
     expect(subtitles.state.value.map(item => item.id)).toEqual(['built-in-id', 'upload-id'])
     expect(subtitles.state.value[1]).toMatchObject({ source: 'Upload', default: true })
     expect(mocks.get).toHaveBeenCalledWith('https://example.com/upload')
+  })
+
+  it('只为历史选中的字幕恢复保存的时间调整', async () => {
+    mocks.thunder.mockResolvedValue([subtitle('saved'), subtitle('other')])
+    mocks.preference.mockResolvedValue({ id: 'saved', delay: -1.5 })
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', '')
+
+    expect(subtitles.state.value.find(item => item.id === 'saved')).toMatchObject({ default: true, delay: -1.5 })
+    expect(subtitles.state.value.find(item => item.id === 'other')).not.toHaveProperty('delay', -1.5)
   })
 
   it('将三个来源的 UTF-16 字幕转换为 UTF-8', async () => {
@@ -105,5 +130,170 @@ describe('合并后保留 main 的字幕行为', () => {
     expect(subtitles.state.value).toHaveLength(3)
     expect(await Promise.all(subtitles.state.value.map(item => item.raw?.text())))
       .toEqual(['中文', '中文', '中文'])
+  })
+})
+
+describe('字幕查找与重试', () => {
+  it('先展示已找到的字幕，其他来源继续查找', async () => {
+    const cat = deferred<ReturnType<typeof subtitle>[]>()
+    mocks.cat.mockReturnValue(cat.promise)
+    mocks.thunder.mockResolvedValue([subtitle('thunder')])
+    const subtitles = useDataSubtitles()
+
+    const loading = subtitles.execute(0, 'pickcode', 'movie', 'movie')
+
+    await vi.waitFor(() => expect(subtitles.state.value.map(item => item.id)).toEqual(['thunder']))
+    expect(subtitles.isLoading.value).toBe(true)
+    expect(subtitles.isReady.value).toBe(true)
+    cat.resolve([subtitle('cat')])
+    await loading
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['cat', 'thunder'])
+    expect(subtitles.isLoading.value).toBe(false)
+  })
+
+  it('查找完成但没有结果时，不显示获取失败', async () => {
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', 'movie')
+
+    expect(subtitles.state.value).toEqual([])
+    expect(subtitles.failedSources.value).toEqual([])
+    expect(subtitles.error.value).toBeUndefined()
+    expect(subtitles.isReady.value).toBe(true)
+    expect(subtitles.isLoading.value).toBe(false)
+  })
+
+  it('所有来源失败时保留可重试的失败状态', async () => {
+    mocks.cat.mockRejectedValue(new Error('cat failed'))
+    mocks.thunder.mockRejectedValue(new Error('thunder failed'))
+    mocks.movies.mockRejectedValue(new Error('115 failed'))
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', 'movie')
+
+    expect(subtitles.state.value).toEqual([])
+    expect(subtitles.failedSources.value).toEqual(['Subtitle Cat', '迅雷', '115'])
+    expect(subtitles.error.value).toBeInstanceOf(Error)
+    expect(subtitles.isReady.value).toBe(true)
+    expect(subtitles.isLoading.value).toBe(false)
+  })
+
+  it('部分来源失败时，保留可用字幕并说明失败来源', async () => {
+    mocks.cat.mockRejectedValue(new Error('cat failed'))
+    mocks.thunder.mockResolvedValue([subtitle('thunder')])
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', 'movie')
+
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['thunder'])
+    expect(subtitles.failedSources.value).toEqual(['Subtitle Cat'])
+    expect(subtitles.error.value).toBeUndefined()
+  })
+
+  it('115 的部分字幕文件下载失败时仍展示其余文件，并允许重试该来源', async () => {
+    mocks.movies.mockResolvedValue({
+      data: { list: [
+        { sid: 'available', title: 'movie.srt', type: 'srt', url: 'https://example.com/available' },
+        { sid: 'failed', title: 'movie.srt', type: 'srt', url: 'https://example.com/failed' },
+      ] },
+    })
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/failed'))
+        throw new Error('download failed')
+      return new Response('subtitle')
+    })
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'pickcode', 'movie', '')
+
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['available'])
+    expect(subtitles.failedSources.value).toEqual(['115'])
+    expect(subtitles.error.value).toBeUndefined()
+
+    const available = subtitles.state.value[0]
+    mocks.get.mockImplementation(async () => new Response('subtitle'))
+    await subtitles.retry()
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['available', 'failed'])
+    expect(subtitles.state.value[0]).toBe(available)
+    expect(subtitles.failedSources.value).toEqual([])
+  })
+
+  it('重试失败来源期间和重试成功后，都保留已找到的字幕', async () => {
+    mocks.cat.mockRejectedValueOnce(new Error('cat failed'))
+    mocks.thunder.mockResolvedValue([subtitle('thunder')])
+    const subtitles = useDataSubtitles()
+    await subtitles.execute(0, 'pickcode', 'movie', 'movie')
+    const available = subtitles.state.value[0]
+    const retry = deferred<ReturnType<typeof subtitle>[]>()
+    mocks.cat.mockReturnValueOnce(retry.promise)
+
+    const loading = subtitles.retry()
+    expect(subtitles.state.value).toEqual([available])
+    expect(subtitles.isReady.value).toBe(true)
+    expect(subtitles.isLoading.value).toBe(true)
+    retry.resolve([subtitle('cat')])
+    await loading
+
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['cat', 'thunder'])
+    expect(subtitles.state.value[1]).toBe(available)
+    expect(subtitles.failedSources.value).toEqual([])
+    expect(mocks.thunder).toHaveBeenCalledTimes(1)
+    expect(mocks.movies).toHaveBeenCalledTimes(1)
+  })
+
+  it('同一视频再次查找失败时也不移除已经可用的字幕', async () => {
+    mocks.thunder.mockResolvedValueOnce([subtitle('thunder')])
+    const subtitles = useDataSubtitles()
+    await subtitles.execute(0, 'pickcode', 'movie', '')
+    const available = subtitles.state.value[0]
+    mocks.thunder.mockRejectedValueOnce(new Error('thunder failed'))
+
+    const loading = subtitles.execute(0, 'pickcode', 'movie', '')
+    expect(subtitles.state.value[0]).toBe(available)
+    await loading
+
+    expect(subtitles.state.value[0]).toBe(available)
+    expect(subtitles.failedSources.value).toEqual(['迅雷'])
+    expect(subtitles.error.value).toBeUndefined()
+  })
+
+  it('换片后旧请求完成不能覆盖新视频的字幕和加载状态', async () => {
+    const old = deferred<ReturnType<typeof subtitle>[]>()
+    mocks.thunder.mockReturnValueOnce(old.promise)
+    const subtitles = useDataSubtitles()
+    const previous = subtitles.execute(0, 'previous', 'previous', '')
+    await vi.waitFor(() => expect(mocks.thunder).toHaveBeenCalledTimes(1))
+    mocks.thunder.mockResolvedValueOnce([subtitle('current')])
+    await subtitles.execute(0, 'current', 'current', '')
+
+    old.resolve([subtitle('previous')])
+    await previous
+
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['current'])
+    expect(subtitles.isReady.value).toBe(true)
+    expect(subtitles.isLoading.value).toBe(false)
+    expect(subtitles.failedSources.value).toEqual([])
+  })
+
+  it('清空后旧请求的成功或失败都不能恢复字幕或错误', async () => {
+    const old = deferred<ReturnType<typeof subtitle>[]>()
+    const failed = deferred<ReturnType<typeof subtitle>[]>()
+    mocks.thunder.mockReturnValue(old.promise)
+    mocks.cat.mockReturnValue(failed.promise)
+    const subtitles = useDataSubtitles()
+    const loading = subtitles.execute(0, 'previous', 'previous', 'previous')
+    await vi.waitFor(() => expect(mocks.thunder).toHaveBeenCalledTimes(1))
+
+    subtitles.clear()
+    old.resolve([subtitle('previous')])
+    failed.reject(new Error('old source failed'))
+    await loading
+
+    expect(subtitles.state.value).toEqual([])
+    expect(subtitles.isLoading.value).toBe(false)
+    expect(subtitles.isReady.value).toBe(false)
+    expect(subtitles.failedSources.value).toEqual([])
+    expect(subtitles.error.value).toBeUndefined()
+    expect(mocks.movies).toHaveBeenCalledTimes(1)
   })
 })

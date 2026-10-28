@@ -35,6 +35,8 @@ vi.mock('@/utils/drive115Instance', () => ({
 
 // 这些用例使用原生 MP4，避免加载没有参与测试的外部 AV 解码器。
 vi.mock('@libmedia/avplayer', () => ({ Events: {} }))
+// 导航用例不显示 ASS 字幕；字形测量由真实浏览器中的字幕 Story 覆盖。
+vi.mock('assjs', () => ({ default: class { destroy() {} } }))
 vi.mock('@115master/subtitle-source', () => ({
   subtitleSource: {
     SubtitleCat: class { fetchSubtitle = async () => [] },

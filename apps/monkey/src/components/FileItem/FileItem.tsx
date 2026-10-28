@@ -57,6 +57,10 @@ const FileItem = defineComponent({
       type: Boolean,
       default: false,
     },
+    disabled: {
+      type: Boolean,
+      default: false,
+    },
     selectMode: {
       type: Boolean,
       default: false,
@@ -154,6 +158,10 @@ const FileItem = defineComponent({
     const location = computed(() => props.location?.path || (parent.value === '0' ? '根目录' : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
+    const ItemAction = computed(() => props.pathSelect ? 'button' : Link)
+    const actionProps = computed(() => props.pathSelect
+      ? { type: 'button' as const, disabled: props.disabled }
+      : link.value)
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
@@ -161,6 +169,10 @@ const FileItem = defineComponent({
     }, { immediate: true })
 
     function handleClick(event: Event) {
+      if (props.disabled) {
+        event.preventDefault()
+        return
+      }
       if (event.target instanceof Element && event.target.closest('[data-file-tag], [data-video-cover-error-action]')) {
         event.preventDefault()
         return
@@ -318,14 +330,14 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: ({ content }: { content: VNodeChild }) => (
-                          <Link
+                          <ItemAction.value
                             class="file-search-link focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2"
-                            {...link.value}
+                            {...actionProps.value}
                             draggable={false}
                             onClickCapture={withModifiers(handleClick, ['prevent'])}
                           >
                             {content}
-                          </Link>
+                          </ItemAction.value>
                         ),
                         location: () => (
                           parent.value
@@ -363,7 +375,7 @@ const FileItem = defineComponent({
                   </>
                 )
               : (
-                  <Link
+                  <ItemAction.value
                     class={[
                       `
             focus-visible:outline-primary
@@ -381,7 +393,7 @@ const FileItem = defineComponent({
                         : '',
                       props.selectMode && props.viewType === 'list' ? 'pl-9' : '',
                     ]}
-                    {...link.value}
+                    {...actionProps.value}
                     draggable={false}
                     onClickCapture={withModifiers(handleClick, ['prevent'])}
                   >
@@ -395,7 +407,7 @@ const FileItem = defineComponent({
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
                     />
-                  </Link>
+                  </ItemAction.value>
                 )}
             {more()}
           </div>

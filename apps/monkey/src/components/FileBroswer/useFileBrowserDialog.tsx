@@ -11,6 +11,7 @@ import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useShortcutStore } from '@/store/shortcutList'
 import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
+import { canPickFile } from './fileSelection'
 import { createLocationCatalog } from './locations/locationCatalog'
 import { createMoveLocationSource, createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
 
@@ -36,7 +37,14 @@ export interface FileBrowserUploadOptions {
   initialCid: string
 }
 
-export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions | FileBrowserUploadOptions
+export interface FileBrowserFileOptions {
+  intent: 'file'
+  initialCid: string
+  title?: string
+  extensions?: readonly string[]
+}
+
+export type FileBrowserPickOptions = FileBrowserMoveOptions | FileBrowserSaveOptions | FileBrowserUploadOptions | FileBrowserFileOptions
 export interface FileBrowserMoveSelection { cid: string }
 
 /** 文件浏览器对话框 */
@@ -47,12 +55,14 @@ export function useFileBrowserDialog() {
   const pageSize = useFilePageSize()
   const loadMode = useDriveListMode()
 
-  function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | false> {
-    const copy = options.intent === 'move'
-      ? { title: '移动到', confirm: '移动到此目录' }
-      : options.intent === 'upload'
-        ? { title: '上传到', confirm: '上传到此目录' }
-        : { title: '保存到', confirm: '保存到此目录' }
+  function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | Share.Entity.FileItem | false> {
+    const copy = options.intent === 'file'
+      ? { title: options.title ?? '选择文件', confirm: '选择文件' }
+      : options.intent === 'move'
+        ? { title: '移动到', confirm: '移动到此目录' }
+        : options.intent === 'upload'
+          ? { title: '上传到', confirm: '上传到此目录' }
+          : { title: '保存到', confirm: '保存到此目录' }
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
@@ -73,7 +83,7 @@ export function useFileBrowserDialog() {
     void locations.load()
 
     return new Promise((resolve, reject) => {
-      let result: FileBrowserPathSelection | false = false
+      let result: FileBrowserPathSelection | Share.Entity.FileItem | false = false
       let instance: ReturnType<typeof modal.open> | undefined
       const nav = useQueryNav(router, {
         defaultCid: options.initialCid || '0',
@@ -83,7 +93,7 @@ export function useFileBrowserDialog() {
       instance = modal.open({
         label: copy.title,
         confirmText: copy.confirm,
-        showConfirm: options.intent !== 'move',
+        showConfirm: options.intent === 'save' || options.intent === 'upload',
         showCancel: options.intent !== 'move',
         confirmOnEnter: false,
         closeOnBackdrop: true,
@@ -91,6 +101,11 @@ export function useFileBrowserDialog() {
         inset: false,
         actions: () => (
           <>
+            {options.intent === 'file' && (
+              <p class="ui-text-muted mr-auto text-sm">
+                {options.extensions?.length ? `支持 ${options.extensions.map(value => value.replace(/^\./, '').toUpperCase()).join('、')} 文件，点击文件即可选择` : '点击文件即可选择'}
+              </p>
+            )}
             {mode.value === 'pagination' && total.value > size.value && (
               <div
                 class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
@@ -150,11 +165,20 @@ export function useFileBrowserDialog() {
               currentPathRef={path}
               nav={nav}
               locations={locations}
+              fileExtensions={options.intent === 'file' ? options.extensions : undefined}
+              onPickFile={options.intent === 'file'
+                ? (file) => {
+                    if (!canPickFile(file, options.extensions))
+                      return
+                    result = file
+                    instance?.close()
+                  }
+                : undefined}
             />
           </div>
         ),
         onConfirm: () => {
-          if (!valid.value) {
+          if (options.intent === 'file' || !valid.value) {
             return false
           }
           result = {
@@ -177,12 +201,15 @@ export function useFileBrowserDialog() {
     })
   }
 
+  function pick(options: FileBrowserFileOptions): Promise<Share.Entity.FileItem | false>
   function pick(options: FileBrowserMoveOptions): Promise<FileBrowserMoveSelection | false>
   function pick(options: FileBrowserSaveOptions | FileBrowserUploadOptions): Promise<FileBrowserPathSelection | false>
-  async function pick(options: FileBrowserPickOptions): Promise<FileBrowserMoveSelection | FileBrowserPathSelection | false> {
+  async function pick(options: FileBrowserPickOptions): Promise<FileBrowserMoveSelection | FileBrowserPathSelection | Share.Entity.FileItem | false> {
     const result = await open(options)
     if (!result)
       return false
+    if ('fc' in result)
+      return result
     if (options.intent === 'move')
       return { cid: result.cid }
     return result

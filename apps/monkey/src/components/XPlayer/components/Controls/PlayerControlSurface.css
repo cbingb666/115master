@@ -45,7 +45,7 @@
 }
 
 .x-player-control-surface .btn:disabled,
-.x-player-settings-surface .btn:disabled {
+.x-player-settings-surface .btn:is(:disabled, [aria-disabled='true']) {
   color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));
 }
 
@@ -55,7 +55,7 @@
 
 @media (hover: hover) {
   .x-player-control-surface .btn:hover:not(:disabled),
-  .x-player-settings-surface .btn:hover:not(:disabled) {
+  .x-player-settings-surface .btn:hover:not(:disabled, [aria-disabled='true']) {
     --btn-bg: transparent;
 
     background-color: color-mix(in oklab, currentcolor 10%, transparent);
@@ -74,7 +74,7 @@
 }
 
 .x-player-control-surface .btn:active:not(:disabled),
-.x-player-settings-surface .btn:active:not(:disabled) {
+.x-player-settings-surface .btn:active:not(:disabled, [aria-disabled='true']) {
   --btn-bg: transparent;
 
   background-color: color-mix(in oklab, currentcolor 16%, transparent);
@@ -85,16 +85,6 @@
 }
 
 @media (hover: hover) {
-  .x-player-settings-surface .x-player-subtitle-action {
-    pointer-events: none;
-    opacity: 0;
-  }
-
-  .x-player-subtitle-row:is(:hover, :has(:focus-visible)) .x-player-subtitle-action {
-    pointer-events: auto;
-    opacity: 1;
-  }
-
   .x-player-subtitle-row:hover {
     background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
   }
@@ -118,7 +108,7 @@
 /* 操作按钮只占元信息行的末尾，字幕名称保留完整宽度。 */
 .x-player-subtitle-row .x-player-subtitle-details {
   min-height: 1.5rem;
-  padding-inline-end: 3.5rem;
+  padding-inline-end: 7rem;
 }
 
 .x-player-settings-surface .x-player-settings-reset {
@@ -153,6 +143,10 @@
 
 .x-player-settings-surface .btn:focus-visible {
   outline-offset: -2px;
+}
+
+.x-player-settings-surface .btn[aria-disabled='true'] {
+  cursor: default;
 }
 
 .x-player-control-surface .x-player-volume-resume {

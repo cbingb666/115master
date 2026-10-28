@@ -97,6 +97,8 @@ function mountItem(options: {
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
   selectMode?: boolean
+  pathSelect?: boolean
+  disabled?: boolean
   viewType?: 'card' | 'list'
 } = {}) {
   const root = document.createElement('div')
@@ -137,6 +139,37 @@ afterEach(() => {
 })
 
 describe('fileItem', () => {
+  it('路径选择使用可聚焦按钮，中键不会选择或留下原文件链接', () => {
+    const activate = vi.fn()
+    const root = mountItem({ pathSelect: true, onClick: activate })
+    const action = root.querySelector<HTMLButtonElement>('button')
+    expect(action).not.toBeNull()
+    expect(root.querySelector('a')).toBeNull()
+    action!.focus()
+    expect(document.activeElement).toBe(action)
+    action!.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }))
+    expect(activate).not.toHaveBeenCalled()
+    action!.click()
+    expect(activate).toHaveBeenCalledOnce()
+  })
+
+  it('禁用的路径选择按钮不会选择或导航，普通文件保留链接和点击动作', () => {
+    const activate = vi.fn()
+    const root = mountItem({ pathSelect: true, disabled: true, onClick: activate })
+    const action = root.querySelector<HTMLButtonElement>('button')
+    expect(action?.disabled).toBe(true)
+    expect(root.querySelector('a')).toBeNull()
+    action!.click()
+    action!.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }))
+    expect(activate).not.toHaveBeenCalled()
+
+    const regular = mountItem({ onClick: activate })
+    const link = regular.querySelector<HTMLAnchorElement>('a')!
+    expect(link.getAttribute('href')).toBe('#file')
+    link.click()
+    expect(activate).toHaveBeenCalledOnce()
+  })
+
   it.each(['list', 'card'] as const)('%s 结果保留演员目录头像，普通目录和失效头像不显示路径图标', async (viewType) => {
     const viewport = mockIntersectionObserver()
     vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })

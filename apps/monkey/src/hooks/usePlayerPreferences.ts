@@ -1,4 +1,5 @@
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { createGlobalState, useStorage } from '@vueuse/core'
 import { merge } from 'lodash'
 
@@ -18,6 +19,7 @@ export interface PlayerPreferences {
   seekSeconds: number
   highSpeedSeekSeconds: number
   percentageSeek: number
+  subtitleAppearance: SubtitleAppearance
 }
 
 const DEFAULT_PREFERENCES: PlayerPreferences = {
@@ -37,6 +39,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   seekSeconds: 5,
   highSpeedSeekSeconds: 30,
   percentageSeek: 10,
+  subtitleAppearance: { size: 100, position: 24, style: 'background' },
 }
 
 const useState = createGlobalState(() => useStorage<PlayerPreferences>(

@@ -17,11 +17,12 @@ const text: Record<string, string> = {
 const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>().meta({
   title: 'App/SubtitlePreview',
   component: SubtitlePreview,
-  args: { items, previewId: 'dual', canApply: false, canSeek: false, seekDisabled: false, fixture: 'ready', load: async (id: string) => new Blob([text[id]]) },
+  args: { items, previewId: 'dual', canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, fixture: 'ready', load: async (id: string) => new Blob([text[id]]) },
   argTypes: {
     previewId: { control: 'select', options: items.map(item => item.id) },
     canApply: { control: 'boolean' },
     canSeek: { control: 'boolean' },
+    canReturn: { control: 'boolean' },
     seekDisabled: { control: 'boolean' },
     currentTime: { control: 'number' },
     load: { control: false },
@@ -33,6 +34,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
       const previewId = ref(args.previewId)
       const currentId = ref('zh')
       const open = ref(true)
+      const outcome = ref('')
       const time = ref<number>()
       let attempts = 0
       watch(() => args.previewId, id => previewId.value = id)
@@ -41,12 +43,12 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
           throw new Error('网络不可用')
         return new Blob([args.fixture === 'empty' ? '' : text[id]])
       }
-      return { args, previewId, currentId, open, load, time }
+      return { args, previewId, currentId, open, outcome, load, time }
     },
     template: `
       <div class="h-[40rem] w-full max-w-[26.25rem] overflow-hidden rounded-xl border border-base-content/10">
-        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :seek-disabled="args.seekDisabled" :current-id="currentId" :current-time="time ?? args.currentTime" :load="load" @apply="currentId = $event" @seek="time = $event; currentId = previewId" @close="open = false" />
-        <p v-else role="status" class="p-5">已关闭字幕预览</p>
+        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :can-return="args.canReturn" :seek-disabled="args.seekDisabled" :apply-pending="args.applyPending" :apply-error="args.applyError" :current-id="currentId" :current-time="time ?? args.currentTime" :load="load" @apply="currentId = $event" @seek="time = $event" @back="open = false; outcome = '已返回字幕列表'" @close="open = false; outcome = '已关闭字幕预览'" />
+        <p v-else role="status" class="p-5">{{ outcome }}</p>
       </div>
       <output v-if="args.canApply" class="mt-3 block text-sm" aria-label="当前字幕">{{ currentId }}</output>
       <output v-if="args.canSeek" class="mt-2 block text-sm" aria-label="跳转位置">{{ time ?? '未跳转' }}</output>
@@ -98,7 +100,7 @@ Default.test('focuses the close action and closes with Escape', async ({ canvasE
   await expect(canvas.getByRole('status')).toHaveTextContent('已关闭字幕预览')
 })
 
-export const Player = meta.story({ name: '播放器中的预览', args: { canApply: true, canSeek: true, currentTime: 68.5 } })
+export const Player = meta.story({ name: '播放器中的预览', args: { canApply: true, canSeek: true, canReturn: true, currentTime: 68.5 } })
 
 Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
@@ -112,7 +114,33 @@ Player.test('seeks to the cue start with the mouse and keyboard and highlights t
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('72.04')
   await expect(second).toHaveAttribute('aria-current', 'time')
   await expect(first).not.toHaveAttribute('aria-current')
-  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('dual')
+  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('zh')
+})
+
+Player.test('keeps reading text selectable and seeking separate from using a subtitle', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const line = await canvas.findByText(/你还记得第一次来这里的时候吗？\s*Do you remember/)
+  await expect(line.closest('button')).toBeNull()
+  await userEvent.click(line)
+  await userEvent.dblClick(line)
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('未跳转')
+  await expect(canvas.getByLabelText('播放使用的字幕')).toHaveTextContent('海边来信.zh-CN.srt')
+  await expect(canvas.getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('海边来信.双语.srt')
+})
+
+Player.test('returns to the list without treating return as closing the reader', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const back = canvas.getByRole('button', { name: '返回字幕列表' })
+  back.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByText('已返回字幕列表')).toBeVisible()
+})
+
+Player.test('closes the reading panel with Escape', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('button', { name: '关闭台词面板' })).toHaveFocus())
+  await userEvent.keyboard('{Escape}')
+  await expect(canvas.getByText('已关闭字幕预览')).toBeVisible()
 })
 
 export const SeekUnavailable = Player.extend({ name: '暂时无法跳转', args: { seekDisabled: true } })
@@ -139,6 +167,7 @@ Player.test('only uses the previewed subtitle after an explicit action', async (
   await userEvent.click(apply)
   await expect(current).toHaveTextContent('dual')
   await expect(canvas.getByRole('button', { name: '使用中' })).toBeDisabled()
+  await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
   await userEvent.selectOptions(canvas.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
   await waitFor(() => expect(canvas.getByRole('button', { name: '使用此字幕' })).toBeEnabled())
   await expect(current).toHaveTextContent('dual')

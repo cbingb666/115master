@@ -3,7 +3,6 @@ import type { Subtitle } from '@/components/XPlayer/types'
 import { FetchRequest } from '@115master/shared'
 import { subtitleSource } from '@115master/subtitle-source'
 import { array, string } from '@115master/utils'
-import { useAsyncState } from '@vueuse/core'
 import { shallowRef } from 'vue'
 import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
@@ -21,9 +20,38 @@ const thunder = new subtitleSource.Thunder({
   request: GMRequestInstance,
 })
 
+const sourceNames = ['Subtitle Cat', '迅雷', '115'] as const
+type SourceName = typeof sourceNames[number]
+
+interface SourceResult {
+  subtitles: Subtitle[]
+  failed: boolean
+}
+
+interface SubtitleQuery {
+  pickcode: string
+  filename: string
+  keyword: string
+}
+
+async function collectSubtitles(requests: Promise<Subtitle>[]): Promise<SourceResult> {
+  const results = await Promise.allSettled(requests)
+  return {
+    subtitles: results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []),
+    failed: results.some(result => result.status === 'rejected'),
+  }
+}
+
 /** 字幕数据 */
 export function useDataSubtitles() {
-  const currentId = shallowRef<string>()
+  const state = shallowRef<Subtitle[]>([])
+  const isLoading = shallowRef(false)
+  const isReady = shallowRef(false)
+  const error = shallowRef<Error>()
+  const failedSources = shallowRef<string[]>([])
+  const resultsBySource = new Map<SourceName, Subtitle[]>()
+  let query: SubtitleQuery | undefined
+  let revision = 0
 
   const toSubtitle = async (subtitle: ProcessedSubtitle): Promise<Subtitle> => ({
     id: subtitle.id,
@@ -36,32 +64,32 @@ export function useDataSubtitles() {
   })
 
   /** 通过 subtitleCat 获取字幕 */
-  const getFromSubtitlecat = async (keyword: string): Promise<Subtitle[]> => {
+  const getFromSubtitlecat = async (keyword: string): Promise<SourceResult> => {
     if (!keyword)
-      return []
+      return { subtitles: [], failed: false }
 
     const cached = await subtitleCache.getCache(keyword, 'zh-CN')
     if (cached) {
-      return Promise.all(cached.map(toSubtitle))
+      return collectSubtitles(cached.map(toSubtitle))
     }
 
     const res = await subtitlecat.fetchSubtitle(keyword, 'zh-CN')
-    const subtitles = await Promise.all(res.map(toSubtitle))
+    const result = await collectSubtitles(res.map(toSubtitle))
 
-    if (subtitles.length > 0) {
+    if (result.subtitles.length > 0 && !result.failed) {
       await subtitleCache.addCache(keyword, 'zh-CN', res.map(i => ({ ...i })))
     }
 
-    return subtitles
+    return result
   }
 
   /** 通过迅雷获取字幕 */
-  const getFromThunder = async (filename: string): Promise<Subtitle[]> => {
+  const getFromThunder = async (filename: string): Promise<SourceResult> => {
     if (!filename) {
-      return []
+      return { subtitles: [], failed: false }
     }
     const res = await thunder.fetchSubtitle(filename)
-    const subtitles = await Promise.all(res.map(async subtitle => ({
+    return collectSubtitles(res.map(async subtitle => ({
       id: subtitle.id,
       label: string.removeFileExtension(subtitle.title),
       srclang: 'zh-CN',
@@ -70,15 +98,14 @@ export function useDataSubtitles() {
       format: subtitle.format,
       kind: 'subtitles' as const,
     } satisfies Subtitle)))
-    return subtitles
   }
 
   /** 通过 115 获取字幕 */
-  const getFrom115 = async (pickcode: string): Promise<Subtitle[]> => {
+  const getFrom115 = async (pickcode: string): Promise<SourceResult> => {
     const res = await drive115.file.getMoviesSubtitle({
       pickcode,
     })
-    const results = await Promise.allSettled(
+    return collectSubtitles(
       res.data.list.map(async (subtitle) => {
         const url = new URL(subtitle.url)
         url.protocol = 'https:'
@@ -98,9 +125,6 @@ export function useDataSubtitles() {
         } satisfies Subtitle
       }),
     )
-    return results
-      .filter(result => result.status === 'fulfilled')
-      .map(result => (result as PromiseFulfilledResult<Subtitle>).value)
   }
 
   /** 计算相似度 */
@@ -108,54 +132,117 @@ export function useDataSubtitles() {
     return array.jaccardSimilarity(string.splitWords(a), string.splitWords(b))
   }
 
-  /** 字幕数据 */
-  const subtitles = useAsyncState<Subtitle[]>(
-    async (pickcode: string, filename: string, keyword: string): Promise<Subtitle[]> => {
-      currentId.value = pickcode
-      const preference = await subtitlePreference.getPreference(pickcode)
-      if (currentId.value !== pickcode) {
-        return []
+  async function search(delay: number, nextQuery: SubtitleQuery, sources: readonly SourceName[]): Promise<Subtitle[]> {
+    const current = ++revision
+    if (query?.pickcode !== nextQuery.pickcode) {
+      resultsBySource.clear()
+      state.value = []
+      failedSources.value = []
+      isReady.value = false
+    }
+    query = nextQuery
+    isLoading.value = true
+    error.value = undefined
+    const failed = new Set(failedSources.value.filter(source => !sources.includes(source as SourceName)))
+    failedSources.value = sourceNames.filter(source => failed.has(source))
+
+    if (delay > 0)
+      await new Promise(resolve => setTimeout(resolve, delay))
+    if (current !== revision)
+      return []
+
+    const { pickcode, filename, keyword } = nextQuery
+    const preference = await subtitlePreference.getPreference(pickcode)
+    if (current !== revision)
+      return []
+
+    const loaders: Record<SourceName, () => Promise<SourceResult>> = {
+      'Subtitle Cat': () => getFromSubtitlecat(keyword),
+      '迅雷': () => getFromThunder(filename),
+      '115': () => getFrom115(pickcode),
+    }
+    const similarity = (subtitle: Subtitle) => subtitle.source === 'Built-in' ? 1 : computedSimilarity(subtitle.label, filename)
+
+    await Promise.all(sources.map(async (source) => {
+      let result: SourceResult
+      try {
+        result = await loaders[source]()
       }
-      /** 并行获取所有来源的字幕 */
-      const results = await Promise.allSettled([
-        getFromSubtitlecat(keyword),
-        getFromThunder(filename),
-        getFrom115(pickcode),
-      ])
-
-      if (currentId.value !== pickcode) {
-        return []
+      catch {
+        result = { subtitles: [], failed: true }
       }
+      if (current !== revision)
+        return
 
-      const subtitles = results
-        .filter(result => result.status === 'fulfilled')
-        .map(result => (result as PromiseFulfilledResult<Subtitle[]>).value)
-        .flat()
-        .map(subtitle => ({
-          ...subtitle,
-          similarity: subtitle.source === 'Built-in' ? 1 : computedSimilarity(subtitle.label, filename),
-        }))
-        .sort((a, b) => b.similarity - a.similarity)
-        .map(subtitle => ({
-          ...subtitle,
-          default: preference ? preference.id === subtitle.id : false,
-        }))
+      if (result.failed)
+        failed.add(source)
+      else
+        failed.delete(source)
+      failedSources.value = sourceNames.filter(source => failed.has(source))
 
-      return subtitles
-    },
-    [],
-    {
-      immediate: false,
-    },
-  )
+      /** 重试只补充新结果，正在使用的字幕保持原对象与内容。 */
+      const previous = resultsBySource.get(source) ?? []
+      const merged = new Map(previous.map(subtitle => [subtitle.id, subtitle]))
+      for (const subtitle of result.subtitles) {
+        if (!merged.has(subtitle.id)) {
+          merged.set(subtitle.id, {
+            ...subtitle,
+            default: preference?.id === subtitle.id,
+            ...(preference?.id === subtitle.id && { delay: preference.delay }),
+          })
+        }
+      }
+      if (merged.size > previous.length) {
+        resultsBySource.set(source, [...merged.values()])
+        state.value = sourceNames.flatMap(name => resultsBySource.get(name) ?? [])
+          .sort((a, b) => similarity(b) - similarity(a))
+        isReady.value = true
+      }
+    }))
 
-  const clear = () => {
-    subtitles.execute(0, '')
-    currentId.value = undefined
+    if (current !== revision)
+      return []
+    isLoading.value = false
+    isReady.value = true
+    if (!state.value.length && failedSources.value.length)
+      error.value = new Error('字幕获取失败，请重试')
+    return state.value
+  }
+
+  function execute(delay: number, pickcode: string, filename = '', keyword = '') {
+    if (!pickcode) {
+      clear()
+      return Promise.resolve([])
+    }
+    return search(delay, { pickcode, filename, keyword }, sourceNames)
+  }
+
+  function retry() {
+    if (!query)
+      return Promise.resolve(state.value)
+    const sources = sourceNames.filter(source => failedSources.value.includes(source))
+    return search(0, query, sources.length ? sources : sourceNames)
+  }
+
+  function clear() {
+    revision++
+    query = undefined
+    resultsBySource.clear()
+    state.value = []
+    failedSources.value = []
+    error.value = undefined
+    isLoading.value = false
+    isReady.value = false
   }
 
   return {
-    ...subtitles,
+    state,
+    isLoading,
+    isReady,
+    error,
+    failedSources,
+    execute,
+    retry,
     clear,
   }
 }

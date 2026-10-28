@@ -1,5 +1,5 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
-import type { Subtitle as SubtitleTrack } from '../../types'
+import type { SubtitleAppearance, Subtitle as SubtitleTrack } from '../../types'
 import { Button } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { provide, reactive, ref, shallowRef } from 'vue'
@@ -37,9 +37,10 @@ function track(format: string, text: string): SubtitleTrack {
   }
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
   title: 'UI/XPlayer/Subtitle',
   component: Subtitle,
+  args: { initialFormat: 'ass' },
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
@@ -49,7 +50,7 @@ const meta = preview.meta({
       },
     },
   },
-  render: () => ({
+  render: args => ({
     components: { Button, Subtitle },
     setup() {
       const root = shallowRef<HTMLDivElement | null>(null)
@@ -67,7 +68,10 @@ const meta = preview.meta({
         ...track('ass', ass.replace('Dialogue: 0,0:00:06.00', 'Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\an7\\move(40,100,520,100)}移动字幕\nDialogue: 0,0:00:06.00')),
         id: 'ass-motion',
       }
-      const current = shallowRef<SubtitleTrack | null>(assTrack)
+      const current = shallowRef<SubtitleTrack | null>(args.initialFormat === 'srt' ? srtTrack : assTrack)
+      const delay = ref(0)
+      const appearance = reactive<SubtitleAppearance>({ size: 100, position: 24, style: 'background' })
+      const safeAreaBottom = ref('0px')
       const narrow = ref(false)
       const core = reactive({
         currentTime: 2,
@@ -81,9 +85,10 @@ const meta = preview.meta({
       const eventMitt = new EventMitt()
       const ctx = {
         refs: { rootRef: root, playerElementRef: root },
-        subtitles: { current },
+        subtitles: { current, delay },
+        rootProps: { subtitleAppearance: appearance },
         playerCore: shallowRef(core),
-        cssVar: { safeAreaBottom: ref('0px') },
+        cssVar: { safeAreaBottom },
         eventMitt,
         logger: console,
       } as unknown as PlayerContext
@@ -93,7 +98,7 @@ const meta = preview.meta({
         eventMitt.emit(EVENTS.SEEKING, ctx)
         eventMitt.emit(EVENTS.SEEKED, ctx)
       }
-      return { root, canvas, current, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
+      return { args, root, canvas, current, delay, appearance, safeAreaBottom, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
     },
     template: `
       <div class="space-y-4">
@@ -120,6 +125,18 @@ const meta = preview.meta({
           <Button @click="core.paused = !core.paused">{{ core.paused ? '播放' : '暂停' }}</Button>
           <Button @click="core.playbackRate = 2">两倍速</Button>
         </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="字幕时间">
+          <Button @click="delay -= 0.5">提前 0.5 秒</Button>
+          <Button @click="delay += 0.5">延后 0.5 秒</Button>
+          <Button @click="delay = 0">恢复同步</Button>
+        </div>
+        <div v-if="args.initialFormat === 'srt'" class="flex flex-wrap gap-2" role="group" aria-label="字幕显示">
+          <Button @click="appearance.size = 140">大号字幕</Button>
+          <Button @click="appearance.position = 68">提高字幕</Button>
+          <Button @click="appearance.style = 'outline'">文字描边</Button>
+          <Button @click="appearance.style = 'background'">深色底</Button>
+          <Button @click="safeAreaBottom = '64px'">显示控制栏</Button>
+        </div>
         <output aria-label="播放时间">{{ core.currentTime }} 秒</output>
       </div>
     `,
@@ -127,6 +144,58 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({ name: 'ASS 字幕' })
+export const Appearance = meta.story({ name: '字幕显示调整', args: { initialFormat: 'srt' } })
+
+Default.test('refreshes paused ASS dialogue immediately when subtitle time changes', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  await expect(await picture.findByText('上方标题')).toBeVisible()
+  for (let index = 0; index < 3; index++)
+    await userEvent.click(canvas.getByRole('button', { name: '延后 0.5 秒' }))
+  await waitFor(() => expect(picture.queryByText('上方标题')).not.toBeInTheDocument())
+  await expect(canvas.getByRole('status', { name: '播放时间' })).toHaveTextContent('2 秒')
+  await userEvent.click(canvas.getByRole('button', { name: '恢复同步' }))
+  await expect(await picture.findByText('上方标题')).toBeVisible()
+})
+
+Appearance.test('updates text size, position and contrast while keeping clear of player controls', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  const text = await picture.findByText('SRT 字幕内容')
+  const initialSize = Number.parseFloat(getComputedStyle(text).fontSize)
+  await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
+  await waitFor(() => expect(Number.parseFloat(getComputedStyle(text).fontSize)).toBeCloseTo(initialSize * 1.4, 1))
+  const originalBottom = text.getBoundingClientRect().bottom
+  await userEvent.click(canvas.getByRole('button', { name: '提高字幕' }))
+  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - 44, 0))
+  await userEvent.click(canvas.getByRole('button', { name: '显示控制栏' }))
+  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - 108, 0))
+  await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
+  await expect(getComputedStyle(text).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  await expect(getComputedStyle(text).textShadow).not.toBe('none')
+  await userEvent.click(canvas.getByRole('button', { name: '深色底' }))
+  await expect(getComputedStyle(text).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+  await expect(getComputedStyle(text).textShadow).toBe('none')
+})
+
+Appearance.test('preserves authored ASS appearance after changing plain subtitle display settings', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
+  const original = await picture.findByText('上方标题')
+  const originalSize = getComputedStyle(original).fontSize
+  const originalPosition = original.getBoundingClientRect()
+  await userEvent.click(canvas.getByRole('button', { name: 'SRT 字幕' }))
+  await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
+  await userEvent.click(canvas.getByRole('button', { name: '提高字幕' }))
+  await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
+  await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
+  const restored = await picture.findByText('上方标题')
+  await expect(getComputedStyle(restored).fontSize).toBe(originalSize)
+  await expect(getComputedStyle(restored).color).toBe('rgb(255, 255, 0)')
+  await expect(restored.getBoundingClientRect().left).toBeCloseTo(originalPosition.left, 0)
+  await expect(restored.getBoundingClientRect().top).toBeCloseTo(originalPosition.top, 0)
+})
 
 Default.test('preserves ASS colors, positioning, line breaks and simultaneous dialogue', async ({ canvasElement }) => {
   const picture = within(within(canvasElement).getByRole('group', { name: '视频画面' }))

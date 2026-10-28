@@ -1,11 +1,13 @@
 <template>
   <div class="pointer-events-none absolute inset-0">
-    <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" />
+    <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" @error="reportAssError" />
     <div
       v-else-if="currentSubtitle"
-      :class="styles.content"
+      :class="[styles.content, appearanceStyle === 'background' ? 'ui-surface-overlay border-0 shadow-none' : 'bg-transparent']"
       :style="{
         fontSize,
+        bottom: `${position}px`,
+        textShadow: appearanceStyle === 'outline' ? '0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000' : undefined,
         transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
       }"
     >
@@ -25,18 +27,25 @@ import AssSubtitle from './AssSubtitle.vue'
 
 const styles = clsx({
   content: [
-    'absolute bottom-[3%] left-1/2 mx-auto max-w-[80%] px-6',
-    'bg-black/60 text-center whitespace-pre-wrap text-white',
+    'absolute left-1/2 mx-auto max-w-[80%] px-6',
+    'text-center whitespace-pre-wrap text-white',
     'transition-transform duration-200 ease-[var(--ui-ease-move)]',
     'rounded-xl',
   ],
 })
 
-const { subtitles, cssVar, refs, playerCore, logger } = usePlayerContext()
+const { subtitles, cssVar, refs, playerCore, logger, rootProps } = usePlayerContext()
 const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
 const playerElementBounding = useElementBounding(refs.playerElementRef)
-const fontSize = computed(() => `${playerElementBounding.height.value * 0.044}px`)
-const loaded = shallowRef<{ format: string, text: string } | null>(null)
+const appearanceStyle = computed(() => rootProps.subtitleAppearance?.style ?? 'background')
+const position = computed(() => rootProps.subtitleAppearance?.position ?? 24)
+const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * (rootProps.subtitleAppearance?.size ?? 100) / 100}px`)
+const loaded = shallowRef<{ id: string, format: string, text: string } | null>(null)
+
+function reportAssError(error: unknown) {
+  if (loaded.value)
+    subtitles.reportRenderError?.(loaded.value.id, error)
+}
 
 function timeToSeconds(time: string) {
   return time.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0)
@@ -74,7 +83,8 @@ const cues = computed(() => {
 
 const currentSubtitle = computed(() => {
   const time = playerCore.value?.currentTime
-  return time === undefined ? undefined : cues.value.find(cue => cue.start <= time && time < cue.end)
+  const subtitleTime = time === undefined ? undefined : time - subtitles.delay.value
+  return subtitleTime === undefined ? undefined : cues.value.find(cue => cue.start <= subtitleTime && subtitleTime < cue.end)
 })
 
 watch(() => subtitles.current.value, async (current, _, onCleanup) => {
@@ -87,10 +97,8 @@ watch(() => subtitles.current.value, async (current, _, onCleanup) => {
 
   try {
     const format = current.format.trim().toLowerCase()
-    if (!['srt', 'vtt', 'ass'].includes(format)) {
-      logger.warn('不支持的字幕格式:', current.format)
-      return
-    }
+    if (!['srt', 'vtt', 'ass'].includes(format))
+      throw new Error('暂不支持这份字幕的格式')
 
     let raw = current.raw
     if (!raw && current.url) {
@@ -101,11 +109,13 @@ watch(() => subtitles.current.value, async (current, _, onCleanup) => {
     }
     const text = await raw?.text()
     if (!controller.signal.aborted && text)
-      loaded.value = { format, text }
+      loaded.value = { id: current.id, format, text }
   }
   catch (error) {
-    if (!controller.signal.aborted)
+    if (!controller.signal.aborted) {
       logger.error('加载字幕失败:', error)
+      subtitles.reportRenderError?.(current.id, error)
+    }
   }
 }, { immediate: true })
 </script>

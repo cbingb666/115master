@@ -9,7 +9,8 @@ import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 
 const props = defineProps<{ content: string }>()
-const { playerCore, eventMitt, logger } = usePlayerContext()
+const emit = defineEmits<{ error: [error: unknown] }>()
+const { playerCore, eventMitt, logger, subtitles } = usePlayerContext()
 const container = shallowRef<HTMLDivElement | null>(null)
 
 watch([
@@ -28,7 +29,7 @@ watch([
   clock.setAttribute('aria-hidden', 'true')
   clock.tabIndex = -1
   Object.defineProperties(clock, {
-    currentTime: { get: () => core.currentTime },
+    currentTime: { get: () => core.currentTime - subtitles.delay.value },
     paused: { get: () => core.paused || core.isLoading },
     videoWidth: { get: () => core.videoWidth },
     videoHeight: { get: () => core.videoHeight },
@@ -67,6 +68,7 @@ watch([
       if (clock.paused || time < previous)
         seek()
     }))
+    stops.push(watch(subtitles.delay, seek, { flush: 'sync' }))
     eventMitt.on(EVENTS.SEEKED, seek)
   }
   catch (error) {
@@ -74,6 +76,7 @@ watch([
     renderer = undefined
     host.replaceChildren()
     logger.error('渲染 ASS 字幕失败:', error)
+    emit('error', error)
   }
 }, { flush: 'post', immediate: true })
 </script>

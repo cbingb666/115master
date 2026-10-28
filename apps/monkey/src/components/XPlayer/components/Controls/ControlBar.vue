@@ -14,14 +14,14 @@
       <!-- 视频控制栏 -->
       <div
         :ref="controls.mainRef"
-        :class="[styles.controlBar.mainContent, ctx.subtitles.previewed.value && '@max-[48rem]/player:px-3 @max-[48rem]/player:pb-3']"
+        :class="styles.controlBar.mainContent"
       >
         <div :class="styles.controlBar.subBar">
           <div :class="styles.controlBar.subBarLeft" />
           <div :class="styles.controlBar.subBarRight" />
         </div>
         <div
-          :class="[styles.controlBar.mainBar, ctx.subtitles.previewed.value && '@max-[48rem]/player:flex-wrap']"
+          :class="styles.controlBar.mainBar"
         >
           <div :class="styles.controlBar.mainBarLeft">
             <PlayerControlSurface>
@@ -42,11 +42,11 @@
             </PlayerControlSurface>
             <!-- 音量胶囊向上扩展 -->
             <VolumeControl />
-            <PlayerControlSurface :class="ctx.subtitles.previewed.value ? 'hidden lg:flex @max-[48rem]/player:hidden!' : 'hidden lg:flex'">
+            <PlayerControlSurface class="hidden lg:flex @max-[48rem]/player:hidden!">
               <TimeDisplay />
             </PlayerControlSurface>
           </div>
-          <div :class="[styles.controlBar.mainBarCenter, ctx.subtitles.previewed.value && '@max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0']">
+          <div :class="styles.controlBar.mainBarCenter">
             <!-- 进度条 -->
             <ProgressBar data-app-player-progress />
           </div>
@@ -101,10 +101,10 @@ const styles = clsx({
       'bg-[linear-gradient(to_top,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.32)_22%,rgba(0,0,0,0.26)_32%,rgba(0,0,0,0.20)_42%,rgba(0,0,0,0.14)_52%,rgba(0,0,0,0.08)_62%,rgba(0,0,0,0.03)_72%,rgba(0,0,0,0)_100%)]',
       'pointer-events-none',
     ],
-    mainContent: 'relative flex flex-col gap-y-2 px-6 pb-6',
-    mainBar: 'flex items-center gap-2',
+    mainContent: 'relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3',
+    mainBar: 'flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap',
     mainBarLeft: 'flex items-center gap-2',
-    mainBarCenter: 'flex-1 px-6',
+    mainBarCenter: 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0',
     mainBarRight: 'flex items-center gap-2',
     subBar: 'flex items-center justify-between',
     subBarLeft: 'flex items-center gap-2',
