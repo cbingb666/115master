@@ -93,7 +93,7 @@ export function useSources(ctx: PlayerContext) {
         throw new Error('playerElementRef is not found')
       }
 
-      // 驱动销毁会清空事件总线，每次切换后恢复唯一的检测监听。
+      // 每次初始化只保留一份检测监听。
       ctx.eventMitt.off(EVENTS.ERROR, handleError)
       ctx.eventMitt.on(EVENTS.ERROR, handleError)
 

@@ -48,7 +48,7 @@ it('高亮播放时间内的台词，包含起点、排除终点，并支持重�
   }
 })
 
-it('点击台词只阅读，只有时间按钮跳转，使用字幕后继续阅读', async () => {
+it('点击时间轴整条字幕即可请求跳转，并继续保留内容面板', async () => {
   const currentId = ref('zh')
   const seek = vi.fn()
   const close = vi.fn()
@@ -74,14 +74,14 @@ it('点击台词只阅读，只有时间按钮跳转，使用字幕后继续阅�
   const line = [...host.querySelectorAll<HTMLElement>('li *')].find(element => element.textContent === 'Hello')!
   expect(line).toBeDefined()
   line.click()
-  expect(seek).not.toHaveBeenCalled()
+  expect(seek).toHaveBeenCalledExactlyOnceWith(1)
   expect(currentId.value).toBe('zh')
 
   const time = host.querySelector<HTMLButtonElement>('button[aria-label^="跳转到"]')!
   time.click()
   expect(seek).toHaveBeenCalledWith(1)
   expect(currentId.value).toBe('zh')
-  expect(time.textContent).not.toContain('Hello')
+  expect(time.textContent).toContain('Hello')
   expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
   const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
   apply.click()
@@ -115,14 +115,15 @@ it('播放器可返回字幕列表或单独关闭台词面板', async () => {
   returnButton!.click()
   expect(back).toHaveBeenCalledOnce()
   expect(close).not.toHaveBeenCalled()
-  host.querySelector<HTMLButtonElement>('button[aria-label="关闭台词面板"]')!.click()
+  host.querySelector<HTMLButtonElement>('button[aria-label="关闭字幕内容面板"]')!.click()
   expect(close).toHaveBeenCalledOnce()
   expect(back).toHaveBeenCalledOnce()
 })
 
-it('启用期间保留原字幕信息，失败后可重试当前预览字幕', async () => {
-  const applyPending = ref(true)
+it('启用期间和使用中保留按钮焦点并阻止重复使用，失败后可原地重试', async () => {
+  const applyPending = ref(false)
   const applyError = ref<string | null>(null)
+  const currentId = ref('zh')
   const apply = vi.fn()
   const host = document.createElement('div')
   document.body.append(host)
@@ -132,28 +133,58 @@ it('启用期间保留原字幕信息，失败后可重试当前预览字幕', a
     render: () => h(SubtitlePreview, {
       items,
       previewId: 'en',
-      currentId: 'zh',
+      currentId: currentId.value,
       canApply: true,
       applyPending: applyPending.value,
       applyError: applyError.value,
       load,
-      onApply: apply,
+      onApply: (id: string) => {
+        apply(id)
+        applyPending.value = true
+      },
     }),
   })
   app.mount(host)
   await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
-  const pending = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '正在启用…')
-  expect(pending).toBeDefined()
-  expect(pending!.disabled).toBe(true)
+  const action = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
+  action.focus()
+  action.click()
+  await nextTick()
+  expect(apply).toHaveBeenCalledExactlyOnceWith('en')
+  expect(action.textContent?.trim()).toBe('正在启用…')
+  expect(action.disabled).toBe(false)
+  expect(action.getAttribute('aria-disabled')).toBe('true')
+  expect(action.getAttribute('aria-busy')).toBe('true')
+  expect(document.activeElement).toBe(action)
   expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
+  action.click()
+  expect(apply).toHaveBeenCalledOnce()
+
   applyPending.value = false
   applyError.value = '字幕加载失败，请重试'
   await nextTick()
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('字幕加载失败，请重试')
-  const retry = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '重试启用')!
-  expect(retry.disabled).toBe(false)
-  retry.click()
-  expect(apply).toHaveBeenCalledWith('en')
+  expect(action.textContent?.trim()).toBe('重试启用')
+  expect(action.disabled).toBe(false)
+  expect(action.getAttribute('aria-disabled')).toBe('false')
+  expect(action.getAttribute('aria-busy')).toBe('false')
+  expect(document.activeElement).toBe(action)
+  action.click()
+  await nextTick()
+  expect(apply).toHaveBeenCalledTimes(2)
+  expect(apply).toHaveBeenLastCalledWith('en')
+
+  applyPending.value = false
+  applyError.value = null
+  currentId.value = 'en'
+  await nextTick()
+  expect(action.textContent?.trim()).toBe('使用中')
+  expect(action.disabled).toBe(false)
+  expect(action.getAttribute('aria-disabled')).toBe('true')
+  expect(action.getAttribute('aria-busy')).toBe('false')
+  expect(document.activeElement).toBe(action)
+  action.click()
+  expect(apply).toHaveBeenCalledTimes(2)
 })
 
 it.each([

@@ -230,7 +230,7 @@ describe('字幕预览', () => {
     await expect(subtitles.loadPreview('missing', signal)).rejects.toThrow('字幕不存在')
   })
 
-  it.each([true, false])('跳到台词的毫秒位置，只改变进度并保留正在使用的字幕和原暂停状态：%s', async (paused) => {
+  it.each([true, false])('跳到字幕的毫秒位置时自动使用这份字幕，并保留原暂停状态：%s', async (paused) => {
     const { subtitles, core, onSubtitleChange } = await preview(paused)
     await subtitles.seekPreview(15.125)
     expect(core.seek).toHaveBeenCalledWith(15.125)
@@ -238,12 +238,105 @@ describe('字幕预览', () => {
     expect(core.paused).toBe(paused)
     expect(core.play).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
-    expect(subtitles.current.value?.id).toBe('zh')
+    expect(subtitles.current.value?.id).toBe('en')
     expect(subtitles.previewId.value).toBe('en')
-    expect(onSubtitleChange).not.toHaveBeenCalled()
+    expect(onSubtitleChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'en' }))
     expect(subtitles.previewSeeking.value).toBe(false)
     await subtitles.seekPreview(16)
-    expect(onSubtitleChange).not.toHaveBeenCalled()
+    expect(onSubtitleChange).toHaveBeenCalledOnce()
+  })
+
+  it('字幕关闭时点击时间轴可启用字幕，并按这份字幕的偏移跳转', async () => {
+    const { subtitles, list, core } = setup()
+    const shifted = { ...english, delay: 1.5 }
+    list.value = [shifted]
+    subtitles.openPreview(shifted)
+    await subtitles.seekPreview(15.125)
+    expect(subtitles.current.value?.id).toBe('en')
+    expect(core.seek).toHaveBeenCalledExactlyOnceWith(16.625)
+  })
+
+  it('时间轴目标字幕不可用时保留原字幕和进度，并允许重试', async () => {
+    const { subtitles, list, core } = await preview()
+    const text = deferred<string>()
+    list.value = [chinese, { ...english, raw: raw(text.promise) }]
+    const request = subtitles.seekPreview(10)
+    expect(subtitles.previewSeeking.value).toBe(true)
+    expect(core.seek).not.toHaveBeenCalled()
+    text.reject(new Error('load failed'))
+    await request
+    expect(subtitles.current.value?.id).toBe('zh')
+    expect(subtitles.failedSubtitle.value?.id).toBe('en')
+    expect(subtitles.loadError.value).toBeTruthy()
+    expect(core.currentTime).toBe(42)
+    expect(core.seek).not.toHaveBeenCalled()
+    expect(subtitles.previewSeeking.value).toBe(false)
+    list.value = [chinese, english]
+    await subtitles.seekPreview(10)
+    expect(subtitles.current.value?.id).toBe('en')
+    expect(core.currentTime).toBe(10)
+  })
+
+  it.each(['close', 'preview', 'source', 'core', 'selection', 'dispose'] as const)('时间轴字幕准备期间%s会取消启用与跳转，忽略迟到结果', async (action) => {
+    const { subtitles, list, core, ctx, source, scope } = await preview()
+    const text = deferred<string>()
+    list.value = [chinese, { ...english, raw: raw(text.promise) }]
+    const request = subtitles.seekPreview(10)
+    if (action === 'close')
+      subtitles.closePreview()
+    else if (action === 'preview')
+      subtitles.openPreview(chinese)
+    else if (action === 'source')
+      source.value = { name: '其他画质', url: '/other.mp4', type: 'auto', extension: 'mp4', quality: 100 }
+    else if (action === 'core')
+      ctx.playerCore.value = { ...core } as unknown as NonNullable<PlayerContext['playerCore']['value']>
+    else if (action === 'selection')
+      await subtitles.change(chinese)
+    else
+      scope.stop()
+    await nextTick()
+    text.resolve('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello')
+    await request
+    expect(core.seek).not.toHaveBeenCalled()
+    expect(subtitles.current.value?.id ?? null).toBe(action === 'dispose' ? null : 'zh')
+    expect(subtitles.pending.value).toBeNull()
+    expect(subtitles.previewSeeking.value).toBe(false)
+    expect(subtitles.loadError.value).toBeNull()
+  })
+
+  it('取消字幕准备后可立即跳到另一句，旧读取结束不结算新跳转', async () => {
+    const { subtitles, list, core } = await preview()
+    const text = deferred<string>()
+    list.value = [chinese, { ...english, raw: raw(text.promise) }]
+    const older = subtitles.seekPreview(10)
+    subtitles.closePreview()
+    subtitles.openPreview(chinese)
+    const seek = deferred()
+    core.seek.mockReturnValueOnce(seek.promise)
+    const latest = subtitles.seekPreview(20)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(20))
+    text.resolve('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello')
+    await older
+    expect(subtitles.previewSeeking.value).toBe(true)
+    expect(subtitles.current.value?.id).toBe('zh')
+    seek.resolve()
+    await latest
+    expect(subtitles.previewSeeking.value).toBe(false)
+  })
+
+  it('点击当前字幕的时间轴也会取消另一份待启用字幕', async () => {
+    const { subtitles, list, core } = await preview()
+    const text = deferred<string>()
+    const pending = { ...english, raw: raw(text.promise) }
+    list.value = [chinese, pending]
+    const changing = subtitles.change(pending)
+    subtitles.openPreview(chinese)
+    await subtitles.seekPreview(20)
+    text.resolve('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello')
+    expect(await changing).toBe(false)
+    expect(subtitles.current.value?.id).toBe('zh')
+    expect(core.seek).toHaveBeenCalledExactlyOnceWith(20)
+    expect(subtitles.pending.value).toBeNull()
   })
 
   it.each([PlayerCoreType.Native, PlayerCoreType.Hls, PlayerCoreType.AvPlayer])('等待字幕跳转期间主动播放，不被暂停恢复覆盖：%s', async (type) => {
@@ -252,6 +345,7 @@ describe('字幕预览', () => {
     const pending = deferred()
     core.seek.mockReturnValueOnce(pending.promise)
     const request = subtitles.seekPreview(10)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     await core.play()
     expect(core.paused).toBe(false)
     pending.resolve()
@@ -291,6 +385,7 @@ describe('字幕预览', () => {
     const pending = deferred()
     core.seek.mockReturnValueOnce(pending.promise)
     const request = subtitles.seekPreview(10)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     list.value = [...list.value, { ...english, id: 'extra' }]
     await nextTick()
     const error = new Error('seek failed')
@@ -306,6 +401,7 @@ describe('字幕预览', () => {
     core.seek.mockReturnValueOnce(pending.promise)
     const first = subtitles.seekPreview(10)
     expect(subtitles.previewSeeking.value).toBe(true)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     await subtitles.seekPreview(20)
     expect(core.seek).toHaveBeenCalledTimes(1)
     pending.resolve()
@@ -333,6 +429,7 @@ describe('字幕预览', () => {
     const pending = deferred()
     core.seek.mockReturnValueOnce(pending.promise)
     const request = subtitles.seekPreview(10)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     if (change === 'preview') {
       subtitles.closePreview()
       subtitles.openPreview(english)
@@ -354,6 +451,7 @@ describe('字幕预览', () => {
     const oldPending = deferred()
     core.seek.mockReturnValueOnce(oldPending.promise)
     const oldRequest = subtitles.seekPreview(10)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     sources.value = [{ name: '下一集', url: '/next.mp4', type: 'auto', extension: 'mp4', quality: 100 }]
     list.value = [english]
     const newPending = deferred()
@@ -363,6 +461,7 @@ describe('字幕预览', () => {
     subtitles.openPreview(english)
     const newRequest = subtitles.seekPreview(20)
     expect(subtitles.previewSeeking.value).toBe(true)
+    await vi.waitFor(() => expect(nextCore.seek).toHaveBeenCalledOnce())
     oldPending.reject(new Error('old seek failed'))
     await oldRequest
     expect(subtitles.previewSeeking.value).toBe(true)
@@ -382,6 +481,7 @@ describe('字幕预览', () => {
     core.seek.mockReturnValueOnce(pending.promise)
     const request = subtitles.seekPreview(10)
     expect(subtitles.previewSeeking.value).toBe(true)
+    await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     scope.stop()
     expect(subtitles.previewSeeking.value).toBe(false)
     if (outcome === 'resolve')
@@ -511,6 +611,37 @@ describe('字幕选择与恢复', () => {
     expect(subtitles.loadError.value).toBeNull()
   })
 
+  it.each(['成功', '失败'] as const)('从关闭状态再次切换字幕开关会取消待启用字幕，忽略迟到的%s', async (outcome) => {
+    const { subtitles, list, onSubtitleChange, logger } = setup()
+    const content = deferred<string>()
+    list.value = [{ ...english, raw: raw(content.promise) }]
+
+    const enabling = subtitles.toggleEnabled()
+    expect(subtitles.current.value).toBeNull()
+    expect(subtitles.pending.value?.id).toBe('en')
+    const disabling = subtitles.toggleEnabled()
+    if (outcome === '成功')
+      content.resolve('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello')
+    else
+      content.reject(new Error('late failure'))
+    await Promise.all([enabling, disabling])
+    await nextTick()
+
+    expect(subtitles.current.value).toBeNull()
+    expect(subtitles.pending.value).toBeNull()
+    expect(subtitles.failedSubtitle.value).toBeNull()
+    expect(subtitles.loadError.value).toBeNull()
+    expect(subtitles.importError.value).toBeNull()
+    expect(subtitles.panelOpen.value).toBe(false)
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(onSubtitleChange).toHaveBeenCalledExactlyOnceWith(null)
+
+    list.value = [english]
+    expect(await subtitles.toggleEnabled()).toBe(true)
+    expect(subtitles.current.value?.id).toBe('en')
+    expect(onSubtitleChange).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'en' }))
+  })
+
   it('渲染失败时恢复上一份字幕，并忽略过期的渲染错误', async () => {
     const { subtitles } = await preview()
     await subtitles.change(english)
@@ -577,7 +708,7 @@ describe('字幕时间', () => {
     expect(onSubtitleChange).not.toHaveBeenCalled()
   })
 
-  it('预览台词跳转使用被查看字幕的偏移，保持当前字幕不变', async () => {
+  it('时间轴跳转切换字幕并使用各自保存的偏移', async () => {
     const { subtitles, core } = await preview()
     await subtitles.change(english)
     subtitles.adjustDelay(1)
@@ -586,8 +717,9 @@ describe('字幕时间', () => {
     subtitles.openPreview(english)
     await subtitles.seekPreview(10)
     expect(core.seek).toHaveBeenLastCalledWith(11)
-    expect(subtitles.current.value?.id).toBe('zh')
-    expect(subtitles.delay.value).toBe(-0.5)
+    expect(subtitles.current.value?.id).toBe('en')
+    expect(subtitles.delay.value).toBe(1)
+    expect(subtitles.getDelay('zh')).toBe(-0.5)
     subtitles.openPreview(chinese)
     await subtitles.seekPreview(0)
     expect(core.seek).toHaveBeenLastCalledWith(0)
@@ -696,6 +828,60 @@ describe('手动添加字幕', () => {
     expect(await subtitles.failedSubtitle.value?.raw?.text()).toContain('更新字幕')
     expect(await subtitles.retryChange()).toBe(true)
     expect(await subtitles.current.value?.raw?.text()).toContain('更新字幕')
+  })
+
+  it('正在使用的来源字幕被同 ID 导入覆盖后，渲染失败仍保留已读取的原内容', async () => {
+    const { subtitles, list } = setup()
+    const original = { ...localSubtitle('cloud-file'), raw: undefined, url: 'https://example.com/original.srt' }
+    list.value = [original]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(localSrt.replace('本地字幕', '原字幕'))))
+    await subtitles.change(original)
+    await subtitles.addSubtitle(localSubtitle('cloud-file', localSrt.replace('本地字幕', '更新字幕')))
+
+    subtitles.reportRenderError('cloud-file', new Error('render failed'))
+
+    expect(await subtitles.current.value?.raw?.text()).toContain('原字幕')
+    expect(await subtitles.list.value.find(item => item.id === 'cloud-file')?.raw?.text()).toContain('原字幕')
+  })
+
+  it.each([
+    ['自动', '选择旧版本'],
+    ['自动', '重试新版本'],
+    ['手动', '选择旧版本'],
+    ['手动', '重试新版本'],
+  ] as const)('当前使用%s字幕时重新导入同 ID 字幕渲染失败后保留旧版本，并能%s', async (source, action) => {
+    const { subtitles, list, onSubtitleChange } = setup()
+    const playing = source === '自动' ? english : localSubtitle('playing')
+    if (source === '自动')
+      list.value = [playing]
+    await subtitles.addSubtitle(localSubtitle('cloud-file', localSrt.replace('本地字幕', '原字幕')))
+    if (source === '自动')
+      await subtitles.change(playing)
+    else
+      await subtitles.addSubtitle(playing)
+    expect(await subtitles.addSubtitle(localSubtitle('cloud-file', localSrt.replace('本地字幕', '更新字幕')))).toBe(true)
+    expect(await subtitles.current.value?.raw?.text()).toContain('更新字幕')
+
+    subtitles.reportRenderError('cloud-file', new Error('render failed'))
+
+    const restored = subtitles.list.value.find(item => item.id === 'cloud-file')
+    expect(await restored?.raw?.text()).toContain('原字幕')
+    expect(subtitles.list.value.filter(item => item.id === 'cloud-file')).toHaveLength(1)
+    expect(subtitles.current.value?.id).toBe(playing.id)
+    expect(onSubtitleChange).toHaveBeenLastCalledWith(expect.objectContaining({ id: playing.id }))
+    expect(await subtitles.failedSubtitle.value?.raw?.text()).toContain('更新字幕')
+
+    if (action === '选择旧版本') {
+      expect(await subtitles.change(restored!)).toBe(true)
+      expect(await subtitles.current.value?.raw?.text()).toContain('原字幕')
+    }
+    else {
+      expect(await subtitles.retryChange()).toBe(true)
+      expect(await subtitles.current.value?.raw?.text()).toContain('更新字幕')
+      expect(await subtitles.list.value.find(item => item.id === 'cloud-file')?.raw?.text()).toContain('更新字幕')
+    }
+    expect(subtitles.current.value?.id).toBe('cloud-file')
+    expect(subtitles.list.value.filter(item => item.id === 'cloud-file')).toHaveLength(1)
   })
 
   it('本地文件名称和来源可识别，相同文件重复导入不重复添加', async () => {

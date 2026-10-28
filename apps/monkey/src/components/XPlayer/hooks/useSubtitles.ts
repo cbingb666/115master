@@ -32,6 +32,7 @@ export function useSubtitles(ctx: PlayerContext) {
   const failedSubtitle = shallowRef<Subtitle | null>(null)
   let changeRequest: AbortController | undefined
   let rollbackSubtitle: Subtitle | null = null
+  let replacedImportedSubtitle: Subtitle | null = null
   let manuallySelected = false
   const attemptedDefaults = new Set<string>()
 
@@ -92,6 +93,7 @@ export function useSubtitles(ctx: PlayerContext) {
     seekRequest = request
     previewSeeking.value = true
     const isCurrent = () => revision === previewRevision
+      && !disposed
       && previewed.value?.id === subtitle.id
       && core === ctx.playerCore.value
       && !!list.value?.some(item => item.id === subtitle.id)
@@ -99,6 +101,36 @@ export function useSubtitles(ctx: PlayerContext) {
       && source === ctx.source?.current.value
 
     try {
+      if (current.value?.id !== subtitle.id || changeRequest) {
+        const controller = beginChange(false, false)
+        let stop: (() => void) | undefined
+        const cancel = () => {
+          stop?.()
+          if (seekRequest === request) {
+            seekRequest = undefined
+            previewSeeking.value = false
+          }
+        }
+        controller.signal.addEventListener('abort', cancel, { once: true })
+        stop = watch(isCurrent, (valid) => {
+          if (!valid) {
+            if (changeRequest === controller)
+              cancelChange()
+            else
+              controller.abort()
+          }
+        }, { flush: 'sync' })
+        try {
+          if (!await select(subtitle, false, false, controller) || !isCurrent())
+            return
+        }
+        finally {
+          stop()
+          controller.signal.removeEventListener('abort', cancel)
+        }
+      }
+      if (!isCurrent() || !core.canplay || !Number.isFinite(core.duration) || core.duration <= 0)
+        return
       await core.seek(Math.max(0, Math.min(time + getDelay(subtitle.id), core.duration)))
     }
     catch (error) {
@@ -184,9 +216,10 @@ export function useSubtitles(ctx: PlayerContext) {
     failedImport = added.value.some(item => item.id === id)
     if (failedImport) {
       added.value = added.value.filter(item => item.id !== id)
-      if (rollbackSubtitle?.id === id) {
-        // 同一个文件的新内容不可用时，列表和画面都恢复刚才可用的版本。
-        added.value = [...added.value, rollbackSubtitle]
+      const previousVersion = replacedImportedSubtitle ?? rollbackSubtitle
+      if (previousVersion?.id === id) {
+        // 同一条目的新内容不可用时，保留列表中此前可用的版本。
+        added.value = [...added.value, previousVersion]
       }
       else {
         for (const [signature, fileId] of localFileIds) {
@@ -200,6 +233,7 @@ export function useSubtitles(ctx: PlayerContext) {
       ? rollbackSubtitle
       : null
     rollbackSubtitle = null
+    replacedImportedSubtitle = null
     current.value = fallback
     previousSubtitle.value = fallback
     ctx.rootProps.onSubtitleChange?.(fallback)
@@ -267,6 +301,7 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!subtitle) {
         current.value = null
         rollbackSubtitle = null
+        replacedImportedSubtitle = null
         if (!init)
           ctx.rootProps.onSubtitleChange?.(null)
         return true
@@ -298,9 +333,10 @@ export function useSubtitles(ctx: PlayerContext) {
         throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕')
       const hasCues = format === 'ass' ? hasAssDialogue(text) : parseSubtitlePreview(text, format).length > 0
       if (!hasCues)
-        throw new SubtitleSelectionError('这份字幕没有可显示的台词，请选择其他字幕')
+        throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕')
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
       const prepared = { ...subtitle, format, delay: subtitleDelay, raw: new Blob([text], { type: 'text/plain;charset=utf-8' }) }
+      replacedImportedSubtitle = isImport ? added.value.find(item => item.id === subtitle.id) ?? null : null
       if (isImport)
         added.value = [...added.value.filter(item => item.id !== subtitle.id), prepared]
       delays.value = new Map(delays.value).set(subtitle.id, subtitleDelay)
@@ -423,7 +459,7 @@ export function useSubtitles(ctx: PlayerContext) {
 
   /** 切换字幕开关 */
   const toggleEnabled = () => {
-    if (current.value) {
+    if (current.value || pending.value) {
       return change(null)
     }
     else if (previousSubtitle.value) {
@@ -442,6 +478,7 @@ export function useSubtitles(ctx: PlayerContext) {
     current.value = null
     previousSubtitle.value = null
     rollbackSubtitle = null
+    replacedImportedSubtitle = null
     manuallySelected = false
     attemptedDefaults.clear()
     added.value = []
@@ -461,6 +498,7 @@ export function useSubtitles(ctx: PlayerContext) {
     if (current.value && !items.some(item => item.id === current.value?.id)) {
       current.value = null
       rollbackSubtitle = null
+      replacedImportedSubtitle = null
     }
     if (previousSubtitle.value && !items.some(item => item.id === previousSubtitle.value?.id))
       previousSubtitle.value = null

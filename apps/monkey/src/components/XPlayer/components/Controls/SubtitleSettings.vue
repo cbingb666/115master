@@ -1,10 +1,10 @@
 <template>
   <div role="group" aria-label="字幕" class="w-full space-y-2">
     <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-12 text-center">
-      <div v-if="searching" role="status" class="flex flex-col items-center gap-3">
+      <div v-if="subtitles.pending.value || searching" role="status" class="flex flex-col items-center gap-3">
         <Icon :name="I.LOADING" size="lg" class="ui-text-muted animate-spin" aria-hidden="true" />
         <p class="ui-text-muted text-sm font-medium">
-          正在查找字幕…
+          {{ subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…' }}
         </p>
       </div>
       <StatusFeedback v-else-if="failedSources.length" status="error" message="暂时无法获取字幕" size="sm" :padded="false" />
@@ -14,7 +14,7 @@
         </template>
       </Empty>
       <p class="ui-text-muted text-xs leading-5">
-        {{ !searching && failedSources.length ? `${failedSources.join('、')}，可以重试查找。` : '添加字幕文件后即可使用' }}
+        {{ subtitles.pending.value ? '准备完成后即可使用' : !searching && failedSources.length ? `${failedSources.join('、')}，可以重试查找。` : '添加字幕文件后即可使用' }}
       </p>
       <slot name="empty-actions" />
     </div>
@@ -24,15 +24,6 @@
     <p v-if="subtitles.hasSubtitles.value && failedSources.length" role="status" class="ui-text-muted py-2 text-sm">
       部分字幕暂时无法获取<span class="mt-1 block text-xs">{{ failedSources.join('、') }}，可以重试查找。</span>
     </p>
-    <div v-if="subtitles.loadError.value" role="alert" class="text-error space-y-1 py-2 text-sm">
-      <p>{{ subtitles.failedSubtitle.value?.label }}：{{ subtitles.loadError.value }}</p>
-      <p v-if="subtitles.current.value" class="ui-text-muted text-xs">
-        仍在使用 {{ subtitles.current.value.label }}
-      </p>
-      <Button size="sm" variant="soft" :aria-disabled="!!subtitles.pending.value" @click="!subtitles.pending.value && retrySelection()">
-        重试启用
-      </Button>
-    </div>
     <ul ref="list" class="flex flex-col gap-1">
       <li
         v-for="(item, index) in subtitles.list.value"
@@ -66,7 +57,7 @@
           />
         </Button>
         <Button variant="ghost" size="sm" class="mr-1 shrink-0 px-2 text-xs" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
-          查看台词
+          查看内容
         </Button>
       </li>
     </ul>
@@ -89,11 +80,6 @@ const searching = computed(() => subtitles.loading.value || !subtitles.ready.val
 
 async function select(subtitle: Subtitle | null) {
   if (await subtitles.change(subtitle))
-    emit('selected')
-}
-
-async function retrySelection() {
-  if (await subtitles.retryChange())
     emit('selected')
 }
 

@@ -43,11 +43,16 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
           throw new Error('网络不可用')
         return new Blob([args.fixture === 'empty' ? '' : text[id]])
       }
-      return { args, previewId, currentId, open, outcome, load, time }
+      const seek = (seconds: number) => {
+        time.value = seconds
+        if (args.canApply)
+          currentId.value = previewId.value
+      }
+      return { args, previewId, currentId, open, outcome, load, time, seek }
     },
     template: `
       <div class="h-[40rem] w-full max-w-[26.25rem] overflow-hidden rounded-xl border border-base-content/10">
-        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :can-return="args.canReturn" :seek-disabled="args.seekDisabled" :apply-pending="args.applyPending" :apply-error="args.applyError" :current-id="currentId" :current-time="time ?? args.currentTime" :load="load" @apply="currentId = $event" @seek="time = $event" @back="open = false; outcome = '已返回字幕列表'" @close="open = false; outcome = '已关闭字幕预览'" />
+        <SubtitlePreview v-if="open" :items="args.items" v-model:preview-id="previewId" :can-apply="args.canApply" :can-seek="args.canSeek" :can-return="args.canReturn" :seek-disabled="args.seekDisabled" :apply-pending="args.applyPending" :apply-error="args.applyError" :current-id="currentId" :current-time="time ?? args.currentTime" :load="load" @apply="currentId = $event" @seek="seek" @back="open = false; outcome = '已返回字幕列表'" @close="open = false; outcome = '已关闭字幕预览'" />
         <p v-else role="status" class="p-5">{{ outcome }}</p>
       </div>
       <output v-if="args.canApply" class="mt-3 block text-sm" aria-label="当前字幕">{{ currentId }}</output>
@@ -55,7 +60,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
     `,
   }),
   parameters: {
-    docs: { description: { component: '字幕的只读侧边预览，支持选择字幕、查看台词与原文及下载。播放器可提供使用操作，预览本身不会更换正在播放的字幕。' } },
+    docs: { description: { component: '查看字幕时间轴、原文及下载字幕。播放器中点击时间轴条目可使用这份字幕并跳到对应时间。' } },
   },
   tags: ['autodocs', 'test'],
 })
@@ -64,7 +69,7 @@ export const Default = meta.story({ name: '字幕阅读' })
 
 Default.test('switches reading views with the standard tab keyboard controls', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const transcript = canvas.getByRole('tab', { name: '台词' })
+  const transcript = canvas.getByRole('tab', { name: '时间轴' })
   await waitFor(() => expect(transcript).toBeEnabled())
   transcript.focus()
   await userEvent.keyboard('{ArrowRight}')
@@ -74,6 +79,15 @@ Default.test('switches reading views with the standard tab keyboard controls', a
   await userEvent.keyboard('{Home}')
   await expect(transcript).toHaveFocus()
   await expect(transcript).toHaveAttribute('aria-selected', 'true')
+  await userEvent.keyboard('{ArrowLeft}')
+  await expect(canvas.getByRole('tab', { name: '原文' })).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.keyboard('{ArrowRight}')
+  await expect(transcript).toHaveFocus()
+  await expect(transcript).toHaveAttribute('aria-selected', 'true')
+  await userEvent.keyboard('{End}')
+  await expect(canvas.getByRole('tab', { name: '原文' })).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
 })
 
 Default.test('reads multiline subtitles, switches the source and returns to plain text', async ({ canvasElement }) => {
@@ -82,13 +96,15 @@ Default.test('reads multiline subtitles, switches the source and returns to plai
   const content = within(panel).getByRole('tabpanel')
   await waitFor(() => expect(content).toHaveAttribute('aria-busy', 'false'))
   await expect(content).toHaveTextContent('Do you remember the first time we came here?')
-  await expect(within(panel).getByRole('tab', { name: '台词' })).toHaveAttribute('aria-selected', 'true')
+  await expect(within(panel).getByRole('tab', { name: '时间轴' })).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(within(panel).getByRole('tab', { name: '原文' }))
   await expect(content).toHaveTextContent('00:01:08,500 --> 00:01:11,200')
   await userEvent.selectOptions(within(panel).getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
   await waitFor(() => expect(content).toHaveAttribute('aria-busy', 'false'))
   await expect(content).toHaveTextContent('那天的风也像今天一样。')
   await expect(content).not.toHaveTextContent('The wind was just like this.')
+  await expect(within(panel).getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
+  await expect(content).toHaveTextContent('00:01:08,500 --> 00:01:11,200')
   await expect(within(content).queryByRole('button', { name: /^跳转到/ })).not.toBeInTheDocument()
   await expect(within(panel).getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('海边来信.zh-CN.srt')
 })
@@ -114,18 +130,20 @@ Player.test('seeks to the cue start with the mouse and keyboard and highlights t
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('72.04')
   await expect(second).toHaveAttribute('aria-current', 'time')
   await expect(first).not.toHaveAttribute('aria-current')
-  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('zh')
+  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('dual')
 })
 
-Player.test('keeps reading text selectable and seeking separate from using a subtitle', async ({ canvasElement }) => {
+Player.test('seeks by clicking the timeline text and keeps plain text available for reading', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const line = await canvas.findByText(/你还记得第一次来这里的时候吗？\s*Do you remember/)
-  await expect(line.closest('button')).toBeNull()
+  await expect(line.closest('button')).not.toBeNull()
   await userEvent.click(line)
-  await userEvent.dblClick(line)
-  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('未跳转')
-  await expect(canvas.getByLabelText('播放使用的字幕')).toHaveTextContent('海边来信.zh-CN.srt')
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('68.5')
+  await expect(canvas.getByLabelText('播放使用的字幕')).toHaveTextContent('海边来信.双语.srt')
   await expect(canvas.getByRole('combobox', { name: '选择要预览的字幕' })).toHaveDisplayValue('海边来信.双语.srt')
+  await userEvent.click(canvas.getByRole('tab', { name: '原文' }))
+  await expect(canvas.getByRole('tabpanel').querySelector('button')).toBeNull()
+  await expect(canvas.getByRole('tabpanel')).toHaveTextContent('Do you remember')
 })
 
 Player.test('returns to the list without treating return as closing the reader', async ({ canvasElement }) => {
@@ -138,7 +156,7 @@ Player.test('returns to the list without treating return as closing the reader',
 
 Player.test('closes the reading panel with Escape', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await waitFor(() => expect(canvas.getByRole('button', { name: '关闭台词面板' })).toHaveFocus())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '关闭字幕内容面板' })).toHaveFocus())
   await userEvent.keyboard('{Escape}')
   await expect(canvas.getByText('已关闭字幕预览')).toBeVisible()
 })
@@ -166,7 +184,8 @@ Player.test('only uses the previewed subtitle after an explicit action', async (
   await expect(current).toHaveTextContent('zh')
   await userEvent.click(apply)
   await expect(current).toHaveTextContent('dual')
-  await expect(canvas.getByRole('button', { name: '使用中' })).toBeDisabled()
+  await expect(canvas.getByRole('button', { name: '使用中' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(canvas.getByRole('button', { name: '使用中' })).toBeEnabled()
   await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
   await userEvent.selectOptions(canvas.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
   await waitFor(() => expect(canvas.getByRole('button', { name: '使用此字幕' })).toBeEnabled())
@@ -178,8 +197,16 @@ export const OtherFormat = meta.story({ name: '其他格式原文', args: { prev
 OtherFormat.test('shows unsupported formats as inert original text', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await waitFor(() => expect(canvas.getByRole('tabpanel')).toHaveTextContent('[Script Info]'))
-  await expect(canvas.getByRole('tab', { name: '台词' })).toBeDisabled()
+  await expect(canvas.getByRole('tab', { name: '时间轴' })).toBeDisabled()
   await expect(canvas.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
+  const original = canvas.getByRole('tab', { name: '原文' })
+  original.focus()
+  for (const key of ['{ArrowLeft}', '{ArrowRight}', '{Home}', '{End}']) {
+    await userEvent.keyboard(key)
+    await expect(original).toHaveFocus()
+    await expect(original).toHaveAttribute('aria-selected', 'true')
+    await expect(canvas.getByRole('tab', { name: '时间轴' })).toBeDisabled()
+  }
 })
 
 export const Failed = meta.story({ name: '加载失败与重试', args: { fixture: 'failed' }, parameters: { controls: { disable: true } } })

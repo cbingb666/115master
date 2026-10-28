@@ -1,7 +1,6 @@
 import type { Ref } from 'vue'
-import { useEventListener } from '@vueuse/core'
 import { defer } from 'lodash'
-import { toValue } from 'vue'
+import { watch } from 'vue'
 import { xPlayerLogger } from '@/components/XPlayer/utils/logger'
 
 export const VIDEO_CATCH_ERROES = {
@@ -27,22 +26,31 @@ export function useCatchVideoTrackLoss(
   videoElement: Ref<HTMLVideoElement | undefined>,
   onError: (error: Error) => void,
 ) {
-  function catchException() {
-    const el = toValue(videoElement)
-    if (!el)
+  return watch(videoElement, (value, _, onCleanup) => {
+    if (!value)
       return
+    const el = value
 
-    defer(() => {
-      const quality = el.getVideoPlaybackQuality()
-      if (quality.totalVideoFrames <= 0) {
-        onError(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
-      }
+    let active = true
+    let timer: ReturnType<typeof defer> | undefined
+    function catchException() {
+      timer = defer(() => {
+        if (!active || videoElement.value !== el)
+          return
+        const quality = el.getVideoPlaybackQuality()
+        if (quality.totalVideoFrames <= 0)
+          onError(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
+      })
+    }
+
+    el.addEventListener('playing', catchException, { once: true })
+    onCleanup(() => {
+      active = false
+      el.removeEventListener('playing', catchException)
+      if (timer !== undefined)
+        clearTimeout(timer)
     })
-  }
-
-  return useEventListener(videoElement, 'playing', catchException, {
-    once: true,
-  })
+  }, { immediate: true, flush: 'sync' })
 }
 
 /**
@@ -69,53 +77,53 @@ export function useCatchVideoFramedDropped(
   const logger = xPlayerLogger.sub('useCatchVideoFramedDropped')
   /** 错误次数阈值 */
   const ERR_COUNT_THRESHOLD = 2
-  /** 错误次数 */
-  let errCount = 0
-  /** 请求 ID */
-  let requestId: number | null = null
-
-  function frameCallback(_now: number, metadata: VideoFrameCallbackMetadata) {
-    const el = toValue(videoElement)
-    if (!el)
+  return watch(videoElement, (value, _, onCleanup) => {
+    if (!value)
       return
+    const el = value
 
-    if (metadata.processingDuration === undefined) {
-      errCount++
-      logger.warn(`当前帧解码错误，错误次数：${errCount}`, metadata)
-      if (errCount >= ERR_COUNT_THRESHOLD) {
-        onError(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
-        errCount = 0
+    let active = true
+    let errCount = 0
+    let requestId: number | null = null
+
+    function frameCallback(_now: number, metadata: VideoFrameCallbackMetadata) {
+      if (!active || videoElement.value !== el)
         return
+      requestId = null
+
+      if (metadata.processingDuration === undefined) {
+        errCount++
+        logger.warn(`当前帧解码错误，错误次数：${errCount}`, metadata)
+        if (errCount >= ERR_COUNT_THRESHOLD) {
+          onError(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
+          errCount = 0
+          return
+        }
+      }
+
+      checkDroppedFrames()
+    }
+
+    function checkDroppedFrames() {
+      if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+        requestId = el.requestVideoFrameCallback(frameCallback)
+      }
+      else {
+        logger.warn('不支持 requestVideoFrameCallback，请使用支持该功能的浏览器')
       }
     }
 
-    checkDroppedFrames()
-  }
-
-  function checkDroppedFrames() {
-    const el = toValue(videoElement)
-    if (!el)
-      return
-
-    if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-      requestId = el.requestVideoFrameCallback(frameCallback)
+    function handlePlaying() {
+      errCount = 0
+      checkDroppedFrames()
     }
-    else {
-      logger.warn('不支持 requestVideoFrameCallback，请使用支持该功能的浏览器')
-    }
-  }
 
-  function handlePlaying() {
-    const el = toValue(videoElement)
-    if (requestId) {
-      el?.cancelVideoFrameCallback(requestId)
-      requestId = null
-    }
-    errCount = 0
-    checkDroppedFrames()
-  }
-
-  return useEventListener(videoElement, 'playing', handlePlaying, {
-    once: true,
-  })
+    el.addEventListener('playing', handlePlaying, { once: true })
+    onCleanup(() => {
+      active = false
+      el.removeEventListener('playing', handlePlaying)
+      if (requestId !== null)
+        el.cancelVideoFrameCallback(requestId)
+    })
+  }, { immediate: true, flush: 'sync' })
 }

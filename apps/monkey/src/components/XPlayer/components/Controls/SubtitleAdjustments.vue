@@ -52,7 +52,7 @@
         <span aria-hidden="true" class="w-18 shrink-0 text-sm">文字样式</span>
         <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
           <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
-            <input type="radio" :name="`${id}-style`" class="peer sr-only" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
+            <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
             <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
           </label>
         </div>

@@ -20,12 +20,12 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
   const eventMitt = _ctx.eventMitt
 
   /** 捕获视频轨道丢失异常 */
-  useCatchVideoTrackLoss(renderElementRef, (error) => {
+  const stopTrackLoss = useCatchVideoTrackLoss(renderElementRef, (error) => {
     eventMitt.emit(EVENTS.ERROR, [_ctx, error])
   })
 
   /** 捕获视频丢帧异常 */
-  useCatchVideoFramedDropped(renderElementRef, (error) => {
+  const stopFramedDropped = useCatchVideoFramedDropped(renderElementRef, (error) => {
     eventMitt.emit(EVENTS.ERROR, [_ctx, error])
   })
 
@@ -285,6 +285,8 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
       })
     },
     destroy: () => {
+      stopTrackLoss()
+      stopFramedDropped()
       const videoElement = renderElementRef.value
       if (!videoElement)
         return Promise.resolve()

@@ -1,3 +1,4 @@
+import type { Events } from '@/components/XPlayer/events'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { syncRef, toReactive } from '@vueuse/core'
 import { EVENTS } from '@/components/XPlayer/events'
@@ -15,13 +16,22 @@ export function usePlayerCoreDecorator(usePlayerCore:
   | typeof useAvPlayerCore, ctx: PlayerContext) {
   const player = usePlayerCore(ctx)
 
-  const noop = () => {}
-  ctx.eventMitt.on(EVENTS.CANPLAY, ctx.rootProps.onCanplay ?? noop)
-  ctx.eventMitt.on(EVENTS.TIMEUPDATE, ctx.rootProps.onTimeupdate ?? noop)
-  ctx.eventMitt.on(EVENTS.SEEKING, ctx.rootProps.onSeeking ?? noop)
-  ctx.eventMitt.on(EVENTS.SEEKED, ctx.rootProps.onSeeked ?? noop)
-  ctx.eventMitt.on(EVENTS.ENDED, ctx.rootProps.onEnded ?? noop)
-  ctx.eventMitt.on(EVENTS.ERROR, ctx.rootProps.onError ?? noop)
+  const stopMediaEvents: (() => void)[] = []
+
+  function forward<K extends keyof Events>(event: K, callback?: (data: Events[K]) => void) {
+    if (!callback)
+      return
+    const handler = (data: Events[K]) => callback(data)
+    ctx.eventMitt.on(event, handler)
+    stopMediaEvents.push(() => ctx.eventMitt.off(event, handler))
+  }
+
+  forward(EVENTS.CANPLAY, ctx.rootProps.onCanplay)
+  forward(EVENTS.TIMEUPDATE, ctx.rootProps.onTimeupdate)
+  forward(EVENTS.SEEKING, ctx.rootProps.onSeeking)
+  forward(EVENTS.SEEKED, ctx.rootProps.onSeeked)
+  forward(EVENTS.ENDED, ctx.rootProps.onEnded)
+  forward(EVENTS.ERROR, ctx.rootProps.onError)
 
   /** 同步响应式数据 */
   const syncRefList = [
@@ -56,7 +66,8 @@ export function usePlayerCoreDecorator(usePlayerCore:
     /** 销毁 */
     destroy: async () => {
       unSyncRefList()
-      ctx.eventMitt.emitter.all.clear()
+      // 只清理当前内核的回调；字幕侧栏等订阅属于整个播放器生命周期。
+      stopMediaEvents.splice(0).forEach(stop => stop())
       await player.destroy()
     },
   })

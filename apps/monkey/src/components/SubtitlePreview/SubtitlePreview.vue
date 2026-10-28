@@ -5,20 +5,17 @@
     @keydown.esc.stop.prevent="$emit('close')"
     @keyup.esc.stop
   >
-    <header class="flex min-h-11 shrink-0 items-center gap-3 border-b border-[var(--ui-surface-border)] px-4 py-1">
-      <Button v-if="canReturn" size="sm" variant="ghost" shape="circle" aria-label="返回字幕列表" @click="$emit('back')">
-        <Icon :name="I.LEFT" size="custom" class="size-[1.125rem]" aria-hidden="true" />
-      </Button>
-      <h2 class="min-w-0 flex-1 text-sm font-semibold">
-        {{ canApply ? '查看台词' : '字幕预览' }}
-      </h2>
-      <Button ref="closeButton" size="sm" variant="ghost" shape="circle" :aria-label="canReturn ? '关闭台词面板' : '关闭字幕预览'" @click="$emit('close')">
-        <Icon :name="I.CLOSE" size="custom" class="size-[1.125rem]" aria-hidden="true" />
-      </Button>
-    </header>
+    <SubtitlePanelHeader
+      ref="header"
+      :title="canApply ? '字幕内容' : '字幕预览'"
+      :close-label="canReturn ? '关闭字幕内容面板' : '关闭字幕预览'"
+      :can-return="canReturn"
+      @back="$emit('back')"
+      @close="$emit('close')"
+    />
 
-    <div class="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-1">
-      <label v-if="canApply" :for="`${id}-subtitle`" class="ui-text-muted text-xs">正在查看</label>
+    <div class="flex shrink-0 flex-col gap-1.5 px-4 pt-3 pb-1">
+      <label v-if="canApply" :for="`${id}-subtitle`" class="sr-only">正在查看</label>
       <select :id="`${id}-subtitle`" class="app-field-soft select select-sm w-full appearance-none" aria-label="选择要预览的字幕" :title="item?.label" :value="previewId" @change="selectSubtitle">
         <option v-for="subtitle in items" :key="subtitle.id" :value="subtitle.id">
           {{ subtitle.label }}
@@ -27,41 +24,23 @@
       <div class="ui-text-muted flex min-h-4 items-center justify-between gap-3 text-xs">
         <p v-if="item" class="min-w-0 truncate">
           {{ item.format.toUpperCase() }}<template v-if="item.source">
-            · {{ item.source }}
+            · {{ subtitleSourceLabel(item.source) }}
           </template>
         </p>
-        <span v-if="cues.length" class="shrink-0 tabular-nums">共 {{ cues.length }} 段台词</span>
+        <span v-if="cues.length" class="shrink-0 tabular-nums">共 {{ cues.length }} 段字幕</span>
       </div>
-      <p v-if="canApply" class="ui-text-muted text-xs break-words" role="status" aria-label="播放使用的字幕">
+      <p v-if="canApply" class="ui-text-muted line-clamp-2 text-xs [overflow-wrap:anywhere]" role="status" aria-label="播放使用的字幕" :title="currentLabel">
         播放使用：{{ currentLabel }}
       </p>
     </div>
-    <div class="tabs tabs-border mx-4 shrink-0 flex-nowrap" role="tablist" aria-label="字幕显示方式">
-      <button
-        v-for="view in views"
-        :id="`${id}-${view.value}`"
-        :key="view.value"
-        type="button"
-        role="tab"
-        class="tab flex-1 px-3 text-sm"
-        :class="mode === view.value && 'tab-active'"
-        :aria-selected="mode === view.value"
-        :aria-controls="`${id}-content`"
-        :tabindex="mode === view.value ? 0 : -1"
-        :disabled="view.value === 'cues' && !cues.length"
-        @click="mode = view.value"
-        @keydown="navigateViews($event, view.value)"
-      >
-        {{ view.label }}
-      </button>
-    </div>
+    <SubtitleTabs v-model="mode" :items="views" label="字幕显示方式" :id-prefix="id" />
 
-    <div :id="`${id}-content`" ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" :aria-labelledby="`${id}-${mode}`" role="tabpanel" tabindex="0">
+    <div :id="`${id}-content`" ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" :aria-labelledby="`${id}-${mode}-tab`" role="tabpanel" tabindex="0">
       <div v-if="loading" role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
         <span class="loading loading-spinner loading-sm" aria-hidden="true" />
         字幕加载中…
       </div>
-      <StatusFeedback v-else-if="error" status="error" :message="error" size="sm" class="h-full min-h-24 py-8" retry-label="重试" :on-retry="reload" />
+      <StatusFeedback v-else-if="error" status="error" :message="error" size="sm" class="h-full min-h-24 py-8 [overflow-wrap:anywhere]" retry-label="重试" :on-retry="reload" />
       <Empty v-else-if="!text.trim()" description="字幕没有内容" size="sm" class="h-full min-h-24 py-8" role="status">
         <template #icon>
           <Icon :name="I.SUBTITLES" aria-hidden="true" />
@@ -69,48 +48,41 @@
       </Empty>
       <ol v-else-if="mode === 'cues'" class="divide-base-content/10 -mx-2 divide-y">
         <li v-for="(cue, index) in cues" :key="index">
-          <div
-            class="block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
-            :class="isCurrentCue(cue) && 'bg-primary/15'"
-            :aria-current="!canSeek && isCurrentCue(cue) ? 'time' : undefined"
+          <component
+            :is="canSeek ? 'button' : 'div'"
+            :type="canSeek ? 'button' : undefined"
+            class="group/cue block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
+            :class="[isCurrentCue(cue) && 'bg-primary/15', canSeek && 'hover:bg-base-content/5 focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
+            :aria-label="canSeek ? `跳转到 ${cue.start}` : undefined"
+            :aria-disabled="canSeek ? seekDisabled : undefined"
+            :aria-current="isCurrentCue(cue) ? 'time' : undefined"
+            :title="canSeek ? `跳转到 ${cue.start}` : undefined"
+            @click="canSeek && !seekDisabled && $emit('seek', cue.startSeconds)"
           >
-            <div v-if="canSeek" class="app-font-time ui-text-muted flex items-center gap-2 text-xs">
-              <button
-                type="button"
-                class="text-primary hover:bg-base-content/5 focus-visible:outline-primary -ml-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded px-1 focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default"
-                :aria-label="`跳转到 ${cue.start}`"
-                :aria-disabled="seekDisabled"
-                :aria-current="isCurrentCue(cue) ? 'time' : undefined"
-                :title="`跳转到 ${cue.start}`"
-                @click="!seekDisabled && $emit('seek', cue.startSeconds)"
-              >
-                <Icon :name="I.PLAY" size="xs" aria-hidden="true" />{{ cue.start }}
-              </button>
-              <span>→ {{ cue.end }}</span>
-            </div>
-            <span v-else class="app-font-time ui-text-muted block text-xs">
-              {{ cue.start }} → {{ cue.end }}
+            <span class="flex items-center justify-between gap-3">
+              <span class="app-font-time ui-text-muted min-w-0 text-xs">{{ cue.start }} → {{ cue.end }}</span>
+              <Icon v-if="canSeek" :name="I.PLAY" size="xs" class="text-primary shrink-0 opacity-0 transition-opacity duration-150 group-hover/cue:opacity-100 group-focus-visible/cue:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
             </span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
               {{ cue.text }}
             </span>
-          </div>
+          </component>
         </li>
       </ol>
       <pre v-else class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{{ text }}</pre>
     </div>
 
     <p v-if="canSeek" class="ui-text-muted shrink-0 px-4 py-2 text-xs">
-      点击时间跳转；查看台词不会切换字幕。
+      {{ canApply ? '点击字幕条目，使用此字幕并跳转到对应时间。' : '点击字幕条目跳转到对应时间。' }}
     </p>
-    <p v-if="canApply && applyError" role="alert" class="text-error shrink-0 px-4 py-2 text-xs">
+    <p v-if="canApply && applyError" role="alert" class="text-error shrink-0 px-4 py-2 text-xs [overflow-wrap:anywhere]">
       {{ applyError }}
     </p>
     <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--ui-surface-border)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <Button size="sm" variant="solid" class="rounded-lg" :disabled="!blob || loading" @click="download">
+      <Button size="sm" :variant="canApply ? 'ghost' : 'solid'" class="rounded-lg" :disabled="!blob || loading" @click="download">
         <Icon :name="I.DOWNLOAD" size="sm" aria-hidden="true" />下载
       </Button>
-      <Button v-if="canApply" size="sm" color="primary" variant="solid" class="rounded-lg" :disabled="applyPending || currentId === previewId || !blob || loading || !!error || !text.trim()" @click="$emit('apply', previewId)">
+      <Button v-if="canApply" size="sm" color="primary" variant="solid" class="rounded-lg" :disabled="!blob || loading || !!error || !text.trim()" :aria-disabled="applyPending || currentId === previewId" :aria-busy="applyPending" @click="apply">
         {{ applyPending ? '正在启用…' : currentId === previewId ? '使用中' : applyError ? '重试启用' : '使用此字幕' }}
       </Button>
     </footer>
@@ -122,8 +94,11 @@ import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
 import { computed, nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
+import SubtitleTabs from '@/components/SubtitleTabs.vue'
 import { I, Icon } from '@/icons'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
+import { subtitleSourceLabel } from './subtitleSourceLabel'
 import { useSubtitlePreviewContent } from './useSubtitlePreviewContent'
 
 const props = withDefaults(defineProps<{
@@ -144,20 +119,26 @@ const item = computed(() => props.items.find(item => item.id === props.previewId
 const currentLabel = computed(() => props.items.find(item => item.id === props.currentId)?.label ?? (props.currentId ? '当前字幕' : '已关闭'))
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
 const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
-const views = [{ value: 'cues', label: '台词' }, { value: 'raw', label: '原文' }] as const
-const mode = shallowRef<'cues' | 'raw'>('raw')
+const preferredMode = shallowRef<'cues' | 'raw'>('cues')
+const mode = computed<'cues' | 'raw'>({
+  get: () => preferredMode.value === 'cues' && cues.value.length ? 'cues' : 'raw',
+  set: (value: 'cues' | 'raw') => preferredMode.value = value,
+})
 const id = useId()
-const closeButton = useTemplateRef('closeButton')
+const views = computed(() => [
+  { value: 'cues', label: '时间轴', controls: `${id}-content`, disabled: !cues.value.length },
+  { value: 'raw', label: '原文', controls: `${id}-content` },
+] as const)
+const header = useTemplateRef('header')
 const content = useTemplateRef('content')
 
 watch(text, () => {
-  mode.value = cues.value.length ? 'cues' : 'raw'
   if (content.value)
     content.value.scrollTop = 0
 })
 onMounted(async () => {
   await nextTick()
-  closeButton.value?.$el.focus({ preventScroll: true })
+  header.value?.focusClose()
 })
 
 function selectSubtitle(event: Event) {
@@ -168,15 +149,10 @@ function isCurrentCue(cue: SubtitlePreviewCue) {
   return props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
 }
 
-function navigateViews(event: KeyboardEvent, value: typeof mode.value) {
-  const enabled = views.filter(view => view.value !== 'cues' || cues.value.length)
-  const index = enabled.findIndex(view => view.value === value)
-  const target = event.key === 'ArrowRight' ? (index + 1) % enabled.length : event.key === 'ArrowLeft' ? (index + enabled.length - 1) % enabled.length : event.key === 'Home' ? 0 : event.key === 'End' ? enabled.length - 1 : undefined
-  if (target === undefined)
+function apply() {
+  if (props.applyPending || props.currentId === props.previewId || !blob.value || loading.value || error.value || !text.value.trim())
     return
-  event.preventDefault()
-  mode.value = enabled[target].value
-  document.getElementById(`${id}-${mode.value}`)?.focus()
+  emit('apply', props.previewId)
 }
 
 function download() {

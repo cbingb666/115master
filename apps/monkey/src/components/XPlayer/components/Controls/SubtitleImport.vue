@@ -4,7 +4,7 @@
       支持 SRT、VTT 和 ASS，单个文件不超过 5 MB。
     </p>
     <div class="flex flex-col gap-2">
-      <Button variant="ghost" size="md" block class="h-auto min-h-18 justify-start gap-3 rounded-lg px-4 py-3 text-left font-normal" aria-label="从本地选择" :disabled="busy || picking" @click="fileInput?.click()">
+      <Button variant="ghost" size="md" block class="h-auto min-h-18 justify-start gap-3 rounded-lg px-4 py-3 text-left font-normal" aria-label="从本地选择" data-app-subtitle-local :disabled="busy || picking" @click="fileInput?.click()">
         <Icon :name="I.WINDOW" size="lg" class="ui-text-muted shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 space-y-1">
           <span class="block text-sm">从本地选择</span>
@@ -25,7 +25,7 @@
     <p v-if="busy" role="status" class="ui-text-muted text-sm">
       正在添加字幕…
     </p>
-    <p v-if="error" role="alert" class="text-error text-sm">
+    <p v-if="error" role="alert" class="text-error text-sm [overflow-wrap:anywhere]">
       {{ error }}
     </p>
   </div>

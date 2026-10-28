@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { subtitleSourceLabel } from '@/components/SubtitlePreview/subtitleSourceLabel'
 import { clsx } from '@/utils/clsx'
 
 interface Props {
@@ -41,7 +42,7 @@ const props = withDefaults(defineProps<Props>(), {
   selected: false,
   pending: false,
 })
-const sourceLabel = computed(() => ({ 'Built-in': '115 提供', 'Upload': '网盘字幕', 'Thunder': '迅雷' }[props.source ?? ''] ?? props.source))
+const sourceLabel = computed(() => subtitleSourceLabel(props.source))
 
 const styles = clsx({
   root: 'flex min-w-0 flex-1 items-start gap-2',

@@ -133,7 +133,7 @@ export const drive115 = new Drive115({
 - 播放内核：`@libmedia/avplayer` + `hls.js` + `m3u8-parser`；`utils/clipper/` 提供 m3u8 剪辑。
 - 视频页（`pages/video/index.vue`）通过 `data/useData*` 组合数据：文件信息、播放历史、书签、影片信息（jav 源）、播放列表、字幕（`@115master/subtitle-source`）、缩略图、视频源、用户偏好。
 - 播放器偏好 UI 由应用级 `components/Preferences/` 承载；XPlayer 只发出打开“播放”或“快捷键”偏好的意图，不持有应用级 Dialog。
-- 字幕选择、台词预览和时间跳转分别由 `useSubtitles` 管理；预览不会启用字幕。每份字幕独立保存时间偏移，正值表示延后，渲染使用 `currentTime - delay`、台词跳转使用 `cueTime + delay`；当前字幕的偏移随 `subtitlePreference` 保存，字号、位置与文字样式由 `usePlayerPreferences.subtitleAppearance` 跨视频保存，ASS 保留文件内的排版。
+- 字幕选择、内容预览和时间跳转由 `useSubtitles` 管理；打开预览不会启用字幕，点击时间轴条目会先启用该字幕再跳转，保留播放或暂停状态；准备期间离开预览或更换视频会取消该操作。每份字幕独立保存时间偏移，正值表示延后，渲染使用 `currentTime - delay`、字幕跳转使用 `cueTime + delay`；当前字幕的偏移随 `subtitlePreference` 保存，字号、位置与文字样式由 `usePlayerPreferences.subtitleAppearance` 跨视频保存，ASS 保留文件内的排版。
 - 字幕入口位于“更多”菜单及顶栏当前字幕名称，统一打开播放器内侧栏。`useSubtitles.panelOpen` 独立于预览条目，承载字幕切换、查找反馈、显示设置与添加字幕；查看台词及返回列表不关闭侧栏，视频源更换或字幕会话清空时关闭。侧栏打开期间保留播放器操作。
 - 手动字幕在 `useSubtitles` 内与自动查找结果合并，验证成功后才加入并启用；视频会话清空时释放。网盘选择与下载由视频页的 `useSubtitleImport` 提供，XPlayer 通过 `onSubtitlePick` 获取字幕，不持有网盘 API。
 - 快捷键由 `PlayerShortcutsPreferences` 按动作、分组与键位搜索，`ShortcutsItem` 协调动作行内的录入区，`KeyRecorder` 持有单次录制与焦点会话。浏览时悬停或键盘聚焦后在键帽内推开文字、显示删除，外部尺寸保持稳定；触屏保留删除入口，录制时仅显示取消。完整组合键松开后才保存。百分比跳转通过动作元数据 `bindingSlots` 展示固定的 0%～90% 槽位，清除时保留空字符串和位置，不移动其他键的跳转目标。

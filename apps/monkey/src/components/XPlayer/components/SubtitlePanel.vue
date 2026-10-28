@@ -1,6 +1,5 @@
 <template>
   <aside
-    ref="panel"
     :aria-label="subtitles.previewed.value ? '字幕预览' : '字幕'"
     class="x-player-settings-surface x-player-subtitle-surface ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
     @keydown.esc.stop.prevent="subtitles.closePanel"
@@ -10,7 +9,7 @@
       size="sm"
       fill
       :show-header="false"
-      :title="subtitles.previewed.value ? '查看台词' : pageTitle"
+      :title="subtitles.previewed.value ? '字幕内容' : pageTitle"
       :page-key="navigationPage"
       :depth="navigationPage === 'main' ? 0 : 1"
       close-label="关闭字幕面板"
@@ -39,37 +38,32 @@
         @seek="subtitles.seekPreview"
       />
       <div v-else class="flex h-full min-h-0 flex-col">
-        <header class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--ui-surface-border)] px-4">
-          <Button v-if="page === 'add'" size="sm" shape="square" variant="ghost" aria-label="返回字幕列表" @click="back">
-            <Icon :name="I.LEFT" size="md" aria-hidden="true" />
+        <SubtitlePanelHeader ref="header" :title="page === 'add' ? '添加字幕' : '字幕'" close-label="关闭字幕面板" :can-return="page === 'add'" @back="back" @close="subtitles.closePanel" />
+        <SubtitleTabs v-if="page !== 'add'" ref="tabs" :id-prefix="id" :items="navigationTabs" :model-value="page === 'adjust' ? 'adjust' : 'list'" label="字幕面板页面" @update:model-value="selectTab" />
+        <div v-if="page !== 'add' && subtitles.loadError.value" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
+          <p class="line-clamp-2" :title="subtitles.failedSubtitle.value?.label">
+            {{ subtitles.failedSubtitle.value?.label }}
+          </p>
+          <p>{{ subtitles.loadError.value }}</p>
+          <p v-if="subtitles.current.value" class="ui-text-muted line-clamp-2 text-xs" :title="`仍在使用 ${subtitles.current.value.label}`">
+            仍在使用 {{ subtitles.current.value.label }}
+          </p>
+          <Button ref="selectionRetry" size="sm" variant="ghost" :aria-disabled="!!subtitles.pending.value" @click="!subtitles.pending.value && retrySelection()">
+            重试启用
           </Button>
-          <h2 class="flex-1 text-base font-semibold">
-            {{ page === 'add' ? '添加字幕' : '字幕' }}
-          </h2>
-          <Button size="sm" shape="square" variant="ghost" aria-label="关闭字幕面板" @click="subtitles.closePanel">
-            <Icon :name="I.CLOSE" size="md" aria-hidden="true" />
-          </Button>
-        </header>
-        <div v-if="page !== 'add'" role="tablist" aria-label="字幕面板页面" class="x-player-subtitle-tabs grid shrink-0 grid-cols-2 border-b border-[var(--ui-surface-border)] px-4">
-          <button :id="`${id}-list-tab`" ref="filesTab" type="button" role="tab" :aria-selected="page === 'list'" :aria-controls="page === 'list' ? `${id}-list` : undefined" :tabindex="page === 'list' ? 0 : -1" @click="selectTab('list')" @keydown="tabKeydown($event, 'list')">
-            字幕文件
-          </button>
-          <button :id="`${id}-adjust-tab`" ref="adjustTab" type="button" role="tab" :aria-selected="page === 'adjust'" :aria-controls="page === 'adjust' ? `${id}-adjust` : undefined" :tabindex="page === 'adjust' ? 0 : -1" @click="selectTab('adjust')" @keydown="tabKeydown($event, 'adjust')">
-            时间与显示
-          </button>
         </div>
         <div v-if="page === 'list' && (subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value)" class="shrink-0 px-4 pt-3">
           <label v-if="subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value" class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
             <span class="text-sm font-medium">显示字幕</span>
             <span class="flex items-center gap-3">
-              <span role="status" aria-label="字幕显示状态" class="ui-text-muted text-xs">{{ subtitles.pending.value ? '正在开启…' : subtitles.current.value ? '已开启' : '已关闭' }}</span>
+              <span role="status" aria-label="字幕显示状态" class="ui-text-muted text-xs">{{ subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭' }}</span>
               <input
                 type="checkbox"
                 role="switch"
                 aria-label="显示字幕"
                 class="toggle toggle-sm toggle-primary"
                 :checked="!!subtitles.current.value || !!subtitles.pending.value"
-                :aria-busy="!!subtitles.pending.value"
+                :aria-busy="!subtitles.current.value && !!subtitles.pending.value"
                 @change="subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()"
               >
             </span>
@@ -135,7 +129,9 @@
 import type { Subtitle } from '@/components/XPlayer/types'
 import { Button, NavigationStack } from '@115master/ui'
 import { computed, nextTick, onMounted, onScopeDispose, shallowRef, useId, useTemplateRef } from 'vue'
+import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
+import SubtitleTabs from '@/components/SubtitleTabs.vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
@@ -146,14 +142,18 @@ import './Controls/PlayerControlSurface.css'
 
 const ctx = usePlayerContext()
 const { subtitles, playerCore } = ctx
-const panel = useTemplateRef('panel')
 const content = useTemplateRef('content')
 const settings = useTemplateRef('settings')
 const id = useId()
-const filesTab = useTemplateRef('filesTab')
-const adjustTab = useTemplateRef('adjustTab')
+const header = useTemplateRef('header')
+const tabs = useTemplateRef<{ focus: (value: 'list' | 'adjust') => void }>('tabs')
 const addTrigger = useTemplateRef('addTrigger')
+const selectionRetry = useTemplateRef('selectionRetry')
 const page = shallowRef<'list' | 'adjust' | 'add'>('list')
+const navigationTabs = computed(() => [
+  { value: 'list' as const, label: '字幕文件', controls: page.value === 'list' ? `${id}-list` : undefined },
+  { value: 'adjust' as const, label: '时间与显示', controls: page.value === 'adjust' ? `${id}-adjust` : undefined },
+])
 const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'add' ? 'add' : 'main')
 const pageTitle = computed(() => ({ list: '字幕', adjust: '时间与显示', add: '添加字幕' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
@@ -168,7 +168,7 @@ const seekDisabled = computed(() => {
 })
 
 function focusClose() {
-  panel.value?.querySelector<HTMLButtonElement>('[aria-label="关闭字幕面板"]')?.focus({ preventScroll: true })
+  header.value?.focusClose()
 }
 
 onMounted(focusClose)
@@ -209,10 +209,8 @@ async function selectTab(destination: 'list' | 'adjust', focus = false) {
   await nextTick()
   if (changed && destination === 'adjust')
     scrollToStart()
-  if (focus) {
-    const tab = destination === 'list' ? filesTab.value : adjustTab.value
-    tab?.focus({ preventScroll: true })
-  }
+  if (focus)
+    tabs.value?.focus(destination)
 }
 
 function scrollToStart() {
@@ -224,24 +222,23 @@ function scrollToStart() {
   }
 }
 
-function tabKeydown(event: KeyboardEvent, current: 'list' | 'adjust') {
-  let destination: 'list' | 'adjust'
-  if (event.key === 'Home')
-    destination = 'list'
-  else if (event.key === 'End')
-    destination = 'adjust'
-  else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-    destination = current === 'list' ? 'adjust' : 'list'
-  else
-    return
-  event.preventDefault()
-  event.stopPropagation()
-  selectTab(destination, true)
-}
-
 function retrySearch() {
   if (!subtitles.loading.value)
     ctx.rootProps.onSubtitleRetry?.()
+}
+
+async function retrySelection() {
+  const success = await subtitles.retryChange()
+  await nextTick()
+  if (!subtitles.panelOpen.value)
+    return
+  if (success) {
+    const target = content.value?.querySelector<HTMLElement>('[aria-pressed="true"], input:not(:disabled)') ?? content.value
+    target?.focus({ preventScroll: true })
+  }
+  else {
+    selectionRetry.value?.$el.focus({ preventScroll: true })
+  }
 }
 
 async function back() {
@@ -251,7 +248,7 @@ async function back() {
     addTrigger.value?.$el.focus({ preventScroll: true })
 }
 
-async function finishImport(revision: number, success: boolean) {
+async function finishImport(revision: number, success: boolean, source: 'local' | 'drive') {
   if (revision !== importRevision || page.value !== 'add' || !subtitles.panelOpen.value)
     return
   if (success)
@@ -259,15 +256,14 @@ async function finishImport(revision: number, success: boolean) {
   await nextTick()
   content.value?.querySelector<HTMLElement>(success
     ? '[aria-pressed="true"]'
-    : '[data-app-subtitle-pick]:not(:disabled)')?.focus({ preventScroll: true })
+    : source === 'local' ? '[data-app-subtitle-local]:not(:disabled)' : '[data-app-subtitle-pick]:not(:disabled)')?.focus({ preventScroll: true })
 }
 
 async function importLocal(file: File) {
   const revision = ++importRevision
   pickError.value = null
   const success = await subtitles.addLocalFile(file)
-  if (success)
-    await finishImport(revision, true)
+  await finishImport(revision, success, 'local')
 }
 
 async function pickSubtitle() {
@@ -290,7 +286,7 @@ async function pickSubtitle() {
   finally {
     if (revision === importRevision) {
       picking.value = false
-      await finishImport(revision, success)
+      await finishImport(revision, success, 'drive')
     }
   }
 }
