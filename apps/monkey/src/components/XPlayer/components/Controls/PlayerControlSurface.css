@@ -24,7 +24,7 @@
 }
 
 .x-player-control-surface .btn,
-.x-player-settings-surface .btn {
+.x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn {
   --btn-bg: transparent;
   --btn-border: transparent;
   --btn-inset: 0 0 oklch(0% 0 0 / 0);
@@ -55,7 +55,7 @@
 
 @media (hover: hover) {
   .x-player-control-surface .btn:hover:not(:disabled),
-  .x-player-settings-surface .btn:hover:not(:disabled, [aria-disabled='true']) {
+  .x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn:hover:not(:disabled, [aria-disabled='true']) {
     --btn-bg: transparent;
 
     background-color: color-mix(in oklab, currentcolor 10%, transparent);
@@ -74,7 +74,7 @@
 }
 
 .x-player-control-surface .btn:active:not(:disabled),
-.x-player-settings-surface .btn:active:not(:disabled, [aria-disabled='true']) {
+.x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn:active:not(:disabled, [aria-disabled='true']) {
   --btn-bg: transparent;
 
   background-color: color-mix(in oklab, currentcolor 16%, transparent);
@@ -84,31 +84,19 @@
   background-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
 }
 
+.x-player-subtitle-row[data-selected='true'] {
+  background-color: var(--ui-field-surface);
+}
+
 @media (hover: hover) {
   .x-player-subtitle-row:hover {
     background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
   }
 }
 
-.x-player-subtitle-row[data-selected='true'] {
-  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
-}
-
-@media (hover: hover) {
-  .x-player-subtitle-row[data-selected='true']:hover {
-    background-color: color-mix(in oklab, var(--color-primary) 18%, transparent);
-  }
-}
-
-/* 字幕行统一承载底色，选择按钮不再叠出截断的悬停色块。 */
+/* 字幕行统一承载悬停底色，选择按钮不再叠出截断的悬停色块。 */
 .x-player-settings-surface .x-player-subtitle-row .x-player-subtitle-select:is(:hover, :active) {
   background-color: transparent;
-}
-
-/* 操作按钮只占元信息行的末尾，字幕名称保留完整宽度。 */
-.x-player-subtitle-row .x-player-subtitle-details {
-  min-height: 1.5rem;
-  padding-inline-end: 7rem;
 }
 
 .x-player-settings-surface .x-player-settings-reset {
@@ -169,4 +157,57 @@
   .x-player-settings-surface .btn {
     transition: none;
   }
+}
+
+/* 字幕管理使用一致的设置控件几何，保留图标按钮自身形状。 */
+.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle) {
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+
+.x-player-subtitle-tabs [role='tab'] {
+  position: relative;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  color: var(--ui-content-muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.x-player-subtitle-tabs [role='tab'][aria-selected='true'] {
+  color: var(--color-base-content);
+  font-weight: 600;
+}
+
+.x-player-subtitle-tabs [role='tab'][aria-selected='true']::after {
+  position: absolute;
+  inset-inline: 1.5rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-primary);
+  content: '';
+}
+
+.x-player-subtitle-tabs [role='tab']:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -4px;
+  border-radius: 0.5rem;
+}
+
+/* 整页转场覆盖页头与正文，各页内部继续持有自己的滚动区域。 */
+.x-player-subtitle-navigation > .ui-navigation-stack__content {
+  margin-block: 0;
+  overflow: hidden;
+}
+
+.x-player-subtitle-navigation > .ui-navigation-stack__content > .ui-navigation-stack__page {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+.x-player-subtitle-navigation .x-player-subtitle-preview {
+  border: 0;
+  box-shadow: none;
 }

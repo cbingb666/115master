@@ -1,26 +1,17 @@
 <template>
-  <div role="group" aria-label="字幕" class="space-y-2">
-    <Button
-      variant="ghost"
-      size="sm"
-      class="w-full justify-start gap-2"
-      aria-label="关闭字幕"
-      :aria-pressed="!subtitles.current.value"
-      :aria-disabled="!subtitles.current.value && !subtitles.pending.value"
-      @click="(subtitles.current.value || subtitles.pending.value) && select(null)"
-    >
-      <Icon :name="I.SUBTITLES_OFF" size="sm" aria-hidden="true" />
-      <span class="flex-1 text-left">关闭字幕</span>
-      <kbd v-if="shortcut" class="ui-text-muted text-xs">{{ shortcut }}</kbd>
-    </Button>
+  <div role="group" aria-label="字幕" class="w-full space-y-2">
+    <div v-if="!subtitles.hasSubtitles.value" aria-hidden="true" class="mb-3 flex size-10 items-center justify-center">
+      <Icon :name="subtitles.loading.value ? I.LOADING : I.SUBTITLES" size="lg" class="ui-text-muted" :class="{ 'animate-spin': subtitles.loading.value }" />
+    </div>
     <p v-if="subtitles.loading.value || !subtitles.ready.value" role="status" class="ui-text-muted py-2 text-sm">
       {{ subtitles.hasSubtitles.value ? '正在查找更多字幕，已有结果可以使用。' : '正在查找字幕…' }}
     </p>
     <p v-if="failedSources.length" :role="subtitles.hasSubtitles.value ? 'status' : 'alert'" class="ui-text-muted py-2 text-sm">
       {{ subtitles.hasSubtitles.value ? '部分字幕暂时无法获取' : '暂时无法获取字幕' }}<span class="mt-1 block text-xs">{{ failedSources.join('、') }}，可以重试查找。</span>
     </p>
-    <p v-else-if="subtitles.ready.value && !subtitles.loading.value && !subtitles.hasSubtitles.value" role="status" class="ui-text-muted py-4 text-sm">
+    <p v-else-if="subtitles.ready.value && !subtitles.loading.value && !subtitles.hasSubtitles.value" role="status" class="py-1 text-sm font-medium">
       未找到字幕
+      <span class="ui-text-muted mt-2 block text-xs font-normal">添加字幕文件后即可使用</span>
     </p>
     <div v-if="subtitles.loadError.value" role="alert" class="text-error space-y-1 py-2 text-sm">
       <p>{{ subtitles.failedSubtitle.value?.label }}：{{ subtitles.loadError.value }}</p>
@@ -31,23 +22,28 @@
         重试启用
       </Button>
     </div>
-    <ul ref="list" class="-mx-2 flex flex-col gap-0.5">
+    <ul ref="list" class="flex flex-col gap-1">
       <li
         v-for="(item, index) in subtitles.list.value"
         :key="item.id"
-        class="x-player-subtitle-row relative flex flex-col rounded-lg transition-colors"
+        class="x-player-subtitle-row flex items-center gap-1 rounded-lg transition-colors"
         :data-selected="subtitles.current.value?.id === item.id"
       >
         <Button
           variant="ghost"
           size="sm"
-          class="x-player-subtitle-select h-auto min-h-9 w-full min-w-0 justify-start rounded-lg border-0 px-2 py-1.5 text-left"
+          class="x-player-subtitle-select h-auto min-h-14 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2 py-3 text-left"
           :aria-label="item.label"
           :aria-pressed="subtitles.current.value?.id === item.id"
           :aria-busy="subtitles.pending.value?.id === item.id"
           :aria-disabled="subtitles.pending.value?.id === item.id"
           @click="subtitles.pending.value?.id !== item.id && select(item)"
         >
+          <span aria-hidden="true" class="flex size-5 shrink-0 items-center justify-center">
+            <span v-if="subtitles.pending.value?.id === item.id" class="loading loading-spinner text-primary size-4" />
+            <Icon v-else-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
+            <Icon v-else :name="I.SUBTITLES" size="sm" class="ui-text-muted" />
+          </span>
           <SubtitleDisplay
             :label="item.label"
             :format="item.format"
@@ -58,14 +54,9 @@
             :pending="subtitles.pending.value?.id === item.id"
           />
         </Button>
-        <div class="pointer-events-none absolute right-2 bottom-1.5 flex gap-1">
-          <Button variant="ghost" size="xs" class="x-player-subtitle-action pointer-events-auto shrink-0" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
-            查看台词
-          </Button>
-          <Button variant="ghost" size="xs" shape="circle" class="x-player-subtitle-action ui-text-muted pointer-events-auto shrink-0" :aria-label="`下载 ${item.label}`" title="下载字幕" :disabled="!item.raw" @click="download(item)">
-            <Icon :name="I.DOWNLOAD" size="sm" aria-hidden="true" />
-          </Button>
-        </div>
+        <Button variant="ghost" size="sm" class="mr-1 shrink-0 px-2 text-xs" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
+          查看台词
+        </Button>
       </li>
     </ul>
   </div>
@@ -80,10 +71,9 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 
 const emit = defineEmits<{ preview: [subtitle: Subtitle, scrollTop: number], selected: [] }>()
-const { subtitles, rootProps, shortcuts } = usePlayerContext()
+const { subtitles, rootProps } = usePlayerContext()
 const list = useTemplateRef('list')
 const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
-const shortcut = computed(() => shortcuts.getShortcutsTip('toggleSubtitle'))
 
 async function select(subtitle: Subtitle | null) {
   if (await subtitles.change(subtitle))
@@ -113,24 +103,6 @@ onMounted(() => {
     behavior: 'instant',
   })
 })
-
-function url(subtitle: Subtitle) {
-  if (!subtitle.raw)
-    throw new Error('无法创建字幕文件: 原始字幕数据不存在')
-  return URL.createObjectURL(new Blob([subtitle.raw], { type: 'text/plain;charset=utf-8' }))
-}
-
-function download(subtitle: Subtitle) {
-  const href = url(subtitle)
-  const link = document.createElement('a')
-  link.href = href
-  const extension = `.${subtitle.format.toLowerCase()}`
-  link.download = subtitle.label.toLowerCase().endsWith(extension) ? subtitle.label : `${subtitle.label}${extension}`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(href)
-}
 
 function view(subtitle: Subtitle) {
   emit('preview', subtitle, scrollContainer()?.scrollTop ?? 0)

@@ -1,101 +1,86 @@
 <template>
-  <div role="group" aria-label="时间与显示" class="space-y-5 py-1">
-    <section class="space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-sm font-medium">
-          字幕时间
-        </h3>
-        <output aria-label="字幕时间" class="ui-text-muted text-xs tabular-nums">{{ delayLabel }}</output>
-      </div>
-      <p class="ui-text-muted text-xs break-words">
-        {{ subtitles.current.value?.label ?? '请先选择字幕，再调整时间。' }}
-      </p>
-      <div class="space-y-2">
-        <label :for="`${id}-delay`" class="text-sm">时间偏移（秒）</label>
-        <Input
-          :id="`${id}-delay`" v-model="delayInput" type="number" size="sm" min="-10" max="10" step="0.5"
-          :disabled="!subtitles.current.value" :aria-describedby="`${id}-delay-help`"
-          @change="applyDelay" @keydown.enter.prevent="applyDelay"
-        />
-        <p :id="`${id}-delay-help`" class="ui-text-muted text-xs">
-          负数提前，正数延后；范围 -10～10 秒，步长 0.5 秒。按 Enter 或移出输入框应用。
-        </p>
+  <div role="group" aria-label="时间与显示" class="space-y-6 py-2">
+    <SubtitleAdjustmentSection title="时间偏移" reset-label="恢复同步" :reset-disabled="!subtitles.current.value || subtitles.delay.value === 0" @reset="resetDelay">
+      <template v-if="subtitles.current.value">
+        <div class="flex items-center justify-center gap-3">
+          <Button size="md" shape="square" variant="ghost" class="shrink-0 rounded-lg" aria-label="提前 0.5 秒" title="提前 0.5 秒" :disabled="subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
+            <Icon :name="I.LEFT" size="md" aria-hidden="true" />
+          </Button>
+          <Input
+            :id="`${id}-delay`" ref="delayField" v-model="delayInput" type="number" size="md" min="-10" max="10" step="0.5"
+            class="app-field-soft w-28 shrink-0 text-center tabular-nums" aria-label="时间偏移（秒）"
+            @change="applyDelay" @keydown.enter.prevent="applyDelay"
+          >
+            <template #suffix>
+              <span aria-hidden="true" class="ui-text-muted text-xs">秒</span>
+            </template>
+          </Input>
+          <Button size="md" shape="square" variant="ghost" class="shrink-0 rounded-lg" aria-label="延后 0.5 秒" title="延后 0.5 秒" :disabled="subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
+            <Icon :name="I.RIGHT" size="md" aria-hidden="true" />
+          </Button>
+        </div>
+        <output aria-label="字幕时间" class="sr-only">{{ delayLabel }}</output>
         <p v-if="Math.abs(subtitles.delay.value) === 10" role="status" class="ui-text-muted text-xs">
           {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
         </p>
-      </div>
-      <div class="flex gap-2">
-        <Button size="sm" variant="soft" class="flex-1" :disabled="!subtitles.current.value || subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
-          提前 0.5 秒
-        </Button>
-        <Button size="sm" variant="soft" class="flex-1" :disabled="!subtitles.current.value || subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
-          延后 0.5 秒
-        </Button>
-      </div>
-      <div class="flex items-center justify-between gap-2">
+      </template>
+      <div v-else class="flex items-center justify-between gap-3 rounded-lg bg-[var(--ui-field-surface)] p-3">
         <p class="ui-text-muted text-xs">
-          字幕出现太早？试试「延后」。
+          选择字幕后即可调整时间。
         </p>
-        <Button size="xs" variant="ghost" :disabled="!subtitles.delay.value" @click="subtitles.resetDelay">
-          恢复同步
+        <Button size="xs" variant="ghost" class="shrink-0" @click="$emit('select')">
+          {{ subtitles.hasSubtitles.value ? '选择字幕' : '添加字幕' }}
         </Button>
       </div>
-    </section>
-    <section class="space-y-4 border-t border-[var(--ui-surface-border)] pt-4">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-sm font-medium">
-          字幕显示
-        </h3>
-        <Button size="xs" variant="ghost" aria-label="恢复显示默认设置" :disabled="appearanceIsDefault" @click="resetAppearance">
-          恢复默认
-        </Button>
+    </SubtitleAdjustmentSection>
+    <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
+      <div class="bg-neutral relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
+        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="appearance.style === 'background' ? 'bg-black' : '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]'" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }">这是一段字幕预览</span>
       </div>
-      <p v-if="isAss" class="ui-text-muted text-xs">
-        这份 ASS 字幕使用文件自带的字体和排版，以下显示设置用于 SRT 和 VTT 字幕。
-      </p>
-      <div class="space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <label :for="`${id}-size`" class="text-sm font-medium">字号</label>
-          <output class="ui-text-muted text-xs tabular-nums">{{ appearance.size === 100 ? '标准' : `${appearance.size}%` }}</output>
-        </div>
-        <input :id="`${id}-size`" type="range" min="80" max="140" step="10" aria-label="字幕字号" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
-      </div>
-      <div class="space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <label :for="`${id}-position`" class="text-sm font-medium">底部距离</label>
-          <output class="ui-text-muted text-xs tabular-nums">{{ appearance.position }} px</output>
-        </div>
+      <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-5">
+        <label :for="`${id}-size`" class="text-sm">字号</label>
+        <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字号" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
+        <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
+        <label :for="`${id}-position`" class="text-sm">底部距离</label>
         <input :id="`${id}-position`" type="range" min="16" max="68" step="4" aria-label="字幕底部距离" class="range range-xs range-primary w-full" :value="appearance.position" @input="changeNumber('position', $event)">
+        <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.position }} px</output>
       </div>
-      <fieldset class="space-y-2">
-        <legend class="mb-2 text-sm font-medium">
+      <fieldset class="flex items-center gap-3">
+        <legend class="sr-only">
           文字样式
         </legend>
-        <div class="flex gap-5 text-sm">
-          <label class="flex cursor-pointer items-center gap-2"><input type="radio" :name="`${id}-style`" class="radio radio-xs radio-primary" :checked="appearance.style === 'background'" @change="changeStyle('background')">深色底</label>
-          <label class="flex cursor-pointer items-center gap-2"><input type="radio" :name="`${id}-style`" class="radio radio-xs radio-primary" :checked="appearance.style === 'outline'" @change="changeStyle('outline')">描边</label>
+        <span aria-hidden="true" class="w-18 shrink-0 text-sm">文字样式</span>
+        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+          <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
+            <input type="radio" :name="`${id}-style`" class="peer sr-only" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
+            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+          </label>
         </div>
       </fieldset>
-      <div class="bg-neutral border-neutral-content/30 relative h-36 overflow-hidden rounded-lg border-b-2" aria-label="字幕效果预览">
-        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="appearance.style === 'background' ? 'bg-black' : '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]'" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }">这是一段字幕预览</span>
-        <span class="text-neutral-content absolute right-2 bottom-0 text-xs">视频底边</span>
-      </div>
-      <p class="ui-text-muted text-xs">
-        时间调整只影响这份字幕；显示样式用于所有视频。
+      <p class="ui-text-muted text-xs leading-5">
+        {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。外观设置用于所有视频的 SRT、VTT 字幕。' : '外观设置用于所有视频的 SRT、VTT 字幕。' }}
       </p>
-    </section>
+    </SubtitleAdjustmentSection>
   </div>
 </template>
 
 <script setup lang="ts">
+import type { InputHandle } from '@115master/ui'
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { Button, Input } from '@115master/ui'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { I, Icon } from '@/icons'
+import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
 
+defineEmits<{ select: [] }>()
+
+const styleOptions = [{ value: 'background', label: '深色底' }, { value: 'outline', label: '描边' }] as const
 const ctx = usePlayerContext()
 const { subtitles } = ctx
 const id = useId()
+const delayField = useTemplateRef<InputHandle>('delayField')
+const sizeSlider = useTemplateRef<HTMLInputElement>('sizeSlider')
 const defaultAppearance: SubtitleAppearance = { size: 100, position: 24, style: 'background' }
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
@@ -112,8 +97,14 @@ function applyDelay() {
   delayInput.value = String(subtitles.delay.value)
 }
 
+function resetDelay() {
+  subtitles.resetDelay()
+  delayField.value?.focus({ preventScroll: true })
+}
+
 function resetAppearance() {
   ctx.rootEmit('update:subtitleAppearance', { ...defaultAppearance })
+  sizeSlider.value?.focus({ preventScroll: true })
 }
 
 function changeNumber(key: 'size' | 'position', event: Event) {
