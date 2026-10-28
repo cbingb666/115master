@@ -22,9 +22,8 @@ const meta = preview.meta({
   },
 })
 
-export const SingleFile = meta.story({
-  name: '选择网盘字幕',
-  render: () => ({
+function renderPicker(failFirstLoad = false) {
+  return {
     components: { FileBroswer, DndRoot },
     setup() {
       const router = createRouter({
@@ -101,7 +100,12 @@ export const SingleFile = meta.story({
           fc_mix: 0,
         }
       }
-      drive115.file.getFilesWithFallback = fn(async params => response(String(params.cid ?? '0')))
+      let attempts = 0
+      drive115.file.getFilesWithFallback = fn(async (params) => {
+        if (failFirstLoad && attempts++ === 0)
+          throw new SyntaxError('Unexpected token < in JSON')
+        return response(String(params.cid ?? '0'))
+      })
       drive115.file.searchFiles = fn(async params => response('0', params.search_value) as Awaited<ReturnType<typeof originalSearch>>)
       drive115.video.getM3u8 = fn(async () => [])
       onBeforeUnmount(() => {
@@ -122,7 +126,23 @@ export const SingleFile = meta.story({
         <output aria-label="选择结果" aria-live="polite">{{ selected }}</output>
       </DndRoot>
     `,
-  }),
+  }
+}
+
+export const SingleFile = meta.story({ name: '选择网盘字幕', render: () => renderPicker() })
+export const LoadFailure = SingleFile.extend({ name: '字幕目录加载失败', render: () => renderPicker(true) })
+
+LoadFailure.test('explains a directory failure and retries without leaving the picker', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(await canvas.findByRole('alert')).toHaveTextContent('文件列表加载失败，请重试。')
+  await expect(canvas.getByText(/Unexpected token < in JSON/)).not.toBeVisible()
+  await userEvent.click(canvas.getByText('技术详情', { selector: 'summary' }))
+  await expect(canvas.getByText(/Unexpected token < in JSON/)).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '重试' }))
+  await expect(await canvas.findByText('简体中文.srt')).toBeVisible()
+  await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: /^简体中文.srt/ }))
+  await expect(canvas.getByRole('status', { name: '选择结果' })).toHaveTextContent('简体中文.srt')
 })
 
 SingleFile.test('selects a supported file while keeping folder navigation and unavailable files clear', async ({ canvasElement }) => {

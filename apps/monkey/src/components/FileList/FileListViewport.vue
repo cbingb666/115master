@@ -1,6 +1,11 @@
 <template>
   <div class="relative min-h-full w-full" :data-view-type="viewType">
-    <StatusFeedback v-if="error" class="absolute inset-0 m-auto" status="error" size="xs" :padded="false" v-bind="errorFeedback(error)" />
+    <template v-if="error">
+      <div v-if="$slots.error" class="absolute inset-0 flex items-center justify-center p-4">
+        <slot name="error" :error="error" />
+      </div>
+      <StatusFeedback v-else class="absolute inset-0 m-auto" status="error" size="xs" :padded="false" v-bind="errorFeedback(error)" />
+    </template>
     <Progress v-if="!error" :active="loading || refreshing" />
     <div v-if="!error && !loading && empty" class="absolute inset-0 flex justify-center pt-30" data-file-list-empty>
       <Empty :description="emptyDescription" size="xl">
@@ -96,6 +101,7 @@ const props = withDefaults(defineProps<{
 })
 
 defineSlots<{
+  error?: (props: { error: Error | string }) => VNodeChild
   emptyAction?: () => VNodeChild
   item: (props: { item: T, index: number }) => VNodeChild
   overlay: () => VNodeChild

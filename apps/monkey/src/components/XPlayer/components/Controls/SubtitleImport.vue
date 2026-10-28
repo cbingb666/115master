@@ -4,11 +4,11 @@
       选择 SRT、VTT 或 ASS 字幕，文件不超过 5 MB。
     </p>
     <div class="flex flex-col gap-2">
-      <Button variant="soft" size="sm" block :disabled="busy" @click="fileInput?.click()">
+      <Button variant="soft" size="sm" block :disabled="busy || picking" @click="fileInput?.click()">
         从本地选择
       </Button>
-      <input ref="fileInput" type="file" class="sr-only" tabindex="-1" accept=".srt,.vtt,.ass" aria-label="选择本地字幕文件" :disabled="busy" @change="selectLocal">
-      <Button v-if="canPick" variant="soft" size="sm" block data-app-subtitle-pick :disabled="busy" @click="$emit('pick')">
+      <input ref="fileInput" type="file" class="sr-only" tabindex="-1" accept=".srt,.vtt,.ass" aria-label="选择本地字幕文件" :disabled="busy || picking" @change="selectLocal">
+      <Button v-if="canPick" variant="soft" size="sm" block data-app-subtitle-pick :disabled="busy || picking" @click="$emit('pick')">
         从网盘选择
       </Button>
     </div>
@@ -28,7 +28,7 @@
 import { Button } from '@115master/ui'
 import { useTemplateRef } from 'vue'
 
-defineProps<{ busy: boolean, error: string | null, canPick: boolean }>()
+defineProps<{ busy: boolean, picking: boolean, error: string | null, canPick: boolean }>()
 const emit = defineEmits<{ local: [file: File], pick: [] }>()
 const fileInput = useTemplateRef('fileInput')
 

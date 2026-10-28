@@ -54,7 +54,8 @@
         <SubtitleAdjustments v-else-if="page === 'adjust'" />
         <SubtitleImport
           v-else
-          :busy="picking || subtitles.importing.value"
+          :busy="subtitles.importing.value"
+          :picking="picking"
           :error="pickError || subtitles.importError.value"
           :can-pick="!!ctx.rootProps.onSubtitlePick"
           @local="importLocal"

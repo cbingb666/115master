@@ -4,7 +4,7 @@ import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
-import { ActionMenu, Button, DialogHeader, Input, scrollbar, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, DialogHeader, Input, scrollbar, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -31,6 +31,7 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
+import { formatError } from '@/utils/errorFeedback'
 import { getFilesItemId } from '@/utils/filesItem'
 import { canPickFile } from './fileSelection'
 import FileBrowserLocations from './locations/FileBrowserLocations'
@@ -794,6 +795,20 @@ const FileBrowserView = defineComponent({
           empty={!explorer.loading.value && explorer.items.value.length === 0}
         >
           {{
+            error: props.onPickFile
+              ? ({ error }: { error: Error | string }) => (
+                  <div class="flex max-w-full flex-col items-center gap-3">
+                    <StatusFeedback status="error" size="sm" message="文件列表加载失败，请重试。" />
+                    <Button size="sm" color="primary" variant="solid" disabled={!props.active || explorer.loading.value || explorer.refreshing.value} onClick={() => props.active && void explorer.refresh()}>
+                      重试
+                    </Button>
+                    <details class="ui-text-muted max-w-full text-xs">
+                      <summary class="cursor-pointer text-center">技术详情</summary>
+                      <pre class="bg-base-200 mt-2 max-h-40 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
+                    </details>
+                  </div>
+                )
+              : undefined,
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
                 class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}

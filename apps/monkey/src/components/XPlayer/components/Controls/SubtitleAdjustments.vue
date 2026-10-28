@@ -10,6 +10,20 @@
       <p class="ui-text-muted text-xs break-words">
         {{ subtitles.current.value?.label ?? '请先选择字幕，再调整时间。' }}
       </p>
+      <div class="space-y-2">
+        <label :for="`${id}-delay`" class="text-sm">时间偏移（秒）</label>
+        <Input
+          :id="`${id}-delay`" v-model="delayInput" type="number" size="sm" min="-10" max="10" step="0.5"
+          :disabled="!subtitles.current.value" :aria-describedby="`${id}-delay-help`"
+          @change="applyDelay" @keydown.enter.prevent="applyDelay"
+        />
+        <p :id="`${id}-delay-help`" class="ui-text-muted text-xs">
+          负数提前，正数延后；范围 -10～10 秒，步长 0.5 秒。按 Enter 或移出输入框应用。
+        </p>
+        <p v-if="Math.abs(subtitles.delay.value) === 10" role="status" class="ui-text-muted text-xs">
+          {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
+        </p>
+      </div>
       <div class="flex gap-2">
         <Button size="sm" variant="soft" class="flex-1" :disabled="!subtitles.current.value || subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
           提前 0.5 秒
@@ -28,6 +42,14 @@
       </div>
     </section>
     <section class="space-y-4 border-t border-[var(--ui-surface-border)] pt-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-medium">
+          字幕显示
+        </h3>
+        <Button size="xs" variant="ghost" aria-label="恢复显示默认设置" :disabled="appearanceIsDefault" @click="resetAppearance">
+          恢复默认
+        </Button>
+      </div>
       <p v-if="isAss" class="ui-text-muted text-xs">
         这份 ASS 字幕使用文件自带的字体和排版，以下显示设置用于 SRT 和 VTT 字幕。
       </p>
@@ -54,8 +76,9 @@
           <label class="flex cursor-pointer items-center gap-2"><input type="radio" :name="`${id}-style`" class="radio radio-xs radio-primary" :checked="appearance.style === 'outline'" @change="changeStyle('outline')">描边</label>
         </div>
       </fieldset>
-      <div class="bg-neutral flex min-h-18 items-center justify-center rounded-lg p-3" aria-label="字幕效果预览">
-        <span class="rounded px-2 py-1 text-center text-white" :class="appearance.style === 'background' ? 'bg-black' : '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]'" :style="{ fontSize: `${16 * appearance.size / 100}px` }">这是一段字幕预览</span>
+      <div class="bg-neutral border-neutral-content/30 relative h-36 overflow-hidden rounded-lg border-b-2" aria-label="字幕效果预览">
+        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="appearance.style === 'background' ? 'bg-black' : '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]'" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }">这是一段字幕预览</span>
+        <span class="text-neutral-content absolute right-2 bottom-0 text-xs">视频底边</span>
       </div>
       <p class="ui-text-muted text-xs">
         时间调整只影响这份字幕；显示样式用于所有视频。
@@ -66,16 +89,32 @@
 
 <script setup lang="ts">
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
-import { Button } from '@115master/ui'
-import { computed, useId } from 'vue'
+import { Button, Input } from '@115master/ui'
+import { computed, ref, useId, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 
 const ctx = usePlayerContext()
 const { subtitles } = ctx
 const id = useId()
-const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? { size: 100, position: 24, style: 'background' as const })
+const defaultAppearance: SubtitleAppearance = { size: 100, position: 24, style: 'background' }
+const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
+const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
+  && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style)
+const delayInput = ref<string | number>(String(subtitles.delay.value))
+watch(subtitles.delay, value => delayInput.value = String(value))
 const isAss = computed(() => subtitles.current.value?.format.toLowerCase() === 'ass')
 const delayLabel = computed(() => subtitles.delay.value === 0 ? '与视频同步' : `${subtitles.delay.value > 0 ? '延后' : '提前'} ${Math.abs(subtitles.delay.value).toFixed(1)} 秒`)
+
+function applyDelay() {
+  const value = Number(delayInput.value)
+  if (String(delayInput.value).trim() && Number.isFinite(value))
+    subtitles.adjustDelay(value - subtitles.delay.value)
+  delayInput.value = String(subtitles.delay.value)
+}
+
+function resetAppearance() {
+  ctx.rootEmit('update:subtitleAppearance', { ...defaultAppearance })
+}
 
 function changeNumber(key: 'size' | 'position', event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
