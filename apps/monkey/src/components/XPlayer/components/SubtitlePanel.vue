@@ -58,7 +58,7 @@
             时间与显示
           </button>
         </div>
-        <div v-if="page === 'list'" class="shrink-0 px-4 pt-3">
+        <div v-if="page === 'list' && (subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value)" class="shrink-0 px-4 pt-3">
           <label v-if="subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value" class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
             <span class="text-sm font-medium">显示字幕</span>
             <span class="flex items-center gap-3">
@@ -74,7 +74,7 @@
               >
             </span>
           </label>
-          <div class="flex min-h-12 items-center justify-between gap-2">
+          <div v-if="subtitles.hasSubtitles.value" class="flex min-h-12 items-center justify-between gap-2">
             <h3 class="ui-text-muted text-xs">
               可用字幕 · {{ subtitles.total.value }}
             </h3>
@@ -100,7 +100,19 @@
         >
           <div :id="`${id}-${page}`" ref="content" tabindex="-1" :role="page === 'add' ? 'region' : 'tabpanel'" :aria-label="pageTitle" :aria-labelledby="page === 'add' ? undefined : `${id}-${page}-tab`" class="outline-none">
             <div v-if="page === 'list'" class="py-1">
-              <SubtitleSettings ref="settings" @preview="previewSubtitle" />
+              <SubtitleSettings ref="settings" @preview="previewSubtitle">
+                <template #empty-actions>
+                  <div class="flex flex-wrap items-center justify-center gap-2">
+                    <Button ref="addTrigger" size="sm" color="primary" variant="solid" @click="navigate('add')">
+                      <Icon :name="I.PLUS" size="sm" aria-hidden="true" />
+                      添加字幕
+                    </Button>
+                    <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" variant="ghost" :aria-disabled="subtitles.loading.value" @click="retrySearch">
+                      {{ retryLabel }}
+                    </Button>
+                  </div>
+                </template>
+              </SubtitleSettings>
             </div>
             <SubtitleAdjustments v-else-if="page === 'adjust'" @select="subtitles.hasSubtitles.value ? selectTab('list', true) : navigate('add')" />
             <SubtitleImport

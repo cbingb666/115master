@@ -8,6 +8,9 @@ let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {
@@ -151,4 +154,49 @@ it('启用期间保留原字幕信息，失败后可重试当前预览字幕', a
   expect(retry.disabled).toBe(false)
   retry.click()
   expect(apply).toHaveBeenCalledWith('en')
+})
+
+it.each([
+  ['自动匹配中文字幕', 'srt', '自动匹配中文字幕.srt'],
+  ['我的字幕.srt', 'srt', '我的字幕.srt'],
+  ['English.VTT', 'vtt', 'English.VTT'],
+  ['双语字幕.Ass', 'ass', '双语字幕.Ass'],
+])('从台词页下载 %s 时使用正确文件名并在下载后释放文件地址', async (label, format, filename) => {
+  const createObjectURL = vi.fn((_: Blob) => 'blob:subtitle-download')
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = revokeObjectURL
+  })
+  const downloads: { filename: string, href: string }[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push({ filename: this.download, href: this.href })
+  })
+  const content = '1\n00:00:01,000 --> 00:00:03,000\n下载的字幕正文'
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'download', label, format }],
+      previewId: 'download',
+      load: async () => new Blob([content]),
+    }),
+  })
+  app.mount(host)
+  const download = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '下载')!
+  expect(download).toBeDefined()
+  await vi.waitFor(() => expect(download.disabled).toBe(false))
+
+  vi.useFakeTimers()
+  download.click()
+
+  expect(downloads).toEqual([{ filename, href: 'blob:subtitle-download' }])
+  expect(createObjectURL).toHaveBeenCalledOnce()
+  const downloadedBlob = createObjectURL.mock.calls[0]![0]
+  expect(downloadedBlob.type).toBe('text/plain;charset=utf-8')
+  expect(await downloadedBlob.text()).toBe(content)
+  expect(document.querySelector('a[download]')).toBeNull()
+  expect(revokeObjectURL).not.toHaveBeenCalled()
+  await vi.runAllTimersAsync()
+  expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:subtitle-download')
 })

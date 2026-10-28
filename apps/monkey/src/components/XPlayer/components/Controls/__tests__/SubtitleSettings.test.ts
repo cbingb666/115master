@@ -11,54 +11,44 @@ let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
 })
 
-it.each([
-  ['自动匹配中文字幕', 'srt', '自动匹配中文字幕.srt'],
-  ['我的字幕.srt', 'srt', '我的字幕.srt'],
-  ['English.VTT', 'vtt', 'English.VTT'],
-  ['双语字幕.Ass', 'ass', '双语字幕.Ass'],
-])('从列表下载 %s 时使用正确文件名', (label, format, filename) => {
-  const createObjectURL = vi.fn(() => 'blob:subtitle-download')
-  const revokeObjectURL = vi.fn()
-  vi.stubGlobal('URL', class extends URL {
-    static createObjectURL = createObjectURL
-    static revokeObjectURL = revokeObjectURL
-  })
-  const downloads: { filename: string, href: string }[] = []
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    downloads.push({ filename: this.download, href: this.href })
-  })
-  const subtitle: Subtitle = { id: 'download', label, format, srclang: 'zh', kind: 'subtitles', raw: new Blob(['字幕内容']) }
+it('文件行通过查看台词进入预览，不切换正在使用的字幕', () => {
+  const playing: Subtitle = { id: 'zh', label: '简体中文', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: new Blob(['中文字幕']) }
+  const previewed: Subtitle = { id: 'en', label: 'English', format: 'srt', srclang: 'en', kind: 'subtitles', raw: new Blob(['English subtitles']) }
+  const current = ref(playing)
+  const change = vi.fn()
+  const preview = vi.fn()
   const context = {
     rootProps: {},
-    shortcuts: { getShortcutsTip: () => undefined },
     subtitles: {
-      current: ref(null),
+      current,
       pending: ref(null),
       loading: ref(false),
       ready: ref(true),
       hasSubtitles: ref(true),
       loadError: ref(null),
-      list: ref([subtitle]),
-      total: ref(1),
+      list: ref([playing, previewed]),
+      total: ref(2),
+      change,
     },
   } as unknown as PlayerContext
   const host = document.createElement('div')
   document.body.append(host)
-  app = createApp({ render: () => h(SubtitleSettings) })
+  app = createApp({ render: () => h(SubtitleSettings, { onPreview: preview }) })
   app.provide(PlayerSymbol, context)
   app.mount(host)
 
-  const download = [...host.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === `下载 ${label}`)
-  expect(download).toBeDefined()
-  expect(download!.disabled).toBe(false)
-  download!.click()
+  const view = host.querySelector<HTMLButtonElement>('button[aria-label="查看 English"]')
+  expect(view).not.toBeNull()
+  expect(view!.textContent?.trim()).toBe('查看台词')
+  expect(view!.disabled).toBe(false)
+  expect(host.querySelector('button[aria-label^="下载 "]')).toBeNull()
+  view!.click()
 
-  expect(downloads).toEqual([{ filename, href: 'blob:subtitle-download' }])
-  expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'text/plain;charset=utf-8' }))
-  expect(revokeObjectURL).toHaveBeenCalledWith('blob:subtitle-download')
-  expect(document.querySelector('a[download]')).toBeNull()
+  expect(preview).toHaveBeenCalledExactlyOnceWith(previewed, 0)
+  expect(change).not.toHaveBeenCalled()
+  expect(current.value.id).toBe('zh')
+  expect(host.querySelector('button[aria-label="简体中文"]')?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('button[aria-label="English"]')?.getAttribute('aria-pressed')).toBe('false')
 })

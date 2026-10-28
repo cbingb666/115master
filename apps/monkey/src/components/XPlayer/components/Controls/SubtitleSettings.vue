@@ -1,17 +1,28 @@
 <template>
   <div role="group" aria-label="字幕" class="w-full space-y-2">
-    <div v-if="!subtitles.hasSubtitles.value" aria-hidden="true" class="mb-3 flex size-10 items-center justify-center">
-      <Icon :name="subtitles.loading.value ? I.LOADING : I.SUBTITLES" size="lg" class="ui-text-muted" :class="{ 'animate-spin': subtitles.loading.value }" />
+    <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-12 text-center">
+      <div v-if="searching" role="status" class="flex flex-col items-center gap-3">
+        <Icon :name="I.LOADING" size="lg" class="ui-text-muted animate-spin" aria-hidden="true" />
+        <p class="ui-text-muted text-sm font-medium">
+          正在查找字幕…
+        </p>
+      </div>
+      <StatusFeedback v-else-if="failedSources.length" status="error" message="暂时无法获取字幕" size="sm" :padded="false" />
+      <Empty v-else description="未找到字幕" size="md" class="py-0" role="status">
+        <template #icon>
+          <Icon :name="I.SUBTITLES" aria-hidden="true" />
+        </template>
+      </Empty>
+      <p class="ui-text-muted text-xs leading-5">
+        {{ !searching && failedSources.length ? `${failedSources.join('、')}，可以重试查找。` : '添加字幕文件后即可使用' }}
+      </p>
+      <slot name="empty-actions" />
     </div>
-    <p v-if="subtitles.loading.value || !subtitles.ready.value" role="status" class="ui-text-muted py-2 text-sm">
-      {{ subtitles.hasSubtitles.value ? '正在查找更多字幕，已有结果可以使用。' : '正在查找字幕…' }}
+    <p v-if="subtitles.hasSubtitles.value && searching" role="status" class="ui-text-muted py-2 text-sm">
+      正在查找更多字幕，已有结果可以使用。
     </p>
-    <p v-if="failedSources.length" :role="subtitles.hasSubtitles.value ? 'status' : 'alert'" class="ui-text-muted py-2 text-sm">
-      {{ subtitles.hasSubtitles.value ? '部分字幕暂时无法获取' : '暂时无法获取字幕' }}<span class="mt-1 block text-xs">{{ failedSources.join('、') }}，可以重试查找。</span>
-    </p>
-    <p v-else-if="subtitles.ready.value && !subtitles.loading.value && !subtitles.hasSubtitles.value" role="status" class="py-1 text-sm font-medium">
-      未找到字幕
-      <span class="ui-text-muted mt-2 block text-xs font-normal">添加字幕文件后即可使用</span>
+    <p v-if="subtitles.hasSubtitles.value && failedSources.length" role="status" class="ui-text-muted py-2 text-sm">
+      部分字幕暂时无法获取<span class="mt-1 block text-xs">{{ failedSources.join('、') }}，可以重试查找。</span>
     </p>
     <div v-if="subtitles.loadError.value" role="alert" class="text-error space-y-1 py-2 text-sm">
       <p>{{ subtitles.failedSubtitle.value?.label }}：{{ subtitles.loadError.value }}</p>
@@ -64,7 +75,7 @@
 
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button } from '@115master/ui'
+import { Button, Empty, StatusFeedback } from '@115master/ui'
 import { computed, onMounted, useTemplateRef } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -74,6 +85,7 @@ const emit = defineEmits<{ preview: [subtitle: Subtitle, scrollTop: number], sel
 const { subtitles, rootProps } = usePlayerContext()
 const list = useTemplateRef('list')
 const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
+const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
 
 async function select(subtitle: Subtitle | null) {
   if (await subtitles.change(subtitle))
