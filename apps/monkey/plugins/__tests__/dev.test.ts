@@ -23,6 +23,10 @@ afterEach(() => {
 })
 
 describe('devConfig', () => {
+  it('listens on all IPv4 interfaces for LAN access', () => {
+    expect(devConfig().server.host).toBe('0.0.0.0')
+  })
+
   it('gives separate detached worktrees different default ports', () => {
     const first = devConfig()
     vi.mocked(process.cwd).mockReturnValue('/workspace/second/apps/monkey')
@@ -49,7 +53,7 @@ describe('devConfig', () => {
 
   it('honors an explicit port without silently switching it', () => {
     expect(devConfig('5260').server).toMatchObject({
-      host: '127.0.0.1',
+      host: '0.0.0.0',
       port: 5260,
       strictPort: true,
     })

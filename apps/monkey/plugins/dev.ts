@@ -46,7 +46,7 @@ function devName(branch: string): string {
 
 function devServer(branchPort?: string) {
   return {
-    host: '127.0.0.1',
+    host: '0.0.0.0',
     port: branchPort ? Number(branchPort) : derivePort(process.cwd()),
     strictPort: Boolean(branchPort),
   }
