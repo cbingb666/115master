@@ -2,6 +2,8 @@
 
 面向 115Master 各应用的 UI 基础上下文。它定义可复用的视觉语义与交互契约，不承载任何应用专属集成。
 
+设计与实现遵循 [UI/UX 设计原则](../../docs/agents/ui-ux-principles.md)；本 Context 持有术语与公共契约。
+
 ## Language
 
 **UI 基础包**：

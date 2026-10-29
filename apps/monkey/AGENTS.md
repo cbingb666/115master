@@ -21,7 +21,7 @@ Vue 3 + Vite + `vite-plugin-monkey` 用户脚本。代码使用 Vue SFC 与 TSX�
 - workspace 包通过真实 `dist` exports 消费，不添加源码 alias。依赖源码变更后用 Turbo 构建或复用已有 watch build。
 - 网盘和文件浏览器的历史访问各自持有状态与滚动容器；涉及导航、异步请求或状态更新时先读对应会话契约。
 - 业务异常由 Drive115 的 `onError` 收敛为 `action`，UI 按 action 处理，不识别具体错误码。
-- UI 编码遵循根 [UI 规范](../../docs/agents/ui-conventions.md)；应用自有 UI 与公共 UI Foundation 保持所有权边界。
+- UI 设计与实现遵循根 [UI/UX 设计原则](../../docs/agents/ui-ux-principles.md)；应用自有 UI 与公共 UI Foundation 保持所有权边界。
 
 ## 迭代入口
 

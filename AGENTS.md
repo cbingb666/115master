@@ -3,8 +3,8 @@
 ## 工作方式
 
 - 先定位需求对应的行为或界面状态，阅读相关实现与测试；例如区分菜单“启用态”和鼠标“按下态”。有影响验收结果的歧义时才询问。
-- 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动再读 [UI 规范](docs/agents/ui-conventions.md) 的相关章节。
-- 面向用户的界面和文档遵循 [界面文案规范](docs/agents/ui-conventions.md#界面文案)。
+- 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动按相关主题阅读 [UI/UX 设计原则](docs/agents/ui-ux-principles.md)。
+- 面向用户的界面和文档遵循[界面文案原则](docs/agents/ui-ux-principles.md#界面文案)。
 - 验证范围统一按 [验证平台](docs/agents/verification.md#验证范围) 选择；全量 Storybook 矩阵须用户明确同意。新增或修复公开行为遵循其中的 Red-Green-Refactor；通过所选检查后即可交付，追加验证须有新改动、失败或未解决风险。
 - 只读取当前改动所属包的指引和相关主题。架构、组件参数与历史决策按需查阅，不预读所有文档。
 - 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。同一输出目录不能同时运行多个构建。
