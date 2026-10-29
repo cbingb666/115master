@@ -34,33 +34,37 @@
       </div>
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
-      <div class="bg-neutral relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
-        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="{ '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]': appearance.style === 'outline' }" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px`, backgroundColor: appearance.style === 'background' ? subtitleBackgroundColor(appearance.backgroundTransparency) : 'transparent' }">这是一段字幕预览</span>
+      <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
+        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="{ '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]': appearance.style === 'outline' }" :style="{ fontSize: `${16 * appearance.size / 100}px`, color: appearance.textColor ?? defaultAppearance.textColor, bottom: `${appearance.position}px`, backgroundColor: appearance.style === 'background' ? subtitleBackgroundColor(appearance.backgroundTransparency, appearance.backgroundColor) : 'transparent' }">这是一段字幕预览</span>
       </div>
-      <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-5">
-        <label :for="`${id}-size`" class="text-sm">字号</label>
+      <div class="grid auto-rows-[minmax(2.25rem,auto)] grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3">
+        <fieldset class="col-span-3 flex items-center gap-3">
+          <legend class="sr-only">
+            文字样式
+          </legend>
+          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0">文字样式</span>
+          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+            <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
+              <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
+              <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+            </label>
+          </div>
+        </fieldset>
+        <label :for="`${id}-text-color`" class="subtitle-appearance-label">字幕颜色</label>
+        <input :id="`${id}-text-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.textColor ?? defaultAppearance.textColor" @input="changeColor('textColor', $event)">
+        <label :for="`${id}-size`" class="subtitle-appearance-label">字号</label>
         <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字号" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
-        <label :for="`${id}-position`" class="text-sm">底部距离</label>
+        <label :for="`${id}-position`" class="subtitle-appearance-label">底部距离</label>
         <input :id="`${id}-position`" type="range" min="16" max="68" step="4" aria-label="字幕底部距离" class="range range-xs range-primary w-full" :value="appearance.position" @input="changeNumber('position', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.position }} px</output>
-      </div>
-      <fieldset class="flex items-center gap-3">
-        <legend class="sr-only">
-          文字样式
-        </legend>
-        <span aria-hidden="true" class="w-18 shrink-0 text-sm">文字样式</span>
-        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
-          <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
-            <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
-            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
-          </label>
-        </div>
-      </fieldset>
-      <div v-if="appearance.style === 'background'" class="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-x-3">
-        <label :for="`${id}-transparency`" class="text-sm">透明度</label>
-        <input :id="`${id}-transparency`" type="range" min="0" max="100" step="5" aria-label="字幕底色透明度" class="range range-xs range-primary w-full" :value="appearance.backgroundTransparency ?? 0" @input="changeNumber('backgroundTransparency', $event)">
-        <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.backgroundTransparency ?? 0 }}%</output>
+        <template v-if="appearance.style === 'background'">
+          <label :for="`${id}-background-color`" class="subtitle-appearance-label">背景颜色</label>
+          <input :id="`${id}-background-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.backgroundColor ?? defaultAppearance.backgroundColor" @input="changeColor('backgroundColor', $event)">
+          <label :for="`${id}-opacity`" class="subtitle-appearance-label">不透明度</label>
+          <input :id="`${id}-opacity`" type="range" min="0" max="100" step="5" aria-label="字幕底色不透明度" class="range range-xs range-primary w-full" :value="backgroundOpacity" @input="changeOpacity">
+          <output class="ui-text-muted text-right text-xs tabular-nums">{{ backgroundOpacity }}%</output>
+        </template>
       </div>
       <p class="ui-text-muted text-xs leading-5">
         {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。外观设置用于所有视频的 SRT、VTT 字幕。' : '外观设置用于所有视频的 SRT、VTT 字幕。' }}
@@ -91,7 +95,11 @@ const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
   && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style
-  && (appearance.value.backgroundTransparency ?? 0) === defaultAppearance.backgroundTransparency)
+  && (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency) === defaultAppearance.backgroundTransparency
+  && (appearance.value.textColor ?? defaultAppearance.textColor) === defaultAppearance.textColor
+  && (appearance.value.backgroundColor ?? defaultAppearance.backgroundColor) === defaultAppearance.backgroundColor)
+/** 界面使用不透明度，存储保留透明度以延续已有外观。 */
+const backgroundOpacity = computed(() => 100 - (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency))
 const delayInput = ref<string | number>(String(subtitles.delay.value))
 watch(subtitles.delay, value => delayInput.value = String(value))
 const isAss = computed(() => subtitles.current.value?.format.toLowerCase() === 'ass')
@@ -114,15 +122,43 @@ function resetAppearance() {
   sizeSlider.value?.focus({ preventScroll: true })
 }
 
-function changeNumber(key: 'size' | 'position' | 'backgroundTransparency', event: Event) {
+function changeNumber(key: 'size' | 'position', event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
   if (!Number.isFinite(value))
     return
-  const [min, max] = key === 'size' ? [80, 140] : key === 'position' ? [16, 68] : [0, 100]
+  const [min, max] = key === 'size' ? [80, 140] : [16, 68]
   ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: Math.min(max, Math.max(min, value)) })
+}
+
+function changeOpacity(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(value))
+    return
+  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, backgroundTransparency: 100 - Math.min(100, Math.max(0, value)) })
+}
+
+function changeColor(key: 'textColor' | 'backgroundColor', event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  if (/^#[\da-f]{6}$/i.test(value))
+    ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: value })
 }
 
 function changeStyle(style: SubtitleAppearance['style']) {
   ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, style })
 }
 </script>
+
+<style scoped>
+.subtitle-appearance-label {
+  font-family: inherit;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+  line-height: var(--text-sm--line-height, 1.42857);
+}
+
+.subtitle-appearance-preview {
+  background-color: #d4d4d8;
+  background-image: conic-gradient(#71717a 25%, transparent 0 50%, #71717a 0 75%, transparent 0);
+  background-size: 24px 24px;
+}
+</style>

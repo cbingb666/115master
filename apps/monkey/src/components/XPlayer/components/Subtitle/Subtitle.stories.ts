@@ -2,10 +2,11 @@ import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import type { SubtitleAppearance, Subtitle as SubtitleTrack } from '../../types'
 import { Button } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
-import { provide, reactive, ref, shallowRef } from 'vue'
+import { computed, provide, reactive, ref, shallowRef } from 'vue'
 import preview from '../../../../../.storybook/preview'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
 import Subtitle from './index.vue'
 
 const ass = `[Script Info]
@@ -70,7 +71,11 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
       }
       const current = shallowRef<SubtitleTrack | null>(args.initialFormat === 'srt' ? srtTrack : assTrack)
       const delay = ref(0)
-      const appearance = reactive<SubtitleAppearance>({ size: 100, position: 24, style: 'background', backgroundTransparency: 0 })
+      const appearance = reactive<SubtitleAppearance>({ ...DEFAULT_SUBTITLE_APPEARANCE })
+      const backgroundOpacity = computed({
+        get: () => 100 - (appearance.backgroundTransparency ?? DEFAULT_SUBTITLE_APPEARANCE.backgroundTransparency),
+        set: value => appearance.backgroundTransparency = 100 - value,
+      })
       const safeAreaBottom = ref('0px')
       const narrow = ref(false)
       const core = reactive({
@@ -98,7 +103,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
         eventMitt.emit(EVENTS.SEEKING, ctx)
         eventMitt.emit(EVENTS.SEEKED, ctx)
       }
-      return { args, root, canvas, current, delay, appearance, safeAreaBottom, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
+      return { args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
     },
     template: `
       <div class="space-y-4">
@@ -135,7 +140,9 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
           <Button @click="appearance.position = 68">提高字幕</Button>
           <Button @click="appearance.style = 'outline'">文字描边</Button>
           <Button @click="appearance.style = 'background'">底色</Button>
-          <label>底色透明度<input v-model.number="appearance.backgroundTransparency" type="range" min="0" max="100" step="5" aria-label="字幕底色透明度" class="range range-xs"></label>
+          <label>字幕颜色<input v-model="appearance.textColor" type="color" aria-label="字幕颜色"></label>
+          <label>背景颜色<input v-model="appearance.backgroundColor" type="color" aria-label="背景颜色"></label>
+          <label>底色不透明度<input v-model.number="backgroundOpacity" type="range" min="0" max="100" step="5" aria-label="字幕底色不透明度" class="range range-xs"></label>
           <Button @click="safeAreaBottom = '64px'">显示控制栏</Button>
         </div>
         <output aria-label="播放时间">{{ core.currentTime }} 秒</output>
@@ -179,19 +186,32 @@ Appearance.test('updates text size, position and contrast while keeping clear of
   await expect(getComputedStyle(text).textShadow).toBe('none')
 })
 
-Appearance.test('changes only the background transparency for SRT and VTT subtitles', async ({ canvasElement }) => {
+Appearance.test('changes only the background opacity for SRT and VTT subtitles', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const picture = within(canvas.getByRole('group', { name: '视频画面' }))
-  const slider = canvas.getByRole('slider', { name: '字幕底色透明度' })
+  const slider = canvas.getByRole('slider', { name: '字幕底色不透明度' })
   for (const format of ['SRT', 'VTT']) {
     await userEvent.click(canvas.getByRole('button', { name: `${format} 字幕` }))
     const text = await picture.findByText(`${format} 字幕内容`)
-    for (const transparency of [0, 50, 100]) {
-      fireEvent.input(slider, { target: { value: String(transparency) } })
-      await waitFor(() => expect(getComputedStyle(text).backgroundColor).toBe(transparency === 0 ? 'rgb(0, 0, 0)' : `rgba(0, 0, 0, ${1 - transparency / 100})`))
+    for (const opacity of [0, 50, 100]) {
+      fireEvent.input(slider, { target: { value: String(opacity) } })
+      await waitFor(() => expect(getComputedStyle(text).backgroundColor).toBe(opacity === 100 ? 'rgb(0, 0, 0)' : `rgba(0, 0, 0, ${opacity / 100})`))
       await expect(getComputedStyle(text).opacity).toBe('1')
       await expect(getComputedStyle(text).color).toBe('rgb(255, 255, 255)')
     }
+  }
+})
+
+Appearance.test('renders selected subtitle colors for SRT and VTT with background opacity', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  fireEvent.input(canvas.getByLabelText('字幕颜色'), { target: { value: '#ffff00' } })
+  fireEvent.input(canvas.getByLabelText('背景颜色'), { target: { value: '#123456' } })
+  for (const format of ['SRT', 'VTT']) {
+    await userEvent.click(canvas.getByRole('button', { name: `${format} 字幕` }))
+    const text = await picture.findByText(`${format} 字幕内容`)
+    await waitFor(() => expect(getComputedStyle(text).color).toBe('rgb(255, 255, 0)'))
+    await expect(getComputedStyle(text).backgroundColor).toBe('rgba(18, 52, 86, 0.5)')
   }
 })
 
@@ -206,6 +226,8 @@ Appearance.test('preserves authored ASS appearance after changing plain subtitle
   await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
   await userEvent.click(canvas.getByRole('button', { name: '提高字幕' }))
   await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
+  fireEvent.input(canvas.getByLabelText('字幕颜色'), { target: { value: '#00ff00' } })
+  fireEvent.input(canvas.getByLabelText('背景颜色'), { target: { value: '#123456' } })
   await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
   const restored = await picture.findByText('上方标题')
   await expect(getComputedStyle(restored).fontSize).toBe(originalSize)

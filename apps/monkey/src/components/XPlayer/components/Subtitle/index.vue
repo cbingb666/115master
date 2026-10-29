@@ -7,7 +7,8 @@
       :style="{
         fontSize,
         bottom: `${position}px`,
-        backgroundColor: appearanceStyle === 'background' ? subtitleBackgroundColor(rootProps.subtitleAppearance?.backgroundTransparency) : 'transparent',
+        color: rootProps.subtitleAppearance?.textColor ?? DEFAULT_SUBTITLE_APPEARANCE.textColor,
+        backgroundColor: appearanceStyle === 'background' ? subtitleBackgroundColor(rootProps.subtitleAppearance?.backgroundTransparency, rootProps.subtitleAppearance?.backgroundColor) : 'transparent',
         textShadow: appearanceStyle === 'outline' ? '0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000' : undefined,
         transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
       }"
@@ -22,7 +23,7 @@ import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
 import AssSubtitle from './AssSubtitle.vue'

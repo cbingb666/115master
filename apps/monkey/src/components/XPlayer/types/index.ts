@@ -117,6 +117,8 @@ export interface SubtitleAppearance {
   style: 'background' | 'outline'
   /** 底色透明度：0 为不透明，100 为完全透明。 */
   backgroundTransparency?: number
+  textColor?: string
+  backgroundColor?: string
 }
 
 /**
