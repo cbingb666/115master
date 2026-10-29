@@ -1,4 +1,4 @@
-import type { SubtitleDeps } from '../types.ts'
+import type { SubtitleDeps, SubtitleSearchOptions } from '../types.ts'
 import md5 from 'blueimp-md5'
 
 /**
@@ -58,12 +58,16 @@ export class Thunder {
   }
 
   /** 搜索字幕 */
-  async fetchSubtitle(keyword: string): Promise<ProcessedThunder[]> {
+  async fetchSubtitle(keyword: string, options: SubtitleSearchOptions = {}): Promise<ProcessedThunder[]> {
+    options.signal?.throwIfAborted()
+    keyword = keyword.trim()
     if (!keyword)
       return []
 
     const url = `${this.domain}/oracle/subtitle?name=${encodeURIComponent(keyword)}`
-    const response = await this.request.get(url)
+    const response = await this.request.get(url, { signal: options.signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
     const data: ThunderSubtitleResponse = await response.json()
 
     if (data.code !== 0 || data.result !== 'ok')
@@ -77,7 +81,7 @@ export class Thunder {
         try {
           return {
             id: md5(item.gcid + item.cid),
-            raw: await this.getSubtitleBlob(item.url),
+            raw: await this.getSubtitleBlob(item.url, options.signal),
             title: item.name,
             extraName: item.extra_name,
             score: item.score,
@@ -85,6 +89,8 @@ export class Thunder {
           }
         }
         catch {
+          options.signal?.throwIfAborted()
+          options.onDownloadError?.()
           return null
         }
       }),
@@ -95,9 +101,11 @@ export class Thunder {
       .sort((a, b) => b.score - a.score)
   }
 
-  private async getSubtitleBlob(url: string): Promise<Blob> {
+  private async getSubtitleBlob(url: string, signal?: AbortSignal): Promise<Blob> {
     /** 保留原始字节，避免请求层在识别字幕编码前按 UTF-8 解码。 */
-    const response = await this.request.get(url, { responseType: 'arraybuffer' })
+    const response = await this.request.get(url, { responseType: 'arraybuffer', signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
     return response.blob()
   }
 }

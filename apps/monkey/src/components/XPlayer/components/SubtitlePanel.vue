@@ -37,10 +37,11 @@
         @apply="subtitles.applyPreview"
         @seek="subtitles.seekPreview"
       />
+      <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" @applied="searchApplied" />
       <div v-else class="flex h-full min-h-0 flex-col">
-        <SubtitlePanelHeader ref="header" :title="page === 'add' ? '添加字幕' : '字幕'" close-label="关闭字幕面板" :can-return="page === 'add'" @back="back" @close="subtitles.closePanel" />
-        <SubtitleTabs v-if="page !== 'add'" ref="tabs" :id-prefix="id" :items="navigationTabs" :model-value="page === 'adjust' ? 'adjust' : 'list'" label="字幕面板页面" @update:model-value="selectTab" />
-        <div v-if="page !== 'add' && subtitles.loadError.value" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
+        <SubtitlePanelHeader ref="header" title="字幕" close-label="关闭字幕面板" @close="subtitles.closePanel" />
+        <SubtitleTabs ref="tabs" :id-prefix="id" :items="navigationTabs" :model-value="page === 'adjust' ? 'adjust' : 'list'" label="字幕面板页面" @update:model-value="selectTab" />
+        <div v-if="subtitles.loadError.value && !subtitles.importError.value" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
           <p class="line-clamp-2" :title="subtitles.failedSubtitle.value?.label">
             {{ subtitles.failedSubtitle.value?.label }}
           </p>
@@ -68,15 +69,11 @@
               >
             </span>
           </label>
-          <div v-if="subtitles.hasSubtitles.value" class="flex min-h-12 items-center justify-between gap-2">
+          <div v-if="subtitles.hasSubtitles.value" class="flex min-h-12 flex-wrap items-center justify-between gap-2">
             <h3 class="ui-text-muted text-xs">
               可用字幕 · {{ subtitles.total.value }}
             </h3>
             <div class="flex items-center gap-1">
-              <Button ref="addTrigger" size="sm" color="primary" variant="ghost" @click="navigate('add')">
-                <Icon :name="I.PLUS" size="sm" aria-hidden="true" />
-                添加字幕
-              </Button>
               <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" :aria-disabled="subtitles.loading.value" @click="retrySearch">
                 <Icon :name="subtitles.loading.value ? I.LOADING : I.RESTART" size="sm" :class="{ 'animate-spin': subtitles.loading.value }" aria-hidden="true" />
               </Button>
@@ -92,34 +89,33 @@
           close-label="关闭字幕面板"
           class="min-h-0 w-full"
         >
-          <div :id="`${id}-${page}`" ref="content" tabindex="-1" :role="page === 'add' ? 'region' : 'tabpanel'" :aria-label="pageTitle" :aria-labelledby="page === 'add' ? undefined : `${id}-${page}-tab`" class="outline-none">
+          <div :id="`${id}-${page}`" ref="content" tabindex="-1" role="tabpanel" :aria-label="pageTitle" :aria-labelledby="`${id}-${page}-tab`" class="outline-none">
             <div v-if="page === 'list'" class="py-1">
               <SubtitleSettings ref="settings" @preview="previewSubtitle">
                 <template #empty-actions>
-                  <div class="flex flex-wrap items-center justify-center gap-2">
-                    <Button ref="addTrigger" size="sm" color="primary" variant="solid" @click="navigate('add')">
-                      <Icon :name="I.PLUS" size="sm" aria-hidden="true" />
-                      添加字幕
-                    </Button>
-                    <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" variant="ghost" :aria-disabled="subtitles.loading.value" @click="retrySearch">
-                      {{ retryLabel }}
-                    </Button>
-                  </div>
+                  <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" variant="ghost" class="gap-1 text-xs" :aria-disabled="subtitles.loading.value" @click="retrySearch">
+                    <Icon :name="subtitles.loading.value ? I.LOADING : I.RESTART" size="sm" :class="{ 'animate-spin': subtitles.loading.value }" aria-hidden="true" />
+                    {{ retryLabel }}
+                  </Button>
                 </template>
               </SubtitleSettings>
             </div>
-            <SubtitleAdjustments v-else-if="page === 'adjust'" @select="subtitles.hasSubtitles.value ? selectTab('list', true) : navigate('add')" />
-            <SubtitleImport
-              v-else
-              :busy="subtitles.importing.value"
-              :picking="picking"
-              :error="pickError || subtitles.importError.value"
-              :can-pick="!!ctx.rootProps.onSubtitlePick"
-              @local="importLocal"
-              @pick="pickSubtitle"
-            />
+            <SubtitleAdjustments v-else @select="selectFiles" />
           </div>
         </NavigationStack>
+        <SubtitleImport
+          v-if="page === 'list'"
+          ref="importActions"
+          class="shrink-0 px-4 py-3"
+          :busy="subtitles.importing.value"
+          :picking="picking"
+          :error="pickError || subtitles.importError.value"
+          :can-pick="!!ctx.rootProps.onSubtitlePick"
+          :can-search="!!ctx.rootProps.onSubtitleSearch"
+          @search="navigate('search')"
+          @local="importLocal"
+          @pick="pickSubtitle"
+        />
       </div>
     </NavigationStack>
   </aside>
@@ -137,6 +133,7 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import SubtitleAdjustments from './Controls/SubtitleAdjustments.vue'
 import SubtitleImport from './Controls/SubtitleImport.vue'
+import SubtitleSearch from './Controls/SubtitleSearch.vue'
 import SubtitleSettings from './Controls/SubtitleSettings.vue'
 import './Controls/PlayerControlSurface.css'
 
@@ -147,15 +144,15 @@ const settings = useTemplateRef('settings')
 const id = useId()
 const header = useTemplateRef('header')
 const tabs = useTemplateRef<{ focus: (value: 'list' | 'adjust') => void }>('tabs')
-const addTrigger = useTemplateRef('addTrigger')
+const importActions = useTemplateRef('importActions')
 const selectionRetry = useTemplateRef('selectionRetry')
-const page = shallowRef<'list' | 'adjust' | 'add'>('list')
+const page = shallowRef<'list' | 'adjust' | 'search'>('list')
 const navigationTabs = computed(() => [
   { value: 'list' as const, label: '字幕文件', controls: page.value === 'list' ? `${id}-list` : undefined },
   { value: 'adjust' as const, label: '时间与显示', controls: page.value === 'adjust' ? `${id}-adjust` : undefined },
 ])
-const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'add' ? 'add' : 'main')
-const pageTitle = computed(() => ({ list: '字幕', adjust: '时间与显示', add: '添加字幕' }[page.value]))
+const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'search' ? page.value : 'main')
+const pageTitle = computed(() => ({ list: '字幕', adjust: '时间与显示', search: '在线搜索' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
 const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
 const picking = shallowRef(false)
@@ -194,7 +191,7 @@ async function showList() {
   previewReturn = undefined
 }
 
-async function navigate(destination: 'adjust' | 'add') {
+async function navigate(destination: 'search') {
   page.value = destination
   await nextTick()
   if (page.value === destination) {
@@ -211,6 +208,12 @@ async function selectTab(destination: 'list' | 'adjust', focus = false) {
     scrollToStart()
   if (focus)
     tabs.value?.focus(destination)
+}
+
+async function selectFiles() {
+  await selectTab('list', subtitles.hasSubtitles.value)
+  if (!subtitles.hasSubtitles.value)
+    importActions.value?.focus('local')
 }
 
 function scrollToStart() {
@@ -245,18 +248,27 @@ async function back() {
   page.value = 'list'
   await nextTick()
   if (page.value === 'list')
-    addTrigger.value?.$el.focus({ preventScroll: true })
+    importActions.value?.focus('search')
+}
+
+async function searchApplied() {
+  page.value = 'list'
+  await nextTick()
+  content.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
 }
 
 async function finishImport(revision: number, success: boolean, source: 'local' | 'drive') {
-  if (revision !== importRevision || page.value !== 'add' || !subtitles.panelOpen.value)
+  if (revision !== importRevision || page.value !== 'list' || !subtitles.panelOpen.value)
     return
-  if (success)
-    page.value = 'list'
   await nextTick()
-  content.value?.querySelector<HTMLElement>(success
-    ? '[aria-pressed="true"]'
-    : source === 'local' ? '[data-app-subtitle-local]:not(:disabled)' : '[data-app-subtitle-pick]:not(:disabled)')?.focus({ preventScroll: true })
+  if (success) {
+    const selected = content.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    selected?.scrollIntoView({ block: 'nearest' })
+    selected?.focus({ preventScroll: true })
+  }
+  else {
+    importActions.value?.focus(source)
+  }
 }
 
 async function importLocal(file: File) {

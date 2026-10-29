@@ -1,6 +1,6 @@
 <template>
   <header class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--ui-surface-border)] px-4">
-    <Button v-if="canReturn" size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" aria-label="返回字幕列表" @click="$emit('back')">
+    <Button v-if="canReturn" size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" :aria-label="backLabel" @click="$emit('back')">
       <Icon :name="I.LEFT" size="md" aria-hidden="true" />
     </Button>
     <h2 class="min-w-0 flex-1 truncate text-base font-semibold" :title="title">
@@ -20,8 +20,9 @@ import { I, Icon } from '@/icons'
 withDefaults(defineProps<{
   title: string
   closeLabel: string
+  backLabel?: string
   canReturn?: boolean
-}>(), { canReturn: false })
+}>(), { canReturn: false, backLabel: '返回字幕列表' })
 
 defineEmits<{ back: [], close: [] }>()
 

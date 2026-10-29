@@ -40,7 +40,7 @@ vi.mock('@/utils/cache/subtitlePreference', () => ({
 }))
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn() } }))
 
-const { useDataSubtitles } = await import('../useSubtitlesData')
+const { useDataSubtitles, searchOnlineSubtitles } = await import('../useSubtitlesData')
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -295,5 +295,38 @@ describe('字幕查找与重试', () => {
     expect(subtitles.failedSources.value).toEqual([])
     expect(subtitles.error.value).toBeUndefined()
     expect(mocks.movies).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('主动在线搜索', () => {
+  it('使用修剪后的关键词搜索在线来源，不改动自动查找结果', async () => {
+    const automatic = useDataSubtitles()
+    mocks.thunder.mockResolvedValue([subtitle('automatic')])
+    await automatic.execute(0, 'video', 'filename')
+    mocks.thunder.mockResolvedValue([subtitle('online')])
+    const result = await searchOnlineSubtitles('  新片名  ', new AbortController().signal)
+    expect(mocks.thunder.mock.lastCall?.[0]).toBe('新片名')
+    expect(mocks.cat.mock.lastCall?.[0]).toBe('新片名')
+    expect(result.subtitles.map(item => item.id)).toEqual(['online'])
+    expect(result.failedSources).toEqual([])
+    expect(automatic.state.value.map(item => item.id)).toEqual(['automatic'])
+    expect(mocks.movies).toHaveBeenCalledTimes(1)
+  })
+
+  it('保留成功来源，并返回失败来源以便重试', async () => {
+    mocks.cat.mockRejectedValue(new Error('offline'))
+    mocks.thunder.mockResolvedValue([subtitle('available')])
+    const result = await searchOnlineSubtitles('movie', new AbortController().signal)
+    expect(result.subtitles.map(item => item.id)).toEqual(['available'])
+    expect(result.failedSources).toEqual(['Subtitle Cat'])
+  })
+
+  it('空关键词与已取消的搜索不发送请求', async () => {
+    expect(await searchOnlineSubtitles('   ', new AbortController().signal)).toEqual({ subtitles: [], failedSources: [] })
+    const controller = new AbortController()
+    controller.abort()
+    await expect(searchOnlineSubtitles('movie', controller.signal)).rejects.toThrow()
+    expect(mocks.cat).not.toHaveBeenCalled()
+    expect(mocks.thunder).not.toHaveBeenCalled()
   })
 })

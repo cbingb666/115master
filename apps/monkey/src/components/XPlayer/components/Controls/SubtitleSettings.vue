@@ -1,28 +1,30 @@
 <template>
   <div role="group" aria-label="字幕" class="w-full space-y-2">
-    <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-12 text-center">
-      <div v-if="subtitles.pending.value || searching" role="status" class="flex flex-col items-center gap-3">
-        <Icon :name="I.LOADING" size="lg" class="ui-text-muted animate-spin" aria-hidden="true" />
-        <p class="ui-text-muted text-sm font-medium">
-          {{ subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…' }}
+    <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-8 text-center">
+      <div class="flex flex-col items-center gap-2">
+        <div v-if="subtitles.pending.value || searching" role="status" class="flex flex-col items-center gap-3">
+          <Icon :name="I.LOADING" size="lg" class="ui-text-muted animate-spin" aria-hidden="true" />
+          <p class="ui-text-muted text-sm font-medium">
+            {{ subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…' }}
+          </p>
+        </div>
+        <StatusFeedback v-else-if="failedSources.length" status="error" message="暂时无法获取字幕" size="sm" :padded="false" />
+        <Empty v-else description="未找到字幕" size="sm" class="py-0" role="status">
+          <template #icon>
+            <Icon :name="I.SUBTITLES" aria-hidden="true" />
+          </template>
+        </Empty>
+        <p v-if="!subtitles.pending.value && !searching && failedSources.length" class="ui-text-muted text-xs leading-5">
+          来源：{{ failedSources.join('、') }}
         </p>
       </div>
-      <StatusFeedback v-else-if="failedSources.length" status="error" message="暂时无法获取字幕" size="sm" :padded="false" />
-      <Empty v-else description="未找到字幕" size="md" class="py-0" role="status">
-        <template #icon>
-          <Icon :name="I.SUBTITLES" aria-hidden="true" />
-        </template>
-      </Empty>
-      <p class="ui-text-muted text-xs leading-5">
-        {{ subtitles.pending.value ? '准备完成后即可使用' : !searching && failedSources.length ? `${failedSources.join('、')}，可以重试查找。` : '添加字幕文件后即可使用' }}
-      </p>
       <slot name="empty-actions" />
     </div>
     <p v-if="subtitles.hasSubtitles.value && searching" role="status" class="ui-text-muted py-2 text-sm">
-      正在查找更多字幕，已有结果可以使用。
+      正在查找更多字幕…
     </p>
     <p v-if="subtitles.hasSubtitles.value && failedSources.length" role="status" class="ui-text-muted py-2 text-sm">
-      部分字幕暂时无法获取<span class="mt-1 block text-xs">{{ failedSources.join('、') }}，可以重试查找。</span>
+      {{ failedSources.join('、') }} 暂时不可用
     </p>
     <ul ref="list" class="flex flex-col gap-1">
       <li
@@ -56,8 +58,8 @@
             :pending="subtitles.pending.value?.id === item.id"
           />
         </Button>
-        <Button variant="ghost" size="sm" class="mr-1 shrink-0 px-2 text-xs" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
-          查看内容
+        <Button variant="ghost" size="sm" shape="square" class="mr-1 shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
+          <Icon :name="I.DOCUMENT" size="sm" aria-hidden="true" />
         </Button>
       </li>
     </ul>

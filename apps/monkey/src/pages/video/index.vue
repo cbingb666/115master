@@ -35,6 +35,8 @@
           :subtitles-failed-sources="DataSubtitles.failedSources"
           :on-subtitle-retry="DataSubtitles.retry"
           :on-subtitle-pick="subtitleImport.pick"
+          :on-subtitle-search="searchOnlineSubtitles"
+          :subtitle-search-keyword="DataFileInfo.state.file_name?.replace(/\.[^.]+$/, '')"
           :shortcuts-ext="extShortcuts"
           :context-menu-groups="contextActions"
           :has-previous="hasPrevious"
@@ -212,7 +214,7 @@ import { useMark } from './data/useDataMark'
 import { useDataMovieInfo } from './data/useDataMovieInfo'
 import { useDataPlaylist } from './data/useDataPlaylist'
 import { useParamsVideoPage } from './data/useParamsVideoPage'
-import { useDataSubtitles } from './data/useSubtitlesData'
+import { searchOnlineSubtitles, useDataSubtitles } from './data/useSubtitlesData'
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
 import { useSubtitleImport } from './useSubtitleImport'

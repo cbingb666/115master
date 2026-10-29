@@ -41,7 +41,8 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', (
 
   const view = host.querySelector<HTMLButtonElement>('button[aria-label="查看 English"]')
   expect(view).not.toBeNull()
-  expect(view!.textContent?.trim()).toBe('查看内容')
+  expect(view!.textContent?.trim()).toBe('')
+  expect(view!.title).toBe('查看内容')
   expect(view!.disabled).toBe(false)
   expect(host.querySelector('button[aria-label^="下载 "]')).toBeNull()
   view!.click()

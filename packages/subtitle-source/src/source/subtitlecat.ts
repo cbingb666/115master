@@ -1,5 +1,5 @@
 import type { ProcessedSubtitle } from '../cache.ts'
-import type { SubtitleDeps } from '../types.ts'
+import type { SubtitleDeps, SubtitleSearchOptions } from '../types.ts'
 import md5 from 'blueimp-md5'
 
 /**
@@ -27,13 +27,17 @@ export class SubtitleCat {
     this.request = deps.request
   }
 
-  async getSubtitleBlob(url: string): Promise<Blob> {
-    const response = await this.request.get(url, { responseType: 'arraybuffer' })
+  async getSubtitleBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+    const response = await this.request.get(url, { responseType: 'arraybuffer', signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
     return response.blob()
   }
 
-  async fetchSubtitleUrl(url: string, language: string): Promise<string | undefined> {
-    const response = await this.request.get(url)
+  async fetchSubtitleUrl(url: string, language: string, signal?: AbortSignal): Promise<string | undefined> {
+    const response = await this.request.get(url, { signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
     const parser = new DOMParser()
     const doc = parser.parseFromString(
       await response.text(),
@@ -46,11 +50,16 @@ export class SubtitleCat {
   async fetchSubtitle(
     keyword: string,
     language: string,
+    options: SubtitleSearchOptions = {},
   ): Promise<ProcessedSubtitle[]> {
+    options.signal?.throwIfAborted()
+    keyword = keyword.trim()
     if (!keyword)
       return []
 
-    const response = await this.request.get(`${this.domain}/index.php?search=${keyword}`)
+    const response = await this.request.get(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, { signal: options.signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
     const parser = new DOMParser()
     const doc = parser.parseFromString(
       await response.text(),
@@ -67,7 +76,16 @@ export class SubtitleCat {
       )
 
     const processedResults = await Promise.all(
-      searchResults.map(async item => this.processSubtitleItem(item)),
+      searchResults.map(async (item) => {
+        try {
+          return await this.processSubtitleItem(item, options.signal)
+        }
+        catch {
+          options.signal?.throwIfAborted()
+          options.onDownloadError?.()
+          return undefined
+        }
+      }),
     )
 
     const finalResults = this.sortResults(
@@ -118,15 +136,14 @@ export class SubtitleCat {
 
   private async processSubtitleItem(
     item: SubtitleSearchResult,
+    signal?: AbortSignal,
   ): Promise<ProcessedSubtitle | undefined> {
-    const url = await this.fetchSubtitleUrl(
-      `${this.domain}/${item.href}`,
-      item.targetLanguage,
-    )
+    const detailUrl = new URL(item.href, this.domain).href
+    const url = await this.fetchSubtitleUrl(detailUrl, item.targetLanguage, signal)
     if (!url)
       return undefined
 
-    const blob = await this.getSubtitleBlob(this.domain + url)
+    const blob = await this.getSubtitleBlob(new URL(url, detailUrl).href, signal)
 
     return {
       ...item,

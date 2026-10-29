@@ -10,6 +10,7 @@
       :title="canApply ? '字幕内容' : '字幕预览'"
       :close-label="canReturn ? '关闭字幕内容面板' : '关闭字幕预览'"
       :can-return="canReturn"
+      :back-label="backLabel"
       @back="$emit('back')"
       @close="$emit('close')"
     />
@@ -108,6 +109,7 @@ const props = withDefaults(defineProps<{
   currentTime?: number
   canApply?: boolean
   canSeek?: boolean
+  backLabel?: string
   canReturn?: boolean
   seekDisabled?: boolean
   applyPending?: boolean

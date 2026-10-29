@@ -4,6 +4,7 @@ import { SubtitleCat } from './subtitlecat.ts'
 
 function createMockResponse(body: () => string | Blob): Response {
   return {
+    ok: true,
     json: () => Promise.resolve(body()),
     blob: () => Promise.resolve(body() as Blob),
     text: () => Promise.resolve(String(body())),
@@ -285,4 +286,34 @@ describe('subtitleSource.SubtitleCat', () => {
 
     expect(result).toEqual([])
   })
+})
+
+it('encodes search text and resolves relative links while preserving successful downloads', async () => {
+  const keyword = 'A & B #1'
+  const signal = new AbortController().signal
+  const onDownloadError = vi.fn()
+  const get = vi.fn<IRequest['get']>(async (url) => {
+    if (url.includes('index.php')) {
+      return new Response(createSearchHtml([
+        { title: keyword, href: '/subs/one.html', downloads: 1, comment: 'none', originLanguage: 'en' },
+        { title: keyword, href: '/subs/two.html', downloads: 1, comment: 'none', originLanguage: 'en' },
+      ]))
+    }
+    if (url === 'https://subtitlecat.com/subs/one.html')
+      return new Response(createDownloadHtml('zh-CN', 'one.srt'))
+    if (url === 'https://subtitlecat.com/subs/one.srt')
+      return new Response('subtitle')
+    throw new Error('unavailable')
+  })
+  const cat = new SubtitleCat({ request: createMockRequest(get) })
+  const result = await cat.fetchSubtitle(keyword, 'zh-CN', { signal, onDownloadError })
+  expect(result).toHaveLength(1)
+  expect(get.mock.calls[0][0]).toBe(`https://subtitlecat.com/index.php?search=${encodeURIComponent(keyword)}`)
+  expect(get.mock.calls.every(([, options]) => options?.signal === signal)).toBe(true)
+  expect(onDownloadError).toHaveBeenCalledOnce()
+})
+
+it('reports an unavailable search page instead of treating it as no matches', async () => {
+  const cat = new SubtitleCat({ request: createMockRequest(vi.fn().mockResolvedValue(new Response('unavailable', { status: 503 }))) })
+  await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow()
 })

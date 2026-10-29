@@ -104,6 +104,12 @@ export interface SubtitleBase {
 /** 字幕 */
 export type Subtitle = RequireAtLeastOne<SubtitleBase, 'url' | 'raw'>
 
+/** 在线搜索结果，独立于已经加入的字幕。 */
+export interface SubtitleSearchResult {
+  subtitles: Subtitle[]
+  failedSources: string[]
+}
+
 /** 普通文本字幕的显示偏好。ASS 沿用文件内的排版。 */
 export interface SubtitleAppearance {
   size: number
@@ -137,6 +143,10 @@ export interface XPlayerProps {
   onSubtitleRetry?: () => Promise<unknown>
   /** 选择一份网盘字幕；取消返回 null */
   onSubtitlePick?: () => Promise<Subtitle | null>
+  /** 在线搜索的初始关键词 */
+  subtitleSearchKeyword?: string
+  /** 搜索在线字幕；取消时终止网络请求 */
+  onSubtitleSearch?: (keyword: string, signal: AbortSignal) => Promise<SubtitleSearchResult>
   /** 字幕显示偏好 */
   subtitleAppearance?: SubtitleAppearance
   /** 上次播放时间 */

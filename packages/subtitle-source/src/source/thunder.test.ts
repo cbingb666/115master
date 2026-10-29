@@ -4,6 +4,7 @@ import { Thunder } from './thunder.ts'
 
 function createMockResponse(body: () => unknown): Response {
   return {
+    ok: true,
     json: body,
     blob: () => Promise.resolve(new Blob(['subtitle content'])),
     text: () => Promise.resolve(String(body())),
@@ -189,4 +190,23 @@ describe('subtitleSource.Thunder', () => {
 
     await expect(thunder.fetchSubtitle(keyword)).rejects.toThrow('network error')
   })
+})
+
+it('reports download failures while keeping available subtitles and forwards cancellation', async () => {
+  const signal = new AbortController().signal
+  const onDownloadError = vi.fn()
+  const get = vi.fn<IRequest['get']>(async (url) => {
+    if (url.includes('/oracle/subtitle')) {
+      return new Response(JSON.stringify({ code: 0, result: 'ok', data: [
+        { gcid: 'a', cid: '1', url: 'https://example.com/available', name: 'movie', ext: 'srt', score: 10 },
+        { gcid: 'b', cid: '2', url: 'https://example.com/failed', name: 'movie', ext: 'srt', score: 5 },
+      ] }))
+    }
+    return url.endsWith('available') ? new Response('subtitle') : new Response('unavailable', { status: 503 })
+  })
+  const thunder = new Thunder({ request: createMockRequest(get) })
+  const result = await thunder.fetchSubtitle('movie', { signal, onDownloadError })
+  expect(result).toHaveLength(1)
+  expect(onDownloadError).toHaveBeenCalledOnce()
+  expect(get.mock.calls.every(([, options]) => options?.signal === signal)).toBe(true)
 })

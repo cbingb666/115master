@@ -42,6 +42,61 @@ async function collectSubtitles(requests: Promise<Subtitle>[]): Promise<SourceRe
   }
 }
 
+async function toSubtitle(subtitle: ProcessedSubtitle): Promise<Subtitle> {
+  return {
+    id: subtitle.id,
+    label: subtitle.title,
+    srclang: subtitle.targetLanguage,
+    source: 'Subtitle Cat',
+    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
+    format: subtitle.format,
+    kind: 'subtitles' as const,
+  }
+}
+
+/** 通过 subtitleCat 获取字幕 */
+async function getFromSubtitlecat(keyword: string, signal?: AbortSignal): Promise<SourceResult> {
+  if (!keyword)
+    return { subtitles: [], failed: false }
+
+  const cached = await subtitleCache.getCache(keyword, 'zh-CN')
+  if (cached) {
+    return collectSubtitles(cached.map(toSubtitle))
+  }
+
+  signal?.throwIfAborted()
+  let downloadFailed = false
+  const res = await subtitlecat.fetchSubtitle(keyword, 'zh-CN', { signal, onDownloadError: () => downloadFailed = true })
+  const result = await collectSubtitles(res.map(toSubtitle))
+  result.failed ||= downloadFailed
+
+  if (result.subtitles.length > 0 && !result.failed) {
+    await subtitleCache.addCache(keyword, 'zh-CN', res.map(i => ({ ...i })))
+  }
+
+  return result
+}
+
+/** 通过迅雷获取字幕 */
+async function getFromThunder(filename: string, signal?: AbortSignal): Promise<SourceResult> {
+  if (!filename) {
+    return { subtitles: [], failed: false }
+  }
+  let downloadFailed = false
+  const res = await thunder.fetchSubtitle(filename, { signal, onDownloadError: () => downloadFailed = true })
+  const result = await collectSubtitles(res.map(async subtitle => ({
+    id: subtitle.id,
+    label: string.removeFileExtension(subtitle.title),
+    srclang: 'zh-CN',
+    source: 'Thunder',
+    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
+    format: subtitle.format,
+    kind: 'subtitles' as const,
+  } satisfies Subtitle)))
+  result.failed ||= downloadFailed
+  return result
+}
+
 /** 字幕数据 */
 export function useDataSubtitles() {
   const state = shallowRef<Subtitle[]>([])
@@ -52,53 +107,6 @@ export function useDataSubtitles() {
   const resultsBySource = new Map<SourceName, Subtitle[]>()
   let query: SubtitleQuery | undefined
   let revision = 0
-
-  const toSubtitle = async (subtitle: ProcessedSubtitle): Promise<Subtitle> => ({
-    id: subtitle.id,
-    label: subtitle.title,
-    srclang: subtitle.targetLanguage,
-    source: 'Subtitle Cat',
-    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
-    format: subtitle.format,
-    kind: 'subtitles' as const,
-  })
-
-  /** 通过 subtitleCat 获取字幕 */
-  const getFromSubtitlecat = async (keyword: string): Promise<SourceResult> => {
-    if (!keyword)
-      return { subtitles: [], failed: false }
-
-    const cached = await subtitleCache.getCache(keyword, 'zh-CN')
-    if (cached) {
-      return collectSubtitles(cached.map(toSubtitle))
-    }
-
-    const res = await subtitlecat.fetchSubtitle(keyword, 'zh-CN')
-    const result = await collectSubtitles(res.map(toSubtitle))
-
-    if (result.subtitles.length > 0 && !result.failed) {
-      await subtitleCache.addCache(keyword, 'zh-CN', res.map(i => ({ ...i })))
-    }
-
-    return result
-  }
-
-  /** 通过迅雷获取字幕 */
-  const getFromThunder = async (filename: string): Promise<SourceResult> => {
-    if (!filename) {
-      return { subtitles: [], failed: false }
-    }
-    const res = await thunder.fetchSubtitle(filename)
-    return collectSubtitles(res.map(async subtitle => ({
-      id: subtitle.id,
-      label: string.removeFileExtension(subtitle.title),
-      srclang: 'zh-CN',
-      source: 'Thunder',
-      raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
-      format: subtitle.format,
-      kind: 'subtitles' as const,
-    } satisfies Subtitle)))
-  }
 
   /** 通过 115 获取字幕 */
   const getFrom115 = async (pickcode: string): Promise<SourceResult> => {
@@ -244,5 +252,23 @@ export function useDataSubtitles() {
     execute,
     retry,
     clear,
+  }
+}
+
+/** 主动搜索独立于自动匹配；搜索结果经用户确认后才加入播放器。 */
+export async function searchOnlineSubtitles(keyword: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  keyword = keyword.trim()
+  if (!keyword)
+    return { subtitles: [], failedSources: [] }
+  const sources = ['Subtitle Cat', '迅雷']
+  const results = await Promise.allSettled([
+    getFromSubtitlecat(keyword, signal),
+    getFromThunder(keyword, signal),
+  ])
+  signal.throwIfAborted()
+  return {
+    subtitles: [...new Map(results.flatMap(result => result.status === 'fulfilled' ? result.value.subtitles : []).map(item => [item.id, item])).values()],
+    failedSources: sources.filter((_, index) => results[index].status === 'rejected' || (results[index].status === 'fulfilled' && results[index].value.failed)),
   }
 }
