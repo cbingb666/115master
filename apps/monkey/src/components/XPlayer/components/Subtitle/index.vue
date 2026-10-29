@@ -3,10 +3,11 @@
     <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" @error="reportAssError" />
     <div
       v-else-if="currentSubtitle"
-      :class="[styles.content, appearanceStyle === 'background' ? 'ui-surface-overlay border-0 shadow-none' : 'bg-transparent']"
+      :class="styles.content"
       :style="{
         fontSize,
         bottom: `${position}px`,
+        backgroundColor: appearanceStyle === 'background' ? subtitleBackgroundColor(rootProps.subtitleAppearance?.backgroundTransparency) : 'transparent',
         textShadow: appearanceStyle === 'outline' ? '0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000' : undefined,
         transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
       }"
@@ -21,6 +22,7 @@ import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
 import AssSubtitle from './AssSubtitle.vue'

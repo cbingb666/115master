@@ -35,7 +35,7 @@
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
       <div class="bg-neutral relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
-        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="appearance.style === 'background' ? 'bg-black' : '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]'" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }">这是一段字幕预览</span>
+        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="{ '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]': appearance.style === 'outline' }" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px`, backgroundColor: appearance.style === 'background' ? subtitleBackgroundColor(appearance.backgroundTransparency) : 'transparent' }">这是一段字幕预览</span>
       </div>
       <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-5">
         <label :for="`${id}-size`" class="text-sm">字号</label>
@@ -57,6 +57,11 @@
           </label>
         </div>
       </fieldset>
+      <div v-if="appearance.style === 'background'" class="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-x-3">
+        <label :for="`${id}-transparency`" class="text-sm">透明度</label>
+        <input :id="`${id}-transparency`" type="range" min="0" max="100" step="5" aria-label="字幕底色透明度" class="range range-xs range-primary w-full" :value="appearance.backgroundTransparency ?? 0" @input="changeNumber('backgroundTransparency', $event)">
+        <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.backgroundTransparency ?? 0 }}%</output>
+      </div>
       <p class="ui-text-muted text-xs leading-5">
         {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。外观设置用于所有视频的 SRT、VTT 字幕。' : '外观设置用于所有视频的 SRT、VTT 字幕。' }}
       </p>
@@ -70,21 +75,23 @@ import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { Button, Input } from '@115master/ui'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
 import { I, Icon } from '@/icons'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
 
 defineEmits<{ select: [] }>()
 
-const styleOptions = [{ value: 'background', label: '深色底' }, { value: 'outline', label: '描边' }] as const
+const styleOptions = [{ value: 'background', label: '底色' }, { value: 'outline', label: '描边' }] as const
 const ctx = usePlayerContext()
 const { subtitles } = ctx
 const id = useId()
 const delayField = useTemplateRef<InputHandle>('delayField')
 const sizeSlider = useTemplateRef<HTMLInputElement>('sizeSlider')
-const defaultAppearance: SubtitleAppearance = { size: 100, position: 24, style: 'background' }
+const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
-  && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style)
+  && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style
+  && (appearance.value.backgroundTransparency ?? 0) === defaultAppearance.backgroundTransparency)
 const delayInput = ref<string | number>(String(subtitles.delay.value))
 watch(subtitles.delay, value => delayInput.value = String(value))
 const isAss = computed(() => subtitles.current.value?.format.toLowerCase() === 'ass')
@@ -107,11 +114,11 @@ function resetAppearance() {
   sizeSlider.value?.focus({ preventScroll: true })
 }
 
-function changeNumber(key: 'size' | 'position', event: Event) {
+function changeNumber(key: 'size' | 'position' | 'backgroundTransparency', event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
   if (!Number.isFinite(value))
     return
-  const [min, max] = key === 'size' ? [80, 140] : [16, 68]
+  const [min, max] = key === 'size' ? [80, 140] : key === 'position' ? [16, 68] : [0, 100]
   ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: Math.min(max, Math.max(min, value)) })
 }
 

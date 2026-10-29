@@ -49,24 +49,36 @@
         {{ applyError }}
       </p>
       <template v-if="results.length">
-        <ul class="space-y-3">
-          <li v-for="item in results" :key="item.id" class="space-y-1 py-2">
-            <p class="text-sm leading-5 font-medium [overflow-wrap:anywhere]">
-              {{ item.label }}
-            </p>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <p class="ui-text-muted text-xs">
-                {{ item.format.toUpperCase() }} · {{ subtitleSourceLabel(item.source) }}
-              </p>
-              <div class="ml-auto flex shrink-0 gap-1">
-                <Button size="sm" shape="square" variant="ghost" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-search-preview="item.id" @click="openPreview(item.id)">
-                  <Icon :name="I.DOCUMENT" size="sm" aria-hidden="true" />
-                </Button>
-                <Button size="sm" variant="ghost" color="primary" :aria-label="`使用 ${item.label}`" :disabled="subtitles.importing.value || subtitles.current.value?.id === item.id" @click="apply(item.id)">
-                  {{ subtitles.pending.value?.id === item.id ? '正在启用…' : subtitles.current.value?.id === item.id ? '使用中' : '使用' }}
-                </Button>
-              </div>
-            </div>
+        <ul class="flex flex-col gap-1">
+          <li v-for="(item, index) in results" :key="item.id" class="x-player-subtitle-row flex items-center gap-1 rounded-lg transition-colors" :data-selected="subtitles.current.value?.id === item.id">
+            <Button
+              variant="ghost"
+              size="sm"
+              class="x-player-subtitle-select h-auto min-h-14 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2 py-3 text-left"
+              :aria-label="`使用 ${item.label}`"
+              :aria-pressed="subtitles.current.value?.id === item.id"
+              :aria-busy="subtitles.pending.value?.id === item.id"
+              :aria-disabled="subtitles.importing.value || subtitles.current.value?.id === item.id"
+              @click="apply(item.id)"
+            >
+              <span aria-hidden="true" class="flex size-5 shrink-0 items-center justify-center">
+                <span v-if="subtitles.pending.value?.id === item.id" class="loading loading-spinner text-primary size-4" />
+                <Icon v-else-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
+                <Icon v-else :name="I.SUBTITLES" size="sm" class="ui-text-muted" />
+              </span>
+              <SubtitleDisplay
+                :label="item.label"
+                :format="item.format"
+                :source="item.source"
+                :subtitle-index="index + 1"
+                :total="results.length"
+                :selected="subtitles.current.value?.id === item.id"
+                :pending="subtitles.pending.value?.id === item.id"
+              />
+            </Button>
+            <Button size="sm" shape="square" variant="ghost" class="mr-1 shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-search-preview="item.id" @click="openPreview(item.id)">
+              <Icon :name="I.DOCUMENT" size="sm" aria-hidden="true" />
+            </Button>
           </li>
         </ul>
       </template>
@@ -88,12 +100,12 @@ import { Button, Empty, Input, scrollbar } from '@115master/ui'
 import { nextTick, onMounted, onScopeDispose, shallowRef, useId, useTemplateRef } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
-import { subtitleSourceLabel } from '@/components/SubtitlePreview/subtitleSourceLabel'
+import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { useSubtitleSearch } from '@/components/XPlayer/hooks/useSubtitleSearch'
 import { I, Icon } from '@/icons'
 
-const emit = defineEmits<{ back: [], close: [], applied: [] }>()
+defineEmits<{ back: [], close: [] }>()
 const { rootProps, subtitles } = usePlayerContext()
 const { keyword, searchedKeyword, results, loading, stopped, error, failedSources, run: search, cancel } = useSubtitleSearch(() => rootProps.onSubtitleSearch, rootProps.subtitleSearchKeyword ?? '')
 const id = useId()
@@ -135,15 +147,13 @@ async function loadPreview(id: string) {
 }
 async function apply(id: string) {
   const item = results.value.find(item => item.id === id)
-  if (!item || subtitles.importing.value)
+  if (!item || subtitles.importing.value || subtitles.current.value?.id === id)
     return
   applyError.value = null
   const success = await subtitles.addSubtitle(item)
   if (disposed)
     return
-  if (success)
-    emit('applied')
-  else
+  if (!success)
     applyError.value = subtitles.importError.value || '字幕暂时无法使用，请重试或选择其他字幕'
 }
 </script>

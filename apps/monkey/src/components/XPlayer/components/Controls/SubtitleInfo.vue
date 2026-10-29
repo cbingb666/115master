@@ -16,9 +16,10 @@
       <button
         type="button"
         :class="styles.button"
-        :aria-label="`选择字幕：${currentSubtitle.label}`"
-        :aria-expanded="subtitles.panelOpen.value"
-        @click="eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)"
+        :aria-label="`查看字幕：${currentSubtitle.label}`"
+        title="查看字幕内容"
+        :aria-expanded="subtitles.panelOpen.value && subtitles.previewed.value?.id === currentSubtitle.id"
+        @click="subtitles.openPreview(currentSubtitle)"
       >
         <Icon :name="I.SUBTITLES" size="sm" :class="styles.icon" role="img" aria-label="字幕" aria-hidden="false" />
         <span :class="styles.label" :title="currentSubtitle.label">
@@ -31,12 +32,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 
-const { subtitles, controls, eventMitt } = usePlayerContext()
+const { subtitles, controls } = usePlayerContext()
 
 const styles = clsx({
   root: [

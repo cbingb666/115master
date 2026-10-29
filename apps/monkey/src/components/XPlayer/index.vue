@@ -117,12 +117,13 @@ import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/
 import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'
 
 /** 属性 */
 const props = withDefaults(defineProps<XPlayerProps>(), {
   onThumbnailRequest: undefined,
   onSubtitleChange: undefined,
-  subtitleAppearance: () => ({ size: 100, position: 24, style: 'background' }),
+  subtitleAppearance: () => ({ ...DEFAULT_SUBTITLE_APPEARANCE }),
   hlsConfig: () => ({}),
   avPlayerConfig: () => ({}),
   quality: 0,

@@ -37,7 +37,7 @@
         @apply="subtitles.applyPreview"
         @seek="subtitles.seekPreview"
       />
-      <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" @applied="searchApplied" />
+      <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" />
       <div v-else class="flex h-full min-h-0 flex-col">
         <SubtitlePanelHeader ref="header" title="字幕" close-label="关闭字幕面板" @close="subtitles.closePanel" />
         <SubtitleTabs ref="tabs" :id-prefix="id" :items="navigationTabs" :model-value="page === 'adjust' ? 'adjust' : 'list'" label="字幕面板页面" @update:model-value="selectTab" />
@@ -249,12 +249,6 @@ async function back() {
   await nextTick()
   if (page.value === 'list')
     importActions.value?.focus('search')
-}
-
-async function searchApplied() {
-  page.value = 'list'
-  await nextTick()
-  content.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
 }
 
 async function finishImport(revision: number, success: boolean, source: 'local' | 'drive') {
