@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { DriveListPage } from './query'
+import type { DriveListPage, DriveListRequest } from './query'
 import type { DriveMove } from '@/app/driveMoves'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import { Core } from '@115master/drive115'
@@ -59,24 +59,27 @@ export function useDriveList(options: UseDriveListOptions) {
     asc?: Share.Base.Sorter['asc']
     fcMix?: Share.Base.Sorter['fc_mix']
   }>({})
-  const request = computed(() => ({
-    area: toValue(options.source.area) || 'all',
-    cid: toValue(options.source.cid) || '0',
-    page: Math.max(1, options.page.value),
-    size: Math.max(1, options.size.value),
-    search: read(options.source.search, false),
-    keyword: read(options.filter?.keyword, '').trim(),
-    suffix: read(options.filter?.suffix, ''),
-    type: read(options.filter?.type, ''),
-    tags: encodeTagIds(read(options.filter?.tags, [])),
-    fc: String(read(options.filter?.fc, '')),
-    nf: read(options.filter?.nf, ''),
-    date: read(options.filter?.date, ''),
-    star: read(options.filter?.star, ''),
-    order: requested.value.order ?? '',
-    asc: requested.value.asc ?? 0,
-    fcMix: requested.value.fcMix ?? 0,
-  }))
+  const request = computed<DriveListRequest>((previous) => {
+    const current = {
+      area: toValue(options.source.area) || 'all',
+      cid: toValue(options.source.cid) || '0',
+      page: Math.max(1, options.page.value),
+      size: Math.max(1, options.size.value),
+      search: read(options.source.search, false),
+      keyword: read(options.filter?.keyword, '').trim(),
+      suffix: read(options.filter?.suffix, ''),
+      type: read(options.filter?.type, ''),
+      tags: encodeTagIds(read(options.filter?.tags, [])),
+      fc: String(read(options.filter?.fc, '')),
+      nf: read(options.filter?.nf, ''),
+      date: read(options.filter?.date, ''),
+      star: read(options.filter?.star, ''),
+      order: requested.value.order ?? '',
+      asc: requested.value.asc ?? 0,
+      fcMix: requested.value.fcMix ?? 0,
+    }
+    return previous && isEqual(previous, current) ? previous : current
+  })
   const mode = computed(() => read(options.mode, 'pagination'))
   const enabled = computed(() => read(options.active, true))
 

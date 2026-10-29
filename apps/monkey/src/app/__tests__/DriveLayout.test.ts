@@ -401,7 +401,7 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，后退恢�
     await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'))
     expect(document.activeElement).toBe(button)
     scroll.scrollTop = 120
-    row.querySelector<HTMLAnchorElement>('a')!.click()
+    row.querySelector<HTMLButtonElement>('button')!.click()
     await vi.waitFor(() => {
       expect(router.currentRoute.value.query.fb_cid).toBe('99')
       expect(dialog.textContent).toContain('深层目录')
@@ -451,7 +451,7 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
     const row = first.querySelector('[role="listitem"]')!
     const scroll = first.querySelector<HTMLElement>('[data-file-browser-scroll]')!
     scroll.scrollTop = 120
-    row.querySelector<HTMLAnchorElement>('a')!.click()
+    row.querySelector<HTMLButtonElement>('button')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('99'))
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('普通目录'))
     localStorage.setItem('115Master_file_page_size', '50')
@@ -474,7 +474,7 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
     expect(localStorage.getItem('115Master_drive_list_load_mode')).toBe('infinite')
     expect(api.searchFiles).toHaveBeenCalledTimes(searched)
     expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
-    row.querySelector<HTMLAnchorElement>('a')!.click()
+    row.querySelector<HTMLButtonElement>('button')!.click()
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-sentinel]')).not.toBeNull())
     expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ nf: '1', limit: 50 }), expect.anything())
   }
@@ -482,6 +482,52 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
     ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
     await vi.waitFor(() => expect(document.body.contains(first)).toBe(false))
+  }
+})
+
+it('打开网盘字幕选择器后，同一目录只加载一次，并可进入目录选择字幕', async () => {
+  api.getOfflineDownloadPath.mockResolvedValue({ state: true, data: [] })
+  api.getFilesWithFallback.mockImplementation((params) => {
+    // 防止错误地循环请求时测试持续执行。
+    if (api.getFilesWithFallback.mock.calls.length > 5)
+      return new Promise(() => {})
+    const child = params.cid === '99'
+    return Promise.resolve({
+      state: true,
+      data: child
+        ? [{ fc: 1, fid: 'subtitle', cid: '99', n: '中文字幕.srt', ico: 'srt', pc: 'subtitle', s: 1, t: 0 }]
+        : [{ fc: 0, cid: '99', pid: '42', n: '字幕目录', s: 0, t: 0 }],
+      count: 1,
+      path: child
+        ? [{ cid: '0', name: '根目录' }, { cid: '42', name: '电影' }, { cid: '99', name: '字幕目录' }]
+        : [{ cid: '0', name: '根目录' }, { cid: '42', name: '电影' }],
+    })
+  })
+  let selected: unknown
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => void browser.pick({ intent: 'file', initialCid: '42', extensions: ['srt'] }).then(value => selected = value, () => {}) }, '选择网盘字幕')
+    },
+  })
+  const root = await mount('/drive/trash', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择网盘字幕')!.click()
+  try {
+    await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenCalled())
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('字幕目录'))
+    const first = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+    first.querySelector<HTMLButtonElement>('[role="listitem"] button')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('中文字幕.srt'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] [role="listitem"] button')!.click()
+    await vi.waitFor(() => expect(selected).toMatchObject({ fid: 'subtitle' }))
+  }
+  finally {
+    appModal.closeAll()
+    await nextTick()
   }
 })
 
@@ -506,7 +552,7 @@ it.each(['upload', 'save'] as const)('%s 位置弹窗后退后确认使用恢复
   const first = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
   const dialog = first.closest('dialog')!
   try {
-    first.querySelector<HTMLAnchorElement>('[role="listitem"] a')!.click()
+    first.querySelector<HTMLButtonElement>('[role="listitem"] button')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('99'))
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('深层目录'))
     const requested = api.getFilesWithFallback.mock.calls.length

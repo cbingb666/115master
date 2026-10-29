@@ -50,6 +50,28 @@ afterEach(() => {
 })
 
 describe('useDriveList', () => {
+  it('筛选结果不变时不重新请求，筛选条件改变时仍加载新结果', async () => {
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('subtitle')]))
+    const onPickFile = ref<(() => void) | undefined>(() => {})
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '42' },
+      page: ref(1),
+      size: ref(20),
+      filter: {
+        fc: () => onPickFile.value ? '' : 1,
+        nf: () => onPickFile.value ? '' : '1',
+      },
+    }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
+    onPickFile.value = () => {}
+    await nextTick()
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
+
+    onPickFile.value = undefined
+    await vi.waitFor(() => expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2))
+    expect(file.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42', nf: '1' }), expect.anything())
+  })
+
   it('提升后删除页外的原目录时也校正隐藏父目录当前页的偏移与总数', async () => {
     const records = [item('folder'), item('b'), item('c'), item('d')]
     vi.mocked(file.getFilesWithFallback).mockImplementation(async params => filesRes(
