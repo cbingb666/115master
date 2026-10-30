@@ -64,7 +64,8 @@ await request.post('https://example.com/api', { data: { key: 'val' } })
 
 基于 `localforage`（IndexedDB）的通用缓存基类，提供：
 
-- **TTL / version** — 版本不匹配自动清除旧缓存
+- **版本淘汰** — 读取时移除版本低于当前配置的缓存
+- **年龄查询** — `getAge()` / `getFreshness()` 返回创建/更新至今的毫秒数；不自动按时间过期，由消费方决定失效策略
 - **配额管理** — 自动估算大小，超出配额时 LRU 清理
 - **QuotaExceededError 重试** — 写入失败时清理后自动重试
 - **元数据跟踪** — 通过 `MetaStore` 记录每次访问时间、大小

@@ -38,7 +38,7 @@ GET/POST https://webapi.115.com/files/push_extract
 | `pick_code` | string | 是   | 文件提取码                   |
 | `secret`    | string | 否   | 压缩包密码（加密文件时必须） |
 
-**响应**:
+**GET 响应**:
 
 ```json
 {
@@ -53,6 +53,19 @@ GET/POST https://webapi.115.com/files/push_extract
   }
 }
 ```
+
+**POST 响应** — 发起解压或提交密码时，状态直接位于 `data.unzip_status`，不包含 `extract_status` 或进度：
+
+```json
+{
+  "state": true,
+  "data": {
+    "unzip_status": 1
+  }
+}
+```
+
+后续通过 GET 响应中的 `data.extract_status` 轮询状态与进度。
 
 **`unzip_status` 状态码**:
 
@@ -249,22 +262,20 @@ GET push_extract           // 查询状态
     │
     ├─ unzip_status=0  → POST push_extract         // 发起解压
     ├─ unzip_status=1  → 轮询 GET push_extract      // 等待完成
-    ├─ unzip_status=4  → GET extract_info           // 浏览文件
-    ├─ unzip_status=6  → POST push_extract(secret)  // 提交密码
-    └─ else            → 解压完成
-                            │
-                            ▼
-                       GET extract_info             // 浏览文件列表
-                            │
-                    ┌───────┴────────┐
-                    ▼                ▼
-           POST add_extract_file  GET extract_down_file
-           (保存到网盘)           (直接下载)
+    ├─ unzip_status=6  → POST push_extract(secret)  // 提交密码，再查询状态
+    ├─ unzip_status=2/3/7 → 异常 / 失败 / 不支持，停止轮询
+    ├─ 未知状态         → 报错，停止轮询
+    └─ unzip_status=4  → GET extract_info           // 已完成，浏览文件列表
+                              │
+                      ┌───────┴────────┐
+                      ▼                ▼
+             POST add_extract_file  GET extract_down_file
+             (保存到网盘)           (直接下载)
 ```
 
-## Worker 协议
+## 网页 Worker 协议参考
 
-解压进度轮询和文件保存进度轮询通过 Web Worker (`bg_unzip.js`) 实现：
+本节记录网页侧 Web Worker（`bg_unzip.js`）的消息协议。Monkey 当前通过 [useExtraction](../../../apps/monkey/src/hooks/useExtraction/index.ts) 的定时器轮询 API，不依赖此 Worker。
 
 ```text
 // 轮询解压进度

@@ -8,7 +8,7 @@
 
 ```
 main.ts (run-at: document-start)
-├── HOME        115.com/?ct*              → HomePage        # Mod 系统：向官方页面注入增强
+├── HOME        115.com/?*                → HomePage        # Mod 系统：向官方页面注入增强
 ├── MASTER      /web/lixian/master*       → createMasterApp # 独立 SPA：重置文档，挂载 Vue 应用
 ├── VIDEO_TOKEN dl.115cdn.net/video/token → videoTokenPage  # 隐藏 iframe cookie 桥
 └── MAGNET      /master/magnet/*          → magnetPage      # 磁力协议处理
@@ -16,6 +16,8 @@ main.ts (run-at: document-start)
 
 - **HOME 模式（页面增强）**：不接管页面，用 `MutationObserver` 监听官方 DOM，对文件列表 `<li>` 注入增强（封面、演员信息、快捷播放、下载…）。读官方全局如 `unsafeWindow.Main.CONFIG`。
 - **MASTER 模式（独立 SPA）**：`createMasterApp()` 清空 `<body>` 挂载 `#my-app`，hash 路由，自渲染完整网盘 UI。
+
+上述 glob 用于脚本内部运行分发；实际注入范围由 `vite.config.ts` 的 userscript `include` 决定，HOME 当前包含 `https://115.com/?ct*` 与 `https://115.com/?aid*`。
 
 > 改动增强功能走 HOME/Mod 系统；改动网盘 UI 走 MASTER SPA。两者共享 `utils/`、`store/`、`drive115` 单例。
 
@@ -27,7 +29,7 @@ src/
 ├── app/                  # MASTER SPA 骨架
 │   ├── app.tsx           # App 根（PopupHost + ModalHost/Toast + RouterView）
 │   ├── router.ts         # createWebHashHistory + 旧播放页重定向
-│   └── routes.ts         # drive / video / test 路由
+│   └── routes.ts         # drive / trash / tags / login / video / test 路由
 ├── pages/
 │   ├── home/             # HOME 模式：Mod 系统
 │   │   ├── BaseMod/      # BaseMod 抽象基类 + ModManager
@@ -43,7 +45,7 @@ src/
 │   └── XPlayer/          # hooks/ events(mitt)/ types/ styles/ components/
 ├── hooks/                # 组合式逻辑（useDrive* 系列）
 ├── store/                # Pinia store（driveList 聚合多个 hook）
-├── icons/                # 集中式图标：Icon 组件 + I.* registry（见根 Icons 规范）
+├── icons/                # 集中式图标：Icon 组件 + I.* registry（见 icons/README.md）
 ├── utils/
 │   ├── drive115Instance.ts  # drive115 单例
 │   ├── request/gmRequest.ts # GM_xmlhttpRequest 封装（Pro API 请求）
@@ -75,7 +77,7 @@ src/
 ### MASTER SPA
 
 - `createMasterApp()`（`app/index.ts`）— 重置文档（favicon、meta viewport、`#my-app`、滚动条样式）、注入主题、挂载 Vue + Pinia + router。
-- 路由（hash）：`/drive/:area?/:cid?`（网盘）、`/video/:pickCode`（播放）、`/test`。
+- 路由（hash）：`/drive/:area?/:cid?`（网盘）、`/drive/trash`（回收站）、`/tags`（标签）、`/login`（登录）、`/video/:pickCode`（播放）、`/test`；`/` 重定向到网盘根目录。
 - App 根（`app.tsx`，TSX）— `onErrorCaptured` 全局兜底，常驻 `DriveHistoryHost` 管理文件页会话，其他页面由宿主内的 `RouterView` 渲染。
 - `app/driveHistory.ts` 跟踪浏览器 history entry；每次文件页访问持有自己的会话，`_modal` / `fb_cid` 弹窗历史共享底层文件页。后退直接显示原页面和原滚动容器，不重新挂载、不请求列表；前进到另一个已有文件页会话显式刷新，弹窗前进/后退不刷新底层列表。
 - `DriveHistoryHost` 保留可达历史会话的页面实例、独立滚动容器和虚拟列表测量；隐藏页面保持布局尺寸并以 `inert` 停止交互。失活容器以无过渡的 `opacity: 0` 立即隐藏整个子树，不能只依赖 `visibility: hidden`，否则空状态或缩略图自身的显隐过渡会短暂穿透隐藏容器。新导航分支截断前进历史后，只释放已不可达的会话。这些状态仅在当前文档生命周期内保留，整页重载不恢复。
@@ -150,7 +152,7 @@ export const drive115 = new Drive115({
 
 ### 用户设置与主题
 
-- `userSettings`（`utils/userSettings.ts`）— 仅同步使用 `localStorage`（key 为 `115Master_user_settings`），保留 `Proxy` 的 `.value` 读写与 `.watch(key, cb)` 变化通知。本地 key 缺失时使用默认设置。现有字段：`enableFilelistPreview`、`theme`；读取时校验字段类型与主题取值，存储读写失败时仍可使用当前设置。
+- `userSettings`（`utils/userSettings.ts`）— 仅同步使用 `localStorage`（key 为 `115Master_user_settings`），保留 `Proxy` 的 `.value` 读写与 `.watch(key, cb)` 变化通知。本地 key 缺失时使用默认设置。现有字段：`enableFilelistPreview`、`theme`、`searchHistoryLimit`、`searchHistory`；读取时校验字段类型与主题取值，搜索历史过滤空项、去重并按数量上限裁剪，存储读写失败时仍可使用当前设置。
 - `usePlayerPreferences`（`hooks/usePlayerPreferences.ts`）— 应用级单例 `useStorage`，沿用 `x-player-preferences`，由视频页与通用偏好共享。
 - `utils/theme.ts` — `data-theme` 写到 `#my-app`，支持 `system/light/dark`；`userSettings.theme` 驱动，系统主题变化时 `resolvedTheme` 回填。
 

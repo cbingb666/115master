@@ -99,8 +99,10 @@ _Avoid_: `#my-app`、Tooltip 容器
 _Avoid_: Modal Stack、Tooltip 列表、Toast 队列
 
 **公共 UI 契约**：
-由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Input、Textarea、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、ResponsivePanel、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor 与 useModalMonitor，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
+由包根命名导出、允许消费方稳定依赖的组件、样式模块、交互模块、服务与类型集合；组件包括 ActionMenu、Button、Input、Textarea、Pill、FloatingDock、Image、Empty、Progress、Pagination、SelectionHeader、StatusFeedback、Tooltip、ContextMenu、ResponsiveMenu、ResponsivePanel、DndRoot、DndSource、DndTarget、DndMonitor、Watermark、Header、HeaderStart、HeaderEnd、Popup、PopupHost、Modal、ModalHost、Dialog、DialogHeader、Drawer 与 NavigationStack，样式模块包括 Scrollbar，交互模块包括 useCollectionSelection、usePopupMonitor、useModalMonitor 与 useModalAdapter，服务固定为 createModalService 与 useModal，并公开与这些契约直接对应的 Props、尺寸、文案集、加载器、选项、结果、关闭原因、服务实例和句柄类型。内部 Popup Root、Modal Root、共享 Surface 实现、DnD provide/use、默认单例与内部文件路径不属于契约。
 _Avoid_: 深层导入、默认导出
+
+`useModalAdapter` 通过 `ModalAdapterEntry` 将外部渲染的阻塞表面接入共享 Modal Stack，要求祖先提供 `ModalHost`；UI 拥有栈、挂起恢复与焦点协调，调用方拥有外部表面的渲染和关闭实现。它是底层交互契约，应用路由与历史集成仍属于 Monkey。
 
 **UI Namespace**：
 UI 包所有非 daisyUI 类、CSS 变量与 data attribute 共享的 `ui` 前缀，用于隔离宿主页面级联。

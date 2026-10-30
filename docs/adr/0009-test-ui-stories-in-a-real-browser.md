@@ -22,13 +22,13 @@ main 推送 CI 使用 `test:stories:ci`，仅运行 UI light / Monkey dark；PR 
 
 ## 运行时与回归边界
 
-两套 Storybook 都使用 preview factory，并在主配置与 preview annotations 中注册各自 addons：UI 注册 Docs、a11y 与 Vitest，Monkey 注册 Docs 与 Vitest。主配置负责 Manager 注册，preview annotations 负责预览运行时、类型与测试集成，两处不能互相替代。UI 保留 Theme toolbar、Theme-scoped root、Autodocs、Controls 和 a11y error policy；Monkey 保留 Theme toolbar、应用样式、Overlay／Dialog hosts、Teleport 与本地图标 fixtures。
+两套 Storybook 都使用 preview factory，并在主配置与 preview annotations 中注册 Docs、a11y 与 Vitest addons。主配置负责 Manager 注册，preview annotations 负责预览运行时、类型与测试集成，两处不能互相替代。UI 保留 Theme toolbar、Theme-scoped root、Autodocs、Controls 和 a11y error policy；Monkey 保留 Theme toolbar、应用样式、Popup Host／Modal Host、Teleport 与本地图标 fixtures，存量可访问性违规暂以 `a11y.test: 'todo'` 记录，修复后切回 `'error'`。
 
 父 Canvas 应保持可浏览的初始状态，交互契约通过 `.test()` 子项显式运行。移除独立的父 Canvas 浏览器检查与静态索引校验后，维护者在改动 Story ID 或升级 Storybook 时检查父项与子项的关联。
 
 运行范围由 [验证平台](../agents/verification.md#验证范围) 统一决定。父 Canvas 的约束不意味着每次 Story 编辑都运行整包浏览器矩阵。
 
-首版不建立像素截图或云端视觉回归基线，Glass、tokens 与组件矩阵保留 Canvas 目检，按验证范围选择受影响主题；影响双主题时两者都检查。真实浏览器门用于验证原生 Dialog、Tooltip 浮层、Theme 变量、Glass 对比度、键盘交互、焦点恢复和应用路由等平台行为，不以组件级 jsdom 或私有调用断言替代。
+首版不建立像素截图或云端视觉回归基线，表面、tokens 与组件矩阵保留 Canvas 目检，按验证范围选择受影响主题；影响双主题时两者都检查。[ADR-0016](0016-remove-glass-material.md) 移除 Glass 后，对比度检查覆盖现行不透明浮层与媒体 overlay 表面。真实浏览器门用于验证原生 Dialog、Tooltip 浮层、Theme 变量、表面对比度、键盘交互、焦点恢复和应用路由等平台行为，不以组件级 jsdom 或私有调用断言替代。
 
 ## Storybook 版本约束
 

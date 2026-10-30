@@ -6,7 +6,7 @@
 
 ### Drive115Error
 
-唯一对外失败类型。所有 client 方法失败时抛出此类型。业务层错误（normalizeResponse / client 手动抛）与网络层错误（经 `fromInfra` 转换）统一以此类型流出，调用方无需 `instanceof` 分派。
+统一错误契约中的对外失败类型。业务层错误（normalizeResponse / client 手动抛）与网络层错误（经 `fromInfra` 转换）应在归一化边界以此类型流出，调用方按 `code` / `action` 处理。该契约来自 [ADR-0001](../../docs/adr/ADR-0001.md)；当前实现差异见下方「错误管道」，不能假定所有 client 路径均已完成归一化。
 
 字段：`code` / `retryable` / `url?` / `statusCode?` / `cause?` / `details?`，派生 `action`（getter，基于 code + retryable）。
 
@@ -16,7 +16,7 @@
 
 ### NetworkError
 
-网络层失败对应的 code（来自 `InfraError` 经 `fromInfra` 转换）。恒可重试（`retryable=true`）—— `FetchRequest` 仅在 fetch 本身抛异常（断网 / DNS / CORS / 超时）时抛 InfraError；HTTP 4xx/5xx 不抛，走响应级 `state`。
+网络请求失败对应的 code，既可来自 `InfraError` 经 `fromInfra` 转换，也可由上传 Client 根据 OSS HTTP 错误直接构造。`FetchRequest` 对 fetch 本身抛出的异常生成可重试的 `InfraError`，但不会仅因 HTTP 4xx/5xx 抛错；上传 Client 会另行检查 HTTP 状态。`retryable` 由具体错误来源设置，不能仅凭 `NetworkError` 推断为 `true`；当前 `decideAction` 对此 code 仍返回 `retry`。实现见 [error.ts](src/core/error.ts) 与 [上传 Client](src/clients/upload/client.ts)。
 
 ### action
 
@@ -37,7 +37,7 @@ WebCaptcha 与登录流程共用四字点选挑战和 `Captcha` 票据结构，�
 
 ### retryable
 
-错误是否值得重试。网络层错误恒 `true`；业务层错误默认 `false`（其 action 由 code 决定时不依赖它）。
+错误携带的重试标记，默认 `false`；`fromInfra` 保留基础设施错误的标记，上传 HTTP 错误由具体路径设置。它不等同于 `action`：当 code 已映射到固定行动时，`decideAction` 不依赖此标记。
 
 ### ErrorResult
 
@@ -45,14 +45,21 @@ WebCaptcha 与登录流程共用四字点选挑战和 `Captcha` 票据结构，�
 
 ## 错误管道（handle 边界）
 
-`BaseApiClient.handle()` 是错误归一化的唯一边界：
+常规 API 通过 `BaseApiClient.handle()` 归一化响应与错误：
 
 - 成功 → `Drive115Response<T>`
 - 失败 → `toDrive115Error(e)` 归一化为 `Drive115Error` → `toResult` 投影经 `onError` 通知 → 抛出
 
 转换函数：`toDrive115Error`（边界归一化）/ `fromInfra`（InfraError→NetworkError）/ `toResult`（投影）/ `decideAction`（action 决策）。
 
-历史：曾存在 `handleError`（外部调用方各自分类，3 处重复）与 `Drive115Error.NotFoundM3u8File` 嵌套子类，已在错误管道贯通后移除——职责被 `decideAction` / `fromInfra` / `toResult` 吸收，调用方改读 `e.code` / `e.action`。详见 `docs/adr/ADR-0001.md`。
+当前实现差异：
+
+- [AuthApiClient](src/clients/auth/client.ts) 在私有 `call()` 中复用转换函数并通知 `onError`，但原样抛出 `DOMException(AbortError)`。
+- [旧简单上传路径](src/clients/upload/client.ts) 的 `initUpload()` 直接请求并解析 JSON，`upload()` 的参数检查与 OSS 请求也未整体经过统一边界，可能抛出普通 `Error`、取消异常或请求异常，不能保证每次失败均通知 `onError`。
+
+上述差异记录当前行为；统一错误类型与错误通知仍是原有契约，是否将取消作为正式例外、如何补齐旧上传边界需另行对齐，不将现有缺口视为契约放宽。
+
+历史：曾存在 `handleError`（外部调用方各自分类，3 处重复）与 `Drive115Error.NotFoundM3u8File` 嵌套子类，已在错误管道贯通后移除——职责被 `decideAction` / `fromInfra` / `toResult` 吸收，调用方改读 `e.code` / `e.action`。详见 [ADR-0001](../../docs/adr/ADR-0001.md)。
 
 ## 认证
 

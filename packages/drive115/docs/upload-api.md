@@ -2,6 +2,8 @@
 
 ## 概述
 
+本文记录旧简单上传接口与相关网页集成。仓库仍通过 `UploadApiClient.upload()` 暴露简单上传；当前正式上传使用 `MultipartUpload`，初始化、分片、恢复与登记确认的契约见[上传协议边界](./upload-protocol.md)。
+
 115网盘的文件上传通过"初始化→上传到OSS→服务端回调"三步完成。文件不直接上传到115服务器，而是通过阿里云OSS中转。该API原本仅限115Browser使用（通过原生插件 `application/x-115uploadplugin`），但初始化接口本身无浏览器限制，可在Chrome等浏览器中实现上传。
 
 ## 上传架构
@@ -201,7 +203,12 @@ form.append('signature', info.signature)
 form.append('file', fileBlob)
 
 const resp = await fetch(info.host, { method: 'POST', body: form })
-// resp.status === 200 即上传成功，OSS 会自动回调 115 完成登记
+if (!resp.ok)
+  throw new Error(`上传请求失败（HTTP ${resp.status}）`)
+const result = await resp.json()
+if (!result?.state || !result.data?.file_id || !result.data.pick_code)
+  throw new Error('未取得网盘登记结果，请核对目标目录后重试')
+// 只有回调响应中的真实 file_id / pick_code 才能确认网盘登记成功。
 ```
 
 **注意事项**:
@@ -237,9 +244,11 @@ initUpload({ userid, filename, filesize, target })
     ▼
 POST {host} (上传到OSS)
     │
-    ├──→ 200 → OSS 回调 samplecompleteupload → 文件登记完成
+    ├──→ HTTP 成功 → 校验回调 JSON、state、file_id / pick_code
+    │                   ├─ 校验通过 → 文件登记完成
+    │                   └─ 缺少有效登记结果 → 保留未确认状态，核对目标目录
     │
-    └──→ 非200 → 上传失败，需重新获取凭证后重试
+    └──→ HTTP 失败 → 按错误原因处理；凭证过期时重新获取凭证
 ```
 
 ## 凭证过期处理

@@ -6,7 +6,7 @@ import { QuotaManager } from './quotaManager.ts'
 
 /**
  * 缓存核心类
- * @description 基于 localforage 的通用缓存基类，支持 TTL/version、大小估算与配额超限自动清理
+ * @description 基于 localforage 的通用缓存基类，支持版本淘汰、年龄查询、大小估算与配额超限自动清理
  */
 export class CacheCore<T> {
   /** 存储实例 */

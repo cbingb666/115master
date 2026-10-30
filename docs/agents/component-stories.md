@@ -62,7 +62,7 @@ Story 导出名必须使用稳定的 PascalCase 英文标识符，例如 `Defaul
 | `States` | 存在 loading、disabled、selected、error 等状态 | 直接用 args 或 fixture 构造，不自动操作到该状态 |
 | `Content` | 有 slot、图标、长文本、空内容或复合内容 | 覆盖会改变布局或可访问名的代表性组合 |
 | `Responsive` / `Overflow` | 响应式、容器宽度或滚动是公开契约 | 使用明确容器和边界数据 |
-| `Context` | 组件依赖 Theme、背景、Overlay Host 或父级材质 | 在最小但真实的上下文中展示 |
+| `Context` | 组件依赖 Theme、背景、Popup Host、Modal Host 或父级表面 | 在最小但真实的上下文中展示 |
 | `Behavior` / 领域场景名 | 存在点击、键盘、表单、焦点、浮层或异步契约 | 父 Canvas 保持初始状态，交互写入附着的 `.test()` |
 
 只创建适用于当前组件的 Story。不要为了凑齐分类而生成空洞场景。
