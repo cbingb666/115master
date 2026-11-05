@@ -1281,25 +1281,27 @@ Subtitles.test('restores focus after cancelling the desktop drive picker', async
   await expect(within(restored).queryByRole('alert')).not.toBeInTheDocument()
 })
 
-Default.test('offers subtitle selection instead of inactive timing controls when no subtitle is active', async ({ canvasElement }) => {
+Default.test('shows a selection hint without an add action when no subtitle is active', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)
   await expect(panel.queryByRole('button', { name: '关闭字幕' })).not.toBeInTheDocument()
   await expect(panel.queryByRole('button', { name: '查看当前内容' })).not.toBeInTheDocument()
   await userEvent.click(panel.getByRole('tab', { name: '时间与显示' }))
-  await waitFor(() => expect(panel.getByText('选择字幕后即可调整时间。')).toBeVisible())
+  await waitFor(() => expect(panel.getByText('请先选择字幕')).toBeVisible())
   await expect(panel.queryByRole('spinbutton', { name: '时间偏移（秒）' })).not.toBeInTheDocument()
   await expect(panel.queryByRole('status', { name: '字幕时间' })).not.toBeInTheDocument()
   await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toBeEnabled()
   const adjustments = within(panel.getByRole('group', { name: '时间与显示' }))
-  await userEvent.click(adjustments.getByRole('button', { name: '添加字幕' }))
-  await waitFor(() => expect(panel.getByRole('button', { name: '从本地选择' })).toHaveFocus())
+  await expect(adjustments.queryByRole('button', { name: /添加字幕|选择字幕/ })).not.toBeInTheDocument()
+  await userEvent.click(panel.getByRole('tab', { name: '字幕文件' }))
   await expect(panel.getByRole('tab', { name: '字幕文件' })).toHaveAttribute('aria-selected', 'true')
 })
 
 Subtitles.test('returns to available subtitles from the inactive timing section', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('tab', { name: '时间与显示' }))
-  await userEvent.click(await panel.findByRole('button', { name: '选择字幕' }))
+  await waitFor(() => expect(panel.getByText('请先选择字幕')).toBeVisible())
+  await expect(panel.queryByRole('button', { name: '选择字幕' })).not.toBeInTheDocument()
+  await userEvent.click(panel.getByRole('tab', { name: '字幕文件' }))
   await userEvent.click(await panel.findByRole('button', { name: '简体中文' }))
   await userEvent.click(panel.getByRole('tab', { name: '时间与显示' }))
   await expect(await panel.findByRole('spinbutton', { name: '时间偏移（秒）' })).toBeEnabled()

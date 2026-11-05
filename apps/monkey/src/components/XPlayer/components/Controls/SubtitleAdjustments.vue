@@ -24,14 +24,9 @@
           {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
         </p>
       </template>
-      <div v-else class="flex items-center justify-between gap-3 rounded-lg bg-[var(--ui-field-surface)] p-3">
-        <p class="ui-text-muted text-xs">
-          选择字幕后即可调整时间。
-        </p>
-        <Button size="xs" variant="ghost" class="shrink-0" @click="$emit('select')">
-          {{ subtitles.hasSubtitles.value ? '选择字幕' : '添加字幕' }}
-        </Button>
-      </div>
+      <p v-else class="ui-text-muted rounded-lg bg-[var(--ui-field-surface)] p-3 text-center text-xs">
+        请先选择字幕
+      </p>
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
       <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
@@ -82,8 +77,6 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
 import { I, Icon } from '@/icons'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
-
-defineEmits<{ select: [] }>()
 
 const styleOptions = [{ value: 'background', label: '底色' }, { value: 'outline', label: '描边' }] as const
 const ctx = usePlayerContext()

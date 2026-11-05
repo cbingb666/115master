@@ -101,7 +101,7 @@
                 </template>
               </SubtitleSettings>
             </div>
-            <SubtitleAdjustments v-else @select="selectFiles" />
+            <SubtitleAdjustments v-else />
           </div>
         </NavigationStack>
         <SubtitleImport
@@ -210,12 +210,6 @@ async function selectTab(destination: 'list' | 'adjust', focus = false) {
     scrollToStart()
   if (focus)
     tabs.value?.focus(destination)
-}
-
-async function selectFiles() {
-  await selectTab('list', subtitles.hasSubtitles.value)
-  if (!subtitles.hasSubtitles.value)
-    importActions.value?.focus('local')
 }
 
 function scrollToStart() {
