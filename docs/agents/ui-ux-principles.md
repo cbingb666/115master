@@ -24,6 +24,23 @@
 - 变化保持位置和层级的连续性，避免操作入口意外跳位。动效具有明确的理解、反馈或体验价值，减弱运动后仍保留关键信息与操作能力。
 - 各种显示条件组合下的布局均须遵循本规范，修改后逐一检查受影响的布局。
 
+## 使用现有 Design Token
+
+本项目的共享视觉定义位于 `packages/ui`，由[样式入口](../../packages/ui/src/styles/index.css)统一引入。修改 UI 前按涉及的概念查阅定义与示例，以源码为准，不在文档中维护数值副本。
+
+| 概念 | 定义 | Storybook 示例 |
+| --- | --- | --- |
+| 亮暗主题、语义颜色、圆角、控件尺寸基准与边框 | [themes.css](../../packages/ui/src/styles/themes.css) | [Theme](../../packages/ui/src/stories/Theme.stories.ts) |
+| 动效曲线与层叠尺度 | [tokens.css](../../packages/ui/src/styles/tokens.css) | [Motion](../../packages/ui/src/stories/Motion.stories.ts)、[Token](../../packages/ui/src/stories/Token.stories.ts) |
+| 共享表面与表单材质 | [surface.css](../../packages/ui/src/styles/surface.css)、[forms.css](../../packages/ui/src/styles/forms.css) | [Surface](../../packages/ui/src/stories/Surface.stories.ts) |
+
+- 颜色、圆角与控件尺寸沿用现有 daisyUI Token，优先使用对应工具类，如 `bg-primary`、`text-primary-content`、`rounded-field`；CSS 中使用 `var(--color-primary)` 等变量。按语义角色选择，配对使用背景与前景色，避免复制主题色值或为已有语义创建重复别名。
+- 次级正文使用 `ui-text-muted`；共享表面按用途复用 `ui-surface-panel`、`ui-surface-floating` 或 `ui-surface-overlay`，保留其配套的前景、背景、边框与阴影。
+- 动效按交互意图选择 `--ui-ease-*`：轻量状态变化用 `standard`，进入与退出用 `enter` / `exit`，位置与尺寸变化用 `move`，快速收敛用 `settle`，吸附回弹用 `snap`，匀速过程用 `linear`。不在调用处硬编码 `cubic-bezier`；时长、延迟与编排由场景决定，并处理减少动态效果的偏好。
+- 层叠使用 `ui-z-*` 工具类或对应的 `--ui-z-*` 变量，按组件内、页面、全局角色选择，禁止裸写 z-index 数值。Dialog 使用原生 top layer，不通过增加普通 z-index 与其竞争。
+- 使用或覆盖变量前，查看其声明作用域及相关组件实现、Stories；组件内部变量不因带有 `--ui-` 前缀就成为跨组件契约。需要定制时优先使用组件公开属性或明确支持的 CSS 变量，并将覆盖限制在所需作用域。
+- 只有现有 Token 无法表达真实的跨组件概念时，才在 UI Foundation 补充语义 Token，并同步相关示例。字号、间距等优先使用现有 Tailwind 尺度；组件局部尺寸和场景特有参数可留在组件内，不必将所有数值提升为全局 Token。
+
 ## 语义与意图保持一致
 
 - 名称、外观和实际行为相符；相同动作跨入口保持相同含义，复用不能掩盖真实的交互差异。
