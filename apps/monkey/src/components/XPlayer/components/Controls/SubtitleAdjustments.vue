@@ -8,7 +8,7 @@
           </Button>
           <Input
             :id="`${id}-delay`" ref="delayField" v-model="delayInput" type="number" size="md" min="-10" max="10" step="0.5"
-            class="app-field-soft w-28 shrink-0 text-center tabular-nums" aria-label="时间偏移（秒）"
+            class="subtitle-delay-input app-field-soft w-28 shrink-0 justify-center gap-1 text-center tabular-nums" aria-label="时间偏移（秒）"
             @change="applyDelay" @keydown.enter.prevent="applyDelay"
           >
             <template #suffix>
@@ -149,6 +149,21 @@ function changeStyle(style: SubtitleAppearance['style']) {
 </script>
 
 <style scoped>
+.subtitle-delay-input :deep(input) {
+  appearance: textfield;
+  field-sizing: content;
+  flex: none;
+  width: auto;
+  min-width: 1ch;
+  max-width: calc(100% - 1rem);
+}
+
+.subtitle-delay-input :deep(input::-webkit-inner-spin-button),
+.subtitle-delay-input :deep(input::-webkit-outer-spin-button) {
+  appearance: none;
+  margin: 0;
+}
+
 .subtitle-appearance-label {
   font-family: inherit;
   font-size: var(--text-sm, 0.875rem);
