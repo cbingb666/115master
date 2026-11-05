@@ -52,8 +52,8 @@
         </fieldset>
         <label :for="`${id}-text-color`" class="subtitle-appearance-label">字幕颜色</label>
         <input :id="`${id}-text-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.textColor ?? defaultAppearance.textColor" @input="changeColor('textColor', $event)">
-        <label :for="`${id}-size`" class="subtitle-appearance-label">字号</label>
-        <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字号" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
+        <label :for="`${id}-size`" class="subtitle-appearance-label">字体大小</label>
+        <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字体大小" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
         <label :for="`${id}-position`" class="subtitle-appearance-label">底部距离</label>
         <input :id="`${id}-position`" type="range" min="16" max="68" step="4" aria-label="字幕底部距离" class="range range-xs range-primary w-full" :value="appearance.position" @input="changeNumber('position', $event)">
@@ -67,7 +67,7 @@
         </template>
       </div>
       <p class="ui-text-muted text-xs leading-5">
-        {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。外观设置用于所有视频的 SRT、VTT 字幕。' : '外观设置用于所有视频的 SRT、VTT 字幕。' }}
+        {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。仅适用于 SRT、VTT 字幕' : '仅适用于 SRT、VTT 字幕' }}
       </p>
     </SubtitleAdjustmentSection>
   </div>

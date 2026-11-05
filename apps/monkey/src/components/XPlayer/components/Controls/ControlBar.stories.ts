@@ -208,7 +208,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         </PopupHost>
         <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
-        <output aria-label="字幕显示偏好" class="sr-only">字号 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
+        <output aria-label="字幕显示偏好" class="sr-only">字体大小 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
       </div>
     `,
   }),
@@ -1075,10 +1075,10 @@ Subtitles.test('adjusts subtitle timing independently and keeps display preferen
   await expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('延后 0.5 秒')
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
-  fireEvent.input(panel.getByRole('slider', { name: '字幕字号' }), { target: { value: '120' } })
+  fireEvent.input(panel.getByRole('slider', { name: '字幕字体大小' }), { target: { value: '120' } })
   fireEvent.input(panel.getByRole('slider', { name: '字幕底部距离' }), { target: { value: '40' } })
   await userEvent.click(panel.getByRole('radio', { name: '描边' }))
-  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字号 120 / 底部距离 40 / 样式 outline')
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 120 / 底部距离 40 / 样式 outline')
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
   await userEvent.click(panel.getByRole('tab', { name: '字幕文件' }))
@@ -1086,7 +1086,7 @@ Subtitles.test('adjusts subtitle timing independently and keeps display preferen
   panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('tab', { name: '时间与显示' }))
   await waitFor(() => expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('与视频同步'))
-  await expect(panel.getByRole('slider', { name: '字幕字号' })).toHaveValue('120')
+  await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toHaveValue('120')
   await userEvent.click(panel.getByRole('tab', { name: '字幕文件' }))
   await userEvent.click(await panel.findByRole('button', { name: '简体中文' }))
   panel = await openSubtitlePanel(canvasElement)
@@ -1098,7 +1098,7 @@ Subtitles.test('adjusts subtitle timing independently and keeps display preferen
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeVisible()
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeDisabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
-  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字号 120 / 底部距离 40 / 样式 outline')
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 120 / 底部距离 40 / 样式 outline')
   await expect(panel.getByRole('spinbutton', { name: '时间偏移（秒）' })).toHaveFocus()
 })
 
@@ -1199,16 +1199,16 @@ Subtitles.test('sets an exact time offset and resets only the subtitle appearanc
   await expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('提前 3.5 秒')
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
-  fireEvent.input(panel.getByRole('slider', { name: '字幕字号' }), { target: { value: '120' } })
+  fireEvent.input(panel.getByRole('slider', { name: '字幕字体大小' }), { target: { value: '120' } })
   fireEvent.input(panel.getByRole('slider', { name: '字幕底部距离' }), { target: { value: '68' } })
   await userEvent.click(panel.getByRole('radio', { name: '描边' }))
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
   await userEvent.click(panel.getByRole('button', { name: '恢复显示默认设置' }))
-  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字号 100 / 底部距离 24 / 样式 background')
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 100 / 底部距离 24 / 样式 background')
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeVisible()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
-  await expect(panel.getByRole('slider', { name: '字幕字号' })).toHaveFocus()
+  await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toHaveFocus()
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('status', { name: '字幕时间' })).toHaveTextContent('提前 3.5 秒')
   await expect(offset).toHaveValue(-3.5)
@@ -1279,7 +1279,7 @@ Default.test('offers subtitle selection instead of inactive timing controls when
   await waitFor(() => expect(panel.getByText('选择字幕后即可调整时间。')).toBeVisible())
   await expect(panel.queryByRole('spinbutton', { name: '时间偏移（秒）' })).not.toBeInTheDocument()
   await expect(panel.queryByRole('status', { name: '字幕时间' })).not.toBeInTheDocument()
-  await expect(panel.getByRole('slider', { name: '字幕字号' })).toBeEnabled()
+  await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toBeEnabled()
   const adjustments = within(panel.getByRole('group', { name: '时间与显示' }))
   await userEvent.click(adjustments.getByRole('button', { name: '添加字幕' }))
   await waitFor(() => expect(panel.getByRole('button', { name: '从本地选择' })).toHaveFocus())
@@ -1304,7 +1304,7 @@ Subtitles.test('switches subtitle pages with the keyboard and keeps navigation s
   await userEvent.keyboard('{ArrowRight}')
   await waitFor(() => expect(adjustments).toHaveFocus())
   await expect(adjustments).toHaveAttribute('aria-selected', 'true')
-  await waitFor(() => expect(panel.getByRole('slider', { name: '字幕字号' })).toBeVisible())
+  await waitFor(() => expect(panel.getByRole('slider', { name: '字幕字体大小' })).toBeVisible())
   await userEvent.keyboard('{Home}')
   await waitFor(() => expect(files).toHaveFocus())
   await expect(files).toHaveAttribute('aria-selected', 'true')
