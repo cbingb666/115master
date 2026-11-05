@@ -17,21 +17,11 @@
     >
       <canvas
         ref="thumbnailCanvas"
+        :role="isLoadingPreview ? 'status' : undefined"
+        :aria-label="isLoadingPreview ? '预览加载中' : undefined"
         :width="DEFAULT_WIDTH"
         :height="DEFAULT_HEIGHT"
       />
-
-      <transition
-        enter-active-class="transition-opacity duration-300 ease-[var(--ui-ease-enter)]"
-        leave-active-class="transition-opacity duration-60 ease-[var(--ui-ease-exit)]"
-        enter-from-class="opacity-0"
-        leave-to-class="opacity-0"
-      >
-        <div
-          v-show="thumb.loading.value && !thumb.error.value"
-          :class="styles.image.loading"
-        />
-      </transition>
 
       <transition
         enter-active-class="transition-all duration-300 ease-[var(--ui-ease-enter)]"
@@ -63,7 +53,7 @@ import type { Ref } from 'vue'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
-import { refManualReset } from '@vueuse/core'
+import { refManualReset, usePreferredReducedMotion } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, toValue, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
@@ -94,8 +84,6 @@ const styles = clsx({
       'cursor-pointer',
       'border-4 border-white',
     ],
-    loading:
-      'loading loading-spinner absolute m-auto size-12 rounded-full text-white/80',
     error: 'absolute inset-0 flex items-center justify-center',
   },
   timeBox: {
@@ -125,6 +113,12 @@ const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
 /** 缩略图 */
 const thumb = useThumb()
 
+/** 是否显示 */
+const boxVisible = computed(() => props.visible && previewTransform.value > -1)
+
+/** 当前预览是否正在加载 */
+const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
+
 /** 渲染缩略图 */
 useRenderThumbnail(
   thumbnailCanvas,
@@ -135,9 +129,6 @@ useRenderThumbnail(
 
 /** 处理缩略图更新 */
 const { lastTimer } = useThumbnailUpdate(thumb)
-
-/** 是否显示 */
-const boxVisible = computed(() => props.visible && previewTransform.value > -1)
 
 /** 时间 */
 const time = computed(() => {
@@ -170,8 +161,6 @@ function ratioHeight(width: number, ratioWidth: number, ratioHeight: number) {
 function useThumb() {
   /** 最后一次悬停时间 */
   const lastHoverTime = refManualReset(-1)
-  /** 最后一次请求时间 */
-  const lastRequestTime = refManualReset(-1)
   /** 渲染时间 */
   const renderTime = refManualReset(-1)
   /** 渲染图片 */
@@ -179,19 +168,16 @@ function useThumb() {
   /** 错误 */
   const error = refManualReset<unknown>(undefined)
   /** 是否正在加载 */
-  const loading = computed(() =>
-    lastRequestTime.value >= 0 && (lastRequestTime.value === lastHoverTime.value),
-  )
+  const loading = refManualReset(false)
   return {
     lastHoverTime,
-    lastRequestTime,
     renderTime,
     renderImage,
     error,
     loading,
     reset: () => {
       lastHoverTime.reset()
-      lastRequestTime.reset()
+      loading.reset()
       renderTime.reset()
       renderImage.reset()
       error.reset()
@@ -249,25 +235,46 @@ function useRenderThumbnail(
 ) {
   /** 动画请求 ID */
   let animationRequestID: number | null = null
+  let renderedKind: 'empty' | 'image' | 'loading' = 'empty'
+  let renderedImage: ImageBitmap | undefined
+  const reducedMotion = usePreferredReducedMotion()
+  const spinnerRadius = 15
+  const spinnerPadding = spinnerRadius + 2
+  const centerX = width / 2
+  const centerY = height / 2
 
   /** canvas 上下文 */
   const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
 
-  /** 渲染缩略图 */
-  function renderThumbnail() {
-    if (!ctx.value) {
-      throw new Error('ctx not found')
+  function stopRendering() {
+    if (animationRequestID !== null) {
+      cancelAnimationFrame(animationRequestID)
+      animationRequestID = null
     }
+  }
+
+  function clearCanvas() {
+    if (renderedKind !== 'empty')
+      ctx.value?.clearRect(0, 0, width, height)
+    renderedKind = 'empty'
+    renderedImage = undefined
+  }
+
+  /** 渲染缩略图 */
+  function renderThumbnail(timestamp: number) {
+    animationRequestID = null
+    const context = ctx.value
+    if (!context || !boxVisible.value)
+      return
 
     const renderImage = toValue(thumb.renderImage)
     const renderTime = toValue(thumb.renderTime)
     const lastHoverTime = toValue(thumb.lastHoverTime)
 
-    /** 清空画布 */
-    ctx.value.clearRect(0, 0, width, height)
-
-    // 如果缩略图存在且渲染时间与最新Hover时间相同，则绘制缩略图
-    if (renderImage && renderTime === lastHoverTime) {
+    if (renderImage && renderTime === lastHoverTime && !thumb.error.value) {
+      if (renderedKind === 'image' && renderedImage === renderImage.img)
+        return
+      context.clearRect(0, 0, width, height)
       const imgWidth = renderImage.img.width
       const imgHeight = renderImage.img.height
       const { width: resizeWidth, height: resizeHeight } = imageUtil.resize(
@@ -276,32 +283,68 @@ function useRenderThumbnail(
         width,
         height,
       )
-      const dx = (DEFAULT_WIDTH - resizeWidth) / 2
-      const dy = (DEFAULT_HEIGHT - resizeHeight) / 2
-      ctx.value.fillStyle = '#000'
-      ctx.value.drawImage(
+      const dx = (width - resizeWidth) / 2
+      const dy = (height - resizeHeight) / 2
+      context.drawImage(
         renderImage.img,
         dx,
         dy,
         resizeWidth,
         resizeHeight,
       )
+      renderedKind = 'image'
+      renderedImage = renderImage.img
+      return
     }
+
+    if (!isLoadingPreview.value) {
+      clearCanvas()
+      return
+    }
+
+    if (renderedKind !== 'loading') {
+      context.clearRect(0, 0, width, height)
+      renderedKind = 'loading'
+      renderedImage = undefined
+    }
+    else {
+      context.clearRect(centerX - spinnerPadding, centerY - spinnerPadding, spinnerPadding * 2, spinnerPadding * 2)
+    }
+
+    const angle = reducedMotion.value === 'reduce' ? 0 : (timestamp % 1000) / 1000 * Math.PI * 2
+    context.lineWidth = 2
+    context.lineCap = 'round'
+    context.strokeStyle = 'rgba(255, 255, 255, 0.25)'
+    context.beginPath()
+    context.arc(centerX, centerY, spinnerRadius, 0, Math.PI * 2)
+    context.stroke()
+    context.strokeStyle = 'rgba(255, 255, 255, 0.9)'
+    context.beginPath()
+    context.arc(centerX, centerY, spinnerRadius, angle - Math.PI / 2, angle)
+    context.stroke()
+
+    if (reducedMotion.value !== 'reduce')
+      animationRequestID = requestAnimationFrame(renderThumbnail)
   }
 
-  // 绘制缩略图
+  function scheduleRender() {
+    if (!boxVisible.value || !ctx.value) {
+      stopRendering()
+      clearCanvas()
+      return
+    }
+    if (animationRequestID === null)
+      animationRequestID = requestAnimationFrame(renderThumbnail)
+  }
+
+  /** 缩略图和加载动画共用一个帧回调，状态变化时复用已排队的绘制。 */
   watch(
-    () => [thumb.renderImage.value, thumb.error.value],
-    () => {
-      if (thumbnailCanvas.value && ctx.value) {
-        if (animationRequestID) {
-          cancelAnimationFrame(animationRequestID)
-          animationRequestID = null
-        }
-        animationRequestID = requestAnimationFrame(renderThumbnail)
-      }
-    },
+    [() => thumbnailCanvas.value, boxVisible, () => thumb.renderImage.value, () => thumb.error.value, isLoadingPreview, reducedMotion],
+    scheduleRender,
+    { flush: 'post', immediate: true },
   )
+
+  onUnmounted(stopRendering)
 }
 
 /** 处理缩略图更新 */
@@ -335,14 +378,12 @@ function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
         thumb.renderImage.value = cacheImage
         thumb.renderTime.value = hoverTime
 
-        if (isLast) {
-          thumb.lastRequestTime.reset()
-        }
+        thumb.loading.reset()
         thumb.error.reset()
         return
       }
 
-      thumb.lastRequestTime.value = hoverTime
+      thumb.loading.value = true
       const newImage = await onThumbnailRequest?.({
         type: 'Must',
         time: hoverTime,
@@ -353,14 +394,14 @@ function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
 
       // 如果请求时间与最新Hover时间相同，则更新缩略图
       if (hoverTime === thumb.lastHoverTime.value && isLast) {
-        thumb.lastRequestTime.reset()
+        thumb.loading.reset()
         thumb.renderImage.value = newImage
         thumb.renderTime.value = hoverTime
         thumb.error.reset()
       }
     }
     catch (error) {
-      thumb.lastRequestTime.reset()
+      thumb.loading.reset()
       thumb.error.value = error
     }
   }
@@ -373,6 +414,7 @@ function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
       if (!props.visible || !props.time) {
         thumb.lastHoverTime.reset()
         thumb.renderImage.reset()
+        thumb.loading.reset()
         return
       }
 
@@ -389,7 +431,7 @@ function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
 }
 
 // 监听源列表
-watch(() => source.list, () => {
+watch(source.list, () => {
   thumb.reset()
   if (lastTimer.value) {
     clearTimeout(lastTimer.value)

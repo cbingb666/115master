@@ -8,6 +8,7 @@
     <!-- 进度条外容器 -->
     <div
       ref="progressBarWrapperRef"
+      data-app-player-progress-track
       :class="styles.progressBar.wrapper"
       @mousedown="handleBarWrapperMouseDown"
       @mouseenter="handleBarWrapperMouseEnter"

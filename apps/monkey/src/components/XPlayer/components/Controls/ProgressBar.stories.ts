@@ -1,0 +1,117 @@
+import type { PlayerContext } from '../../hooks/usePlayerProvide'
+import type { ThumbnailFrame, ThumbnailRequest } from '../../types'
+import { expect, fireEvent, waitFor, within } from 'storybook/test'
+import { onScopeDispose, provide, shallowRef } from 'vue'
+import preview from '../../../../../.storybook/preview'
+import { PlayerSymbol } from '../../hooks/usePlayerProvide'
+import { useProgressBar } from '../../hooks/useProgressBar'
+import ProgressBar from './ProgressBar.vue'
+
+const meta = preview.type<{ args: { uncached: boolean } }>().meta({
+  title: 'UI/XPlayer/ProgressBar',
+  component: ProgressBar,
+  tags: ['autodocs', 'test'],
+  args: { uncached: false },
+  parameters: {
+    controls: { disable: true },
+    docs: { description: { component: '播放进度条：悬停查看预览画面，拖动后跳转到预览位置。缩略图与加载圆环共用画布，仅在预览加载期间持续绘制动画。' } },
+  },
+  render: args => ({
+    components: { ProgressBar },
+    setup() {
+      const bitmaps = new Map<number, Promise<ImageBitmap>>()
+      const seekTime = shallowRef(90)
+      const onThumbnailRequest: ThumbnailRequest = async ({ time, type }) => {
+        if (args.uncached) {
+          if (type === 'Cache')
+            return undefined
+          return new Promise<ThumbnailFrame>(() => {})
+        }
+        const frameTime = Math.floor(time / 30) * 30
+        let image = bitmaps.get(frameTime)
+        if (!image) {
+          const canvas = document.createElement('canvas')
+          canvas.width = 320
+          canvas.height = 180
+          const ctx = canvas.getContext('2d')!
+          ctx.fillStyle = frameTime % 60 === 0 ? '#164e63' : '#713f12'
+          ctx.fillRect(0, 0, 320, 180)
+          ctx.fillStyle = '#fff'
+          ctx.font = '24px sans-serif'
+          ctx.fillText(`${frameTime}s`, 120, 100)
+          image = createImageBitmap(canvas)
+          bitmaps.set(frameTime, image)
+        }
+        return { img: await image, frameTime, seekTime: time, seekBlurTime: frameTime, consumedTime: 0 }
+      }
+      const context = {
+        rootProps: { onThumbnailRequest },
+        source: { list: shallowRef([]) },
+        playerCore: shallowRef({ canplay: true, currentTime: 90, duration: 600, seek: (time: number) => seekTime.value = time }),
+        controls: { setDragging: () => {}, setDisabledHideOnMouseLeave: () => {} },
+      } as unknown as PlayerContext
+      context.progressBar = useProgressBar(context)
+      provide(PlayerSymbol, context)
+      onScopeDispose(() => {
+        for (const bitmap of bitmaps.values())
+          void bitmap.then(image => image.close())
+      })
+      return { seekTime }
+    },
+    template: `
+      <div class="flex min-h-96 flex-col justify-end rounded-3xl bg-neutral p-8">
+        <ProgressBar />
+        <output aria-label="播放位置" class="text-white">{{ seekTime }}</output>
+      </div>
+    `,
+  }),
+})
+
+export const Default = meta.story({ name: '悬停与拖动预览' })
+
+Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐藏', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseMove(bar, pointer)
+  await waitFor(() => expect(canvas.getByText('05:00')).toBeVisible())
+  await fireEvent.mouseDown(bar, pointer)
+  await fireEvent.mouseUp(document, pointer)
+  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
+  await fireEvent.mouseLeave(bar)
+  await waitFor(() => expect(canvas.getByText('00:00')).not.toBeVisible())
+})
+
+export const Uncached = meta.story({ name: '未缓存位置的加载反馈', args: { uncached: true } })
+
+Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后关闭', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseMove(bar, { clientX: bounds.left + bounds.width * 0.1, clientY: bounds.top + bounds.height / 2 })
+  const loading = await canvas.findByRole('status', { name: '预览加载中' })
+  await expect(loading).toBeVisible()
+  const imageCanvas = canvasElement.querySelector('canvas')!
+  await expect(loading).toBe(imageCanvas)
+  const context = imageCanvas.getContext('2d')!
+  const sample = () => context.getImageData(imageCanvas.width / 2 - 18, imageCanvas.height / 2 - 18, 36, 36).data
+  let pixels: Uint8ClampedArray
+  await waitFor(() => {
+    pixels = sample()
+    expect(pixels.some(value => value !== 0)).toBe(true)
+  })
+  await waitFor(() => expect(sample().some((value, index) => value !== pixels[index])).toBe(true))
+
+  for (const [ratio, time] of [[0.2, '02:00'], [0.5, '05:00'], [0.8, '08:00']] as const) {
+    await waitFor(async () => {
+      await fireEvent.mouseMove(bar, { clientX: Math.ceil(bounds.left + bounds.width * ratio), clientY: bounds.top + bounds.height / 2 })
+      await expect(canvas.getByText(time)).toBeVisible()
+    })
+    await expect(loading).toBeVisible()
+  }
+  await fireEvent.mouseLeave(bar)
+  await waitFor(() => expect(canvas.queryByRole('status', { name: '预览加载中' })).not.toBeInTheDocument())
+})
