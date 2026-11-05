@@ -8,10 +8,10 @@ export function useSponsorDialog() {
 
   return () => {
     void modal.confirm({
-      title: '支持 115Master',
+      title: '给 115Master 续一杯',
       content: () => h(SponsorContent),
-      confirmText: '请我喝杯 Coffee',
-      cancelText: '狠心离开',
+      confirmText: '这杯我请 ☕',
+      cancelText: '下次一定',
       closeOnBackdrop: true,
     }).then((confirmed) => {
       if (confirmed)

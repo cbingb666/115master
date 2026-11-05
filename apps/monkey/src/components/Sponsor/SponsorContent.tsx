@@ -5,15 +5,9 @@ export default function SponsorContent() {
     <div class="flex flex-col items-center gap-4 pt-6">
       <Icon name={I.SPONSOR} class="pt-2 pb-4 text-7xl"></Icon>
       <div class="text-base-content/80 text-md space-y-4 px-4 leading-relaxed">
-        <p class="font-bold">"115Master 始于作者的痛点、好奇心和对完美的执着。"</p>
-        <p>去年持续不断在打磨播放器，如今已趋近成熟，缩略图丝般顺滑指哪打哪，绝大部分视频播放告别了黑屏和卡顿。</p>
-        <p>如今是时候可以向新的板块迈进，补齐文件浏览这块短板。</p>
-        <p>
-          这个新的方向需要更多的时间和精力投入，而你的每一份赞助都是我前行的动力，让
-          <span class="font-bold">115Master</span>
-          {' '}
-          永存！
-        </p>
+        <p class="font-bold">从「这也太难用了」到「这样才顺手」，115Master 就是这么一点点长出来的。</p>
+        <p>播放器磨顺了，下一站是文件浏览：少绕点路，少点几次，让找文件也能像看视频一样舒服。</p>
+        <p>如果它替你省过时间、少添过堵，欢迎请作者喝杯咖啡。你负责用得顺手，我负责继续折腾。</p>
       </div>
     </div>
   )
