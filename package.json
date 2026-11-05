@@ -61,7 +61,7 @@
     }
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm type-check && pnpm lint-staged"
+    "pre-commit": "pnpm lint-staged"
   },
   "lint-staged": {
     "*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,json,jsonc,json5,yaml,yml,css,scss,less,html,md}": "eslint --fix"

@@ -55,4 +55,4 @@ pnpm verify                        # 完整验证；范围与授权见验证平�
 ## Git
 
 - 默认保持线性历史：fast-forward / rebase，不产生 merge commit，除非用户明确要求。
-- Pre-commit 配置为 `pnpm type-check && pnpm lint-staged`；lint-staged 从根目录对暂存文件运行 `eslint --fix`，不能替代包级扩展规则的检查。
+- Pre-commit 只运行 `pnpm lint-staged`，从根目录对暂存文件执行 `eslint --fix`；类型检查按验证范围在交付前完成，包级扩展 lint 规则仍需包内检查。
