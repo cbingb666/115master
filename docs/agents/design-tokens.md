@@ -1,0 +1,76 @@
+# Design Token 规范
+
+用于本项目视觉样式的实现与评审，与 [UI/UX 设计原则](./ui-ux-principles.md)配合使用。基于现有 Tailwind CSS 4、daisyUI 5 与 `@115master/ui`，具体版本以 [lockfile](../../pnpm-lock.yaml)为准。本文维护选择规则与扩展边界，变量值、组件接口和状态示例以源码与 Stories 为准。
+
+## 使用顺序
+
+1. 先查[公共组件](../../packages/ui/src/index.ts)及相关 Stories；已有组件通过公开属性表达颜色、尺寸、形状和状态，例如 `<Button color="primary" size="sm">保存</Button>`。
+2. 需要组合布局或自定义样式时，先选 daisyUI 语义 Token 与 Tailwind 尺度，再查项目补充的材质、动效和层级。不要根据名称猜测变量或工具类是否存在。
+3. 现有能力不满足时，判断是局部参数还是跨组件语义，再按本文的扩展规则处理。不要为单个页面调整全局主题。
+
+## 来源与分工
+
+应用通过 `@115master/ui/styles.css` 消费[统一样式入口](../../packages/ui/src/styles/index.css)，不重复注册 Tailwind / daisyUI 或复制主题定义。Monkey 的实际入口见 [main.css](../../apps/monkey/src/styles/main.css)。
+
+| 层次 | 负责什么 | 定义与示例 |
+| --- | --- | --- |
+| daisyUI 主题 | 语义颜色、圆角、控件尺寸基准、边框与效果参数 | [themes.css](../../packages/ui/src/styles/themes.css)、[Theme Story](../../packages/ui/src/stories/Theme.stories.ts) |
+| Tailwind 基础尺度 | 间距、排版、布局与响应式工具类 | 统一样式入口导入的 Tailwind 默认主题；不另建同义尺度 |
+| UI 跨组件语义 | 动效曲线、层叠、次级正文、共享表面与表单材质 | [tokens.css](../../packages/ui/src/styles/tokens.css)、[surface.css](../../packages/ui/src/styles/surface.css)、[forms.css](../../packages/ui/src/styles/forms.css) |
+| 组件局部参数 | 尺寸计算、内部状态与动画编排 | 对应组件实现与 Stories；不默认作为跨组件契约 |
+
+`--ui-*` 是项目命名空间，不代表其中所有变量都是公共 Token。普通 CSS 变量也不会自动生成 Tailwind 工具类；例如 `ui-text-muted` 和 `ui-z-*` 在 `tokens.css` 中显式定义，其他变量可在 CSS 中用 `var(...)` 引用。
+
+## daisyUI 与 Tailwind 的使用规则
+
+### 颜色与主题
+
+- 本项目关闭 daisyUI 内置主题集合，在 `themes.css` 定义自己的 `light` / `dark`。不要用官网同名主题的色值替换项目定义，也不要沿用旧版变量名或自行包装 `oklch(var(...))`；当前 `--color-*` 已是完整颜色值。
+- 普通页面使用 `bg-base-100`、`bg-base-200`、`bg-base-300` 与 `text-base-content`；主操作和强调按意图选择 `primary`、`secondary`、`accent`，状态色使用 `info`、`success`、`warning`、`error`。`neutral` 不是次级文字色，`secondary` 也不等于次要操作；操作强调程度由组件变体和上下文决定。
+- 实色背景与对应前景配对，例如 `bg-primary text-primary-content`。`*-content` 表示该背景上的内容色；透明、soft、outline 等变体优先交给组件处理，不机械套用实色前景。
+- 主题相关颜色优先使用语义工具类或 `var(--color-*)`，不以 `blue-500`、固定灰阶或逐元素的亮暗色分支替代主题。媒体内容、用户自选颜色等确有固定颜色语义时，可局部使用，并验证实际背景上的可辨性。
+- 修改主题语义时同时检查亮暗定义和对应前景；涉及主题派生值时保留主题边界上的重新计算，不能只在 `:root` 计算一次后让所有嵌套主题继承。
+
+### 形状、尺寸与组件
+
+- 语义圆角沿用 `--radius-selector`、`--radius-field`、`--radius-box` 及 `rounded-selector`、`rounded-field`、`rounded-box`。已有组件可能根据尺寸约束实际圆角，不应为对齐主题值而移除这些约束。
+- `--size-selector`、`--size-field` 是控件尺寸基准，不是最终宽高，也不是页面间距尺度；控件优先使用公开 `size` 属性。`--border`、`--depth`、`--noise` 沿用 daisyUI 语义，不为单个组件改写全局值。
+- 布局与排版优先使用 Tailwind 尺度，如 `gap-2`、`p-4`、`text-sm`、`leading-6`；内容驱动的几何、视口计算和局部参数可使用有依据的任意值，不要求把每个数值提升为全局 Token。
+- 公共组件的视觉变体通过属性选择，不额外叠加冲突的 daisyUI 修饰类。未封装的控件可沿用项目已有 daisyUI 用法，例如原生 `select`；应用专有适配见 Monkey 的 [daisy-overrides.css](../../apps/monkey/src/styles/daisy-overrides.css)。不要假定 UI Foundation 的每个组件都是 daisyUI 包装，也不要将 daisyUI 内部状态变量当作公共组件接口。
+
+## 项目补充语义
+
+### 表面与表单
+
+- `ui-surface-panel` 用于任务面板，`ui-surface-floating` 用于临时浮层，`ui-surface-overlay` 用于媒体上的固定深色表面。它们同时管理背景、前景、边框与阴影，示例见 [Surface Story](../../packages/ui/src/stories/Surface.stories.ts)；已有组件提供 `material` 等属性时优先通过属性选择。
+- 普通主题表面的次级正文优先使用 `ui-text-muted`（`--ui-content-muted`），避免重复叠加透明度。媒体表面按其前景契约处理，不能直接套用可能来自亮色主题的次级文字色。
+- `--ui-field-surface` 与 `forms.css` 中的边框、悬停和不可用派生值组成共享表单材质。优先复用 Input、Textarea 和现有 select 样式，避免在页面重新配一套状态色。
+- `--ui-modal-backdrop` 是模态遮罩颜色；面板背景与遮罩承担不同职责，不互相替代。共享材质变量的具体作用域以声明位置为准，不将局部 `--ui-surface-*` 当作根级默认值。
+
+### 动效与层叠
+
+- 动效按交互意图选择 `--ui-ease-*`，含义和示例见 [Motion Story](../../packages/ui/src/stories/Motion.stories.ts)与 `tokens.css` 注释。不在调用处硬编码 `cubic-bezier`；时长、延迟与编排留给场景，减少动态效果时保留最终状态与操作能力。
+- 层叠按组件内、页面、全局角色选择 `ui-z-*` 或对应的 `--ui-z-*`，完整角色见 [Token Story](../../packages/ui/src/stories/Token.stories.ts)。禁止用裸写 z-index 数值或 `z-50`、`z-[9999]` 绕开语义尺度。
+- 先检查 stacking context、挂载位置和现有浮层机制，再调整层级。普通 z-index 不能跨越祖先的层叠上下文，也不能盖过原生 top layer；Dialog 等已有浮层应沿用组件机制。
+
+## 作用域与覆盖
+
+- 主题由 `data-theme` 边界控制，Monkey 的选择与同步见 [theme.ts](../../apps/monkey/src/utils/theme.ts)。普通组件继承所在区域的主题，不自行读取系统偏好决定配色，也不假定 Tailwind `dark:` 与该边界自动一致。
+- 浮层需核对实际挂载节点的主题祖先，复用现有 Host 和挂载入口；[Popup](../../packages/ui/src/components/Popup/Popup.tsx) 不会自动复制锚点祖先的局部主题，Vue 组件父子关系不决定 Teleport 后的 CSS 继承。
+- 定制顺序为公开属性、明确支持的 CSS 变量、必要的局部实现调整。覆盖前查看变量声明、消费位置和 Stories，限制在目标作用域。公共组件与跨组件材质由 UI Foundation 维护，不通过应用全局选择器修改其内部状态变量；无公共契约的 daisyUI 控件适配留在应用侧。
+- 新的主题派生变量参考 `forms.css` 的 `:root, [data-theme]` 处理方式；组件计算变量保留在组件作用域。只定义 `var(...)` 别名不足以保证嵌套主题重新解析。
+- 不通过提高选择器权重或 `!important` 掩盖样式来源问题。先核对 CSS layer、变量作用域和组件变体；daisyUI 适配如原生 select 的覆盖方式见 `forms.css`，不要无条件复制到其他组件。
+
+## 新增、变更与验证
+
+- 先检索同义 Token 和现有消费者。已有 daisyUI 语义直接复用，不新增 `--ui-primary` 等重复别名；相同数值不等于相同语义，不同数值也不必然需要新 Token。
+- 新的跨组件概念放在 UI Foundation，按角色命名并说明用途、作用域和消费方式。主题相关值进入 `themes.css` 并覆盖亮暗主题；无关主题的共享常量进入 `tokens.css`；派生材质与局部参数留在对应样式中。业务专用值留在应用侧。
+- 新增 CSS 变量时明确调用方直接引用还是需要工具类；需要工具类时遵循现有 `@utility` 等实现方式，不假定命名会自动生成类。同步受影响的 Foundation / 组件 Stories；重命名或移除时检索并更新消费者。
+- 验证受影响的代表性主题、状态、材质或动画条件；涉及嵌套主题与浮层作用域时覆盖对应场景。具体范围和命令遵循[验证平台](./verification.md#验证范围)，不默认扩大为全量矩阵；修改 Stories 遵循[组件 Stories 规范](./component-stories.md)。
+
+## 按需参考
+
+- 查询 daisyUI 组件类名、修饰类或组合用法时，使用[项目内 daisyUI Skill](../../.agents/skills/daisyui/SKILL.md)及其相关引用（[官方来源](https://daisyui.com/docs/skill/)）。它提供通用库用法；本项目的组件复用、主题定义与所有权边界仍按本文执行。
+- 主题机制参考：[daisyUI 颜色](https://daisyui.com/docs/colors/)、[daisyUI 主题](https://daisyui.com/docs/themes/)、[Tailwind 主题变量](https://tailwindcss.com/docs/theme)。
+
+外部资料按需读取，不要求每次 UI 修改都加载完整 Skill；其中的安装或升级示例不作为现有项目的默认步骤。实际可用能力以仓库锁定版本和项目定义为准，采用示例前先核对兼容性。
