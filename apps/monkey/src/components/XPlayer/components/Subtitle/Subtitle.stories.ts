@@ -6,7 +6,7 @@ import { computed, provide, reactive, ref, shallowRef } from 'vue'
 import preview from '../../../../../.storybook/preview'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES } from '../../subtitleAppearance'
 import Subtitle from './index.vue'
 
 const ass = `[Script Info]
@@ -58,6 +58,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
       const canvas = shallowRef<HTMLCanvasElement | null>(null)
       const assTrack = track('ass', ass)
       const srtTrack = track('srt', '1\n00:00:01,000 --> 00:00:05,000\nSRT 字幕内容\n')
+      const multilineTrack = { ...track('srt', '1\n00:00:01,000 --> 00:00:05,000\n穿过风雨，依然向前。\nThrough the storm, we carry on.\n'), id: 'multiline' }
       const vttTrack = track('vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nVTT 字幕内容\n')
       const fontTrack = {
         ...track('ass', ass
@@ -103,7 +104,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
         eventMitt.emit(EVENTS.SEEKING, ctx)
         eventMitt.emit(EVENTS.SEEKED, ctx)
       }
-      return { args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, srtTrack, vttTrack, fontTrack, motionTrack, narrow, core, seek }
+      return { SUBTITLE_OUTLINE_STYLES, args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, srtTrack, vttTrack, multilineTrack, fontTrack, motionTrack, narrow, core, seek }
     },
     template: `
       <div class="space-y-4">
@@ -121,6 +122,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
           <Button @click="current = assTrack">ASS 字幕</Button>
           <Button @click="current = srtTrack">SRT 字幕</Button>
           <Button @click="current = vttTrack">VTT 字幕</Button>
+          <Button @click="current = multilineTrack">双语多行字幕</Button>
           <Button @click="current = fontTrack">特殊字体字幕</Button>
           <Button @click="current = motionTrack">动画字幕</Button>
           <Button @click="current = null">关闭字幕</Button>
@@ -139,6 +141,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
           <Button @click="appearance.size = 140">大号字幕</Button>
           <Button @click="appearance.position = 68">提高字幕</Button>
           <Button @click="appearance.style = 'outline'">文字描边</Button>
+          <label>描边风格<select v-model="appearance.outlineStyle" aria-label="描边风格"><option v-for="option in SUBTITLE_OUTLINE_STYLES" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
           <Button @click="appearance.style = 'background'">底色</Button>
           <label>字幕颜色<input v-model="appearance.textColor" type="color" aria-label="字幕颜色"></label>
           <label>背景颜色<input v-model="appearance.backgroundColor" type="color" aria-label="背景颜色"></label>
@@ -180,7 +183,7 @@ Appearance.test('updates text size, position and contrast while keeping clear of
   await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - 108, 0))
   await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
   await expect(getComputedStyle(text).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-  await expect(getComputedStyle(text).textShadow).not.toBe('none')
+  await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeGreaterThan(0)
   await userEvent.click(canvas.getByRole('button', { name: '底色' }))
   await expect(getComputedStyle(text).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
   await expect(getComputedStyle(text).textShadow).toBe('none')
@@ -188,6 +191,7 @@ Appearance.test('updates text size, position and contrast while keeping clear of
 
 Appearance.test('changes only the background opacity for SRT and VTT subtitles', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '底色' }))
   const picture = within(canvas.getByRole('group', { name: '视频画面' }))
   const slider = canvas.getByRole('slider', { name: '字幕底色不透明度' })
   for (const format of ['SRT', 'VTT']) {
@@ -204,6 +208,7 @@ Appearance.test('changes only the background opacity for SRT and VTT subtitles',
 
 Appearance.test('renders selected subtitle colors for SRT and VTT with background opacity', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '底色' }))
   const picture = within(canvas.getByRole('group', { name: '视频画面' }))
   fireEvent.input(canvas.getByLabelText('字幕颜色'), { target: { value: '#ffff00' } })
   fireEvent.input(canvas.getByLabelText('背景颜色'), { target: { value: '#123456' } })
@@ -326,4 +331,43 @@ Default.test('plays ASS motion at the selected speed and freezes it while paused
   const paused = position()
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   await expect(position()).toBeCloseTo(paused, 1)
+})
+
+Appearance.test('renders subtitle presets for SRT and VTT and clears effects in background mode', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  for (const format of ['SRT', 'VTT']) {
+    await userEvent.click(canvas.getByRole('button', { name: `${format} 字幕` }))
+    await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
+    const text = await picture.findByText(`${format} 字幕内容`)
+    const effects = new Set<string>()
+    for (const option of SUBTITLE_OUTLINE_STYLES) {
+      await userEvent.selectOptions(canvas.getByRole('combobox', { name: '描边风格' }), option.value)
+      const style = getComputedStyle(text)
+      effects.add(`${style.webkitTextStroke} / ${style.textShadow}`)
+    }
+    await expect(effects.size).toBe(4)
+    await userEvent.click(canvas.getByRole('button', { name: '底色' }))
+    await expect(getComputedStyle(text).textShadow).toBe('none')
+    await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBe(0)
+  }
+})
+
+Appearance.test('renders comic outlines without shadows while preserving bilingual wrapping', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  await userEvent.selectOptions(canvas.getByRole('combobox', { name: '描边风格' }), 'comic')
+  await userEvent.click(canvas.getByRole('button', { name: '双语多行字幕' }))
+  const text = await picture.findByText('穿过风雨，依然向前。 Through the storm, we carry on.')
+  await expect(getComputedStyle(text).textShadow).toBe('none')
+  await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeGreaterThan(0)
+  const initialStroke = Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)
+  await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
+  await waitFor(() => expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeCloseTo(initialStroke * 1.4, 1))
+  await userEvent.click(canvas.getByRole('button', { name: '切换画面尺寸' }))
+  await expect(text).toBeVisible()
+  await expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(canvas.getByRole('group', { name: '视频画面' }).getBoundingClientRect().width)
+  await userEvent.click(canvas.getByRole('button', { name: '底色' }))
+  await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBe(0)
+  await expect(getComputedStyle(text).textShadow).toBe('none')
 })

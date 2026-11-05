@@ -117,6 +117,7 @@ export interface SubtitleAppearance {
   size: number
   position: number
   style: 'background' | 'outline'
+  outlineStyle?: 'classic' | 'soft' | 'comic' | 'raised'
   /** 底色透明度：0 为不透明，100 为完全透明。 */
   backgroundTransparency?: number
   textColor?: string

@@ -2,7 +2,7 @@ import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortc
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { createGlobalState, useStorage } from '@vueuse/core'
 import { merge } from 'lodash'
-import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 
 /** 用户播放器偏好。 */
 export interface PlayerPreferences {
@@ -57,6 +57,12 @@ const useState = createGlobalState(() => useStorage<PlayerPreferences>(
         bindings.playbackInfo ??= bindings.statistics
         delete bindings.statistics
       }
+      const saved = storage.subtitleAppearance
+      if (saved && !saved.outlineStyle) {
+        preferences.subtitleAppearance.style = saved.style ?? 'background'
+        preferences.subtitleAppearance.outlineStyle = saved.style === 'outline' ? 'soft' : 'classic'
+      }
+      preferences.subtitleAppearance.outlineStyle = subtitleOutlineStyle(preferences.subtitleAppearance)
       return preferences
     },
   },

@@ -1,20 +1,17 @@
 <template>
   <div class="pointer-events-none absolute inset-0">
     <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" @error="reportAssError" />
-    <div
+    <SubtitleText
       v-else-if="currentSubtitle"
+      :text="currentSubtitle.text.replace(/<[^>]*>?/g, '')"
+      :appearance="rootProps.subtitleAppearance"
       :class="styles.content"
       :style="{
         fontSize,
         bottom: `${position}px`,
-        color: rootProps.subtitleAppearance?.textColor ?? DEFAULT_SUBTITLE_APPEARANCE.textColor,
-        backgroundColor: appearanceStyle === 'background' ? subtitleBackgroundColor(rootProps.subtitleAppearance?.backgroundTransparency, rootProps.subtitleAppearance?.backgroundColor) : 'transparent',
-        textShadow: appearanceStyle === 'outline' ? '0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000, 0 -1px 2px #000' : undefined,
         transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
       }"
-    >
-      {{ currentSubtitle.text.replace(/<[^>]*>?/g, '') }}
-    </div>
+    />
   </div>
 </template>
 
@@ -23,10 +20,10 @@ import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
 import AssSubtitle from './AssSubtitle.vue'
+import SubtitleText from './SubtitleText.vue'
 
 const styles = clsx({
   content: [
@@ -40,7 +37,6 @@ const styles = clsx({
 const { subtitles, cssVar, refs, playerCore, logger, rootProps } = usePlayerContext()
 const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
 const playerElementBounding = useElementBounding(refs.playerElementRef)
-const appearanceStyle = computed(() => rootProps.subtitleAppearance?.style ?? 'background')
 const position = computed(() => rootProps.subtitleAppearance?.position ?? 24)
 const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * (rootProps.subtitleAppearance?.size ?? 100) / 100}px`)
 const loaded = shallowRef<{ id: string, format: string, text: string } | null>(null)

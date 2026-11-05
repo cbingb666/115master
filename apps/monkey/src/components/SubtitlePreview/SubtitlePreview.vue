@@ -13,7 +13,11 @@
       :back-label="backLabel"
       @back="$emit('back')"
       @close="$emit('close')"
-    />
+    >
+      <template #actions>
+        <slot name="actions" />
+      </template>
+    </SubtitlePanelHeader>
 
     <div class="flex shrink-0 flex-col gap-1.5 px-4 pt-3 pb-1">
       <label v-if="canApply" :for="`${id}-subtitle`" class="sr-only">正在查看</label>
@@ -123,6 +127,7 @@ const props = withDefaults(defineProps<{
   applyPending?: boolean
   applyError?: string | null
   load: SubtitlePreviewLoader
+  initialView?: { mode: 'cues' | 'raw', scrollTop: number }
 }>(), { currentId: null, canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, applyError: null })
 const emit = defineEmits<{ 'update:previewId': [id: string], 'close': [], 'back': [], 'apply': [id: string], 'seek': [seconds: number] }>()
 const item = computed(() => props.items.find(item => item.id === props.previewId))
@@ -146,7 +151,8 @@ const gapAfterCue = computed(() => {
   }
   return hasNext ? previous : undefined
 })
-const preferredMode = shallowRef<'cues' | 'raw'>('cues')
+const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
+let initialView = props.initialView
 const mode = computed<'cues' | 'raw'>({
   get: () => preferredMode.value === 'cues' && cues.value.length ? 'cues' : 'raw',
   set: (value: 'cues' | 'raw') => preferredMode.value = value,
@@ -166,13 +172,29 @@ watch(text, () => {
     content.value.scrollTop = 0
 })
 /** 进入时间轴或载入使用中的字幕后定位一次，不随播放进度反复抢回滚动位置。 */
-watch([mode, text, () => props.currentId], locateCurrent, { flush: 'post' })
+watch([mode, text, () => props.currentId], () => {
+  if (initialView) {
+    if (!loading.value && content.value) {
+      content.value.scrollTop = initialView.scrollTop
+      initialView = undefined
+    }
+    return
+  }
+  locateCurrent()
+}, { flush: 'post' })
 onMounted(async () => {
   await nextTick()
   header.value?.focusClose()
 })
 
+function captureView() {
+  return { mode: preferredMode.value, scrollTop: content.value?.scrollTop ?? 0 }
+}
+
+defineExpose({ captureView })
+
 function selectSubtitle(event: Event) {
+  initialView = undefined
   emit('update:previewId', (event.target as HTMLSelectElement).value)
 }
 

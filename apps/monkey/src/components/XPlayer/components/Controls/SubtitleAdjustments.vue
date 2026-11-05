@@ -30,7 +30,7 @@
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
       <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
-        <span class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :class="{ '[text-shadow:0_1px_2px_black,1px_0_2px_black,-1px_0_2px_black,0_-1px_2px_black]': appearance.style === 'outline' }" :style="{ fontSize: `${16 * appearance.size / 100}px`, color: appearance.textColor ?? defaultAppearance.textColor, bottom: `${appearance.position}px`, backgroundColor: appearance.style === 'background' ? subtitleBackgroundColor(appearance.backgroundTransparency, appearance.backgroundColor) : 'transparent' }">这是一段字幕预览</span>
+        <SubtitleText text="这是一段字幕预览" :appearance="appearance" class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }" />
       </div>
       <div class="grid auto-rows-[minmax(2.25rem,auto)] grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3">
         <fieldset class="col-span-3 flex items-center gap-3">
@@ -41,6 +41,18 @@
           <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
             <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
               <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
+              <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset v-if="appearance.style === 'outline'" class="col-span-3 flex items-start gap-3">
+          <legend class="sr-only">
+            描边风格
+          </legend>
+          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">描边风格</span>
+          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+            <label v-for="option in SUBTITLE_OUTLINE_STYLES" :key="option.value" class="relative cursor-pointer">
+              <input type="radio" :name="`${id}-outline-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="subtitleOutlineStyle(appearance) === option.value" @change="changeOutlineStyle(option.value)">
               <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
             </label>
           </div>
@@ -74,8 +86,9 @@ import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { Button, Input } from '@115master/ui'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleBackgroundColor } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 import { I, Icon } from '@/icons'
+import SubtitleText from '../Subtitle/SubtitleText.vue'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
 
 const styleOptions = [{ value: 'background', label: '底色' }, { value: 'outline', label: '描边' }] as const
@@ -88,6 +101,7 @@ const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
   && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style
+  && subtitleOutlineStyle(appearance.value) === defaultAppearance.outlineStyle
   && (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency) === defaultAppearance.backgroundTransparency
   && (appearance.value.textColor ?? defaultAppearance.textColor) === defaultAppearance.textColor
   && (appearance.value.backgroundColor ?? defaultAppearance.backgroundColor) === defaultAppearance.backgroundColor)
@@ -137,7 +151,10 @@ function changeColor(key: 'textColor' | 'backgroundColor', event: Event) {
 }
 
 function changeStyle(style: SubtitleAppearance['style']) {
-  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, style })
+  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, outlineStyle: subtitleOutlineStyle(appearance.value), style })
+}
+function changeOutlineStyle(outlineStyle: NonNullable<SubtitleAppearance['outlineStyle']>) {
+  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, outlineStyle })
 }
 </script>
 

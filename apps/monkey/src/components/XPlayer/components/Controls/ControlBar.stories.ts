@@ -10,6 +10,7 @@ import HeaderInfo from '@/pages/video/components/HeaderInfo/index.vue'
 import preview from '../../../../../.storybook/preview'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlayerProvide } from '../../hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
 import PlayAnimation from '../PlayAnimation/index.vue'
 import PlayerViewport from '../PlayerViewport.vue'
 import ControlBar from './ControlBar.vue'
@@ -120,7 +121,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           const selected = await modal.confirm({ title: '选择网盘字幕', content: '网盘字幕.srt', confirmText: '选择此文件' })
           return selected ? { id: 'drive:subtitle', label: '网盘字幕.srt', format: 'srt', source: '网盘字幕', kind: 'subtitles', srclang: '', raw: new Blob(['1\n00:00:00,000 --> 00:00:02,000\n从网盘添加的台词']) } : null
         },
-        subtitleAppearance: { size: 100, position: 24, style: 'background' },
+        subtitleAppearance: { ...DEFAULT_SUBTITLE_APPEARANCE },
         showPlaylist: false,
         volume: 60,
         muted: false,
@@ -1148,6 +1149,7 @@ Subtitles.test('adds a subtitle chosen from the drive and returns to the list', 
 Subtitles.test('previews subtitle colors, preserves them across styles and resets them', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('button', { name: '选项' }))
+  await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   const textColor = panel.getByLabelText('字幕颜色')
   const backgroundColor = panel.getByLabelText('背景颜色')
   await expect(textColor).toHaveValue('#ffffff')
@@ -1165,6 +1167,9 @@ Subtitles.test('previews subtitle colors, preserves them across styles and reset
   await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByLabelText('背景颜色')).toHaveValue('#123456')
   await userEvent.click(panel.getByRole('button', { name: '恢复显示默认设置' }))
+  await expect(panel.getByRole('radio', { name: '经典' })).toBeChecked()
+  await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
+  await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByLabelText('字幕颜色')).toHaveValue('#ffffff')
   await expect(panel.getByLabelText('背景颜色')).toHaveValue('#000000')
   await expect(getComputedStyle(preview).color).toBe('rgb(255, 255, 255)')
@@ -1174,6 +1179,7 @@ Subtitles.test('previews subtitle colors, preserves them across styles and reset
 Subtitles.test('adjusts subtitle background opacity, keeps it across styles and restores the default', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('button', { name: '选项' }))
+  await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByRole('radio', { name: '底色' })).toBeChecked()
   const slider = panel.getByRole('slider', { name: '字幕底色不透明度' })
   await expect(slider).toHaveValue('50')
@@ -1188,9 +1194,12 @@ Subtitles.test('adjusts subtitle background opacity, keeps it across styles and 
   await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByRole('slider', { name: '字幕底色不透明度' })).toHaveValue('75')
   await userEvent.click(panel.getByRole('button', { name: '恢复显示默认设置' }))
+  await expect(panel.getByRole('radio', { name: '经典' })).toBeChecked()
+  await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
+  await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByRole('slider', { name: '字幕底色不透明度' })).toHaveValue('50')
   await expect(getComputedStyle(preview).backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
-  await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
 })
 
 Subtitles.test('sets an exact time offset and resets only the subtitle appearance', async ({ canvasElement }) => {
@@ -1219,7 +1228,7 @@ Subtitles.test('sets an exact time offset and resets only the subtitle appearanc
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
   await userEvent.click(panel.getByRole('button', { name: '恢复显示默认设置' }))
-  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 100 / 底部距离 24 / 样式 background')
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 100 / 底部距离 24 / 样式 outline')
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeVisible()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
   await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toHaveFocus()
@@ -1483,4 +1492,57 @@ Default.test('opens playback preferences from the last entry in more', async ({ 
   await userEvent.click(within(dialog).getByRole('button', { name: '播放偏好' }))
   await waitFor(() => expect(page.queryByRole('dialog', { name: '播放器更多设置' })).not.toBeInTheDocument())
   await expect(canvas.getByLabelText('偏好入口')).toHaveTextContent('play')
+})
+
+Subtitles.test('selects preset outline styles and keeps the choice across modes', async ({ canvasElement }) => {
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '选项' }))
+  await expect(panel.getByRole('radio', { name: '经典' })).toBeChecked()
+  await expect(panel.getByRole('group', { name: '描边风格' }).querySelectorAll('input')).toHaveLength(4)
+  const styleBounds = panel.getByRole('radio', { name: '底色' }).getBoundingClientRect()
+  const presetBounds = panel.getByRole('radio', { name: '经典' }).getBoundingClientRect()
+  await expect(presetBounds.height).toBeCloseTo(styleBounds.height, 0)
+  await expect(presetBounds.width).toBeCloseTo(styleBounds.width, 0)
+  await expect(presetBounds.left).toBeCloseTo(styleBounds.left, 0)
+  const preview = panel.getByText('这是一段字幕预览')
+  const effects = new Set<string>()
+  for (const name of ['经典', '柔和', '漫画', '立体']) {
+    await userEvent.click(panel.getByRole('radio', { name }))
+    await expect(panel.getByRole('radio', { name })).toBeChecked()
+    const style = getComputedStyle(preview)
+    effects.add(`${style.webkitTextStroke} / ${style.textShadow}`)
+  }
+  await expect(effects.size).toBe(4)
+  await expect(panel.getAllByRole('slider')).toHaveLength(2)
+  await userEvent.click(panel.getByRole('radio', { name: '底色' }))
+  await expect(panel.queryByRole('radio', { name: '立体' })).not.toBeInTheDocument()
+  await userEvent.click(panel.getByRole('radio', { name: '描边' }))
+  await expect(panel.getByRole('radio', { name: '立体' })).toBeChecked()
+  const classic = panel.getByRole('radio', { name: '经典' })
+  classic.focus()
+  await userEvent.keyboard(' ')
+  await expect(classic).toBeChecked()
+  await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
+})
+
+Subtitles.test('opens options from subtitle reading and returns to the same content', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '查看 English' }))
+  const reading = within(await canvas.findByRole('complementary', { name: '字幕预览' }))
+  await expectSubtitlePageTransition(reading.getByRole('heading', { name: '字幕内容' }), 'forward')
+  await userEvent.click(reading.getByRole('tab', { name: '原文' }))
+  await userEvent.click(reading.getByRole('button', { name: '选项' }))
+  await expectSubtitlePageTransition(await canvas.findByRole('heading', { name: '选项' }), 'forward')
+  await userEvent.click(canvas.getByRole('radio', { name: '漫画' }))
+  await userEvent.click(canvas.getByRole('button', { name: '返回字幕内容' }))
+  await expectSubtitlePageTransition(await canvas.findByRole('heading', { name: '字幕内容' }), 'back')
+  await waitFor(() => expect(canvas.getByRole('button', { name: '选项' })).toHaveFocus())
+  await expect(canvas.getByRole('tab', { name: '原文' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(canvas.getByRole('button', { name: '选项' }))
+  await expect(canvas.getByRole('radio', { name: '漫画' })).toBeChecked()
+  await userEvent.click(canvas.getByRole('button', { name: '返回字幕内容' }))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '选项' })).toHaveFocus())
+  await userEvent.click(canvas.getByRole('button', { name: '返回字幕列表' }))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '查看 English' })).toHaveFocus())
 })

@@ -1,6 +1,6 @@
 <template>
   <aside
-    :aria-label="subtitles.previewed.value ? '字幕预览' : '字幕'"
+    :aria-label="previewVisible ? '字幕预览' : '字幕'"
     class="x-player-settings-surface x-player-subtitle-surface ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
     @keydown.esc.stop.prevent="subtitles.closePanel"
     @keyup.esc.stop
@@ -9,14 +9,15 @@
       size="sm"
       fill
       :show-header="false"
-      :title="subtitles.previewed.value ? '字幕内容' : pageTitle"
+      :title="previewVisible ? '字幕内容' : pageTitle"
       :page-key="navigationPage"
-      :depth="navigationPage === 'main' ? 0 : 1"
+      :depth="navigationPage === 'main' ? 0 : page === 'adjust' && subtitles.previewed.value ? 2 : 1"
       close-label="关闭字幕面板"
       class="x-player-subtitle-navigation min-h-0 w-full"
     >
       <SubtitlePreview
-        v-if="subtitles.previewed.value"
+        v-if="previewVisible && subtitles.previewed.value"
+        ref="preview"
         class="x-player-subtitle-preview"
         role="presentation"
         :aria-label="undefined"
@@ -31,15 +32,22 @@
         :apply-pending="subtitles.pending.value?.id === subtitles.previewed.value.id"
         :apply-error="subtitles.failedSubtitle.value?.id === subtitles.previewed.value.id ? subtitles.loadError.value : null"
         :load="subtitles.loadPreview"
+        :initial-view="previewView"
         @update:preview-id="selectPreview"
         @back="subtitles.returnToList"
         @close="subtitles.closePanel"
         @apply="subtitles.applyPreview"
         @seek="subtitles.seekPreview"
-      />
+      >
+        <template #actions>
+          <Button ref="previewOptionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
+            选项
+          </Button>
+        </template>
+      </SubtitlePreview>
       <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" />
       <div v-else class="flex h-full min-h-0 flex-col">
-        <SubtitlePanelHeader ref="header" :title="pageTitle" :can-return="page === 'adjust'" close-label="关闭字幕面板" @back="back" @close="subtitles.closePanel">
+        <SubtitlePanelHeader ref="header" :title="pageTitle" :can-return="page === 'adjust'" :back-label="subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'" close-label="关闭字幕面板" @back="back" @close="subtitles.closePanel">
           <template v-if="page === 'list'" #actions>
             <Button ref="optionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
               选项
@@ -148,10 +156,14 @@ const content = useTemplateRef('content')
 const settings = useTemplateRef('settings')
 const header = useTemplateRef('header')
 const optionsButton = useTemplateRef('optionsButton')
+const previewOptionsButton = useTemplateRef('previewOptionsButton')
+const preview = useTemplateRef('preview')
+let previewView: ReturnType<InstanceType<typeof SubtitlePreview>['captureView']> | undefined
 const importActions = useTemplateRef('importActions')
 const selectionRetry = useTemplateRef('selectionRetry')
 const page = shallowRef<'list' | 'adjust' | 'search'>('list')
-const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
+const previewVisible = computed(() => !!subtitles.previewed.value && page.value !== 'adjust')
+const navigationPage = computed(() => previewVisible.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
 const pageTitle = computed(() => ({ list: '字幕', adjust: '选项', search: '在线搜索' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
 const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
@@ -173,17 +185,20 @@ function focusClose() {
 onMounted(focusClose)
 
 function previewSubtitle(subtitle: Subtitle, scrollTop: number) {
+  previewView = undefined
   previewReturn = { id: subtitle.id, scrollTop }
   subtitles.openPreview(subtitle)
 }
 
 function selectPreview(id: string) {
+  previewView = undefined
   const item = subtitles.list.value.find(item => item.id === id)
   if (item)
     subtitles.openPreview(item)
 }
 
 async function showList() {
+  previewView = undefined
   page.value = 'list'
   await nextTick()
   if (previewReturn)
@@ -194,7 +209,10 @@ async function showList() {
 }
 
 async function navigate(destination: 'search' | 'adjust') {
-  listScrollTop = scrollContainer()?.scrollTop ?? 0
+  if (previewVisible.value)
+    previewView = preview.value?.captureView()
+  else
+    listScrollTop = scrollContainer()?.scrollTop ?? 0
   page.value = destination
   await nextTick()
   if (page.value === destination) {
@@ -240,6 +258,11 @@ async function back() {
   await nextTick()
   if (page.value !== 'list')
     return
+  if (origin === 'adjust' && subtitles.previewed.value) {
+    await nextTick()
+    previewOptionsButton.value?.$el.focus({ preventScroll: true })
+    return
+  }
   scrollContainer()?.scrollTo({ top: listScrollTop, behavior: 'instant' })
   if (origin === 'adjust')
     optionsButton.value?.$el.focus({ preventScroll: true })
