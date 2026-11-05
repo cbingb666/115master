@@ -5,10 +5,10 @@
         <span v-if="subtitles.pending.value || searching" class="loading loading-spinner ui-text-muted size-6 shrink-0" aria-hidden="true" />
         <Icon
           v-else
-          :name="failedSources.length ? I.STATUS_ERROR : I.SEARCH_EMPTY"
-          :size="isEmptyResult ? 'custom' : 'lg'"
-          class="shrink-0"
-          :class="[{ 'size-10': isEmptyResult }, failedSources.length ? 'text-error' : 'ui-text-muted']"
+          :name="I.SEARCH_EMPTY"
+          size="custom"
+          class="size-10 shrink-0"
+          :class="failedSources.length ? 'text-error' : 'ui-text-muted'"
           aria-hidden="true"
         />
         <div class="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
@@ -91,7 +91,6 @@ const { subtitles, rootProps } = usePlayerContext()
 const list = useTemplateRef('list')
 const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
 const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
-const isEmptyResult = computed(() => !subtitles.pending.value && !searching.value && !failedSources.value.length)
 
 async function select(subtitle: Subtitle | null) {
   if (await subtitles.change(subtitle))
