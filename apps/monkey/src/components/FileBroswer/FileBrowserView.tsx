@@ -37,7 +37,7 @@ import { canPickFile } from './fileSelection'
 import FileBrowserLocations from './locations/FileBrowserLocations'
 
 type ThumbnailProps = InstanceType<typeof FileItemThumbnail>['$props']
-type Navigation = NavSource & Pick<HistoryNav, 'push'> & Partial<Pick<HistoryNav, 'back' | 'forward' | 'canBack' | 'canForward'>>
+type Navigation = NavSource & Pick<HistoryNav, 'push' | 'returnTo'>
 
 /** 单次目录访问：持有自己的列表、搜索、布局和滚动容器。 */
 const FileBrowserView = defineComponent({
@@ -283,6 +283,12 @@ const FileBrowserView = defineComponent({
         .find(item => item.cid === nav.cid.value)
       return location?.label ?? '当前目录'
     })
+    const parent = computed(() => {
+      const path = explorer.path.value
+      if (!props.active || keyword.value.trim() || path[path.length - 1]?.cid !== nav.cid.value)
+        return
+      return path[path.length - 2]?.cid
+    })
     const currentSort = computed(() => SORT_OPTIONS.find(option => (
       option.order === explorer.order.value && option.asc === explorer.asc.value
     )) ?? SORT_OPTIONS[0]!)
@@ -318,6 +324,11 @@ const FileBrowserView = defineComponent({
         return
       if (keywordInput.value.trim() || keyword.value.trim() || cid !== nav.cid.value)
         nav.push(cid)
+    }
+
+    function handleReturnTo(cid: string) {
+      if (props.active)
+        nav.returnTo(cid)
     }
 
     function openLocations() {
@@ -530,32 +541,6 @@ const FileBrowserView = defineComponent({
             isMobile.value ? 'px-4 pb-2' : 'flex-1',
           ]}
         >
-          {(nav.back || nav.forward) && (
-            <div class="flex shrink-0 items-center gap-2" role="group" aria-label="浏览历史">
-              <Tooltip content="后退">
-                <Button
-                  aria-label="后退"
-                  variant="ghost"
-                  shape="circle"
-                  disabled={!props.active || !nav.canBack?.value}
-                  onClick={() => props.active && nav.back?.()}
-                >
-                  <Icon class="text-xl" name={I.LEFT} />
-                </Button>
-              </Tooltip>
-              <Tooltip content="前进">
-                <Button
-                  aria-label="前进"
-                  variant="ghost"
-                  shape="circle"
-                  disabled={!props.active || !nav.canForward?.value}
-                  onClick={() => props.active && nav.forward?.()}
-                >
-                  <Icon class="text-xl" name={I.RIGHT} />
-                </Button>
-              </Tooltip>
-            </div>
-          )}
           <FilePath
             key={menus.value}
             class="min-w-0 flex-1"
@@ -563,9 +548,9 @@ const FileBrowserView = defineComponent({
             path={explorer.path.value}
             icon={keyword.value.trim() ? I.SEARCH : nav.cid.value === '0' ? I.ALL_FILE : I.FILE_FOLDER}
             avatar={avatar.value}
-            showParent={false}
+            parent={parent.value}
             fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
-            onNavigate={handleClickLocation}
+            onNavigate={handleReturnTo}
             data-file-browser-path
           >
             {isMobile.value && (

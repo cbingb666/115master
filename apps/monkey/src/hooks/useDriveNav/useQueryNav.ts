@@ -168,5 +168,23 @@ export function useQueryNav(router: Router, options: QueryNavOptions): QueryNavR
       restore()
   }
 
-  return { cid, area, entries, current, push: pushEntry, back, forward, canBack, canForward, dispose }
+  function returnTo(target: string) {
+    if (disposed || exited || target === cid.value)
+      return
+    if (opening) {
+      void opened.then(() => returnTo(target))
+      return
+    }
+    for (let index = cursor.value - 1; index > 0; index--) {
+      const record = records[index]
+      if (record?.entry.cid.value === target
+        && JSON.stringify(record.route.query._modal) === JSON.stringify(router.currentRoute.value.query._modal)) {
+        router.go(index - cursor.value)
+        return
+      }
+    }
+    navigate(target)
+  }
+
+  return { cid, area, entries, current, push: pushEntry, returnTo, back, forward, canBack, canForward, dispose }
 }

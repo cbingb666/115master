@@ -40,5 +40,19 @@ export function useStackNav(initial: string): HistoryNav {
     current.value!.refresh.value++
   }
 
-  return { cid, area, entries, current, push, back, forward, canBack, canForward }
+  function returnTo(target: string) {
+    if (target === cid.value)
+      return
+    for (let index = cursor.value - 1; index >= 0; index--) {
+      if (entries.value[index]!.cid.value === target) {
+        current.value!.active.value = false
+        cursor.value = index
+        current.value!.active.value = true
+        return
+      }
+    }
+    push(target)
+  }
+
+  return { cid, area, entries, current, push, returnTo, back, forward, canBack, canForward }
 }

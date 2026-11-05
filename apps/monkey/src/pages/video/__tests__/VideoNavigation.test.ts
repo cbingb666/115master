@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { ModalHost, PopupHost } from '@115master/ui'
+import { DndRoot, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
@@ -19,6 +19,9 @@ const api = vi.hoisted(() => ({
   subtitles: vi.fn(),
   attributes: vi.fn(),
   openDownload: vi.fn(),
+  getFilesWithFallback: vi.fn(),
+  getShortcuts: vi.fn(),
+  getMoveTargets: vi.fn(),
 }))
 
 vi.mock('$', async original => ({
@@ -29,7 +32,7 @@ vi.mock('$', async original => ({
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     video: { getFileDownloadUrl: api.download, getM3u8: api.hls, getFilesVideo: api.info },
-    file: { getFilesHistory: api.history, updateFilesHistory: api.update, getPlaylist: api.playlist, getMoviesSubtitle: api.subtitles, getFileInfo: api.attributes },
+    file: { getFilesHistory: api.history, updateFilesHistory: api.update, getPlaylist: api.playlist, getMoviesSubtitle: api.subtitles, getFileInfo: api.attributes, getFilesWithFallback: api.getFilesWithFallback, getShortcuts: api.getShortcuts, getMoveTargets: api.getMoveTargets },
   },
 }))
 
@@ -58,6 +61,7 @@ vi.mock('localforage', async original => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+const scrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
 const dialogMethods = ['showModal', 'close'] as const
 const dialogDescriptors = dialogMethods.map(name => Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name))
 
@@ -78,6 +82,7 @@ beforeEach(() => {
   localStorage.setItem('x-player-preferences', JSON.stringify({ autoPlay: false, autoLoadThumbnails: false }))
   vi.stubGlobal('scrollTo', vi.fn())
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
@@ -137,6 +142,10 @@ afterEach(() => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
   else
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+  if (scrollTo)
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', scrollTo)
+  else
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
   dialogMethods.forEach((name, index) => {
     const descriptor = dialogDescriptors[index]
     if (descriptor)
@@ -151,7 +160,7 @@ async function mount() {
   document.body.append(root)
   const app = createApp({
     render: () => h(PopupHost, null, {
-      default: () => h(ModalHost, { service: appModal }, { default: () => h(RouterView) }),
+      default: () => h(DndRoot, null, { default: () => h(ModalHost, { service: appModal }, { default: () => h(RouterView) }) }),
     }),
   })
   app.use(createPinia())
@@ -315,4 +324,33 @@ it('离开播放页后，未完成的历史和文件信息不会继续启动播�
   expect(document.title).toBe('其他页面')
   expect(document.querySelector('video')).toBeNull()
   expect(api.download).not.toHaveBeenCalled()
+})
+
+it.each(['0', '42'])('从播放器移动时默认打开当前视频所在目录 %s', async (cid) => {
+  api.info.mockResolvedValue({ state: true, parent_id: cid, file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+  api.playlist.mockReturnValue(new Promise(() => {}))
+  api.getShortcuts.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [],
+    count: 0,
+    path: [{ cid: '0', name: '根目录' }, ...(cid === '0' ? [] : [{ cid, name: '视频目录' }])],
+  })
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="移动"]')?.disabled).toBe(false))
+  root.querySelector<HTMLButtonElement>('[aria-label="移动"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  const dialog = document.querySelector('dialog[open]')!
+  try {
+    const label = cid === '0' ? '当前位置：根目录' : '查看路径，当前：视频目录'
+    await vi.waitFor(() => expect(dialog.querySelector(`[aria-label="${label}"]`)).not.toBeNull())
+    expect(router.currentRoute.value.query.fb_cid).toBe(cid)
+    expect(api.getFilesWithFallback).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cid, nf: '1' }), expect.any(AbortSignal))
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+    await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false))
+  }
 })

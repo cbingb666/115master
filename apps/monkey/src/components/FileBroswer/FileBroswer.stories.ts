@@ -158,8 +158,12 @@ SingleFile.test('selects a supported file while keeping folder navigation and un
 
   await userEvent.click(canvas.getByText('字幕目录', { selector: '[title]' }))
   await canvas.findByText('English.vtt')
-  await userEvent.click(canvas.getByRole('button', { name: '后退' }))
+  await expect(canvas.queryByRole('button', { name: '前进' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('button', { name: '后退' })).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '返回上级目录' }))
   await canvas.findByText('双语字幕.ASS')
+  await expect(canvas.getByRole('button', { name: '返回上级目录' })).toBeDisabled()
+  await expect(canvas.getByText('影片.mp4').closest('[role="listitem"]')).toBe(disabled)
   const selected = canvas.getByRole('button', { name: /^双语字幕.ASS/ })
   await fireEvent(selected, new MouseEvent('auxclick', { button: 1, bubbles: true }))
   await expect(canvas.getByRole('status', { name: '选择结果' })).toHaveTextContent('尚未选择')

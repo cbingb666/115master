@@ -216,3 +216,52 @@ it('独立文件浏览器的内存栈也保留访问、前进刷新并裁剪不�
   expect(nav.entries.value).not.toContain(child)
   expect(nav.canForward.value).toBe(false)
 })
+
+it('返回指定上级跳过无关访问，恢复最近的缓存且不刷新', async () => {
+  const { router, nav } = await setup()
+  await vi.waitFor(() => expect(nav.cid.value).toBe('0'))
+  nav.push('10')
+  await vi.waitFor(() => expect(nav.cid.value).toBe('10'))
+  const parent = nav.current.value!
+  nav.push('20')
+  await vi.waitFor(() => expect(nav.cid.value).toBe('20'))
+  nav.push('11')
+  await vi.waitFor(() => expect(nav.cid.value).toBe('11'))
+  nav.returnTo('10')
+  await vi.waitFor(() => expect(nav.current.value).toBe(parent))
+  expect(parent.refresh.value).toBe(0)
+  expect(router.currentRoute.value.query.fb_cid).toBe('10')
+})
+
+it('返回未访问的上级正常打开目录，返回自身不创建访问', async () => {
+  const { router, nav, exit } = await setup()
+  await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('0'))
+  nav.returnTo('10')
+  await vi.waitFor(() => expect(nav.cid.value).toBe('10'))
+  const parent = nav.current.value!
+  nav.returnTo('10')
+  await Promise.resolve()
+  expect(nav.current.value).toBe(parent)
+  expect(nav.entries.value).toHaveLength(2)
+  expect(exit).not.toHaveBeenCalled()
+})
+
+it('内存导航返回上级复用最近访问，没有缓存才创建', () => {
+  const nav = useStackNav('10')
+  const first = nav.current.value!
+  nav.push('10')
+  const parent = nav.current.value!
+  nav.push('20')
+  nav.push('11')
+  nav.returnTo('10')
+  expect(nav.current.value).toBe(parent)
+  expect(nav.current.value).not.toBe(first)
+  expect(parent.refresh.value).toBe(0)
+  nav.returnTo('0')
+  expect(nav.cid.value).toBe('0')
+  expect(nav.entries.value).toHaveLength(3)
+  const root = nav.current.value!
+  nav.returnTo('0')
+  expect(nav.current.value).toBe(root)
+  expect(nav.entries.value).toHaveLength(3)
+})

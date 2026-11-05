@@ -57,7 +57,7 @@ export function useDrivePageActions(
     const items = [...values.value]
     const cid = parent.value
     const commit = store.beginMutation()
-    const res = await action.moveBatch(cid, items)
+    const res = await action.moveBatch(store.nav.cid, items)
     if (res.success) {
       const applied = await commit(items.map(item => ({ id: getFilesItemId(item), destination: res.pid })))
       if (applied && res.pid !== cid)

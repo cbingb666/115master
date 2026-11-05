@@ -370,7 +370,7 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
 
-it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，后退恢复原目录节点和滚动位置', async (view) => {
+it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，返回上级恢复原目录节点和滚动位置', async (view) => {
   localStorage.setItem('115Master_file_browser_view_type', view)
   api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
   api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
@@ -379,7 +379,7 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，后退恢�
       ? [{ fc: 0, cid: params.cid === '42' ? '99' : '100', pid: params.cid, n: params.cid === '42' ? '弹窗子目录' : '深层目录', s: 0, t: 0 }]
       : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
     count: 1,
-    path: [{ cid: '0', name: '根目录' }, { cid: params.cid, name: '当前位置' }],
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }, ...(params.cid === '42' ? [] : [{ cid: params.cid, name: '当前位置' }])],
   }))
   const root = await mount('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('待移动.txt'))
@@ -407,7 +407,9 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，后退恢�
       expect(dialog.textContent).toContain('深层目录')
     })
     const requested = api.getFilesWithFallback.mock.calls.length
-    router.back()
+    expect(dialog.querySelector('button[aria-label="前进"]')).toBeNull()
+    expect(dialog.querySelector('button[aria-label="后退"]')).toBeNull()
+    dialog.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="返回上级目录"]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('42'))
     await nextTick()
     expect(dialog.querySelector('[data-file-browser-scroll]')).toBe(scroll)
@@ -1060,5 +1062,39 @@ it.each(['upload', 'save'] as const)('%s 目录选择使用共享的每批条数
   finally {
     ;[...dialog.querySelectorAll('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
     await vi.waitFor(() => expect(document.body.contains(view)).toBe(false))
+  }
+})
+
+it.each(['文件列表', '目录路径'])('从%s移动时默认打开当前目录', async (entry) => {
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getFilesWithFallback.mockImplementation(async params => ({
+    state: true,
+    data: params.nf === '1' ? [] : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+    count: params.nf === '1' ? 0 : 1,
+    path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '当前目录' }],
+  }))
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="查看路径，当前：当前目录"]')).not.toBeNull())
+  const target = entry === '文件列表'
+    ? root.querySelector('[role="listitem"]')!
+    : root.querySelector('[aria-label="查看路径，当前：当前目录"]')!
+  const menu = await contextmenu(target, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  const dialog = document.querySelector('dialog[open]')!
+  try {
+    await vi.waitFor(() => expect(dialog.querySelector('[aria-label="查看路径，当前：当前目录"]')).not.toBeNull())
+    expect(router.currentRoute.value.query.fb_cid).toBe('42')
+    expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42', nf: '1' }), expect.any(AbortSignal))
+    expect(api.moveFiles).not.toHaveBeenCalled()
+    if (entry === '目录路径') {
+      expect(dialog.textContent).toContain('不能移动到自身或其子目录')
+      expect([...dialog.querySelectorAll('button')].find(button => button.textContent === '移动到此目录')?.disabled).toBe(true)
+    }
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+    await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false))
   }
 })

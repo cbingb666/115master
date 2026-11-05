@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: api } }))
 vi.mock('@/utils/actressFaceDB', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
+vi.mock('assjs', () => ({ default: vi.fn() }))
 vi.mock('$', async original => ({
   ...await original<typeof import('$')>(),
   GM_getValue: vi.fn(),
@@ -62,7 +63,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function mount() {
+async function mount(currentCid = '0') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push('/')
   const service = createModalService({
@@ -75,7 +76,8 @@ async function mount() {
       const result = ref('未完成')
       return () => h('div', [
         h('button', { onClick: async () => {
-          const moved = await action.moveBatch('0', [{ fc: 0, cid: '10', n: names['10'] } as Share.Entity.FilesItem])
+          result.value = '未完成'
+          const moved = await action.moveBatch(currentCid, [{ fc: 0, cid: '10', pid: currentCid, n: names['10'] } as Share.Entity.FilesItem])
           result.value = String(moved.success)
         } }, '移动目录'),
         h('output', result.value),
@@ -124,4 +126,33 @@ it('新目标路径加载完成前不能沿用上一次的有效目标', async (
   await vi.waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toContain('不能移动到自身或其子目录'))
   screen.getByRole('button', { name: '取消' }).click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('false'))
+})
+
+it('移动选择器默认打开当前目录，并在取消后重新打开时回到当前目录', async () => {
+  const screen = await mount('20')
+  await screen.findByRole('button', { name: '查看路径，当前：其他目录' })
+  expect(api.getFilesWithFallback).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cid: '20' }), expect.any(AbortSignal))
+  expect(api.moveFiles).not.toHaveBeenCalled()
+
+  screen.getByRole('button', { name: '快捷入口：子目录' }).click()
+  await screen.findByRole('button', { name: '查看路径，当前：子目录' })
+  screen.getByRole('button', { name: '取消' }).click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('false'))
+
+  screen.getByRole('button', { name: '移动目录' }).click()
+  await screen.findByRole('button', { name: '查看路径，当前：其他目录' })
+  expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '20' }), expect.any(AbortSignal))
+  expect(api.moveFiles).not.toHaveBeenCalled()
+})
+
+it('直接打开非根目录也能返回上级，到根目录后禁用且不关闭选择器', async () => {
+  const screen = await mount('20')
+  await screen.findByRole('button', { name: '查看路径，当前：其他目录' })
+  screen.getByRole('button', { name: '返回上级目录' }).click()
+  await screen.findByRole('group', { name: '当前位置：根目录' })
+  expect(screen.getByRole('button', { name: '返回上级目录' })).toHaveProperty('disabled', true)
+  expect(screen.queryByRole('button', { name: '前进' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '后退' })).toBeNull()
+  expect(screen.getByRole('dialog')).toHaveProperty('open', true)
+  expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '0' }), expect.any(AbortSignal))
 })
