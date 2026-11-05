@@ -74,8 +74,8 @@
               可用字幕 · {{ subtitles.total.value }}
             </h3>
             <div class="flex items-center gap-1">
-              <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" :aria-disabled="subtitles.loading.value" @click="retrySearch">
-                <Icon :name="subtitles.loading.value ? I.LOADING : I.RESTART" size="sm" :class="{ 'animate-spin': subtitles.loading.value }" aria-hidden="true" />
+              <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
+                <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -88,13 +88,14 @@
           :page-key="page"
           close-label="关闭字幕面板"
           class="min-h-0 w-full"
+          :class="{ 'x-player-subtitle-empty': page === 'list' && !subtitles.hasSubtitles.value }"
         >
           <div :id="`${id}-${page}`" ref="content" tabindex="-1" role="tabpanel" :aria-label="pageTitle" :aria-labelledby="`${id}-${page}-tab`" class="outline-none">
             <div v-if="page === 'list'" class="py-1">
               <SubtitleSettings ref="settings" @preview="previewSubtitle">
-                <template #empty-actions>
-                  <Button v-if="ctx.rootProps.onSubtitleRetry" size="sm" variant="ghost" class="gap-1 text-xs" :aria-disabled="subtitles.loading.value" @click="retrySearch">
-                    <Icon :name="subtitles.loading.value ? I.LOADING : I.RESTART" size="sm" :class="{ 'animate-spin': subtitles.loading.value }" aria-hidden="true" />
+                <template v-if="canRetrySearch" #empty-actions>
+                  <Button size="sm" color="neutral" variant="solid" class="min-h-9 gap-2 px-4 text-sm" @click="retrySearch">
+                    <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
                     {{ retryLabel }}
                   </Button>
                 </template>
@@ -155,6 +156,7 @@ const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : pa
 const pageTitle = computed(() => ({ list: '字幕', adjust: '时间与显示', search: '在线搜索' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
 const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
+const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)
 const picking = shallowRef(false)
 const pickError = shallowRef<string | null>(null)
 let importRevision = 0
@@ -225,9 +227,14 @@ function scrollToStart() {
   }
 }
 
-function retrySearch() {
-  if (!subtitles.loading.value)
-    ctx.rootProps.onSubtitleRetry?.()
+async function retrySearch() {
+  if (!canRetrySearch.value)
+    return
+  ctx.rootProps.onSubtitleRetry?.()
+  await nextTick()
+  /** 查找开始后入口会隐藏，让键盘焦点留在当前任务内。 */
+  if (subtitles.panelOpen.value && page.value === 'list' && !subtitles.previewed.value)
+    content.value?.focus({ preventScroll: true })
 }
 
 async function retrySelection() {

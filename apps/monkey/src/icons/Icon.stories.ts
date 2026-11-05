@@ -190,6 +190,7 @@ export const Gallery: Story = {
             { key: 'CHEVRON_DOWN', value: I.CHEVRON_DOWN },
             { key: 'EMPTY', value: I.EMPTY },
             { key: 'SEARCH', value: I.SEARCH },
+            { key: 'SEARCH_EMPTY', value: I.SEARCH_EMPTY },
             { key: 'MORE', value: I.MORE },
             { key: 'ARROW_DOWN', value: I.ARROW_DOWN },
             { key: 'SORT', value: I.SORT },

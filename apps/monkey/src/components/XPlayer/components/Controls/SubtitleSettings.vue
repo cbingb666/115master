@@ -1,24 +1,36 @@
 <template>
   <div role="group" aria-label="字幕" class="w-full space-y-2">
-    <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-8 text-center">
-      <div class="flex flex-col items-center gap-2">
-        <div v-if="subtitles.pending.value || searching" role="status" class="flex flex-col items-center gap-3">
-          <Icon :name="I.LOADING" size="lg" class="ui-text-muted animate-spin" aria-hidden="true" />
-          <p class="ui-text-muted text-sm font-medium">
+    <div v-if="!subtitles.hasSubtitles.value" role="group" aria-label="字幕查找结果" class="flex flex-col items-center gap-4 py-6 text-center">
+      <div :role="!subtitles.pending.value && !searching && failedSources.length ? 'alert' : 'status'" class="flex flex-col items-center gap-3">
+        <span v-if="subtitles.pending.value || searching" class="loading loading-spinner ui-text-muted size-6 shrink-0" aria-hidden="true" />
+        <Icon
+          v-else
+          :name="failedSources.length ? I.STATUS_ERROR : I.SEARCH_EMPTY"
+          :size="isEmptyResult ? 'custom' : 'lg'"
+          class="shrink-0"
+          :class="[{ 'size-10': isEmptyResult }, failedSources.length ? 'text-error' : 'ui-text-muted']"
+          aria-hidden="true"
+        />
+        <div class="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
+          <p v-if="subtitles.pending.value || searching" class="text-base leading-6 font-medium">
             {{ subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…' }}
           </p>
-        </div>
-        <StatusFeedback v-else-if="failedSources.length" status="error" message="暂时无法获取字幕" size="sm" :padded="false" />
-        <Empty v-else description="未找到字幕" size="sm" class="py-0" role="status">
-          <template #icon>
-            <Icon :name="I.SUBTITLES" aria-hidden="true" />
+          <template v-else-if="failedSources.length">
+            <p class="text-base leading-6 font-medium">
+              暂时无法获取字幕
+            </p>
+            <p class="ui-text-muted text-xs leading-5">
+              {{ failedSources.join('、') }} 暂时不可用
+            </p>
           </template>
-        </Empty>
-        <p v-if="!subtitles.pending.value && !searching && failedSources.length" class="ui-text-muted text-xs leading-5">
-          来源：{{ failedSources.join('、') }}
-        </p>
+          <p v-else class="text-base leading-6 font-medium">
+            未找到字幕
+          </p>
+        </div>
       </div>
-      <slot name="empty-actions" />
+      <div v-if="$slots['empty-actions']">
+        <slot name="empty-actions" />
+      </div>
     </div>
     <p v-if="subtitles.hasSubtitles.value && searching" role="status" class="ui-text-muted py-2 text-sm">
       正在查找更多字幕…
@@ -68,7 +80,7 @@
 
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, Empty, StatusFeedback } from '@115master/ui'
+import { Button } from '@115master/ui'
 import { computed, onMounted, useTemplateRef } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -79,6 +91,7 @@ const { subtitles, rootProps } = usePlayerContext()
 const list = useTemplateRef('list')
 const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
 const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
+const isEmptyResult = computed(() => !subtitles.pending.value && !searching.value && !failedSources.value.length)
 
 async function select(subtitle: Subtitle | null) {
   if (await subtitles.change(subtitle))

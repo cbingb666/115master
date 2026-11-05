@@ -181,3 +181,9 @@
   border: 0;
   box-shadow: none;
 }
+
+/* 空列表反馈在可用内容区居中；内容超高时仍由原滚动容器承载。 */
+.x-player-subtitle-empty > .ui-navigation-stack__content > .ui-navigation-stack__page {
+  display: grid;
+  align-items: center;
+}

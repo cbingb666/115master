@@ -574,6 +574,7 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
 
 export const Subtitles = meta.story({ name: '字幕选择与阅读', args: { subtitles: true } })
 export const SubtitleLoading = meta.story({ name: '字幕查找中', args: { subtitles: true, subtitleState: 'loading' } })
+export const SubtitleInitialLoading = meta.story({ name: '首次查找字幕', args: { subtitleState: 'loading' } })
 export const SubtitleFailure = meta.story({ name: '字幕获取失败', args: { subtitleState: 'failed' } })
 export const SubtitlePartialFailure = meta.story({ name: '部分字幕可用', args: { subtitles: true, subtitleState: 'partial' } })
 export const SubtitleInvalid = meta.story({ name: '字幕无法启用', args: { subtitles: true, invalidSubtitle: true } })
@@ -677,6 +678,7 @@ Default.test('keeps the subtitle entry available when no subtitles were found', 
   await expect(settings.queryByRole('button', { name: '添加字幕' })).not.toBeInTheDocument()
   await userEvent.click(result.getByRole('button', { name: '重新查找' }))
   await waitFor(() => expect(result.getByText('未找到字幕')).toBeVisible())
+  await expect(settings.getByRole('tabpanel', { name: '字幕文件' })).toHaveFocus()
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(trigger).toHaveFocus())
 })
@@ -880,9 +882,16 @@ SubtitleLoading.test('allows available subtitles to be selected while other sour
   const settings = await openSubtitlePanel(canvasElement)
   await expect(settings.getByText('正在查找更多字幕…')).toBeVisible()
   await expect(settings.getByRole('button', { name: '简体中文' })).toBeEnabled()
-  await expect(settings.getByRole('button', { name: '重新查找' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(settings.queryByRole('button', { name: '重新查找' })).not.toBeInTheDocument()
   await userEvent.click(settings.getByRole('button', { name: '简体中文' }))
   await waitFor(() => expect(within(canvasElement).getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 简体中文'))
+})
+
+SubtitleInitialLoading.test('hides retry while the first subtitle search is running', async ({ canvasElement }) => {
+  const settings = await openSubtitlePanel(canvasElement)
+  await expect(settings.getByText('正在查找字幕…')).toBeVisible()
+  await expect(settings.queryByRole('button', { name: /重新查找|重试查找/ })).not.toBeInTheDocument()
+  await expect(settings.getByRole('button', { name: '从本地选择' })).toBeEnabled()
 })
 
 SubtitleFailure.test('distinguishes fetch failure from no results and retries in place', async ({ canvasElement }) => {
@@ -891,6 +900,7 @@ SubtitleFailure.test('distinguishes fetch failure from no results and retries in
   await expect(settings.queryByText('未找到字幕')).not.toBeInTheDocument()
   await userEvent.click(settings.getByRole('button', { name: '重试查找' }))
   await waitFor(() => expect(settings.getByText('未找到字幕')).toBeVisible())
+  await expect(settings.getByRole('button', { name: '重新查找' })).toBeVisible()
   await expect(settings.queryByRole('alert')).not.toBeInTheDocument()
 })
 

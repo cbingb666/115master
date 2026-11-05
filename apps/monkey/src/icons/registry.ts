@@ -134,6 +134,7 @@ export const I = {
 
   // === 通用 ===
   SEARCH: 'ion:search-outline',
+  SEARCH_EMPTY: 'custom:search-empty',
   HISTORY: 'ion:time-outline',
   GRID: 'ion:grid-outline',
   LIST: 'ion:list-outline',
