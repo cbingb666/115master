@@ -75,13 +75,12 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {})
 
 const styles = clsx({
-  root: ['absolute top-2', '[will-change:transform]'],
+  root: ['pointer-events-none absolute top-2', '[will-change:transform]'],
   image: {
     root: [
       'relative mb-2 flex items-center justify-center overflow-hidden rounded-2xl',
       'bg-black',
       'box-content',
-      'cursor-pointer',
       'border-4 border-white',
     ],
     error: 'absolute inset-0 flex items-center justify-center',

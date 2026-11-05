@@ -69,6 +69,27 @@ const meta = preview.type<{ args: { uncached: boolean } }>().meta({
 
 export const Default = meta.story({ name: '悬停与拖动预览' })
 
+Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  await fireEvent.mouseEnter(bar)
+
+  for (const [ratio, time] of [[0.01, '00:00'], [0.5, '05:00'], [0.99, '09:30']] as const) {
+    const pointer = { clientX: bounds.left + bounds.width * ratio, clientY: bounds.top + 1 }
+    await fireEvent.mouseMove(bar, pointer)
+    await waitFor(() => expect(canvas.getByText(time)).toBeVisible())
+    const target = canvasElement.ownerDocument.elementFromPoint(pointer.clientX, pointer.clientY)
+    await expect(bar.contains(target)).toBe(true)
+    await fireEvent.mouseDown(target!, pointer)
+    await fireEvent.mouseUp(document, pointer)
+    await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent(String(Math.floor(600 * ratio / 30) * 30))
+  }
+
+  await fireEvent.mouseLeave(bar)
+  await waitFor(() => expect(canvas.getByText('00:00')).not.toBeVisible())
+})
+
 Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐藏', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
