@@ -2,12 +2,20 @@
 
 ## 工作方式
 
-- 先定位需求对应的行为或界面状态，阅读相关实现与测试；例如区分菜单“启用态”和鼠标“按下态”。有影响验收结果的歧义时才询问。
+- 先定位需求对应的行为或界面状态，阅读相关实现与测试。有影响验收结果的歧义时才询问。
 - 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动按相关主题阅读 [UI/UX 设计原则](docs/agents/ui-ux-principles.md)。
 - 面向用户的界面和文档遵循[界面文案原则](docs/agents/ui-ux-principles.md#界面文案)。
-- 验证范围统一按 [验证平台](docs/agents/verification.md#验证范围) 选择；全量 Storybook 矩阵须用户明确同意。新增或修复公开行为遵循其中的 Red-Green-Refactor；通过所选检查后即可交付，追加验证须有新改动、失败或未解决风险。
-- 只读取当前改动所属包的指引和相关主题；具体行为与组件参数按需查阅源码和测试，不预读所有文档。
-- 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。同一输出目录不能同时运行多个构建。
+- 验证范围与 Red-Green-Refactor 按[验证平台](docs/agents/verification.md#验证范围)执行；全量 Storybook 矩阵须用户明确同意，通过所选检查后即可交付。
+- 按需读取改动涉及的包及其受影响消费者的指引、源码和测试，不预读所有文档。
+- 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。
+
+## Subagent 协作
+
+- 有多个可独立推进的调查、实现或审查子任务，且分工有助于缩短耗时或覆盖不同风险时，使用 subagent；简单局部修改或步骤紧密依赖的任务由主 agent 完成。
+- 优先委派只读调查。并行编码前明确接口与文件归属，同一文件不能由多个 agent 同时修改。
+- 主 agent 明确验收条件，核实子任务结果，完成集成与交付。
+- 构建、依赖安装、开发服务与验证由主 agent 统一调度，资源互斥要求见[并行 agent 规约](docs/agents/verification.md#并行-agent-规约)。
+- 子任务返回结论、证据位置、验证状态和未解决问题。
 
 ## 环境与命令
 
@@ -47,4 +55,4 @@ pnpm verify                        # 完整验证；范围与授权见验证平�
 ## Git
 
 - 默认保持线性历史：fast-forward / rebase，不产生 merge commit，除非用户明确要求。
-- Pre-commit hook 自动执行 `pnpm type-check && pnpm lint-staged`；lint-staged 仅对暂存文件运行 `eslint --fix`。
+- Pre-commit 配置为 `pnpm type-check && pnpm lint-staged`；lint-staged 从根目录对暂存文件运行 `eslint --fix`，不能替代包级扩展规则的检查。
