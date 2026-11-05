@@ -148,7 +148,7 @@ export const useTagStore = defineStore('tagList', () => {
    * 批量删除：`Promise.allSettled` 聚合。
    *
    * 单个 `remove`（即 `deleteLabel`）仍遵循异常范式——失败抛 `Drive115Error`；
-   * 批量聚合发生在本编排层，是对多个异常的收集，不引入 Result 范式（ADR-0001 兼容）。
+   * 批量聚合发生在本编排层，是对多个异常的收集，不引入 Result 范式。
    *
    * @returns 失败项列表（成功项已从列表移除、失败项保留）
    */

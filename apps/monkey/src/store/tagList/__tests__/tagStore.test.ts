@@ -229,7 +229,7 @@ describe('useTagStore.removeBatch (allSettled 容错)', () => {
 
     // 成功项移除、失败项保留
     expect(store.tags.map(t => t.id)).toEqual(['2'])
-    // 失败上报：单个 deleteLabel 仍以 Drive115Error 形态抛出（ADR-0001 兼容）
+    // 失败上报：单个 deleteLabel 仍以 Drive115Error 形态抛出
     expect(failed).toHaveLength(1)
     expect(failed[0].id).toBe('2')
     expect(failed[0].error).toBeInstanceOf(Core.Drive115Error)

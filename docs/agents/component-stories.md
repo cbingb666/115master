@@ -36,7 +36,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 - 需要扩展 Story-only args 时，使用 `preview.type<{ args: ... }>().meta()` 明确建模。
 - 组件文档默认显式标记 `tags: ['autodocs', 'test']`。
 
-当前仓库锁定 Storybook 10.5.5。不得添加该版本未暴露的 `experimentalTestSyntax`；升级 Storybook 时按 ADR-0009 重新验证。
+当前仓库锁定 Storybook 10.5.5。不得添加该版本未暴露的 `experimentalTestSyntax`。
 
 ## 层级与命名
 
@@ -283,4 +283,3 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 - [Storybook: Naming components and hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy)
 - [Storybook: How to test UIs](https://storybook.js.org/docs/writing-tests)
 - [Storybook: CSF Next](https://storybook.js.org/docs/api/csf/csf-next)
-- [ADR-0009：Storybook 父 Canvas 与显式测试进入真实浏览器门](../adr/0009-test-ui-stories-in-a-real-browser.md)
