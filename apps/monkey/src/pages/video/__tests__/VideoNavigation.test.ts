@@ -175,8 +175,8 @@ async function mount() {
 it('播放列表未就绪时仍可查看当前文件信息', async () => {
   api.playlist.mockReturnValue(new Promise(() => {}))
   const root = await mount()
-  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="查看信息"]')?.disabled).toBe(false))
-  root.querySelector<HTMLButtonElement>('[aria-label="查看信息"]')!.click()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="文件信息"]')?.disabled).toBe(false))
+  root.querySelector<HTMLButtonElement>('[aria-label="文件信息"]')!.click()
   await vi.waitFor(() => expect(api.attributes).toHaveBeenCalledWith({ cid: 'A' }, expect.any(AbortSignal)))
   await vi.waitFor(() => expect(document.body.textContent).toContain('文件属性.mp4'))
   await vi.waitFor(() => expect(document.body.textContent).toContain('1920 × 1080'))

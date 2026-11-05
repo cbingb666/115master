@@ -1,10 +1,10 @@
 <template>
-  <Dialog v-model:open="statistics.visible.value" size="lg" label="统计信息" :inset="false">
-    <section aria-label="统计面板" class="flex h-[min(42rem,80dvh)] min-h-0 flex-col">
+  <Dialog v-model:open="playbackInfo.visible.value" size="lg" label="播放信息" :inset="false">
+    <section aria-label="播放信息面板" class="flex h-[min(42rem,80dvh)] min-h-0 flex-col">
       <DialogHeader class="bg-(--ui-surface-bg)">
         <div class="flex items-center justify-between gap-4 px-5 py-3">
           <h2 class="m-0 text-lg font-semibold">
-            统计信息
+            播放信息
           </h2>
           <Button
             variant="ghost"
@@ -12,7 +12,7 @@
             size="sm"
             aria-label="关闭"
             title="关闭"
-            @click="statistics.visible.value = false"
+            @click="playbackInfo.visible.value = false"
           >
             <Icon :name="I.CLOSE" aria-hidden="true" />
           </Button>
@@ -81,7 +81,7 @@
           <h3 :class="styles.heading">
             播放信息
           </h3>
-          <PlaybackInfo :items="overviewItems" :url="source.current.value?.url" />
+          <PlaybackOverview :items="overviewItems" :url="source.current.value?.url" />
         </section>
 
         <section v-if="hasStreams" aria-label="媒体流">
@@ -153,7 +153,7 @@ import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
-import PlaybackInfo from './PlaybackInfo.vue'
+import PlaybackOverview from './PlaybackOverview.vue'
 
 const styles = clsx({
   heading: 'text-base-content m-0 mb-3 text-sm font-semibold',
@@ -164,7 +164,7 @@ const styles = clsx({
 })
 
 /** 读取播放器上下文 */
-const { playerCore, source, statistics } = usePlayerContext()
+const { playerCore, source, playbackInfo } = usePlayerContext()
 
 // 基础类型定义
 interface StreamInfo {
@@ -182,7 +182,7 @@ const playerCoreType = computed(() => {
   return core.type ?? '未知'
 })
 
-/** 统计信息项目 */
+/** 播放信息项目 */
 const statsItems = computed(() => {
   if (!playerCore.value)
     return {}
@@ -327,7 +327,7 @@ function getStreamProperties(stream: StreamInfo) {
 }
 
 // ==================== Stats 信息 ====================
-/** 是否有统计信息 */
+/** 是否有播放信息 */
 const hasStats = computed(() => {
   if (!playerCore.value)
     return false

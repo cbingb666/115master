@@ -195,7 +195,7 @@ const FileBrowserView = defineComponent({
       [
         {
           id: 'info',
-          label: '查看信息',
+          label: '文件信息',
           leading: actionIcon(I.FILE_INFO),
           onSelect: () => {
             if (props.active && contextmenuItem.value)

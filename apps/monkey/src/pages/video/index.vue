@@ -374,7 +374,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
   },
   {
     id: 'info',
-    label: '查看信息',
+    label: '文件信息',
     icon: I.FILE_INFO,
     disabled: !fileReady.value,
     onAction: () => {

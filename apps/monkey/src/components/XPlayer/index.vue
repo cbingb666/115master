@@ -70,8 +70,8 @@
         <!-- 加载动画 -->
         <Loading v-else-if="playerCore?.isLoading" />
 
-        <!-- 调试面板 -->
-        <Statistics />
+        <!-- 播放信息面板 -->
+        <PlaybackInfo />
 
         <!-- 右键菜单 -->
         <ActionMenu
@@ -111,10 +111,10 @@ import SourceWarning from './components/Controls/SourceWarning.vue'
 import HUD from './components/HUD/index.vue'
 import Loading from './components/Loading/index.vue'
 import PlayAnimation from './components/PlayAnimation/index.vue'
+import PlaybackInfo from './components/PlaybackInfo/index.vue'
 import PlayerViewport from './components/PlayerViewport.vue'
 import SeekAnimation from './components/SeekAnimation/index.vue'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
-import Statistics from './components/Statistics/index.vue'
 import Subtitle from './components/Subtitle/index.vue'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'

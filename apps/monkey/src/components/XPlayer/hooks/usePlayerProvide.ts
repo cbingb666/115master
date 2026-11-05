@@ -26,12 +26,12 @@ import { useCssVar } from './useCssVar'
 import { useFullscreen } from './useFullscreen'
 import { useHud } from './useHud'
 import { usePictureInPicture } from './usePictureInPicture'
+import { usePlaybackInfo } from './usePlaybackInfo'
 import { usePlaybackRate } from './usePlaybackRate'
 import { usePlaySettings } from './usePlaySettings'
 import { useProgressBar } from './useProgressBar'
 import { useSeekFeedback } from './useSeekFeedback'
 import { useSources } from './useSources'
-import { useStatistics } from './useStatistics'
 import { useSubtitles } from './useSubtitles'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
@@ -89,8 +89,8 @@ export interface PlayerContext {
   cssVar: ReturnType<typeof useCssVar>
   /** 视频增强 */
   videoEnhance: ReturnType<typeof useVideoEnhance>
-  /** 调试面板 */
-  statistics: ReturnType<typeof useStatistics>
+  /** 播放信息面板 */
+  playbackInfo: ReturnType<typeof usePlaybackInfo>
   /** 当前播放器作用域是否存在交互 Popup */
   popupActive: Ref<boolean>
   /** 当前应用 Modal Stack */
@@ -200,9 +200,9 @@ export function usePlayerProvide(
   const videoEnhance = useVideoEnhance(context)
   context.videoEnhance = videoEnhance
 
-  /** 调试面板 */
-  const debugPanel = useStatistics()
-  context.statistics = debugPanel
+  /** 播放信息面板 */
+  const playbackInfo = usePlaybackInfo()
+  context.playbackInfo = playbackInfo
 
   /** 右键菜单 */
   const contextMenu = useContextMenu(context)

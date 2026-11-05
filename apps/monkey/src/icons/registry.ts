@@ -81,7 +81,7 @@ export const I = {
   LOCATION_ON: 'ion:locate',
   TIMER: 'ion:timer',
   PLAYBACK_RATE: 'ion:speedometer',
-  STATISTICS_INFO: 'ion:stats-chart',
+  PLAYBACK_INFO: 'ion:stats-chart',
   SHORTCUTS: 'ion:keypad',
   ABOUT: 'ion:information-circle',
   COLOR_ADJUST: 'ion:color-palette',

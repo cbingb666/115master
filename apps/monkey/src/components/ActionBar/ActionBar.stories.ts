@@ -14,7 +14,7 @@ const groups = [
   ],
   [
     { id: 'download', label: '下载', leading: actionIcon(I.DOWNLOAD), onSelect: () => {} },
-    { id: 'info', label: '查看信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {} },
+    { id: 'info', label: '文件信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {} },
   ],
   [
     { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: () => {} },
@@ -105,7 +105,7 @@ export const Overflow = meta.story({
         ],
         [
           ['download', '下载', I.DOWNLOAD],
-          ['info', '查看信息', I.FILE_INFO],
+          ['info', '文件信息', I.FILE_INFO],
         ],
         [
           ['delete', '删除', I.DELETE],

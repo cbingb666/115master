@@ -49,7 +49,16 @@ const useState = createGlobalState(() => useStorage<PlayerPreferences>(
   undefined,
   {
     listenToStorageChanges: false,
-    mergeDefaults: (storage, defaults) => merge({}, defaults, storage),
+    mergeDefaults: (storage, defaults) => {
+      const preferences = merge({}, defaults, storage)
+      const bindings = preferences.shortcutsPreference.actionKeyBindings
+      // 兼容播放信息更名前保存的自定义快捷键，包括主动清空的绑定。
+      if (bindings.statistics !== undefined) {
+        bindings.playbackInfo ??= bindings.statistics
+        delete bindings.statistics
+      }
+      return preferences
+    },
   },
 ))
 

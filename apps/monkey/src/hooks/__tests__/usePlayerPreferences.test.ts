@@ -49,3 +49,17 @@ it('保存字幕与底色颜色，并在重新打开播放器后恢复', async (
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value.subtitleAppearance).toMatchObject({ textColor: '#ffff00', backgroundColor: '#123456' })
 })
+
+for (const bindings of [['Control+i'], []]) {
+  it(`将旧播放信息快捷键迁移为新名称并保留绑定 ${JSON.stringify(bindings)}`, async () => {
+    localStorage.setItem('x-player-preferences', JSON.stringify({ shortcutsPreference: { actionKeyBindings: { statistics: bindings, play: ['Space'] } } }))
+    const { usePlayerPreferences } = await import('../usePlayerPreferences')
+    expect(usePlayerPreferences().value.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: bindings, play: ['Space'] })
+  })
+}
+
+it('新旧播放信息快捷键同时存在时保留新绑定', async () => {
+  localStorage.setItem('x-player-preferences', JSON.stringify({ shortcutsPreference: { actionKeyBindings: { statistics: ['Shift+s'], playbackInfo: [] } } }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  expect(usePlayerPreferences().value.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: [] })
+})

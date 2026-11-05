@@ -472,13 +472,13 @@ const OTHER_ACTION_MAP = withGroup({
   },
 
   /**
-   * 统计信息
+   * 播放信息
    */
-  statistics: {
-    name: '统计信息',
+  playbackInfo: {
+    name: '播放信息',
     keydown: (ctx) => {
-      ctx.statistics.visible.value
-        = !ctx.statistics.visible.value
+      ctx.playbackInfo.visible.value
+        = !ctx.playbackInfo.visible.value
     },
   },
 } satisfies ActionMap, ACTION_GROUPS.OTHER)

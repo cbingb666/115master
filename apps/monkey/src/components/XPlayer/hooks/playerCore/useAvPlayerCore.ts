@@ -62,7 +62,7 @@ export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
   preLoadTime: 60,
 }
 
-/** 收集统计信息 */
+/** 收集播放统计数据 */
 export const PICK_STATS_KEYS: (keyof Stats)[] = [
   /** 音频编码器 */
   'audiocodec',
@@ -236,7 +236,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const containerRef = shallowRef<HTMLDivElement | null>(null)
   /** 状态 */
   const state = usePlayerCoreState()
-  /** 统计信息 */
+  /** 播放统计数据 */
   const stats = ref<Stats | undefined>()
   /** 不支持的 wasm */
   const unsupportWasm = shallowRef<GetWasmArgs[]>([])
@@ -281,7 +281,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     }
   })
 
-  /** 收集统计信息 */
+  /** 收集播放统计数据 */
   const { pause: pauseCollectStats, resume: resumeCollectStats }
     = useIntervalFn(
       () => {
@@ -428,7 +428,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
             audioStreamId.value = preferredAudioStream.id
           }
 
-          // 恢复收集统计信息
+          // 恢复收集播放统计数据
           resumeCollectStats()
 
           // 设置音量
@@ -578,7 +578,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       seeking = false
       // 销毁事件监听
       offEvents()
-      // 暂停收集统计信息
+      // 暂停收集播放统计数据
       pauseCollectStats()
       // 重置状态
       state.reset()

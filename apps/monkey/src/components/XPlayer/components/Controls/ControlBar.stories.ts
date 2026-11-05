@@ -35,7 +35,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     controls: { disable: true },
     docs: {
       description: {
-        component: '播放器控制栏。字幕从更多菜单进入播放器侧栏，其他设置在按钮上方切换；音量向上展开，窄屏时进度条独立一行。',
+        component: '播放器控制栏。字幕从更多菜单进入播放器侧栏，播放偏好位于菜单最后，其他设置在按钮上方切换；音量向上展开，窄屏时进度条独立一行。',
       },
     },
   },
@@ -144,7 +144,10 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         onScopeDispose(() => URL.revokeObjectURL(url))
         props.subtitles.value?.push({ id: 'remote', label: '远程字幕', srclang: 'zh', kind: 'subtitles', format: 'srt', source: '网盘字幕', url })
       }
+      const openedPreferences = ref('')
       const ctx = usePlayerProvide({ rootRef: root, playerElementRef: root }, props, (event, value) => {
+        if (event === 'openPreferences' && typeof value === 'string')
+          openedPreferences.value = value
         if (event === 'update:disabledHDR' && typeof value === 'boolean')
           props.disabledHDR = value
         if (event === 'update:subtitleAppearance' && typeof value === 'object' && value && 'size' in value)
@@ -187,7 +190,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         ctx.controls.setHasOpenPopup(value)
         ctx.controls.setDisabledHideOnMouseLeave(value)
       }
-      return { root, core, active, ctx, file, playlist }
+      return { root, core, active, ctx, file, playlist, openedPreferences }
     },
     template: `
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
@@ -207,6 +210,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           </PlayerViewport>
         </PopupHost>
         <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
+        <output aria-label="偏好入口" class="sr-only">{{ openedPreferences }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
         <output aria-label="字幕显示偏好" class="sr-only">字体大小 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
       </div>
@@ -1467,4 +1471,16 @@ SubtitleSearchOverflow.test('keeps long search results readable and every action
   finally {
     await page.viewport(original.width, original.height)
   }
+})
+
+Default.test('opens playback preferences from the last entry in more', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+  const dialog = await page.findByRole('dialog', { name: '播放器更多设置' })
+  const buttons = within(dialog).getAllByRole('button')
+  await expect(buttons[buttons.length - 1]).toHaveAccessibleName('播放偏好')
+  await userEvent.click(within(dialog).getByRole('button', { name: '播放偏好' }))
+  await waitFor(() => expect(page.queryByRole('dialog', { name: '播放器更多设置' })).not.toBeInTheDocument())
+  await expect(canvas.getByLabelText('偏好入口')).toHaveTextContent('play')
 })

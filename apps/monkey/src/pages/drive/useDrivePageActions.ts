@@ -148,7 +148,7 @@ export function useDrivePageActions(
   const atoms = {
     info: {
       id: 'info',
-      label: '查看信息',
+      label: '文件信息',
       leading: actionIcon(I.FILE_INFO),
       visible: computed(() => values.value.length === 1 && getFilesItemId(values.value[0]!) !== '0'),
       onSelect: () => {

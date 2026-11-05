@@ -22,7 +22,7 @@
     material="none"
     class="flex w-64 max-w-[calc(100vw-1.25rem)]"
     :style="{ maxHeight: `${height}px` }"
-    @closed="openPendingSubtitles"
+    @closed="openPendingPanel"
   >
     <div class="x-player-settings-surface ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl" :class="page !== 'more' && 'x-player-settings-detail'">
       <NavigationStack
@@ -113,8 +113,9 @@ const options = computed(() => ({
   rate: { label: '倍速', icon: I.PLAYBACK_RATE, disabled: !ctx.playerCore.value?.canplay, detail: `${ctx.playbackRate.current.value}×` },
   transform: { label: '画面变换', icon: I.TRANSFORM, disabled: false, detail: '' },
   color: { label: '视频色彩', icon: I.COLOR_ADJUST, disabled: false, detail: '' },
+  preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '' },
 }))
-const page = shallowRef<Exclude<keyof typeof options.value, 'subtitle'> | 'more'>('more')
+const page = shallowRef<Exclude<keyof typeof options.value, 'subtitle' | 'preferences'> | 'more'>('more')
 const title = computed(() => page.value === 'more' ? '更多' : options.value[page.value].label)
 const bounds = useElementBounding(anchor)
 const viewport = useWindowSize()
@@ -123,28 +124,30 @@ const below = computed(() => Math.max(0, viewport.height.value - bounds.bottom.v
 /** 各层共用同一锚点和可用高度，长内容滚动，避免切页时翻到控制栏另一侧。 */
 const placement = computed<PopupPlacement>(() => above.value >= 160 || above.value >= below.value ? 'top-end' : 'bottom-end')
 const height = computed(() => Math.min(480, placement.value === 'top-end' ? above.value : below.value))
-let pendingSubtitles = false
+let pendingPanel: 'subtitle' | 'preferences' | undefined
 
-async function openPendingSubtitles() {
-  /** 先完成更多菜单的焦点归还，再进入播放器侧栏。 */
+async function openPendingPanel() {
+  /** 先完成更多菜单的焦点归还，再进入侧栏或偏好设置。 */
   await nextTick()
-  if (!pendingSubtitles)
-    return
-  pendingSubtitles = false
-  ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
+  const panel = pendingPanel
+  pendingPanel = undefined
+  if (panel === 'subtitle')
+    ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
+  else if (panel === 'preferences')
+    ctx.contextMenu.openSettings('play')
 }
 
-watch(() => ctx.rootProps.sources.value, () => pendingSubtitles = false)
+watch(() => ctx.rootProps.sources.value, () => pendingPanel = undefined)
 
 function toggle() {
-  pendingSubtitles = false
+  pendingPanel = undefined
   page.value = 'more'
   open.value = !open.value
 }
 
 async function navigate(key: keyof typeof options.value) {
-  if (key === 'subtitle') {
-    pendingSubtitles = true
+  if (key === 'subtitle' || key === 'preferences') {
+    pendingPanel = key
     open.value = false
     return
   }

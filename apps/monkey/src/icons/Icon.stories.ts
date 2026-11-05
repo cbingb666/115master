@@ -236,7 +236,7 @@ export const Gallery: Story = {
             { key: 'LOCATION_ON', value: I.LOCATION_ON },
             { key: 'TIMER', value: I.TIMER },
             { key: 'PLAYBACK_RATE', value: I.PLAYBACK_RATE },
-            { key: 'STATISTICS_INFO', value: I.STATISTICS_INFO },
+            { key: 'PLAYBACK_INFO', value: I.PLAYBACK_INFO },
             { key: 'SHORTCUTS', value: I.SHORTCUTS },
             { key: 'ABOUT', value: I.ABOUT },
             { key: 'COLOR_ADJUST', value: I.COLOR_ADJUST },

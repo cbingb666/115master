@@ -133,7 +133,9 @@ vi.mock('../data/useVideoSource', async () => {
   return { useDataVideoSources: () => ({ list: ref([]), errors: ref([]), loading: ref(false), fetch: vi.fn(), clear: vi.fn() }) }
 })
 vi.mock('../data/useThumbnails', () => ({ useDataThumbnails: () => ({ initialize: vi.fn(), autoBuffer: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }))
-vi.mock('../data/useSubtitlesData', () => ({ useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))
+// 文件操作用例不进入网盘字幕选择器。
+vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
+vi.mock('../data/useSubtitlesData', () => ({ searchOnlineSubtitles: vi.fn(), useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))
 vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ javDBState: { execute: vi.fn() }, javBusState: { execute: vi.fn() }, clear: vi.fn() }) }))
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({
@@ -173,7 +175,7 @@ function render() {
 }
 
 it.each([
-  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '下载', '查看信息', '删除', 'IINA 播放'] },
+  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '下载', '文件信息', '删除', 'IINA 播放'] },
   { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },
   { file: true, playlist: true, disabled: [] },
 ])('keeps every header action present while enabling ready actions: $file / $playlist', async (phase) => {
@@ -193,7 +195,7 @@ it.each([
     '提到上级',
     '重命名',
     '下载',
-    '查看信息',
+    '文件信息',
     '删除',
     'IINA 播放',
     '播放列表',

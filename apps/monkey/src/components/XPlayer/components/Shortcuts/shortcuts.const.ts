@@ -178,5 +178,5 @@ export const DEFAULT_ACTION_KEY_BINDINGS = {
 
   // other
   shortcuts: ['Shift+k'],
-  statistics: ['Shift+s'],
+  playbackInfo: ['Shift+s'],
 } satisfies Record<DefaultActionKey, KeyBindings>

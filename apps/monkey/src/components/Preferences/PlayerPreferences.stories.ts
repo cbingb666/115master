@@ -367,7 +367,7 @@ Shortcuts.test('keeps shortcut search at the top of the desktop dialog while the
     const search = canvas.getByRole('textbox', { name: '搜索快捷键' })
     const searchTop = search.getBoundingClientRect().top
     const headingBottom = canvas.getByRole('heading', { name: '快捷键设置' }).getBoundingClientRect().bottom
-    const last = canvas.getByRole('button', { name: 'Statistics：⇧ + S' })
+    const last = canvas.getByRole('button', { name: '播放信息：⇧ + S' })
     last.focus()
     await expect(last).toHaveFocus()
 

@@ -66,7 +66,7 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
-  it('查看信息仅作用于单选目标，不修改选择或刷新列表', () => {
+  it('文件信息仅作用于单选目标，不修改选择或刷新列表', () => {
     const { action, mocks, selected, afterAction } = setup()
     action('info').onSelect()
     expect(mocks.showItemInfo).toHaveBeenCalledExactlyOnceWith(selected[0])
