@@ -200,3 +200,47 @@ it('离开后取消生成，迟到的缓存结果不能覆盖新的预览', asyn
   expect(host.textContent).toContain('00:20')
   expect(host.textContent).not.toContain('00:10')
 })
+
+it('收起时保留最后的画面和时间，立即取消请求且不再绘制', async () => {
+  const request = vi.fn<ThumbnailRequest>().mockResolvedValue(frame(20))
+  const { hover, props, host } = mount(request)
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledOnce()
+  clearRect.mockClear()
+  const count = request.mock.calls.length
+  const signal = request.mock.calls[0]![0].signal
+
+  Object.assign(props, { visible: false, position: 0, time: 0 })
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(300)
+  expect(signal?.aborted).toBe(true)
+  expect(host.textContent).toContain('00:20')
+  expect(clearRect).not.toHaveBeenCalled()
+  expect(drawImage).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledTimes(count)
+})
+
+it('在起点显示、收起后原地重新显示都能绘制预览', async () => {
+  const { hover, props } = mount(async () => frame(0))
+  await hover(0)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledOnce()
+  props.visible = false
+  await nextTick()
+  await hover(0)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledTimes(2)
+})
+
+it('重新显示同一缓存画面时复用画布，不重复绘制', async () => {
+  const cached = frame(20)
+  const { hover, props } = mount(async () => cached)
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(16)
+  props.visible = false
+  await nextTick()
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(drawImage).toHaveBeenCalledOnce()
+})

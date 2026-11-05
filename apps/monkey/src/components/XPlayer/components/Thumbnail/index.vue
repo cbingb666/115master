@@ -1,49 +1,57 @@
 <template>
   <div
-    v-show="boxVisible"
     :class="styles.root"
+    :aria-hidden="!boxVisible"
     :style="{
       transform: `translateX(${previewTransform}px) translateY(-100%)`,
+      visibility: isPresented ? 'visible' : 'hidden',
+      willChange: isPresented ? 'transform' : undefined,
     }"
   >
     <div
-      :class="[
-        styles.image.root,
-      ]"
-      :style="{
-        width: `${thumbnailContainerSize.width}px`,
-        height: `${thumbnailContainerSize.height}px`,
-      }"
+      ref="motionElement"
+      data-app-player-thumbnail
+      class="origin-bottom"
     >
-      <canvas
-        ref="thumbnailCanvas"
-        :role="isLoadingPreview ? 'status' : undefined"
-        :aria-label="isLoadingPreview ? '预览加载中' : undefined"
-        :width="DEFAULT_WIDTH"
-        :height="DEFAULT_HEIGHT"
-      />
-
-      <transition
-        enter-active-class="transition-all duration-300 ease-[var(--ui-ease-enter)]"
-        leave-active-class="transition-all duration-60 ease-[var(--ui-ease-exit)]"
-        enter-from-class="opacity-0 scale-0"
-        leave-to-class="opacity-0 scale-0"
+      <div
+        :class="[
+          styles.image.root,
+        ]"
+        :style="{
+          width: `${thumbnailContainerSize.width}px`,
+          height: `${thumbnailContainerSize.height}px`,
+        }"
       >
-        <div
-          v-show="thumb.error.value"
-          :class="styles.image.error"
+        <canvas
+          ref="thumbnailCanvas"
+          :role="isLoadingPreview ? 'status' : undefined"
+          :aria-label="isLoadingPreview ? '预览加载中' : undefined"
+          :width="DEFAULT_WIDTH"
+          :height="DEFAULT_HEIGHT"
+        />
+
+        <transition
+          enter-active-class="transition-all duration-300 ease-[var(--ui-ease-enter)]"
+          leave-active-class="transition-all duration-60 ease-[var(--ui-ease-exit)]"
+          enter-from-class="opacity-0 scale-0"
+          leave-to-class="opacity-0 scale-0"
         >
-          <StatusFeedback
-            status="error"
-            :message="formatError(thumb.error.value)"
-            size="xs"
-            :padded="false"
-          />
-        </div>
-      </transition>
-    </div>
-    <div :class="styles.timeBox.container">
-      <span>{{ time }}</span>
+          <div
+            v-show="thumb.error.value"
+            :class="styles.image.error"
+          >
+            <StatusFeedback
+              status="error"
+              :message="formatError(thumb.error.value)"
+              size="xs"
+              :padded="false"
+            />
+          </div>
+        </transition>
+      </div>
+      <div :class="styles.timeBox.container">
+        <span>{{ time }}</span>
+      </div>
     </div>
   </div>
 </template>
@@ -75,7 +83,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {})
 
 const styles = clsx({
-  root: ['pointer-events-none absolute top-2', '[will-change:transform]'],
+  root: 'pointer-events-none absolute top-2',
   image: {
     root: [
       'relative mb-2 flex items-center justify-center overflow-hidden rounded-2xl',
@@ -114,6 +122,8 @@ const thumb = useThumb()
 
 /** 是否显示 */
 const boxVisible = computed(() => props.visible && previewTransform.value > -1)
+const reducedMotion = usePreferredReducedMotion()
+const { motionElement, isPresented } = usePreviewMotion()
 
 /** 当前预览是否正在加载 */
 const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
@@ -130,7 +140,9 @@ useRenderThumbnail(
 const { cancelUpdate } = useThumbnailUpdate(thumb)
 
 /** 时间 */
-const time = computed(() => {
+const time = computed<string>((previous) => {
+  if (!props.visible)
+    return previous ?? formatTime(props.time)
   if (thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value) {
     return formatTime(thumb.renderImage.value.frameTime)
   }
@@ -143,6 +155,50 @@ function getCurrentFrameTime(): number | null {
     return thumb.renderImage.value.frameTime
   }
   return null
+}
+
+/** 只动画透明度和变换，快速进出时直接反转当前进度。 */
+function usePreviewMotion() {
+  const motionElement = shallowRef<HTMLElement | null>(null)
+  const isPresented = shallowRef(false)
+  const duration = 180
+  let animation: Animation | undefined
+
+  function finish() {
+    isPresented.value = boxVisible.value
+    animation?.cancel()
+    animation = undefined
+  }
+
+  watch([boxVisible, reducedMotion], ([visible, motion]) => {
+    const element = motionElement.value
+    if (!element || motion === 'reduce' || typeof element.animate !== 'function') {
+      finish()
+      return
+    }
+    if (!visible && !isPresented.value)
+      return
+
+    isPresented.value = true
+    if (!animation) {
+      animation = element.animate([
+        { opacity: 0, transform: 'translateY(6px) scale(0.9)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ], { duration, fill: 'both', easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+      animation.pause()
+      animation.currentTime = visible ? 0 : duration
+    }
+    const current = animation
+    current.updatePlaybackRate(visible ? 1 : -1.5)
+    current.play()
+    void current.finished.then(() => {
+      if (animation === current)
+        finish()
+    }, () => {})
+  }, { flush: 'post', immediate: true })
+
+  onUnmounted(() => animation?.cancel())
+  return { motionElement, isPresented }
 }
 
 /**
@@ -197,14 +253,13 @@ function usePreviewContainer() {
 
   // 计算预览容器的位移，防止超出边界
   watch(
-    () => [props.position],
-    async () => {
-      if (!props.visible) {
-        previewTransform.reset()
+    () => [props.visible, props.position, props.progressBarWidth],
+    () => {
+      // 收起期间保持原位置，避免父组件重置进度导致动画跳向起点。
+      if (!props.visible)
         return
-      }
 
-      if (props.progressBarWidth < 0) {
+      if (props.progressBarWidth <= 0) {
         previewTransform.reset()
         return
       }
@@ -214,10 +269,11 @@ function usePreviewContainer() {
       const offsetX = props.progressBarWidth * (props.position / 100)
       const offset = offsetCenter + offsetX
       const min = 0
-      const max = props.progressBarWidth - thumbnailWidth
+      const max = Math.max(0, props.progressBarWidth - thumbnailWidth)
       const result = number.boundary(offset, min, max)
       previewTransform.value = result
     },
+    { immediate: true },
   )
   return {
     previewTransform,
@@ -236,7 +292,6 @@ function useRenderThumbnail(
   let animationRequestID: number | null = null
   let renderedKind: 'empty' | 'image' | 'loading' = 'empty'
   let renderedImage: ImageBitmap | undefined
-  const reducedMotion = usePreferredReducedMotion()
   const spinnerRadius = 15
   const spinnerPadding = spinnerRadius + 2
   const centerX = width / 2
@@ -329,7 +384,7 @@ function useRenderThumbnail(
   function scheduleRender() {
     if (!boxVisible.value || !ctx.value) {
       stopRendering()
-      clearCanvas()
+      // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
       return
     }
     if (animationRequestID === null)

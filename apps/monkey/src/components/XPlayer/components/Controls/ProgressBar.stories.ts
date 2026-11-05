@@ -87,7 +87,7 @@ Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ 
   }
 
   await fireEvent.mouseLeave(bar)
-  await waitFor(() => expect(canvas.getByText('00:00')).not.toBeVisible())
+  await waitFor(() => expect(canvas.getByText('09:30')).not.toBeVisible())
 })
 
 Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐藏', async ({ canvasElement }) => {
@@ -102,7 +102,54 @@ Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐
   await fireEvent.mouseUp(document, pointer)
   await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
   await fireEvent.mouseLeave(bar)
-  await waitFor(() => expect(canvas.getByText('00:00')).not.toBeVisible())
+  await waitFor(() => expect(canvas.getByText('05:00')).not.toBeVisible())
+})
+
+Default.test('预览轻缓浮现，收起保留画面且重新进入能平滑反转', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
+  const preview = canvasElement.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: Math.ceil(bounds.left + bounds.width * 0.8), clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseMove(bar, pointer)
+  await waitFor(() => expect(canvas.getByText('08:00')).toBeVisible())
+  await Promise.all(preview.getAnimations().map(animation => animation.finished))
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await expect(preview.getAnimations()).toHaveLength(0)
+    await fireEvent.mouseLeave(bar)
+    await expect(preview).not.toBeVisible()
+    return
+  }
+
+  const image = preview.querySelector('canvas')!
+  const context = image.getContext('2d')!
+  const pixels = context.getImageData(0, 0, image.width, image.height).data
+  const left = preview.parentElement!.getBoundingClientRect().left
+  const width = preview.getBoundingClientRect().width
+  await fireEvent.mouseLeave(bar)
+  await expect(canvas.getByText('08:00')).toBeVisible()
+  const closing = preview.getAnimations()[0]!
+  await expect(closing).toBeDefined()
+  closing.pause()
+  closing.currentTime = 0
+  await expect(preview.getBoundingClientRect().width / width).toBeCloseTo(0.9, 2)
+  closing.currentTime = 90
+  await expect(preview.parentElement!.getBoundingClientRect().left).toBe(left)
+  await expect(context.getImageData(0, 0, image.width, image.height).data).toEqual(pixels)
+  await expect(preview.getBoundingClientRect().width).toBeLessThan(width)
+  await expect(preview.getBoundingClientRect().width).toBeGreaterThan(width * 0.9)
+
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseMove(bar, pointer)
+  await expect(preview.getAnimations()[0]).toBe(closing)
+  await closing.finished
+  await expect(canvas.getByText('08:00')).toBeVisible()
+  await expect(preview.getAnimations()).toHaveLength(0)
+  await fireEvent.mouseLeave(bar)
+  await waitFor(() => expect(preview).not.toBeVisible())
+  await expect(preview.getAnimations()).toHaveLength(0)
 })
 
 export const Uncached = meta.story({ name: '未缓存位置的加载反馈', args: { uncached: true } })
@@ -114,7 +161,7 @@ Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后�
   await fireEvent.mouseEnter(bar)
   await fireEvent.mouseMove(bar, { clientX: bounds.left + bounds.width * 0.1, clientY: bounds.top + bounds.height / 2 })
   const loading = await canvas.findByRole('status', { name: '预览加载中' })
-  await expect(loading).toBeVisible()
+  await waitFor(() => expect(loading).toBeVisible())
   const imageCanvas = canvasElement.querySelector('canvas')!
   await expect(loading).toBe(imageCanvas)
   const context = imageCanvas.getContext('2d')!
@@ -124,7 +171,13 @@ Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后�
     pixels = sample()
     expect(pixels.some(value => value !== 0)).toBe(true)
   })
-  await waitFor(() => expect(sample().some((value, index) => value !== pixels[index])).toBe(true))
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await new Promise(requestAnimationFrame)
+    await expect(sample()).toEqual(pixels!)
+  }
+  else {
+    await waitFor(() => expect(sample().some((value, index) => value !== pixels[index])).toBe(true))
+  }
 
   for (const [ratio, time] of [[0.2, '02:00'], [0.5, '05:00'], [0.8, '08:00']] as const) {
     await waitFor(async () => {
