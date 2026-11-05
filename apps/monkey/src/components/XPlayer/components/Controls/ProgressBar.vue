@@ -12,7 +12,7 @@
       :class="styles.progressBar.wrapper"
       @mousedown="handleBarWrapperMouseDown"
       @mouseenter="handleBarWrapperMouseEnter"
-      @mousemove="handleBarWrapperMouseMoveWithThrottle"
+      @mousemove="handleBarWrapperMouseMove"
       @mouseleave="handleBarWrapperMouseLeave"
     >
       <!-- 进度条内容器 -->
@@ -112,7 +112,7 @@ const {
   isLongPressDragging,
   handleBarWrapperMouseDown,
   handleBarWrapperMouseEnter,
-  handleBarWrapperMouseMoveWithThrottle,
+  handleBarWrapperMouseMove,
   handleBarWrapperMouseLeave,
   setThumbnailRef,
 } = progressBar

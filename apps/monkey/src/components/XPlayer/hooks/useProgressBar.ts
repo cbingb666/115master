@@ -1,13 +1,11 @@
 import type { PlayerContext } from './usePlayerProvide'
-import { useElementSize, useThrottleFn } from '@vueuse/core'
+import { useElementSize } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 
 /**
  * 进度条
  */
 export function useProgressBar(ctx: PlayerContext) {
-  /** 节流时间 */
-  const THROTTLE_TIME = 1000 / 60
   /** 长按阈值 */
   const LONG_PRESS_THRESHOLD = 300
   /** 是否拖拽中 */
@@ -30,14 +28,14 @@ export function useProgressBar(ctx: PlayerContext) {
   const progressBarWrapperRef = shallowRef<HTMLElement | null>(null)
   /** 缩略图组件引用 */
   const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null } | null>(null)
-  let dragFrame: number | undefined
-  let dragEvent: MouseEvent | undefined
+  let pointerFrame: number | undefined
+  let pointerEvent: MouseEvent | undefined
 
-  function cancelDragFrame() {
-    if (dragFrame !== undefined)
-      cancelAnimationFrame(dragFrame)
-    dragFrame = undefined
-    dragEvent = undefined
+  function cancelPointerFrame() {
+    if (pointerFrame !== undefined)
+      cancelAnimationFrame(pointerFrame)
+    pointerFrame = undefined
+    pointerEvent = undefined
   }
 
   /** 长按计时器 */
@@ -54,8 +52,6 @@ export function useProgressBar(ctx: PlayerContext) {
   })
   /** 视频时长 */
   const duration = computed(() => ctx.playerCore.value?.duration ?? 0)
-  /** 节流鼠标移动 */
-  const handleBarWrapperMouseMoveWithThrottle = useThrottleFn(handleBarWrapperMouseMove, THROTTLE_TIME)
 
   // 监听拖拽状态变化
   watch(isDragging, (newValue, oldValue) => {
@@ -102,6 +98,7 @@ export function useProgressBar(ctx: PlayerContext) {
 
   /** 开始拖拽 */
   function startDragging(position: number) {
+    cancelPointerFrame()
     ctx.controls.setDragging(true)
     ctx.controls.setDisabledHideOnMouseLeave(true)
     isDragging.value = true
@@ -170,26 +167,27 @@ export function useProgressBar(ctx: PlayerContext) {
   function handleBarWrapperMouseMove(event: MouseEvent) {
     if (isDragging.value || !progressBarWrapperRef.value)
       return
-    const position = calculatePosition(event, progressBarWrapperRef.value)
-    updatePreview(position)
+    schedulePointerUpdate(event)
   }
 
   /** BarWrapper 鼠标离开 */
   function handleBarWrapperMouseLeave() {
     isInProgressBar.value = false
+    if (!isDragging.value)
+      cancelPointerFrame()
     hidePreview()
   }
 
-  /** 全局鼠标移动 */
-  function handleGlobalMouseMove(event: MouseEvent) {
-    dragEvent = event
-    if (dragFrame !== undefined)
+  /** 悬停与拖动共用一帧，始终使用最新位置。 */
+  function schedulePointerUpdate(event: MouseEvent) {
+    pointerEvent = event
+    if (pointerFrame !== undefined)
       return
-    dragFrame = requestAnimationFrame(() => {
-      dragFrame = undefined
-      const latest = dragEvent
-      dragEvent = undefined
-      if (!latest || !isDragging.value || !progressBarWrapperRef.value)
+    pointerFrame = requestAnimationFrame(() => {
+      pointerFrame = undefined
+      const latest = pointerEvent
+      pointerEvent = undefined
+      if (!latest || (!isDragging.value && !isInProgressBar.value) || !progressBarWrapperRef.value)
         return
       const position = calculatePosition(latest, progressBarWrapperRef.value)
       updatePreview(position)
@@ -197,9 +195,15 @@ export function useProgressBar(ctx: PlayerContext) {
     })
   }
 
+  /** 全局鼠标移动 */
+  function handleGlobalMouseMove(event: MouseEvent) {
+    if (isDragging.value)
+      schedulePointerUpdate(event)
+  }
+
   /** 全局鼠标松开 */
   function handleGlobalMouseUp(event: MouseEvent) {
-    cancelDragFrame()
+    cancelPointerFrame()
     document.removeEventListener('mousemove', handleGlobalMouseMove)
     document.removeEventListener('mouseup', handleGlobalMouseUp)
     if (!progressBarWrapperRef.value)
@@ -217,7 +221,7 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   onUnmounted(() => {
-    cancelDragFrame()
+    cancelPointerFrame()
     if (longPressTimer)
       clearTimeout(longPressTimer)
     document.removeEventListener('mousemove', handleGlobalMouseMove)
@@ -246,7 +250,6 @@ export function useProgressBar(ctx: PlayerContext) {
     handleBarWrapperMouseEnter,
     handleBarWrapperMouseMove,
     handleBarWrapperMouseLeave,
-    handleBarWrapperMouseMoveWithThrottle,
     setThumbnailRef,
   }
 }
