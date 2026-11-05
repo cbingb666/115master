@@ -6,6 +6,7 @@
     <h2 class="min-w-0 flex-1 truncate text-base font-semibold" :title="title">
       {{ title }}
     </h2>
+    <slot name="actions" />
     <Button ref="closeButton" size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" :aria-label="closeLabel" @click="$emit('close')">
       <Icon :name="I.CLOSE" size="md" aria-hidden="true" />
     </Button>

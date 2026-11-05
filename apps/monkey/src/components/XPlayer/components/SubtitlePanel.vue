@@ -39,8 +39,13 @@
       />
       <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" />
       <div v-else class="flex h-full min-h-0 flex-col">
-        <SubtitlePanelHeader ref="header" title="字幕" close-label="关闭字幕面板" @close="subtitles.closePanel" />
-        <SubtitleTabs ref="tabs" :id-prefix="id" :items="navigationTabs" :model-value="page === 'adjust' ? 'adjust' : 'list'" label="字幕面板页面" @update:model-value="selectTab" />
+        <SubtitlePanelHeader ref="header" :title="pageTitle" :can-return="page === 'adjust'" close-label="关闭字幕面板" @back="back" @close="subtitles.closePanel">
+          <template v-if="page === 'list'" #actions>
+            <Button ref="optionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
+              选项
+            </Button>
+          </template>
+        </SubtitlePanelHeader>
         <div v-if="subtitles.loadError.value && !subtitles.importError.value" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
           <p class="line-clamp-2" :title="subtitles.failedSubtitle.value?.label">
             {{ subtitles.failedSubtitle.value?.label }}
@@ -90,7 +95,7 @@
           class="min-h-0 w-full"
           :class="{ 'x-player-subtitle-empty': page === 'list' && !subtitles.hasSubtitles.value }"
         >
-          <div :id="`${id}-${page}`" ref="content" tabindex="-1" role="tabpanel" :aria-label="pageTitle" :aria-labelledby="`${id}-${page}-tab`" class="outline-none">
+          <div ref="content" tabindex="-1" role="region" :aria-label="pageTitle" class="outline-none">
             <div v-if="page === 'list'" class="py-1">
               <SubtitleSettings ref="settings" @preview="previewSubtitle">
                 <template v-if="canRetrySearch" #empty-actions>
@@ -125,10 +130,9 @@
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
 import { Button, NavigationStack } from '@115master/ui'
-import { computed, nextTick, onMounted, onScopeDispose, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, shallowRef, useTemplateRef } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
-import SubtitleTabs from '@/components/SubtitleTabs.vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
@@ -142,24 +146,20 @@ const ctx = usePlayerContext()
 const { subtitles, playerCore } = ctx
 const content = useTemplateRef('content')
 const settings = useTemplateRef('settings')
-const id = useId()
 const header = useTemplateRef('header')
-const tabs = useTemplateRef<{ focus: (value: 'list' | 'adjust') => void }>('tabs')
+const optionsButton = useTemplateRef('optionsButton')
 const importActions = useTemplateRef('importActions')
 const selectionRetry = useTemplateRef('selectionRetry')
 const page = shallowRef<'list' | 'adjust' | 'search'>('list')
-const navigationTabs = computed(() => [
-  { value: 'list' as const, label: '字幕文件', controls: page.value === 'list' ? `${id}-list` : undefined },
-  { value: 'adjust' as const, label: '时间与显示', controls: page.value === 'adjust' ? `${id}-adjust` : undefined },
-])
-const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'search' ? page.value : 'main')
-const pageTitle = computed(() => ({ list: '字幕', adjust: '时间与显示', search: '在线搜索' }[page.value]))
+const navigationPage = computed(() => subtitles.previewed.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
+const pageTitle = computed(() => ({ list: '字幕', adjust: '选项', search: '在线搜索' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
 const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
 const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)
 const picking = shallowRef(false)
 const pickError = shallowRef<string | null>(null)
 let importRevision = 0
+let listScrollTop = 0
 let previewReturn: { id: string, scrollTop: number } | undefined
 const seekDisabled = computed(() => {
   const core = playerCore.value
@@ -193,31 +193,20 @@ async function showList() {
   previewReturn = undefined
 }
 
-async function navigate(destination: 'search') {
+async function navigate(destination: 'search' | 'adjust') {
+  listScrollTop = scrollContainer()?.scrollTop ?? 0
   page.value = destination
   await nextTick()
   if (page.value === destination) {
-    scrollToStart()
+    scrollContainer()?.scrollTo({ top: 0, behavior: 'instant' })
     content.value?.focus({ preventScroll: true })
   }
 }
 
-async function selectTab(destination: 'list' | 'adjust', focus = false) {
-  const changed = page.value !== destination
-  page.value = destination
-  await nextTick()
-  if (changed && destination === 'adjust')
-    scrollToStart()
-  if (focus)
-    tabs.value?.focus(destination)
-}
-
-function scrollToStart() {
+function scrollContainer() {
   for (let container = content.value?.parentElement; container; container = container.parentElement) {
-    if (['auto', 'scroll'].includes(getComputedStyle(container).overflowY)) {
-      container.scrollTo({ top: 0, behavior: 'instant' })
-      return
-    }
+    if (['auto', 'scroll'].includes(getComputedStyle(container).overflowY))
+      return container
   }
 }
 
@@ -246,9 +235,15 @@ async function retrySelection() {
 }
 
 async function back() {
+  const origin = page.value
   page.value = 'list'
   await nextTick()
-  if (page.value === 'list')
+  if (page.value !== 'list')
+    return
+  scrollContainer()?.scrollTo({ top: listScrollTop, behavior: 'instant' })
+  if (origin === 'adjust')
+    optionsButton.value?.$el.focus({ preventScroll: true })
+  else
     importActions.value?.focus('search')
 }
 
