@@ -21,6 +21,7 @@ const meta = preview.type<{ args: { uncached: boolean } }>().meta({
     setup() {
       const bitmaps = new Map<number, Promise<ImageBitmap>>()
       const seekTime = shallowRef(90)
+      const rootRef = shallowRef<HTMLElement | null>(null)
       const onThumbnailRequest: ThumbnailRequest = async ({ time, type }) => {
         if (args.uncached) {
           if (type === 'Cache')
@@ -45,6 +46,7 @@ const meta = preview.type<{ args: { uncached: boolean } }>().meta({
         return { img: await image, frameTime, seekTime: time, seekBlurTime: frameTime, consumedTime: 0 }
       }
       const context = {
+        refs: { rootRef },
         rootProps: { onThumbnailRequest },
         source: { list: shallowRef([]) },
         playerCore: shallowRef({ canplay: true, currentTime: 90, duration: 600, seek: (time: number) => seekTime.value = time }),
@@ -56,10 +58,10 @@ const meta = preview.type<{ args: { uncached: boolean } }>().meta({
         for (const bitmap of bitmaps.values())
           void bitmap.then(image => image.close())
       })
-      return { seekTime }
+      return { seekTime, rootRef }
     },
     template: `
-      <div class="flex min-h-96 flex-col justify-end rounded-3xl bg-neutral p-8">
+      <div ref="rootRef" data-app-player class="flex min-h-96 flex-col justify-end rounded-3xl bg-neutral p-8">
         <ProgressBar />
         <output aria-label="播放位置" class="text-white">{{ seekTime }}</output>
       </div>
@@ -88,6 +90,36 @@ Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ 
 
   await fireEvent.mouseLeave(bar)
   await waitFor(() => expect(canvas.getByText('09:30')).not.toBeVisible())
+})
+
+Default.test('缩略图以播放器为边界保留间隔，窄屏和尺寸变化后仍完整显示', async ({ canvasElement }) => {
+  const player = canvasElement.querySelector<HTMLElement>('[data-app-player]')!
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const thumbnail = canvasElement.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+  await fireEvent.mouseEnter(bar)
+
+  for (const width of [640, 240, 800]) {
+    player.style.width = `${width}px`
+    await waitFor(() => expect(player.getBoundingClientRect().width).toBeCloseTo(width, 0))
+    for (const ratio of [0, 0.5, 1]) {
+      const bounds = bar.getBoundingClientRect()
+      await fireEvent.mouseMove(bar, { clientX: bounds.left + bounds.width * ratio, clientY: bounds.top + 1 })
+      await waitFor(() => expect(thumbnail).toBeVisible())
+      await Promise.all(thumbnail.getAnimations().map(animation => animation.finished))
+      await waitFor(() => {
+        const root = player.getBoundingClientRect()
+        const preview = thumbnail.getBoundingClientRect()
+        expect(preview.left).toBeGreaterThanOrEqual(root.left + 11.5)
+        expect(preview.right).toBeLessThanOrEqual(root.right - 11.5)
+        if (ratio === 0)
+          expect(preview.left - root.left).toBeCloseTo(12, 0)
+        else if (ratio === 1)
+          expect(root.right - preview.right).toBeCloseTo(12, 0)
+        else
+          expect(preview.left + preview.width / 2).toBeCloseTo(bounds.left + bounds.width / 2, 0)
+      })
+    }
+  }
 })
 
 Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐藏', async ({ canvasElement }) => {

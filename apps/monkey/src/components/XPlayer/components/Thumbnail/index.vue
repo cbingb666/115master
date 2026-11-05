@@ -3,7 +3,7 @@
     :class="styles.root"
     :aria-hidden="!boxVisible"
     :style="{
-      transform: `translateX(${previewTransform}px) translateY(-100%)`,
+      transform: `translateX(${previewTransform ?? 0}px) translateY(-100%)`,
       visibility: isPresented ? 'visible' : 'hidden',
       willChange: isPresented ? 'transform' : undefined,
     }"
@@ -24,6 +24,7 @@
       >
         <canvas
           ref="thumbnailCanvas"
+          class="h-full w-full"
           :role="isLoadingPreview ? 'status' : undefined"
           :aria-label="isLoadingPreview ? '预览加载中' : undefined"
           :width="DEFAULT_WIDTH"
@@ -61,7 +62,7 @@ import type { Ref } from 'vue'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
-import { refManualReset, usePreferredReducedMotion } from '@vueuse/core'
+import { refManualReset, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, toValue, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
@@ -83,7 +84,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {})
 
 const styles = clsx({
-  root: 'pointer-events-none absolute top-2',
+  root: 'pointer-events-none absolute top-2 left-0',
   image: {
     root: [
       'relative mb-2 flex items-center justify-center overflow-hidden rounded-2xl',
@@ -106,7 +107,7 @@ const DEFAULT_WIDTH = 250
 const DEFAULT_HEIGHT = ratioHeight(DEFAULT_WIDTH, 16, 9)
 
 /** context */
-const { rootProps, source } = usePlayerContext()
+const { rootProps, source, refs, progressBar } = usePlayerContext()
 
 /** 绘制缩略图请求 */
 const { onThumbnailRequest } = rootProps
@@ -121,7 +122,7 @@ const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
 const thumb = useThumb()
 
 /** 是否显示 */
-const boxVisible = computed(() => props.visible && previewTransform.value > -1)
+const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
 const reducedMotion = usePreferredReducedMotion()
 const { motionElement, isPresented } = usePreviewMotion()
 
@@ -242,39 +243,57 @@ function useThumb() {
 
 /** 计算预览容器位移 */
 function usePreviewContainer() {
-  /** 缩略图容器尺寸 */
-  const thumbnailContainerSize = shallowRef({
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
+  const edgeGap = 12
+  const borderWidth = 4
+  const bounds = shallowRef<{ left: number, width: number }>()
+
+  /** 仅在显示或容器尺寸变化时读取布局，鼠标移动只使用缓存的边界。 */
+  function updateBounds() {
+    if (!props.visible)
+      return
+    const player = refs.rootRef.value
+    const track = progressBar.progressBarWrapperRef.value
+    if (!player || !track || props.progressBarWidth <= 0) {
+      bounds.value = undefined
+      return
+    }
+    const playerRect = player.getBoundingClientRect()
+    const trackRect = track.getBoundingClientRect()
+    if (playerRect.width <= 0 || trackRect.width <= 0) {
+      bounds.value = undefined
+      return
+    }
+    const scale = trackRect.width / props.progressBarWidth
+    bounds.value = {
+      left: (playerRect.left - trackRect.left) / scale,
+      width: playerRect.width / scale,
+    }
+  }
+
+  useResizeObserver([refs.rootRef, progressBar.progressBarWrapperRef], updateBounds, { box: 'border-box' })
+  watch(() => [props.visible, props.progressBarWidth], updateBounds, { flush: 'post', immediate: true })
+
+  const thumbnailContainerSize = computed(() => {
+    const width = bounds.value
+      ? Math.min(DEFAULT_WIDTH, Math.max(0, bounds.value.width - edgeGap * 2 - borderWidth * 2))
+      : DEFAULT_WIDTH
+    return { width, height: ratioHeight(width, 16, 9) }
   })
 
-  /** 预览容器位移 */
-  const previewTransform = refManualReset(-1)
+  const previewTransform = computed<number | undefined>((previous) => {
+    // 收起期间保持原位置，避免父组件重置进度导致动画跳向起点。
+    if (!props.visible)
+      return previous
+    if (!bounds.value)
+      return undefined
 
-  // 计算预览容器的位移，防止超出边界
-  watch(
-    () => [props.visible, props.position, props.progressBarWidth],
-    () => {
-      // 收起期间保持原位置，避免父组件重置进度导致动画跳向起点。
-      if (!props.visible)
-        return
-
-      if (props.progressBarWidth <= 0) {
-        previewTransform.reset()
-        return
-      }
-
-      const thumbnailWidth = thumbnailContainerSize.value.width
-      const offsetCenter = -(thumbnailWidth / 2)
-      const offsetX = props.progressBarWidth * (props.position / 100)
-      const offset = offsetCenter + offsetX
-      const min = 0
-      const max = Math.max(0, props.progressBarWidth - thumbnailWidth)
-      const result = number.boundary(offset, min, max)
-      previewTransform.value = result
-    },
-    { immediate: true },
-  )
+    /** 包含边框，保证居中和两侧留白以实际可见宽度为准。 */
+    const thumbnailWidth = thumbnailContainerSize.value.width + borderWidth * 2
+    const offset = props.progressBarWidth * props.position / 100 - thumbnailWidth / 2
+    const min = bounds.value.left + edgeGap
+    const max = Math.max(min, bounds.value.left + bounds.value.width - edgeGap - thumbnailWidth)
+    return number.boundary(offset, min, max)
+  })
   return {
     previewTransform,
     thumbnailContainerSize,
