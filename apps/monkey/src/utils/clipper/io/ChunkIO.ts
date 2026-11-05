@@ -18,6 +18,7 @@ export class ChunkReader {
     io: FetchIO,
     offset: number,
     limit: number = ChunkReader.DEFAULT_LIMIT,
+    private signal?: AbortSignal,
   ) {
     this.url = url
     this.io = io
@@ -48,7 +49,7 @@ export class ChunkReader {
   }
 
   async _read(start: number, end: number) {
-    const res = await this.io.fetchBufferRange(this.url, start, end)
+    const res = await this.io.fetchBufferRange(this.url, start, end, this.signal)
     return res
   }
 

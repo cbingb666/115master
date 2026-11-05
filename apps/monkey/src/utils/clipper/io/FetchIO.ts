@@ -12,8 +12,8 @@ export class FetchIO {
    * @param limit 限制大小
    * @returns 分块读取器
    */
-  createChunkReader(url: string, start: number, limit: number = ChunkReader.DEFAULT_LIMIT): ChunkReader {
-    return new ChunkReader(url, this, start, limit)
+  createChunkReader(url: string, start: number, limit: number = ChunkReader.DEFAULT_LIMIT, signal?: AbortSignal): ChunkReader {
+    return new ChunkReader(url, this, start, limit, signal)
   }
 
   /**
@@ -27,8 +27,10 @@ export class FetchIO {
     url: string,
     start: number,
     end?: number,
+    signal?: AbortSignal,
   ): Promise<Response> {
     const response = await fetch(url, {
+      signal,
       headers: {
         Range: `bytes=${start}-${end ?? ''}`,
       },

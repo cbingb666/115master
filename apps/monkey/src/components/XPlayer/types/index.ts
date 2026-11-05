@@ -39,6 +39,8 @@ export type ThumbnailRequest = ({
   time: number
   /** 是否最后 */
   isLast: boolean
+  /** 离开预览或切换源时取消生成 */
+  signal?: AbortSignal
 }) => Promise<ThumbnailFrame>
 
 /**

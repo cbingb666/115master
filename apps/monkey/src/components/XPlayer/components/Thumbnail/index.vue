@@ -128,11 +128,11 @@ useRenderThumbnail(
 )
 
 /** 处理缩略图更新 */
-const { lastTimer } = useThumbnailUpdate(thumb)
+const { cancelUpdate } = useThumbnailUpdate(thumb)
 
 /** 时间 */
 const time = computed(() => {
-  if (thumb.renderImage.value?.frameTime) {
+  if (thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value) {
     return formatTime(thumb.renderImage.value.frameTime)
   }
   return formatTime(props.time)
@@ -140,7 +140,7 @@ const time = computed(() => {
 
 /** 获取当前缩略图的时间（如果存在且可见） */
 function getCurrentFrameTime(): number | null {
-  if (boxVisible.value && thumb.renderImage.value?.frameTime) {
+  if (boxVisible.value && thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value) {
     return thumb.renderImage.value.frameTime
   }
   return null
@@ -352,99 +352,88 @@ function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
   /** 防抖时间 */
   const DEBOUNCE_TIME = 50
 
-  /** 最后一次定时器 */
-  const lastTimer = refManualReset<number | null>(null)
+  let lastTimer: number | undefined
+  let controller: AbortController | undefined
+  let revision = 0
 
-  /** 更新缩略图 */
-  async function updateThumbnail(hoverTime: number, isLast: boolean) {
-    if (!isLast) {
-      lastTimer.value = window.setTimeout(() => {
-        if (hoverTime === toValue(thumb.lastHoverTime)) {
-          updateThumbnail(hoverTime, true)
-        }
-      }, DEBOUNCE_TIME)
-    }
+  function clearTimer() {
+    if (lastTimer !== undefined)
+      window.clearTimeout(lastTimer)
+    lastTimer = undefined
+  }
 
-    thumb.renderImage.reset()
+  function cancelUpdate() {
+    revision++
+    clearTimer()
+    controller?.abort()
+    controller = undefined
+  }
 
+  async function updateThumbnail(hoverTime: number, isLast: boolean, requestRevision: number) {
+    const signal = controller!.signal
+    const isCurrent = () => !signal.aborted && requestRevision === revision
     try {
-    /** 尝试从缓存中取, 其实是同步返回 */
-      const cacheImage = await onThumbnailRequest?.({
-        type: 'Cache',
-        time: hoverTime,
-        isLast,
-      })
+      const cacheImage = await onThumbnailRequest?.({ type: 'Cache', time: hoverTime, isLast, signal })
+      if (!isCurrent())
+        return
       if (cacheImage) {
         thumb.renderImage.value = cacheImage
         thumb.renderTime.value = hoverTime
-
         thumb.loading.reset()
         thumb.error.reset()
+        clearTimer()
         return
       }
-
+      thumb.renderImage.reset()
       thumb.loading.value = true
-      const newImage = await onThumbnailRequest?.({
-        type: 'Must',
-        time: hoverTime,
-        isLast,
-      })
-      if (!newImage)
+      if (!isLast)
         return
-
-      // 如果请求时间与最新Hover时间相同，则更新缩略图
-      if (hoverTime === thumb.lastHoverTime.value && isLast) {
-        thumb.loading.reset()
-        thumb.renderImage.value = newImage
-        thumb.renderTime.value = hoverTime
-        thumb.error.reset()
-      }
+      const newImage = await onThumbnailRequest?.({ type: 'Must', time: hoverTime, isLast, signal })
+      if (!isCurrent() || !newImage)
+        return
+      thumb.loading.reset()
+      thumb.renderImage.value = newImage
+      thumb.renderTime.value = hoverTime
+      thumb.error.reset()
     }
     catch (error) {
+      if (!isCurrent())
+        return
       thumb.loading.reset()
       thumb.error.value = error
     }
   }
-  // 监听缩略图请求
+
   watch(
     () => [props.visible, props.time],
-    async () => {
-      if (!onThumbnailRequest)
-        return
-      if (!props.visible || !props.time) {
-        thumb.lastHoverTime.reset()
-        thumb.renderImage.reset()
-        thumb.loading.reset()
+    () => {
+      clearTimer()
+      revision++
+      if (!onThumbnailRequest || !props.visible || props.time < 0) {
+        cancelUpdate()
+        thumb.reset()
         return
       }
-
+      controller ??= new AbortController()
       const hoverTime = props.time
-      // 更新 hover 时间
+      const requestRevision = revision
       thumb.lastHoverTime.value = hoverTime
-      await updateThumbnail(hoverTime, false)
+      thumb.error.reset()
+      lastTimer = window.setTimeout(() => {
+        lastTimer = undefined
+        void updateThumbnail(hoverTime, true, requestRevision)
+      }, DEBOUNCE_TIME)
+      void updateThumbnail(hoverTime, false, requestRevision)
     },
   )
-  return {
-    lastTimer,
-    updateThumbnail,
-  }
+  return { cancelUpdate }
 }
 
-// 监听源列表
 watch(source.list, () => {
+  cancelUpdate()
   thumb.reset()
-  if (lastTimer.value) {
-    clearTimeout(lastTimer.value)
-    lastTimer.reset()
-  }
 })
-
-onUnmounted(() => {
-  if (lastTimer.value) {
-    clearTimeout(lastTimer.value)
-    lastTimer.reset()
-  }
-})
+onUnmounted(cancelUpdate)
 
 /** 暴露方法供父组件调用 */
 defineExpose({

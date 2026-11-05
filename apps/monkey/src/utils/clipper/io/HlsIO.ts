@@ -42,6 +42,7 @@ export class HlsIO extends FetchIO {
 
   /** 总时长 */
   duration = 0
+  private controller = new AbortController()
 
   constructor() {
     super()
@@ -75,6 +76,7 @@ export class HlsIO extends FetchIO {
    * 销毁
    */
   destroy() {
+    this.controller.abort()
     this.segments = []
     this.duration = 0
     this.info = undefined
@@ -89,8 +91,10 @@ export class HlsIO extends FetchIO {
     }
     const response = await fetch(this.info.url, {
       headers: this.info.headers,
+      signal: this.controller.signal,
     })
     const m3u8Text = await response.text()
+    this.controller.signal.throwIfAborted()
     const parser = new Parser({
       uri: this.info.url,
     })

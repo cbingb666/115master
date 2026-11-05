@@ -25,6 +25,7 @@ interface M3U8ClipperOptions {
 export class M3U8ClipperNew {
   hlsIo: HlsIO
   protected logger = appLogger.sub('M3U8ClipperNew')
+  private controllers = new Set<AbortController>()
   constructor(private options: M3U8ClipperOptions) {
     this.hlsIo = new HlsIO()
     this.logger.enableSilentMode()
@@ -34,6 +35,9 @@ export class M3U8ClipperNew {
    * 销毁
    */
   destroy() {
+    for (const controller of this.controllers)
+      controller.abort()
+    this.controllers.clear()
     this.hlsIo.destroy()
   }
 
@@ -59,6 +63,7 @@ export class M3U8ClipperNew {
     firstFramePriority = true,
     samplingInterval = 1,
     logger?: Logger,
+    signal?: AbortSignal,
   ): Promise<FrameData | undefined> {
     logger = logger ?? this.logger.sub(`seek ${time}s`)
     const segment = this.hlsIo.readSegment(time)
@@ -69,7 +74,7 @@ export class M3U8ClipperNew {
     const targetTime = time
 
     try {
-      const frameData = await this._seekWithSegment(segment, targetTime, firstFramePriority, logger)
+      const frameData = await this._seekWithSegment(segment, targetTime, firstFramePriority, logger, signal)
       if (frameData) {
         logger.debug('seek success frameData', frameData)
         return frameData
@@ -98,7 +103,13 @@ export class M3U8ClipperNew {
     targetTime: number,
     firstFramePriority: boolean,
     logger: Logger,
+    signal?: AbortSignal,
   ): Promise<FrameData | undefined> {
+    signal?.throwIfAborted()
+    const controller = new AbortController()
+    this.controllers.add(controller)
+    const abort = () => controller.abort()
+    signal?.addEventListener('abort', abort, { once: true })
     const decoderFlow = new DecoderFlow({
       targetTime,
       baseTime: segment.timestamp,
@@ -106,15 +117,17 @@ export class M3U8ClipperNew {
       firstFramePriority,
       io: this.hlsIo,
       logger,
+      signal: controller.signal,
     })
 
-    decoderFlow.initialize()
-
     try {
+      decoderFlow.initialize()
       const frameData = await decoderFlow.waitForFrame(TIMEOUT_MS)
       return frameData
     }
     finally {
+      signal?.removeEventListener('abort', abort)
+      this.controllers.delete(controller)
       decoderFlow.destroy()
     }
   }

@@ -40,6 +40,7 @@ export interface DecoderFlowOptions {
   io: FetchIO
   /** 日志 */
   logger?: Logger
+  signal?: AbortSignal
 }
 /**
  * 解码器流
@@ -63,6 +64,7 @@ export class DecoderFlow {
   private firstPts: number | undefined
   private reader: ChunkReader | undefined
   private error: Error | undefined
+  private signal?: AbortSignal
   constructor(
     options: DecoderFlowOptions,
   ) {
@@ -74,16 +76,19 @@ export class DecoderFlow {
     this.segmentUrl = options.segmentUrl
     this.firstFramePriority = options.firstFramePriority
     this.io = options.io
+    this.signal = options.signal
   }
 
   /**
    * 初始化解码器和解复用器
    */
   initialize(): void {
+    this.signal?.throwIfAborted()
+    this.signal?.addEventListener('abort', this.abort, { once: true })
     this.logger.debug(`initialize 开始, segmentUrl: ${this.segmentUrl}`)
     this.videoDecoder = this._createDecoder()
     this.demuxer = this._createDemuxer()
-    this.reader = this.io.createChunkReader(this.segmentUrl, 0)
+    this.reader = this.io.createChunkReader(this.segmentUrl, 0, undefined, this.signal)
     this.logger.debug(`initialize 完成, videoDecoder状态: ${this.videoDecoder.state}`)
   }
 
@@ -132,9 +137,11 @@ export class DecoderFlow {
     this.logger.debug(`waitForFrame 开始, targetTime: ${this.targetTime}, timeoutMs: ${timeoutMs}, segmentUrl: ${this.segmentUrl}`)
 
     await this.autoReadChunk()
+    this.signal?.throwIfAborted()
 
     this.videoDecoder.ondequeue = () => {
-      this.autoReadChunk()
+      // 读取失败已写入 this.error，由等待循环统一报告。
+      void this.autoReadChunk().catch(() => {})
     }
 
     let loopCount = 0
@@ -197,6 +204,7 @@ export class DecoderFlow {
       await this._processSampleQueue()
     }
 
+    this.signal?.throwIfAborted()
     return undefined
   }
 
@@ -205,6 +213,7 @@ export class DecoderFlow {
    */
   cleanup(): void {
     this._stop()
+    this.signal?.removeEventListener('abort', this.abort)
     this.sampleQueue = []
     this.samplesProcessed = []
 
@@ -235,6 +244,8 @@ export class DecoderFlow {
    * 创建视频解码器
    * @returns 视频解码器
    */
+  private abort = () => this.cleanup()
+
   private _createDecoder(): VideoDecoder {
     const videoDecoder = new VideoDecoder({
       output: (videoFrame) => {
@@ -264,7 +275,10 @@ export class DecoderFlow {
       onDone: () => {
         this.logger.debug('解复用完成, 刷新解码器')
         if (this.videoDecoder) {
-          this.videoDecoder.flush()
+          void this.videoDecoder.flush().catch((error) => {
+            if (this.isRunning)
+              this.error = new DecoderFlowError.DecoderRuntime(error)
+          })
         }
       },
     })
@@ -347,6 +361,10 @@ export class DecoderFlow {
    * @param videoFrame 视频帧
    */
   private _processFrame(videoFrame: VideoFrame): void {
+    if (!this.isRunning) {
+      videoFrame.close()
+      return
+    }
     this.decodedFramesTimes.push(this._getFrameRealTime(videoFrame.timestamp))
     const matchedFrame = this.matchFrame(videoFrame)
 
@@ -420,6 +438,8 @@ export class DecoderFlow {
       try {
         this.logger.debug(`autoReadChunk 开始读取, decodeQueueSize: ${decodeQueueSize}`)
         const arrayBuffer = await this.reader.next()
+        if (!this.isRunning)
+          return
         if (arrayBuffer) {
           this.logger.debug(`autoReadChunk 读取成功, 数据大小: ${arrayBuffer.byteLength} bytes`)
           this.pushData(arrayBuffer)

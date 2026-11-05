@@ -30,6 +30,16 @@ export function useProgressBar(ctx: PlayerContext) {
   const progressBarWrapperRef = shallowRef<HTMLElement | null>(null)
   /** 缩略图组件引用 */
   const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null } | null>(null)
+  let dragFrame: number | undefined
+  let dragEvent: MouseEvent | undefined
+
+  function cancelDragFrame() {
+    if (dragFrame !== undefined)
+      cancelAnimationFrame(dragFrame)
+    dragFrame = undefined
+    dragEvent = undefined
+  }
+
   /** 长按计时器 */
   let longPressTimer: ReturnType<typeof setTimeout> | null = null
   /** 进度条宽度 - 使用 useElementSize */
@@ -158,7 +168,7 @@ export function useProgressBar(ctx: PlayerContext) {
 
   /** BarWrapper 鼠标移动 */
   function handleBarWrapperMouseMove(event: MouseEvent) {
-    if (!progressBarWrapperRef.value)
+    if (isDragging.value || !progressBarWrapperRef.value)
       return
     const position = calculatePosition(event, progressBarWrapperRef.value)
     updatePreview(position)
@@ -172,14 +182,24 @@ export function useProgressBar(ctx: PlayerContext) {
 
   /** 全局鼠标移动 */
   function handleGlobalMouseMove(event: MouseEvent) {
-    if (!progressBarWrapperRef.value)
+    dragEvent = event
+    if (dragFrame !== undefined)
       return
-    const position = calculatePosition(event, progressBarWrapperRef.value)
-    updateDragging(position)
+    dragFrame = requestAnimationFrame(() => {
+      dragFrame = undefined
+      const latest = dragEvent
+      dragEvent = undefined
+      if (!latest || !isDragging.value || !progressBarWrapperRef.value)
+        return
+      const position = calculatePosition(latest, progressBarWrapperRef.value)
+      updatePreview(position)
+      updateDragging(position)
+    })
   }
 
   /** 全局鼠标松开 */
   function handleGlobalMouseUp(event: MouseEvent) {
+    cancelDragFrame()
     document.removeEventListener('mousemove', handleGlobalMouseMove)
     document.removeEventListener('mouseup', handleGlobalMouseUp)
     if (!progressBarWrapperRef.value)
@@ -197,6 +217,9 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   onUnmounted(() => {
+    cancelDragFrame()
+    if (longPressTimer)
+      clearTimeout(longPressTimer)
     document.removeEventListener('mousemove', handleGlobalMouseMove)
     document.removeEventListener('mouseup', handleGlobalMouseUp)
   })

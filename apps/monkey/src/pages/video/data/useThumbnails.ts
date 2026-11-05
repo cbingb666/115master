@@ -1,9 +1,9 @@
 import type {
   ThumbnailFrame,
+  ThumbnailRequest,
   VideoSource,
 } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import type { LaneConfig } from '@/utils/scheduler'
 import { array, image as imageUtil, time as timeUtil } from '@115master/utils'
 import { tryOnUnmounted } from '@vueuse/core'
 import { chain } from 'lodash'
@@ -11,36 +11,9 @@ import { shallowRef } from 'vue'
 import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
-import {
-  Scheduler,
-  SchedulerError,
-} from '@/utils/scheduler'
-
 /** 缩略图生成器配置 */
-const CLIPPER_OPTIONS = {
-  maxWidth: 320,
-  maxHeight: 320,
-}
-
-/** 车道配置 */
-const LANE_CONFIG: Record<string, LaneConfig> = {
-  // 缓冲车道
-  buffer: {
-    name: 'buffer',
-    priority: 2,
-    maxConcurrent: 4,
-  },
-}
-
-/** 任务调度器配置 */
-const SCHEDULER_OPTIONS = {
-  // 最大并发数
-  maxConcurrent: 4,
-  // 最大队列长度
-  maxQueueLength: 1000,
-  // 车道配置
-  laneConfig: LANE_CONFIG,
-}
+const CLIPPER_OPTIONS = { maxWidth: 320, maxHeight: 320 }
+const BUFFER_CONCURRENCY = 4
 
 /** 默认最大采样间隔 */
 const DEFAULT_SAMPLING_INTERVAL = 30
@@ -115,8 +88,15 @@ export function useDataThumbnails(
   /** 初始化缩略图生成器 Promise */
   let initializePromise: ReturnType<typeof initializeImpl>
 
-  /** 任务调度器 */
-  const scheduler = new Scheduler<ThumbnailFrame | null>(SCHEDULER_OPTIONS)
+  let generation = 0
+  let bufferQueue: number[] = []
+  let hoverTime: number | undefined
+  let detachHoverAbort: (() => void) | undefined
+  const pending = new Map<number, {
+    controller: AbortController
+    promise: Promise<ThumbnailFrame>
+    background: boolean
+  }>()
 
   /** 初始化缩略图生成器 */
   const isInited = shallowRef(false)
@@ -180,7 +160,10 @@ export function useDataThumbnails(
    * @param interval 缩略图最大采样间隔
    */
   const initializeImpl = async (id: string, sources: VideoSource[], interval: number) => {
+    destory()
     currentId.value = id
+    const session = generation
+    state.value.error = undefined
     try {
       isInited.value = false
       const source = findLowestQualityHLS(sources)
@@ -191,6 +174,8 @@ export function useDataThumbnails(
         url: source.url,
       })
       await clipper.open()
+      if (session !== generation)
+        return
 
       /** 动态计算采样间隔，根据视频时长调整 */
       initialSamplingInterval.value = interval ?? DEFAULT_SAMPLING_INTERVAL
@@ -211,7 +196,7 @@ export function useDataThumbnails(
       isInited.value = true
     }
     catch (error) {
-      if (currentId.value !== id) {
+      if (session !== generation) {
         return
       }
       state.value.error = error
@@ -226,192 +211,158 @@ export function useDataThumbnails(
     return initializePromise
   }
 
-  /**
-   * 获取指定时间点的缩略图
-   * @description 获取指定时间点的缩略图，根据模糊处理后的时间，请求缩略图，并返回缩略图
-   * @param id 唯一标识 (可以是 pickcode )
-   * @param seekTime 实际时间
-   * @param seekBlurTime 模糊处理后的时间
-   * @returns 缩略图
-   */
-  const seekThumbnail = async (
-    id: string,
-    seekTime: number,
-    seekBlurTime: number,
-  ): Promise<ThumbnailFrame> => {
-    const subLogger = logger.sub(`seekThumbnail ${seekBlurTime}s`)
+  /** 每个采样点共享生成结果；取消和切换源后不允许迟到结果写回缓存。 */
+  async function seekThumbnail(time: number, signal: AbortSignal): Promise<ThumbnailFrame> {
+    const session = generation
+    const activeClipper = clipper
+    const subLogger = logger.sub(`seekThumbnail ${time}s`)
     subLogger.enableSilentMode()
+    let frame: VideoFrame | undefined
     try {
-      if (!isInited.value && initializePromise) {
-        await initializePromise
-      }
-      const result = await clipper.seek(seekBlurTime, false, samplingInterval.value, subLogger)
-      if (!result) {
-        throw new Error('no find frame')
-      }
-
-      if (currentId.value !== id) {
-        result.videoFrame.close()
+      const result = await activeClipper.seek(time, false, samplingInterval.value, subLogger, signal)
+      frame = result?.videoFrame
+      if (signal.aborted || session !== generation)
         return
-      }
-
-      /** 获取缩略图尺寸 */
-      const resize = imageUtil.resize(
-        result.videoFrame.displayWidth,
-        result.videoFrame.displayHeight,
-        CLIPPER_OPTIONS.maxWidth,
-        CLIPPER_OPTIONS.maxHeight,
-      )
-
-      /** 创建缩略图 */
-      const imageBitmap = await createImageBitmap(result.videoFrame, {
+      if (!result)
+        throw new Error('no find frame')
+      const resize = imageUtil.resize(result.videoFrame.displayWidth, result.videoFrame.displayHeight, CLIPPER_OPTIONS.maxWidth, CLIPPER_OPTIONS.maxHeight)
+      const img = await createImageBitmap(result.videoFrame, {
         resizeQuality: 'pixelated',
         resizeWidth: resize.width,
         resizeHeight: resize.height,
       })
-      const thumbnail: ThumbnailFrame = {
-        img: imageBitmap,
-        seekTime,
-        seekBlurTime,
-        frameTime: result.frameTime,
-        consumedTime: result.consumedTime,
+      if (signal.aborted || session !== generation) {
+        img.close()
+        return
       }
-      result.videoFrame.close()
-
-      // DEBUG INFO
-      subLogger.debug(`
-        ## seekThumbnail
-        seekTime: ${seekTime}
-        seekBlurTime: ${seekBlurTime}
-        samplingInterval: ${samplingInterval.value}
-        consumedTime: ${result.consumedTime}
-        frameTime: ${result.frameTime}
-      `)
-
-      setCache(seekBlurTime, thumbnail)
-      // 返回缩略图
+      const thumbnail = { img, seekTime: time, seekBlurTime: time, frameTime: result.frameTime, consumedTime: result.consumedTime }
+      setCache(time, thumbnail)
       return thumbnail
     }
     catch (error) {
-      subLogger.error('seekThumbnail error', error)
-      subLogger.printLogsUsingTable('seekThumbnail error, print logs 👇')
-      throw error
+      if (!signal.aborted && session === generation)
+        throw error
     }
     finally {
+      frame?.close()
       subLogger.clearLogs()
     }
   }
 
-  /**
-   * 处理来自播放器的缩略图请求
-   * @description 处理来自播放器的缩略图请求，如果不是最后一次请求，则返回缓存中的缩略图
-   */
-  const onThumbnailRequest = async (options: {
-    id: string
-    time: number
-    isLast: boolean
-  } = {
-    id: '',
-    time: 0,
-    isLast: false,
-  }): Promise<ThumbnailFrame> => {
-    const { id, time, isLast } = options
-
-    if (Number.isNaN(time)) {
-      throw new TypeError('Invalid time')
-    }
-
-    if (state.value.error) {
-      throw state.value.error
-    }
-
-    /** 计算请求时间 */
-    const seekBlurTime = timeUtil.blurTime(
-      time,
-      samplingInterval.value,
-      clipper.hlsIo.duration,
-    )
-
-    /** 如果缓存中存在，则返回缓存 */
-    const cache = getCache(seekBlurTime)
-    if (cache) {
-      return cache
-    }
-
-    if (!isLast) {
-      return
-    }
-
-    // 请求缩略图
-    return await seekThumbnail(id, time, seekBlurTime)
+  function start(time: number, background: boolean) {
+    const existing = pending.get(time)
+    if (existing)
+      return existing.promise
+    const controller = new AbortController()
+    const session = generation
+    const task = { controller, background, promise: Promise.resolve<ThumbnailFrame>(undefined) }
+    pending.set(time, task)
+    task.promise = seekThumbnail(time, controller.signal).finally(() => {
+      if (pending.get(time) !== task || session !== generation)
+        return
+      pending.delete(time)
+      if (hoverTime === time)
+        hoverTime = undefined
+      pumpBuffer()
+    })
+    return task.promise
   }
 
-  /** 自动加载缩略图 */
-  const autoBuffer = async (id: string) => {
-    if (state.value.error) {
-      throw state.value.error
-    }
-
-    // 如果禁用了自动加载预览图
-    if (preferences.value.autoLoadThumbnails === false) {
+  function cancel(time: number, requeue: boolean) {
+    const task = pending.get(time)
+    if (!task)
       return
-    }
+    pending.delete(time)
+    task.controller.abort()
+    if (requeue && task.background)
+      bufferQueue.push(time)
+  }
 
-    // 如果已经执行过自动加载预览图
-    if (isAutoBufferExecuted.value) {
+  function pumpBuffer() {
+    if (hoverTime !== undefined || !isInited.value)
       return
+    while (pending.size < BUFFER_CONCURRENCY && bufferQueue.length) {
+      const time = bufferQueue.pop()!
+      if (hasCache(time) || pending.has(time))
+        continue
+      void start(time, true).catch(error => logger.warn('缩略图预加载失败', error))
     }
+  }
 
-    // 设置为已执行
-    isAutoBufferExecuted.value = true
+  function prioritize(time: number, signal?: AbortSignal) {
+    detachHoverAbort?.()
+    hoverTime = time
+    for (const key of pending.keys()) {
+      if (key !== time)
+        cancel(key, true)
+    }
+    const abort = () => {
+      if (hoverTime === time) {
+        hoverTime = undefined
+        cancel(time, true)
+        pumpBuffer()
+      }
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    detachHoverAbort = () => signal?.removeEventListener('abort', abort)
+  }
 
-    /** 如果未初始化，则等待初始化完成 */
-    if (!isInited.value && initializePromise) {
+  /** Cache 仅查缓存；Must 在防抖结束后生成。移动时即抢占旧任务。 */
+  const onThumbnailRequest = async (options: Parameters<ThumbnailRequest>[0] & { id: string }): Promise<ThumbnailFrame> => {
+    const { id, time, isLast, type, signal } = options
+    const session = generation
+    if (!Number.isFinite(time))
+      throw new TypeError('Invalid time')
+    if (!isInited.value)
       await initializePromise
+    if (signal?.aborted || session !== generation || currentId.value !== id)
+      return
+    if (state.value.error)
+      throw state.value.error
+    const target = timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)
+    const cache = getCache(target)
+    if (cache) {
+      if (hoverTime !== undefined)
+        cancel(hoverTime, true)
+      detachHoverAbort?.()
+      hoverTime = undefined
+      pumpBuffer()
+      return cache
     }
+    prioritize(target, signal)
+    if (type === 'Cache' || !isLast)
+      return
+    return start(target, false)
+  }
 
-    /** 获取所有缩略图时间点 */
-    const times = chain(array.intervalArray(0, clipper.hlsIo.duration, samplingInterval.value))
+  const autoBuffer = async (id: string) => {
+    if (!preferences.value.autoLoadThumbnails || isAutoBufferExecuted.value)
+      return
+    const session = generation
+    isAutoBufferExecuted.value = true
+    if (!isInited.value)
+      await initializePromise
+    if (session !== generation || id !== currentId.value || !isInited.value)
+      return
+    bufferQueue = chain(array.intervalArray(0, clipper.hlsIo.duration, samplingInterval.value))
+      .map(time => timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration))
+      .uniq()
       .filter(time => !hasCache(time))
       .shuffle()
       .value()
-
-    // 添加任务
-    for (const time of times) {
-      scheduler
-        .add(
-          async () => {
-            const seekTime = timeUtil.blurTime(
-              time,
-              samplingInterval.value,
-              clipper.hlsIo.duration,
-            )
-            // 如果缓存中存在，则不请求
-            if (hasCache(seekTime)) {
-              return null
-            }
-            return await seekThumbnail(id, time, seekTime)
-          },
-          {
-            id: time.toString(),
-            lane: LANE_CONFIG.buffer.name,
-            priority: 1,
-            immediate: true,
-            action: 'unshift',
-          },
-        )
-        .catch((error) => {
-          if (!(error instanceof SchedulerError.QueueCleared)) {
-            throw error
-          }
-        })
-    }
+    pumpBuffer()
   }
 
-  /** clear */
-  const destory = () => {
+  function destory() {
+    generation++
+    currentId.value = undefined
+    detachHoverAbort?.()
+    detachHoverAbort = undefined
+    hoverTime = undefined
+    bufferQueue = []
+    for (const time of pending.keys())
+      cancel(time, false)
     clipper?.destroy()
-    scheduler.clear()
     releaseCache()
     isInited.value = false
     isAutoBufferExecuted.value = false

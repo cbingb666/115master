@@ -169,3 +169,34 @@ it('减弱动态效果时绘制静态圆环，恢复偏好后继续旋转', asyn
   await vi.advanceTimersByTimeAsync(32)
   expect(arc.mock.calls.length).toBeGreaterThan(count)
 })
+
+it('往返移动后只为最后一次停留生成预览', async () => {
+  const request = vi.fn<ThumbnailRequest>().mockResolvedValue(undefined)
+  const { hover } = mount(request)
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(20)
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(20)
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(15)
+  expect(request.mock.calls.filter(([options]) => options.isLast)).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(40)
+  expect(request.mock.calls.filter(([options]) => options.type === 'Must' && options.isLast)).toHaveLength(1)
+})
+
+it('离开后取消生成，迟到的缓存结果不能覆盖新的预览', async () => {
+  let resolveOld!: (value: ThumbnailFrame) => void
+  const request = vi.fn<ThumbnailRequest>().mockImplementationOnce(() => new Promise(resolve => resolveOld = resolve)).mockResolvedValue(frame(20))
+  const { hover, props, host } = mount(request)
+  await hover(10)
+  const signal = request.mock.calls[0]![0].signal
+  props.visible = false
+  await nextTick()
+  expect(signal?.aborted).toBe(true)
+  await hover(20)
+  resolveOld(frame(10))
+  await nextTick()
+  await nextTick()
+  expect(host.textContent).toContain('00:20')
+  expect(host.textContent).not.toContain('00:10')
+})
