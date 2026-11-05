@@ -18,6 +18,15 @@ export function subtitleBackgroundColor(transparency = DEFAULT_SUBTITLE_APPEARAN
   return `rgba(${channels.join(', ')}, ${1 - value / 100})`
 }
 
+export const SUBTITLE_TEXT_COLORS = [
+  { value: '#ffffff', label: '白色' },
+  { value: '#ffda44', label: '黄色' },
+  { value: '#45d6e8', label: '青色' },
+  { value: '#70d65b', label: '绿色' },
+  { value: '#f06b65', label: '红色' },
+  { value: '#b58ae8', label: '紫色' },
+] as const
+
 export const SUBTITLE_OUTLINE_STYLES = [
   { value: 'classic', label: '经典' },
   { value: 'soft', label: '柔和' },

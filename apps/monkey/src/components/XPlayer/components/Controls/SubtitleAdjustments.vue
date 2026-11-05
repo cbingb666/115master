@@ -57,8 +57,21 @@
             </label>
           </div>
         </fieldset>
-        <label :for="`${id}-text-color`" class="subtitle-appearance-label">字幕颜色</label>
-        <input :id="`${id}-text-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.textColor ?? defaultAppearance.textColor" @input="changeColor('textColor', $event)">
+        <fieldset class="col-span-3 flex items-start gap-3">
+          <legend class="sr-only">
+            字幕颜色
+          </legend>
+          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">字幕颜色</span>
+          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+            <label v-for="option in SUBTITLE_TEXT_COLORS" :key="option.value" class="relative cursor-pointer">
+              <input type="radio" :name="`${id}-text-color`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="(appearance.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value" @change="changeTextColor(option.value)">
+              <span class="peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">
+                <span aria-hidden="true" class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset" :style="{ backgroundColor: option.value }" />
+                {{ option.label }}
+              </span>
+            </label>
+          </div>
+        </fieldset>
         <label :for="`${id}-size`" class="subtitle-appearance-label">字体大小</label>
         <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字体大小" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
@@ -86,7 +99,7 @@ import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { Button, Input } from '@115master/ui'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 import { I, Icon } from '@/icons'
 import SubtitleText from '../Subtitle/SubtitleText.vue'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
@@ -144,7 +157,11 @@ function changeOpacity(event: Event) {
   ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, backgroundTransparency: 100 - Math.min(100, Math.max(0, value)) })
 }
 
-function changeColor(key: 'textColor' | 'backgroundColor', event: Event) {
+function changeTextColor(textColor: typeof SUBTITLE_TEXT_COLORS[number]['value']) {
+  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, textColor })
+}
+
+function changeColor(key: 'backgroundColor', event: Event) {
   const value = (event.target as HTMLInputElement).value
   if (/^#[\da-f]{6}$/i.test(value))
     ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: value })

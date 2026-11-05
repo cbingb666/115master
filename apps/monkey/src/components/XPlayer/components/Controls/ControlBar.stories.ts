@@ -1150,19 +1150,19 @@ Subtitles.test('previews subtitle colors, preserves them across styles and reset
   const panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('button', { name: '选项' }))
   await userEvent.click(panel.getByRole('radio', { name: '底色' }))
-  const textColor = panel.getByLabelText('字幕颜色')
+  const textColor = panel.getByRole('radio', { name: '白色' })
   const backgroundColor = panel.getByLabelText('背景颜色')
-  await expect(textColor).toHaveValue('#ffffff')
+  await expect(textColor).toBeChecked()
   await expect(backgroundColor).toHaveValue('#000000')
-  fireEvent.input(textColor, { target: { value: '#ffff00' } })
+  await userEvent.click(panel.getByRole('radio', { name: '黄色' }))
   fireEvent.input(backgroundColor, { target: { value: '#123456' } })
   const preview = panel.getByText('这是一段字幕预览')
-  await waitFor(() => expect(getComputedStyle(preview).color).toBe('rgb(255, 255, 0)'))
+  await waitFor(() => expect(getComputedStyle(preview).color).toBe('rgb(255, 218, 68)'))
   await waitFor(() => expect(getComputedStyle(preview).backgroundColor).toBe('rgba(18, 52, 86, 0.5)'))
   fireEvent.input(panel.getByRole('slider', { name: '字幕底色不透明度' }), { target: { value: '75' } })
   await waitFor(() => expect(getComputedStyle(preview).backgroundColor).toBe('rgba(18, 52, 86, 0.75)'))
   await userEvent.click(panel.getByRole('radio', { name: '描边' }))
-  await expect(getComputedStyle(preview).color).toBe('rgb(255, 255, 0)')
+  await expect(getComputedStyle(preview).color).toBe('rgb(255, 218, 68)')
   await expect(getComputedStyle(preview).backgroundColor).toBe('rgba(0, 0, 0, 0)')
   await userEvent.click(panel.getByRole('radio', { name: '底色' }))
   await expect(panel.getByLabelText('背景颜色')).toHaveValue('#123456')
@@ -1170,7 +1170,7 @@ Subtitles.test('previews subtitle colors, preserves them across styles and reset
   await expect(panel.getByRole('radio', { name: '经典' })).toBeChecked()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
   await userEvent.click(panel.getByRole('radio', { name: '底色' }))
-  await expect(panel.getByLabelText('字幕颜色')).toHaveValue('#ffffff')
+  await expect(panel.getByRole('radio', { name: '白色' })).toBeChecked()
   await expect(panel.getByLabelText('背景颜色')).toHaveValue('#000000')
   await expect(getComputedStyle(preview).color).toBe('rgb(255, 255, 255)')
   await expect(getComputedStyle(preview).backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
@@ -1545,4 +1545,29 @@ Subtitles.test('opens options from subtitle reading and returns to the same cont
   await waitFor(() => expect(canvas.getByRole('button', { name: '选项' })).toHaveFocus())
   await userEvent.click(canvas.getByRole('button', { name: '返回字幕列表' }))
   await waitFor(() => expect(canvas.getByRole('button', { name: '查看 English' })).toHaveFocus())
+})
+
+Subtitles.test('chooses six subtitle color presets without a custom picker', async ({ canvasElement }) => {
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '选项' }))
+  const colors = within(panel.getByRole('group', { name: '字幕颜色' }))
+  await expect(colors.getAllByRole('radio')).toHaveLength(6)
+  await expect(panel.queryByText('自定义', { exact: true })).not.toBeInTheDocument()
+  const preview = panel.getByText('这是一段字幕预览')
+  for (const [name, rgb] of [
+    ['黄色', '255, 218, 68'],
+    ['青色', '69, 214, 232'],
+    ['绿色', '112, 214, 91'],
+    ['红色', '240, 107, 101'],
+    ['紫色', '181, 138, 232'],
+    ['白色', '255, 255, 255'],
+  ]) {
+    await userEvent.click(colors.getByRole('radio', { name }))
+    await expect(colors.getByRole('radio', { name })).toBeChecked()
+    await waitFor(() => expect(getComputedStyle(preview).color).toBe(`rgb(${rgb})`))
+    await expect(panel.getByRole('radio', { name: '经典' })).toBeChecked()
+  }
+  colors.getByRole('radio', { name: '白色' }).focus()
+  await userEvent.keyboard('{ArrowRight}')
+  await expect(colors.getByRole('radio', { name: '黄色' })).toBeChecked()
 })
