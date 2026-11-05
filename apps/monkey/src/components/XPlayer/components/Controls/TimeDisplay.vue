@@ -17,15 +17,14 @@ const { playerCore } = usePlayerContext()
 
 const styles = clsx({
   root: [
-    'flex justify-center select-none',
+    'flex flex-none items-center justify-center whitespace-nowrap select-none',
     'px-2',
-    'min-w-38',
-    'text-lg',
+    'h-11 w-44',
+    'text-[17px]',
     'text-base-content',
     'tracking-tight',
     'font-medium',
     'app-font-time',
-    '[&>span]:align-middle',
   ],
 })
 </script>
