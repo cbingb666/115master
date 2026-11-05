@@ -108,6 +108,7 @@ export default defineComponent({
             inert={!visit.entry.active.value}
             aria-hidden={!visit.entry.active.value || undefined}
             class={['absolute inset-0 transition-none', visit.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+            style={{ contentVisibility: visit.entry.active.value ? 'visible' : 'hidden' }}
           >
             <FileBrowserView
               title={props.title}

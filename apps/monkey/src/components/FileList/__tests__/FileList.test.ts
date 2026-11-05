@@ -98,3 +98,32 @@ it('在空态展示恢复操作，恢复列表后移除空态', async () => {
   expect(root.querySelector('button')).toBeNull()
   expect(root.querySelector('[role="list"]')).not.toBeNull()
 })
+
+it('挂载列表时在条目内容全部写入后测量行高', async () => {
+  const measured: { rows: number, items: number }[] = []
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute('data-index')) {
+      measured.push({
+        rows: this.parentElement!.querySelectorAll('[data-index]').length,
+        items: this.parentElement!.querySelectorAll('[data-probe-file]').length,
+      })
+    }
+    return 100
+  })
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp({
+    render: () => h(FileList, {
+      items: Array.from({ length: 30 }, (_, index) => ({ fc: 1, fid: String(index), n: `文件 ${index}` } as Share.Entity.FilesItem)),
+    }, {
+      item: ({ item }: { item: Share.Entity.FilesItem }) => h('article', { 'data-probe-file': '' }, item.n),
+    }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+  await nextTick()
+
+  expect(measured.length).toBeGreaterThan(0)
+  measured.forEach(({ rows, items }) => expect(items).toBe(rows))
+})

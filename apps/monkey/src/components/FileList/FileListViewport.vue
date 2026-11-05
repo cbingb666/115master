@@ -59,7 +59,7 @@ import type { VNodeChild } from 'vue'
 import { Empty, Progress, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { group } from './layout'
 
@@ -295,9 +295,27 @@ function handleFocusout(event: FocusEvent) {
   focus.value = undefined
 }
 
+const measurements = new Set<HTMLElement | null>()
+
 function measure(value: MaybeElement) {
   if (!props.active)
     return
-  virtualizer().measureElement((unrefElement(value) as HTMLElement | null | undefined) ?? null)
+  measurements.add((unrefElement(value) as HTMLElement | null | undefined) ?? null)
 }
+
+/** ref 在网格内容写入期间触发；等整批 DOM 完成后读尺寸，避免逐行强制布局。 */
+function measureRows() {
+  const elements = [...measurements]
+  measurements.clear()
+  if (!props.active)
+    return
+  const list = virtualizer()
+  elements.forEach((element) => {
+    if (element === null || element.isConnected)
+      list.measureElement(element)
+  })
+}
+
+onMounted(measureRows)
+onUpdated(measureRows)
 </script>

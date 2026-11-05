@@ -1498,6 +1498,8 @@ Navigation.test('retains dialog directory views on back and restores the underly
   await expect(second.querySelector('[data-file-browser-path]')).toHaveTextContent('目录 B')
   await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 4 次')
   await expect(first).toHaveAttribute('inert')
+  // 保留节点供后退恢复，但浏览器应跳过失活页面的内容渲染。
+  await expect(folder!.checkVisibility()).toBe(false)
   await expect(dialog.querySelector('[data-file-browser-pagination] [aria-current="page"]')).toHaveTextContent('1')
 
   await userEvent.click(within(second).getByRole('button', { name: '后退' }))
@@ -1612,6 +1614,7 @@ Navigation.test('retains the actual drive page on back and only refreshes direct
   await waitFor(() => expect(canvas.getByText('B-文件-1.png')).toBeVisible())
   await expect(canvas.getByLabelText('列表请求次数')).toHaveTextContent('列表请求 2 次')
   await expect(first).toHaveAttribute('inert')
+  await expect(row!.checkVisibility()).toBe(false)
 
   await userEvent.click(canvas.getByRole('button', { name: '后退一步' }))
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/a'))

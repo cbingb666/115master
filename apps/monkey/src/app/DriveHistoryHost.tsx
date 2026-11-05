@@ -26,17 +26,19 @@ const Visit = defineComponent({
     watch(props.entry.refresh, () => {
       void store.refresh()
     })
-    /** 后代的 visibility 过渡可能延迟隐藏；opacity 即时关闭整个子树的绘制。 */
+    /** 在滚动容器外跳过失活子树的渲染，保留其布局缓存与滚动位置。 */
     return () => (
-      <div
-        ref={scroll}
-        data-app-drive-entry={props.entry.id}
-        data-app-drive-active={props.entry.active.value ? 'true' : 'false'}
-        aria-hidden={!props.entry.active.value || undefined}
-        inert={!props.entry.active.value}
-        class={['absolute inset-0 overflow-y-auto overscroll-contain transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
-      >
-        <Drive getScrollElement={() => scroll.value} />
+      <div class="absolute inset-0" style={{ contentVisibility: props.entry.active.value ? 'visible' : 'hidden' }}>
+        <div
+          ref={scroll}
+          data-app-drive-entry={props.entry.id}
+          data-app-drive-active={props.entry.active.value ? 'true' : 'false'}
+          aria-hidden={!props.entry.active.value || undefined}
+          inert={!props.entry.active.value}
+          class={['absolute inset-0 overflow-y-auto overscroll-contain transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+        >
+          <Drive getScrollElement={() => scroll.value} />
+        </div>
       </div>
     )
   },
