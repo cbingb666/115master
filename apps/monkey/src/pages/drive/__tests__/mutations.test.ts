@@ -142,7 +142,17 @@ async function setup() {
   vi.mocked(file.getShortcuts).mockResolvedValue({ state: true, data: { list: [] } } as never)
   vi.mocked(drive115.tag.setFileLabels).mockResolvedValue({ state: true } as never)
   modal.confirm.mockResolvedValue(true)
-  modal.prompt.mockResolvedValue('renamed')
+  modal.open.mockImplementation((options) => {
+    let close!: () => void
+    const closed = new Promise<void>(resolve => close = resolve)
+    if (options.title === '重命名') {
+      void Promise.resolve().then(async () => {
+        options.content().props.onInput('renamed')
+        await options.content().props.onSubmit()
+      })
+    }
+    return { closed, close }
+  })
   modal.pick.mockResolvedValue({ cid: '10' })
   const store = useDriveStore()
   await vi.waitFor(() => expect(store.items).toHaveLength(2))

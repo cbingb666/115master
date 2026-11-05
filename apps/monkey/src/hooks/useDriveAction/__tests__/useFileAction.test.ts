@@ -38,7 +38,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function mount(viewType: 'list' | 'card' = 'list') {
+function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a', n: 'file-a.txt', ico: 'txt', iv: 0, pc: 'pick-a' } as Share.Entity.FilesItem) {
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
@@ -46,7 +46,7 @@ function mount(viewType: 'list' | 'card' = 'list') {
   const child = defineComponent({
     setup() {
       const action = useFileAction()
-      const data = ref({ fc: 1, fid: 'file-a', n: 'file-a.txt', ico: 'txt', iv: 0, pc: 'pick-a' } as Share.Entity.FilesItem)
+      const data = ref(item)
       const checked = ref(false)
       return () => h('div', [
         h('button', { onClick: async () => {
@@ -54,7 +54,7 @@ function mount(viewType: 'list' | 'card' = 'list') {
           if (name)
             data.value.n = name
         } }, '重命名文件'),
-        h(FileItem, { data: data.value, viewType, selectMode: true, checked: checked.value, onChecked: value => checked.value = value }),
+        data.value.fc === 0 ? h('span', data.value.n) : h(FileItem, { data: data.value, viewType, selectMode: true, checked: checked.value, onChecked: value => checked.value = value }),
       ])
     },
   })
@@ -75,7 +75,7 @@ it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重
   const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  screen.getByRole('button', { name: '确认' }).click()
+  screen.getByRole('button', { name: '保存' }).click()
   await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('文件名不能为空'))
   expect(screen.getByRole('textbox', { name: '文件名' })).toBe(input)
   expect(api.batchRenameFiles).not.toHaveBeenCalled()
@@ -83,9 +83,9 @@ it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('文件名不能为空')
   input.value = 'renamed'
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  screen.getByRole('button', { name: '确认' }).click()
+  screen.getByRole('button', { name: '保存' }).click()
   await vi.waitFor(() => expect(screen.getByRole('link', { name: 'renamed.txt' })).toBeDefined())
-  expect(api.batchRenameFiles).toHaveBeenCalledExactlyOnceWith({ 'files_new_name[file-a]': 'renamed' })
+  expect(api.batchRenameFiles).toHaveBeenCalledExactlyOnceWith({ 'files_new_name[file-a]': 'renamed.txt' })
   expect(screen.queryByRole('textbox', { name: '文件名' })).toBeNull()
 })
 
@@ -99,6 +99,98 @@ it.each(['list', 'card'] as const)('%s 视图通过文件名识别选择框并�
   const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
   input.value = 'renamed'
   input.dispatchEvent(new Event('input', { bubbles: true }))
-  screen.getByRole('button', { name: '确认' }).click()
+  screen.getByRole('button', { name: '保存' }).click()
   await vi.waitFor(() => expect(screen.getByRole('checkbox', { name: '选择 renamed.txt' })).toBe(checkbox))
+})
+
+it('打开时选中原名，固定显示后缀，未修改直接保存不请求', async () => {
+  const screen = mount()
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
+  await vi.waitFor(() => expect(document.activeElement).toBe(input))
+  expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('file-a')
+  expect(screen.getByText('.txt')).toBeDefined()
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  expect(api.batchRenameFiles).not.toHaveBeenCalled()
+})
+
+it('请求失败保留输入，重试成功才关闭', async () => {
+  api.batchRenameFiles.mockResolvedValueOnce({ state: false, message: '名称已存在' })
+  const screen = mount()
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
+  input.value = '旅行'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('名称已存在'))
+  expect(input.isConnected).toBe(true)
+  expect(input.value).toBe('旅行')
+  screen.getByRole('button', { name: '重试' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  expect(api.batchRenameFiles).toHaveBeenCalledTimes(2)
+})
+
+it('重复后缀按需展示结果，可明确移除', async () => {
+  const screen = mount()
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
+  input.value = '旅行.txt'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await vi.waitFor(() => expect(screen.getByText('将保存为：旅行.txt.txt')).toBeDefined())
+  screen.getByRole('button', { name: '去掉重复后缀' }).click()
+  await vi.waitFor(() => expect(input.value).toBe('旅行'))
+  expect(screen.queryByText('将保存为：旅行.txt.txt')).toBeNull()
+  screen.getByRole('button', { name: '取消' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+})
+
+it('文件夹名称中的句点完整编辑与提交', async () => {
+  const screen = mount('list', { fc: 0, cid: 'folder-a', n: '旅行.2026' } as Share.Entity.FilesItem)
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件夹名称' })
+  expect(input.value).toBe('旅行.2026')
+  input.value = '旅行.2027'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(api.batchRenameFiles).toHaveBeenCalledWith({ 'files_new_name[folder-a]': '旅行.2027' }))
+  await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+})
+
+it('中文选字不提交，Enter 保存期间防止重复提交并保留弹窗', async () => {
+  let finish!: (value: { state: boolean, data: Record<string, string> }) => void
+  api.batchRenameFiles.mockReturnValueOnce(new Promise(resolve => finish = resolve))
+  const screen = mount()
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
+  input.value = '旅行'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+  expect(api.batchRenameFiles).not.toHaveBeenCalled()
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await vi.waitFor(() => expect(input.readOnly).toBe(true))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  expect(api.batchRenameFiles).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '取消' }).disabled).toBe(true)
+  finish({ state: true, data: { 'file-a': '旅行（服务端）.txt' } })
+  await vi.waitFor(() => expect(screen.getByRole('link', { name: '旅行（服务端）.txt' })).toBeDefined())
+})
+
+it('换行原位校验，网络异常保留输入并可重试', async () => {
+  api.batchRenameFiles.mockRejectedValueOnce(new Error('network'))
+  const screen = mount()
+  screen.getByRole('button', { name: '重命名文件' }).click()
+  const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
+  input.value = '旅行\n日落'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('不能包含换行'))
+  expect(api.batchRenameFiles).not.toHaveBeenCalled()
+  input.value = '旅行'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('保存失败'))
+  expect(input.value).toBe('旅行')
+  screen.getByRole('button', { name: '重试' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
 })

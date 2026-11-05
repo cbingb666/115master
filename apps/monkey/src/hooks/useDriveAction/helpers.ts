@@ -1,5 +1,4 @@
 import type { Share } from '@115master/drive115'
-import { string } from '@115master/utils'
 import { getFilesItemId } from '@/utils/filesItem'
 
 /** 获取文件ID */
@@ -7,14 +6,18 @@ export function getFileIds(items: Share.Entity.FilesItem[]): string[] {
   return items.map(item => getFilesItemId(item))
 }
 
-/**
- * 拼接重命名后的完整文件名。
- * 115 重命名对话框仅编辑文件名主体（已去扩展名），服务端保留原扩展名；
- * 本地预测需把输入与原扩展名拼回，避免与最终服务端结果不一致。
- */
-export function composeRenamedName(oldName: string, input: string): string {
-  const ext = oldName.slice(string.removeFileExtension(oldName).length)
-  return `${input}${ext}`
+/** 拆分重命名的可编辑名称与固定扩展名；文件夹完整编辑。 */
+export function splitRenameName(item: Pick<Share.Entity.FilesItem, 'fc' | 'n'>): { name: string, extension: string } {
+  const dot = item.n.lastIndexOf('.')
+  if (item.fc === 0 || dot <= 0 || dot === item.n.length - 1)
+    return { name: item.n, extension: '' }
+
+  return { name: item.n.slice(0, dot), extension: item.n.slice(dot) }
+}
+
+/** 与官方重命名请求一致，将主体与固定后缀拼为完整名称后提交。 */
+export function composeRenamedName(item: Pick<Share.Entity.FilesItem, 'fc' | 'n'>, input: string): string {
+  return `${input}${splitRenameName(item).extension}`
 }
 
 /** 汇总批量操作中的错误消息。 */
