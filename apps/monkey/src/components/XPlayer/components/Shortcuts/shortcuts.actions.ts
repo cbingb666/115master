@@ -475,7 +475,7 @@ const OTHER_ACTION_MAP = withGroup({
    * 统计信息
    */
   statistics: {
-    name: 'Statistics',
+    name: '统计信息',
     keydown: (ctx) => {
       ctx.statistics.visible.value
         = !ctx.statistics.visible.value

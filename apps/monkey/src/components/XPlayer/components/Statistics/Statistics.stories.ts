@@ -1,66 +1,94 @@
-import type { XPlayerProps } from '../../types'
+import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import { Button } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ref, shallowReactive, shallowRef } from 'vue'
+import { provide, ref } from 'vue'
 import preview from '../../../../../.storybook/preview'
-import { usePlayerProvide } from '../../hooks/usePlayerProvide'
+import { PlayerCoreType } from '../../hooks/playerCore/types'
+import { PlayerSymbol } from '../../hooks/usePlayerProvide'
+import { useStatistics } from '../../hooks/useStatistics'
 import Statistics from './index.vue'
 
-const meta = preview.meta({
+const sourceUrl = `https://media.example.test/${'long-path/'.repeat(16)}video.mkv`
+const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'native' | 'shortAddress' | 'loading' | 'hls' | 'waiting' | 'buffering' } }>().meta({
   title: 'UI/XPlayer/Statistics',
   component: Statistics,
   tags: ['autodocs', 'test'],
+  args: { scenario: 'empty' },
   parameters: {
     controls: { disable: true },
-    docs: {
-      description: {
-        component: '播放器统计信息面板，通过右上角图标关闭；底部不提供重复的关闭操作。',
-      },
-    },
+    docs: { description: { component: '查看视频源、媒体流与内核运行数据，用于排查播放问题；播放参数直接显示，长地址按需展开，查看不会切换媒体流。' } },
   },
-  render: () => ({
+  render: args => ({
     components: { Button, Statistics },
     setup() {
-      const root = shallowRef<HTMLDivElement | null>(null)
-      const props = shallowReactive<XPlayerProps>({
-        sources: ref([]),
-        subtitles: ref([]),
-        subtitlesReady: ref(true),
-        subtitlesLoading: ref(false),
-        showPlaylist: false,
-        volume: 60,
-        muted: false,
-        playbackRate: 1,
-        autoLoadThumbnails: false,
-        autoPlay: false,
-        disabledHDR: false,
-        thumbnailsSamplingInterval: 10,
-        shortcutsPreference: { actionKeyBindings: {} },
-        longPressPlaybackRate: 15,
-        seekSeconds: 5,
-        highSpeedSeekSeconds: 30,
-        percentageSeek: 10,
-      })
-      const ctx = usePlayerProvide({ rootRef: root, playerElementRef: shallowRef(null) }, props, () => {})
-      ctx.statistics.visible.value = true
-      return { root, statistics: ctx.statistics }
+      const statistics = useStatistics()
+      statistics.visible.value = true
+      /** 仅提供面板读取的上下文，避免初始化播放器和访问真实媒体。 */
+      const core = args.scenario === 'empty'
+        ? undefined
+        : {
+            type: args.scenario === 'hls' ? PlayerCoreType.Hls : ['native', 'buffering'].includes(args.scenario) ? PlayerCoreType.Native : PlayerCoreType.AvPlayer,
+            loaded: !['loading', 'error'].includes(args.scenario),
+            isLoading: ['loading', 'buffering'].includes(args.scenario),
+            videoWidth: ['loading', 'error'].includes(args.scenario) ? 0 : 1920,
+            videoHeight: ['loading', 'error'].includes(args.scenario) ? 0 : 1080,
+            videoStreamId: 0,
+            audioStreamId: 1,
+            subtitleStreamId: null,
+            streams: ['loading', 'error'].includes(args.scenario)
+              ? []
+              : [
+                  { id: 0, mediaType: 'Video', metadata: { title: '主画面' }, codecparProxy: { codecId: 27 } },
+                  { id: 1, mediaType: 'Audio', metadata: { language: 'zh' }, codecparProxy: { codecId: 86018, chLayout: { nbChannels: 2 } } },
+                  { id: 2, mediaType: 'Audio', metadata: { title: '备用音轨', language: 'en' }, codecparProxy: { codecId: 86018 } },
+                ],
+            isSupportStream: () => true,
+            stats: ['native', 'hls', 'waiting', 'loading', 'error', 'buffering'].includes(args.scenario)
+              ? undefined
+              : {
+                  width: 1920,
+                  height: 1080,
+                  videocodec: 'H.264',
+                  audiocodec: 'AAC',
+                  videoRenderFramerate: 24,
+                  audioCurrentTime: 1200,
+                  videoCurrentTime: 1200,
+                },
+            loadError: args.scenario === 'error' ? new Error('无法解码视频帧：示例诊断信息') : undefined,
+          }
+      provide(PlayerSymbol, {
+        statistics,
+        playerCore: ref(core),
+        source: { current: ref(args.scenario === 'empty'
+          ? null
+          : {
+              name: '示例视频 · 长片名与多音轨测试.mkv',
+              type: args.scenario === 'hls' ? 'hls' : 'auto',
+              extension: args.scenario === 'hls' ? 'm3u8' : 'mkv',
+              url: args.scenario === 'shortAddress' ? 'https://example.test/v.mp4' : sourceUrl,
+            }) },
+      } as unknown as PlayerContext)
+      return { statistics }
     },
-    template: `
-      <div ref="root">
-        <Button @click="statistics.toggleVisible">打开 Statistics</Button>
-        <Statistics />
-      </div>
-    `,
+    template: '<div><Button @click="statistics.toggleVisible">打开统计信息</Button><Statistics /></div>',
   }),
 })
 
-export const Default = meta.story({ name: '统计信息' })
+export const Default = meta.story({ name: '未加载视频' })
+export const Loading = meta.story({ name: '等待视频加载', args: { scenario: 'loading' } })
+export const Playing = meta.story({ name: '多媒体流与长地址', args: { scenario: 'playing' } })
+export const LoadError = meta.story({ name: '加载失败', args: { scenario: 'error' } })
+export const ShortAddress = meta.story({ name: '单行视频地址', args: { scenario: 'shortAddress' } })
+export const Hls = meta.story({ name: 'HLS 播放信息', args: { scenario: 'hls' } })
+export const WaitingStatistics = meta.story({ name: '等待统计数据', args: { scenario: 'waiting' } })
+export const Buffering = meta.story({ name: '播放中缓冲', args: { scenario: 'buffering' } })
+export const Native = meta.story({ name: '原生内核', args: { scenario: 'native' } })
 
 Default.test('closes from the sole icon button in the upper right', async ({ canvasElement }) => {
   const page = within(document.body)
-  const dialog = await page.findByRole('dialog', { name: 'Statistics' })
+  const dialog = await page.findByRole('dialog', { name: '统计信息' })
   const close = within(dialog).getByRole('button', { name: '关闭' })
-  const heading = within(dialog).getByRole('heading', { name: 'Statistics' })
+  const heading = within(dialog).getByRole('heading', { name: '统计信息' })
   await expect(within(dialog).getAllByRole('button')).toHaveLength(1)
   await expect(close).toHaveTextContent(/^$/)
   await waitFor(() => {
@@ -68,11 +96,129 @@ Default.test('closes from the sole icon button in the upper right', async ({ can
     expect(close.getBoundingClientRect().right).toBeGreaterThan(heading.getBoundingClientRect().right - 20)
   })
   await userEvent.click(close)
-  await waitFor(() => expect(page.queryByRole('dialog', { name: 'Statistics' })).not.toBeInTheDocument())
+  await waitFor(() => expect(page.queryByRole('dialog', { name: '统计信息' })).not.toBeInTheDocument())
 
-  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开 Statistics' }))
-  const reopened = await page.findByRole('dialog', { name: 'Statistics' })
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开统计信息' }))
+  const reopened = await page.findByRole('dialog', { name: '统计信息' })
   within(reopened).getByRole('button', { name: '关闭' }).focus()
   await userEvent.keyboard('{Enter}')
-  await waitFor(() => expect(page.queryByRole('dialog', { name: 'Statistics' })).not.toBeInTheDocument())
+  await waitFor(() => expect(page.queryByRole('dialog', { name: '统计信息' })).not.toBeInTheDocument())
+})
+
+Default.test('explains why statistics are unavailable', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByRole('status')).toHaveTextContent('还没有打开视频')
+  await expect(canvas.getByText('打开视频后，可以在这里查看播放信息。')).toBeVisible()
+  await expect(canvas.queryByRole('region', { name: '播放信息' })).not.toBeInTheDocument()
+  await expect(canvas.queryByText('未知')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('未初始化')).not.toBeInTheDocument()
+})
+
+Playing.test('shows all playback details directly and expands the address with the keyboard', async () => {
+  const { userEvent: native } = await import('vitest/browser')
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByText('1920 × 1080')).toBeVisible()
+  await expect(within(canvas.getByRole('region', { name: '播放信息' })).getByText('H.264', { exact: true })).toBeVisible()
+  await expect(canvas.getByText('24 帧/秒')).toBeVisible()
+  await expect(canvas.queryByRole('heading', { name: '更多信息' })).not.toBeInTheDocument()
+  await expect(within(canvas.getByRole('region', { name: '播放信息' })).getByText('AvPlayer')).toBeVisible()
+  await expect(canvas.getByText('videoRenderFramerate')).toBeVisible()
+  await expect(canvas.getAllByText('编解码器 ID')[0]).toBeVisible()
+  await expect(canvas.queryByText('技术详情', { exact: true })).not.toBeInTheDocument()
+  const video = canvas.getByRole('region', { name: '视频 · ID 0' })
+  await expect(within(video).getByText('使用中')).toBeVisible()
+  await expect(within(canvas.getByRole('region', { name: '音频 · ID 2' })).queryByText('使用中')).not.toBeInTheDocument()
+  const address = canvas.getByText(sourceUrl)
+  await expect(address).toBeVisible()
+  const expand = await canvas.findByRole('button', { name: '展开视频源地址' })
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  const collapsedHeight = address.clientHeight
+  await expect(address.scrollWidth).toBeGreaterThan(address.clientWidth)
+  expand.focus()
+  await native.keyboard('{Enter}')
+  await waitFor(() => expect(expand).toHaveAttribute('aria-expanded', 'true'))
+  await expect(address.clientHeight).toBeGreaterThan(collapsedHeight)
+  await userEvent.click(canvas.getByRole('button', { name: '收起视频源地址' }))
+  await waitFor(() => expect(address.clientHeight).toBe(collapsedHeight))
+  await expect(canvas.getByText('videoRenderFramerate')).toBeVisible()
+  await expect(canvas.getByText('音画时间差（A−V）')).toBeVisible()
+})
+
+LoadError.test('focuses on the failure and reveals diagnostic information on request', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByRole('alert')).toHaveTextContent('视频没能打开')
+  await expect(canvas.queryByRole('region', { name: '播放信息' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('region', { name: '媒体流' })).not.toBeInTheDocument()
+  const message = canvas.getByText('Error: 无法解码视频帧：示例诊断信息')
+  await expect(message).not.toBeVisible()
+  await userEvent.click(canvas.getByText('错误详情'))
+  await expect(message).toBeVisible()
+  await expect(canvas.getByText('示例视频 · 长片名与多音轨测试.mkv')).toBeVisible()
+})
+
+Loading.test('shows the loading state without exposing incomplete statistics', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByRole('status')).toHaveTextContent('正在加载视频')
+  await expect(canvas.getByRole('status')).toHaveAttribute('aria-busy', 'true')
+  await expect(canvas.queryByRole('region', { name: '播放信息' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('region', { name: '媒体流' })).not.toBeInTheDocument()
+})
+
+Native.test('shows available information directly without a missing-data warning', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.queryByRole('status')).not.toBeInTheDocument()
+  const address = canvas.getByText(sourceUrl)
+  await expect(address).toBeVisible()
+  await expect(within(canvas.getByRole('region', { name: '播放信息' })).getByText('Native')).toBeVisible()
+  const expand = await canvas.findByRole('button', { name: '展开视频源地址' })
+  await userEvent.click(expand)
+  await expect(expand).toHaveAttribute('aria-expanded', 'true')
+})
+
+ShortAddress.test('shows a single-line address without an expansion control', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByText('https://example.test/v.mp4')).toBeVisible()
+  await expect(canvas.queryByRole('button', { name: '展开视频源地址' })).not.toBeInTheDocument()
+})
+
+Hls.test('shows the address and available video information without an empty state', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.queryByRole('status')).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
+  await expect(canvas.getByText(sourceUrl)).toBeVisible()
+  await expect(canvas.getByText('1920 × 1080')).toBeVisible()
+})
+
+WaitingStatistics.test('keeps available information visible before statistics arrive', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByRole('region', { name: '播放信息' })).toBeVisible()
+  await expect(canvas.getByText(sourceUrl)).toBeVisible()
+  await expect(canvas.getByText('1920 × 1080')).toBeVisible()
+  await expect(canvas.queryByRole('status')).not.toBeInTheDocument()
+  await expect(canvas.getByRole('region', { name: '视频 · ID 0' })).toBeVisible()
+})
+
+Buffering.test('keeps loaded video information visible while buffering', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '统计信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByText(sourceUrl)).toBeVisible()
+  await expect(canvas.getByText('1920 × 1080')).toBeVisible()
+  await expect(canvas.queryByText('正在加载视频')).not.toBeInTheDocument()
 })

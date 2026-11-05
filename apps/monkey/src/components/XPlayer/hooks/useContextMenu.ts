@@ -27,7 +27,7 @@ export function useContextMenu(ctx: PlayerContext) {
       },
       {
         id: 'statistics',
-        label: 'Statistics',
+        label: '统计信息',
         leading: actionIcon(I.STATISTICS_INFO),
         hint: () => ctx.shortcuts.getShortcutsTip('statistics'),
         onSelect: () => ctx.statistics.toggleVisible(),
