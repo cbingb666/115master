@@ -23,6 +23,7 @@ it('高亮播放时间内的台词，包含起点、排除终点，并支持重�
     render: () => h(SubtitlePreview, {
       items,
       previewId: 'test',
+      currentId: 'test',
       currentTime: currentTime.value,
       load,
     }),
@@ -45,6 +46,124 @@ it('高亮播放时间内的台词，包含起点、排除终点，并支持重�
     const active = highlighted()
     expect(active).toHaveLength(expected.length)
     expected.forEach((text, index) => expect(active[index]).toContain(text))
+  }
+})
+
+it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭字幕时同步更新', async () => {
+  const currentTime = ref<number | undefined>(4)
+  const currentId = ref<string | null>('test')
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:04,000\n第一句\n\n2\n00:00:02,000 --> 00:00:03,000\n重叠台词\n\n3\n00:00:06,000 --> 00:00:08,000\n下一句'])
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: currentId.value,
+      currentTime: currentTime.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(3))
+  const position = () => host.querySelector('p[aria-current="time"]')
+  expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
+  expect(position()?.closest('li')?.textContent).toContain('第一句')
+
+  for (const time of [6, 3.5, 2, 0, 8, undefined]) {
+    currentTime.value = time
+    await nextTick()
+    expect(position()).toBeNull()
+  }
+  currentTime.value = 5
+  await nextTick()
+  expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
+  currentId.value = null
+  await nextTick()
+  expect(position()).toBeNull()
+  currentId.value = 'other'
+  await nextTick()
+  expect(position()).toBeNull()
+})
+
+it('仅在预览的字幕使用中时自动高亮，启用、切换和关闭后立即更新', async () => {
+  const currentId = ref<string | null>('zh')
+  const previewId = ref('en')
+  const items = [{ id: 'zh', label: '简体中文', format: 'srt' }, { id: 'en', label: 'English', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\n当前台词'])
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: previewId.value,
+      currentId: currentId.value,
+      currentTime: 1,
+      canApply: true,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  expect(host.querySelector('[aria-current="time"]')).toBeNull()
+
+  currentId.value = 'en'
+  await nextTick()
+  expect(host.querySelector('[aria-current="time"]')?.textContent).toContain('当前台词')
+
+  currentId.value = null
+  await nextTick()
+  expect(host.querySelector('[aria-current="time"]')).toBeNull()
+
+  currentId.value = 'zh'
+  previewId.value = 'zh'
+  await vi.waitFor(() => expect(host.querySelector('[aria-current="time"]')?.textContent).toContain('当前台词'))
+
+  previewId.value = 'en'
+  await nextTick()
+  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  expect(host.querySelector('[aria-current="time"]')).toBeNull()
+})
+
+it('仅在时间轴有当前台词或间隔位置时显示定位当前', async () => {
+  const currentTime = ref<number>()
+  const currentId = ref<string | null>('test')
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\n第一句\n\n2\n00:00:05,000 --> 00:00:07,000\n第二句'])
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: currentId.value,
+      currentTime: currentTime.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  const locate = () => [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '定位当前')
+  expect(locate()).toBeUndefined()
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
+  for (const [time, available] of [[undefined, false], [0, false], [1, true], [3, true], [5, true], [7, false]] as const) {
+    currentTime.value = time
+    await nextTick()
+    expect(!!locate()).toBe(available)
+  }
+  currentTime.value = 2
+  await nextTick()
+  const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  tabs.find(tab => tab.textContent?.trim() === '原文')!.click()
+  await nextTick()
+  expect(locate()).toBeUndefined()
+  tabs.find(tab => tab.textContent?.trim() === '时间轴')!.click()
+  await nextTick()
+  expect(locate()).toBeDefined()
+  for (const id of [null, 'other']) {
+    currentId.value = id
+    await nextTick()
+    expect(locate()).toBeUndefined()
   }
 })
 

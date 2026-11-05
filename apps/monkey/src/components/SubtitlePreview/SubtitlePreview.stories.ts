@@ -14,7 +14,12 @@ const text: Record<string, string> = {
   other: '[Script Info]\nTitle: 海边来信\n\n[Events]\nDialogue: 0,0:01:08.50,0:01:11.20,Default,,0,0,0,,你还记得第一次来这里的时候吗？',
 }
 
-const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>().meta({
+const longTranscript = Array.from({ length: 30 }, (_, index) => {
+  const minute = String(index).padStart(2, '0')
+  return `${index + 1}\n00:${minute}:00,000 --> 00:${minute}:01,000\n第 ${index + 1} 句台词`
+}).join('\n\n')
+
+const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' } }>().meta({
   title: 'App/SubtitlePreview',
   component: SubtitlePreview,
   args: { items, previewId: 'dual', canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, fixture: 'ready', load: async (id: string) => new Blob([text[id]]) },
@@ -41,7 +46,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
       const load = async (id: string) => {
         if (args.fixture === 'failed' && attempts++ === 0)
           throw new Error('网络不可用')
-        return new Blob([args.fixture === 'empty' ? '' : text[id]])
+        return new Blob([args.fixture === 'empty' ? '' : args.fixture === 'long' && id === 'zh' ? longTranscript : text[id]])
       }
       const seek = (seconds: number) => {
         time.value = seconds
@@ -57,6 +62,7 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' } }>()
       </div>
       <output v-if="args.canApply" class="mt-3 block text-sm" aria-label="当前字幕">{{ currentId }}</output>
       <output v-if="args.canSeek" class="mt-2 block text-sm" aria-label="跳转位置">{{ time ?? '未跳转' }}</output>
+      <button v-if="args.fixture === 'long'" class="btn btn-sm mt-2" @click="time = (time ?? args.currentTime ?? 0) + 60">前进 1 分钟</button>
     `,
   }),
   parameters: {
@@ -121,8 +127,9 @@ export const Player = meta.story({ name: '播放器中的预览', args: { canApp
 Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const first = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
-  await expect(first).toHaveAttribute('aria-current', 'time')
+  await expect(first).not.toHaveAttribute('aria-current')
   await userEvent.click(first)
+  await expect(first).toHaveAttribute('aria-current', 'time')
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('68.5')
   const second = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
   second.focus()
@@ -182,14 +189,119 @@ Player.test('only uses the previewed subtitle after an explicit action', async (
   const apply = canvas.getByRole('button', { name: '使用此字幕' })
   await waitFor(() => expect(apply).toBeEnabled())
   await expect(current).toHaveTextContent('zh')
+  const first = canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  await expect(first).not.toHaveAttribute('aria-current')
   await userEvent.click(apply)
   await expect(current).toHaveTextContent('dual')
+  await expect(first).toHaveAttribute('aria-current', 'time')
   await expect(canvas.getByRole('button', { name: '使用中' })).toHaveAttribute('aria-disabled', 'true')
   await expect(canvas.getByRole('button', { name: '使用中' })).toBeEnabled()
   await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
   await userEvent.selectOptions(canvas.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
   await waitFor(() => expect(canvas.getByRole('button', { name: '使用此字幕' })).toBeEnabled())
   await expect(current).toHaveTextContent('dual')
+  await expect(canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })).not.toHaveAttribute('aria-current')
+})
+
+export const InUse = Player.extend({ name: '使用中的字幕时间轴', args: { previewId: 'zh' } })
+
+InUse.test('shows the current cue immediately and preserves its emphasis while hovered', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const first = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  await expect(first).toHaveAttribute('aria-current', 'time')
+  await expect(within(first).getByText('当前')).toBeVisible()
+  await userEvent.hover(first)
+  await expect(first).toHaveAttribute('aria-current', 'time')
+  await expect(within(first).getByText('当前')).toBeVisible()
+})
+
+export const BetweenCues = InUse.extend({ name: '台词间隔中的播放位置', args: { currentTime: 71.5 } })
+
+BetweenCues.test('marks the gap until seeking to the next cue and clears it for another subtitle', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const position = await canvas.findByRole('img', { name: '播放位置，等待下一句' })
+  await expect(position).toHaveAttribute('aria-current', 'time')
+  await expect(position).toHaveTextContent('')
+  const first = canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  await expect(first).not.toHaveAttribute('aria-current')
+  await expect(first.closest('li')).toContainElement(position)
+  const next = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  const nextTop = next.getBoundingClientRect().top
+  await expect(nextTop - first.getBoundingClientRect().bottom).toBeLessThanOrEqual(1)
+  const marker = position.getBoundingClientRect()
+  await expect(Math.abs((marker.top + marker.bottom) / 2 - nextTop)).toBeLessThanOrEqual(1)
+  await userEvent.selectOptions(canvas.getByRole('combobox'), 'dual')
+  await waitFor(() => expect(canvas.queryByRole('img', { name: '播放位置，等待下一句' })).not.toBeInTheDocument())
+  await userEvent.selectOptions(canvas.getByRole('combobox'), 'zh')
+  await expect(await canvas.findByRole('img', { name: '播放位置，等待下一句' })).toBeVisible()
+  const nextCue = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  nextCue.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(nextCue).toHaveAttribute('aria-current', 'time')
+  await expect(nextCue.getBoundingClientRect().top).toBe(nextTop)
+  await expect(canvas.queryByRole('img', { name: '播放位置，等待下一句' })).not.toBeInTheDocument()
+})
+
+export const LocateCurrent = InUse.extend({ name: '长时间轴定位当前台词', args: { fixture: 'long', currentTime: 900.5 } })
+
+async function checkCurrentPositionCentered(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const locate = await canvas.findByRole('button', { name: '定位当前' })
+  const content = canvas.getByRole('tabpanel')
+  const target = content.querySelector<HTMLElement>('[aria-current="time"]')!
+  const pageScroll = window.scrollY
+  const assertCentered = () => {
+    const bounds = content.getBoundingClientRect()
+    const current = target.getBoundingClientRect()
+    expect(Math.abs((current.top + current.bottom - bounds.top - bounds.bottom) / 2)).toBeLessThan(2)
+  }
+  await waitFor(assertCentered)
+  await expect(canvas.getByRole('button', { name: '关闭字幕内容面板' })).toHaveFocus()
+  content.scrollTop = 0
+  await expect(target.getBoundingClientRect().top).toBeGreaterThan(content.getBoundingClientRect().bottom)
+  await userEvent.click(locate)
+  await waitFor(assertCentered)
+  await expect(locate).toHaveFocus()
+  content.scrollTop = content.scrollHeight
+  await userEvent.keyboard('{Enter}')
+  await waitFor(assertCentered)
+  await expect(window.scrollY).toBe(pageScroll)
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('未跳转')
+}
+
+LocateCurrent.test('centers the current cue with mouse or keyboard without seeking or scrolling the page', async ({ canvasElement }) => {
+  await checkCurrentPositionCentered(canvasElement)
+})
+
+export const LocateBetweenCues = LocateCurrent.extend({ name: '长时间轴定位台词间隔', args: { currentTime: 901.5 } })
+
+LocateBetweenCues.test('centers the current gap marker without seeking', async ({ canvasElement }) => {
+  await checkCurrentPositionCentered(canvasElement)
+})
+
+LocateCurrent.test('centers again when returning to the active timeline and preserves scrolling as playback advances', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const content = canvas.getByRole('tabpanel')
+  await canvas.findByRole('button', { name: '定位当前' })
+  await userEvent.click(canvas.getByRole('tab', { name: '原文' }))
+  await userEvent.click(canvas.getByRole('tab', { name: '时间轴' }))
+  const assertCentered = () => {
+    const target = content.querySelector<HTMLElement>('[aria-current="time"]')!
+    const bounds = content.getBoundingClientRect()
+    const current = target.getBoundingClientRect()
+    expect(Math.abs((current.top + current.bottom - bounds.top - bounds.bottom) / 2)).toBeLessThan(2)
+  }
+  await waitFor(assertCentered)
+  await userEvent.selectOptions(canvas.getByRole('combobox'), 'dual')
+  await waitFor(() => expect(canvas.queryByRole('button', { name: '定位当前' })).not.toBeInTheDocument())
+  await expect(content.scrollTop).toBe(0)
+  await userEvent.selectOptions(canvas.getByRole('combobox'), 'zh')
+  await canvas.findByRole('button', { name: '定位当前' })
+  await waitFor(assertCentered)
+  content.scrollTop = 0
+  await userEvent.click(canvas.getByRole('button', { name: '前进 1 分钟' }))
+  await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toHaveTextContent('第 17 句台词'))
+  await expect(content.scrollTop).toBe(0)
 })
 
 export const OtherFormat = meta.story({ name: '其他格式原文', args: { previewId: 'other' } })

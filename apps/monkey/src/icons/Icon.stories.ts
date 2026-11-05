@@ -201,6 +201,7 @@ export const Gallery: Story = {
           label: '媒体控制',
           icons: [
             { key: 'PLAY', value: I.PLAY },
+            { key: 'JUMP', value: I.JUMP },
             { key: 'PAUSE', value: I.PAUSE },
             { key: 'PREV', value: I.PREV },
             { key: 'NEXT', value: I.NEXT },

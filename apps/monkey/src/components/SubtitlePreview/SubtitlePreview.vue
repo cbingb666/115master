@@ -48,12 +48,12 @@
         </template>
       </Empty>
       <ol v-else-if="mode === 'cues'" class="divide-base-content/10 -mx-2 divide-y">
-        <li v-for="(cue, index) in cues" :key="index">
+        <li v-for="(cue, index) in cues" :key="index" class="relative">
           <component
             :is="canSeek ? 'button' : 'div'"
             :type="canSeek ? 'button' : undefined"
             class="group/cue block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
-            :class="[isCurrentCue(cue) && 'bg-primary/15', canSeek && 'hover:bg-base-content/5 focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
+            :class="[isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5', canSeek && 'focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
             :aria-label="canSeek ? `跳转到 ${cue.start}` : undefined"
             :aria-disabled="canSeek ? seekDisabled : undefined"
             :aria-current="isCurrentCue(cue) ? 'time' : undefined"
@@ -61,13 +61,18 @@
             @click="canSeek && !seekDisabled && $emit('seek', cue.startSeconds)"
           >
             <span class="flex items-center justify-between gap-3">
-              <span class="app-font-time ui-text-muted min-w-0 text-xs">{{ cue.start }} → {{ cue.end }}</span>
-              <Icon v-if="canSeek" :name="I.PLAY" size="xs" class="text-primary shrink-0 opacity-0 transition-opacity duration-150 group-hover/cue:opacity-100 group-focus-visible/cue:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
+              <span class="app-font-time min-w-0 text-xs" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
+              <span v-if="isCurrentCue(cue)" class="text-primary shrink-0 text-xs font-medium">当前</span>
+              <Icon v-else-if="canSeek" :name="I.JUMP" size="xs" class="text-primary shrink-0 opacity-0 transition-opacity duration-150 group-hover/cue:opacity-100 group-focus-visible/cue:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
             </span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
               {{ cue.text }}
             </span>
           </component>
+          <p v-if="gapAfterCue === cue" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-2 bottom-0 left-2 z-10 flex h-1.5 translate-y-1/2 items-center">
+            <span class="bg-primary size-1.5 shrink-0 rounded-full" aria-hidden="true" />
+            <span class="bg-primary/50 h-px flex-1" aria-hidden="true" />
+          </p>
         </li>
       </ol>
       <pre v-else class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{{ text }}</pre>
@@ -80,6 +85,9 @@
       {{ applyError }}
     </p>
     <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--ui-surface-border)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <Button v-if="canLocateCurrent" size="sm" variant="ghost" class="mr-auto rounded-lg" @click="locateCurrent">
+        <Icon :name="I.LOCATION_ON" size="sm" aria-hidden="true" />定位当前
+      </Button>
       <Button size="sm" :variant="canApply ? 'ghost' : 'solid'" class="rounded-lg" :disabled="!blob || loading" @click="download">
         <Icon :name="I.DOWNLOAD" size="sm" aria-hidden="true" />下载
       </Button>
@@ -121,11 +129,30 @@ const item = computed(() => props.items.find(item => item.id === props.previewId
 const currentLabel = computed(() => props.items.find(item => item.id === props.currentId)?.label ?? (props.currentId ? '当前字幕' : '已关闭'))
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
 const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
+const gapAfterCue = computed(() => {
+  const time = props.currentTime
+  if (props.currentId !== props.previewId || time === undefined || !Number.isFinite(time))
+    return undefined
+
+  let previous: SubtitlePreviewCue | undefined
+  let hasNext = false
+  for (const cue of cues.value) {
+    if (cue.startSeconds <= time && time < cue.endSeconds)
+      return undefined
+    if (cue.startSeconds > time)
+      hasNext = true
+    if (cue.endSeconds <= time && (!previous || cue.endSeconds > previous.endSeconds))
+      previous = cue
+  }
+  return hasNext ? previous : undefined
+})
 const preferredMode = shallowRef<'cues' | 'raw'>('cues')
 const mode = computed<'cues' | 'raw'>({
   get: () => preferredMode.value === 'cues' && cues.value.length ? 'cues' : 'raw',
   set: (value: 'cues' | 'raw') => preferredMode.value = value,
 })
+const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value
+  && (!!gapAfterCue.value || cues.value.some(isCurrentCue)))
 const id = useId()
 const views = computed(() => [
   { value: 'cues', label: '时间轴', controls: `${id}-content`, disabled: !cues.value.length },
@@ -138,6 +165,8 @@ watch(text, () => {
   if (content.value)
     content.value.scrollTop = 0
 })
+/** 进入时间轴或载入使用中的字幕后定位一次，不随播放进度反复抢回滚动位置。 */
+watch([mode, text, () => props.currentId], locateCurrent, { flush: 'post' })
 onMounted(async () => {
   await nextTick()
   header.value?.focusClose()
@@ -148,7 +177,25 @@ function selectSubtitle(event: Event) {
 }
 
 function isCurrentCue(cue: SubtitlePreviewCue) {
-  return props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
+  return props.currentId === props.previewId && props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
+}
+
+function locateCurrent() {
+  const container = content.value
+  const target = container?.querySelector<HTMLElement>('[aria-current="time"]')
+  if (!canLocateCurrent.value || !container || !target)
+    return
+
+  const bounds = container.getBoundingClientRect()
+  const scale = bounds.height / container.offsetHeight
+  if (!scale)
+    return
+  // 只滚动台词容器，并消除播放器缩放对居中位置的影响。
+  container.scrollTo({
+    top: container.scrollTop + (target.getBoundingClientRect().top - bounds.top) / scale
+      - container.clientTop - (container.clientHeight - target.offsetHeight) / 2,
+    behavior: 'instant',
+  })
 }
 
 function apply() {

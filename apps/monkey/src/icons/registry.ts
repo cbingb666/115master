@@ -50,6 +50,7 @@ export const I = {
 
   // === 媒体控制 ===
   PLAY: 'ion:play',
+  JUMP: 'ion:return-down-forward',
   PAUSE: 'ion:pause',
   PREV: 'ion:play-back',
   NEXT: 'ion:play-forward',
