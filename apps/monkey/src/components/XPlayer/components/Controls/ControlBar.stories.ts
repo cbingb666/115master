@@ -1228,7 +1228,7 @@ Subtitles.test('sets an exact time offset and resets only the subtitle appearanc
   await expect(panel.getByRole('button', { name: '恢复同步' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeEnabled()
   await userEvent.click(panel.getByRole('button', { name: '恢复显示默认设置' }))
-  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 100 / 底部距离 24 / 样式 outline')
+  await expect(canvas.getByRole('status', { name: '字幕显示偏好' })).toHaveTextContent('字体大小 100 / 底部距离 48 / 样式 outline')
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeVisible()
   await expect(panel.getByRole('button', { name: '恢复显示默认设置' })).toBeDisabled()
   await expect(panel.getByRole('slider', { name: '字幕字体大小' })).toHaveFocus()

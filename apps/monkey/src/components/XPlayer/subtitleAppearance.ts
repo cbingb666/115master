@@ -3,7 +3,7 @@ import type { SubtitleAppearance } from './types'
 
 export const DEFAULT_SUBTITLE_APPEARANCE = {
   size: 100,
-  position: 24,
+  position: 48,
   style: 'outline',
   outlineStyle: 'classic',
   backgroundTransparency: 50,
