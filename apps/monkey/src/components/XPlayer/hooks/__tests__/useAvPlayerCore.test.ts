@@ -13,6 +13,7 @@ const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYING: 'avplayer-playing',
   PAUSED: 'avplayer-paused',
+  ENDED: 'avplayer-ended',
   LOADED: 'avplayer-loaded',
   SEEKING: 'avplayer-seeking',
   SEEKED: 'avplayer-seeked',
@@ -72,8 +73,10 @@ function setup() {
 it('使用外部模块的构造函数和事件初始化播放器并更新播放状态', async () => {
   const { core, container, eventMitt } = setup()
   const onPlaying = vi.fn()
+  const onEnded = vi.fn()
   const onError = vi.fn()
   eventMitt.on('playing', onPlaying)
+  eventMitt.on('ended', onEnded)
   eventMitt.on('error', onError)
   const pending = core.init(container)
   document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
@@ -87,6 +90,11 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(core.paused.value).toBe(false)
   expect(onPlaying).toHaveBeenCalledOnce()
   handlers.get(playerEvents.PAUSED)?.()
+  expect(core.paused.value).toBe(true)
+
+  handlers.get(playerEvents.PLAYING)?.()
+  handlers.get(playerEvents.ENDED)?.()
+  expect(onEnded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ eventMitt }))
   expect(core.paused.value).toBe(true)
 
   handlers.get(playerEvents.LOADED)?.()

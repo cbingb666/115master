@@ -370,6 +370,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
           state.paused.value = true
         })
+        player.on(AVPlayerEvents.ENDED, () => {
+          state.paused.value = true
+          ctx.eventMitt.emit(EVENTS.ENDED, ctx)
+        })
         player.on(AVPlayerEvents.LOADED, () => {
           ctx.eventMitt.emit(EVENTS.LOADED, ctx)
           state.isLoading.value = false
