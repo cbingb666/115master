@@ -23,7 +23,7 @@
         />
 
         <!-- 播放/暂停动画 -->
-        <PlayAnimation />
+        <PlayAnimation v-if="!$slots.overlay" />
 
         <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
 
@@ -55,6 +55,8 @@
 
         <!-- 状态HUD显示 -->
         <HUD />
+
+        <slot name="overlay" />
 
         <!-- 错误提示 -->
         <ErrorStatusFeedback
@@ -146,6 +148,7 @@ defineSlots<{
   headerDetails?: (props: { ctx: PlayerContext }) => void
   /** 头部右侧插槽 */
   headerRight: (props: { ctx: PlayerContext }) => void
+  overlay?: () => void
 }>()
 
 const styles = clsx({

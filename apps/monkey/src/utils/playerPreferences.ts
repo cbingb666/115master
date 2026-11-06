@@ -14,6 +14,7 @@ export interface PlayerPreferences {
   thumbnailsSamplingInterval: number
   autoPlay: boolean
   autoPlayNext: boolean
+  autoPlayNextCountdownSeconds: number
   quality: number
   shortcutsPreference: ShortcutsPreference
   longPressPlaybackRate: number
@@ -22,6 +23,12 @@ export interface PlayerPreferences {
   percentageSeek: number
   subtitleAppearance: SubtitleAppearance
 }
+
+export const AUTO_PLAY_NEXT_COUNTDOWN = {
+  defaultSeconds: 5,
+  minSeconds: 1,
+  maxSeconds: 60,
+} as const
 
 const DEFAULT_PREFERENCES: PlayerPreferences = {
   volume: 100,
@@ -33,6 +40,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   thumbnailsSamplingInterval: 60,
   autoPlay: true,
   autoPlayNext: true,
+  autoPlayNextCountdownSeconds: AUTO_PLAY_NEXT_COUNTDOWN.defaultSeconds,
   shortcutsPreference: {
     actionKeyBindings: {},
   },
@@ -48,6 +56,12 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
 export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
   const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
+  const countdown = storage.autoPlayNextCountdownSeconds
+  const { minSeconds, maxSeconds, defaultSeconds } = AUTO_PLAY_NEXT_COUNTDOWN
+  preferences.autoPlayNextCountdownSeconds = typeof countdown === 'number'
+    && Number.isInteger(countdown) && countdown >= minSeconds && countdown <= maxSeconds
+    ? countdown
+    : defaultSeconds
   const savedBindings = storage.shortcutsPreference?.actionKeyBindings
   preferences.shortcutsPreference = {
     actionKeyBindings: isPlainObject(savedBindings)

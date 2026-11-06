@@ -2,9 +2,10 @@ import type { ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
 import { Button, Input, ResponsivePanel } from '@115master/ui'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
+import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
 import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
 import { preferenceStyles } from './preferenceStyles'
@@ -49,6 +50,7 @@ const PlayerPreferences = defineComponent({
 
   setup(props) {
     const preferences = usePlayerPreferences()
+    const countdownError = ref(false)
 
     return () => (
       <div class="app-player-preferences flex min-h-0 flex-col sm:h-full">
@@ -92,16 +94,43 @@ const PlayerPreferences = defineComponent({
                   />
                 </div>
 
-                <label class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>自动播放下一集</span>
-                  <input
-                    type="checkbox"
-                    aria-label="自动播放下一集"
-                    class="toggle toggle-sm toggle-primary"
-                    checked={preferences.value.autoPlayNext}
-                    onChange={event => preferences.value.autoPlayNext = (event.target as HTMLInputElement).checked}
-                  />
-                </label>
+                <div>
+                  <label class={preferenceStyles.row}>
+                    <span class={preferenceStyles.label}>自动播放下一集</span>
+                    <input
+                      type="checkbox"
+                      aria-label="自动播放下一集"
+                      class="toggle toggle-sm toggle-primary"
+                      checked={preferences.value.autoPlayNext}
+                      onChange={event => preferences.value.autoPlayNext = (event.target as HTMLInputElement).checked}
+                    />
+                  </label>
+                  <label class={preferenceStyles.row}>
+                    <span class={[preferenceStyles.label, 'pl-4']}>倒计时</span>
+                    <Input
+                      size="sm"
+                      class="w-30 shrink-0 text-right tabular-nums"
+                      type="number"
+                      aria-label="自动播放下一集倒计时"
+                      aria-describedby={countdownError.value ? 'auto-next-countdown-error' : undefined}
+                      min={AUTO_PLAY_NEXT_COUNTDOWN.minSeconds}
+                      max={AUTO_PLAY_NEXT_COUNTDOWN.maxSeconds}
+                      step={1}
+                      disabled={!preferences.value.autoPlayNext}
+                      value={preferences.value.autoPlayNextCountdownSeconds}
+                      onChange={(event) => {
+                        const input = event.target as HTMLInputElement
+                        countdownError.value = input.value === '' || !input.validity.valid
+                        if (!countdownError.value)
+                          preferences.value.autoPlayNextCountdownSeconds = input.valueAsNumber
+                        input.value = String(preferences.value.autoPlayNextCountdownSeconds)
+                      }}
+                    >
+                      {{ suffix: () => <span class="w-3 shrink-0 text-left">秒</span> }}
+                    </Input>
+                  </label>
+                  {countdownError.value && <p id="auto-next-countdown-error" role="status" class="text-error pb-2 pl-4 text-xs">请输入 1–60 的整数秒</p>}
+                </div>
 
                 {NUMBERS.map(setting => (
                   <label key={setting.key} class={preferenceStyles.row}>

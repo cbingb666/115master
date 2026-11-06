@@ -120,6 +120,9 @@
           <template #headerDetails>
             <HeaderTags :file-info="DataFileInfo" :playlist="DataPlaylist" />
           </template>
+          <template v-if="countdownRemaining !== null" #overlay>
+            <NextEpisodeCountdown :remaining="countdownRemaining" :duration="countdownDuration" autofocus @cancel="cancelCountdown" @next="playCountdownNext" />
+          </template>
         </XPlayer>
         <VideoSourceStatus
           class="ui-z-raised absolute max-w-[calc(100%-2rem)]"
@@ -173,7 +176,7 @@ import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
 import { Button, Drawer } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
@@ -209,6 +212,7 @@ import HeaderTags from './components/HeaderInfo/HeaderTags.vue'
 import HeaderInfo from './components/HeaderInfo/index.vue'
 import MagnetDownload from './components/MagnetDownload.vue'
 import MovieInfo from './components/MovieInfo/index.vue'
+import NextEpisodeCountdown from './components/NextEpisodeCountdown.vue'
 import Playlist from './components/Playlist'
 import VideoSourceStatus from './components/VideoSourceStatus.vue'
 import { useDataFileInfo } from './data/useDataFileInfo'
@@ -660,6 +664,7 @@ function handleTimeupdate(ctx: PlayerContext) {
 
 /** 处理跳转 */
 function handleSeek(ctx: PlayerContext) {
+  cancelCountdown()
   const time = ctx.playerCore.value?.currentTime ?? 0
   DataHistory.handleSeek(time)
 }
@@ -773,6 +778,7 @@ async function handleMark() {
  * @param dir 方向 -1: 上一集 1: 下一集
  */
 async function playPreviousOrNext(ctx: PlayerContext, dir: number) {
+  cancelCountdown()
   if (!DataPlaylist.state || !params.pickCode.value) {
     return
   }
@@ -803,13 +809,49 @@ async function playNext(ctx: PlayerContext) {
   playPreviousOrNext(ctx, 1)
 }
 
-/** 处理视频播放结束 */
-async function handleVideoEnded(ctx: PlayerContext) {
-  /** 自动播放下一集 */
-  if (preferences.value.autoPlayNext && hasNext.value) {
-    await playNext(ctx)
-  }
+const countdownRemaining = ref<number | null>(null)
+const countdownDuration = ref(5)
+let countdownTimer: ReturnType<typeof setInterval> | undefined
+let countdownContext: PlayerContext | undefined
+let stopPlaybackWatch: (() => void) | undefined
+
+function cancelCountdown() {
+  clearInterval(countdownTimer)
+  countdownTimer = undefined
+  countdownRemaining.value = null
+  countdownContext = undefined
+  stopPlaybackWatch?.()
+  stopPlaybackWatch = undefined
 }
+
+function playCountdownNext() {
+  const ctx = countdownContext
+  cancelCountdown()
+  if (ctx && hasNext.value)
+    void playNext(ctx)
+}
+
+/** 处理视频播放结束 */
+function handleVideoEnded(ctx: PlayerContext) {
+  if (!preferences.value.autoPlayNext || !hasNext.value || changeing.value || countdownRemaining.value !== null)
+    return
+  countdownContext = ctx
+  countdownDuration.value = preferences.value.autoPlayNextCountdownSeconds
+  countdownRemaining.value = countdownDuration.value
+  const deadline = Date.now() + countdownDuration.value * 1000
+  stopPlaybackWatch = watch(() => [ctx.playerCore.value?.paused, ctx.source.isInterrupt.value], ([paused, interrupted]) => {
+    if (paused === false || interrupted)
+      cancelCountdown()
+  }, { flush: 'sync' })
+  countdownTimer = setInterval(() => {
+    countdownRemaining.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+    if (countdownRemaining.value === 0)
+      playCountdownNext()
+  }, 250)
+}
+
+watch([() => params.pickCode.value, () => preferences.value.autoPlayNext, hasNext], () => cancelCountdown(), { flush: 'sync' })
+onScopeDispose(cancelCountdown)
 
 /** 获取播放列表按钮提示 */
 function getActionNameTip(

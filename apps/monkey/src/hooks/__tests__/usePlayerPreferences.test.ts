@@ -87,7 +87,7 @@ it.each(['floating', 'neon'])('移除的风格 %s 恢复为经典', async (outli
   expect(usePlayerPreferences().value.subtitleAppearance.outlineStyle).toBe('classic')
 })
 
-it('将整组旧播放器偏好迁入统一设置，并补充自动播放下一集默认值', async () => {
+it('将整组旧播放器偏好迁入统一设置，并补充自动连播和倒计时默认值', async () => {
   localStorage.setItem('115Master_user_settings', JSON.stringify({ theme: 'dark', searchHistory: ['电影'] }))
   const legacy = {
     volume: 35,
@@ -113,6 +113,7 @@ it('将整组旧播放器偏好迁入统一设置，并补充自动播放下一�
   expect(preferences.value).toMatchObject({
     ...legacy,
     autoPlayNext: true,
+    autoPlayNextCountdownSeconds: 5,
     shortcutsPreference: { actionKeyBindings: { play: [], playbackInfo: ['Shift+s'] } },
     subtitleAppearance: { ...legacy.subtitleAppearance, outlineStyle: 'soft' },
   })
@@ -125,12 +126,14 @@ it('将整组旧播放器偏好迁入统一设置，并补充自动播放下一�
   expect(localStorage.getItem('x-player-preferences')).toBeNull()
 })
 
-it('播放器的嵌套修改和自动连播开关统一持久化，重新加载后恢复', async () => {
+it('播放器的嵌套修改、自动连播开关和倒计时统一持久化，重新加载后恢复', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const { userSettings } = await import('@/utils/userSettings')
   const preferences = usePlayerPreferences()
   expect(preferences.value.autoPlayNext).toBe(true)
+  expect(preferences.value.autoPlayNextCountdownSeconds).toBe(5)
   preferences.value.autoPlayNext = false
+  preferences.value.autoPlayNextCountdownSeconds = 12
   preferences.value.subtitleAppearance.position = 36
   preferences.value.shortcutsPreference.actionKeyBindings.play = []
   await nextTick()
@@ -140,9 +143,17 @@ it('播放器的嵌套修改和自动连播开关统一持久化，重新加载�
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value).toMatchObject({
     autoPlayNext: false,
+    autoPlayNextCountdownSeconds: 12,
     subtitleAppearance: { position: 36 },
     shortcutsPreference: { actionKeyBindings: { play: [] } },
   })
   expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).theme).toBe('light')
   expect(localStorage.getItem('x-player-preferences')).toBeNull()
+})
+
+it.each([0, 61, 1.5, '5'])('无效的自动连播倒计时 %j 恢复为默认值', async (autoPlayNextCountdownSeconds) => {
+  localStorage.setItem('115Master_user_settings', JSON.stringify({ player: { autoPlayNextCountdownSeconds } }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+
+  expect(usePlayerPreferences().value.autoPlayNextCountdownSeconds).toBe(5)
 })

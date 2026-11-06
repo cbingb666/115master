@@ -80,7 +80,7 @@ beforeEach(() => {
   router.addRoute({ name: 'video', path: '/video/:pickCode', component: VideoPage })
   document.title = 'video-test'
   localStorage.clear()
-  Object.assign(usePlayerPreferences().value, { autoPlay: false, autoPlayNext: true, autoLoadThumbnails: false })
+  Object.assign(usePlayerPreferences().value, { autoPlay: false, autoPlayNext: true, autoPlayNextCountdownSeconds: 5, autoLoadThumbnails: false })
   vi.stubGlobal('scrollTo', vi.fn())
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
@@ -193,8 +193,55 @@ it('关闭自动播放下一集时停留当前视频，重新开启后播完切�
   preferences.value.autoPlayNext = true
   root.querySelector('video')!.dispatchEvent(new Event('ended'))
   await vi.advanceTimersByTimeAsync(100)
+  expect(root.textContent).toContain('即将播放下一集')
+  expect(root.querySelector('[aria-label="自动播放下一集倒计时"]')?.getAttribute('aria-valuenow')).toBe('5')
+  await vi.advanceTimersByTimeAsync(4900)
+  await vi.advanceTimersByTimeAsync(100)
   vi.useRealTimers()
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+})
+
+it('倒计时中跳转进度后不会自动切换', async () => {
+  api.playlist.mockResolvedValue({
+    path: [{ cid: '42', name: '视频' }],
+    data: ['A', 'B'].map(pc => ({ pc, fid: pc, n: `${pc}.mp4`, s: '100', play_long: 300, current_time: 0, sha: pc })),
+  })
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[title^="下一集"]')?.disabled).toBe(false))
+  vi.useFakeTimers()
+  const video = root.querySelector('video')!
+  video.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(0)
+  video.dispatchEvent(new Event('seeking'))
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(root.textContent).not.toContain('即将播放下一集')
+  expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'A' })
+})
+
+it('倒计时可以取消或立即播放，取消后的计时器不会再切换', async () => {
+  api.playlist.mockResolvedValue({
+    path: [{ cid: '42', name: '视频' }],
+    data: ['A', 'B'].map(pc => ({ pc, fid: pc, n: `${pc}.mp4`, s: '100', play_long: 300, current_time: 0, sha: pc })),
+  })
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[title^="下一集"]')?.disabled).toBe(false))
+  vi.useFakeTimers()
+  root.querySelector('video')!.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(root.textContent).toContain('即将播放下一集')
+  expect(root.querySelector('[aria-label="自动播放下一集倒计时"]')?.getAttribute('aria-valuenow')).toBe('4')
+  expect(root.querySelector('[data-app-player-play-animation]')).toBeNull()
+  const cancel = [...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '取消')!
+  expect(document.activeElement).toBe(cancel)
+  cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'A' })
+  root.querySelector('video')!.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(0)
+  ;[...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '下一集')!.click()
+  await vi.advanceTimersByTimeAsync(0)
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'B' }))
 })
 
 it('播放列表未就绪时仍可查看当前文件信息', async () => {

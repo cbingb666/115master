@@ -36,6 +36,7 @@ const meta = preview.meta({
           ...saved,
           autoPlay: true,
           autoPlayNext: true,
+          autoPlayNextCountdownSeconds: 5,
           longPressPlaybackRate: 3,
           seekSeconds: 5,
           highSpeedSeekSeconds: 30,
@@ -115,18 +116,39 @@ Default.test('opens playback settings only after explicit activation', async ({ 
   await expect(trigger).toHaveFocus()
 })
 
-Default.test('自动播放下一集紧随自动播放，并通过统一偏好保存开关', async ({ canvasElement }) => {
+Default.test('自动播放下一集紧随自动播放，并保存开关和倒计时', async ({ canvasElement }) => {
   await userEvent.click(within(canvasElement).getByRole('button', { name: '打开播放设置' }))
   const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
   const settings = within(dialog)
   const autoPlay = settings.getByRole('checkbox', { name: '自动播放' })
   const autoPlayNext = settings.getByRole('checkbox', { name: '自动播放下一集' })
+  const countdown = settings.getByRole('spinbutton', { name: '自动播放下一集倒计时' })
   await expect(settings.getAllByRole('checkbox').slice(0, 2)).toEqual([autoPlay, autoPlayNext])
   await expect(autoPlayNext).toBeChecked()
+  await expect(countdown).toHaveValue(5)
+  autoPlayNext.focus()
+  await userEvent.tab()
+  await expect(countdown).toHaveFocus()
+  await userEvent.clear(countdown)
+  await userEvent.type(countdown, '12')
+  await userEvent.tab()
+  await expect(countdown).toHaveValue(12)
+  await userEvent.clear(countdown)
+  await userEvent.type(countdown, '61')
+  await userEvent.tab()
+  await expect(countdown).toHaveValue(12)
+  await expect(settings.getByText('请输入 1–60 的整数秒')).toBeVisible()
   await userEvent.click(autoPlayNext)
   await expect(autoPlayNext).not.toBeChecked()
   await expect(autoPlay).toBeChecked()
-  await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.autoPlayNext).toBe(false))
+  await expect(countdown).toBeDisabled()
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player).toMatchObject({
+    autoPlayNext: false,
+    autoPlayNextCountdownSeconds: 12,
+  }))
+  await userEvent.click(autoPlayNext)
+  await expect(countdown).toBeEnabled()
+  await expect(countdown).toHaveValue(12)
 })
 
 Shortcuts.test('opens shortcut settings only after explicit activation', async ({ canvasElement }) => {

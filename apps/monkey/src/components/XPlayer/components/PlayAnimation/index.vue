@@ -1,5 +1,5 @@
 <template>
-  <div class="pointer-events-none absolute inset-0 m-auto size-20">
+  <div data-app-player-play-animation class="pointer-events-none absolute inset-0 m-auto size-20">
     <span class="sr-only" role="status" aria-label="播放状态" aria-atomic="true">{{ label }}</span>
     <div
       v-if="ready"
