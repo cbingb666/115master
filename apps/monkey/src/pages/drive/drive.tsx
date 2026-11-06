@@ -1178,7 +1178,6 @@ const Drive = defineComponent({
                   items={subtitlePreview.items.value}
                   previewId={subtitlePreview.previewId.value}
                   load={subtitlePreview.load}
-                  onUpdate:previewId={(id: string) => subtitlePreview.previewId.value = id}
                   onClose={() => subtitlePreview.close()}
                 />
               </div>

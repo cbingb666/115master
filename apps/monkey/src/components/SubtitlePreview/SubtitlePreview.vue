@@ -19,25 +19,20 @@
       </template>
     </SubtitlePanelHeader>
 
-    <div class="flex shrink-0 flex-col gap-1.5 px-4 pt-3 pb-1">
-      <label v-if="canApply" :for="`${id}-subtitle`" class="sr-only">正在查看</label>
-      <select :id="`${id}-subtitle`" class="app-field-soft select select-sm w-full appearance-none" aria-label="选择要预览的字幕" :title="item?.label" :value="previewId" @change="selectSubtitle">
-        <option v-for="subtitle in items" :key="subtitle.id" :value="subtitle.id">
-          {{ subtitle.label }}
-        </option>
-      </select>
-      <div class="ui-text-muted flex min-h-4 items-center justify-between gap-3 text-xs">
-        <p v-if="item" class="min-w-0 truncate">
-          {{ item.format.toUpperCase() }}<template v-if="item.source">
-            · {{ subtitleSourceLabel(item.source) }}
-          </template>
-        </p>
-        <span v-if="cues.length" class="shrink-0 tabular-nums">共 {{ cues.length }} 段字幕</span>
+    <div v-if="item" class="shrink-0 space-y-2 px-4 py-3">
+      <h3 class="line-clamp-2 text-base leading-6 font-medium [overflow-wrap:anywhere]" :title="item.label">
+        {{ item.label }}
+      </h3>
+      <div v-if="item.format || item.source" class="flex flex-wrap gap-2">
+        <span v-if="item.format" class="badge badge-outline badge-sm ui-text-muted max-w-16 truncate" :title="item.format.toUpperCase()">
+          {{ item.format.toUpperCase() }}
+        </span>
+        <span v-if="item.source" class="badge badge-outline badge-sm ui-text-muted max-w-24 truncate" :title="subtitleSourceLabel(item.source)">
+          {{ subtitleSourceLabel(item.source) }}
+        </span>
       </div>
-      <p v-if="canApply" class="ui-text-muted line-clamp-2 text-xs [overflow-wrap:anywhere]" role="status" aria-label="播放使用的字幕" :title="currentLabel">
-        播放使用：{{ currentLabel }}
-      </p>
     </div>
+
     <SubtitleTabs v-model="mode" :items="views" label="字幕显示方式" :id-prefix="id" />
 
     <div :id="`${id}-content`" ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" :aria-labelledby="`${id}-${mode}-tab`" role="tabpanel" tabindex="0">
@@ -131,9 +126,8 @@ const props = withDefaults(defineProps<{
   load: SubtitlePreviewLoader
   initialView?: { mode: 'cues' | 'raw', scrollTop: number }
 }>(), { currentId: null, canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, applyError: null })
-const emit = defineEmits<{ 'update:previewId': [id: string], 'close': [], 'back': [], 'apply': [id: string], 'seek': [seconds: number] }>()
+const emit = defineEmits<{ close: [], back: [], apply: [id: string], seek: [seconds: number] }>()
 const item = computed(() => props.items.find(item => item.id === props.previewId))
-const currentLabel = computed(() => props.items.find(item => item.id === props.currentId)?.label ?? (props.currentId ? '当前字幕' : '已关闭'))
 const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
 const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
@@ -171,6 +165,9 @@ const views = computed(() => [
 const header = useTemplateRef('header')
 const content = useTemplateRef('content')
 
+watch(() => props.previewId, () => {
+  initialView = undefined
+})
 watch(text, () => {
   if (content.value)
     content.value.scrollTop = 0
@@ -196,11 +193,6 @@ function captureView() {
 }
 
 defineExpose({ captureView })
-
-function selectSubtitle(event: Event) {
-  initialView = undefined
-  emit('update:previewId', (event.target as HTMLSelectElement).value)
-}
 
 function isCurrentCue(cue: SubtitlePreviewCue) {
   return props.currentId === props.previewId && props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds

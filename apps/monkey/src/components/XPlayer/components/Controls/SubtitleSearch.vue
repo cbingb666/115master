@@ -10,7 +10,6 @@
     :apply-pending="subtitles.pending.value?.id === previewId"
     :apply-error="subtitleError(previewId)"
     :load="loadPreview"
-    @update:preview-id="previewId = $event"
     @back="returnToResults"
     @close="$emit('close')"
     @apply="apply"

@@ -207,12 +207,12 @@ it('时间轴说明是否会启用字幕，点击整条台词即可请求跳转'
   expect(seek).toHaveBeenCalledWith(1)
   expect(currentId.value).toBe('zh')
   expect(time.textContent).toContain('Hello')
-  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
+  expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
   const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
   apply.click()
   await nextTick()
   expect(currentId.value).toBe('en')
-  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('English')
+  expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
   expect(time.textContent).toContain('跳转')
   expect(time.textContent).not.toContain('使用并跳转')
   expect(time.getAttribute('aria-label')).toBe('跳转到 00:00:01.000')
@@ -295,7 +295,7 @@ it('启用期间和使用中保留按钮焦点并阻止重复使用，失败后�
   expect(action.getAttribute('aria-disabled')).toBe('true')
   expect(action.getAttribute('aria-busy')).toBe('true')
   expect(document.activeElement).toBe(action)
-  expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('简体中文')
+  expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
   action.click()
   expect(apply).toHaveBeenCalledOnce()
 

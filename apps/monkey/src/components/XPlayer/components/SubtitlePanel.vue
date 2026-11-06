@@ -33,7 +33,6 @@
         :apply-error="subtitles.failedSubtitle.value?.id === subtitles.previewed.value.id ? subtitles.loadError.value : null"
         :load="subtitles.loadPreview"
         :initial-view="previewView"
-        @update:preview-id="selectPreview"
         @back="subtitles.returnToList"
         @close="subtitles.closePanel"
         @apply="subtitles.applyPreview"
@@ -177,13 +176,6 @@ function previewSubtitle(subtitle: Subtitle, scrollTop: number) {
   previewView = undefined
   previewReturn = { id: subtitle.id, scrollTop }
   subtitles.openPreview(subtitle)
-}
-
-function selectPreview(id: string) {
-  previewView = undefined
-  const item = subtitles.list.value.find(item => item.id === id)
-  if (item)
-    subtitles.openPreview(item)
 }
 
 async function showList() {

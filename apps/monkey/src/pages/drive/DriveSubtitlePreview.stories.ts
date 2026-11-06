@@ -60,7 +60,6 @@ const meta = preview.meta({
             :items="subtitle.items.value"
             :preview-id="subtitle.previewId.value"
             :load="load"
-            @update:preview-id="subtitle.previewId.value = $event"
             @close="subtitle.close()"
           />
         </div>
