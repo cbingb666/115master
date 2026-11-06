@@ -19,9 +19,6 @@
             <p class="text-base leading-6 font-medium">
               暂时无法获取字幕
             </p>
-            <p class="ui-text-muted text-xs leading-5">
-              {{ failedSources.join('、') }} 暂时不可用
-            </p>
           </template>
           <p v-else class="text-base leading-6 font-medium">
             未找到字幕
@@ -32,49 +29,42 @@
         <slot name="empty-actions" />
       </div>
     </div>
-    <p v-if="subtitles.hasSubtitles.value && searching" role="status" class="ui-text-muted py-2 text-sm">
-      正在查找更多字幕…
-    </p>
-    <p v-if="subtitles.hasSubtitles.value && failedSources.length" role="status" class="ui-text-muted py-2 text-sm">
-      {{ failedSources.join('、') }} 暂时不可用
-    </p>
-    <ul ref="list" class="flex flex-col gap-1">
+    <ul ref="list" class="-mx-4 flex flex-col">
       <li
-        v-for="(item, index) in subtitles.list.value"
+        v-for="item in subtitles.list.value"
         :key="item.id"
-        class="x-player-subtitle-row flex items-center gap-1 rounded-lg transition-colors"
+        class="x-player-subtitle-row even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10 relative grid grid-cols-[minmax(0,1fr)_2rem_2rem] items-center gap-1 pr-4"
         :data-selected="subtitles.current.value?.id === item.id"
       >
         <Button
           variant="ghost"
           size="sm"
-          class="x-player-subtitle-select h-auto min-h-14 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2 py-3 text-left"
+          class="x-player-subtitle-select h-17 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-4 py-3 text-left"
           :aria-label="item.label"
           :aria-pressed="subtitles.current.value?.id === item.id"
           :aria-busy="subtitles.pending.value?.id === item.id"
           :aria-disabled="subtitles.pending.value?.id === item.id"
           @click="subtitles.pending.value?.id !== item.id && select(item)"
         >
-          <span aria-hidden="true" class="flex size-5 shrink-0 items-center justify-center">
-            <span v-if="subtitles.pending.value?.id === item.id" class="loading loading-spinner text-primary size-4" />
-            <Icon v-else-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
-            <Icon v-else :name="I.SUBTITLES" size="sm" class="ui-text-muted" />
-          </span>
           <SubtitleDisplay
             :label="item.label"
             :format="item.format"
             :source="item.source"
-            :subtitle-index="index + 1"
-            :total="subtitles.total.value"
             :selected="subtitles.current.value?.id === item.id"
-            :pending="subtitles.pending.value?.id === item.id"
           />
         </Button>
-        <Button variant="ghost" size="sm" shape="square" class="mr-1 shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
-          <Icon :name="I.DOCUMENT" size="sm" aria-hidden="true" />
+        <span class="x-player-subtitle-current flex size-8 shrink-0 items-center justify-center" aria-hidden="true">
+          <Icon v-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
+        </span>
+        <Button variant="ghost" size="sm" shape="square" class="x-player-subtitle-preview-action shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
+          <Icon :name="I.VIEW" size="sm" aria-hidden="true" />
         </Button>
       </li>
     </ul>
+    <span v-if="subtitles.hasSubtitles.value && searching" role="status" aria-label="正在查找更多字幕" class="sr-only" />
+    <div v-if="subtitles.hasSubtitles.value" class="divider ui-text-muted text-xs">
+      共 {{ subtitles.total.value }} 份字幕
+    </div>
   </div>
 </template>
 

@@ -84,13 +84,24 @@
   background-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
 }
 
-.x-player-subtitle-row[data-selected='true'] {
-  background-color: var(--ui-field-surface);
-}
-
+/* 鼠标悬停或键盘进入行时展示预览；触屏始终保留入口。 */
 @media (hover: hover) {
-  .x-player-subtitle-row:hover:not([data-selected='true']) {
-    background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  .x-player-subtitle-preview-action {
+    opacity: 0;
+  }
+
+  .x-player-subtitle-current {
+    transform: translateX(calc(2rem + 0.25rem));
+  }
+
+  .x-player-subtitle-row:hover .x-player-subtitle-preview-action,
+  .x-player-subtitle-row:has(:focus-visible) .x-player-subtitle-preview-action {
+    opacity: 1;
+  }
+
+  .x-player-subtitle-row:hover .x-player-subtitle-current,
+  .x-player-subtitle-row:has(:focus-visible) .x-player-subtitle-current {
+    transform: none;
   }
 }
 

@@ -23,7 +23,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Progress 是固定在视口顶缘的 indeterminate 加载反馈；适合页面级异步流程。它不占据布局，也不替调用方声明内容区域的 busy 状态。',
+          'Progress 默认固定在视口顶缘，也可定位在最近的定位容器顶部。它不占据布局，也不替调用方声明内容区域的 busy 状态。',
       },
     },
   },
@@ -87,4 +87,25 @@ Toggle.test('finishes and restarts the visual loading indicator', async ({ canva
   await userEvent.click(canvas.getByRole('button', { name: 'Start progress' }))
   await expect(state).toHaveTextContent('active')
   await expect(progress()).toBeInTheDocument()
+})
+
+export const Container = meta.story({
+  name: '容器内进度',
+  render: () => ({
+    components: { Progress },
+    template: `
+      <section aria-label="局部加载区域" class="relative isolate mt-12 h-28 w-64 overflow-hidden bg-base-200 p-4">
+        <Progress placement="container" />
+        <p>加载中的内容区域</p>
+      </section>
+    `,
+  }),
+})
+
+Container.test('keeps the indicator at the container top', async ({ canvasElement }) => {
+  const container = within(canvasElement).getByRole('region', { name: '局部加载区域' })
+  const progress = container.querySelector<HTMLElement>('[data-ui-progress]')!
+  await expect(progress).toBeInTheDocument()
+  await expect(progress.getBoundingClientRect().top).toBeCloseTo(container.getBoundingClientRect().top, 0)
+  await expect(progress.getBoundingClientRect().width).toBeCloseTo(container.getBoundingClientRect().width, 0)
 })

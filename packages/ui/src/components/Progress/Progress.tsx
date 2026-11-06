@@ -1,4 +1,4 @@
-import type { ExtractPublicPropTypes } from 'vue'
+import type { ExtractPublicPropTypes, PropType } from 'vue'
 import { defineComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 
 const props = {
@@ -6,13 +6,17 @@ const props = {
     type: Boolean,
     default: true,
   },
+  placement: {
+    type: String as PropType<'viewport' | 'container'>,
+    default: 'viewport',
+  },
 } as const
 
 export type ProgressProps = ExtractPublicPropTypes<typeof props>
 
 /**
- * A decorative, indeterminate loading indicator fixed to the viewport's top
- * edge. Callers remain responsible for exposing the busy state semantically.
+ * A decorative, indeterminate loading indicator at the viewport or positioned
+ * container top. Callers remain responsible for exposing the busy state semantically.
  */
 export const Progress = defineComponent({
   name: 'Progress',
@@ -96,7 +100,7 @@ export const Progress = defineComponent({
       return (
         <div
           aria-hidden="true"
-          class="bg-base-300/35 ui-z-progress pointer-events-none fixed inset-x-0 top-0 h-0.5 overflow-hidden"
+          class={['bg-base-300/35 ui-z-progress pointer-events-none inset-x-0 top-0 h-0.5 overflow-hidden', props.placement === 'container' ? 'absolute' : 'fixed']}
           data-ui-progress=""
         >
           <div

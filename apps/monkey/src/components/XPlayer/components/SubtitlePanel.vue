@@ -40,17 +40,36 @@
         @seek="subtitles.seekPreview"
       >
         <template #actions>
-          <Button ref="previewOptionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
-            字幕设置
+          <Button ref="previewOptionsButton" size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" @click="navigate('adjust')">
+            <Icon :name="I.SETTINGS" size="sm" aria-hidden="true" />
           </Button>
         </template>
       </SubtitlePreview>
       <SubtitleSearch v-else-if="page === 'search'" @back="back" @close="subtitles.closePanel" />
       <div v-else class="flex h-full min-h-0 flex-col">
         <SubtitlePanelHeader ref="header" :title="pageTitle" :can-return="page === 'adjust'" :back-label="subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'" close-label="关闭字幕面板" @back="back" @close="subtitles.closePanel">
+          <template v-if="page === 'list'" #title-actions>
+            <template v-if="subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value">
+              <span role="status" aria-label="字幕显示状态" class="sr-only">{{ subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭' }}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="显示字幕"
+                title="显示字幕"
+                class="toggle toggle-sm toggle-primary shrink-0"
+                :checked="!!subtitles.current.value || !!subtitles.pending.value"
+                :aria-busy="!subtitles.current.value && !!subtitles.pending.value"
+                @change="subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()"
+              >
+            </template>
+          </template>
           <template v-if="page === 'list'" #actions>
-            <Button ref="optionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
-              字幕设置
+            <SubtitleSourceWarning v-if="failedSources.length" :sources="failedSources" />
+            <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
+              <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
+            </Button>
+            <Button ref="optionsButton" size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" @click="navigate('adjust')">
+              <Icon :name="I.SETTINGS" size="sm" aria-hidden="true" />
             </Button>
           </template>
         </SubtitlePanelHeader>
@@ -66,57 +85,26 @@
             重试启用
           </Button>
         </div>
-        <div v-if="page === 'list' && (subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value)" class="shrink-0 px-4 pt-3">
-          <label v-if="subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value" class="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-            <span class="text-sm font-medium">显示字幕</span>
-            <span class="flex items-center gap-3">
-              <span role="status" aria-label="字幕显示状态" class="ui-text-muted text-xs">{{ subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭' }}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="显示字幕"
-                class="toggle toggle-sm toggle-primary"
-                :checked="!!subtitles.current.value || !!subtitles.pending.value"
-                :aria-busy="!subtitles.current.value && !!subtitles.pending.value"
-                @change="subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()"
-              >
-            </span>
-          </label>
-          <div v-if="subtitles.hasSubtitles.value" class="flex min-h-12 flex-wrap items-center justify-between gap-2">
-            <h3 class="ui-text-muted text-xs">
-              可用字幕 · {{ subtitles.total.value }}
-            </h3>
-            <div class="flex items-center gap-1">
-              <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
-                <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
-              </Button>
+        <div class="relative isolate flex min-h-0 flex-1 flex-col">
+          <Progress v-if="page === 'list'" :active="subtitles.loading.value || !subtitles.ready.value" placement="container" />
+          <NavigationStack
+            size="sm"
+            fill
+            :show-header="false"
+            :title="pageTitle"
+            :page-key="page"
+            close-label="关闭字幕面板"
+            class="min-h-0 w-full"
+            :class="{ 'x-player-subtitle-empty': page === 'list' && !subtitles.hasSubtitles.value }"
+          >
+            <div ref="content" tabindex="-1" role="region" :aria-label="pageTitle" class="outline-none">
+              <div v-if="page === 'list'" class="py-1">
+                <SubtitleSettings ref="settings" @preview="previewSubtitle" />
+              </div>
+              <SubtitleAdjustments v-else />
             </div>
-          </div>
+          </NavigationStack>
         </div>
-        <NavigationStack
-          size="sm"
-          fill
-          :show-header="false"
-          :title="pageTitle"
-          :page-key="page"
-          close-label="关闭字幕面板"
-          class="min-h-0 w-full"
-          :class="{ 'x-player-subtitle-empty': page === 'list' && !subtitles.hasSubtitles.value }"
-        >
-          <div ref="content" tabindex="-1" role="region" :aria-label="pageTitle" class="outline-none">
-            <div v-if="page === 'list'" class="py-1">
-              <SubtitleSettings ref="settings" @preview="previewSubtitle">
-                <template v-if="canRetrySearch" #empty-actions>
-                  <Button size="sm" color="neutral" variant="solid" class="min-h-9 gap-2 px-4 text-sm" @click="retrySearch">
-                    <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
-                    {{ retryLabel }}
-                  </Button>
-                </template>
-              </SubtitleSettings>
-            </div>
-            <SubtitleAdjustments v-else />
-          </div>
-        </NavigationStack>
         <SubtitleImport
           v-if="page === 'list'"
           ref="importActions"
@@ -137,7 +125,7 @@
 
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, NavigationStack } from '@115master/ui'
+import { Button, NavigationStack, Progress } from '@115master/ui'
 import { computed, nextTick, onMounted, onScopeDispose, shallowRef, useTemplateRef } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -148,6 +136,7 @@ import SubtitleAdjustments from './Controls/SubtitleAdjustments.vue'
 import SubtitleImport from './Controls/SubtitleImport.vue'
 import SubtitleSearch from './Controls/SubtitleSearch.vue'
 import SubtitleSettings from './Controls/SubtitleSettings.vue'
+import SubtitleSourceWarning from './Controls/SubtitleSourceWarning.vue'
 import './Controls/PlayerControlSurface.css'
 
 const ctx = usePlayerContext()
