@@ -1,0 +1,321 @@
+.rename-form {
+  container-type: inline-size;
+}
+
+.rename-form > header {
+  flex-wrap: wrap;
+}
+
+.rename-form > header h2 {
+  white-space: nowrap;
+}
+
+.rename-form > header > div {
+  margin-inline-start: auto;
+}
+
+.rename-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.rename-footer__actions {
+  display: flex;
+  flex: none;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.rename-feedback {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  /* Share the footer's control height instead of reserving a separate empty row. */
+  height: 2.5rem;
+}
+
+.rename-feedback__message {
+  flex: 1;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.rename-feedback > .ui-button {
+  flex: none;
+}
+
+.rename-editor {
+  --rename-control-inset: 0.5rem;
+  --rename-action-inset: 0.75rem;
+  --rename-content-inset: calc(var(--rename-control-inset) + var(--rename-action-inset));
+  --rename-field: var(--ui-field-surface);
+  --rename-context: color-mix(in oklab, var(--ui-field-surface) 55%, var(--ui-surface-neutral-bg));
+  --rename-selection: color-mix(in oklab, var(--color-primary) 32%, transparent);
+
+  border: 0;
+  border-radius: var(--radius-field, 0.5rem);
+  overflow: hidden;
+  background: var(--rename-field);
+}
+
+.rename-editor:has(:is(textarea, input):focus) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.rename-editor[aria-invalid='true'] {
+  outline: 2px solid var(--color-error);
+  outline-offset: -2px;
+}
+
+.rename-editor__name {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  padding: 0.875rem var(--rename-content-inset);
+}
+
+.rename-editor__text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.rename-editor__control.ui-field,
+.rename-editor__sizer,
+.rename-editor__mirror {
+  width: 100%;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  font: inherit;
+  line-height: 1.5rem;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  tab-size: 4;
+  /* Keep text wrapping and selection geometry identical when scrollbars appear. */
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-base-content) 30%, transparent) transparent;
+}
+
+.rename-editor__control.ui-field {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  display: block;
+  resize: none;
+  field-sizing: fixed;
+  color: inherit;
+}
+
+.rename-editor__sizer {
+  visibility: hidden;
+  overflow: hidden;
+}
+
+.rename-editor__control::selection {
+  background: transparent;
+}
+
+.rename-editor__mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+
+.rename-editor__mirror mark {
+  color: transparent;
+  background: var(--rename-selection);
+}
+
+.rename-editor__extension {
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+  line-height: 1.5rem;
+  flex: none;
+}
+
+.rename-editor__context {
+  display: grid;
+  align-items: start;
+  padding: var(--rename-control-inset);
+  background: var(--rename-context);
+  border-top: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+
+.rename-editor__context > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.rename-editor__context > [aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.rename-editor__actions,
+.rename-editor__replacement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.rename-editor__clear {
+  margin-inline-end: auto;
+}
+
+.rename-editor__actions {
+  justify-content: end;
+}
+
+.rename-editor__actions > .ui-button,
+.rename-editor__cancel-replacement,
+.rename-editor__replacement-actions > .ui-button {
+  /* Align content while keeping hover and focus surfaces inside the editor's inset. */
+  padding-inline: calc(var(--rename-action-inset) - var(--border));
+}
+
+.rename-editor__hint {
+  padding: 0.25rem var(--rename-action-inset);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.rename-editor__touch-hint {
+  display: none;
+}
+
+.rename-editor__replacement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rename-editor__replacement > label {
+  flex: none;
+}
+
+.rename-editor__cancel-replacement {
+  flex: none;
+  align-self: start;
+}
+
+.rename-editor__replacement-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rename-editor__replacement-input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  min-height: 2rem;
+  padding: 0.25rem var(--rename-action-inset);
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  border-radius: calc(var(--radius-field, 0.5rem) * 0.65);
+  background: var(--rename-field);
+  color: inherit;
+  font: inherit;
+  line-height: 1.5rem;
+}
+
+.rename-editor__replacement-input::placeholder {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+.rename-editor__replacement-actions {
+  flex: none;
+}
+
+@container (width < 24rem) {
+  .rename-footer {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .rename-feedback {
+    /* Reserve both rows in every state so feedback never moves the footer. */
+    display: grid;
+    grid-template-rows: 2.5rem 2rem;
+    height: 5rem;
+  }
+
+  .rename-feedback__message {
+    grid-row: 1;
+  }
+
+  .rename-feedback__message:only-child {
+    grid-row: 1 / -1;
+  }
+
+  .rename-feedback > .ui-button {
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .rename-editor__replacement,
+  .rename-editor__replacement-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rename-editor__replacement-actions {
+    justify-content: end;
+  }
+
+  .rename-editor__replacement > label {
+    padding-inline: var(--rename-action-inset);
+  }
+
+  .rename-editor__actions {
+    gap: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .rename-editor__pointer-hint {
+    display: none;
+  }
+  .rename-editor__touch-hint {
+    display: block;
+  }
+}
+
+@media (forced-colors: active) {
+  .rename-editor:has(:is(textarea, input):focus) {
+    outline-color: Highlight;
+  }
+  .rename-editor__mirror {
+    /* Draw selections above the browser's forced-color text backplates. */
+    z-index: var(--ui-z-raised);
+    forced-color-adjust: none;
+  }
+  .rename-editor__mirror mark {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .rename-editor__replacement-input {
+    border-bottom: 1px solid CanvasText;
+  }
+}

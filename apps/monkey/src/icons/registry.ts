@@ -20,6 +20,8 @@ export const I = {
   DOWNLOAD: 'ion:download-outline',
   DELETE: 'ion:trash-outline',
   RESTORE: 'ion:arrow-undo-outline',
+  REDO: 'ion:arrow-redo-outline',
+  APPLY: 'ion:checkmark',
   BACKSPACE: 'ion:backspace-outline',
   CANCEL: 'ion:close-circle',
   TOP: 'custom:top',

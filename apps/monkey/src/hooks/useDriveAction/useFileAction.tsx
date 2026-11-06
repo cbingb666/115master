@@ -109,10 +109,9 @@ export function useFileAction() {
     }
 
     const instance = modal.open({
-      title: item.fc === 0 ? '重命名文件夹' : '重命名',
+      label: item.fc === 0 ? '重命名文件夹' : '重命名',
       immersive: false,
       initialFocus: () => editor.value?.element,
-      onOpened: () => editor.value?.select(),
       showConfirm: false,
       showCancel: false,
       confirmOnEnter: false,

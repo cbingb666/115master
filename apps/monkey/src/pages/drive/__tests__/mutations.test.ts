@@ -145,7 +145,7 @@ async function setup() {
   modal.open.mockImplementation((options) => {
     let close!: () => void
     const closed = new Promise<void>(resolve => close = resolve)
-    if (options.title === '重命名') {
+    if (options.label === '重命名') {
       void Promise.resolve().then(async () => {
         options.content().props.onInput('renamed')
         await options.content().props.onSubmit()
