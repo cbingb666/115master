@@ -1,4 +1,5 @@
 import { subtitle } from '@115master/utils'
+import { parseAssSubtitle } from '@/utils/ass'
 
 export interface SubtitlePreviewCue {
   start: string
@@ -52,10 +53,33 @@ function seconds(timestamp: string): number | undefined {
   return Number.isFinite(value) ? value : undefined
 }
 
+function timestamp(seconds: number): string {
+  const milliseconds = Math.round(seconds * 1000)
+  const clock = [Math.floor(milliseconds / 3600000), Math.floor(milliseconds / 60000) % 60, Math.floor(milliseconds / 1000) % 60]
+    .map(part => String(part).padStart(2, '0'))
+    .join(':')
+  return `${clock}.${String(milliseconds % 1000).padStart(3, '0')}`
+}
+
 /** 将可识别的字幕整理为纯文本台词；其他内容由调用方保留原文阅读。 */
 export function parseSubtitlePreview(text: string, format: string): SubtitlePreviewCue[] {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  const extension = format.toLowerCase()
+  const extension = format.trim().toLowerCase()
+  if (extension === 'ass' || extension === 'ssa') {
+    const seen = new Set<string>()
+    return parseAssSubtitle(normalized)
+      .filter((cue) => {
+        if (!cue.text)
+          return false
+        const key = JSON.stringify([cue.start, cue.end, cue.text])
+        if (seen.has(key))
+          return false
+        seen.add(key)
+        return true
+      })
+      .sort((a, b) => a.start - b.start)
+      .map(cue => ({ start: timestamp(cue.start), startSeconds: cue.start, end: timestamp(cue.end), endSeconds: cue.end, text: cue.text }))
+  }
   const vtt = extension === 'srt'
     ? subtitle.srtToVtt(normalized)
     : extension === 'vtt' ? normalized : undefined

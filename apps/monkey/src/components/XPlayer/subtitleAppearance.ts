@@ -2,6 +2,7 @@ import type { CSSProperties } from 'vue'
 import type { SubtitleAppearance } from './types'
 
 export const DEFAULT_SUBTITLE_APPEARANCE = {
+  unifiedStyle: true,
   size: 100,
   position: 48,
   style: 'outline',

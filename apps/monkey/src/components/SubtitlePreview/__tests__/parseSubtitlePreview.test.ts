@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { assTimeline, ssaTimeline } from '../fixtures/ass'
 import { parseSubtitlePreview } from '../parseSubtitlePreview'
 
 describe('parseSubtitlePreview', () => {
@@ -133,7 +134,7 @@ describe('parseSubtitlePreview', () => {
     expect(parseSubtitlePreview(text, 'vtt')).toEqual([])
   })
 
-  it.each(['ass', 'ssa', 'txt', ''])('returns no cues for unsupported %j files', (format) => {
+  it.each(['ass', 'ssa', 'txt', ''])('returns no cues for unsupported or unrecognized %j files', (format) => {
     expect(parseSubtitlePreview('00:00:01.000 --> 00:00:02.000\n字幕原文', format)).toEqual([])
   })
 
@@ -141,4 +142,19 @@ describe('parseSubtitlePreview', () => {
     expect(parseSubtitlePreview('', format)).toEqual([])
     expect(parseSubtitlePreview('只有原文，没有时间码。', format)).toEqual([])
   })
+})
+
+it.each([['ass', assTimeline], [' SSA ', ssaTimeline]])('reads a sorted %s timeline with distinct overlapping dialogue and no duplicate effects', (format, source) => {
+  expect(parseSubtitlePreview(source, format)).toEqual([
+    { start: '00:01:08.500', startSeconds: 68.5, end: '00:01:11.200', endSeconds: 71.2, text: '你好,朋友\nHello, friend' },
+    { start: '00:01:08.500', startSeconds: 68.5, end: '00:01:12.000', endSeconds: 72, text: '另一位说话者' },
+    { start: '00:01:12.040', startSeconds: 72.04, end: '00:01:14.600', endSeconds: 74.6, text: '下一句' },
+  ])
+})
+
+it('keeps ASS timeline timestamps beyond 24 hours and preserves literal text', () => {
+  const source = '[Events]\nFormat: Start, End, Text\nDialogue: 26:01:02.34,26:01:03.45,<原文> &amp;'
+  expect(parseSubtitlePreview(source, 'ass')).toEqual([
+    { start: '26:01:02.340', startSeconds: 93662.34, end: '26:01:03.450', endSeconds: 93663.45, text: '<原文> &amp;' },
+  ])
 })

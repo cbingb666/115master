@@ -14,7 +14,7 @@ it('为已有播放器偏好补充字幕显示默认值', async () => {
   const preferences = usePlayerPreferences()
 
   expect(preferences.value.volume).toBe(35)
-  expect(preferences.value.subtitleAppearance).toEqual({ size: 100, position: 48, style: 'outline', outlineStyle: 'classic', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000' })
+  expect(preferences.value.subtitleAppearance).toEqual({ size: 100, position: 48, style: 'outline', outlineStyle: 'classic', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true })
 })
 
 it('保存字幕显示偏好供其他视频使用', async () => {
@@ -31,7 +31,7 @@ it('保存字幕显示偏好供其他视频使用', async () => {
 it('为已有字幕外观补充透明度，同时保留已保存的字号和样式', async () => {
   localStorage.setItem('x-player-preferences', JSON.stringify({ subtitleAppearance: { size: 120, position: 40, style: 'outline' } }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
-  expect(usePlayerPreferences().value.subtitleAppearance).toEqual({ size: 120, position: 40, style: 'outline', outlineStyle: 'soft', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000' })
+  expect(usePlayerPreferences().value.subtitleAppearance).toEqual({ size: 120, position: 40, style: 'outline', outlineStyle: 'soft', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true })
 })
 
 it('保留已保存的完全不透明底色', async () => {
@@ -43,11 +43,11 @@ it('保留已保存的完全不透明底色', async () => {
 it('保存字幕与底色颜色，并在重新打开播放器后恢复', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const preferences = usePlayerPreferences()
-  preferences.value.subtitleAppearance = { ...preferences.value.subtitleAppearance, textColor: '#ffff00', backgroundColor: '#123456' }
+  preferences.value.subtitleAppearance = { ...preferences.value.subtitleAppearance, textColor: '#ffff00', backgroundColor: '#123456', unifiedStyle: true }
   await nextTick()
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
-  expect(reopened.usePlayerPreferences().value.subtitleAppearance).toMatchObject({ textColor: '#ffff00', backgroundColor: '#123456' })
+  expect(reopened.usePlayerPreferences().value.subtitleAppearance).toMatchObject({ textColor: '#ffff00', backgroundColor: '#123456', unifiedStyle: true })
 })
 
 for (const bindings of [['Control+i'], []]) {
@@ -156,4 +156,14 @@ it.each([0, 61, 1.5, '5'])('无效的自动连播倒计时 %j 恢复为默认值
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
 
   expect(usePlayerPreferences().value.autoPlayNextCountdownSeconds).toBe(5)
+})
+
+it('保留用户关闭统一样式的选择', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const preferences = usePlayerPreferences()
+  preferences.value.subtitleAppearance.unifiedStyle = false
+  await nextTick()
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.subtitleAppearance.unifiedStyle).toBe(false)
 })

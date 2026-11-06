@@ -112,8 +112,10 @@ export interface SubtitleSearchResult {
   failedSources: string[]
 }
 
-/** 普通文本字幕的显示偏好。ASS 沿用文件内的排版。 */
+/** 字幕外观；ASS / SSA 默认保留文件内的排版。 */
 export interface SubtitleAppearance {
+  /** 为所有字幕使用播放器统一样式，默认开启。 */
+  unifiedStyle?: boolean
   size: number
   position: number
   style: 'background' | 'outline'

@@ -3,8 +3,8 @@ import type { Subtitle } from '@/components/XPlayer/types'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
+import { parseAssSubtitle } from '@/utils/ass'
 import { convertToUtf8Blob } from '@/utils/encoding'
-import { normalizeSsa } from '@/utils/ssa'
 
 const maxLocalFileSize = 5 * 1024 * 1024
 
@@ -332,7 +332,7 @@ export function useSubtitles(ctx: PlayerContext) {
         return false
       if (!text?.trim())
         throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕')
-      const hasCues = ['ass', 'ssa'].includes(format) ? hasAssDialogue(normalizeSsa(text)) : parseSubtitlePreview(text, format).length > 0
+      const hasCues = ['ass', 'ssa'].includes(format) ? parseAssSubtitle(text).length > 0 : parseSubtitlePreview(text, format).length > 0
       if (!hasCues)
         throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕')
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
@@ -584,35 +584,3 @@ function normalizeDelay(value: number | undefined): number {
 }
 
 class SubtitleSelectionError extends Error {}
-
-/** ASS / SSA 事件的列顺序由文件声明，避免把仅有样式的文件当成可显示的字幕。 */
-function hasAssDialogue(text: string): boolean {
-  let events = false
-  let columns: string[] = []
-  const seconds = (time: string) => {
-    const match = time.trim().match(/^(\d+):(\d{2}):(\d{2})\.(\d{2,3})$/)
-    if (!match || Number(match[2]) >= 60 || Number(match[3]) >= 60)
-      return Number.NaN
-    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(`0.${match[4]}`)
-  }
-  for (const rawLine of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (line.trim().startsWith('[')) {
-      events = line.trim().toLowerCase() === '[events]'
-      continue
-    }
-    if (!events)
-      continue
-    if (/^Format\s*:/i.test(line))
-      columns = line.slice(line.indexOf(':') + 1).split(',').map(column => column.trim().toLowerCase())
-    if (!/^Dialogue\s*:/i.test(line))
-      continue
-    const fields = line.slice(line.indexOf(':') + 1).split(',')
-    const start = seconds(fields[columns.indexOf('start')] ?? '')
-    const end = seconds(fields[columns.indexOf('end')] ?? '')
-    const textIndex = columns.indexOf('text')
-    if (Number.isFinite(start) && end > start && textIndex >= 0 && fields.slice(textIndex).join(',').trim())
-      return true
-  }
-  return false
-}

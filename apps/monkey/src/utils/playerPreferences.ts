@@ -81,5 +81,6 @@ export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
     preferences.subtitleAppearance.outlineStyle = saved.style === 'outline' ? 'soft' : 'classic'
   }
   preferences.subtitleAppearance.outlineStyle = subtitleOutlineStyle(preferences.subtitleAppearance)
+  preferences.subtitleAppearance.unifiedStyle = typeof saved?.unifiedStyle === 'boolean' ? saved.unifiedStyle : DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle
   return preferences
 }

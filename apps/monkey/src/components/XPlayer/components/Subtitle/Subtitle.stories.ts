@@ -7,6 +7,7 @@ import preview from '../../../../../.storybook/preview'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES } from '../../subtitleAppearance'
+import SubtitleAdjustments from '../Controls/SubtitleAdjustments.vue'
 import { ssa, styledSsa } from './fixtures/ssa'
 import Subtitle from './index.vue'
 
@@ -39,21 +40,21 @@ function track(format: string, text: string): SubtitleTrack {
   }
 }
 
-const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().meta({
+const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settings: boolean } }>().meta({
   title: 'UI/XPlayer/Subtitle',
   component: Subtitle,
-  args: { initialFormat: 'ass' },
+  args: { initialFormat: 'ass', settings: false },
   tags: ['autodocs', 'test'],
   parameters: {
     controls: { disable: true },
     docs: {
       description: {
-        component: '显示当前选择的字幕。ASS 字幕按原有颜色、位置和换行呈现，并随播放时间和画面尺寸变化。',
+        component: '显示当前选择的字幕。默认使用播放器统一样式，也可在字幕设置中切换为 ASS、SSA 的原始样式；两种模式共用播放时钟和时间偏移。',
       },
     },
   },
   render: args => ({
-    components: { Button, Subtitle },
+    components: { Button, Subtitle, SubtitleAdjustments },
     setup() {
       const root = shallowRef<HTMLDivElement | null>(null)
       const canvas = shallowRef<HTMLCanvasElement | null>(null)
@@ -75,7 +76,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().
       }
       const current = shallowRef<SubtitleTrack | null>(args.initialFormat === 'srt' ? srtTrack : args.initialFormat === 'ssa' ? ssaTrack : assTrack)
       const delay = ref(0)
-      const appearance = reactive<SubtitleAppearance>({ ...DEFAULT_SUBTITLE_APPEARANCE })
+      const appearance = reactive<SubtitleAppearance>({ ...DEFAULT_SUBTITLE_APPEARANCE, unifiedStyle: args.settings || args.initialFormat === 'srt' })
       const backgroundOpacity = computed({
         get: () => 100 - (appearance.backgroundTransparency ?? DEFAULT_SUBTITLE_APPEARANCE.backgroundTransparency),
         set: value => appearance.backgroundTransparency = 100 - value,
@@ -94,8 +95,12 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().
       const eventMitt = new EventMitt()
       const ctx = {
         refs: { rootRef: root, playerElementRef: root },
-        subtitles: { current, delay },
+        subtitles: { current, delay, adjustDelay: (delta: number) => delay.value += delta, resetDelay: () => delay.value = 0 },
         rootProps: { subtitleAppearance: appearance },
+        rootEmit: (event: string, value: SubtitleAppearance) => {
+          if (event === 'update:subtitleAppearance')
+            Object.assign(appearance, value)
+        },
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom },
         eventMitt,
@@ -123,8 +128,8 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().
         </div>
         <div class="flex flex-wrap gap-2">
           <Button @click="current = assTrack">ASS 字幕</Button>
-          <Button v-if="args.initialFormat === 'ssa'" @click="current = ssaTrack">SSA 字幕</Button>
-          <Button v-if="args.initialFormat === 'ssa'" @click="current = styledSsaTrack">SSA 自定义样式</Button>
+          <Button v-if="args.initialFormat === 'ssa' || args.settings" @click="current = ssaTrack">SSA 字幕</Button>
+          <Button v-if="args.initialFormat === 'ssa' || args.settings" @click="current = styledSsaTrack">SSA 自定义样式</Button>
           <Button @click="current = srtTrack">SRT 字幕</Button>
           <Button @click="current = vttTrack">VTT 字幕</Button>
           <Button @click="current = multilineTrack">双语多行字幕</Button>
@@ -143,6 +148,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().
           <Button @click="delay = 0">恢复同步</Button>
         </div>
         <div v-if="args.initialFormat === 'srt'" class="flex flex-wrap gap-2" role="group" aria-label="字幕显示">
+          <label>统一样式<input v-model="appearance.unifiedStyle" type="checkbox" role="switch" class="toggle toggle-sm"></label>
           <Button @click="appearance.size = 140">大号字幕</Button>
           <Button @click="appearance.position = 68">提高字幕</Button>
           <Button @click="appearance.style = 'outline'">文字描边</Button>
@@ -153,11 +159,14 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().
           <label>底色不透明度<input v-model.number="backgroundOpacity" type="range" min="0" max="100" step="5" aria-label="字幕底色不透明度" class="range range-xs"></label>
           <Button @click="safeAreaBottom = '64px'">显示控制栏</Button>
         </div>
+        <div v-if="args.settings" class="ui-surface-panel w-full max-w-96 rounded-xl p-4"><SubtitleAdjustments /></div>
         <output aria-label="播放时间">{{ core.currentTime }} 秒</output>
       </div>
     `,
   }),
 })
+
+export const UnifiedStyle = meta.story({ name: '原始与统一样式', args: { settings: true } })
 
 export const Default = meta.story({ name: 'ASS 字幕' })
 export const LegacySsa = meta.story({ name: 'SSA 字幕', args: { initialFormat: 'ssa' } })
@@ -229,16 +238,19 @@ Appearance.test('renders selected subtitle colors for SRT and VTT with backgroun
 Appearance.test('preserves authored ASS appearance after changing plain subtitle display settings', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  await userEvent.click(canvas.getByRole('switch', { name: '统一样式' }))
   await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
   const original = await picture.findByText('上方标题')
   const originalSize = getComputedStyle(original).fontSize
   const originalPosition = original.getBoundingClientRect()
   await userEvent.click(canvas.getByRole('button', { name: 'SRT 字幕' }))
+  await userEvent.click(canvas.getByRole('switch', { name: '统一样式' }))
   await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
   await userEvent.click(canvas.getByRole('button', { name: '提高字幕' }))
   await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
   fireEvent.input(canvas.getByLabelText('字幕颜色'), { target: { value: '#00ff00' } })
   fireEvent.input(canvas.getByLabelText('背景颜色'), { target: { value: '#123456' } })
+  await userEvent.click(canvas.getByRole('switch', { name: '统一样式' }))
   await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
   const restored = await picture.findByText('上方标题')
   await expect(getComputedStyle(restored).fontSize).toBe(originalSize)
@@ -403,4 +415,50 @@ LegacySsa.test('renders legacy SSA with missing styles, preserves timing and con
   await expect(await picture.findByText('SSA 字幕,包含逗号')).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '关闭字幕' }))
   await waitFor(() => expect(picture.queryByText('SSA 字幕,包含逗号')).not.toBeInTheDocument())
+})
+
+UnifiedStyle.test('applies the unified style switch to all subtitle formats and restores their default display', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  const settings = within(canvas.getByRole('group', { name: '时间与显示' }))
+  const toggle = settings.getByRole('switch', { name: '统一样式' })
+  await expect(toggle).toBeChecked()
+  await userEvent.click(toggle)
+  await expect(toggle).not.toBeChecked()
+  await expect(getComputedStyle(await picture.findByText('上方标题')).color).toBe('rgb(255, 255, 0)')
+  await expect(settings.getByRole('slider', { name: '字幕字体大小' })).toBeVisible()
+  toggle.focus()
+  await userEvent.keyboard(' ')
+  await expect(toggle).toBeChecked()
+  const unified = await picture.findByText('上方标题 第一行 第二行 同步注释')
+  await expect(getComputedStyle(unified).color).toBe('rgb(255, 255, 255)')
+  const size = Number.parseFloat(getComputedStyle(unified).fontSize)
+  fireEvent.input(settings.getByRole('slider', { name: '字幕字体大小' }), { target: { value: '140' } })
+  await waitFor(() => expect(Number.parseFloat(getComputedStyle(unified).fontSize)).toBeCloseTo(size * 1.4, 1))
+  await userEvent.click(settings.getByRole('radio', { name: '黄色' }))
+  await expect(getComputedStyle(unified).color).toBe('rgb(255, 218, 68)')
+  await userEvent.click(canvas.getByRole('button', { name: 'SSA 自定义样式' }))
+  const legacy = await picture.findByText('SSA 字幕,包含逗号 第二行')
+  await expect(getComputedStyle(legacy).color).toBe('rgb(255, 218, 68)')
+  await userEvent.click(toggle)
+  await expect(toggle).not.toBeChecked()
+  await expect(getComputedStyle(await picture.findByText('SSA 字幕,包含逗号')).color).toBe('rgb(255, 255, 0)')
+  await userEvent.click(canvas.getByRole('button', { name: 'ASS 字幕' }))
+  await expect(getComputedStyle(await picture.findByText('上方标题')).color).toBe('rgb(255, 255, 0)')
+  await userEvent.click(toggle)
+  for (const format of ['SRT', 'VTT']) {
+    await userEvent.click(canvas.getByRole('button', { name: `${format} 字幕` }))
+    const plain = await picture.findByText(`${format} 字幕内容`)
+    await expect(getComputedStyle(plain).color).toBe('rgb(255, 218, 68)')
+    await userEvent.click(toggle)
+    await expect(getComputedStyle(plain).color).toBe('rgb(255, 255, 255)')
+    await expect(settings.getByRole('slider', { name: '字幕字体大小' })).toBeVisible()
+    await userEvent.click(toggle)
+    await expect(getComputedStyle(plain).color).toBe('rgb(255, 218, 68)')
+    await expect(settings.getByRole('slider', { name: '字幕字体大小' })).toHaveValue('140')
+  }
+  await userEvent.click(settings.getByRole('button', { name: '恢复显示默认设置' }))
+  await expect(toggle).toBeChecked()
+  await expect(toggle).toHaveFocus()
+  await expect(canvas.getByRole('status', { name: '播放时间' })).toHaveTextContent('2 秒')
 })

@@ -4,6 +4,8 @@ import type { Subtitle, VideoSource } from '../../types'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { assTimeline, ssaTimeline } from '@/components/SubtitlePreview/fixtures/ass'
+import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { ssa } from '../../components/Subtitle/fixtures/ssa'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerCoreType } from '../playerCore/types'
@@ -985,4 +987,18 @@ describe('手动添加字幕', () => {
     expect(subtitles.importing.value).toBe(false)
     expect(subtitles.importError.value).toBeNull()
   })
+})
+
+it.each([['ass', assTimeline], ['ssa', ssaTimeline]])('从 %s 时间轴启用字幕并按偏移跳转，保留原始内容', async (format, source) => {
+  const { subtitles, list, core } = setup()
+  const track = { ...english, id: format, format, delay: 1.5, raw: raw(source) }
+  list.value = [track]
+  subtitles.openPreview(track)
+  const blob = await subtitles.loadPreview(format, new AbortController().signal)
+  const first = parseSubtitlePreview(await blob.text(), format)[0]!
+  await subtitles.seekPreview(first.startSeconds)
+  expect(subtitles.current.value?.id).toBe(format)
+  expect(core.seek).toHaveBeenCalledExactlyOnceWith(70)
+  expect(core.currentTime - subtitles.delay.value).toBe(first.startSeconds)
+  expect(await subtitles.current.value?.raw?.text()).toBe(source)
 })

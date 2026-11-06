@@ -1,14 +1,19 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
+import { assTimeline, ssaTimeline } from './fixtures/ass'
 import SubtitlePreview from './SubtitlePreview.vue'
 
 const items = [
   { id: 'zh', label: '海边来信.zh-CN.srt', format: 'srt', source: '115' },
   { id: 'dual', label: '海边来信.双语.srt', format: 'srt', source: 'Thunder' },
+  { id: 'ass', label: '海边来信.ass', format: 'ass', source: 'Thunder' },
+  { id: 'ssa', label: '海边来信.ssa', format: 'ssa', source: '本地' },
   { id: 'other', label: '海边来信.ass', format: 'ass' },
 ]
 const text: Record<string, string> = {
+  ass: assTimeline,
+  ssa: ssaTimeline,
   zh: '1\n00:01:08,500 --> 00:01:11,200\n你还记得第一次来这里的时候吗？\n\n2\n00:01:12,040 --> 00:01:14,600\n那天的风也像今天一样。',
   dual: '1\n00:01:08,500 --> 00:01:11,200\n你还记得第一次来这里的时候吗？\nDo you remember the first time we came here?\n\n2\n00:01:12,040 --> 00:01:14,600\n那天的风也像今天一样。\nThe wind was just like this.',
   other: '[Script Info]\nTitle: 海边来信\n\n[Events]\nDialogue: 0,0:01:08.50,0:01:11.20,Default,,0,0,0,,你还记得第一次来这里的时候吗？',
@@ -182,6 +187,40 @@ Player.test('closes the reading panel with Escape', async ({ canvasElement }) =>
   await expect(canvas.getByText('已关闭字幕预览')).toBeVisible()
 })
 
+export const AssTimeline = Player.extend({ name: 'ASS 时间轴', args: { previewId: 'ass' } })
+export const SsaTimeline = Player.extend({ name: 'SSA 时间轴', args: { previewId: 'ssa' } })
+
+async function checkAuthoredTimeline(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  const first = await canvas.findByText('你好,朋友 Hello, friend')
+  await expect(canvas.getByRole('tab', { name: '时间轴' })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getAllByRole('listitem')).toHaveLength(3)
+  await expect(canvas.getByRole('tabpanel')).not.toHaveTextContent('m 0 0 l 20 20')
+  await userEvent.click(first)
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('68.5')
+  for (const cue of canvas.getAllByRole('button', { name: '跳转到 00:01:08.500' }))
+    await expect(cue).toHaveAttribute('aria-current', 'time')
+  const next = canvas.getByRole('button', { name: '跳转到 00:01:12.040' })
+  next.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('72.04')
+  await expect(next).toHaveAttribute('aria-current', 'time')
+  await userEvent.click(canvas.getByRole('tab', { name: '原文' }))
+  await expect(canvas.getByRole('tabpanel')).toHaveTextContent('[Script Info]')
+  await expect(canvas.getByRole('tabpanel')).toHaveTextContent('m 0 0 l 20 20')
+  await expect(canvas.getByRole('tabpanel')).toHaveTextContent('不显示的注释')
+  await userEvent.click(canvas.getByRole('tab', { name: '时间轴' }))
+  await expect(canvas.getByRole('button', { name: '跳转到 00:01:12.040' })).toHaveAttribute('aria-current', 'time')
+}
+
+AssTimeline.test('reads dialogue, seeks with overlapping cues and preserves the original script', async ({ canvasElement }) => {
+  await checkAuthoredTimeline(canvasElement)
+})
+
+SsaTimeline.test('reads legacy dialogue, seeks with overlapping cues and preserves the original script', async ({ canvasElement }) => {
+  await checkAuthoredTimeline(canvasElement)
+})
+
 export const SeekUnavailable = Player.extend({ name: '暂时无法跳转', args: { seekDisabled: true } })
 
 SeekUnavailable.test('keeps unavailable cue actions focusable without seeking', async ({ canvasElement }) => {
@@ -304,9 +343,9 @@ LocateCurrent.test('centers again when returning to the active timeline and pres
   await expect(content.scrollTop).toBe(0)
 })
 
-export const OtherFormat = meta.story({ name: '其他格式原文', args: { previewId: 'other' } })
+export const OtherFormat = meta.story({ name: '无法解析的原文', args: { previewId: 'other' } })
 
-OtherFormat.test('shows unsupported formats as inert original text', async ({ canvasElement }) => {
+OtherFormat.test('shows unrecognized timing as inert original text', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await waitFor(() => expect(canvas.getByRole('tabpanel')).toHaveTextContent('[Script Info]'))
   await expect(canvas.getByRole('tab', { name: '时间轴' })).toBeDisabled()

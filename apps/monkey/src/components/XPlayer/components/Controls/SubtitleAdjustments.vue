@@ -37,6 +37,18 @@
       </p>
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
+      <div class="flex items-center gap-3 py-3">
+        <div class="min-w-0 flex-1 space-y-1">
+          <label :for="`${id}-unified`" class="subtitle-appearance-label cursor-pointer">统一样式</label>
+          <p :id="`${id}-unified-help`" class="ui-text-muted text-xs leading-5">
+            {{ (appearance.unifiedStyle ?? defaultAppearance.unifiedStyle) ? '所有字幕使用下方设置，不保留原始排版和特效。' : '开启后，为所有字幕应用统一的外观设置。' }}
+          </p>
+        </div>
+        <input
+          :id="`${id}-unified`" ref="unifiedSwitch" type="checkbox" role="switch" class="toggle toggle-sm toggle-primary shrink-0"
+          :aria-describedby="`${id}-unified-help`" :checked="(appearance.unifiedStyle ?? defaultAppearance.unifiedStyle)" @change="changeUnifiedStyle"
+        >
+      </div>
       <div class="py-3">
         <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
           <SubtitleText text="这是一段字幕预览" :appearance="appearance" class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }" />
@@ -83,7 +95,7 @@
       </fieldset>
       <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
         <label :for="`${id}-size`" class="subtitle-appearance-label">字体大小</label>
-        <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字体大小" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
+        <input :id="`${id}-size`" type="range" min="80" max="140" step="10" aria-label="字幕字体大小" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
       </div>
       <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
@@ -102,9 +114,6 @@
           <output class="ui-text-muted text-right text-xs tabular-nums">{{ backgroundOpacity }}%</output>
         </div>
       </template>
-      <p class="ui-text-muted py-3 text-xs leading-5">
-        {{ authoredFormat ? `当前 ${authoredFormat} 字幕使用文件自带的字体和排版。仅适用于 SRT、VTT 字幕` : '仅适用于 SRT、VTT 字幕' }}
-      </p>
     </SubtitleAdjustmentSection>
   </div>
 </template>
@@ -124,7 +133,7 @@ const ctx = usePlayerContext()
 const { subtitles } = ctx
 const id = useId()
 const delayField = useTemplateRef<InputHandle>('delayField')
-const sizeSlider = useTemplateRef<HTMLInputElement>('sizeSlider')
+const unifiedSwitch = useTemplateRef<HTMLInputElement>('unifiedSwitch')
 const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
@@ -132,15 +141,12 @@ const appearanceIsDefault = computed(() => appearance.value.size === defaultAppe
   && subtitleOutlineStyle(appearance.value) === defaultAppearance.outlineStyle
   && (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency) === defaultAppearance.backgroundTransparency
   && (appearance.value.textColor ?? defaultAppearance.textColor) === defaultAppearance.textColor
-  && (appearance.value.backgroundColor ?? defaultAppearance.backgroundColor) === defaultAppearance.backgroundColor)
+  && (appearance.value.backgroundColor ?? defaultAppearance.backgroundColor) === defaultAppearance.backgroundColor
+  && (appearance.value.unifiedStyle ?? defaultAppearance.unifiedStyle) === defaultAppearance.unifiedStyle)
 /** 界面使用不透明度，存储保留透明度以延续已有外观。 */
 const backgroundOpacity = computed(() => 100 - (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency))
 const delayInput = ref<string | number>(String(subtitles.delay.value))
 watch(subtitles.delay, value => delayInput.value = String(value))
-const authoredFormat = computed(() => {
-  const format = subtitles.current.value?.format.trim().toUpperCase()
-  return format === 'ASS' || format === 'SSA' ? format : undefined
-})
 const delayLabel = computed(() => subtitles.delay.value === 0 ? '与视频同步' : `${subtitles.delay.value > 0 ? '延后' : '提前'} ${Math.abs(subtitles.delay.value).toFixed(1)} 秒`)
 
 function applyDelay() {
@@ -157,7 +163,11 @@ function resetDelay() {
 
 function resetAppearance() {
   ctx.rootEmit('update:subtitleAppearance', { ...defaultAppearance })
-  sizeSlider.value?.focus({ preventScroll: true })
+  unifiedSwitch.value?.focus({ preventScroll: true })
+}
+
+function changeUnifiedStyle(event: Event) {
+  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, unifiedStyle: (event.target as HTMLInputElement).checked })
 }
 
 function changeNumber(key: 'size' | 'position', event: Event) {

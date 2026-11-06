@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
-import type { Subtitle as SubtitleTrack } from '../../../types'
+import type { SubtitleAppearance, Subtitle as SubtitleTrack } from '../../../types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
 import { EventMitt } from '../../../events'
@@ -74,6 +74,7 @@ async function mount(initial: SubtitleTrack | null = null) {
   const host = document.createElement('div')
   const current = shallowRef<SubtitleTrack | null>(initial)
   const delay = shallowRef(0)
+  const appearance = reactive<SubtitleAppearance>({ size: 100, position: 48, style: 'outline', unifiedStyle: false })
   const core = reactive({
     currentTime: 2,
     paused: true,
@@ -90,7 +91,7 @@ async function mount(initial: SubtitleTrack | null = null) {
       const ctx = {
         refs: { rootRef: shallowRef(host), playerElementRef: shallowRef(host) },
         subtitles: { current, delay, reportRenderError },
-        rootProps: {},
+        rootProps: { subtitleAppearance: appearance },
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom: shallowRef('0px') },
         eventMitt: new EventMitt(),
@@ -102,7 +103,7 @@ async function mount(initial: SubtitleTrack | null = null) {
   })
   app.mount(host)
   await settle()
-  return { host, current, delay, core, logger, reportRenderError }
+  return { host, current, delay, core, logger, reportRenderError, appearance }
 }
 
 it('loads an already selected SRT track when mounted and follows playback time', async () => {
@@ -295,4 +296,44 @@ it('reports unsupported formats and URL failures to subtitle selection', async (
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
   current.value = { ...track('remote'), raw: undefined, url: 'https://example.com/missing.srt' }
   await vi.waitFor(() => expect(reportRenderError).toHaveBeenCalledWith('remote', expect.any(Error)))
+})
+
+it.each(['ass', 'ssa'])('switches %s between original and unified styles without changing playback or raw source', async (format) => {
+  const text = `[Script Info]\nScriptType: ${format === 'ssa' ? 'v4.00' : 'v4.00+'}\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\b1}第一句\nDialogue: 1,0:00:01.00,0:00:04.00,Default,,0,0,0,,第一句\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,<另一句>\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 10 10`
+  const { host, appearance, current, core, delay } = await mount(track(text, format))
+  expect(host.textContent).toContain('[Events]')
+  appearance.unifiedStyle = true
+  await nextTick()
+  expect(host.textContent).toBe('第一句\n<另一句>')
+  expect(host.querySelector('video')).toBeNull()
+  expect(core.currentTime).toBe(2)
+  expect(core.paused).toBe(true)
+  delay.value = 1.5
+  await nextTick()
+  expect(host.textContent).toBe('')
+  appearance.unifiedStyle = false
+  await nextTick()
+  expect(host.textContent).toContain('[Events]')
+  expect(assFailure.clocks[assFailure.clocks.length - 1]?.currentTime).toBe(0.5)
+  expect(await current.value?.raw?.text()).toBe(text)
+})
+
+it.each(['srt', 'vtt'])('applies custom appearance to %s only while unified styling is enabled', async (format) => {
+  const text = format === 'srt' ? srt('统一样式测试') : 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n统一样式测试'
+  const { host, appearance } = await mount(track(text, format))
+  appearance.textColor = '#ffda44'
+  appearance.position = 68
+  await nextTick()
+  const rendered = () => host.querySelector('span')!
+  expect(rendered().style.color).toBe('rgb(255, 255, 255)')
+  expect(rendered().style.bottom).toBe('48px')
+  appearance.unifiedStyle = true
+  await nextTick()
+  expect(rendered().style.color).toBe('rgb(255, 218, 68)')
+  expect(rendered().style.bottom).toBe('68px')
+  appearance.unifiedStyle = false
+  await nextTick()
+  expect(rendered().style.color).toBe('rgb(255, 255, 255)')
+  expect(rendered().style.bottom).toBe('48px')
+  expect(appearance.textColor).toBe('#ffda44')
 })

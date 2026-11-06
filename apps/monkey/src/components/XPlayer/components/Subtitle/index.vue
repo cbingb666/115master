@@ -1,10 +1,10 @@
 <template>
   <div class="pointer-events-none absolute inset-0">
-    <AssSubtitle v-if="loaded && ['ass', 'ssa'].includes(loaded.format)" :content="loaded.text" @error="reportAssError" />
+    <AssSubtitle v-if="loaded && usesOriginalStyle" :content="loaded.text" @error="reportAssError" />
     <SubtitleText
-      v-else-if="currentSubtitle"
-      :text="currentSubtitle.text.replace(/<[^>]*>?/g, '')"
-      :appearance="rootProps.subtitleAppearance"
+      v-else-if="currentText"
+      :text="currentText"
+      :appearance="appearance"
       :class="styles.content"
       :style="{
         fontSize,
@@ -20,6 +20,8 @@ import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
+import { parseAssSubtitle } from '@/utils/ass'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
 import AssSubtitle from './AssSubtitle.vue'
@@ -37,8 +39,9 @@ const styles = clsx({
 const { subtitles, cssVar, refs, playerCore, logger, rootProps } = usePlayerContext()
 const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
 const playerElementBounding = useElementBounding(refs.playerElementRef)
-const position = computed(() => rootProps.subtitleAppearance?.position ?? 24)
-const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * (rootProps.subtitleAppearance?.size ?? 100) / 100}px`)
+const appearance = computed(() => (rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle) ? (rootProps.subtitleAppearance ?? DEFAULT_SUBTITLE_APPEARANCE) : DEFAULT_SUBTITLE_APPEARANCE)
+const position = computed(() => appearance.value.position)
+const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * appearance.value.size / 100}px`)
 const loaded = shallowRef<{ id: string, format: string, text: string } | null>(null)
 
 function reportAssError(error: unknown) {
@@ -50,9 +53,24 @@ function timeToSeconds(time: string) {
   return time.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0)
 }
 
+const authoredFormat = computed(() => !!loaded.value && ['ass', 'ssa'].includes(loaded.value.format))
+const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
 const cues = computed(() => {
-  if (!loaded.value || ['ass', 'ssa'].includes(loaded.value.format))
+  if (!loaded.value || usesOriginalStyle.value)
     return []
+  if (authoredFormat.value) {
+    const seen = new Set<string>()
+    return parseAssSubtitle(loaded.value.text).filter((cue) => {
+      if (!cue.text)
+        return false
+      /** 只合并时间与正文完全相同的特效层，不删除不同时间的重复对白。 */
+      const key = JSON.stringify([cue.start, cue.end, cue.text])
+      if (seen.has(key))
+        return false
+      seen.add(key)
+      return true
+    })
+  }
 
   const text = loaded.value.format === 'srt'
     ? subtitle.srtToVtt(loaded.value.text)
@@ -62,28 +80,28 @@ const cues = computed(() => {
     const lines = block.trim().split('\n')
     if (/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0]))
       return []
-
     const index = lines.findIndex(line => line.includes('-->'))
     if (index < 0)
       return []
-
     const match = lines[index].match(/^(\S+)\s+-->\s+(\S+)/)
     if (!match)
       return []
-
     const start = timeToSeconds(match[1])
     const end = timeToSeconds(match[2])
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
       return []
-
     return [{ start, end, text: lines.slice(index + 1).join('\n') }]
   })
 })
 
-const currentSubtitle = computed(() => {
+const currentText = computed(() => {
   const time = playerCore.value?.currentTime
-  const subtitleTime = time === undefined ? undefined : time - subtitles.delay.value
-  return subtitleTime === undefined ? undefined : cues.value.find(cue => cue.start <= subtitleTime && subtitleTime < cue.end)
+  if (time === undefined)
+    return ''
+  const subtitleTime = time - subtitles.delay.value
+  if (!authoredFormat.value)
+    return cues.value.find(cue => cue.start <= subtitleTime && subtitleTime < cue.end)?.text.replace(/<[^>]*>?/g, '') ?? ''
+  return cues.value.filter(cue => cue.start <= subtitleTime && subtitleTime < cue.end).map(cue => cue.text).join('\n')
 })
 
 watch(() => subtitles.current.value, async (current, _, onCleanup) => {
