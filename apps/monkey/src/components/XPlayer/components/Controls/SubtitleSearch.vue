@@ -7,10 +7,10 @@
     :can-apply="true"
     :can-return="true"
     back-label="返回搜索结果"
-    :apply-pending="subtitles.importing.value"
-    :apply-error="applyError"
+    :apply-pending="subtitles.pending.value?.id === previewId"
+    :apply-error="subtitleError(previewId)"
     :load="loadPreview"
-    @update:preview-id="previewId = $event; applyError = null"
+    @update:preview-id="previewId = $event"
     @back="returnToResults"
     @close="$emit('close')"
     @apply="apply"
@@ -21,7 +21,7 @@
       <label :for="`${id}-keyword`" class="block text-sm font-medium">字幕关键词</label>
       <div class="flex items-center gap-2">
         <Input :id="`${id}-keyword`" ref="input" v-model="keyword" size="sm" placeholder="输入片名、剧集或编号" autocomplete="off" :maxlength="200" :aria-describedby="`${id}-hint`" class="app-field-soft min-w-0 flex-1" />
-        <Button type="submit" size="sm" color="primary" variant="solid" :disabled="!keyword.trim() || (loading && keyword.trim() === searchedKeyword) || subtitles.importing.value">
+        <Button type="submit" size="sm" color="primary" variant="solid" :disabled="!keyword.trim() || (loading && keyword.trim() === searchedKeyword)">
           搜索
         </Button>
       </div>
@@ -45,20 +45,18 @@
       <p v-if="!loading && (error || failedSources.length)" :role="results.length ? 'status' : 'alert'" class="ui-text-muted leading-5" :class="results.length ? 'pb-2 text-xs' : 'py-4 text-sm'">
         {{ error || `${failedSources.join('、')} 暂时不可用` }}
       </p>
-      <p v-if="applyError" role="alert" class="text-error py-2 text-sm">
-        {{ applyError }}
-      </p>
       <template v-if="results.length">
         <ul class="flex flex-col gap-1">
-          <li v-for="(item, index) in results" :key="item.id" class="x-player-subtitle-row flex items-center gap-1 rounded-lg transition-colors" :data-selected="subtitles.current.value?.id === item.id">
+          <li v-for="(item, index) in results" :key="item.id" class="x-player-subtitle-row flex flex-wrap items-center gap-1 rounded-lg transition-colors" :data-selected="subtitles.current.value?.id === item.id">
             <Button
               variant="ghost"
               size="sm"
               class="x-player-subtitle-select h-auto min-h-14 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2 py-3 text-left"
               :aria-label="`使用 ${item.label}`"
+              :data-app-search-apply="item.id"
               :aria-pressed="subtitles.current.value?.id === item.id"
               :aria-busy="subtitles.pending.value?.id === item.id"
-              :aria-disabled="subtitles.importing.value || subtitles.current.value?.id === item.id"
+              :aria-disabled="subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id"
               @click="apply(item.id)"
             >
               <span aria-hidden="true" class="flex size-5 shrink-0 items-center justify-center">
@@ -79,6 +77,14 @@
             <Button size="sm" shape="square" variant="ghost" class="mr-1 shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-search-preview="item.id" @click="openPreview(item.id)">
               <Icon :name="I.DOCUMENT" size="sm" aria-hidden="true" />
             </Button>
+            <div v-if="subtitleError(item.id)" class="w-full space-y-1 px-2 pb-2">
+              <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">
+                {{ subtitleError(item.id) }}
+              </p>
+              <Button size="sm" variant="ghost" :aria-label="`重试使用 ${item.label}`" @click="retry(item.id)">
+                重试使用
+              </Button>
+            </div>
           </li>
         </ul>
       </template>
@@ -97,35 +103,49 @@
 <script setup lang="ts">
 import type { InputHandle } from '@115master/ui'
 import { Button, Empty, Input, scrollbar } from '@115master/ui'
-import { nextTick, onMounted, onScopeDispose, shallowRef, useId, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { useSubtitleSearch } from '@/components/XPlayer/hooks/useSubtitleSearch'
 import { I, Icon } from '@/icons'
 
 defineEmits<{ back: [], close: [] }>()
-const { rootProps, subtitles } = usePlayerContext()
-const { keyword, searchedKeyword, results, loading, stopped, error, failedSources, run: search, cancel } = useSubtitleSearch(() => rootProps.onSubtitleSearch, rootProps.subtitleSearchKeyword ?? '')
+const { subtitles, subtitleSearch } = usePlayerContext()
+const { keyword, searchedKeyword, results, loading, stopped, error, failedSources, run: search, cancel } = subtitleSearch
 const id = useId()
 const input = useTemplateRef<InputHandle>('input')
 const resultsElement = useTemplateRef('resultsElement')
 const previewId = shallowRef<string | null>(null)
-const applyError = shallowRef<string | null>(null)
-let scrollTop = 0
+const applyFailure = shallowRef<{ id: string, message: string } | null>(null)
+let scrollTop = subtitleSearch.scrollTop.value
 let disposed = false
-onMounted(() => input.value?.focus())
-onScopeDispose(() => disposed = true)
+let searchRevision = 0
+onMounted(() => {
+  if (resultsElement.value)
+    resultsElement.value.scrollTop = scrollTop
+  input.value?.focus({ preventScroll: true })
+})
+onBeforeUnmount(() => {
+  disposed = true
+  // 换片已清理的现场不能被旧页面卸载时的滚动位置写回。
+  if (searchedKeyword.value)
+    subtitleSearch.scrollTop.value = resultsElement.value?.scrollTop ?? scrollTop
+  cancel()
+})
 
 function run() {
-  applyError.value = null
+  searchRevision++
+  applyFailure.value = null
   return search()
+}
+
+function subtitleError(id: string) {
+  return applyFailure.value?.id === id ? applyFailure.value.message : null
 }
 
 function openPreview(id: string) {
   scrollTop = resultsElement.value?.scrollTop ?? 0
-  applyError.value = null
   previewId.value = id
 }
 async function returnToResults() {
@@ -147,13 +167,21 @@ async function loadPreview(id: string) {
 }
 async function apply(id: string) {
   const item = results.value.find(item => item.id === id)
-  if (!item || subtitles.importing.value || subtitles.current.value?.id === id)
+  if (!item || subtitles.pending.value?.id === id || subtitles.current.value?.id === id)
     return
-  applyError.value = null
+  applyFailure.value = null
+  const revision = searchRevision
   const success = await subtitles.addSubtitle(item)
-  if (disposed)
-    return
-  if (!success)
-    applyError.value = subtitles.importError.value || '字幕暂时无法使用，请重试或选择其他字幕'
+  if (!disposed && revision === searchRevision && !success && subtitles.failedSubtitle.value?.id === id) {
+    applyFailure.value = { id, message: subtitles.loadError.value || '字幕暂时无法使用，请重试或选择其他字幕' }
+  }
+}
+
+function retry(id: string) {
+  // 错误恢复后重试入口会移除，先把焦点交回同一份字幕的稳定操作入口。
+  Array.from(resultsElement.value?.querySelectorAll<HTMLElement>('[data-app-search-apply]') ?? [])
+    .find(element => element.dataset.appSearchApply === id)
+    ?.focus({ preventScroll: true })
+  return apply(id)
 }
 </script>

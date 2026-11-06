@@ -2,10 +2,10 @@
   <div role="group" aria-label="时间与显示" class="space-y-6 py-2">
     <SubtitleAdjustmentSection title="时间偏移" reset-label="恢复同步" :reset-disabled="!subtitles.current.value || subtitles.delay.value === 0" @reset="resetDelay">
       <template v-if="subtitles.current.value">
-        <div class="flex items-center justify-center gap-3">
-          <Button size="md" shape="square" variant="ghost" class="shrink-0 rounded-lg" aria-label="提前 0.5 秒" title="提前 0.5 秒" :disabled="subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
-            <Icon :name="I.LEFT" size="md" aria-hidden="true" />
-          </Button>
+        <p class="ui-text-muted text-xs leading-5 break-words">
+          仅修改使用中的字幕：{{ subtitles.current.value.label }}
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-3">
           <Input
             :id="`${id}-delay`" ref="delayField" v-model="delayInput" type="number" size="md" min="-10" max="10" step="0.5"
             class="subtitle-delay-input app-field-soft w-28 shrink-0 justify-center gap-1 text-center tabular-nums" aria-label="时间偏移（秒）"
@@ -15,11 +15,16 @@
               <span aria-hidden="true" class="ui-text-muted text-xs">秒</span>
             </template>
           </Input>
-          <Button size="md" shape="square" variant="ghost" class="shrink-0 rounded-lg" aria-label="延后 0.5 秒" title="延后 0.5 秒" :disabled="subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
-            <Icon :name="I.RIGHT" size="md" aria-hidden="true" />
+          <output aria-label="字幕时间" class="ui-text-muted text-sm" aria-live="polite">{{ delayLabel }}</output>
+        </div>
+        <div class="flex flex-wrap justify-center gap-2">
+          <Button size="md" variant="ghost" :disabled="subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
+            提前 0.5 秒
+          </Button>
+          <Button size="md" variant="ghost" :disabled="subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
+            延后 0.5 秒
           </Button>
         </div>
-        <output aria-label="字幕时间" class="sr-only">{{ delayLabel }}</output>
         <p v-if="Math.abs(subtitles.delay.value) === 10" role="status" class="ui-text-muted text-xs">
           {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
         </p>
@@ -100,7 +105,6 @@ import { Button, Input } from '@115master/ui'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
-import { I, Icon } from '@/icons'
 import SubtitleText from '../Subtitle/SubtitleText.vue'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
 

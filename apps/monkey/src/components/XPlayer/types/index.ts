@@ -152,6 +152,8 @@ export interface XPlayerProps {
   onSubtitlePick?: () => Promise<Subtitle | null>
   /** 在线搜索的初始关键词 */
   subtitleSearchKeyword?: string
+  /** 当前视频的搜索会话标识；同一视频重新获取播放源时保持不变。 */
+  subtitleSearchKey?: string
   /** 搜索在线字幕；取消时终止网络请求 */
   onSubtitleSearch?: (keyword: string, signal: AbortSignal) => Promise<SubtitleSearchResult>
   /** 字幕显示偏好 */

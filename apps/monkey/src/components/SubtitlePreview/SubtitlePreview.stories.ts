@@ -126,12 +126,14 @@ export const Player = meta.story({ name: '播放器中的预览', args: { canApp
 
 Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const first = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  const first = await canvas.findByRole('button', { name: /^使用并跳转到 00:01:08\.500/ })
+  await expect(within(first).getByText('使用并跳转')).toBeVisible()
   await expect(first).not.toHaveAttribute('aria-current')
   await userEvent.click(first)
   await expect(first).toHaveAttribute('aria-current', 'time')
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('68.5')
   const second = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  await expect(within(second).getByText('跳转')).toBeVisible()
   second.focus()
   await userEvent.keyboard('{Enter}')
   await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('72.04')
@@ -172,10 +174,10 @@ export const SeekUnavailable = Player.extend({ name: '暂时无法跳转', args:
 
 SeekUnavailable.test('keeps unavailable cue actions focusable without seeking', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const cue = await canvas.findByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  const cue = await canvas.findByRole('button', { name: /^使用并跳转到 00:01:08\.500/ })
   await expect(cue).toHaveAttribute('aria-disabled', 'true')
   // 暂时不能跳转时仍需保持整份台词的阅读亮度。
-  for (const line of canvas.getAllByRole('button', { name: /^跳转到/ }))
+  for (const line of canvas.getAllByRole('button', { name: /^使用并跳转到/ }))
     await expect(line).toHaveStyle({ opacity: '1' })
   cue.focus()
   await userEvent.keyboard('{Enter}')
@@ -189,7 +191,7 @@ Player.test('only uses the previewed subtitle after an explicit action', async (
   const apply = canvas.getByRole('button', { name: '使用此字幕' })
   await waitFor(() => expect(apply).toBeEnabled())
   await expect(current).toHaveTextContent('zh')
-  const first = canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })
+  const first = canvas.getByRole('button', { name: /^使用并跳转到 00:01:08\.500/ })
   await expect(first).not.toHaveAttribute('aria-current')
   await userEvent.click(apply)
   await expect(current).toHaveTextContent('dual')
@@ -200,7 +202,7 @@ Player.test('only uses the previewed subtitle after an explicit action', async (
   await userEvent.selectOptions(canvas.getByRole('combobox', { name: '选择要预览的字幕' }), 'zh')
   await waitFor(() => expect(canvas.getByRole('button', { name: '使用此字幕' })).toBeEnabled())
   await expect(current).toHaveTextContent('dual')
-  await expect(canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })).not.toHaveAttribute('aria-current')
+  await expect(canvas.getByRole('button', { name: /^使用并跳转到 00:01:08\.500/ })).not.toHaveAttribute('aria-current')
 })
 
 export const InUse = Player.extend({ name: '使用中的字幕时间轴', args: { previewId: 'zh' } })

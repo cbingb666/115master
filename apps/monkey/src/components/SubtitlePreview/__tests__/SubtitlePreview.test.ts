@@ -167,8 +167,9 @@ it('仅在时间轴有当前台词或间隔位置时显示定位当前', async (
   }
 })
 
-it('点击时间轴整条字幕即可请求跳转，并继续保留内容面板', async () => {
+it('时间轴说明是否会启用字幕，点击整条台词即可请求跳转', async () => {
   const currentId = ref('zh')
+  const seekDisabled = ref(false)
   const seek = vi.fn()
   const close = vi.fn()
   const host = document.createElement('div')
@@ -182,6 +183,7 @@ it('点击时间轴整条字幕即可请求跳转，并继续保留内容面板'
       currentId: currentId.value,
       canApply: true,
       canSeek: true,
+      seekDisabled: seekDisabled.value,
       load,
       onSeek: seek,
       onApply: (id: string) => currentId.value = id,
@@ -196,7 +198,11 @@ it('点击时间轴整条字幕即可请求跳转，并继续保留内容面板'
   expect(seek).toHaveBeenCalledExactlyOnceWith(1)
   expect(currentId.value).toBe('zh')
 
-  const time = host.querySelector<HTMLButtonElement>('button[aria-label^="跳转到"]')!
+  const time = host.querySelector<HTMLButtonElement>('li button')!
+  expect(time.textContent).toContain('使用并跳转')
+  expect(time.getAttribute('aria-label')).toBe('使用并跳转到 00:00:01.000')
+  expect(time.title).toBe('使用并跳转到 00:00:01.000')
+  expect(host.textContent).toContain('选择台词以使用此字幕并跳转到对应时间。')
   time.click()
   expect(seek).toHaveBeenCalledWith(1)
   expect(currentId.value).toBe('zh')
@@ -207,6 +213,20 @@ it('点击时间轴整条字幕即可请求跳转，并继续保留内容面板'
   await nextTick()
   expect(currentId.value).toBe('en')
   expect(host.querySelector('[aria-label="播放使用的字幕"]')?.textContent).toContain('English')
+  expect(time.textContent).toContain('跳转')
+  expect(time.textContent).not.toContain('使用并跳转')
+  expect(time.getAttribute('aria-label')).toBe('跳转到 00:00:01.000')
+  expect(time.title).toBe('跳转到 00:00:01.000')
+  expect(host.textContent).toContain('选择台词以跳转到对应时间。')
+
+  seekDisabled.value = true
+  await nextTick()
+  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
+  seekDisabled.value = false
+  const rawTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.trim() === '原文')!
+  rawTab.click()
+  await nextTick()
+  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
   expect(host.querySelector('aside')).not.toBeNull()
   expect(close).not.toHaveBeenCalled()
 })

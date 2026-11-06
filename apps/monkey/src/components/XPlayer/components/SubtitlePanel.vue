@@ -41,7 +41,7 @@
       >
         <template #actions>
           <Button ref="previewOptionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
-            选项
+            字幕设置
           </Button>
         </template>
       </SubtitlePreview>
@@ -50,7 +50,7 @@
         <SubtitlePanelHeader ref="header" :title="pageTitle" :can-return="page === 'adjust'" :back-label="subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'" close-label="关闭字幕面板" @back="back" @close="subtitles.closePanel">
           <template v-if="page === 'list'" #actions>
             <Button ref="optionsButton" size="sm" variant="ghost" class="ui-text-muted shrink-0" @click="navigate('adjust')">
-              选项
+              字幕设置
             </Button>
           </template>
         </SubtitlePanelHeader>
@@ -164,7 +164,7 @@ const selectionRetry = useTemplateRef('selectionRetry')
 const page = shallowRef<'list' | 'adjust' | 'search'>('list')
 const previewVisible = computed(() => !!subtitles.previewed.value && page.value !== 'adjust')
 const navigationPage = computed(() => previewVisible.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
-const pageTitle = computed(() => ({ list: '字幕', adjust: '选项', search: '在线搜索' }[page.value]))
+const pageTitle = computed(() => ({ list: '字幕', adjust: '字幕设置', search: '在线搜索' }[page.value]))
 const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
 const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
 const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)

@@ -51,3 +51,25 @@ it('leaving the search aborts requests and suppresses late failures', async () =
   expect(state.error.value).toBeNull()
   expect(state.loading.value).toBe(false)
 })
+
+it('starting another video clears the search context and ignores the previous response', async () => {
+  let finish!: (value: { subtitles: Subtitle[], failedSources: string[] }) => void
+  const search = vi.fn<NonNullable<XPlayerProps['onSubtitleSearch']>>()
+    .mockResolvedValueOnce({ subtitles: [subtitle('available')], failedSources: ['迅雷'] })
+    .mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+  const { state } = setup(search)
+  await state.run()
+  state.scrollTop.value = 120
+  const previous = state.run()
+  state.reset('another video')
+  expect(search.mock.calls[1][1].aborted).toBe(true)
+  finish({ subtitles: [subtitle('old')], failedSources: ['迅雷'] })
+  await previous
+  expect(state.keyword.value).toBe('another video')
+  expect(state.searchedKeyword.value).toBe('')
+  expect(state.results.value).toEqual([])
+  expect(state.failedSources.value).toEqual([])
+  expect(state.scrollTop.value).toBe(0)
+  expect(state.loading.value).toBe(false)
+  expect(state.stopped.value).toBe(false)
+})

@@ -12,6 +12,7 @@ import {
   onScopeDispose,
   provide,
   ref,
+  watch,
 } from 'vue'
 import { useShortcuts } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
 import { EventMitt } from '@/components/XPlayer/events'
@@ -33,6 +34,7 @@ import { useProgressBar } from './useProgressBar'
 import { useSeekFeedback } from './useSeekFeedback'
 import { useSources } from './useSources'
 import { useSubtitles } from './useSubtitles'
+import { useSubtitleSearch } from './useSubtitleSearch'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
 import { useVideoEnhance } from './useVideoEnhance'
@@ -73,6 +75,8 @@ export interface PlayerContext {
   controls: ReturnType<typeof useControls>
   /** 字幕 */
   subtitles: ReturnType<typeof useSubtitles>
+  /** 当前视频的在线字幕搜索现场 */
+  subtitleSearch: ReturnType<typeof useSubtitleSearch>
   /** 视频源 */
   source: ReturnType<typeof useSources>
   /** 热键 */
@@ -162,6 +166,14 @@ export function usePlayerProvide(
   /** 字幕 */
   const subtitles = useSubtitles(context)
   context.subtitles = subtitles
+  const subtitleSearch = useSubtitleSearch(() => rootProps.onSubtitleSearch, rootProps.subtitleSearchKeyword ?? '')
+  context.subtitleSearch = subtitleSearch
+  watch(() => rootProps.subtitleSearchKey ?? rootProps.sources.value, () => subtitleSearch.reset(rootProps.subtitleSearchKeyword ?? ''), { flush: 'sync' })
+  // 片名可能晚于播放器就绪；仅补齐尚未被用户编辑的默认关键词。
+  watch(() => rootProps.subtitleSearchKeyword, (keyword, previous) => {
+    if (!subtitleSearch.searchedKeyword.value && subtitleSearch.keyword.value === (previous ?? ''))
+      subtitleSearch.keyword.value = keyword ?? ''
+  })
 
   /** 控制栏 */
   const controls = useControls(context)

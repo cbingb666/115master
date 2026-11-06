@@ -37,6 +37,7 @@
           :on-subtitle-pick="subtitleImport.pick"
           :on-subtitle-search="searchOnlineSubtitles"
           :subtitle-search-keyword="DataFileInfo.state.file_name?.replace(/\.[^.]+$/, '')"
+          :subtitle-search-key="params.pickCode.value"
           :shortcuts-ext="extShortcuts"
           :context-menu-groups="contextActions"
           :has-previous="hasPrevious"

@@ -1,7 +1,7 @@
 import type { Subtitle, XPlayerProps } from '../types'
 import { onScopeDispose, shallowRef } from 'vue'
 
-/** 每个搜索页面拥有独立结果，不修改当前播放字幕。 */
+/** 搜索现场属于当前视频，离开页面只停止请求，不清除已获得的结果。 */
 export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearch'], initialKeyword = '') {
   const keyword = shallowRef(initialKeyword)
   const searchedKeyword = shallowRef('')
@@ -10,13 +10,26 @@ export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearc
   const error = shallowRef<string | null>(null)
   const loading = shallowRef(false)
   const stopped = shallowRef(false)
+  const scrollTop = shallowRef(0)
   let request: AbortController | undefined
 
   function cancel() {
     request?.abort()
     request = undefined
-    stopped.value = loading.value
+    if (loading.value)
+      stopped.value = true
     loading.value = false
+  }
+
+  function reset(initialKeyword = '') {
+    cancel()
+    keyword.value = initialKeyword
+    searchedKeyword.value = ''
+    results.value = []
+    failedSources.value = []
+    error.value = null
+    stopped.value = false
+    scrollTop.value = 0
   }
 
   async function run() {
@@ -27,8 +40,10 @@ export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearc
     cancel()
     const controller = new AbortController()
     request = controller
-    if (searchedKeyword.value !== query)
+    if (searchedKeyword.value !== query) {
       results.value = []
+      scrollTop.value = 0
+    }
     searchedKeyword.value = query
     failedSources.value = []
     error.value = null
@@ -54,5 +69,5 @@ export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearc
   }
 
   onScopeDispose(cancel)
-  return { keyword, searchedKeyword, results, failedSources, error, loading, stopped, run, cancel }
+  return { keyword, searchedKeyword, results, failedSources, error, loading, stopped, scrollTop, run, cancel, reset }
 }

@@ -56,18 +56,20 @@
           <component
             :is="canSeek ? 'button' : 'div'"
             :type="canSeek ? 'button' : undefined"
-            class="group/cue block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
+            class="block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
             :class="[isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5', canSeek && 'focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
-            :aria-label="canSeek ? `跳转到 ${cue.start}` : undefined"
+            :aria-label="seekLabel(cue.start)"
             :aria-disabled="canSeek ? seekDisabled : undefined"
             :aria-current="isCurrentCue(cue) ? 'time' : undefined"
-            :title="canSeek ? `跳转到 ${cue.start}` : undefined"
+            :title="seekLabel(cue.start)"
             @click="canSeek && !seekDisabled && $emit('seek', cue.startSeconds)"
           >
-            <span class="flex items-center justify-between gap-3">
-              <span class="app-font-time min-w-0 text-xs" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
-              <span v-if="isCurrentCue(cue)" class="text-primary shrink-0 text-xs font-medium">当前</span>
-              <Icon v-else-if="canSeek" :name="I.JUMP" size="xs" class="text-primary shrink-0 opacity-0 transition-opacity duration-150 group-hover/cue:opacity-100 group-focus-visible/cue:opacity-100 motion-reduce:transition-none" aria-hidden="true" />
+            <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span class="app-font-time min-w-0 text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
+              <span v-if="canSeek || isCurrentCue(cue)" class="flex shrink-0 items-center gap-2 text-xs">
+                <span v-if="isCurrentCue(cue)" class="text-primary font-medium">当前</span>
+                <span v-if="canSeek" class="ui-text-muted">{{ seekAction }}</span>
+              </span>
             </span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
               {{ cue.text }}
@@ -82,8 +84,8 @@
       <pre v-else class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{{ text }}</pre>
     </div>
 
-    <p v-if="canSeek" class="ui-text-muted shrink-0 px-4 py-2 text-xs">
-      {{ canApply ? '点击字幕条目，使用此字幕并跳转到对应时间。' : '点击字幕条目跳转到对应时间。' }}
+    <p v-if="canSeek && !seekDisabled && mode === 'cues'" class="ui-text-muted shrink-0 px-4 py-2 text-xs">
+      {{ seekEnablesSubtitle ? '选择台词以使用此字幕并跳转到对应时间。' : '选择台词以跳转到对应时间。' }}
     </p>
     <p v-if="canApply && applyError" role="alert" class="text-error shrink-0 px-4 py-2 text-xs [overflow-wrap:anywhere]">
       {{ applyError }}
@@ -132,6 +134,8 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'update:previewId': [id: string], 'close': [], 'back': [], 'apply': [id: string], 'seek': [seconds: number] }>()
 const item = computed(() => props.items.find(item => item.id === props.previewId))
 const currentLabel = computed(() => props.items.find(item => item.id === props.currentId)?.label ?? (props.currentId ? '当前字幕' : '已关闭'))
+const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
+const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
 const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
 const gapAfterCue = computed(() => {
@@ -200,6 +204,10 @@ function selectSubtitle(event: Event) {
 
 function isCurrentCue(cue: SubtitlePreviewCue) {
   return props.currentId === props.previewId && props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
+}
+
+function seekLabel(time: string) {
+  return props.canSeek ? `${seekAction.value}到 ${time}` : undefined
 }
 
 function locateCurrent() {
