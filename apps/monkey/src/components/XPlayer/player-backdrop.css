@@ -1,0 +1,9 @@
+.player-backdrop {
+  background: radial-gradient(
+    ellipse 48% 70% at center,
+    rgb(0 0 0 / 96%) 0%,
+    rgb(0 0 0 / 85%) 28%,
+    rgb(0 0 0 / 48%) 72%,
+    rgb(0 0 0 / 35%) 100%
+  );
+}

@@ -59,15 +59,19 @@
         <slot name="overlay" />
 
         <!-- 错误提示 -->
-        <ErrorStatusFeedback
+        <div
           v-if="playerCore?.loadError"
-          :class="styles.error"
-          :error="playerCore.loadError"
-          title="播放器错误"
-          detail-label="查看播放器错误"
-          close-label="忽略错误"
-          :on-close="closeError"
-        />
+          class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center"
+        >
+          <ErrorStatusFeedback
+            class="pointer-events-auto"
+            :error="playerCore.loadError"
+            title="播放器错误"
+            detail-label="查看播放器错误"
+            close-label="忽略错误"
+            :on-close="closeError"
+          />
+        </div>
 
         <!-- 加载动画 -->
         <Loading v-else-if="playerCore?.isLoading" />
@@ -120,6 +124,7 @@ import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/
 import Subtitle from './components/Subtitle/index.vue'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'
+import './player-backdrop.css'
 
 /** 属性 */
 const props = withDefaults(defineProps<XPlayerProps>(), {
@@ -156,8 +161,6 @@ const styles = clsx({
   fullscreen: 'w-100vw h-100vh',
   container: 'relative h-full w-full overflow-hidden',
   videoPlayer: 'flex h-full w-full items-center justify-center',
-  error:
-    'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 transform',
   resumeContainer:
     'ui-z-cover absolute inset-0 flex items-center justify-center bg-black/90',
   resumeButton: '',
