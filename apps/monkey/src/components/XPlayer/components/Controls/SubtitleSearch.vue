@@ -73,7 +73,6 @@
                   :label="item.label"
                   :format="item.format"
                   :source="item.source"
-                  :selected="subtitles.current.value?.id === item.id"
                 />
               </Button>
               <span class="x-player-subtitle-current flex size-8 shrink-0 items-center justify-center" aria-hidden="true">

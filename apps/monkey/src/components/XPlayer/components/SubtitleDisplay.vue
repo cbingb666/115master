@@ -3,7 +3,7 @@
     <div :class="styles.itemContent">
       <!-- 名称保持单行，完整名称可通过提示查看。 -->
       <div :class="styles.firstLine">
-        <span :class="[styles.label, selected ? 'font-medium' : 'font-normal']" :title="label">{{ label }}</span>
+        <span :class="styles.label" :title="label">{{ label }}</span>
       </div>
       <!-- 格式与来源不占用操作按钮的位置。 -->
       <div :class="styles.secondLine">
@@ -27,12 +27,9 @@ interface Props {
   label: string
   format?: string
   source?: string
-  selected?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  selected: false,
-})
+const props = defineProps<Props>()
 const sourceLabel = computed(() => subtitleSourceLabel(props.source))
 
 const styles = clsx({
@@ -40,6 +37,6 @@ const styles = clsx({
   itemContent: 'flex min-w-0 flex-1 flex-col gap-0.5',
   firstLine: 'flex items-center gap-1.5',
   secondLine: 'ui-text-muted flex min-w-0 items-center gap-1 text-xs font-normal',
-  label: 'min-w-0 flex-1 truncate text-sm leading-5',
+  label: 'min-w-0 flex-1 truncate text-sm leading-5 font-normal',
 })
 </script>
