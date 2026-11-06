@@ -1,97 +1,108 @@
 <template>
-  <div role="group" aria-label="时间与显示" class="space-y-6 py-2">
+  <div role="group" aria-label="时间与显示" class="space-y-7 py-2">
     <SubtitleAdjustmentSection title="时间偏移" reset-label="恢复同步" :reset-disabled="!subtitles.current.value || subtitles.delay.value === 0" @reset="resetDelay">
       <template v-if="subtitles.current.value">
-        <p class="ui-text-muted text-xs leading-5 break-words">
-          仅修改使用中的字幕：{{ subtitles.current.value.label }}
-        </p>
-        <div class="flex flex-wrap items-center justify-center gap-3">
-          <Input
-            :id="`${id}-delay`" ref="delayField" v-model="delayInput" type="number" size="md" min="-10" max="10" step="0.5"
-            class="subtitle-delay-input app-field-soft w-28 shrink-0 justify-center gap-1 text-center tabular-nums" aria-label="时间偏移（秒）"
-            @change="applyDelay" @keydown.enter.prevent="applyDelay"
-          >
-            <template #suffix>
-              <span aria-hidden="true" class="ui-text-muted text-xs">秒</span>
-            </template>
-          </Input>
-          <output aria-label="字幕时间" class="ui-text-muted text-sm" aria-live="polite">{{ delayLabel }}</output>
+        <div class="flex items-start gap-3 py-3">
+          <label :for="`${id}-delay`" class="subtitle-appearance-label w-18 shrink-0 py-2">字幕时间</label>
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="flex items-center rounded-lg bg-[var(--ui-field-surface)] p-1">
+              <Button size="sm" variant="ghost" class="h-7 min-h-0 shrink-0 rounded-md" aria-label="提前 0.5 秒" :disabled="subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
+                <span aria-hidden="true">−</span>
+              </Button>
+              <Input
+                :id="`${id}-delay`" ref="delayField" v-model="delayInput" type="number" size="sm" variant="plain" min="-10" max="10" step="0.5"
+                class="subtitle-delay-input h-7 min-w-0 flex-1 justify-center gap-1 text-center tabular-nums" aria-label="时间偏移（秒）" :aria-describedby="`${id}-delay-help`"
+                @change="applyDelay" @keydown.enter.prevent="applyDelay"
+              >
+                <template #suffix>
+                  <span aria-hidden="true" class="ui-text-muted text-xs">秒</span>
+                </template>
+              </Input>
+              <Button size="sm" variant="ghost" class="h-7 min-h-0 shrink-0 rounded-md" aria-label="延后 0.5 秒" :disabled="subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
+                <span aria-hidden="true">＋</span>
+              </Button>
+            </div>
+            <p :id="`${id}-delay-help`" class="ui-text-muted text-xs leading-5">
+              仅修改使用中的字幕
+            </p>
+            <output aria-label="字幕时间" class="sr-only" aria-live="polite">{{ delayLabel }}</output>
+            <p v-if="Math.abs(subtitles.delay.value) === 10" role="status" class="ui-text-muted text-xs">
+              {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
+            </p>
+          </div>
         </div>
-        <div class="flex flex-wrap justify-center gap-2">
-          <Button size="md" variant="ghost" :disabled="subtitles.delay.value <= -10" @click="subtitles.adjustDelay(-0.5)">
-            提前 0.5 秒
-          </Button>
-          <Button size="md" variant="ghost" :disabled="subtitles.delay.value >= 10" @click="subtitles.adjustDelay(0.5)">
-            延后 0.5 秒
-          </Button>
-        </div>
-        <p v-if="Math.abs(subtitles.delay.value) === 10" role="status" class="ui-text-muted text-xs">
-          {{ subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。' }}
-        </p>
       </template>
-      <p v-else class="ui-text-muted rounded-lg bg-[var(--ui-field-surface)] p-3 text-center text-xs">
+      <p v-else class="ui-text-muted py-3 text-center text-xs">
         请先选择字幕
       </p>
     </SubtitleAdjustmentSection>
     <SubtitleAdjustmentSection title="字幕外观" reset-label="恢复显示默认设置" :reset-disabled="appearanceIsDefault" @reset="resetAppearance">
-      <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
-        <SubtitleText text="这是一段字幕预览" :appearance="appearance" class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }" />
+      <div class="py-3">
+        <div class="subtitle-appearance-preview relative h-28 overflow-hidden rounded-lg" aria-label="字幕效果预览">
+          <SubtitleText text="这是一段字幕预览" :appearance="appearance" class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }" />
+        </div>
       </div>
-      <div class="grid auto-rows-[minmax(2.25rem,auto)] grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3">
-        <fieldset class="col-span-3 flex items-center gap-3">
-          <legend class="sr-only">
-            文字样式
-          </legend>
-          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0">文字样式</span>
-          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
-            <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
-              <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
-              <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
-            </label>
-          </div>
-        </fieldset>
-        <fieldset v-if="appearance.style === 'outline'" class="col-span-3 flex items-start gap-3">
-          <legend class="sr-only">
-            描边风格
-          </legend>
-          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">描边风格</span>
-          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
-            <label v-for="option in SUBTITLE_OUTLINE_STYLES" :key="option.value" class="relative cursor-pointer">
-              <input type="radio" :name="`${id}-outline-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="subtitleOutlineStyle(appearance) === option.value" @change="changeOutlineStyle(option.value)">
-              <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
-            </label>
-          </div>
-        </fieldset>
-        <fieldset class="col-span-3 flex items-start gap-3">
-          <legend class="sr-only">
-            字幕颜色
-          </legend>
-          <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">字幕颜色</span>
-          <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
-            <label v-for="option in SUBTITLE_TEXT_COLORS" :key="option.value" class="relative cursor-pointer">
-              <input type="radio" :name="`${id}-text-color`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="(appearance.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value" @change="changeTextColor(option.value)">
-              <span class="peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">
-                <span aria-hidden="true" class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset" :style="{ backgroundColor: option.value }" />
-                {{ option.label }}
-              </span>
-            </label>
-          </div>
-        </fieldset>
+      <fieldset class="flex items-center gap-3 py-3">
+        <legend class="sr-only">
+          文字样式
+        </legend>
+        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0">文字样式</span>
+        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+          <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
+            <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
+            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset v-if="appearance.style === 'outline'" class="flex items-start gap-3 py-3">
+        <legend class="sr-only">
+          描边风格
+        </legend>
+        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">描边风格</span>
+        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+          <label v-for="option in SUBTITLE_OUTLINE_STYLES" :key="option.value" class="relative cursor-pointer">
+            <input type="radio" :name="`${id}-outline-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="subtitleOutlineStyle(appearance) === option.value" @change="changeOutlineStyle(option.value)">
+            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset class="flex items-start gap-3 py-3">
+        <legend class="sr-only">
+          字幕颜色
+        </legend>
+        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">字幕颜色</span>
+        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+          <label v-for="option in SUBTITLE_TEXT_COLORS" :key="option.value" class="relative cursor-pointer">
+            <input type="radio" :name="`${id}-text-color`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="(appearance.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value" @change="changeTextColor(option.value)">
+            <span class="peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">
+              <span aria-hidden="true" class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset" :style="{ backgroundColor: option.value }" />
+              {{ option.label }}
+            </span>
+          </label>
+        </div>
+      </fieldset>
+      <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
         <label :for="`${id}-size`" class="subtitle-appearance-label">字体大小</label>
         <input :id="`${id}-size`" ref="sizeSlider" type="range" min="80" max="140" step="10" aria-label="字幕字体大小" class="range range-xs range-primary w-full" :value="appearance.size" @input="changeNumber('size', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.size }}%</output>
+      </div>
+      <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
         <label :for="`${id}-position`" class="subtitle-appearance-label">底部距离</label>
         <input :id="`${id}-position`" type="range" min="16" max="68" step="4" aria-label="字幕底部距离" class="range range-xs range-primary w-full" :value="appearance.position" @input="changeNumber('position', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.position }} px</output>
-        <template v-if="appearance.style === 'background'">
+      </div>
+      <template v-if="appearance.style === 'background'">
+        <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
           <label :for="`${id}-background-color`" class="subtitle-appearance-label">背景颜色</label>
           <input :id="`${id}-background-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.backgroundColor ?? defaultAppearance.backgroundColor" @input="changeColor('backgroundColor', $event)">
+        </div>
+        <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
           <label :for="`${id}-opacity`" class="subtitle-appearance-label">不透明度</label>
           <input :id="`${id}-opacity`" type="range" min="0" max="100" step="5" aria-label="字幕底色不透明度" class="range range-xs range-primary w-full" :value="backgroundOpacity" @input="changeOpacity">
           <output class="ui-text-muted text-right text-xs tabular-nums">{{ backgroundOpacity }}%</output>
-        </template>
-      </div>
-      <p class="ui-text-muted text-xs leading-5">
+        </div>
+      </template>
+      <p class="ui-text-muted py-3 text-xs leading-5">
         {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。仅适用于 SRT、VTT 字幕' : '仅适用于 SRT、VTT 字幕' }}
       </p>
     </SubtitleAdjustmentSection>

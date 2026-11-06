@@ -1,19 +1,22 @@
 <template>
-  <section class="flex flex-col gap-4">
-    <div class="flex items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold">
+  <section>
+    <div class="mb-2 flex items-center justify-between gap-2 px-3">
+      <h3 class="ui-text-muted text-xs font-medium">
         {{ title }}
       </h3>
       <Button size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" :aria-label="resetLabel" :title="resetLabel" :disabled="resetDisabled" @click="$emit('reset')">
         <Icon :name="I.RESET" size="sm" aria-hidden="true" />
       </Button>
     </div>
-    <slot />
+    <div :class="preferenceStyles.group">
+      <slot />
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { Button } from '@115master/ui'
+import { preferenceStyles } from '@/components/Preferences/preferenceStyles'
 import { I, Icon } from '@/icons'
 
 defineProps<{

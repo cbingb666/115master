@@ -1708,7 +1708,7 @@ Subtitles.test('opens options from subtitle reading and returns to the same cont
   await userEvent.click(reading.getByRole('tab', { name: '原文' }))
   await userEvent.click(reading.getByRole('button', { name: '设置' }))
   await expectSubtitlePageTransition(await canvas.findByRole('heading', { name: '字幕设置' }), 'forward')
-  await expect(canvas.getByText('仅修改使用中的字幕：简体中文')).toBeVisible()
+  await expect(canvas.getByRole('spinbutton', { name: '时间偏移（秒）' })).toHaveAccessibleDescription('仅修改使用中的字幕')
   await expect(canvas.getByRole('status', { name: '字幕时间' })).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '延后 0.5 秒' }))
   await expect(canvas.getByRole('status', { name: '字幕时间' })).toHaveTextContent('延后 0.5 秒')
