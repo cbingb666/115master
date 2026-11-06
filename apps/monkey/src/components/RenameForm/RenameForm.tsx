@@ -1,5 +1,6 @@
 import type { TextareaHandle } from '@115master/ui'
 import { Button, Textarea } from '@115master/ui'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import { textOffsetAtPoint } from './textOffsetAtPoint'
@@ -35,6 +36,8 @@ export default defineComponent({
     const replacementField = shallowRef<HTMLInputElement>()
     const mirror = shallowRef<HTMLElement>()
     const editor = useRenameEditor(props, field, value => emit('input', value))
+    // Native select fires after a mouse drag; keep the mirrored highlight in sync during it.
+    useEventListener(() => field.value?.element, 'selectionchange', editor.readSelection)
     const replacementDraft = useReplacementDraft(editor.replacement, editor.replacing, replacementField, props)
     const history = computed(() => editor.replacing.value ? replacementDraft : editor)
     const canRestore = computed(() => editor.value.value !== initialName || editor.replacing.value)
@@ -189,10 +192,6 @@ export default defineComponent({
           </div>
           <div class="rename-editor__context">
             <div class="rename-editor__replacement" aria-hidden={!editor.replacing.value} inert={!editor.replacing.value}>
-              <Button variant="ghost" size="sm" class="ui-text-muted rename-editor__cancel-replacement" aria-label="取消替换" disabled={props.busy} onClick={editor.cancelReplacement}>
-                {icon(I.CLOSE)}
-                取消
-              </Button>
               <label for={replacementId} class="ui-text-muted text-sm">{editor.ranges.value.length > 1 ? '每处替换为' : '替换为'}</label>
               <div class="rename-editor__replacement-row">
                 <input
@@ -215,18 +214,18 @@ export default defineComponent({
                   }}
                 />
                 <div class="rename-editor__replacement-actions">
-                  <Button variant="ghost" size="sm" class="text-primary" disabled={props.busy} onClick={() => editor.transform(editor.replacement.value)}>
+                  <Button variant="ghost" size="sm" disabled={props.busy} onClick={() => editor.transform(editor.replacement.value)}>
                     {icon(I.APPLY)}
                     替换
+                  </Button>
+                  <Button variant="ghost" size="sm" class="ui-text-muted rename-editor__cancel-replacement" aria-label="取消替换" disabled={props.busy} onClick={editor.cancelReplacement}>
+                    {icon(I.CLOSE)}
+                    取消
                   </Button>
                 </div>
               </div>
             </div>
             <div class="rename-editor__actions" aria-hidden={editor.replacing.value || !editor.ranges.value.length} inert={editor.replacing.value || !editor.ranges.value.length}>
-              <Button variant="ghost" size="sm" class="ui-text-muted rename-editor__clear" disabled={props.busy} onClick={editor.clearSelection}>
-                {icon(I.CLOSE)}
-                取消选择
-              </Button>
               <Button variant="ghost" size="sm" disabled={props.busy} onClick={startReplacement}>
                 {icon(I.RENAME)}
                 替换

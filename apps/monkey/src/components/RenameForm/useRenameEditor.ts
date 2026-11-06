@@ -85,11 +85,6 @@ export function useRenameEditor(props: { name: string, busy: boolean }, field: S
     replacing.value = false
     void focusRange(active.value.start, active.value.end)
   }
-  function clearSelection() {
-    pinned.value = []
-    replacing.value = false
-    void focusRange(active.value.end)
-  }
   function travel(redo: boolean) {
     if (props.busy || composing.value)
       return
@@ -228,5 +223,5 @@ export function useRenameEditor(props: { name: string, busy: boolean }, field: S
     active.value = { start: 0, end: 0 }
     replacing.value = false
   })
-  return { value, ranges, displayRanges, replacing, replacement, composing, past, future, commit, transform, travel, keydown, focus, blur, readSelection, clearSelection, cancelReplacement, beforeInput, input, pointerdown, click, doubleClick, compositionStart, compositionEnd, paste, copy, cut }
+  return { value, ranges, displayRanges, replacing, replacement, composing, past, future, commit, transform, travel, keydown, focus, blur, readSelection, cancelReplacement, beforeInput, input, pointerdown, click, doubleClick, compositionStart, compositionEnd, paste, copy, cut }
 }

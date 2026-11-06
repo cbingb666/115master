@@ -56,7 +56,6 @@
   --rename-content-inset: calc(var(--rename-control-inset) + var(--rename-action-inset));
   --rename-field: var(--ui-field-surface);
   --rename-context: color-mix(in oklab, var(--ui-field-surface) 55%, var(--ui-surface-neutral-bg));
-  --rename-selection: color-mix(in oklab, var(--color-primary) 32%, transparent);
 
   border: 0;
   border-radius: var(--radius-field, 0.5rem);
@@ -134,14 +133,16 @@
 .rename-editor__mirror {
   position: absolute;
   inset: 0;
+  /* Paint selected text above the native control using the system selection colors. */
+  z-index: var(--ui-z-raised);
   overflow: hidden;
   color: transparent;
   pointer-events: none;
 }
 
 .rename-editor__mirror mark {
-  color: transparent;
-  background: var(--rename-selection);
+  color: HighlightText;
+  background: Highlight;
 }
 
 .rename-editor__extension {
@@ -176,12 +177,8 @@
   gap: 0.25rem;
 }
 
-.rename-editor__clear {
-  margin-inline-end: auto;
-}
-
 .rename-editor__actions {
-  justify-content: end;
+  justify-content: start;
 }
 
 .rename-editor__actions > .ui-button,
@@ -209,11 +206,12 @@
 
 .rename-editor__replacement > label {
   flex: none;
+  padding-inline: var(--rename-action-inset);
 }
 
 .rename-editor__cancel-replacement {
   flex: none;
-  align-self: start;
+  margin-inline-start: auto;
 }
 
 .rename-editor__replacement-row {
@@ -281,11 +279,7 @@
   }
 
   .rename-editor__replacement-actions {
-    justify-content: end;
-  }
-
-  .rename-editor__replacement > label {
-    padding-inline: var(--rename-action-inset);
+    justify-content: start;
   }
 
   .rename-editor__actions {
@@ -307,13 +301,7 @@
     outline-color: Highlight;
   }
   .rename-editor__mirror {
-    /* Draw selections above the browser's forced-color text backplates. */
-    z-index: var(--ui-z-raised);
     forced-color-adjust: none;
-  }
-  .rename-editor__mirror mark {
-    background: Highlight;
-    color: HighlightText;
   }
   .rename-editor__replacement-input {
     border-bottom: 1px solid CanvasText;

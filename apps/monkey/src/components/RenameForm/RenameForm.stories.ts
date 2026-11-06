@@ -97,12 +97,12 @@ LongName.test('窄屏完整显示名称且不溢出', async ({ canvasElement }) 
 
 export const Selection = Default.extend({ name: '选择与替换', args: { name: 'ABP-171_restored_prob4' } })
 
-Selection.test('原生输入、分段选择、多处替换与撤销重做', async ({ canvasElement }) => {
+Selection.test('拖动时实时高亮，分段选择、多处替换与撤销重做', async ({ canvasElement }) => {
   await userEvent.click(within(canvasElement).getByRole('button', { name: '重命名' }))
   const screen = within(document.body)
   const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '文件名' })
   await waitFor(() => expect(input).toHaveFocus())
-  await userEvent.click(await screen.findByRole('button', { name: '取消选择' }))
+  await userEvent.keyboard('{ArrowRight}')
   const dialog = screen.getByRole('dialog')
   await waitFor(() => expect(dialog).toHaveAttribute('data-ui-modal-state', 'open'))
   await Promise.all(dialog.getAnimations({ subtree: true }).map(animation => animation.finished))
@@ -118,11 +118,23 @@ Selection.test('原生输入、分段选择、多处替换与撤销重做', asyn
       type,
       x: (bounds.x + context.measureText(input.value.slice(0, offset)).width + 1) * scale + (frame?.x ?? 0),
       y: (bounds.y + 12) * scale + (frame?.y ?? 0),
-      button: type === 'mouseMoved' ? 'none' : 'left',
+      button: 'left',
       buttons: type === 'mouseReleased' ? 0 : 1,
       modifiers,
       clickCount,
     })
+  }
+  const highlighted = () => [...dialog.querySelectorAll('mark')].map(mark => mark.textContent)
+  await pointer('mousePressed', 0)
+  try {
+    for (const offset of [3, 7, 2]) {
+      await pointer('mouseMoved', offset)
+      await waitFor(() => expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe(input.value.slice(0, offset)))
+      await waitFor(() => expect(highlighted()).toEqual([input.value.slice(0, offset)]))
+    }
+  }
+  finally {
+    await pointer('mouseReleased', 2)
   }
   for (const [offset, word] of [[10, 'restored'], [19, 'prob4']] as const) {
     await pointer('mousePressed', offset)
@@ -138,6 +150,7 @@ Selection.test('原生输入、分段选择、多处替换与撤销重做', asyn
   await waitFor(() => expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('ABP-171'))
   await pointer('mousePressed', 17, 2)
   await pointer('mouseMoved', 22, 2)
+  await waitFor(() => expect(highlighted()).toEqual(['ABP-171', 'prob4']))
   await pointer('mouseReleased', 22, 2)
   await expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('prob4')
   await expect(screen.getByText('已选 2 处')).toBeInTheDocument()
@@ -214,7 +227,8 @@ async function stableHeight(canvasElement: HTMLElement, width: number) {
     await unchanged()
     await userEvent.keyboard('{Escape}')
     await unchanged()
-    await userEvent.click(screen.getByRole('button', { name: '取消选择' }))
+    await userEvent.click(screen.getByRole('textbox', { name: '文件名' }))
+    await userEvent.keyboard('{ArrowRight}')
     await unchanged()
     const hint = screen.getByText(/^双击选段，拖动选字，/)
     await expect(hint.clientHeight).toBeLessThanOrEqual(Number.parseFloat(getComputedStyle(hint).lineHeight) + 1)
@@ -229,10 +243,10 @@ async function stableHeight(canvasElement: HTMLElement, width: number) {
   }
 }
 
-Default.test('桌面输入、取消选择和替换保持弹窗高度', async ({ canvasElement }) => stableHeight(canvasElement, 960))
-Default.test('窄屏输入、取消选择和替换保持弹窗高度', async ({ canvasElement }) => stableHeight(canvasElement, 320))
+Default.test('桌面输入、折叠选区和替换保持弹窗高度', async ({ canvasElement }) => stableHeight(canvasElement, 960))
+Default.test('窄屏输入、折叠选区和替换保持弹窗高度', async ({ canvasElement }) => stableHeight(canvasElement, 320))
 
-Default.test('反向 Tab 导航保留替换草稿与撤销记录', async ({ canvasElement }) => {
+Default.test('Tab 顺序与界面一致，返回原名保留替换草稿与撤销记录', async ({ canvasElement }) => {
   await userEvent.click(within(canvasElement).getByRole('button', { name: '重命名' }))
   const screen = within(document.body)
   const input = screen.getByRole('textbox', { name: '文件名' })
@@ -240,8 +254,13 @@ Default.test('反向 Tab 导航保留替换草稿与撤销记录', async ({ canv
   await userEvent.click(screen.getByRole('button', { name: '替换' }))
   const replacement = screen.getByRole('textbox', { name: '替换为' })
   await userEvent.type(replacement, '新')
-  await userEvent.tab({ shift: true })
+  await userEvent.tab()
+  await expect(screen.getByRole('button', { name: '替换' })).toHaveFocus()
+  await userEvent.tab()
   await expect(screen.getByRole('button', { name: '取消替换' })).toHaveFocus()
+  await userEvent.tab({ shift: true })
+  await userEvent.tab({ shift: true })
+  await expect(replacement).toHaveFocus()
   await userEvent.tab({ shift: true })
   await expect(input).toHaveFocus()
   await expect(replacement).toBeVisible()
@@ -312,7 +331,7 @@ Default.test('窄屏两倍字号下操作完整可达，切换面板保持高度
       await expect(rect.right).toBeLessThanOrEqual(window.innerWidth)
       await expect(button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))).toBe(true)
     }
-    for (const name of ['删除', '替换', '取消选择'])
+    for (const name of ['替换', '删除'])
       await reachable(screen.getByRole('button', { name }))
     await userEvent.click(screen.getByRole('button', { name: '替换' }))
     await expect(screen.getByRole('textbox', { name: '替换为' })).toHaveFocus()
@@ -320,7 +339,8 @@ Default.test('窄屏两倍字号下操作完整可达，切换面板保持高度
       await reachable(screen.getByRole('button', { name }))
     await expect(contentHeight()).toBe(height)
     await userEvent.click(screen.getByRole('button', { name: '取消替换' }))
-    await userEvent.click(screen.getByRole('button', { name: '取消选择' }))
+    await userEvent.click(screen.getByRole('textbox', { name: '文件名' }))
+    await userEvent.keyboard('{ArrowRight}')
     await expect(contentHeight()).toBe(height)
     await reachable(save)
     await userEvent.click(screen.getByRole('button', { name: '取消' }))

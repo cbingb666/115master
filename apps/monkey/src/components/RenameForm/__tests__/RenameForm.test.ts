@@ -98,7 +98,7 @@ it('多处替换保留后缀，撤销恢复原名与选区，重做后仍可正�
   expect(input.value).toBe('旅行')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '重做' }).disabled).toBe(true)
 })
-it('取消替换保留选区，删除选区可撤销，取消选择后正常编辑', async () => {
+it('取消替换保留选区，删除选区可撤销，重新定位光标后正常编辑', async () => {
   const { screen, input, submit } = mount()
   await select(input, 0, 7)
   screen.getByRole('button', { name: '替换' }).click()
@@ -114,8 +114,7 @@ it('取消替换保留选区，删除选区可撤销，取消选择后正常编�
   screen.getByRole('button', { name: '撤销' }).click()
   await nextTick()
   expect(input.value).toBe('ABP-171_restored_prob4')
-  screen.getByRole('button', { name: '取消选择' }).click()
-  await nextTick()
+  await select(input, input.value.length, input.value.length)
   expect(input.selectionStart).toBe(input.selectionEnd)
 })
 it('中文组合输入一次撤销，组合中的 Enter 不提交', async () => {
@@ -289,7 +288,9 @@ it('追加重叠选区后输入作用于可见的完整选区', async () => {
 it('首次挂载就选中原名并显示选区操作，不等待弹窗动画结束', () => {
   const { screen, input } = mount()
   expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('ABP-171_restored_prob4')
-  expect(screen.getByRole('button', { name: '取消选择' })).toBeDefined()
+  expect(screen.queryByRole('button', { name: '取消选择' })).toBeNull()
+  expect(screen.getByRole('button', { name: '替换' })).toBeDefined()
+  expect(screen.getByRole('button', { name: '删除' })).toBeDefined()
 })
 
 it('多选复制包含全部高亮文字且不改变原名，单个选区保留原生复制', async () => {
