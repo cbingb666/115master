@@ -6,7 +6,7 @@
 - 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动按相关主题阅读 [UI/UX 设计原则](docs/agents/ui-ux-principles.md)。
 - 涉及主题、颜色、尺寸、材质、动效或层叠时，按 [Design Token 规范](docs/agents/design-tokens.md)选择和扩展现有样式。
 - 面向用户的界面和文档遵循[界面文案原则](docs/agents/ui-ux-principles.md#界面文案)。
-- 验证范围与 Red-Green-Refactor 按[验证平台](docs/agents/verification.md#验证范围)执行；全量 Storybook 矩阵须用户明确同意，通过所选检查后即可交付。
+- 测试编写、验证范围与 Red-Green-Refactor 按[验证平台](docs/agents/verification.md)执行。
 - 按需读取改动涉及的包及其受影响消费者的指引、源码和测试，不预读所有文档。
 - 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。
 
