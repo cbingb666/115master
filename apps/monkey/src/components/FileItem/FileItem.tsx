@@ -4,13 +4,14 @@ import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import { Button } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
-import { computed, defineComponent, inject, shallowRef, watch, withModifiers } from 'vue'
+import { computed, defineComponent, inject, onScopeDispose, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
+import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
 import { appearance } from './appearance'
@@ -77,6 +78,7 @@ const FileItem = defineComponent({
       type: Function as PropType<(event: MouseEvent) => void>,
       default: () => {},
     },
+    onRename: Function as PropType<(item: Share.Entity.FilesItem) => void | Promise<void>>,
     onChecked: {
       type: Function as PropType<(checked: boolean) => void>,
       default: () => {},
@@ -162,13 +164,29 @@ const FileItem = defineComponent({
     const actionProps = computed(() => props.pathSelect
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
+    const canRename = computed(() => !!props.onRename && !props.selectMode && !props.disabled)
+    let pendingClick: ReturnType<typeof setTimeout> | undefined
+
+    function cancelPendingClick() {
+      clearTimeout(pendingClick)
+      pendingClick = undefined
+      document.removeEventListener('pointerdown', cancelPendingClick, true)
+    }
+
+    watch([canRename, () => props.data], cancelPendingClick, { flush: 'sync' })
+    onScopeDispose(cancelPendingClick)
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
         props.onVisible?.()
     }, { immediate: true })
 
-    function handleClick(event: Event) {
+    function renameTarget(event: MouseEvent) {
+      if (canRename.value && isRenamePointer(event) && event.target instanceof Element)
+        return event.target.closest<HTMLElement>('[data-file-rename]')
+    }
+
+    function handleClick(event: MouseEvent) {
       if (props.disabled) {
         event.preventDefault()
         return
@@ -177,7 +195,38 @@ const FileItem = defineComponent({
         event.preventDefault()
         return
       }
-      props.onClick(event as MouseEvent)
+      if (event.detail > 0 && renameTarget(event)) {
+        // 给同一文件名上的第二次点击留出时间。
+        if (pendingClick === undefined) {
+          pendingClick = setTimeout(() => {
+            cancelPendingClick()
+            props.onClick(event)
+          }, 500)
+          document.addEventListener('pointerdown', cancelPendingClick, { capture: true, once: true })
+        }
+        return
+      }
+      cancelPendingClick()
+      props.onClick(event)
+    }
+
+    function handleActionClick(event: MouseEvent) {
+      event.preventDefault()
+      handleClick(event)
+    }
+
+    async function handleDoubleClick(event: MouseEvent) {
+      const target = renameTarget(event)
+      if (!target)
+        return
+
+      event.preventDefault()
+      event.stopPropagation()
+      cancelPendingClick()
+      const item = props.data
+      await playRenameRipple(target, event)
+      if (target.isConnected && canRename.value && props.data === item)
+        await props.onRename?.(item)
     }
 
     function handleMouseDown(e: MouseEvent) {
@@ -203,6 +252,7 @@ const FileItem = defineComponent({
             title="更多"
             onClick={(event: MouseEvent) => {
               event.stopPropagation()
+              cancelPendingClick()
               const button = event.currentTarget as HTMLElement
               button.focus({ preventScroll: true })
               const bounds = button.getBoundingClientRect()
@@ -302,7 +352,11 @@ const FileItem = defineComponent({
                 return
               handleClick(event)
             }}
-            onContextmenu={event => props.onContextmenu(event)}
+            onContextmenu={(event) => {
+              cancelPendingClick()
+              props.onContextmenu(event)
+            }}
+            onDblclick={handleDoubleClick}
           >
             {/* 复选框 */}
             <FileItemCheckbox
@@ -327,6 +381,7 @@ const FileItem = defineComponent({
                       search
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
+                      canRename={canRename.value}
                     >
                       {{
                         name: ({ content }: { content: VNodeChild }) => (
@@ -334,7 +389,7 @@ const FileItem = defineComponent({
                             class="file-search-link focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2"
                             {...actionProps.value}
                             draggable={false}
-                            onClickCapture={withModifiers(handleClick, ['prevent'])}
+                            onClickCapture={handleActionClick}
                           >
                             {content}
                           </ItemAction.value>
@@ -395,7 +450,7 @@ const FileItem = defineComponent({
                     ]}
                     {...actionProps.value}
                     draggable={false}
-                    onClickCapture={withModifiers(handleClick, ['prevent'])}
+                    onClickCapture={handleActionClick}
                   >
                     {thumbnail()}
 
@@ -406,6 +461,7 @@ const FileItem = defineComponent({
                       search={props.search}
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
+                      canRename={canRename.value}
                     />
                   </ItemAction.value>
                 )}

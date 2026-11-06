@@ -1,6 +1,6 @@
 import type { XPlayerProps } from '@/components/XPlayer/types'
 import { Button } from '@115master/ui'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ControlHeader from '@/components/XPlayer/components/Controls/ControlHeader.vue'
@@ -75,13 +75,14 @@ export const Bright = meta.story({
       const ctx = usePlayerProvide({ rootRef: root, playerElementRef: shallowRef(null) }, props, () => {})
       // 直接构造已选择字幕的初始状态，父 Canvas 不触发交互。
       ctx.subtitles.current.value = props.subtitles.value?.[0] ?? null
-      return { args, root, I }
+      const renamed = ref(false)
+      return { args, root, I, renamed }
     },
     template: `
       <section ref="root" aria-label="亮画面播放器头部" :class="args.narrow ? 'w-96' : 'w-[960px]'" class="relative h-72 max-w-full overflow-hidden bg-linear-to-br from-red-600 via-cyan-400 to-fuchsia-600">
         <ControlHeader>
           <template #leading><BackButton cid="1" /></template>
-          <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" /></template>
+          <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" can-rename @rename="renamed = true" /></template>
           <template #details><HeaderTags :file-info="args.fileInfo" :playlist="args.playlist" /></template>
           <template #right>
             <PlayerControlSurface>
@@ -91,6 +92,7 @@ export const Bright = meta.story({
             </PlayerControlSurface>
           </template>
         </ControlHeader>
+        <output aria-label="重命名结果" class="absolute bottom-4 left-4 text-white">{{ renamed ? '已请求重命名' : '未重命名' }}</output>
       </section>
     `,
   }),
@@ -193,4 +195,11 @@ Loading.test('keeps loading information aligned and clear of header actions', as
     await expect(loading.scrollWidth).toBeLessThanOrEqual(loading.clientWidth)
     await expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(section.getBoundingClientRect().right)
   }
+})
+
+Bright.test('双击播放器文件名触发重命名', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  await page.elementLocator(canvas.getByRole('heading', { name: 'TEST-0-120S.MP4' })).dblClick()
+  await waitFor(() => expect(canvas.getByLabelText('重命名结果')).toHaveTextContent('已请求重命名'))
 })

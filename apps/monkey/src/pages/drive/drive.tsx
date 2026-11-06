@@ -1073,6 +1073,7 @@ const Drive = defineComponent({
                 order={store.order}
                 asc={store.asc}
                 {...itemProps(item, dragging)}
+                onRename={store.active ? actions.renameItem : undefined}
                 onPreview={() => preview(item)}
                 onSubtitlePreview={subtitlePreview.open}
                 onExtract={actions.extract}

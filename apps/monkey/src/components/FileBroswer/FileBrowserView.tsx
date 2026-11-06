@@ -29,6 +29,7 @@ import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { formatError } from '@/utils/errorFeedback'
@@ -172,15 +173,14 @@ const FileBrowserView = defineComponent({
         await refresh()
     }
 
-    async function handleRename() {
-      if (!props.active || !contextmenuItem.value)
+    const handleRename = useLockFn(async (item: Share.Entity.FilesItem) => {
+      if (!props.active)
         return
-      const item = contextmenuItem.value
       const commit = explorer.beginMutation()
       const n = await renameItem(item)
       if (n)
         await commit([{ id: getFilesItemId(item), patch: { n } }])
-    }
+    })
 
     async function handleDelete() {
       if (!props.active || !contextmenuItem.value)
@@ -204,7 +204,15 @@ const FileBrowserView = defineComponent({
         },
       ],
       [
-        { id: 'rename', label: '重命名', leading: actionIcon(I.RENAME), onSelect: handleRename },
+        {
+          id: 'rename',
+          label: '重命名',
+          leading: actionIcon(I.RENAME),
+          onSelect: () => {
+            if (contextmenuItem.value)
+              return handleRename(contextmenuItem.value)
+          },
+        },
         { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: handleDelete },
       ],
     ])
@@ -811,6 +819,7 @@ const FileBrowserView = defineComponent({
                 order={explorer.order.value}
                 asc={explorer.asc.value}
                 onClick={() => handleClickItem(item)}
+                onRename={props.active && !props.onPickFile ? handleRename : undefined}
                 onContextmenu={(e: MouseEvent) => {
                   if (!disabledFile(item))
                     handleContextmenu(item, e)

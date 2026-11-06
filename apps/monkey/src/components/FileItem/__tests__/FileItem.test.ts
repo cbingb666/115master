@@ -2,7 +2,7 @@
 import type { Share } from '@115master/drive115'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { computed, createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { router } from '@/app/router'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import FileItem from '../FileItem'
@@ -93,6 +93,7 @@ function mountItem(options: {
   onMore?: (position: { x: number, y: number }) => void
   onVisible?: () => void
   onClick?: (event: MouseEvent) => void
+  onRename?: (item: Share.Entity.FilesItem) => void
   checked?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
@@ -139,6 +140,54 @@ afterEach(() => {
 })
 
 describe('fileItem', () => {
+  it.each([false, true])('双击文件名重命名，单击文件名或缩略图打开文件，搜索=%s', async (search) => {
+    vi.useFakeTimers()
+    const activate = vi.fn()
+    const rename = vi.fn()
+    const root = mountItem({ search, onClick: activate, onRename: rename })
+    const name = root.querySelector<HTMLElement>('[title="file-a.txt"]')!
+    const clickName = (detail: number) => name.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+
+    clickName(1)
+    clickName(2)
+    name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))
+    await vi.runAllTimersAsync()
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fid: 'file-a' }))
+    expect(activate).not.toHaveBeenCalled()
+
+    clickName(1)
+    vi.runAllTimers()
+    expect(activate).toHaveBeenCalledOnce()
+    root.querySelector<HTMLElement>('#thumbnail')!.click()
+    expect(activate).toHaveBeenCalledTimes(2)
+  })
+
+  it('等待双击期间操作其他位置时取消打开文件', async () => {
+    vi.useFakeTimers()
+    const activate = vi.fn()
+    const root = mountItem({ onClick: activate, onRename: vi.fn() })
+    root.querySelector('[title="file-a.txt"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await vi.runAllTimersAsync()
+    expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('等待双击期间条目被替换时取消旧的打开操作', async () => {
+    vi.useFakeTimers()
+    const activate = vi.fn()
+    const options = reactive({
+      data: { fc: 1, fid: 'old', n: '旧文件.txt', pc: 'old' } as Share.Entity.FilesItem,
+      onClick: activate,
+      onRename: vi.fn(),
+    })
+    const root = mountItem(options)
+    root.querySelector('[title="旧文件.txt"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    options.data = { ...options.data, fc: 1, fid: 'new', n: '新文件.txt', pc: 'new' }
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(activate).not.toHaveBeenCalled()
+  })
+
   it('路径选择使用可聚焦按钮，中键不会选择或留下原文件链接', () => {
     const activate = vi.fn()
     const root = mountItem({ pathSelect: true, onClick: activate })

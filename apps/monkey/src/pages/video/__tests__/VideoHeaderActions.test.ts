@@ -4,7 +4,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { XPlayerProps } from '@/components/XPlayer/types'
 import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createApp, createSSRApp, h } from 'vue'
+import { createApp, createSSRApp, h, nextTick, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 const state = vi.hoisted(() => ({
@@ -13,6 +13,9 @@ const state = vi.hoisted(() => ({
   playlist: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
+  rename: vi.fn(),
+  updateItemName: vi.fn(),
+  switchVideo: () => {},
 }))
 
 beforeEach(() => {
@@ -21,6 +24,8 @@ beforeEach(() => {
   state.playlist = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
   state.contextMenuGroups = undefined
+  state.rename.mockReset()
+  state.updateItemName.mockReset()
 })
 
 vi.mock('@115master/ui', async (original) => {
@@ -36,11 +41,13 @@ vi.mock('@/components/XPlayer/index.vue', async () => {
   return {
     default: defineComponent({
       props: ['contextMenuGroups'],
-      setup(props, { slots }) {
+      setup(props, { slots, expose }) {
+        expose({ wakeControls: vi.fn() })
         state.contextMenuGroups = props.contextMenuGroups
-        return () => h('header', slots.headerRight?.({
-          ctx: { shortcuts: { getShortcutsTip: () => '' } },
-        }))
+        return () => h('header', [
+          slots.headerLeft?.(),
+          slots.headerRight?.({ ctx: { shortcuts: { getShortcutsTip: () => '' } } }),
+        ])
       },
     }),
   }
@@ -62,10 +69,6 @@ vi.mock('../components/MagnetDownload.vue', async () => {
 })
 
 vi.mock('../components/BackButton.vue', async () => {
-  const { defineComponent } = await import('vue')
-  return { default: defineComponent({ setup: () => () => null }) }
-})
-vi.mock('../components/HeaderInfo/index.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })
@@ -118,7 +121,7 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
     }),
   }
 })
-vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: vi.fn() }) }))
+vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: state.rename }) }))
 vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: vi.fn() }) }))
@@ -126,7 +129,13 @@ vi.mock('@/utils/logger', () => ({ appLogger: { sub: () => ({ info: vi.fn(), err
 
 vi.mock('../data/useParamsVideoPage', async () => {
   const { ref } = await import('vue')
-  return { useParamsVideoPage: () => ({ pickCode: ref('video'), cid: ref('42') }) }
+  return { useParamsVideoPage: () => {
+    const pickCode = ref('video')
+    state.switchVideo = () => {
+      pickCode.value = 'other'
+    }
+    return { pickCode, cid: ref('42') }
+  } }
 })
 vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
@@ -140,19 +149,19 @@ vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ javDBSta
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({
     isReady: state.file,
-    state: { parent_id: state.path[state.path.length - 1]?.cid ?? '42', file_id: '1', file_name: '视频.mp4', pick_code: 'video', width: 1920, height: 1080 },
-    execute: vi.fn(),
+    state: reactive({ parent_id: state.path[state.path.length - 1]?.cid ?? '42', file_id: '1', file_name: '视频.mp4', pick_code: 'video', width: 1920, height: 1080 }),
+    execute: vi.fn().mockResolvedValue({ parent_id: '42', file_name: '视频.mp4' }),
   }),
 }))
 vi.mock('../data/useDataPlaylist', () => ({
   useDataPlaylist: () => ({
     isReady: state.playlist,
-    state: { path: state.path, data: state.playlist ? [{ pc: 'video', fid: '1' }] : [] },
+    state: { path: state.path, data: state.playlist ? [{ fc: 1, pc: 'video', fid: '1', n: '视频.mp4' }] : [] },
     execute: vi.fn(),
     updateItemTime: vi.fn(),
     updateItemMark: vi.fn(),
     updateItemTop: vi.fn(),
-    updateItemName: vi.fn(),
+    updateItemName: state.updateItemName,
   }),
 }))
 vi.mock('../data/useDataHistory', async () => {
@@ -166,12 +175,16 @@ vi.mock('../data/useDataMark', async () => {
 
 const { default: VideoPage } = await import('../index.vue')
 
-function render() {
+function renderPage() {
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
-  return renderToString(createSSRApp({ render: () => h(ModalHost, { service }, { default: () => h(VideoPage) }) }))
+  return () => h(ModalHost, { service }, { default: () => h(VideoPage) })
+}
+
+function render() {
+  return renderToString(createSSRApp({ render: renderPage() }))
 }
 
 it.each([
@@ -252,4 +265,33 @@ it('does not reserve an IINA action on other platforms', async () => {
   const root = document.createElement('div')
   root.innerHTML = await render()
   expect(root.querySelector('img[alt="IINA"]')).toBeNull()
+})
+
+it.each([false, true])('双击播放器标题重命名，仅更新当前文件的标题，期间切换=%s', async (switchVideo) => {
+  let finish!: (name: string) => void
+  state.rename.mockReturnValue(new Promise<string>((resolve) => {
+    finish = resolve
+  }))
+  const root = document.createElement('div')
+  document.body.append(root)
+  const originalTitle = document.title
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    await vi.waitFor(() => expect(document.title).toBe('视频.mp4'))
+    root.querySelector('h2')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+    await vi.waitFor(() => expect(state.rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fid: '1', n: '视频.mp4' })))
+    if (switchVideo)
+      state.switchVideo()
+    finish('新视频.mp4')
+    await vi.waitFor(() => expect(state.updateItemName).toHaveBeenCalledExactlyOnceWith('video', '新视频.mp4'))
+    await nextTick()
+    expect(root.querySelector('h2')?.textContent?.trim()).toBe(switchVideo ? '视频.MP4' : '新视频.MP4')
+    expect(document.title).toBe(switchVideo ? '视频.mp4' : '新视频.mp4')
+  }
+  finally {
+    app.unmount()
+    root.remove()
+    document.title = originalTitle
+  }
 })

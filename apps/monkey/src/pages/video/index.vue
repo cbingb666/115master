@@ -59,6 +59,8 @@
             <HeaderInfo
               :file-info="DataFileInfo"
               :playlist="DataPlaylist"
+              :can-rename="playlistReady"
+              @rename="renameCurrentFile"
             />
           </template>
           <template #headerRight="{ ctx }">
@@ -352,6 +354,23 @@ const hasNext = computed(() => {
   return currentPlaylistIndex.value < DataPlaylist.state.data.length - 1
 })
 
+const renameCurrentFile = useLockFn(async () => {
+  const item = currentItem.value
+  const pickCode = params.pickCode.value
+  if (!playlistReady.value || !item || !pickCode)
+    return
+
+  const name = await fileAction.renameItem(item)
+  if (!name)
+    return
+
+  DataPlaylist.updateItemName(pickCode, name)
+  if (fileReady.value && params.pickCode.value === pickCode) {
+    DataFileInfo.state.file_name = name
+    document.title = name
+  }
+})
+
 /**
  * 文件动作配置
  */
@@ -499,16 +518,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
     disabled: !playlistReady.value,
     label: '重命名',
     icon: I.RENAME,
-    onAction: async () => {
-      if (!currentItem.value || !params.pickCode.value)
-        return
-      const name = await fileAction.renameItem(currentItem.value)
-      if (!name)
-        return
-      DataFileInfo.state.file_name = name
-      DataPlaylist.updateItemName(params.pickCode.value, name)
-      document.title = name
-    },
+    onAction: renameCurrentFile,
   },
   {
     id: 'delete',

@@ -400,14 +400,17 @@ export const MoreActions = meta.story({
         { id: 'rename', label: '重命名', onSelect: () => { result.value = `重命名：${[...selected].map(item => item.n).join('、')}` } },
         { id: 'delete', label: '删除', onSelect: () => { result.value = `删除：${[...selected].map(item => item.n).join('、')}` } },
       ]]
-      return { args, files, container, selected, opened, result, groups, I, ...selection }
+      const rename = (file: Share.Entity.FilesItem) => {
+        result.value = `重命名：${file.n}`
+      }
+      return { args, files, container, selected, opened, result, groups, rename, I, ...selection }
     },
     template: `
       <DndRoot>
         <div ref="container">
           <p>点击文件打开，更多按钮显示原有文件操作。</p>
           <div role="list" aria-label="文件列表" :class="args.viewType === 'card' ? 'grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4' : ''">
-            <FileItem v-for="(file, index) in files" :key="index" v-bind="itemProps(file, false)" :view-type="args.viewType" :select-mode="selectMode" :index="index">
+            <FileItem v-for="(file, index) in files" :key="index" v-bind="itemProps(file, false)" :view-type="args.viewType" :select-mode="selectMode" :index="index" :on-rename="rename">
               <template #thumbnail="thumbnail">
                 <FileItemThumbnail v-if="index === 2" v-bind="thumbnail" :data="{ ...thumbnail.data, iv: 1 }" :is-video="true" video-cover-error="视频未转码，无法获取封面" />
                 <Icon v-else :name="I.DOCUMENT" size="custom" class="ui-text-muted size-14 group-data-[view-type=card]:size-[61%]" />
@@ -538,3 +541,18 @@ MoreActions.test('keeps actions visible while the menu is open and hides them af
 MoreCards.test('keeps actions visible while the menu is open and hides them after mouse dismissal without changing selection', pointer)
 MoreActions.test('opens with Enter and Space and restores focus on Escape', keyboard)
 MoreCards.test('opens with Enter and Space and restores focus on Escape', keyboard)
+
+async function renameByDoubleClick({ canvasElement }: { canvasElement: HTMLElement }) {
+  const { page } = await import('vitest/browser')
+  const canvas = within(canvasElement)
+  const name = canvas.getByTitle('旅行记录.txt')
+  await page.elementLocator(name).dblClick()
+  await waitFor(() => expect(canvas.getByLabelText('菜单结果')).toHaveTextContent('重命名：旅行记录.txt'))
+  await expect(canvas.getByLabelText('打开文件')).toHaveTextContent('无')
+  await expect(canvas.getByLabelText('已选数量')).toHaveTextContent('0')
+  await page.elementLocator(name).click()
+  await waitFor(() => expect(canvas.getByLabelText('打开文件')).toHaveTextContent('旅行记录.txt'))
+}
+
+MoreActions.test('双击文件名重命名，单击仍能打开', renameByDoubleClick)
+MoreCards.test('双击文件名重命名，单击仍能打开', renameByDoubleClick)

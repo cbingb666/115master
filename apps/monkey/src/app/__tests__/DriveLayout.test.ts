@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   getFiles: vi.fn(),
   account: vi.fn(),
   addFolder: vi.fn(),
+  batchRenameFiles: vi.fn(),
   moveFiles: vi.fn(),
   getFilesMoveProgress: vi.fn(),
   getMoveTargets: vi.fn(),
@@ -370,7 +371,29 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
 
-it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，返回上级恢复原目录节点和滚动位置', async (view) => {
+it('文件列表双击名称后保存新文件名', async () => {
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [{ fc: 1, fid: 'file', cid: '42', n: '旧文件.txt', ico: 'txt', s: 1, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }],
+  })
+  api.batchRenameFiles.mockResolvedValue({ state: true })
+  const root = await mount('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector('[title="旧文件.txt"]')).not.toBeNull())
+  root.querySelector('[title="旧文件.txt"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+  await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="重命名"][open] textarea')).not.toBeNull())
+  const dialog = document.querySelector('dialog[aria-label="重命名"][open]')!
+  const editor = dialog.querySelector('textarea')!
+  editor.value = '新文件'
+  editor.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  ;[...dialog.querySelectorAll('button')].find(button => button.textContent === '保存')!.click()
+  await vi.waitFor(() => expect(root.querySelector('[title="新文件.txt"]')).not.toBeNull())
+  expect(api.batchRenameFiles).toHaveBeenCalledExactlyOnceWith({ 'files_new_name[file]': '新文件.txt' })
+})
+
+it.each(['list', 'card'])('文件浏览器 %s 更多菜单与双击重命名不导航，返回上级恢复目录位置', async (view) => {
   localStorage.setItem('115Master_file_browser_view_type', view)
   api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
   api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
@@ -400,6 +423,15 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单不导航，返回上�
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'))
     expect(document.activeElement).toBe(button)
+    const folderName = row.querySelector('[title="弹窗子目录"]')!
+    folderName.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    folderName.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }))
+    folderName.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))
+    await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="重命名文件夹"][open] textarea')).not.toBeNull())
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    const rename = document.querySelector('dialog[aria-label="重命名文件夹"][open]')!
+    ;[...rename.querySelectorAll('button')].reverse().find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(dialog.open).toBe(true))
     scroll.scrollTop = 120
     row.querySelector<HTMLButtonElement>('button')!.click()
     await vi.waitFor(() => {

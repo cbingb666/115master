@@ -5,6 +5,7 @@ import type { useDriveStore } from '@/store/driveList'
 import type { useShortcutStore } from '@/store/shortcutList'
 import { computed } from 'vue'
 import { router } from '@/app/router'
+import { useLockFn } from '@/hooks/useLockFn'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId, isExtractable } from '@/utils/filesItem'
@@ -85,15 +86,12 @@ export function useDrivePageActions(
     }
   }
 
-  async function rename() {
-    const item = values.value[0]
-    if (!item)
-      return
+  const renameItem = useLockFn(async (item: Share.Entity.FilesItem) => {
     const commit = store.beginMutation()
     const n = await action.renameItem(item)
     if (n)
       await commit([{ id: getFilesItemId(item), patch: { n } }])
-  }
+  })
 
   async function extract(item: Share.Entity.FilesItem) {
     const refresh = store.beginRefresh()
@@ -205,7 +203,11 @@ export function useDrivePageActions(
       label: '重命名',
       leading: actionIcon(I.RENAME),
       visible: computed(() => values.value.length === 1),
-      onSelect: rename,
+      onSelect: () => {
+        const item = values.value[0]
+        if (item)
+          return renameItem(item)
+      },
     },
     tag: {
       id: 'tag',
@@ -243,5 +245,6 @@ export function useDrivePageActions(
     cloudDownload,
     dragMove,
     extract,
+    renameItem,
   }
 }

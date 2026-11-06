@@ -63,6 +63,7 @@ const FileItemContent = defineComponent({
       type: Boolean,
       required: true,
     },
+    canRename: Boolean,
   },
   setup(props, { slots }) {
     const router = inject(routerKey, applicationRouter)
@@ -83,6 +84,7 @@ const FileItemContent = defineComponent({
       props.data.m === 1 || props.data.m === '1',
     )
     const isTop = computed(() => props.data.is_top === 1)
+    const renameClass = computed(() => props.canRename && 'relative w-fit max-w-full cursor-pointer select-none')
     const created = computed(() => format.dateTime(props.data.t))
     const extension = computed(() => props.search && props.data.fc === 1 && props.data.n.lastIndexOf('.') > 0
       ? props.data.n.slice(props.data.n.lastIndexOf('.'))
@@ -144,7 +146,7 @@ const FileItemContent = defineComponent({
 
     function filename() {
       return (
-        <span class="file-search-name text-base-content flex min-w-0 items-center text-sm font-medium" title={props.data.n}>
+        <span class={['file-search-name text-base-content flex min-w-0 items-center text-sm font-medium', renameClass.value]} title={props.data.n} data-file-rename={props.canRename ? '' : undefined}>
           <span class="min-w-0 truncate">{highlight(portion(name.value, 0, props.data.n.length - extension.value.length))}</span>
           {extension.value && <span class="max-w-[40%] shrink-0 truncate">{highlight(portion(name.value, props.data.n.length - extension.value.length, Number.POSITIVE_INFINITY))}</span>}
         </span>
@@ -222,7 +224,10 @@ const FileItemContent = defineComponent({
             "
               >
                 {/* 文件名 */}
-                <span class="text-base-content min-w-0 wrap-anywhere group-data-[view-type=card]:line-clamp-4 group-data-[view-type=card]:text-sm group-data-[view-type=card]:font-medium group-data-[view-type=list]:shrink group-data-[view-type=list]:truncate group-data-[view-type=list]:text-sm">
+                <span
+                  class={['text-base-content min-w-0 wrap-anywhere group-data-[view-type=card]:line-clamp-4 group-data-[view-type=card]:text-sm group-data-[view-type=card]:font-medium group-data-[view-type=list]:shrink group-data-[view-type=list]:truncate group-data-[view-type=list]:text-sm', renameClass.value]}
+                  data-file-rename={props.canRename ? '' : undefined}
+                >
                   <span title={props.data.n || name.value.map(part => part.text).join('')}>{highlight(name.value)}</span>
                 </span>
               </span>

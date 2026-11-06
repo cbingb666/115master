@@ -13,7 +13,12 @@
       <div :class="styles.fileInfo.title">
         <span v-if="position" data-app-video-position :class="styles.fileInfo.position">{{ position }}</span>
         <div class="flex min-w-0 items-baseline gap-2">
-          <h2 data-app-video-title :class="styles.fileInfo.name" :title="name">
+          <h2
+            data-app-video-title
+            :class="[styles.fileInfo.name, canRename && 'relative cursor-pointer select-none']"
+            :title="name"
+            @dblclick="rename"
+          >
             {{ name }}
           </h2>
           <span aria-hidden="true" class="ui-text-muted shrink-0 text-xs">·</span>
@@ -45,13 +50,30 @@ import { format } from '@115master/utils'
 import { computed } from 'vue'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
+import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
 
 const props = defineProps<{
   /** 文件信息 */
   fileInfo: ReturnType<typeof useDataFileInfo>
   /** 播放列表 */
   playlist: ReturnType<typeof useDataPlaylist>
+  canRename?: boolean
 }>()
+
+const emit = defineEmits<{ rename: [] }>()
+
+async function rename(event: MouseEvent) {
+  if (!props.canRename || !isRenamePointer(event))
+    return
+
+  event.preventDefault()
+  event.stopPropagation()
+  const target = event.currentTarget as HTMLElement
+  const pickCode = props.fileInfo.state.pick_code
+  await playRenameRipple(target, event)
+  if (target.isConnected && props.canRename && props.fileInfo.state.pick_code === pickCode)
+    emit('rename')
+}
 
 const styles = clsx({
   /** 容器样式 */

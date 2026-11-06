@@ -270,8 +270,8 @@ export default defineComponent({
               )}
           </div>
           <div class="rename-footer__actions">
-            <Button variant="ghost" disabled={props.busy} onClick={() => emit('cancel')}>取消</Button>
-            <Button color="primary" loading={props.busy} onClick={save}>{props.busy ? '保存中…' : props.retry ? '重试' : '保存'}</Button>
+            <Button class="flex-auto sm:flex-none sm:rounded-lg" variant="ghost" disabled={props.busy} onClick={() => emit('cancel')}>取消</Button>
+            <Button class="flex-auto sm:flex-none sm:rounded-lg" color="primary" loading={props.busy} onClick={save}>{props.busy ? '保存中…' : props.retry ? '重试' : '保存'}</Button>
           </div>
         </div>
       </div>
