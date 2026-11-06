@@ -153,11 +153,11 @@ it('仅在时间轴有当前台词或间隔位置时显示定位当前', async (
   }
   currentTime.value = 2
   await nextTick()
-  const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-  tabs.find(tab => tab.textContent?.trim() === '原文')!.click()
+  const toggle = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim().startsWith('显示'))!
+  toggle().click()
   await nextTick()
   expect(locate()).toBeUndefined()
-  tabs.find(tab => tab.textContent?.trim() === '时间轴')!.click()
+  toggle().click()
   await nextTick()
   expect(locate()).toBeDefined()
   for (const id of [null, 'other']) {
@@ -167,7 +167,7 @@ it('仅在时间轴有当前台词或间隔位置时显示定位当前', async (
   }
 })
 
-it('时间轴说明是否会启用字幕，点击整条台词即可请求跳转', async () => {
+it('点击整条台词即可请求跳转，操作名称说明是否会启用字幕', async () => {
   const currentId = ref('zh')
   const seekDisabled = ref(false)
   const seek = vi.fn()
@@ -199,10 +199,10 @@ it('时间轴说明是否会启用字幕，点击整条台词即可请求跳转'
   expect(currentId.value).toBe('zh')
 
   const time = host.querySelector<HTMLButtonElement>('li button')!
-  expect(time.textContent).toContain('使用并跳转')
+  expect(time.textContent).not.toContain('使用并跳转')
   expect(time.getAttribute('aria-label')).toBe('使用并跳转到 00:00:01.000')
   expect(time.title).toBe('使用并跳转到 00:00:01.000')
-  expect(host.textContent).toContain('选择台词以使用此字幕并跳转到对应时间。')
+  expect(host.textContent).not.toContain('选择台词以使用此字幕并跳转到对应时间。')
   time.click()
   expect(seek).toHaveBeenCalledWith(1)
   expect(currentId.value).toBe('zh')
@@ -213,17 +213,17 @@ it('时间轴说明是否会启用字幕，点击整条台词即可请求跳转'
   await nextTick()
   expect(currentId.value).toBe('en')
   expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
-  expect(time.textContent).toContain('跳转')
+  expect(time.textContent).not.toContain('跳转')
   expect(time.textContent).not.toContain('使用并跳转')
   expect(time.getAttribute('aria-label')).toBe('跳转到 00:00:01.000')
   expect(time.title).toBe('跳转到 00:00:01.000')
-  expect(host.textContent).toContain('选择台词以跳转到对应时间。')
+  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
 
   seekDisabled.value = true
   await nextTick()
   expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
   seekDisabled.value = false
-  const rawTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.trim() === '原文')!
+  const rawTab = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === '显示原文')!
   rawTab.click()
   await nextTick()
   expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')

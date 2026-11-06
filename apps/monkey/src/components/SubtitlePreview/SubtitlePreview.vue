@@ -23,19 +23,22 @@
       <h3 class="line-clamp-2 text-base leading-6 font-medium [overflow-wrap:anywhere]" :title="item.label">
         {{ item.label }}
       </h3>
-      <div v-if="item.format || item.source" class="flex flex-wrap gap-2">
-        <span v-if="item.format" class="badge badge-outline badge-sm ui-text-muted max-w-16 truncate" :title="item.format.toUpperCase()">
-          {{ item.format.toUpperCase() }}
-        </span>
-        <span v-if="item.source" class="badge badge-outline badge-sm ui-text-muted max-w-24 truncate" :title="subtitleSourceLabel(item.source)">
-          {{ subtitleSourceLabel(item.source) }}
-        </span>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex min-w-0 flex-wrap gap-2">
+          <span v-if="item.format" class="badge badge-sm bg-base-content/20 text-base-content max-w-16 shrink-0 truncate border-0" :title="item.format.toUpperCase()">
+            {{ item.format.toUpperCase() }}
+          </span>
+          <span v-if="item.source" class="badge badge-sm bg-base-content/20 text-base-content max-w-24 min-w-0 truncate border-0" :title="subtitleSourceLabel(item.source)">
+            {{ subtitleSourceLabel(item.source) }}
+          </span>
+        </div>
+        <Button v-if="cues.length && !loading && !error" size="sm" color="neutral" variant="solid" class="shrink-0 rounded-lg" @click="mode = mode === 'cues' ? 'raw' : 'cues'">
+          {{ mode === 'cues' ? '显示原文' : '显示时间轴' }}
+        </Button>
       </div>
     </div>
 
-    <SubtitleTabs v-model="mode" :items="views" label="字幕显示方式" :id-prefix="id" />
-
-    <div :id="`${id}-content`" ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" :aria-labelledby="`${id}-${mode}-tab`" role="tabpanel" tabindex="0">
+    <div ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" role="region" aria-label="字幕正文" tabindex="0">
       <div v-if="loading" role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
         <span class="loading loading-spinner loading-sm" aria-hidden="true" />
         字幕加载中…
@@ -46,13 +49,13 @@
           <Icon :name="I.SUBTITLES" aria-hidden="true" />
         </template>
       </Empty>
-      <ol v-else-if="mode === 'cues'" class="divide-base-content/10 -mx-2 divide-y">
-        <li v-for="(cue, index) in cues" :key="index" class="relative">
+      <ol v-else-if="mode === 'cues'" class="-mx-4">
+        <li v-for="(cue, index) in cues" :key="index" class="even:bg-base-content/[0.03] relative">
           <component
             :is="canSeek ? 'button' : 'div'"
             :type="canSeek ? 'button' : undefined"
-            class="block w-full space-y-1.5 rounded-lg px-2 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
-            :class="[isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5', canSeek && 'focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
+            class="group block w-full space-y-1.5 px-4 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
+            :class="[isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10', canSeek && 'focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
             :aria-label="seekLabel(cue.start)"
             :aria-disabled="canSeek ? seekDisabled : undefined"
             :aria-current="isCurrentCue(cue) ? 'time' : undefined"
@@ -61,27 +64,21 @@
           >
             <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span class="app-font-time min-w-0 text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
-              <span v-if="canSeek || isCurrentCue(cue)" class="flex shrink-0 items-center gap-2 text-xs">
-                <span v-if="isCurrentCue(cue)" class="text-primary font-medium">当前</span>
-                <span v-if="canSeek" class="ui-text-muted">{{ seekAction }}</span>
-              </span>
+              <Icon v-if="canSeek && !seekDisabled" :name="I.JUMP" size="sm" class="ui-text-muted shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
             </span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
               {{ cue.text }}
             </span>
           </component>
-          <p v-if="gapAfterCue === cue" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-2 bottom-0 left-2 z-10 flex h-1.5 translate-y-1/2 items-center">
-            <span class="bg-primary size-1.5 shrink-0 rounded-full" aria-hidden="true" />
-            <span class="bg-primary/50 h-px flex-1" aria-hidden="true" />
+          <p v-if="gapAfterCue === cue" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
+            <span class="bg-primary h-1 w-8 shrink-0 rounded-full" aria-hidden="true" />
+            <span class="bg-primary/40 h-px flex-1" aria-hidden="true" />
           </p>
         </li>
       </ol>
       <pre v-else class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{{ text }}</pre>
     </div>
 
-    <p v-if="canSeek && !seekDisabled && mode === 'cues'" class="ui-text-muted shrink-0 px-4 py-2 text-xs">
-      {{ seekEnablesSubtitle ? '选择台词以使用此字幕并跳转到对应时间。' : '选择台词以跳转到对应时间。' }}
-    </p>
     <p v-if="canApply && applyError" role="alert" class="text-error shrink-0 px-4 py-2 text-xs [overflow-wrap:anywhere]">
       {{ applyError }}
     </p>
@@ -103,9 +100,8 @@
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
-import { computed, nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
-import SubtitleTabs from '@/components/SubtitleTabs.vue'
 import { I, Icon } from '@/icons'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
 import { subtitleSourceLabel } from './subtitleSourceLabel'
@@ -157,11 +153,6 @@ const mode = computed<'cues' | 'raw'>({
 })
 const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value
   && (!!gapAfterCue.value || cues.value.some(isCurrentCue)))
-const id = useId()
-const views = computed(() => [
-  { value: 'cues', label: '时间轴', controls: `${id}-content`, disabled: !cues.value.length },
-  { value: 'raw', label: '原文', controls: `${id}-content` },
-] as const)
 const header = useTemplateRef('header')
 const content = useTemplateRef('content')
 
