@@ -1,6 +1,6 @@
 <template>
   <div class="pointer-events-none absolute inset-0">
-    <AssSubtitle v-if="loaded?.format === 'ass'" :content="loaded.text" @error="reportAssError" />
+    <AssSubtitle v-if="loaded && ['ass', 'ssa'].includes(loaded.format)" :content="loaded.text" @error="reportAssError" />
     <SubtitleText
       v-else-if="currentSubtitle"
       :text="currentSubtitle.text.replace(/<[^>]*>?/g, '')"
@@ -51,7 +51,7 @@ function timeToSeconds(time: string) {
 }
 
 const cues = computed(() => {
-  if (!loaded.value || loaded.value.format === 'ass')
+  if (!loaded.value || ['ass', 'ssa'].includes(loaded.value.format))
     return []
 
   const text = loaded.value.format === 'srt'
@@ -96,7 +96,7 @@ watch(() => subtitles.current.value, async (current, _, onCleanup) => {
 
   try {
     const format = current.format.trim().toLowerCase()
-    if (!['srt', 'vtt', 'ass'].includes(format))
+    if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
       throw new Error('暂不支持这份字幕的格式')
 
     let raw = current.raw

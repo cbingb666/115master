@@ -7,7 +7,7 @@ import { convertToUtf8Blob } from '@/utils/encoding'
 import { getFilesItemId, getSubtitleFileFormat } from '@/utils/filesItem'
 import { useDriveSubtitlePreview } from '../drive/useSubtitlePreview'
 
-const extensions = ['srt', 'vtt', 'ass']
+const extensions = ['srt', 'vtt', 'ass', 'ssa']
 const maxFileSize = 5 * 1024 * 1024
 
 /** 选择与下载网盘字幕；是否启用由播放器决定。 */
@@ -35,7 +35,7 @@ export function useSubtitleImport(options: { initialCid?: MaybeRefOrGetter<strin
         return null
       const format = getSubtitleFileFormat(file)
       if (!format || !extensions.includes(format))
-        throw new Error('请选择 SRT、VTT 或 ASS 字幕文件')
+        throw new Error('请选择 SRT、VTT、ASS 或 SSA 字幕文件')
       if (Number(file.s) > maxFileSize)
         throw new Error('字幕文件不能超过 5 MiB，请选择较小的文件')
 

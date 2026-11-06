@@ -103,7 +103,7 @@
         </div>
       </template>
       <p class="ui-text-muted py-3 text-xs leading-5">
-        {{ isAss ? '当前 ASS 字幕使用文件自带的字体和排版。仅适用于 SRT、VTT 字幕' : '仅适用于 SRT、VTT 字幕' }}
+        {{ authoredFormat ? `当前 ${authoredFormat} 字幕使用文件自带的字体和排版。仅适用于 SRT、VTT 字幕` : '仅适用于 SRT、VTT 字幕' }}
       </p>
     </SubtitleAdjustmentSection>
   </div>
@@ -137,7 +137,10 @@ const appearanceIsDefault = computed(() => appearance.value.size === defaultAppe
 const backgroundOpacity = computed(() => 100 - (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency))
 const delayInput = ref<string | number>(String(subtitles.delay.value))
 watch(subtitles.delay, value => delayInput.value = String(value))
-const isAss = computed(() => subtitles.current.value?.format.toLowerCase() === 'ass')
+const authoredFormat = computed(() => {
+  const format = subtitles.current.value?.format.trim().toUpperCase()
+  return format === 'ASS' || format === 'SSA' ? format : undefined
+})
 const delayLabel = computed(() => subtitles.delay.value === 0 ? '与视频同步' : `${subtitles.delay.value > 0 ? '延后' : '提前'} ${Math.abs(subtitles.delay.value).toFixed(1)} 秒`)
 
 function applyDelay() {

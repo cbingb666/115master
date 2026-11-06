@@ -4,10 +4,10 @@
       <Button v-if="canSearch" color="primary" variant="solid" size="sm" class="col-span-2 min-w-0 px-2 whitespace-nowrap @min-[18rem]:col-span-1" data-app-subtitle-search :disabled="busy || picking" @click="$emit('search')">
         在线搜索
       </Button>
-      <Button color="neutral" variant="solid" size="sm" class="min-w-0 px-2 whitespace-nowrap" aria-label="从本地选择" title="支持 SRT、VTT、ASS，最大 5 MB" data-app-subtitle-local :disabled="busy || picking" @click="fileInput?.click()">
+      <Button color="neutral" variant="solid" size="sm" class="min-w-0 px-2 whitespace-nowrap" aria-label="从本地选择" title="支持 SRT、VTT、ASS、SSA，最大 5 MB" data-app-subtitle-local :disabled="busy || picking" @click="fileInput?.click()">
         本地文件
       </Button>
-      <input ref="fileInput" type="file" class="sr-only" tabindex="-1" accept=".srt,.vtt,.ass" aria-label="选择本地字幕文件" :disabled="busy || picking" @change="selectLocal">
+      <input ref="fileInput" type="file" class="sr-only" tabindex="-1" accept=".srt,.vtt,.ass,.ssa" aria-label="选择本地字幕文件" :disabled="busy || picking" @change="selectLocal">
       <Button v-if="canPick" color="neutral" variant="solid" size="sm" class="min-w-0 px-2 whitespace-nowrap" aria-label="从网盘选择" data-app-subtitle-drive :disabled="busy || picking" @click="$emit('pick')">
         网盘文件
       </Button>

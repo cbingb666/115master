@@ -4,6 +4,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { convertToUtf8Blob } from '@/utils/encoding'
+import { normalizeSsa } from '@/utils/ssa'
 
 const maxLocalFileSize = 5 * 1024 * 1024
 
@@ -309,7 +310,7 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!isImport && current.value?.id === subtitle.id)
         return true
       const format = subtitle.format.trim().toLowerCase()
-      if (!['srt', 'vtt', 'ass'].includes(format))
+      if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
         throw new SubtitleSelectionError('暂不支持这份字幕的格式，请选择其他字幕')
       let raw = subtitle.raw
       if (raw && isImport) {
@@ -331,7 +332,7 @@ export function useSubtitles(ctx: PlayerContext) {
         return false
       if (!text?.trim())
         throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕')
-      const hasCues = format === 'ass' ? hasAssDialogue(text) : parseSubtitlePreview(text, format).length > 0
+      const hasCues = ['ass', 'ssa'].includes(format) ? hasAssDialogue(normalizeSsa(text)) : parseSubtitlePreview(text, format).length > 0
       if (!hasCues)
         throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕')
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
@@ -378,8 +379,8 @@ export function useSubtitles(ctx: PlayerContext) {
     const session = sessionRevision
     try {
       const format = file.name.split('.').pop()?.toLowerCase() ?? ''
-      if (!['srt', 'vtt', 'ass'].includes(format))
-        throw new SubtitleSelectionError('请选择 SRT、VTT 或 ASS 格式的字幕文件')
+      if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
+        throw new SubtitleSelectionError('请选择 SRT、VTT、ASS 或 SSA 格式的字幕文件')
       if (file.size > maxLocalFileSize)
         throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
       const content = await file.arrayBuffer()
@@ -584,7 +585,7 @@ function normalizeDelay(value: number | undefined): number {
 
 class SubtitleSelectionError extends Error {}
 
-/** ASS 事件的列顺序由文件声明，避免把仅有样式的文件当成可显示的字幕。 */
+/** ASS / SSA 事件的列顺序由文件声明，避免把仅有样式的文件当成可显示的字幕。 */
 function hasAssDialogue(text: string): boolean {
   let events = false
   let columns: string[] = []

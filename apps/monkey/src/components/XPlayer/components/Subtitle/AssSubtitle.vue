@@ -7,6 +7,7 @@ import ASS from 'assjs'
 import { shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { normalizeSsa } from '@/utils/ssa'
 
 const props = defineProps<{ content: string }>()
 const emit = defineEmits<{ error: [error: unknown] }>()
@@ -56,7 +57,7 @@ watch([
   })
 
   try {
-    renderer = new ASS(content, clock, { container: host })
+    renderer = new ASS(normalizeSsa(content), clock, { container: host })
     // 新台词的动画由库创建；在下一帧前应用当前倍速。
     observer.observe(host, { childList: true, subtree: true })
     stops.push(watch(() => core.playbackRate, syncRate, { immediate: true }))

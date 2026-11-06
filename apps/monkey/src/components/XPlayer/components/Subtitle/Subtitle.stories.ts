@@ -7,6 +7,7 @@ import preview from '../../../../../.storybook/preview'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES } from '../../subtitleAppearance'
+import { ssa, styledSsa } from './fixtures/ssa'
 import Subtitle from './index.vue'
 
 const ass = `[Script Info]
@@ -38,7 +39,7 @@ function track(format: string, text: string): SubtitleTrack {
   }
 }
 
-const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
+const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa' } }>().meta({
   title: 'UI/XPlayer/Subtitle',
   component: Subtitle,
   args: { initialFormat: 'ass' },
@@ -57,6 +58,8 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
       const root = shallowRef<HTMLDivElement | null>(null)
       const canvas = shallowRef<HTMLCanvasElement | null>(null)
       const assTrack = track('ass', ass)
+      const ssaTrack = track('ssa', ssa)
+      const styledSsaTrack = { ...track('ssa', styledSsa), id: 'styled-ssa' }
       const srtTrack = track('srt', '1\n00:00:01,000 --> 00:00:05,000\nSRT 字幕内容\n')
       const multilineTrack = { ...track('srt', '1\n00:00:01,000 --> 00:00:05,000\n穿过风雨，依然向前。\nThrough the storm, we carry on.\n'), id: 'multiline' }
       const vttTrack = track('vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nVTT 字幕内容\n')
@@ -70,7 +73,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
         ...track('ass', ass.replace('Dialogue: 0,0:00:06.00', 'Dialogue: 0,0:00:01.00,0:00:05.00,Default,,0,0,0,,{\\an7\\move(40,100,520,100)}移动字幕\nDialogue: 0,0:00:06.00')),
         id: 'ass-motion',
       }
-      const current = shallowRef<SubtitleTrack | null>(args.initialFormat === 'srt' ? srtTrack : assTrack)
+      const current = shallowRef<SubtitleTrack | null>(args.initialFormat === 'srt' ? srtTrack : args.initialFormat === 'ssa' ? ssaTrack : assTrack)
       const delay = ref(0)
       const appearance = reactive<SubtitleAppearance>({ ...DEFAULT_SUBTITLE_APPEARANCE })
       const backgroundOpacity = computed({
@@ -104,7 +107,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
         eventMitt.emit(EVENTS.SEEKING, ctx)
         eventMitt.emit(EVENTS.SEEKED, ctx)
       }
-      return { SUBTITLE_OUTLINE_STYLES, args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, srtTrack, vttTrack, multilineTrack, fontTrack, motionTrack, narrow, core, seek }
+      return { SUBTITLE_OUTLINE_STYLES, args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, ssaTrack, styledSsaTrack, srtTrack, vttTrack, multilineTrack, fontTrack, motionTrack, narrow, core, seek }
     },
     template: `
       <div class="space-y-4">
@@ -120,6 +123,8 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
         </div>
         <div class="flex flex-wrap gap-2">
           <Button @click="current = assTrack">ASS 字幕</Button>
+          <Button v-if="args.initialFormat === 'ssa'" @click="current = ssaTrack">SSA 字幕</Button>
+          <Button v-if="args.initialFormat === 'ssa'" @click="current = styledSsaTrack">SSA 自定义样式</Button>
           <Button @click="current = srtTrack">SRT 字幕</Button>
           <Button @click="current = vttTrack">VTT 字幕</Button>
           <Button @click="current = multilineTrack">双语多行字幕</Button>
@@ -155,6 +160,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' } }>().meta({
 })
 
 export const Default = meta.story({ name: 'ASS 字幕' })
+export const LegacySsa = meta.story({ name: 'SSA 字幕', args: { initialFormat: 'ssa' } })
 export const Appearance = meta.story({ name: '字幕显示调整', args: { initialFormat: 'srt' } })
 
 Default.test('refreshes paused ASS dialogue immediately when subtitle time changes', async ({ canvasElement }) => {
@@ -178,9 +184,9 @@ Appearance.test('updates text size, position and contrast while keeping clear of
   await waitFor(() => expect(Number.parseFloat(getComputedStyle(text).fontSize)).toBeCloseTo(initialSize * 1.4, 1))
   const originalBottom = text.getBoundingClientRect().bottom
   await userEvent.click(canvas.getByRole('button', { name: '提高字幕' }))
-  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - 44, 0))
+  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - (68 - DEFAULT_SUBTITLE_APPEARANCE.position), 0))
   await userEvent.click(canvas.getByRole('button', { name: '显示控制栏' }))
-  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - 108, 0))
+  await waitFor(() => expect(text.getBoundingClientRect().bottom).toBeCloseTo(originalBottom - (68 - DEFAULT_SUBTITLE_APPEARANCE.position) - 64, 0))
   await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
   await expect(getComputedStyle(text).backgroundColor).toBe('rgba(0, 0, 0, 0)')
   await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeGreaterThan(0)
@@ -370,4 +376,31 @@ Appearance.test('renders comic outlines without shadows while preserving bilingu
   await userEvent.click(canvas.getByRole('button', { name: '底色' }))
   await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBe(0)
   await expect(getComputedStyle(text).textShadow).toBe('none')
+})
+
+LegacySsa.test('renders legacy SSA with missing styles, preserves timing and converts authored styles', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const frame = canvas.getByRole('group', { name: '视频画面' })
+  const picture = within(frame)
+  const first = await picture.findByText('SSA 字幕,包含逗号')
+  await expect(first).toBeVisible()
+  const second = await picture.findByText('第二行')
+  await expect(second.getBoundingClientRect().top).toBeGreaterThan(first.getBoundingClientRect().top)
+  await userEvent.click(canvas.getByRole('button', { name: '跳至 7 秒' }))
+  await expect(await picture.findByText('SSA 后续字幕')).toBeVisible()
+  await expect(picture.queryByText('SSA 字幕,包含逗号')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '跳至 2 秒' }))
+  await userEvent.click(canvas.getByRole('button', { name: 'SSA 自定义样式' }))
+  await waitFor(() => {
+    const text = picture.getByText('SSA 字幕,包含逗号')
+    expect(getComputedStyle(text).color).toBe('rgb(255, 255, 0)')
+    expect(text.getBoundingClientRect().top).toBeLessThan(frame.getBoundingClientRect().top + frame.clientHeight / 2)
+  })
+  for (let index = 0; index < 3; index++)
+    await userEvent.click(canvas.getByRole('button', { name: '延后 0.5 秒' }))
+  await waitFor(() => expect(picture.queryByText('SSA 字幕,包含逗号')).not.toBeInTheDocument())
+  await userEvent.click(canvas.getByRole('button', { name: '恢复同步' }))
+  await expect(await picture.findByText('SSA 字幕,包含逗号')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '关闭字幕' }))
+  await waitFor(() => expect(picture.queryByText('SSA 字幕,包含逗号')).not.toBeInTheDocument())
 })

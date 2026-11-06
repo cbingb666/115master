@@ -42,7 +42,7 @@ it('从当前视频目录选择单个字幕，并按文件标识返回稳定且�
 
   const result = await importer.pick()
 
-  expect(boundary.pick).toHaveBeenCalledWith({ intent: 'file', initialCid: '99', title: '选择字幕', extensions: ['srt', 'vtt', 'ass'] })
+  expect(boundary.pick).toHaveBeenCalledWith({ intent: 'file', initialCid: '99', title: '选择字幕', extensions: ['srt', 'vtt', 'ass', 'ssa'] })
   expect(result).toMatchObject({ id: 'drive-subtitle:123', label: '电影.SRT', format: 'srt', source: '网盘字幕', srclang: 'und', kind: 'subtitles' })
   expect(await result?.raw?.text()).toContain('你好')
   expect(boundary.resolve).toHaveBeenCalledWith('pick-123')
@@ -71,11 +71,11 @@ it('下载后按原始字节识别编码，返回 UTF-8 字幕', async () => {
   expect(result?.raw?.type).toBe('text/plain;charset=utf-8')
 })
 
-it.each(['ssa', 'txt', 'mp4'])('拒绝不支持的 %s 文件，不开始下载', async (format) => {
+it.each(['txt', 'mp4'])('拒绝不支持的 %s 文件，不开始下载', async (format) => {
   boundary.pick.mockResolvedValueOnce(file({ n: `字幕.${format}`, ico: format }))
   const { importer } = setup()
 
-  await expect(importer.pick()).rejects.toThrow('请选择 SRT、VTT 或 ASS 字幕文件')
+  await expect(importer.pick()).rejects.toThrow('请选择 SRT、VTT、ASS 或 SSA 字幕文件')
   expect(boundary.resolve).not.toHaveBeenCalled()
 })
 
@@ -117,4 +117,11 @@ it('离开页面后取消下载，不再返回旧字幕', async () => {
 
   await expect(loading).resolves.toBeNull()
   expect(boundary.request).not.toHaveBeenCalled()
+})
+
+it('允许选择并下载 SSA 网盘字幕', async () => {
+  boundary.pick.mockResolvedValueOnce(file({ n: '字幕.SSA', ico: 'ssa' }))
+  const { importer } = setup()
+  await expect(importer.pick()).resolves.toMatchObject({ format: 'ssa', label: '字幕.SSA' })
+  expect(boundary.request).toHaveBeenCalledOnce()
 })

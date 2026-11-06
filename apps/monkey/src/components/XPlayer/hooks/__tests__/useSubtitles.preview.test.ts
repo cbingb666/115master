@@ -4,6 +4,7 @@ import type { Subtitle, VideoSource } from '../../types'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { ssa } from '../../components/Subtitle/fixtures/ssa'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerCoreType } from '../playerCore/types'
 import { useSubtitles } from '../useSubtitles'
@@ -519,6 +520,7 @@ describe('字幕选择与恢复', () => {
     ['srt', '没有时间轴的文本'],
     ['vtt', 'WEBVTT'],
     ['ass', '[Script Info]\nScriptType: v4.00+'],
+    ['ssa', '[Script Info]\nScriptType: V4.00'],
   ])('拒绝无法显示的 %s 字幕并保留原字幕', async (format, content) => {
     const { subtitles, onSubtitleChange } = await preview()
     const invalid = { ...english, format, raw: raw(content) }
@@ -539,6 +541,15 @@ describe('字幕选择与恢复', () => {
     }
     expect(await subtitles.change(ass)).toBe(true)
     expect(subtitles.current.value?.format).toBe('ass')
+  })
+
+  it.each([ssa, ssa.replace(/^Format: Marked.*\n/m, '')])('启用 SSA 并保留原始格式和预览内容 %#', async (content) => {
+    const { subtitles, list } = await preview()
+    const track = { ...english, format: ' SSA ', raw: raw(content) }
+    list.value = [chinese, track]
+    expect(await subtitles.change(track)).toBe(true)
+    expect(subtitles.current.value?.format).toBe('ssa')
+    expect(await (await subtitles.loadPreview('en', new AbortController().signal)).text()).toBe(content)
   })
 
   it('请求失败后可以重试原目标，不会保存失败选择', async () => {
@@ -882,6 +893,12 @@ describe('手动添加字幕', () => {
     }
     expect(subtitles.current.value?.id).toBe('cloud-file')
     expect(subtitles.list.value.filter(item => item.id === 'cloud-file')).toHaveLength(1)
+  })
+
+  it('导入大写扩展名的 SSA 本地文件', async () => {
+    const { subtitles } = setup()
+    expect(await subtitles.addLocalFile(new File([ssa], '字幕.SSA'))).toBe(true)
+    expect(subtitles.current.value).toMatchObject({ label: '字幕.SSA', source: '本地', format: 'ssa' })
   })
 
   it('本地文件名称和来源可识别，相同文件重复导入不重复添加', async () => {
