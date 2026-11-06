@@ -23,7 +23,7 @@ it('保存字幕显示偏好供其他视频使用', async () => {
   preferences.value.subtitleAppearance = { size: 120, position: 40, style: 'outline', backgroundTransparency: 50 }
   await nextTick()
 
-  expect(JSON.parse(localStorage.getItem('x-player-preferences')!).subtitleAppearance)
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.subtitleAppearance)
     .toEqual({ size: 120, position: 40, style: 'outline', backgroundTransparency: 50 })
   expect(usePlayerPreferences().value.subtitleAppearance).toEqual({ size: 120, position: 40, style: 'outline', backgroundTransparency: 50 })
 })
@@ -85,4 +85,64 @@ it.each(['floating', 'neon'])('移除的风格 %s 恢复为经典', async (outli
   localStorage.setItem('x-player-preferences', JSON.stringify({ subtitleAppearance: { style: 'outline', outlineStyle } }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   expect(usePlayerPreferences().value.subtitleAppearance.outlineStyle).toBe('classic')
+})
+
+it('将整组旧播放器偏好迁入统一设置，并补充自动播放下一集默认值', async () => {
+  localStorage.setItem('115Master_user_settings', JSON.stringify({ theme: 'dark', searchHistory: ['电影'] }))
+  const legacy = {
+    volume: 35,
+    muted: false,
+    playbackRate: 1.5,
+    showPlaylist: true,
+    autoLoadThumbnails: false,
+    disabledHDR: true,
+    thumbnailsSamplingInterval: 120,
+    autoPlay: false,
+    quality: 720,
+    longPressPlaybackRate: 4,
+    seekSeconds: 8,
+    highSpeedSeekSeconds: 45,
+    percentageSeek: 15,
+    shortcutsPreference: { actionKeyBindings: { play: [], statistics: ['Shift+s'] } },
+    subtitleAppearance: { size: 120, position: 40, style: 'outline' },
+  }
+  localStorage.setItem('x-player-preferences', JSON.stringify(legacy))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const preferences = usePlayerPreferences()
+
+  expect(preferences.value).toMatchObject({
+    ...legacy,
+    autoPlayNext: true,
+    shortcutsPreference: { actionKeyBindings: { play: [], playbackInfo: ['Shift+s'] } },
+    subtitleAppearance: { ...legacy.subtitleAppearance, outlineStyle: 'soft' },
+  })
+  expect(preferences.value.shortcutsPreference.actionKeyBindings).not.toHaveProperty('statistics')
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!)).toMatchObject({
+    theme: 'dark',
+    searchHistory: ['电影'],
+    player: preferences.value,
+  })
+  expect(localStorage.getItem('x-player-preferences')).toBeNull()
+})
+
+it('播放器的嵌套修改和自动连播开关统一持久化，重新加载后恢复', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const { userSettings } = await import('@/utils/userSettings')
+  const preferences = usePlayerPreferences()
+  expect(preferences.value.autoPlayNext).toBe(true)
+  preferences.value.autoPlayNext = false
+  preferences.value.subtitleAppearance.position = 36
+  preferences.value.shortcutsPreference.actionKeyBindings.play = []
+  await nextTick()
+  userSettings.value.theme = 'light'
+
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value).toMatchObject({
+    autoPlayNext: false,
+    subtitleAppearance: { position: 36 },
+    shortcutsPreference: { actionKeyBindings: { play: [] } },
+  })
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).theme).toBe('light')
+  expect(localStorage.getItem('x-player-preferences')).toBeNull()
 })

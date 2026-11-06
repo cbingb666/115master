@@ -7,6 +7,7 @@ import { createApp, h } from 'vue'
 import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import VideoPage from '../index.vue'
 
 const api = vi.hoisted(() => ({
@@ -79,7 +80,7 @@ beforeEach(() => {
   router.addRoute({ name: 'video', path: '/video/:pickCode', component: VideoPage })
   document.title = 'video-test'
   localStorage.clear()
-  localStorage.setItem('x-player-preferences', JSON.stringify({ autoPlay: false, autoLoadThumbnails: false }))
+  Object.assign(usePlayerPreferences().value, { autoPlay: false, autoPlayNext: true, autoLoadThumbnails: false })
   vi.stubGlobal('scrollTo', vi.fn())
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
@@ -171,6 +172,30 @@ async function mount() {
   app.mount(root)
   return root
 }
+
+it('关闭自动播放下一集时停留当前视频，重新开启后播完切换到下一项', async () => {
+  api.playlist.mockResolvedValue({
+    path: [{ cid: '42', name: '视频' }],
+    data: ['A', 'B'].map(pc => ({ pc, fid: pc, n: `${pc}.mp4`, s: '100', play_long: 300, current_time: 0, sha: pc })),
+  })
+  const preferences = usePlayerPreferences()
+  preferences.value.autoPlayNext = false
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[title^="下一集"]')?.disabled).toBe(false))
+
+  vi.useFakeTimers()
+  root.querySelector('video')!.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(100)
+  expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'A' })
+  expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4')
+
+  preferences.value.autoPlayNext = true
+  root.querySelector('video')!.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(100)
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+})
 
 it('播放列表未就绪时仍可查看当前文件信息', async () => {
   api.playlist.mockReturnValue(new Promise(() => {}))

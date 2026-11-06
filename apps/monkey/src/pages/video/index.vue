@@ -806,7 +806,7 @@ async function playNext(ctx: PlayerContext) {
 /** 处理视频播放结束 */
 async function handleVideoEnded(ctx: PlayerContext) {
   /** 自动播放下一集 */
-  if (hasNext.value) {
+  if (preferences.value.autoPlayNext && hasNext.value) {
     await playNext(ctx)
   }
 }

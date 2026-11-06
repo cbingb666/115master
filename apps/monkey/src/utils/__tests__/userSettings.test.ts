@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizePlayerPreferences } from '../playerPreferences'
 import { UserSettings } from '../userSettings'
 
 const mocks = vi.hoisted(() => ({
@@ -13,7 +14,7 @@ vi.mock('$', () => ({ GM_getValue: mocks.getValue, GM_setValue: mocks.setValue }
 vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
-const defaults = { theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [] }
+const defaults = { theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -125,4 +126,56 @@ it.each([-1, 1.5, '20', null])('rejects invalid search history limits: %j', (sea
 it('ignores the retired history key', () => {
   localStorage.setItem('115Master_search_history', JSON.stringify(['旧记录']))
   expect(new UserSettings().value.searchHistory).toEqual([])
+})
+
+it('已保存的统一播放器偏好优先于残留旧数据，清理失败也保留统一设置', () => {
+  localStorage.setItem(storageKey, JSON.stringify({ theme: 'dark', player: { autoPlayNext: false, shortcutsPreference: { actionKeyBindings: { play: [] } } } }))
+  localStorage.setItem('x-player-preferences', JSON.stringify({ autoPlayNext: true, shortcutsPreference: { actionKeyBindings: { play: ['Space'] } } }))
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    throw new Error('storage blocked')
+  })
+
+  expect(new UserSettings().value).toMatchObject({
+    theme: 'dark',
+    player: { autoPlayNext: false, shortcutsPreference: { actionKeyBindings: { play: [] } } },
+  })
+  expect(new UserSettings().value.player.autoPlayNext).toBe(false)
+})
+
+it('迁移写入失败时保留旧数据并继续使用，后续可重试迁移', () => {
+  localStorage.setItem(storageKey, JSON.stringify({ theme: 'light' }))
+  localStorage.setItem('x-player-preferences', JSON.stringify({ volume: 35, autoPlay: false }))
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('storage full')
+  })
+
+  expect(new UserSettings().value).toMatchObject({ theme: 'light', player: { volume: 35, autoPlay: false } })
+  expect(localStorage.getItem('x-player-preferences')).not.toBeNull()
+  write.mockRestore()
+
+  expect(new UserSettings().value.player.volume).toBe(35)
+  expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({ theme: 'light', player: { volume: 35 } })
+  expect(localStorage.getItem('x-player-preferences')).toBeNull()
+})
+
+it('旧播放器数据损坏时保留统一设置并使用播放器默认值', () => {
+  localStorage.setItem(storageKey, JSON.stringify({ theme: 'dark' }))
+  localStorage.setItem('x-player-preferences', '{invalid')
+
+  expect(new UserSettings().value).toMatchObject({ theme: 'dark', player: { autoPlayNext: true } })
+})
+
+it('不同页面保存播放器和其他偏好时，保留另一页面已经更新的分组', () => {
+  const home = new UserSettings()
+  const video = new UserSettings()
+  home.value.theme = 'dark'
+  video.value.player = { ...video.value.player, volume: 35, autoPlayNext: false }
+  expect(new UserSettings().value.theme).toBe('dark')
+
+  home.value.searchHistory = ['电影']
+  expect(new UserSettings().value).toMatchObject({
+    theme: 'dark',
+    searchHistory: ['电影'],
+    player: { volume: 35, autoPlayNext: false },
+  })
 })

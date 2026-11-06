@@ -2,7 +2,7 @@ import type { PreferenceSection } from './sections'
 import { Button } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { getCurrentInstance, nextTick, onBeforeUnmount } from 'vue'
+import { getCurrentInstance, onBeforeUnmount } from 'vue'
 import { DRIVE_LIST_MODE_KEY } from '@/hooks/useDriveListMode'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { drive115 } from '@/utils/drive115Instance'
@@ -110,10 +110,10 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
       }
       const preferences = usePlayerPreferences()
       const savedPreferences = preferences.value
-      const savedStorage = localStorage.getItem('x-player-preferences')
       preferences.value = {
         ...savedPreferences,
         autoPlay: true,
+        autoPlayNext: true,
         longPressPlaybackRate: 3,
         seekSeconds: 5,
         highSpeedSeekSeconds: 30,
@@ -130,14 +130,6 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
         drive115.file.getFilesIndexInfo = getFilesIndexInfo
         disposePinia(pinia)
         preferences.value = savedPreferences
-        void nextTick(() => {
-          if (preferences.value !== savedPreferences)
-            return
-          if (savedStorage === null)
-            localStorage.removeItem('x-player-preferences')
-          else
-            localStorage.setItem('x-player-preferences', savedStorage)
-        })
       })
       return { show: () => open(args.section) }
     },

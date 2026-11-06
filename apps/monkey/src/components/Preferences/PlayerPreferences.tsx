@@ -92,6 +92,17 @@ const PlayerPreferences = defineComponent({
                   />
                 </div>
 
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>自动播放下一集</span>
+                  <input
+                    type="checkbox"
+                    aria-label="自动播放下一集"
+                    class="toggle toggle-sm toggle-primary"
+                    checked={preferences.value.autoPlayNext}
+                    onChange={event => preferences.value.autoPlayNext = (event.target as HTMLInputElement).checked}
+                  />
+                </label>
+
                 {NUMBERS.map(setting => (
                   <label key={setting.key} class={preferenceStyles.row}>
                     <span class={preferenceStyles.label}>{setting.label}</span>

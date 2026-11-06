@@ -1,0 +1,71 @@
+import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { SubtitleAppearance } from '@/components/XPlayer/types'
+import { isPlainObject, merge, pick } from 'lodash'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
+
+/** 用户播放器偏好。 */
+export interface PlayerPreferences {
+  volume: number
+  muted: boolean
+  playbackRate: number
+  showPlaylist: boolean
+  autoLoadThumbnails: boolean
+  disabledHDR: boolean
+  thumbnailsSamplingInterval: number
+  autoPlay: boolean
+  autoPlayNext: boolean
+  quality: number
+  shortcutsPreference: ShortcutsPreference
+  longPressPlaybackRate: number
+  seekSeconds: number
+  highSpeedSeekSeconds: number
+  percentageSeek: number
+  subtitleAppearance: SubtitleAppearance
+}
+
+const DEFAULT_PREFERENCES: PlayerPreferences = {
+  volume: 100,
+  muted: true,
+  playbackRate: 1,
+  showPlaylist: false,
+  autoLoadThumbnails: true,
+  disabledHDR: false,
+  thumbnailsSamplingInterval: 60,
+  autoPlay: true,
+  autoPlayNext: true,
+  shortcutsPreference: {
+    actionKeyBindings: {},
+  },
+  quality: 0,
+  longPressPlaybackRate: 3,
+  seekSeconds: 5,
+  highSpeedSeekSeconds: 30,
+  percentageSeek: 10,
+  subtitleAppearance: { ...DEFAULT_SUBTITLE_APPEARANCE },
+}
+
+/** 合并播放器默认值，并保留旧版字幕及快捷键偏好。 */
+export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
+  const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
+  const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
+  const savedBindings = storage.shortcutsPreference?.actionKeyBindings
+  preferences.shortcutsPreference = {
+    actionKeyBindings: isPlainObject(savedBindings)
+      ? merge({}, savedBindings)
+      : {},
+  }
+  const bindings = preferences.shortcutsPreference.actionKeyBindings
+  // 兼容播放信息更名前保存的自定义快捷键，包括主动清空的绑定。
+  if (bindings.statistics !== undefined) {
+    bindings.playbackInfo ??= bindings.statistics
+    delete bindings.statistics
+  }
+  const saved = isPlainObject(storage.subtitleAppearance) ? storage.subtitleAppearance : undefined
+  preferences.subtitleAppearance = merge({}, DEFAULT_SUBTITLE_APPEARANCE, saved)
+  if (saved && !saved.outlineStyle) {
+    preferences.subtitleAppearance.style = saved.style ?? 'background'
+    preferences.subtitleAppearance.outlineStyle = saved.style === 'outline' ? 'soft' : 'classic'
+  }
+  preferences.subtitleAppearance.outlineStyle = subtitleOutlineStyle(preferences.subtitleAppearance)
+  return preferences
+}

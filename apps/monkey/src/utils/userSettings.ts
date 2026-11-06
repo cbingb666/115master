@@ -1,5 +1,8 @@
+import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
+import { pick } from 'lodash'
 import { appLogger } from './logger'
+import { normalizePlayerPreferences } from './playerPreferences'
 
 /** 用户设置接口 */
 interface Settings {
@@ -9,6 +12,7 @@ interface Settings {
   theme: ThemeMode
   searchHistoryLimit: number
   searchHistory: string[]
+  player: PlayerPreferences
 }
 
 /** 默认设置 */
@@ -17,13 +21,15 @@ const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   searchHistoryLimit: 10,
   searchHistory: [],
+  player: normalizePlayerPreferences(),
 }
 
 const STORAGE_KEY = '115Master_user_settings'
+const LEGACY_PLAYER_KEY = 'x-player-preferences'
 
 /** 本地设置由站点共享，只接收已知字段的有效值。 */
 function normalizeSettings(value: unknown): Settings {
-  const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [] }
+  const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [], player: normalizePlayerPreferences() }
   if (typeof value !== 'object' || value === null)
     return settings
 
@@ -35,6 +41,8 @@ function normalizeSettings(value: unknown): Settings {
     settings.searchHistoryLimit = normalizeHistoryLimit(value.searchHistoryLimit)
   if ('searchHistory' in value)
     settings.searchHistory = normalizeHistory(value.searchHistory, settings.searchHistoryLimit)
+  if ('player' in value)
+    settings.player = normalizePlayerPreferences(value.player)
   return settings
 }
 
@@ -107,7 +115,7 @@ export class UserSettings {
           newValue = normalizeHistory(newValue, target.searchHistoryLimit)
         }
         Reflect.set(target, key, newValue)
-        this.save(target)
+        this.save(target, key === 'searchHistoryLimit' ? ['searchHistoryLimit', 'searchHistory'] : [key as keyof Settings])
         // 触发相关的watch回调
         this.watchTasks.forEach((task) => {
           if (key === 'searchHistoryLimit' && task.key === 'searchHistory')
@@ -123,23 +131,53 @@ export class UserSettings {
     return proxy
   }
 
-  private load(): Settings {
+  private read(): unknown {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      return normalizeSettings(stored === null ? undefined : JSON.parse(stored))
+      const raw = localStorage.getItem(STORAGE_KEY)
+      return raw === null ? undefined : JSON.parse(raw)
     }
     catch (error) {
       appLogger.warn('读取用户设置失败', error)
-      return normalizeSettings(undefined)
     }
   }
 
-  private save(settings: Settings) {
+  private load(): Settings {
+    const stored = this.read()
+    const settings = normalizeSettings(stored)
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+      const legacy = localStorage.getItem(LEGACY_PLAYER_KEY)
+      if (legacy !== null) {
+        const hasPlayer = typeof stored === 'object' && stored !== null && 'player' in stored
+        if (!hasPlayer)
+          settings.player = normalizePlayerPreferences(JSON.parse(legacy))
+        // 成功写入统一设置后才能清理旧数据；失败时保留供下次重试。
+        if (this.save(settings))
+          localStorage.removeItem(LEGACY_PLAYER_KEY)
+      }
+    }
+    catch (error) {
+      appLogger.warn('迁移播放器偏好失败', error)
+    }
+    return settings
+  }
+
+  private save(settings: Settings, keys?: (keyof Settings)[]) {
+    try {
+      let next = settings
+      if (keys) {
+        const stored = this.read()
+        const latest = typeof stored === 'object' && stored !== null
+          ? normalizeSettings({ ...settings, ...stored })
+          : settings
+        // 各页面只写本次变更，保留其他标签页刚保存的偏好分组。
+        next = { ...latest, ...pick(settings, keys) }
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return true
     }
     catch (error) {
       appLogger.warn('保存用户设置失败', error)
+      return false
     }
   }
 }

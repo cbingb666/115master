@@ -1,7 +1,7 @@
 import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import preview from '../../../.storybook/preview'
 import PlayerPreferences from './PlayerPreferences'
@@ -28,17 +28,14 @@ const meta = preview.meta({
       const desktop = useMediaQuery('(min-width: 640px)')
       const open = ref(false)
       const title = computed(() => args.tab === 'shortcuts' ? '快捷键设置' : '播放设置')
-      const key = 'x-player-preferences'
-      let saved: { preferences: typeof preferences.value, storage: string | null } | undefined
+      let saved: typeof preferences.value | undefined
 
       function show() {
-        saved = {
-          preferences: preferences.value,
-          storage: localStorage.getItem(key),
-        }
+        saved = preferences.value
         preferences.value = {
-          ...saved.preferences,
+          ...saved,
           autoPlay: true,
+          autoPlayNext: true,
           longPressPlaybackRate: 3,
           seekSeconds: 5,
           highSpeedSeekSeconds: 30,
@@ -53,18 +50,8 @@ const meta = preview.meta({
       function restore() {
         if (!saved)
           return
-        const original = saved
+        preferences.value = saved
         saved = undefined
-        preferences.value = original.preferences
-        void nextTick(() => {
-          if (preferences.value !== original.preferences)
-            return
-          if (original.storage === null) {
-            localStorage.removeItem(key)
-            return
-          }
-          localStorage.setItem(key, original.storage)
-        })
       }
 
       onBeforeUnmount(restore)
@@ -126,6 +113,20 @@ Default.test('opens playback settings only after explicit activation', async ({ 
   await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
   await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   await expect(trigger).toHaveFocus()
+})
+
+Default.test('自动播放下一集紧随自动播放，并通过统一偏好保存开关', async ({ canvasElement }) => {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开播放设置' }))
+  const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: '播放器偏好' })
+  const settings = within(dialog)
+  const autoPlay = settings.getByRole('checkbox', { name: '自动播放' })
+  const autoPlayNext = settings.getByRole('checkbox', { name: '自动播放下一集' })
+  await expect(settings.getAllByRole('checkbox').slice(0, 2)).toEqual([autoPlay, autoPlayNext])
+  await expect(autoPlayNext).toBeChecked()
+  await userEvent.click(autoPlayNext)
+  await expect(autoPlayNext).not.toBeChecked()
+  await expect(autoPlay).toBeChecked()
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.autoPlayNext).toBe(false))
 })
 
 Shortcuts.test('opens shortcut settings only after explicit activation', async ({ canvasElement }) => {
