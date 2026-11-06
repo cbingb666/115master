@@ -106,7 +106,8 @@
 }
 
 /* 字幕行统一承载悬停底色，选择按钮不再叠出截断的悬停色块。 */
-.x-player-settings-surface .x-player-subtitle-row .x-player-subtitle-select:is(:hover, :active) {
+.x-player-settings-surface .x-player-subtitle-row .x-player-subtitle-select:is(:hover, :active),
+.x-player-settings-surface .x-player-more-subtitle .btn:is(:hover, :active) {
   background-color: transparent;
 }
 

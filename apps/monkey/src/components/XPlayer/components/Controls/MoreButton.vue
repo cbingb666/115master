@@ -40,6 +40,26 @@
       >
         <div ref="content" tabindex="-1" class="outline-none" role="group" :aria-label="title">
           <div v-if="page === 'more'" class="-mx-2 flex flex-col gap-0.5">
+            <div class="x-player-more-subtitle hover:bg-base-content/10 flex min-h-9 items-center rounded-lg">
+              <Button variant="ghost" size="sm" class="min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2" aria-label="字幕" data-app-player-setting="subtitle" @click="navigate('subtitle')">
+                <Icon :name="I.SUBTITLES" size="custom" class="size-[1.125rem]" aria-hidden="true" />
+                <span class="shrink-0">字幕</span>
+                <span v-if="ctx.subtitles.current.value" class="min-w-0 flex-1 truncate text-right text-xs opacity-60" :title="ctx.subtitles.current.value.label">
+                  {{ ctx.subtitles.current.value.label }}
+                </span>
+              </Button>
+              <input
+                type="checkbox" role="switch" aria-label="显示字幕" title="显示字幕"
+                class="toggle toggle-sm toggle-primary shrink-0"
+                :checked="!!ctx.subtitles.current.value || !!ctx.subtitles.pending.value"
+                :disabled="!ctx.subtitles.hasSubtitles.value && !ctx.subtitles.current.value && !ctx.subtitles.pending.value"
+                :aria-busy="!ctx.subtitles.current.value && !!ctx.subtitles.pending.value"
+                @change="ctx.subtitles.toggleEnabled()"
+              >
+              <Button variant="ghost" size="sm" shape="square" class="shrink-0 rounded-lg" aria-label="打开字幕列表" @click="navigate('subtitle')">
+                <Icon :name="I.RIGHT" size="sm" class="opacity-60" aria-hidden="true" />
+              </Button>
+            </div>
             <Button
               v-for="(item, key) in options"
               :key="key"
@@ -88,34 +108,14 @@ const anchor = shallowRef<HTMLElement>()
 const content = shallowRef<HTMLElement>()
 const open = shallowRef(false)
 const id = useId()
-const subtitleStatus = computed(() => {
-  const { subtitles } = ctx
-  if (subtitles.pending.value)
-    return '正在启用'
-  if (subtitles.loadError.value)
-    return '启用失败'
-  if (subtitles.current.value)
-    return subtitles.current.value.label
-  if (subtitles.loading.value || !subtitles.ready.value)
-    return '查找中'
-  if (subtitles.hasSubtitles.value)
-    return '关闭'
-  return ctx.rootProps.subtitlesFailedSources?.value.length ? '获取失败' : '未找到字幕'
-})
 const options = computed(() => ({
-  subtitle: {
-    label: '字幕',
-    icon: I.SUBTITLES,
-    disabled: false,
-    detail: subtitleStatus.value,
-  },
   audio: { label: '音轨', icon: I.AUDIO_TRACK, disabled: !canSwitchAudioTrack(ctx.playerCore.value), detail: '' },
   rate: { label: '倍速', icon: I.PLAYBACK_RATE, disabled: !ctx.playerCore.value?.canplay, detail: `${ctx.playbackRate.current.value}×` },
   transform: { label: '画面变换', icon: I.TRANSFORM, disabled: false, detail: '' },
   color: { label: '视频色彩', icon: I.COLOR_ADJUST, disabled: false, detail: '' },
   preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '' },
 }))
-const page = shallowRef<Exclude<keyof typeof options.value, 'subtitle' | 'preferences'> | 'more'>('more')
+const page = shallowRef<Exclude<keyof typeof options.value, 'preferences'> | 'more'>('more')
 const title = computed(() => page.value === 'more' ? '更多' : options.value[page.value].label)
 const bounds = useElementBounding(anchor)
 const viewport = useWindowSize()
@@ -145,7 +145,7 @@ function toggle() {
   open.value = !open.value
 }
 
-async function navigate(key: keyof typeof options.value) {
+async function navigate(key: keyof typeof options.value | 'subtitle') {
   if (key === 'subtitle' || key === 'preferences') {
     pendingPanel = key
     open.value = false

@@ -590,6 +590,34 @@ export const SubtitlePartialFailure = meta.story({ name: '部分字幕可用', a
 export const SubtitleInvalid = meta.story({ name: '字幕无法启用', args: { subtitles: true, invalidSubtitle: true } })
 export const SubtitleDelayedSelection = meta.story({ name: '字幕启用中的加载失败', args: { subtitles: true, remoteSubtitle: true } })
 
+Subtitles.test('toggles subtitles in the more menu and retains the subtitle panel entry', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+  const menu = within(await within(document.body).findByRole('dialog', { name: '播放器更多设置' }))
+  const toggle = menu.getByRole('switch', { name: '显示字幕' })
+  await expect(toggle).not.toBeChecked()
+  await expect(menu.getByRole('button', { name: '字幕' })).toHaveTextContent(/^字幕$/)
+  await userEvent.click(toggle)
+  await waitFor(() => expect(toggle).toBeChecked())
+  await waitFor(() => expect(canvas.getByRole('status', { name: '设置状态' })).not.toHaveTextContent('字幕 关闭'))
+  const currentLabel = canvas.getByRole('status', { name: '设置状态' }).textContent!.split('字幕 ')[1]!
+  await waitFor(() => expect(menu.getByTitle(currentLabel)).toBeVisible())
+  await userEvent.click(toggle)
+  await waitFor(() => expect(toggle).not.toBeChecked())
+  await expect(canvas.getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 关闭')
+  await expect(menu.queryByTitle(currentLabel)).not.toBeInTheDocument()
+  await userEvent.click(menu.getByRole('button', { name: '打开字幕列表' }))
+  await expect(await canvas.findByRole('complementary', { name: '字幕' })).toBeVisible()
+})
+
+SubtitleInitialLoading.test('disables the subtitle switch until subtitles are available', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '更多' }))
+  const menu = within(await within(document.body).findByRole('dialog', { name: '播放器更多设置' }))
+  await expect(menu.getByRole('switch', { name: '显示字幕' })).toBeDisabled()
+  await expect(menu.getByRole('button', { name: '字幕' })).toBeEnabled()
+})
+
 async function openSubtitlePanel(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   const existing = canvas.queryByRole('complementary', { name: '字幕' })
