@@ -31,6 +31,11 @@ export function useSubtitles(ctx: PlayerContext) {
   const pending = shallowRef<Subtitle | null>(null)
   const loadError = shallowRef<string | null>(null)
   const failedSubtitle = shallowRef<Subtitle | null>(null)
+  const unavailable = shallowRef(new Map<string, { subtitle: Subtitle, message: string }>())
+  function unavailableReason(subtitle: Subtitle) {
+    const entry = unavailable.value.get(subtitle.id)
+    return entry && entry.subtitle.raw === subtitle.raw && entry.subtitle.url === subtitle.url && entry.subtitle.format === subtitle.format ? entry.message : null
+  }
   let changeRequest: AbortController | undefined
   let rollbackSubtitle: Subtitle | null = null
   let replacedImportedSubtitle: Subtitle | null = null
@@ -78,8 +83,8 @@ export function useSubtitles(ctx: PlayerContext) {
     ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
   }
 
-  async function seekPreview(time: number) {
-    const subtitle = previewed.value
+  async function seekPreview(time: number, searchPreview?: { subtitle: Subtitle, isCurrent: () => boolean }) {
+    const subtitle = searchPreview?.subtitle ?? previewed.value
     const core = ctx.playerCore.value
     if (!subtitle || !core?.canplay || previewSeeking.value
       || !Number.isFinite(core.duration) || core.duration <= 0
@@ -93,17 +98,15 @@ export function useSubtitles(ctx: PlayerContext) {
     const request = {}
     seekRequest = request
     previewSeeking.value = true
-    const isCurrent = () => revision === previewRevision
+    const isCurrent = () => (searchPreview ? searchPreview.isCurrent() : revision === previewRevision && previewed.value?.id === subtitle.id && list.value.some(item => item.id === subtitle.id))
       && !disposed
-      && previewed.value?.id === subtitle.id
       && core === ctx.playerCore.value
-      && !!list.value?.some(item => item.id === subtitle.id)
       && sources === ctx.rootProps.sources.value
       && source === ctx.source?.current.value
 
     try {
       if (current.value?.id !== subtitle.id || changeRequest) {
-        const controller = beginChange(false, false)
+        const controller = beginChange(false, !!searchPreview)
         let stop: (() => void) | undefined
         const cancel = () => {
           stop?.()
@@ -122,7 +125,7 @@ export function useSubtitles(ctx: PlayerContext) {
           }
         }, { flush: 'sync' })
         try {
-          if (!await select(subtitle, false, false, controller) || !isCurrent())
+          if (!await select(subtitle, false, !!searchPreview, controller) || !isCurrent())
             return
         }
         finally {
@@ -311,7 +314,7 @@ export function useSubtitles(ctx: PlayerContext) {
         return true
       const format = subtitle.format.trim().toLowerCase()
       if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
-        throw new SubtitleSelectionError('暂不支持这份字幕的格式，请选择其他字幕')
+        throw new SubtitleSelectionError('暂不支持这份字幕的格式，请选择其他字幕', true)
       let raw = subtitle.raw
       if (raw && isImport) {
         if (raw.size > maxLocalFileSize)
@@ -331,10 +334,10 @@ export function useSubtitles(ctx: PlayerContext) {
       if (controller.signal.aborted)
         return false
       if (!text?.trim())
-        throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕')
+        throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕', true)
       const hasCues = ['ass', 'ssa'].includes(format) ? parseAssSubtitle(text).length > 0 : parseSubtitlePreview(text, format).length > 0
       if (!hasCues)
-        throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕')
+        throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕', true)
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
       const prepared = { ...subtitle, format, delay: subtitleDelay, raw: new Blob([text], { type: 'text/plain;charset=utf-8' }) }
       replacedImportedSubtitle = isImport ? added.value.find(item => item.id === subtitle.id) ?? null : null
@@ -343,6 +346,11 @@ export function useSubtitles(ctx: PlayerContext) {
       delays.value = new Map(delays.value).set(subtitle.id, subtitleDelay)
       rollbackSubtitle = current.value
       current.value = prepared
+      if (unavailable.value.has(subtitle.id)) {
+        const next = new Map(unavailable.value)
+        next.delete(subtitle.id)
+        unavailable.value = next
+      }
       previousSubtitle.value = prepared
       if (!init)
         ctx.rootProps.onSubtitleChange?.(prepared)
@@ -353,6 +361,8 @@ export function useSubtitles(ctx: PlayerContext) {
         failedSubtitle.value = subtitle
         failedImport = isImport
         loadError.value = failureMessage(error)
+        if (subtitle && error instanceof SubtitleSelectionError && error.unavailable)
+          unavailable.value = new Map(unavailable.value).set(subtitle.id, { subtitle, message: error.message })
         if (isImport)
           importError.value = loadError.value
         ctx.logger.error('加载字幕失败:', error)
@@ -484,6 +494,7 @@ export function useSubtitles(ctx: PlayerContext) {
     attemptedDefaults.clear()
     added.value = []
     delays.value = new Map()
+    unavailable.value = new Map()
     localFileIds.clear()
   }
 
@@ -553,6 +564,7 @@ export function useSubtitles(ctx: PlayerContext) {
     pending,
     loadError,
     failedSubtitle,
+    unavailableReason,
     retryChange,
     reportRenderError,
     panelOpen,
@@ -583,4 +595,8 @@ function normalizeDelay(value: number | undefined): number {
   return Math.max(-10, Math.min(10, Math.round(value * 2) / 2))
 }
 
-class SubtitleSelectionError extends Error {}
+class SubtitleSelectionError extends Error {
+  constructor(message: string, readonly unavailable = false) {
+    super(message)
+  }
+}

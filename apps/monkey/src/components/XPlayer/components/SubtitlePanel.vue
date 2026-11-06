@@ -61,18 +61,18 @@
                 @change="subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()"
               >
             </template>
-          </template>
-          <template v-if="page === 'list'" #actions>
             <SubtitleSourceWarning v-if="failedSources.length" :sources="failedSources" />
-            <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
+            <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" class="shrink-0" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
               <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
             </Button>
+          </template>
+          <template v-if="page === 'list'" #actions>
             <Button ref="optionsButton" size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" @click="navigate('adjust')">
               <Icon :name="I.SETTINGS" size="sm" aria-hidden="true" />
             </Button>
           </template>
         </SubtitlePanelHeader>
-        <div v-if="subtitles.loadError.value && !subtitles.importError.value" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
+        <div v-if="subtitles.loadError.value && !subtitles.importError.value && !(page === 'list' && subtitles.failedSubtitle.value && subtitles.unavailableReason(subtitles.failedSubtitle.value))" role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
           <p class="line-clamp-2" :title="subtitles.failedSubtitle.value?.label">
             {{ subtitles.failedSubtitle.value?.label }}
           </p>

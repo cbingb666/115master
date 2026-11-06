@@ -143,6 +143,34 @@ describe('字幕侧栏', () => {
     expect(subtitles.previewId.value).toBe('en')
   })
 
+  it('只记录内容不可用的字幕，同一会话切换后仍可查看原因，内容更新后不沿用旧错误', async () => {
+    const { subtitles, list } = await preview()
+    const invalid = { ...english, raw: raw('无效字幕') }
+    expect(await subtitles.change(invalid)).toBe(false)
+    expect(subtitles.unavailableReason(invalid)).toContain('没有可显示的内容')
+    await subtitles.change(chinese)
+    expect(subtitles.unavailableReason(invalid)).toBeTruthy()
+    expect(subtitles.unavailableReason({ ...invalid, raw: english.raw })).toBeNull()
+    list.value = []
+    expect(subtitles.unavailableReason(invalid)).toBeNull()
+  })
+
+  it('离开搜索预览时取消正在准备的字幕跳转', async () => {
+    const { subtitles, core } = await preview()
+    const content = deferred<ArrayBuffer>()
+    const blob = raw('1\n00:00:01,000 --> 00:00:02,000\n搜索字幕')
+    vi.spyOn(blob, 'arrayBuffer').mockReturnValue(content.promise)
+    const item = { ...english, id: 'search-result', raw: blob }
+    const active = ref(true)
+    const seek = subtitles.seekPreview(1, { subtitle: item, isCurrent: () => active.value })
+    active.value = false
+    content.resolve(new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n搜索字幕').buffer)
+    await seek
+    expect(subtitles.current.value?.id).toBe('zh')
+    expect(core.seek).not.toHaveBeenCalled()
+    expect(subtitles.previewSeeking.value).toBe(false)
+  })
+
   it.each([false, true])('主动关闭后在途失败只保存反馈，新选择失败仍打开侧栏：导入 %s', async (isImport) => {
     const { subtitles } = await preview()
     const content = deferred<ArrayBuffer>()

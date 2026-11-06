@@ -33,30 +33,17 @@
       <li
         v-for="item in subtitles.list.value"
         :key="item.id"
-        class="x-player-subtitle-row even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10 relative grid grid-cols-[minmax(0,1fr)_2rem_2rem] items-center gap-1 pr-4"
+        class="x-player-subtitle-row relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4"
+        :class="subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10'"
         :data-selected="subtitles.current.value?.id === item.id"
       >
-        <Button
-          variant="ghost"
-          size="sm"
-          class="x-player-subtitle-select h-17 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-4 py-3 text-left"
-          :aria-label="item.label"
-          :aria-pressed="subtitles.current.value?.id === item.id"
-          :aria-busy="subtitles.pending.value?.id === item.id"
-          :aria-disabled="subtitles.pending.value?.id === item.id"
-          @click="subtitles.pending.value?.id !== item.id && select(item)"
-        >
-          <SubtitleDisplay
-            :label="item.label"
-            :format="item.format"
-            :source="item.source"
-          />
-        </Button>
-        <span class="x-player-subtitle-current flex size-8 shrink-0 items-center justify-center" aria-hidden="true">
-          <Icon v-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
-        </span>
-        <Button variant="ghost" size="sm" shape="square" class="x-player-subtitle-preview-action shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-subtitle-preview="item.id" :disabled="!item.raw && !item.url" @click="view(item)">
-          <Icon :name="I.VIEW" size="sm" aria-hidden="true" />
+        <SubtitleDisplay :label="item.label" :format="item.format" :source="item.source" :selected="subtitles.current.value?.id === item.id" :preview-disabled="!item.raw && !item.url" preview-type="list" :preview-id="item.id" @preview="view(item)">
+          <template #meta-action>
+            <SubtitleUnavailableWarning v-if="subtitles.unavailableReason(item)" :label="item.label" :message="subtitles.unavailableReason(item)!" />
+          </template>
+        </SubtitleDisplay>
+        <Button v-if="!subtitles.unavailableReason(item)" size="sm" color="primary" variant="solid" class="x-player-subtitle-use shrink-0 rounded-full" :aria-label="`使用 ${item.label}`" :aria-pressed="subtitles.current.value?.id === item.id" :aria-busy="subtitles.pending.value?.id === item.id" :aria-disabled="subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id" @click="subtitles.pending.value?.id !== item.id && subtitles.current.value?.id !== item.id && select(item)">
+          {{ subtitles.current.value?.id === item.id ? '使用中' : '使用' }}
         </Button>
       </li>
     </ul>
@@ -70,10 +57,11 @@
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
 import { Button } from '@115master/ui'
-import { computed, onMounted, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, useTemplateRef } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import SubtitleUnavailableWarning from './SubtitleUnavailableWarning.vue'
 
 const emit = defineEmits<{ preview: [subtitle: Subtitle, scrollTop: number], selected: [] }>()
 const { subtitles, rootProps } = usePlayerContext()
@@ -82,12 +70,19 @@ const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? 
 const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
 
 async function select(subtitle: Subtitle | null) {
-  if (await subtitles.change(subtitle))
+  if (await subtitles.change(subtitle)) {
     emit('selected')
+  }
+  else if (subtitle && subtitles.unavailableReason(subtitle)) {
+    await nextTick()
+    ;[...list.value?.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]') ?? []]
+      .find(button => button.getAttribute('aria-label') === `查看 ${subtitle.label} 不可用原因`)
+      ?.focus({ preventScroll: true })
+  }
 }
 
 onMounted(() => {
-  const selected = list.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+  const selected = list.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.closest('li')
   const container = scrollContainer()
   if (!container)
     return

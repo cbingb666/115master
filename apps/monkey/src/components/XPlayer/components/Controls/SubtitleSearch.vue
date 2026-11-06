@@ -4,8 +4,11 @@
     :items="results"
     :preview-id="previewId"
     :current-id="subtitles.current.value?.id"
+    :current-time="playerCore?.canplay ? playerCore.currentTime - subtitles.getDelay(previewId) : undefined"
     :can-apply="true"
+    :can-seek="true"
     :can-return="true"
+    :seek-disabled="seekDisabled"
     back-label="返回搜索结果"
     :apply-pending="subtitles.pending.value?.id === previewId"
     :apply-error="subtitleError(previewId)"
@@ -13,6 +16,7 @@
     @back="returnToResults"
     @close="$emit('close')"
     @apply="apply"
+    @seek="seek"
   />
   <div v-else class="flex h-full min-h-0 flex-col">
     <SubtitlePanelHeader title="在线搜索" close-label="关闭字幕面板" can-return @back="$emit('back')" @close="$emit('close')" />
@@ -57,31 +61,16 @@
         </p>
         <template v-if="results.length">
           <ul class="-mx-4 flex flex-col">
-            <li v-for="item in results" :key="item.id" class="x-player-subtitle-row even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10 relative grid grid-cols-[minmax(0,1fr)_2rem_2rem] items-center gap-1 pr-4" :data-selected="subtitles.current.value?.id === item.id">
-              <Button
-                variant="ghost"
-                size="sm"
-                class="x-player-subtitle-select h-17 min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-4 py-3 text-left"
-                :aria-label="`使用 ${item.label}`"
-                :data-app-search-apply="item.id"
-                :aria-pressed="subtitles.current.value?.id === item.id"
-                :aria-busy="subtitles.pending.value?.id === item.id"
-                :aria-disabled="subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id"
-                @click="apply(item.id)"
-              >
-                <SubtitleDisplay
-                  :label="item.label"
-                  :format="item.format"
-                  :source="item.source"
-                />
+            <li v-for="item in results" :key="item.id" class="x-player-subtitle-row relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4" :class="subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10'" :data-selected="subtitles.current.value?.id === item.id">
+              <SubtitleDisplay :label="item.label" :format="item.format" :source="item.source" :selected="subtitles.current.value?.id === item.id" preview-type="search" :preview-id="item.id" @preview="openPreview(item.id)">
+                <template #meta-action>
+                  <SubtitleUnavailableWarning v-if="subtitles.unavailableReason(item)" :label="item.label" :message="subtitles.unavailableReason(item)!" />
+                </template>
+              </SubtitleDisplay>
+              <Button v-if="!subtitles.unavailableReason(item)" size="sm" color="primary" variant="solid" class="x-player-subtitle-use shrink-0 rounded-full" :aria-label="`使用 ${item.label}`" :data-app-search-apply="item.id" :aria-pressed="subtitles.current.value?.id === item.id" :aria-busy="subtitles.pending.value?.id === item.id" :aria-disabled="subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id" @click="apply(item.id)">
+                {{ subtitles.current.value?.id === item.id ? '使用中' : '使用' }}
               </Button>
-              <span class="x-player-subtitle-current flex size-8 shrink-0 items-center justify-center" aria-hidden="true">
-                <Icon v-if="subtitles.current.value?.id === item.id" :name="I.CHECK" size="sm" class="text-primary" />
-              </span>
-              <Button size="sm" shape="square" variant="ghost" class="x-player-subtitle-preview-action shrink-0" title="查看内容" :aria-label="`查看 ${item.label}`" :data-app-search-preview="item.id" @click="openPreview(item.id)">
-                <Icon :name="I.VIEW" size="sm" aria-hidden="true" />
-              </Button>
-              <div v-if="subtitleError(item.id)" class="col-span-full space-y-1 px-2 pb-2">
+              <div v-if="subtitleError(item.id) && !subtitles.unavailableReason(item)" class="col-span-full space-y-1 px-2 pb-2">
                 <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">
                   {{ subtitleError(item.id) }}
                 </p>
@@ -111,21 +100,26 @@
 <script setup lang="ts">
 import type { InputHandle } from '@115master/ui'
 import { Button, Empty, Input, Progress, scrollbar } from '@115master/ui'
-import { nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import SubtitleSourceWarning from './SubtitleSourceWarning.vue'
+import SubtitleUnavailableWarning from './SubtitleUnavailableWarning.vue'
 
 defineEmits<{ back: [], close: [] }>()
-const { subtitles, subtitleSearch } = usePlayerContext()
+const { subtitles, subtitleSearch, playerCore } = usePlayerContext()
 const { keyword, searchedKeyword, results, loading, stopped, error, failedSources, run: search, cancel } = subtitleSearch
 const id = useId()
 const input = useTemplateRef<InputHandle>('input')
 const resultsElement = useTemplateRef('resultsElement')
 const previewId = shallowRef<string | null>(null)
+const seekDisabled = computed(() => {
+  const core = playerCore.value
+  return !core?.canplay || !Number.isFinite(core.duration) || core.duration <= 0 || subtitles.previewSeeking.value
+})
 const initialSearch = shallowRef(!searchedKeyword.value)
 const applyFailure = shallowRef<{ id: string, message: string } | null>(null)
 let scrollTop = subtitleSearch.scrollTop.value
@@ -138,6 +132,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   disposed = true
+  previewId.value = null
   // 换片已清理的现场不能被旧页面卸载时的滚动位置写回。
   if (searchedKeyword.value)
     subtitleSearch.scrollTop.value = resultsElement.value?.scrollTop ?? scrollTop
@@ -181,6 +176,17 @@ async function loadPreview(id: string) {
     throw new Error('字幕内容不可用，请重新搜索')
   return raw
 }
+async function seek(time: number) {
+  const id = previewId.value
+  const item = results.value.find(result => result.id === id)
+  if (!item)
+    return
+  applyFailure.value = null
+  const revision = searchRevision
+  await subtitles.seekPreview(time, { subtitle: item, isCurrent: () => !disposed && previewId.value === id && results.value.includes(item) && revision === searchRevision })
+  if (!disposed && revision === searchRevision && subtitles.failedSubtitle.value?.id === id && subtitles.loadError.value)
+    applyFailure.value = { id, message: subtitles.loadError.value }
+}
 async function apply(id: string) {
   const item = results.value.find(item => item.id === id)
   if (!item || subtitles.pending.value?.id === id || subtitles.current.value?.id === id)
@@ -190,6 +196,12 @@ async function apply(id: string) {
   const success = await subtitles.addSubtitle(item)
   if (!disposed && revision === searchRevision && !success && subtitles.failedSubtitle.value?.id === id) {
     applyFailure.value = { id, message: subtitles.loadError.value || '字幕暂时无法使用，请重试或选择其他字幕' }
+    if (subtitles.unavailableReason(item)) {
+      await nextTick()
+      ;[...resultsElement.value?.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]') ?? []]
+        .find(button => button.getAttribute('aria-label') === `查看 ${item.label} 不可用原因`)
+        ?.focus({ preventScroll: true })
+    }
   }
 }
 

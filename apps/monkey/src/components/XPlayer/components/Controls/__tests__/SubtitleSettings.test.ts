@@ -28,6 +28,7 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', (
       ready: ref(true),
       hasSubtitles: ref(true),
       loadError: ref(null),
+      unavailableReason: () => null,
       list: ref([playing, previewed]),
       total: ref(2),
       change,
@@ -41,8 +42,8 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', (
 
   const view = host.querySelector<HTMLButtonElement>('button[aria-label="查看 English"]')
   expect(view).not.toBeNull()
-  expect(view!.textContent?.trim()).toBe('')
-  expect(view!.title).toBe('查看内容')
+  expect(view!.textContent?.trim()).toBe('English')
+  expect(view!.title).toBe('English')
   expect(view!.disabled).toBe(false)
   expect(host.querySelector('button[aria-label^="下载 "]')).toBeNull()
   view!.click()
@@ -50,8 +51,8 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', (
   expect(preview).toHaveBeenCalledExactlyOnceWith(previewed, 0)
   expect(change).not.toHaveBeenCalled()
   expect(current.value.id).toBe('zh')
-  expect(host.querySelector('button[aria-label="简体中文"]')?.getAttribute('aria-pressed')).toBe('true')
-  expect(host.querySelector('button[aria-label="English"]')?.getAttribute('aria-pressed')).toBe('false')
+  expect(host.querySelector('button[aria-label="使用 简体中文"]')?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('button[aria-label="使用 English"]')?.getAttribute('aria-pressed')).toBe('false')
 })
 
 it('正在启用的字幕尚未加入文件列表时优先显示准备状态', () => {
@@ -65,6 +66,7 @@ it('正在启用的字幕尚未加入文件列表时优先显示准备状态', (
       ready: ref(true),
       hasSubtitles: ref(false),
       loadError: ref(null),
+      unavailableReason: () => null,
       list: ref([]),
       total: ref(0),
     },
