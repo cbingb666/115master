@@ -50,26 +50,16 @@
         </template>
       </Empty>
       <ol v-else-if="mode === 'cues'" class="-mx-4">
-        <li v-for="(cue, index) in cues" :key="index" class="even:bg-base-content/[0.03] relative">
-          <component
-            :is="canSeek ? 'button' : 'div'"
-            :type="canSeek ? 'button' : undefined"
-            class="group block w-full space-y-1.5 px-4 py-3 text-left transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none"
-            :class="[isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10', canSeek && 'focus-visible:outline-primary cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 aria-disabled:cursor-default']"
-            :aria-label="seekLabel(cue.start)"
-            :aria-disabled="canSeek ? seekDisabled : undefined"
-            :aria-current="isCurrentCue(cue) ? 'time' : undefined"
-            :title="seekLabel(cue.start)"
-            @click="canSeek && !seekDisabled && $emit('seek', cue.startSeconds)"
-          >
-            <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span class="app-font-time min-w-0 text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
-              <Icon v-if="canSeek && !seekDisabled" :name="I.JUMP" size="sm" class="ui-text-muted shrink-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
-            </span>
+        <li v-for="(cue, index) in cues" :key="index" class="group even:bg-base-content/[0.03] relative flex items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none" :class="isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10'" :aria-current="isCurrentCue(cue) ? 'time' : undefined">
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <span class="app-font-time block text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
               {{ cue.text }}
             </span>
-          </component>
+          </div>
+          <Button v-if="canSeek" size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" :aria-label="seekLabel(cue.start)" :aria-disabled="seekDisabled" :title="seekLabel(cue.start)" @click="!seekDisabled && $emit('seek', cue.startSeconds)">
+            跳转
+          </Button>
           <p v-if="gapAfterCue === cue" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
             <span class="bg-primary h-1 w-8 shrink-0 rounded-full" aria-hidden="true" />
             <span class="bg-primary/40 h-px flex-1" aria-hidden="true" />

@@ -167,7 +167,7 @@ it('仅在时间轴有当前台词或间隔位置时显示定位当前', async (
   }
 })
 
-it('点击整条台词即可请求跳转，操作名称说明是否会启用字幕', async () => {
+it('仅点击跳转按钮请求跳转，操作名称说明是否会启用字幕', async () => {
   const currentId = ref('zh')
   const seekDisabled = ref(false)
   const seek = vi.fn()
@@ -195,25 +195,25 @@ it('点击整条台词即可请求跳转，操作名称说明是否会启用字�
   const line = [...host.querySelectorAll<HTMLElement>('li *')].find(element => element.textContent === 'Hello')!
   expect(line).toBeDefined()
   line.click()
-  expect(seek).toHaveBeenCalledExactlyOnceWith(1)
+  expect(seek).not.toHaveBeenCalled()
   expect(currentId.value).toBe('zh')
 
   const time = host.querySelector<HTMLButtonElement>('li button')!
-  expect(time.textContent).not.toContain('使用并跳转')
+  expect(time.textContent).toContain('跳转')
   expect(time.getAttribute('aria-label')).toBe('使用并跳转到 00:00:01.000')
   expect(time.title).toBe('使用并跳转到 00:00:01.000')
   expect(host.textContent).not.toContain('选择台词以使用此字幕并跳转到对应时间。')
   time.click()
   expect(seek).toHaveBeenCalledWith(1)
   expect(currentId.value).toBe('zh')
-  expect(time.textContent).toContain('Hello')
+  expect(time.textContent).not.toContain('Hello')
   expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
   const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
   apply.click()
   await nextTick()
   expect(currentId.value).toBe('en')
   expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
-  expect(time.textContent).not.toContain('跳转')
+  expect(time.textContent).toContain('跳转')
   expect(time.textContent).not.toContain('使用并跳转')
   expect(time.getAttribute('aria-label')).toBe('跳转到 00:00:01.000')
   expect(time.title).toBe('跳转到 00:00:01.000')
