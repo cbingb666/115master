@@ -136,7 +136,7 @@ Selection.test('拖动时实时高亮，分段选择、多处替换与撤销重�
   finally {
     await pointer('mouseReleased', 2)
   }
-  for (const [offset, word] of [[10, 'restored'], [19, 'prob4']] as const) {
+  for (const [offset, word] of [[10, '_restored'], [19, '_prob4']] as const) {
     await pointer('mousePressed', offset)
     await pointer('mouseReleased', offset)
     await pointer('mousePressed', offset, 0, 2)
