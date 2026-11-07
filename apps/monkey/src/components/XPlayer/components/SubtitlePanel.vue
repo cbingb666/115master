@@ -61,10 +61,10 @@
                 @change="subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()"
               >
             </template>
-            <SubtitleSourceWarning v-if="failedSources.length" :sources="failedSources" />
             <Button v-if="canRetrySearch" size="sm" shape="square" variant="ghost" class="shrink-0" :aria-label="retryLabel" :title="retryLabel" @click="retrySearch">
               <Icon :name="I.RESTART" size="sm" aria-hidden="true" />
             </Button>
+            <SubtitleSourceWarning v-if="failedSources.length" :sources="failedSources" />
           </template>
           <template v-if="page === 'list'" #actions>
             <Button ref="optionsButton" size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" @click="navigate('adjust')">
