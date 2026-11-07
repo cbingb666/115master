@@ -60,6 +60,42 @@ it('高亮播放时间内的台词，包含起点、排除终点，并支持重�
   }
 })
 
+it('原生跳转回报提前一微秒时保持高亮，且间隔进度与台词边界一致', async () => {
+  const currentTime = ref(4293.23)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n01:11:30,000 --> 01:11:31,000\n上一句\n\n2\n01:11:33,230 --> 01:11:36,170\n示例字幕 A\n\n3\n01:11:36,170 --> 01:11:36,171\n下一句'])
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: currentTime.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(3))
+  for (const [time, expected, gap] of [
+    [4293.23, '示例字幕 A', false],
+    [4293.229999, '示例字幕 A', false],
+    [4293.229, undefined, true],
+    [4296.169, '示例字幕 A', false],
+    [4296.169999, '下一句', false],
+    [4296.17, '下一句', false],
+    [4296.171, undefined, false],
+  ] as const) {
+    currentTime.value = time
+    await nextTick()
+    const active = host.querySelectorAll('li[aria-current="time"]')
+    expect(active, `播放时间 ${time}，正文 ${host.textContent}`).toHaveLength(expected ? 1 : 0)
+    if (expected)
+      expect(active[0].textContent).toContain(expected)
+    expect(!!host.querySelector('p[aria-current="time"]')).toBe(gap)
+  }
+})
+
 it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭字幕时同步更新', async () => {
   const currentTime = ref<number | undefined>(4)
   const currentId = ref<string | null>('test')

@@ -139,6 +139,34 @@ it('keeps VTT cue text visible only during its time range', async () => {
   expect(host.textContent).not.toContain('VTT 字幕')
 })
 
+it.each(['srt', 'vtt', 'ass'])('keeps %s subtitles visible after a Native seek reports one microsecond early', async (format) => {
+  const text = format === 'ass'
+    ? '[Events]\nFormat: Layer, Start, End, Text\nDialogue: 0,1:11:33.230,1:11:36.170,示例字幕 A\nDialogue: 0,1:11:36.170,1:11:36.171,下一句'
+    : format === 'srt'
+      ? '1\n01:11:33,230 --> 01:11:36,170\n示例字幕 A\n\n2\n01:11:36,170 --> 01:11:36,171\n下一句'
+      : 'WEBVTT\n\n01:11:33.230 --> 01:11:36.170\n示例字幕 A\n\n01:11:36.170 --> 01:11:36.171\n下一句'
+  const { host, core, delay, appearance } = await mount(track(text, format))
+  appearance.unifiedStyle = true
+  core.paused = false
+  for (const offset of [0, 1.5, -1.5]) {
+    delay.value = offset
+    for (const [time, expected] of [
+      [4293.229, ''],
+      [4293.23, '示例字幕 A'],
+      [4293.229999, '示例字幕 A'],
+      [4293.5, '示例字幕 A'],
+      [4296.169, '示例字幕 A'],
+      [4296.169999, '下一句'],
+      [4296.17, '下一句'],
+      [4296.171, ''],
+    ] as const) {
+      core.currentTime = time + offset
+      await nextTick()
+      expect(host.textContent).toBe(expected)
+    }
+  }
+})
+
 it.each(['srt', 'vtt'])('updates %s cue timing immediately when subtitles are delayed or advanced', async (format) => {
   const text = format === 'srt' ? srt('时间调整字幕') : 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n时间调整字幕\n'
   const { host, delay, core } = await mount(track(text, format))

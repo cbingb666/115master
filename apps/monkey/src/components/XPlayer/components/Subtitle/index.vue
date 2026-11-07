@@ -28,6 +28,7 @@ import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppear
 import { parseAssSubtitle } from '@/utils/ass'
 import { clsx } from '@/utils/clsx'
 import { convertToUtf8Blob } from '@/utils/encoding'
+import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
 import AssSubtitle from './AssSubtitle.vue'
 import SubtitleText from './SubtitleText.vue'
 
@@ -110,10 +111,10 @@ const currentText = computed(() => {
   const time = playerCore.value?.currentTime
   if (time === undefined)
     return ''
-  const subtitleTime = time - subtitles.delay.value
+  const subtitleTime = toSubtitleMilliseconds(time - subtitles.delay.value)
   if (!authoredFormat.value)
-    return cues.value.find(cue => cue.start <= subtitleTime && subtitleTime < cue.end)?.text.replace(/<[^>]*>?/g, '') ?? ''
-  return cues.value.filter(cue => cue.start <= subtitleTime && subtitleTime < cue.end).map(cue => cue.text).join('\n')
+    return cues.value.find(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end))?.text.replace(/<[^>]*>?/g, '') ?? ''
+  return cues.value.filter(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end)).map(cue => cue.text).join('\n')
 })
 
 watch(() => subtitles.current.value, async (current, _, onCleanup) => {

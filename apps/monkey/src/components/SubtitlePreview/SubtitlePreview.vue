@@ -123,6 +123,7 @@ import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { I, Icon } from '@/icons'
+import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
 import { subtitleSourceLabel } from './subtitleSourceLabel'
 import { useSubtitlePreviewContent } from './useSubtitlePreviewContent'
@@ -148,6 +149,7 @@ const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !==
 const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
 const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
+const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : toSubtitleMilliseconds(props.currentTime))
 const searchOpen = shallowRef(false)
 const query = shallowRef('')
 const matchIndex = shallowRef(0)
@@ -184,25 +186,27 @@ function cueParts(index: number) {
   return parts
 }
 const gap = computed(() => {
-  const time = props.currentTime
+  const time = currentMilliseconds.value
   if (props.currentId !== props.previewId || time === undefined || !Number.isFinite(time))
     return undefined
 
   let previous: SubtitlePreviewCue | undefined
   let next: SubtitlePreviewCue | undefined
   for (const cue of cues.value) {
-    if (cue.startSeconds <= time && time < cue.endSeconds)
+    const start = toSubtitleMilliseconds(cue.startSeconds)
+    const end = toSubtitleMilliseconds(cue.endSeconds)
+    if (start <= time && time < end)
       return undefined
-    if (cue.startSeconds > time && (!next || cue.startSeconds < next.startSeconds))
+    if (start > time && (!next || cue.startSeconds < next.startSeconds))
       next = cue
-    if (cue.endSeconds <= time && (!previous || cue.endSeconds > previous.endSeconds))
+    if (end <= time && (!previous || cue.endSeconds > previous.endSeconds))
       previous = cue
   }
   return previous && next ? { previous, next, time } : undefined
 })
 const gapBeforeCue = computed(() => gap.value?.next)
 const gapProgress = computed(() => gap.value
-  ? (gap.value.time - gap.value.previous.endSeconds) / (gap.value.next.startSeconds - gap.value.previous.endSeconds) * 100
+  ? (gap.value.time - toSubtitleMilliseconds(gap.value.previous.endSeconds)) / (toSubtitleMilliseconds(gap.value.next.startSeconds) - toSubtitleMilliseconds(gap.value.previous.endSeconds)) * 100
   : 0)
 const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
 let initialView = props.initialView
@@ -304,7 +308,8 @@ async function showCurrentTimeline() {
 defineExpose({ captureView, showCurrentTimeline })
 
 function isCurrentCue(cue: SubtitlePreviewCue) {
-  return props.currentId === props.previewId && props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
+  const time = currentMilliseconds.value
+  return props.currentId === props.previewId && time !== undefined && time >= toSubtitleMilliseconds(cue.startSeconds) && time < toSubtitleMilliseconds(cue.endSeconds)
 }
 
 function seekLabel(time: string) {
