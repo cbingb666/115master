@@ -83,6 +83,9 @@ export function useShortcutsActionListener(
     if (recordState.isRecording.value)
       return
 
+    if (event.target instanceof Element && event.target.closest('[data-ui-drawer-modal="false"]'))
+      return
+
     // 弹窗打开时不处理快捷键，避免吞掉弹窗内的交互（如 Space 激活按钮）
     if (ctx.popupActive.value)
       return
@@ -112,6 +115,9 @@ export function useShortcutsActionListener(
 
   function handleKeyup(event: KeyboardEvent) {
     if (recordState.isRecording.value)
+      return
+
+    if (event.target instanceof Element && event.target.closest('[data-ui-drawer-modal="false"]'))
       return
 
     // 弹窗打开时不处理快捷键，避免吞掉弹窗内的交互（如 Space 激活按钮）

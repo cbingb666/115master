@@ -1,6 +1,7 @@
 <template>
   <div
     :class="styles.mask"
+    data-app-player-play-area
     @click.self="handleClick"
     @dblclick.self="handleDoubleClick"
     @contextmenu.prevent="contextMenu.handleContextMenu"

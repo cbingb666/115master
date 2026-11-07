@@ -68,7 +68,6 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         },
       } as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
       const root = shallowRef<HTMLDivElement | null>(null)
-      const playlistOpen = ref(false)
       const props = shallowReactive<XPlayerProps>({
         sources: ref<VideoSource[]>(args.qualities
           ? [
@@ -157,6 +156,8 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           openedPreferences.value = value
         if (event === 'update:disabledHDR' && typeof value === 'boolean')
           props.disabledHDR = value
+        if (event === 'update:showPlaylist' && typeof value === 'boolean')
+          props.showPlaylist = value
         if (event === 'update:subtitleAppearance' && typeof value === 'object' && value && 'size' in value)
           props.subtitleAppearance = value
       })
@@ -197,7 +198,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         ctx.controls.setHasOpenPopup(value)
         ctx.controls.setDisabledHideOnMouseLeave(value)
       }
-      return { args, root, core, active, ctx, file, playlist, openedPreferences, playlistOpen }
+      return { args, root, core, active, ctx, file, playlist, openedPreferences, props }
     },
     template: `
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
@@ -209,15 +210,15 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
                 <template #leading><BackButton /></template>
                 <template #left><HeaderInfo :file-info="file" :playlist="playlist" /></template>
                 <template #details><HeaderTags :file-info="file" :playlist="playlist" /></template>
-                <template #right><button v-if="args.playlistDrawer" @click="playlistOpen = true">打开播放列表</button><span v-else class="text-sm text-white/60">播放器</span></template>
+                <template #right><button v-if="args.playlistDrawer" @click="props.showPlaylist = true">打开播放列表</button><span v-else class="text-sm text-white/60">播放器</span></template>
               </ControlHeader>
               <ControlMask />
               <Subtitle />
               <ControlBar />
             </Controls>
             <template #drawer>
-              <Drawer v-if="args.playlistDrawer" v-model:open="playlistOpen" label="播放列表" class="x-player-side-drawer">
-                <button @click="playlistOpen = false">关闭播放列表</button>
+              <Drawer v-if="args.playlistDrawer" v-model:open="props.showPlaylist" :modal="false" label="播放列表" class="x-player-side-drawer">
+                <button @click="props.showPlaylist = false">关闭播放列表</button>
               </Drawer>
             </template>
           </PlayerViewport>
@@ -608,7 +609,7 @@ PlaylistDrawer.test('moves the player with the playlist drawer on wide and narro
       const before = viewport.getBoundingClientRect()
       await userEvent.click(canvas.getByRole('button', { name: '打开播放列表' }))
       const dialog = await canvas.findByRole('dialog', { name: '播放列表' })
-      await expect(dialog).toHaveAttribute('data-ui-drawer-placement', width >= 640 ? 'end' : 'bottom')
+      await waitFor(() => expect(dialog).toHaveAttribute('data-ui-drawer-placement', width >= 640 ? 'end' : 'bottom'))
       await waitFor(() => expect(dialog).toHaveAttribute('data-ui-drawer-state', 'open'))
       await Promise.allSettled(dialog.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getAnimations().map(animation => animation.finished))
       const panel = dialog.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getBoundingClientRect()
@@ -626,6 +627,62 @@ PlaylistDrawer.test('moves the player with the playlist drawer on wide and narro
   finally {
     await page.viewport(original.width, original.height)
   }
+})
+
+export const PlaylistAndSubtitles = meta.story({ name: '播放列表与字幕', args: { playlistDrawer: true, subtitles: true } })
+
+PlaylistAndSubtitles.test('switches from the playlist to subtitles without closing playback controls', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '打开播放列表' }))
+  const playlist = await canvas.findByRole('dialog', { name: '播放列表' })
+  await waitFor(() => expect(playlist).toHaveAttribute('data-ui-drawer-state', 'open'))
+  await openSubtitlePanel(canvasElement)
+  await waitFor(() => expect(playlist).not.toBeVisible())
+  await expect(canvas.getByRole('complementary', { name: '字幕' })).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: /播放\/暂停/ }))
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放')
+  await expect(canvas.getByRole('complementary', { name: '字幕' })).toBeVisible()
+})
+
+PlaylistDrawer.test('keeps playback controls usable and closes on a video or blank click', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '打开播放列表' }))
+  const drawer = await canvas.findByRole('dialog', { name: '播放列表' })
+  await waitFor(() => expect(drawer).toHaveAttribute('data-ui-drawer-state', 'open'))
+  const playback = canvasElement.querySelector<HTMLElement>('[data-app-player-play-area]')!
+  await userEvent.click(canvas.getByRole('button', { name: /播放\/暂停/ }))
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放')
+  await expect(drawer).toBeVisible()
+  await userEvent.keyboard(' ')
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停')
+  await expect(drawer).toBeVisible()
+  await userEvent.click(playback)
+  await waitFor(() => expect(drawer).not.toBeVisible())
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停')
+  await userEvent.click(playback)
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放')
+  await userEvent.click(canvas.getByRole('button', { name: '打开播放列表' }))
+  await waitFor(() => expect(drawer).toBeVisible())
+  const blank = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 20, clientY: 20 }
+  await fireEvent.pointerDown(blank, pointer)
+  await fireEvent.pointerMove(blank, { ...pointer, clientX: 50 })
+  await fireEvent.pointerUp(blank, pointer)
+  await fireEvent.click(blank, { button: 0 })
+  await expect(drawer).toBeVisible()
+  await userEvent.click(blank)
+  await waitFor(() => expect(drawer).not.toBeVisible())
+})
+
+Subtitles.test('closes subtitles without toggling playback when the video is clicked', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await openSubtitlePanel(canvasElement)
+  const playback = canvasElement.querySelector<HTMLElement>('[data-app-player-play-area]')!
+  await userEvent.click(playback)
+  await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停')
+  await userEvent.click(playback)
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放')
 })
 export const SubtitleLoading = meta.story({ name: '字幕查找中', args: { subtitles: true, subtitleState: 'loading' } })
 export const SubtitleInitialLoading = meta.story({ name: '首次查找字幕', args: { subtitleState: 'loading' } })
@@ -689,7 +746,7 @@ Subtitles.test('moves the player with the subtitle drawer and restores it on Esc
   const before = viewport.getBoundingClientRect()
   const panel = await openSubtitlePanel(canvasElement)
   const dialog = panel.getByRole('heading', { name: '字幕' }).closest<HTMLDialogElement>('dialog')!
-  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  await expect(dialog).toHaveAttribute('aria-modal', 'false')
   await expect(dialog).toHaveAttribute('data-ui-drawer-placement', matchMedia('(min-width: 40rem)').matches ? 'end' : 'bottom')
   await waitFor(() => {
     const current = viewport.getBoundingClientRect()

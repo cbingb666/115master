@@ -128,6 +128,7 @@
           <template #sideDrawer>
             <Drawer
               v-model:open="preferences.showPlaylist"
+              :modal="false"
               label="播放列表"
               size="md"
               overlay-handle

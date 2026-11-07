@@ -19,6 +19,7 @@ import {
 } from 'vue'
 import { ModalRoot } from '../Modal/ModalRoot'
 import { useSheetGesture } from '../Surface/useSheetGesture'
+import { NonModalDrawer } from './NonModalDrawer'
 
 export type DrawerPlacement = 'auto' | 'start' | 'end' | 'bottom'
 export type DrawerSize = 'sm' | 'md' | 'lg' | 'full'
@@ -41,6 +42,10 @@ const props = {
   open: {
     type: Boolean,
     default: false,
+  },
+  modal: {
+    type: Boolean,
+    default: true,
   },
   label: {
     type: String,
@@ -141,8 +146,9 @@ export const Drawer = defineComponent({
       const label = props.label?.trim()
         || (typeof attrs['aria-label'] === 'string' ? attrs['aria-label'].trim() : undefined)
 
+      const Root = props.modal ? ModalRoot : NonModalDrawer
       return (
-        <ModalRoot
+        <Root
           kind="drawer"
           open={props.open}
           closeOnEscape={props.closeOnEscape}
@@ -182,7 +188,7 @@ export const Drawer = defineComponent({
               {slots.default?.()}
             </div>
           )}
-        </ModalRoot>
+        </Root>
       )
     }
   },

@@ -69,6 +69,7 @@ const meta = preview.meta({
   component: Drawer,
   args: {
     open: false,
+    modal: true,
     label: 'Default Drawer',
     placement: 'auto',
     size: 'md',
@@ -79,6 +80,7 @@ const meta = preview.meta({
   },
   argTypes: {
     open: { control: 'boolean' },
+    modal: { control: 'boolean' },
     label: { control: 'text' },
     placement: { control: 'inline-radio', options: placements },
     size: { control: 'inline-radio', options: sizes },
@@ -116,7 +118,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Drawer 是受控的原生模态边缘表面；适合从 start、end 或 bottom 临时覆盖内容。它只提供面板、关闭策略和生命周期，不添加业务标题、操作区或滚动容器。',
+          'Drawer 是受控的边缘表面，默认模态，也可配置为不阻断外部操作的非模态面板。它只提供面板、关闭策略和生命周期，不添加业务标题、操作区或滚动容器。',
       },
     },
   },
@@ -125,6 +127,58 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   name: '默认',
+})
+
+export const NonModal = meta.story({
+  name: '非模态',
+  render: () => ({
+    components: { Button, Drawer },
+    setup() {
+      const open = ref(false)
+      const count = ref(0)
+      return { open, count }
+    },
+    template: `
+      <main class="p-6">
+        <Button @click="open = true">打开侧栏</Button>
+        <Button @click="count++">外部操作</Button>
+        <output aria-label="外部操作次数">{{ count }}</output>
+        <Drawer v-model:open="open" :modal="false" label="非模态侧栏">
+          <Button @click="open = false">关闭侧栏</Button>
+        </Drawer>
+      </main>
+    `,
+  }),
+})
+
+NonModal.test('allows outside interaction and closes with Escape', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '打开侧栏' }))
+  const drawer = await canvas.findByRole('dialog', { name: '非模态侧栏' })
+  await expect(drawer).toHaveAttribute('aria-modal', 'false')
+  await userEvent.click(canvas.getByRole('button', { name: '外部操作' }))
+  await expect(canvas.getByLabelText('外部操作次数')).toHaveTextContent('1')
+  await expect(drawer).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(drawer).not.toBeVisible())
+})
+
+NonModal.test('dismisses the bottom drawer by swiping', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(390, 844)
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: '打开侧栏' }))
+    const drawer = await canvas.findByRole('dialog', { name: '非模态侧栏' })
+    await waitFor(() => expect(drawer).toHaveAttribute('data-ui-drawer-placement', 'bottom'))
+    await waitFor(() => expect(drawer).toHaveAttribute('data-ui-drawer-state', 'open'))
+    drag(drawer.querySelector<HTMLElement>('[data-ui-drawer-drag-handle]')!, 120)
+    await waitFor(() => expect(drawer).not.toBeVisible())
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
 })
 
 export const Responsive = meta.story({
