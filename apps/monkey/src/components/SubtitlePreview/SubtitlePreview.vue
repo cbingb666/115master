@@ -2,7 +2,7 @@
   <aside
     class="ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
     aria-label="字幕预览"
-    @keydown.esc.stop.prevent="$emit('close')"
+    @keydown="onPanelKeydown"
     @keyup.esc.stop
   >
     <SubtitlePanelHeader
@@ -32,13 +32,41 @@
             {{ subtitleSourceLabel(item.source) }}
           </span>
         </div>
-        <Button v-if="cues.length && !loading && !error" size="sm" color="neutral" variant="solid" class="shrink-0 rounded-lg" @click="mode = mode === 'cues' ? 'raw' : 'cues'">
-          {{ mode === 'cues' ? '显示原文' : '显示时间轴' }}
-        </Button>
+        <div v-if="cues.length && !loading && !error" class="flex shrink-0 items-center gap-2">
+          <Button v-if="mode === 'cues'" ref="searchButton" size="sm" shape="square" color="neutral" variant="solid" class="rounded-lg" aria-label="搜索台词" title="搜索台词" :aria-expanded="searchOpen" @click="searchOpen ? closeSearch() : openSearch()">
+            <Icon :name="I.SEARCH" size="sm" aria-hidden="true" />
+          </Button>
+          <Button size="sm" color="neutral" variant="solid" class="rounded-lg" @click="mode = mode === 'cues' ? 'raw' : 'cues'">
+            {{ mode === 'cues' ? '显示原文' : '显示时间轴' }}
+          </Button>
+        </div>
       </div>
     </div>
 
-    <div ref="content" :class="[scrollbar('sm'), mode !== 'cues' && 'py-1']" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4" :aria-busy="loading" role="region" aria-label="字幕正文" tabindex="0">
+    <div v-if="searchOpen && mode === 'cues'" class="flex shrink-0 items-center gap-1 px-4 pb-3">
+      <Input ref="searchInput" v-model="query" size="sm" class="app-field-soft min-w-0 flex-1" aria-label="搜索台词" placeholder="搜索台词" autocomplete="off" @keydown.enter="onSearchEnter">
+        <template #prefix>
+          <Icon :name="I.SEARCH" size="sm" aria-hidden="true" />
+        </template>
+        <template v-if="query" #suffix>
+          <Button size="xs" shape="square" variant="ghost" class="ui-text-muted border-0" aria-label="清空搜索" @click="clearSearch">
+            <Icon :name="I.CLOSE" size="xs" aria-hidden="true" />
+          </Button>
+        </template>
+      </Input>
+      <span v-if="query" role="status" aria-label="搜索匹配数" class="ui-text-muted shrink-0 px-1 text-xs tabular-nums">{{ matches.length ? matchIndex + 1 : 0 }} / {{ matches.length }}</span>
+      <Button size="sm" shape="square" variant="ghost" aria-label="上一处匹配" title="上一处匹配" :disabled="!matches.length" @click="moveMatch(-1)">
+        <Icon :name="I.KEY_UP" size="sm" aria-hidden="true" />
+      </Button>
+      <Button size="sm" shape="square" variant="ghost" aria-label="下一处匹配" title="下一处匹配" :disabled="!matches.length" @click="moveMatch(1)">
+        <Icon :name="I.KEY_DOWN" size="sm" aria-hidden="true" />
+      </Button>
+      <Button size="sm" shape="square" variant="ghost" aria-label="关闭搜索" title="关闭搜索" @click="closeSearch">
+        <Icon :name="I.CLOSE" size="sm" aria-hidden="true" />
+      </Button>
+    </div>
+
+    <div ref="content" :class="[scrollbar('sm'), mode !== 'cues' && 'py-1']" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4" :aria-busy="loading" role="region" aria-label="字幕正文" tabindex="0" @wheel.passive="cancelPendingLocation" @touchstart.passive="cancelPendingLocation" @pointerdown="cancelPendingLocation">
       <div v-if="loading" role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
         <span class="loading loading-spinner loading-sm" aria-hidden="true" />
         字幕加载中…
@@ -54,7 +82,7 @@
           <div class="min-w-0 flex-1 space-y-1.5">
             <span class="app-font-time block text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cues[row.index]!) ? 'text-primary' : 'ui-text-muted'">{{ cues[row.index]!.start }} → {{ cues[row.index]!.end }}</span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
-              {{ cues[row.index]!.text }}
+              <template v-for="(part, partIndex) in cueParts(row.index)" :key="partIndex"><mark v-if="part.match !== undefined" :data-match-index="part.match" class="[background-color:Mark] [color:MarkText]" :class="part.match === matchIndex && 'outline-1 outline-current'">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
             </span>
           </div>
           <Button v-if="canSeek" size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" :aria-label="seekLabel(cues[row.index]!.start)" :aria-disabled="seekDisabled" :title="seekLabel(cues[row.index]!.start)" @click="!seekDisabled && $emit('seek', cues[row.index]!.startSeconds)">
@@ -87,10 +115,11 @@
 </template>
 
 <script setup lang="ts">
+import type { InputHandle } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
-import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
+import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
@@ -120,6 +149,41 @@ const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !==
 const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
 const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
 const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
+const searchOpen = shallowRef(false)
+const query = shallowRef('')
+const matchIndex = shallowRef(0)
+const matches = computed(() => {
+  if (!searchOpen.value || !query.value)
+    return []
+  const pattern = new RegExp(query.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+  return cues.value.flatMap((cue, cueIndex) => {
+    const found: { cueIndex: number, start: number, end: number }[] = []
+    pattern.lastIndex = 0
+    for (const match of cue.text.matchAll(pattern))
+      found.push({ cueIndex, start: match.index, end: match.index + match[0].length })
+    return found
+  })
+})
+const matchesByCue = computed(() => {
+  const grouped = new Map<number, { start: number, end: number, match: number }[]>()
+  matches.value.forEach((match, index) => {
+    const group = grouped.get(match.cueIndex) ?? []
+    group.push({ start: match.start, end: match.end, match: index })
+    grouped.set(match.cueIndex, group)
+  })
+  return grouped
+})
+function cueParts(index: number) {
+  const value = cues.value[index]!.text
+  const parts: { text: string, match?: number }[] = []
+  let start = 0
+  for (const match of matchesByCue.value.get(index) ?? []) {
+    parts.push({ text: value.slice(start, match.start) }, { text: value.slice(match.start, match.end), match: match.match })
+    start = match.end
+  }
+  parts.push({ text: value.slice(start) })
+  return parts
+}
 const gapAfterCue = computed(() => {
   const time = props.currentTime
   if (props.currentId !== props.previewId || time === undefined || !Number.isFinite(time))
@@ -147,6 +211,8 @@ const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value 
   && (!!gapAfterCue.value || cues.value.some(isCurrentCue)))
 const header = useTemplateRef('header')
 const content = useTemplateRef('content')
+const searchButton = useTemplateRef('searchButton')
+const searchInput = useTemplateRef<InputHandle>('searchInput')
 const focusedCue = shallowRef<number>()
 const locatingCue = shallowRef<number>()
 let movingFocus = false
@@ -157,6 +223,7 @@ const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => {
     count: mode.value === 'cues' ? cues.value.length : 0,
     getScrollElement: () => content.value ?? null,
     estimateSize: () => 72,
+    useAnimationFrameWithResizeObserver: true,
     overscan: 5,
     rangeExtractor: (range: Range) => {
       const indexes = defaultRangeExtractor(range)
@@ -176,6 +243,10 @@ let locateRevision = 0
 watch(() => props.previewId, () => {
   initialView = undefined
   focusedCue.value = undefined
+  searchOpen.value = false
+  query.value = ''
+  locateRevision++
+  locatingCue.value = undefined
 })
 watch(text, () => {
   virtualizer.value.measure()
@@ -191,6 +262,24 @@ watch([mode, text, () => props.currentId], () => {
 watch(() => virtualizer.value.scrollRect?.height, () => {
   if (pendingInitialPosition)
     void restoreInitialPosition()
+}, { flush: 'post' })
+watch(mode, (value) => {
+  if (value !== 'cues') {
+    searchOpen.value = false
+    query.value = ''
+    locateRevision++
+    locatingCue.value = undefined
+  }
+})
+watch(query, () => {
+  matchIndex.value = 0
+  locateRevision++
+  locatingCue.value = undefined
+  if (searchOpen.value && query.value) {
+    positionRevision++
+    pendingInitialPosition = false
+    void locateMatch()
+  }
 }, { flush: 'post' })
 onMounted(async () => {
   await nextTick()
@@ -209,6 +298,95 @@ function isCurrentCue(cue: SubtitlePreviewCue) {
 
 function seekLabel(time: string) {
   return props.canSeek ? `${seekAction.value}到 ${time}` : undefined
+}
+
+async function openSearch() {
+  searchOpen.value = true
+  await nextTick()
+  searchInput.value?.focus({ preventScroll: true })
+}
+
+function closeSearch() {
+  searchOpen.value = false
+  query.value = ''
+  locateRevision++
+  locatingCue.value = undefined
+  void nextTick(() => searchButton.value?.$el.focus({ preventScroll: true }))
+}
+
+function clearSearch() {
+  query.value = ''
+  searchInput.value?.focus({ preventScroll: true })
+}
+
+function moveMatch(direction: 1 | -1) {
+  if (!matches.value.length)
+    return
+  matchIndex.value = (matchIndex.value + direction + matches.value.length) % matches.value.length
+  void locateMatch()
+}
+
+function onSearchEnter(event: KeyboardEvent) {
+  if (event.isComposing)
+    return
+  event.preventDefault()
+  moveMatch(event.shiftKey ? -1 : 1)
+}
+
+function onPanelKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    event.preventDefault()
+    if (searchOpen.value)
+      closeSearch()
+    else
+      emit('close')
+  }
+  else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f' && mode.value === 'cues' && cues.value.length) {
+    event.preventDefault()
+    event.stopPropagation()
+    void openSearch()
+  }
+}
+
+async function locateMatch() {
+  const container = content.value
+  const index = matchIndex.value
+  const match = matches.value[index]
+  if (!container || !match || mode.value !== 'cues')
+    return
+  const revision = ++locateRevision
+  locatingCue.value = match.cueIndex
+  try {
+    await nextTick()
+    if (revision !== locateRevision || content.value !== container)
+      return
+    const offset = virtualizer.value.getOffsetForIndex(match.cueIndex, 'center')?.[0]
+    if (offset === undefined)
+      return
+    container.scrollTo({ top: offset, behavior: 'instant' })
+    await nextTick()
+    for (let frame = 0; frame < 4; frame++)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    if (revision !== locateRevision || content.value !== container || mode.value !== 'cues' || matches.value[index] !== match)
+      return
+    const target = container.querySelector<HTMLElement>(`mark[data-match-index="${index}"]`)
+    const bounds = container.getBoundingClientRect()
+    const scale = bounds.height / container.offsetHeight
+    if (!target || !scale)
+      return
+    container.scrollTop += (target.getBoundingClientRect().top - bounds.top) / scale
+      - container.clientTop - (container.clientHeight - target.offsetHeight) / 2
+  }
+  finally {
+    if (revision === locateRevision)
+      locatingCue.value = undefined
+  }
+}
+
+function cancelPendingLocation() {
+  locateRevision++
+  locatingCue.value = undefined
 }
 
 async function restoreInitialPosition() {
@@ -275,7 +453,10 @@ async function locateCurrent() {
     await nextTick()
     if (revision !== locateRevision || content.value !== container || mode.value !== 'cues')
       return
-    virtualizer.value.scrollToIndex(index, { align: 'center', behavior: 'auto' })
+    const offset = virtualizer.value.getOffsetForIndex(index, 'center')?.[0]
+    if (offset === undefined)
+      return
+    container.scrollTo({ top: offset, behavior: 'instant' })
     await nextTick()
     for (let frame = 0; frame < 4; frame++)
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))

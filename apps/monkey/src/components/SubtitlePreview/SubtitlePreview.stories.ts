@@ -1,4 +1,4 @@
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
 import { assTimeline, ssaTimeline } from './fixtures/ass'
@@ -130,6 +130,30 @@ Default.test('focuses the close action and closes with Escape', async ({ canvasE
 })
 
 export const Player = meta.story({ name: '播放器中的预览', args: { canApply: true, canSeek: true, canReturn: true, currentTime: 68.5 } })
+
+Player.test('searches the timeline without changing playback and navigates matches', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const search = await canvas.findByRole('button', { name: '搜索台词' })
+  await expect(canvas.queryByRole('textbox', { name: '搜索台词' })).not.toBeInTheDocument()
+  await userEvent.click(search)
+  const input = canvas.getByRole('textbox', { name: '搜索台词' })
+  await expect(input).toHaveFocus()
+  await userEvent.type(input, 'the')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1 / 2')
+  await waitFor(() => expect([...canvas.getByRole('region', { name: '字幕正文' }).querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['the', 'The']))
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('未跳转')
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('2 / 2')
+  await userEvent.keyboard('{Shift>}{Enter}{/Shift}')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1 / 2')
+  await userEvent.clear(input)
+  await userEvent.type(input, '没有匹配')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('0 / 0')
+  await expect(canvas.getByRole('button', { name: '下一处匹配' })).toBeDisabled()
+  await userEvent.keyboard('{Escape}')
+  await expect(search).toHaveFocus()
+  await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
+})
 
 Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
@@ -292,6 +316,32 @@ BetweenCues.test('marks the gap until seeking to the next cue', async ({ canvasE
 
 export const LocateCurrent = InUse.extend({ name: '长时间轴定位当前台词', args: { fixture: 'long', currentTime: 900.5 } })
 
+LocateCurrent.test('searches beyond rendered cues and wraps without seeking', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const content = canvas.getByRole('region', { name: '字幕正文' })
+  const locate = await canvas.findByRole('button', { name: '定位当前' })
+  locate.focus()
+  await userEvent.keyboard('{Control>}f{/Control}')
+  const input = canvas.getByRole('textbox', { name: '搜索台词' })
+  await expect(input).toHaveFocus()
+  await userEvent.type(input, '台词')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1 / 1000')
+  await userEvent.click(canvas.getByRole('button', { name: '上一处匹配' }))
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1000 / 1000')
+  await waitFor(() => expect(content.querySelector('li[aria-posinset="1000"]')).toBeVisible())
+  await expect(within(content).getAllByRole('listitem').length).toBeLessThan(40)
+  await expect(canvas.getByLabelText('跳转位置')).toHaveTextContent('未跳转')
+  await userEvent.clear(input)
+  await userEvent.type(input, '这是')
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1 / 5')
+  await userEvent.click(canvas.getByRole('button', { name: '下一处匹配' }))
+  await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('2 / 5')
+  await waitFor(() => expect(content.querySelector('mark[data-match-index="1"]')).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '显示原文' }))
+  await expect(canvas.queryByRole('textbox', { name: '搜索台词' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('button', { name: '搜索台词' })).not.toBeInTheDocument()
+})
+
 async function checkCurrentPositionCentered(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   const locate = await canvas.findByRole('button', { name: '定位当前' })
@@ -306,6 +356,7 @@ async function checkCurrentPositionCentered(canvasElement: HTMLElement) {
   }
   await waitFor(assertCentered)
   await expect(canvas.getByRole('button', { name: '关闭字幕内容面板' })).toHaveFocus()
+  fireEvent.wheel(content, { deltaY: -500 })
   content.scrollTop = 0
   await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toBeNull())
   await userEvent.click(locate)
@@ -341,6 +392,7 @@ LocateCurrent.test('centers again when returning to the active timeline and pres
     expect(Math.abs((current.top + current.bottom - bounds.top - bounds.bottom) / 2)).toBeLessThan(2)
   }
   await waitFor(assertCentered)
+  fireEvent.wheel(content, { deltaY: -500 })
   content.scrollTop = 0
   await userEvent.click(canvas.getByRole('button', { name: '前进 1 分钟' }))
   await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toBeNull())
