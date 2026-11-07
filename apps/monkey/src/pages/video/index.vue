@@ -67,11 +67,13 @@
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
               <MagnetDownload
+                v-if="preferences.showMagnetDownload"
                 :cid="fileReady ? DataFileInfo.state.parent_id : undefined"
                 :path="DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []"
               />
 
               <UploadButton
+                v-if="preferences.showUploadTasks"
                 :tasks="uploads.tasks.value"
                 :scanning="uploads.scanning.value"
                 player

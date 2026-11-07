@@ -194,6 +194,24 @@ const PlayerPreferences = defineComponent({
             <section aria-label="控制栏">
               <div class={preferenceStyles.group}>
                 <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>显示磁力下载</span>
+                  <input
+                    type="checkbox"
+                    class="toggle toggle-sm toggle-primary"
+                    checked={preferences.value.showMagnetDownload}
+                    onChange={event => preferences.value.showMagnetDownload = (event.target as HTMLInputElement).checked}
+                  />
+                </label>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>显示上传任务</span>
+                  <input
+                    type="checkbox"
+                    class="toggle toggle-sm toggle-primary"
+                    checked={preferences.value.showUploadTasks}
+                    onChange={event => preferences.value.showUploadTasks = (event.target as HTMLInputElement).checked}
+                  />
+                </label>
+                <label class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示文件操作</span>
                   <input
                     type="checkbox"

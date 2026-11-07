@@ -35,6 +35,8 @@ const meta = preview.meta({
         preferences.value = {
           ...saved,
           showFileActions: true,
+          showMagnetDownload: true,
+          showUploadTasks: true,
           autoPlay: true,
           autoPlayNext: true,
           autoPlayNextCountdownSeconds: 5,

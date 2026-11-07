@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   file: true,
   playlist: true,
   showFileActions: true,
+  showMagnetDownload: true,
+  showUploadTasks: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
   rename: vi.fn(),
@@ -24,6 +26,8 @@ beforeEach(() => {
   state.file = true
   state.playlist = true
   state.showFileActions = true
+  state.showMagnetDownload = true
+  state.showUploadTasks = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
   state.contextMenuGroups = undefined
   state.rename.mockReset()
@@ -108,6 +112,8 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
     usePlayerPreferences: () => ref({
       showPlaylist: false,
       showFileActions: state.showFileActions,
+      showMagnetDownload: state.showMagnetDownload,
+      showUploadTasks: state.showUploadTasks,
       volume: 100,
       muted: false,
       playbackRate: 1,
@@ -280,6 +286,22 @@ it('关闭文件操作时保留其他顶部控件及完整右键文件操作', a
     '文件信息',
     '删除',
   ])
+})
+
+it.each([
+  { magnet: false, uploads: true },
+  { magnet: true, uploads: false },
+  { magnet: false, uploads: false },
+])('控制磁力下载和上传任务入口独立显示：$magnet / $uploads', async ({ magnet, uploads }) => {
+  state.showMagnetDownload = magnet
+  state.showUploadTasks = uploads
+  const root = document.createElement('div')
+  root.innerHTML = await render()
+
+  expect(!!root.querySelector('button[aria-label="磁力下载"]')).toBe(magnet)
+  expect(!!root.querySelector('button[aria-label="打开上传任务"]')).toBe(uploads)
+  expect(root.querySelector('button[aria-label="播放列表"]')).not.toBeNull()
+  expect(root.querySelector('button[aria-label="文件信息"]')).not.toBeNull()
 })
 
 it('keeps improve visible but disabled at the root directory', async () => {

@@ -173,16 +173,18 @@ it.each([undefined, { volume: 35 }])('新用户及已有播放器偏好默认显
     localStorage.setItem('115Master_user_settings', JSON.stringify({ player }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
 
-  expect(usePlayerPreferences().value.showFileActions).toBe(true)
+  expect(usePlayerPreferences().value).toMatchObject({ showFileActions: true, showMagnetDownload: true, showUploadTasks: true })
 })
 
 it('关闭文件操作后统一持久化，重新打开播放器仍保留选择', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   usePlayerPreferences().value.showFileActions = false
+  usePlayerPreferences().value.showMagnetDownload = false
+  usePlayerPreferences().value.showUploadTasks = false
   await nextTick()
 
-  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.showFileActions).toBe(false)
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player).toMatchObject({ showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
-  expect(reopened.usePlayerPreferences().value.showFileActions).toBe(false)
+  expect(reopened.usePlayerPreferences().value).toMatchObject({ showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
 })
