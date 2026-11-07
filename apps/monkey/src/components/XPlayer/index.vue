@@ -4,7 +4,6 @@
     :class="[
       styles.root,
       { [styles.fullscreen]: fullscreen.isFullscreen },
-      ctx.subtitles.panelOpen.value && !fullscreen.isFullscreen.value && 'min-h-[36rem] sm:min-h-0',
     ]"
   >
     <PopupHost class="contents" @active-change="handlePopupActive">
@@ -95,6 +94,9 @@
             恢复播放
           </Button>
         </div>
+        <template #drawer>
+          <slot name="sideDrawer" />
+        </template>
       </PlayerViewport>
     </PopupHost>
   </div>
@@ -152,6 +154,7 @@ defineSlots<{
   /** 头部右侧插槽 */
   headerRight: (props: { ctx: PlayerContext }) => void
   overlay?: () => void
+  sideDrawer?: () => void
 }>()
 
 const styles = clsx({

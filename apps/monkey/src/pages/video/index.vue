@@ -125,6 +125,23 @@
           <template v-if="countdownRemaining !== null" #overlay>
             <NextEpisodeCountdown :remaining="countdownRemaining" :duration="countdownDuration" autofocus @cancel="cancelCountdown" @next="playCountdownNext" />
           </template>
+          <template #sideDrawer>
+            <Drawer
+              v-model:open="preferences.showPlaylist"
+              label="播放列表"
+              size="md"
+              overlay-handle
+              class="x-player-side-drawer app-playlist-drawer [&.ui-drawer--bottom]:[--app-playlist-handle-space:var(--ui-drawer-handle-size)]"
+              data-app-xplayer-shortcuts
+            >
+              <Playlist
+                :pick-code="params.pickCode.value"
+                :playlist="DataPlaylist"
+                @play="handleChangeVideo"
+                @close="handleClosePlaylist"
+              />
+            </Drawer>
+          </template>
         </XPlayer>
         <VideoSourceStatus
           class="ui-z-raised absolute max-w-[calc(100%-2rem)]"
@@ -142,22 +159,6 @@
       <!-- 电影信息 -->
       <MovieInfo :movie-infos="DataMovieInfo" />
     </div>
-
-    <Drawer
-      v-model:open="preferences.showPlaylist"
-      label="播放列表"
-      size="md"
-      overlay-handle
-      class="app-playlist-drawer [&.ui-drawer--bottom]:[--app-playlist-handle-space:var(--ui-drawer-handle-size)]"
-      data-app-xplayer-shortcuts
-    >
-      <Playlist
-        :pick-code="params.pickCode.value"
-        :playlist="DataPlaylist"
-        @play="handleChangeVideo"
-        @close="handleClosePlaylist"
-      />
-    </Drawer>
   </div>
 </template>
 

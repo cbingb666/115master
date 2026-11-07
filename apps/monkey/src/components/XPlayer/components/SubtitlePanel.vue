@@ -1,7 +1,7 @@
 <template>
   <aside
     :aria-label="previewVisible ? '字幕预览' : '字幕'"
-    class="x-player-settings-surface x-player-subtitle-surface ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
+    class="x-player-settings-surface x-player-subtitle-surface flex h-full min-h-0 w-full flex-col overflow-hidden"
     @keydown.esc.stop.prevent="subtitles.closePanel"
     @keyup.esc.stop
   >

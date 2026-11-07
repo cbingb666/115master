@@ -12,8 +12,6 @@ export function useFullscreen(ctx: PlayerContext) {
   const showPlaylist = ctx.rootPropsVm.showPlaylist
   /** 是否全屏 */
   const isFullscreen = shallowRef(false)
-  /** 全屏前播放列表状态 */
-  const prevShowPlaylist = shallowRef(false)
   /** 监听全屏变化 */
   const handleFullscreenChange = () => {
     isFullscreen.value = !!document.fullscreenElement
@@ -27,17 +25,10 @@ export function useFullscreen(ctx: PlayerContext) {
       if (!document.fullscreenElement) {
         window.scrollTo(0, 0)
         await document.documentElement.requestFullscreen()
-        prevShowPlaylist.value = showPlaylist.value
-        if (showPlaylist.value) {
-          showPlaylist.value = false
-        }
       }
       // 退出全屏
       else {
         await document.exitFullscreen()
-        if (prevShowPlaylist.value) {
-          showPlaylist.value = true
-        }
       }
     }
     catch (error) {

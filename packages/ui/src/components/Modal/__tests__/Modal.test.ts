@@ -84,3 +84,17 @@ it('discards an unfinished backdrop gesture when reopened', async () => {
   expect(modal.open.value).toBe(true)
   expect(modal.close).not.toHaveBeenCalled()
 })
+
+it('reopens when closing is interrupted', async () => {
+  const modal = await mount()
+  modal.dialog.style.transitionDuration = '300ms'
+  modal.dialog.style.transitionDelay = '0ms'
+  modal.open.value = false
+  await vi.waitFor(() => expect(modal.dialog.dataset.uiModalState).toBe('closing'))
+  modal.open.value = true
+  await vi.waitFor(() => expect(modal.dialog.dataset.uiModalState).toBe('open'))
+  expect(modal.dialog.open).toBe(true)
+  expect(modal.input.value).toBe('Draft')
+  modal.open.value = false
+  await vi.waitFor(() => expect(modal.dialog.open).toBe(false))
+})

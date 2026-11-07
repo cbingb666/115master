@@ -420,8 +420,11 @@ export const ModalRoot = defineComponent({
         return
       if (open) {
         host.cancel(id)
-        if (active)
+        if (active) {
+          if (state.value === 'closing')
+            void enter(false)
           return
+        }
         show()
         return
       }

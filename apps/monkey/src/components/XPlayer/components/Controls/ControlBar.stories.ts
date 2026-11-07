@@ -1,6 +1,6 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import type { VideoSource, XPlayerProps } from '../../types'
-import { PopupHost, useModal } from '@115master/ui'
+import { Drawer, PopupHost, useModal } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, onScopeDispose, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -28,11 +28,11 @@ const onlineSubtitleTitles = [
   '山海之间.S01E02.English.SDH',
 ]
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean, playlistDrawer: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false },
+  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false, playlistDrawer: false },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -42,7 +42,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     },
   },
   render: args => ({
-    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle },
+    components: { BackButton, Drawer, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle },
     setup() {
       const modal = useModal()
       const router = createRouter({
@@ -68,6 +68,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         },
       } as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
       const root = shallowRef<HTMLDivElement | null>(null)
+      const playlistOpen = ref(false)
       const props = shallowReactive<XPlayerProps>({
         sources: ref<VideoSource[]>(args.qualities
           ? [
@@ -196,7 +197,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         ctx.controls.setHasOpenPopup(value)
         ctx.controls.setDisabledHideOnMouseLeave(value)
       }
-      return { args, root, core, active, ctx, file, playlist, openedPreferences }
+      return { args, root, core, active, ctx, file, playlist, openedPreferences, playlistOpen }
     },
     template: `
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
@@ -208,12 +209,17 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
                 <template #leading><BackButton /></template>
                 <template #left><HeaderInfo :file-info="file" :playlist="playlist" /></template>
                 <template #details><HeaderTags :file-info="file" :playlist="playlist" /></template>
-                <template #right><span class="text-sm text-white/60">播放器</span></template>
+                <template #right><button v-if="args.playlistDrawer" @click="playlistOpen = true">打开播放列表</button><span v-else class="text-sm text-white/60">播放器</span></template>
               </ControlHeader>
               <ControlMask />
               <Subtitle />
               <ControlBar />
             </Controls>
+            <template #drawer>
+              <Drawer v-if="args.playlistDrawer" v-model:open="playlistOpen" label="播放列表" class="x-player-side-drawer">
+                <button @click="playlistOpen = false">关闭播放列表</button>
+              </Drawer>
+            </template>
           </PlayerViewport>
         </PopupHost>
         <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
@@ -588,6 +594,39 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
 })
 
 export const Subtitles = meta.story({ name: '字幕选择与阅读', args: { subtitles: true } })
+
+export const PlaylistDrawer = meta.story({ name: '播放列表弹层', args: { playlistDrawer: true } })
+
+PlaylistDrawer.test('moves the player with the playlist drawer on wide and narrow screens', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    for (const width of [1280, 390]) {
+      await page.viewport(width, 844)
+      const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+      const before = viewport.getBoundingClientRect()
+      await userEvent.click(canvas.getByRole('button', { name: '打开播放列表' }))
+      const dialog = await canvas.findByRole('dialog', { name: '播放列表' })
+      await expect(dialog).toHaveAttribute('data-ui-drawer-placement', width >= 640 ? 'end' : 'bottom')
+      await waitFor(() => expect(dialog).toHaveAttribute('data-ui-drawer-state', 'open'))
+      await Promise.allSettled(dialog.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getAnimations().map(animation => animation.finished))
+      const panel = dialog.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getBoundingClientRect()
+      const after = viewport.getBoundingClientRect()
+      expect(Math.abs((width >= 640 ? before.width - after.width - panel.width : before.height - after.height - panel.height))).toBeLessThan(2)
+      await userEvent.click(within(dialog).getByRole('button', { name: '关闭播放列表' }))
+      await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false))
+      await waitFor(() => {
+        const restored = viewport.getBoundingClientRect()
+        expect(Math.abs(restored.width - before.width)).toBeLessThan(1)
+        expect(Math.abs(restored.height - before.height)).toBeLessThan(1)
+      })
+    }
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
 export const SubtitleLoading = meta.story({ name: '字幕查找中', args: { subtitles: true, subtitleState: 'loading' } })
 export const SubtitleInitialLoading = meta.story({ name: '首次查找字幕', args: { subtitleState: 'loading' } })
 export const SubtitleFailure = meta.story({ name: '字幕获取失败', args: { subtitleState: 'failed' } })
@@ -633,8 +672,59 @@ async function openSubtitlePanel(canvasElement: HTMLElement) {
   const entry = more.getByRole('button', { name: '字幕' })
   await expect(entry).toBeEnabled()
   await userEvent.click(entry)
-  return within(await canvas.findByRole('complementary', { name: '字幕' }))
+  const panel = await canvas.findByRole('complementary', { name: '字幕' })
+  const drawer = panel.closest<HTMLDialogElement>('dialog')!
+  await waitFor(() => expect(drawer.dataset.uiDrawerState).toBe('open'))
+  await Promise.allSettled(drawer.querySelector<HTMLElement>('[data-ui-drawer-panel]')!.getAnimations().map(animation => animation.finished))
+  await waitFor(() => {
+    const list = panel.querySelector('ul')
+    if (list && list.style.height !== '0px')
+      expect(list.querySelector('li')).not.toBeNull()
+  })
+  return within(panel)
 }
+
+Subtitles.test('moves the player with the subtitle drawer and restores it on Escape', async ({ canvasElement }) => {
+  const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+  const before = viewport.getBoundingClientRect()
+  const panel = await openSubtitlePanel(canvasElement)
+  const dialog = panel.getByRole('heading', { name: '字幕' }).closest<HTMLDialogElement>('dialog')!
+  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  await expect(dialog).toHaveAttribute('data-ui-drawer-placement', matchMedia('(min-width: 40rem)').matches ? 'end' : 'bottom')
+  await waitFor(() => {
+    const current = viewport.getBoundingClientRect()
+    expect(matchMedia('(min-width: 40rem)').matches ? current.width : current.height)
+      .toBeLessThan(matchMedia('(min-width: 40rem)').matches ? before.width : before.height)
+  })
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(dialog.open).toBe(false))
+  await waitFor(() => {
+    const restored = viewport.getBoundingClientRect()
+    expect(Math.abs(restored.width - before.width)).toBeLessThan(1)
+    expect(Math.abs(restored.height - before.height)).toBeLessThan(1)
+  })
+})
+
+Subtitles.test('pushes the player above the bottom subtitle drawer on a narrow screen', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(390, 844)
+    const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+    const height = viewport.getBoundingClientRect().height
+    const panel = await openSubtitlePanel(canvasElement)
+    const dialog = panel.getByRole('heading', { name: '字幕' }).closest<HTMLDialogElement>('dialog')!
+    await expect(dialog).toHaveAttribute('data-ui-drawer-placement', 'bottom')
+    await waitFor(() => expect(viewport.getBoundingClientRect().height).toBeLessThan(height))
+    await expect(panel.getByRole('button', { name: '关闭字幕面板' })).toBeVisible()
+    await userEvent.click(panel.getByRole('button', { name: '关闭字幕面板' }))
+    await waitFor(() => expect(dialog.open).toBe(false))
+    await waitFor(() => expect(Math.abs(viewport.getBoundingClientRect().height - height)).toBeLessThan(1))
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
 
 Subtitles.test('keeps the display switch and subtitle actions in the header', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)

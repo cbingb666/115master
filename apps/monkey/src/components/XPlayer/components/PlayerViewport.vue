@@ -1,20 +1,24 @@
 <template>
-  <div class="flex min-h-0 min-w-0 flex-col sm:flex-row">
-    <div ref="viewport" class="@container/player relative min-h-0 min-w-0 flex-1" data-app-player-viewport>
+  <div class="x-player-viewport-layout min-h-0 min-w-0">
+    <div ref="viewport" class="x-player-viewport @container/player relative min-h-0 min-w-0" data-app-player-viewport>
       <slot />
     </div>
-    <div
-      v-if="subtitles.panelOpen.value"
-      class="h-[65%] min-h-0 w-full shrink-0 cursor-auto sm:h-full sm:w-96 sm:max-w-[45%]"
-      @keydown.stop
-      @keyup.stop
+    <Drawer
+      :open="subtitles.panelOpen.value"
+      label="字幕"
+      class="x-player-side-drawer"
+      data-app-xplayer-shortcuts
+      @update:open="open => !open && subtitles.closePanel()"
+      @closed="restoreFallbackFocus"
     >
-      <SubtitlePanel />
-    </div>
+      <SubtitlePanel @keydown.stop @keyup.stop />
+    </Drawer>
+    <slot name="drawer" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { Drawer } from '@115master/ui'
 import { nextTick, onScopeDispose, useTemplateRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -24,26 +28,69 @@ const { subtitles, eventMitt } = usePlayerContext()
 const viewport = useTemplateRef('viewport')
 let returnFocus: HTMLElement | undefined
 
-function rememberTimelineEntry() {
-  if (document.activeElement instanceof HTMLElement)
-    returnFocus = document.activeElement
+function rememberFocus() {
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
 }
 
-eventMitt.on(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberTimelineEntry)
-onScopeDispose(() => eventMitt.off(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberTimelineEntry))
-
-watch(subtitles.panelOpen, async (open) => {
-  if (open) {
-    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-    return
-  }
-  await nextTick()
-  if (subtitles.panelOpen.value)
-    return
-  const target = returnFocus?.isConnected && returnFocus.getClientRects().length
-    ? returnFocus
-    : viewport.value?.querySelector<HTMLButtonElement>('[aria-label="更多"]')
-  target?.focus({ preventScroll: true })
-  returnFocus = undefined
+eventMitt.on(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberFocus)
+onScopeDispose(() => eventMitt.off(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberFocus))
+watch(subtitles.panelOpen, (open) => {
+  if (open)
+    rememberFocus()
 }, { flush: 'sync' })
+
+async function restoreFallbackFocus() {
+  await nextTick()
+  if (!subtitles.panelOpen.value && (!returnFocus?.isConnected || !returnFocus.getClientRects().length))
+    viewport.value?.querySelector<HTMLButtonElement>('[aria-label="更多"]')?.focus({ preventScroll: true })
+  returnFocus = undefined
+}
 </script>
+
+<style>
+.x-player-viewport-layout {
+  --x-player-drawer-duration: 300ms;
+  --x-player-drawer-width: min(32rem, 45vw);
+  --x-player-drawer-height: min(32rem, 60dvh);
+}
+
+.x-player-viewport {
+  width: 100%;
+  height: 100%;
+  transition:
+    width var(--x-player-drawer-duration) var(--ui-ease-exit),
+    height var(--x-player-drawer-duration) var(--ui-ease-exit);
+}
+
+.x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
+  height: max(0px, calc(100% - var(--x-player-drawer-height)));
+  transition-timing-function: var(--ui-ease-enter);
+}
+
+.x-player-side-drawer {
+  --ui-drawer-duration: var(--x-player-drawer-duration);
+  --ui-drawer-size: var(--x-player-drawer-height);
+}
+
+/* Use reversible transitions so a close interrupted by reopening does not jump. */
+.x-player-side-drawer .ui-drawer__panel {
+  animation: none;
+}
+
+@media (min-width: 40rem) {
+  .x-player-side-drawer {
+    --ui-drawer-size: var(--x-player-drawer-width);
+  }
+
+  .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
+    width: max(0px, calc(100% - var(--x-player-drawer-width)));
+    height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-player-viewport-layout {
+    --x-player-drawer-duration: 0ms;
+  }
+}
+</style>
