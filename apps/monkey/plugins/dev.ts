@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import process from 'node:process'
 
 function readGitBranch(): string {
@@ -32,7 +33,8 @@ export function derivePort(directory: string, base = 5180, range = 200): number 
 
 export function detectBranch(): string {
   try {
-    return sanitizeBranch(readGitBranch())
+    const branch = readGitBranch()
+    return branch === 'HEAD' ? branch : sanitizeBranch(branch)
   }
   catch (e) {
     console.warn('[monkey-dev] git branch detection failed:', e)
@@ -41,7 +43,9 @@ export function detectBranch(): string {
 }
 
 function devName(branch: string): string {
-  return branch ? `115Master-${branch}` : '115Master'
+  if (branch === 'HEAD')
+    return `115M-head-${createHash('sha256').update(process.cwd()).digest('hex')}`
+  return branch ? `115M-${branch}` : '115M'
 }
 
 function devServer(branchPort?: string) {

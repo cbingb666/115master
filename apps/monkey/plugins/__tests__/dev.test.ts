@@ -36,6 +36,16 @@ describe('devConfig', () => {
     expect(first.server.strictPort).toBe(false)
   })
 
+  it('names detached worktrees distinctly and consistently', () => {
+    const first = devConfig().userscript.name
+    expect(devConfig().userscript.name).toBe(first)
+    expect(devConfig('5260').userscript.name).toBe(first)
+    expect(first).toMatch(/^115M-head-[a-f0-9]{64}$/)
+
+    vi.mocked(process.cwd).mockReturnValue('/workspace/second/apps/monkey')
+    expect(devConfig().userscript.name).not.toBe(first)
+  })
+
   it('keeps the worktree port when a branch is created', () => {
     const detached = devConfig()
     vi.mocked(childProcess.spawnSync).mockReturnValue({
@@ -48,7 +58,34 @@ describe('devConfig', () => {
     })
 
     expect(devConfig().server.port).toBe(detached.server.port)
-    expect(devConfig().userscript.name).toBe('115Master-codex-fix')
+    expect(devConfig().userscript.name).toBe('115M-codex-fix')
+  })
+
+  it('keeps branch naming for a branch named head', () => {
+    vi.mocked(childProcess.spawnSync).mockReturnValue({
+      pid: 0,
+      output: [],
+      stdout: 'head\n',
+      stderr: '',
+      status: 0,
+      signal: null,
+    })
+
+    expect(devConfig().userscript.name).toBe('115M-head')
+  })
+
+  it('uses the short name when Git detection fails', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(childProcess.spawnSync).mockReturnValue({
+      pid: 0,
+      output: [],
+      stdout: '',
+      stderr: 'git error',
+      status: 1,
+      signal: null,
+    })
+
+    expect(devConfig().userscript.name).toBe('115M')
   })
 
   it('honors an explicit port without silently switching it', () => {
