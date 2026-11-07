@@ -19,9 +19,11 @@ const text: Record<string, string> = {
   other: '[Script Info]\nTitle: 海边来信\n\n[Events]\nDialogue: 0,0:01:08.50,0:01:11.20,Default,,0,0,0,,你还记得第一次来这里的时候吗？',
 }
 
-const longTranscript = Array.from({ length: 30 }, (_, index) => {
-  const minute = String(index).padStart(2, '0')
-  return `${index + 1}\n00:${minute}:00,000 --> 00:${minute}:01,000\n第 ${index + 1} 句台词`
+const longTranscript = Array.from({ length: 1000 }, (_, index) => {
+  const hour = String(Math.floor(index / 60)).padStart(2, '0')
+  const minute = String(index % 60).padStart(2, '0')
+  const extra = index === 2 ? `\n${'这是较长的字幕内容，需要在窄屏下换行。'.repeat(5)}` : ''
+  return `${index + 1}\n${hour}:${minute}:00,000 --> ${hour}:${minute}:01,000\n第 ${index + 1} 句台词${extra}`
 }).join('\n\n')
 
 const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' } }>().meta({
@@ -273,10 +275,13 @@ BetweenCues.test('marks the gap until seeking to the next cue', async ({ canvasE
   await expect(first.closest('li')).not.toHaveAttribute('aria-current')
   await expect(first.closest('li')).toContainElement(position)
   const next = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  await waitFor(() => {
+    const nextTop = next.closest('li')!.getBoundingClientRect().top
+    const marker = position.getBoundingClientRect()
+    expect(Math.abs(nextTop - first.closest('li')!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1)
+    expect(Math.abs((marker.top + marker.bottom) / 2 - nextTop)).toBeLessThanOrEqual(1)
+  })
   const nextTop = next.closest('li')!.getBoundingClientRect().top
-  await expect(nextTop - first.closest('li')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(1)
-  const marker = position.getBoundingClientRect()
-  await expect(Math.abs((marker.top + marker.bottom) / 2 - nextTop)).toBeLessThanOrEqual(1)
   const nextCue = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
   nextCue.focus()
   await userEvent.keyboard('{Enter}')
@@ -291,17 +296,18 @@ async function checkCurrentPositionCentered(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
   const locate = await canvas.findByRole('button', { name: '定位当前' })
   const content = canvas.getByRole('region', { name: '字幕正文' })
-  const target = content.querySelector<HTMLElement>('[aria-current="time"]')!
   const pageScroll = window.scrollY
   const assertCentered = () => {
     const bounds = content.getBoundingClientRect()
+    const target = content.querySelector<HTMLElement>('[aria-current="time"]')!
+    expect(target).not.toBeNull()
     const current = target.getBoundingClientRect()
     expect(Math.abs((current.top + current.bottom - bounds.top - bounds.bottom) / 2)).toBeLessThan(2)
   }
   await waitFor(assertCentered)
   await expect(canvas.getByRole('button', { name: '关闭字幕内容面板' })).toHaveFocus()
   content.scrollTop = 0
-  await expect(target.getBoundingClientRect().top).toBeGreaterThan(content.getBoundingClientRect().bottom)
+  await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toBeNull())
   await userEvent.click(locate)
   await waitFor(assertCentered)
   await expect(locate).toHaveFocus()
@@ -337,8 +343,37 @@ LocateCurrent.test('centers again when returning to the active timeline and pres
   await waitFor(assertCentered)
   content.scrollTop = 0
   await userEvent.click(canvas.getByRole('button', { name: '前进 1 分钟' }))
-  await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toHaveTextContent('第 17 句台词'))
+  await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toBeNull())
   await expect(content.scrollTop).toBe(0)
+  await userEvent.click(canvas.getByRole('button', { name: '定位当前' }))
+  await waitFor(() => expect(content.querySelector('[aria-current="time"]')).toHaveTextContent('第 17 句台词'))
+})
+
+LocateCurrent.test('renders only nearby cues, reaches the end and keeps keyboard traversal across the rendered range', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const content = canvas.getByRole('region', { name: '字幕正文' })
+  await canvas.findByRole('button', { name: '定位当前' })
+  await waitFor(() => expect(within(content).getAllByRole('listitem').length).toBeLessThan(40))
+  content.scrollTop = content.scrollHeight
+  await waitFor(() => expect(within(content).getByText('第 1000 句台词')).toBeVisible())
+  const last = within(content).getByText('第 1000 句台词').closest('li')!
+  await expect(last).toHaveAttribute('aria-posinset', '1000')
+  await expect(last).toHaveAttribute('aria-setsize', '1000')
+  content.scrollTop = 0
+  await waitFor(() => expect(within(content).getByText('第 1 句台词')).toBeVisible())
+  const first = within(content).getByText('第 1 句台词').closest('li')!
+  const multiLine = within(content).getByText(/第 3 句台词/).closest('li')!
+  const following = within(content).getByText('第 4 句台词').closest('li')!
+  await waitFor(() => {
+    expect(multiLine.getBoundingClientRect().height).toBeGreaterThan(first.getBoundingClientRect().height)
+    expect(Math.abs(multiLine.getBoundingClientRect().bottom - following.getBoundingClientRect().top)).toBeLessThan(2)
+  })
+  const rows = within(content).getAllByRole('listitem')
+  const lastRendered = rows[rows.length - 1]!
+  const nextPosition = Number(lastRendered.getAttribute('aria-posinset')) + 1
+  within(lastRendered).getByRole('button').focus()
+  await userEvent.keyboard('{Tab}')
+  await waitFor(() => expect(document.activeElement?.closest('li')).toHaveAttribute('aria-posinset', String(nextPosition)))
 })
 
 export const OtherFormat = meta.story({ name: '无法解析的原文', args: { previewId: 'other' } })

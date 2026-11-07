@@ -1,16 +1,27 @@
 // @vitest-environment jsdom
 
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import SubtitlePreview from '../SubtitlePreview.vue'
 
 let app: ReturnType<typeof createApp> | undefined
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('aria-label') === '字幕正文' ? 640 : 72
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value(this: HTMLElement, options: ScrollToOptions) {
+    this.scrollTop = options.top ?? 0
+    this.dispatchEvent(new Event('scroll'))
+  } })
+})
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
 })
 
 it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {

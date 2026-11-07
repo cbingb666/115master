@@ -27,11 +27,11 @@ const onlineSubtitleTitles = [
   '山海之间.S01E02.English.SDH',
 ]
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false },
+  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -78,7 +78,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           ? [
               { id: 'zh', label: '简体中文', srclang: 'zh', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n你好\n\n2\n00:01:08,500 --> 00:01:11,200\n点击此句跳转']) },
               { id: 'en', label: 'English', srclang: 'en', kind: 'subtitles', format: 'srt', source: '本地', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\nHello\n\n2\n00:01:12,040 --> 00:01:14,600\nSeek to this line']) },
-              ...Array.from({ length: 6 }, (_, index) => ({ id: `sample-${index}`, label: index === 0 ? '34988241AA053A6EFD9E0F1E43B9EBB78192094E' : `示例字幕 ${index + 3}`, srclang: 'zh', kind: 'subtitles' as const, format: 'srt', source: 'Thunder', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n示例']) })),
+              ...Array.from({ length: args.virtualMany ? 300 : 6 }, (_, index) => ({ id: `sample-${index}`, label: index === 0 ? '34988241AA053A6EFD9E0F1E43B9EBB78192094E' : `示例字幕 ${index + 3}`, srclang: 'zh', kind: 'subtitles' as const, format: 'srt', source: 'Thunder', raw: new Blob(['1\n00:00:00,000 --> 00:00:01,000\n示例']) })),
             ]
           : []),
         subtitlesReady: ref(args.subtitleState !== 'loading'),
@@ -94,6 +94,9 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         subtitleSearchKeyword: args.searchOverflow ? '山海之间 第二集' : '示例视频',
         subtitleSearchKey: 'video',
         onSubtitleSearch: async (keyword, signal) => {
+          if (args.virtualMany) {
+            return { subtitles: Array.from({ length: 300 }, (_, index) => ({ id: `virtual-${index}`, label: `搜索字幕 ${index + 1}`, format: 'srt', source: 'Thunder', kind: 'subtitles' as const, srclang: 'zh', raw: new Blob(['1\n00:00:00,000 --> 00:00:02,000\n字幕台词']) })), failedSources: [] }
+          }
           if (args.searchOverflow) {
             return {
               subtitles: onlineSubtitleTitles.map((label, index) => ({
@@ -876,11 +879,11 @@ Subtitles.test('returns to the same list action while closing reading ends the t
   fireEvent.wheel(text, { deltaY: 120 })
   await expect(document.fullscreenElement).toBe(fullscreen)
   await expect(page.queryByRole('menu', { name: '播放器操作' })).not.toBeInTheDocument()
-  await waitFor(() => expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 0'))
+  await waitFor(() => expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874'))
   preview.getByRole('button', { name: '显示原文' }).focus()
   await userEvent.keyboard(' ')
-  await expect(preview.getByRole('button', { name: '显示时间轴' })).toBeVisible()
-  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 0')
+  await waitFor(() => expect(preview.getByRole('button', { name: '显示时间轴' })).toBeVisible())
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停 / 进度 874')
   await userEvent.click(preview.getByRole('button', { name: '返回字幕列表' }))
   const returned = within(await page.findByRole('complementary', { name: '字幕' }))
   await waitFor(() => expect(returned.getByRole('button', { name: '查看 示例字幕 8' })).toHaveFocus())
@@ -1507,7 +1510,7 @@ SubtitleOnlineSearch.test('searches by keyword, previews without switching, then
   await expect(await panel.findByText('在线搜索的台词')).toBeVisible()
   await expect(within(canvasElement).getByRole('status', { name: '设置状态' })).not.toHaveTextContent('字幕 新片名.简体中文')
   await userEvent.click(panel.getByRole('button', { name: '返回搜索结果' }))
-  await expect(await panel.findByRole('button', { name: '查看 新片名.简体中文' })).toHaveFocus()
+  await waitFor(() => expect(panel.getByRole('button', { name: '查看 新片名.简体中文' })).toHaveFocus())
   await userEvent.click(panel.getByRole('button', { name: '使用 新片名.简体中文' }))
   await waitFor(() => expect(within(canvasElement).getByRole('status', { name: '设置状态' })).toHaveTextContent('字幕 新片名.简体中文'))
   const selected = await panel.findByRole('button', { name: '使用 新片名.简体中文' })
@@ -1570,7 +1573,7 @@ SubtitleOnlineSearch.test('stops pending searches and recovers from a failed sea
   const input = await panel.findByRole('textbox', { name: '字幕关键词' })
   await userEvent.clear(input)
   await userEvent.type(input, '等待{Enter}')
-  await expect(await panel.findByText('正在搜索…')).toBeVisible()
+  await waitFor(() => expect(panel.getByText('正在搜索…')).toBeVisible())
   await expect(canvasElement.querySelector('[data-ui-progress]')).toBeInTheDocument()
   await userEvent.click(panel.getByRole('button', { name: '停止搜索' }))
   await expect(await panel.findByText(/搜索已停止/)).toBeVisible()
@@ -1614,6 +1617,56 @@ SubtitleOnlineSearch.test('keeps the playing subtitle when search content is inv
   await expect(panel.getByRole('button', { name: '使用中' })).toHaveAttribute('aria-disabled', 'true')
   await userEvent.click(panel.getByRole('button', { name: '返回搜索结果' }))
   await expect(await panel.findByRole('button', { name: '使用 有效.简体中文' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+export const SubtitleVirtualLists = meta.story({ name: '大量字幕与搜索结果', args: { subtitles: true, virtualMany: true } })
+
+SubtitleVirtualLists.test('virtualizes both lists and restores the selected result after preview', async ({ canvasElement }) => {
+  const panel = await openSubtitlePanel(canvasElement)
+  const scrollParent = (element: HTMLElement) => {
+    let parent = element.parentElement
+    while (parent && !['auto', 'scroll'].includes(getComputedStyle(parent).overflowY))
+      parent = parent.parentElement
+    if (!parent)
+      throw new Error('字幕列表缺少滚动容器')
+    return parent
+  }
+  const first = await panel.findByRole('button', { name: '查看 简体中文' })
+  const list = first.closest('ul')!
+  await expect(within(list).getAllByRole('listitem').length).toBeLessThan(50)
+  const listRows = within(list).getAllByRole('listitem')
+  const boundary = listRows[listRows.length - 1]!
+  const nextIndex = Number(boundary.getAttribute('aria-posinset')) + 1
+  within(boundary).getByRole('button', { name: /^使用 / }).focus()
+  await userEvent.keyboard('{Tab}')
+  await waitFor(() => expect(document.activeElement?.closest('li')).toHaveAttribute('aria-posinset', String(nextIndex)))
+  const listScroll = scrollParent(list)
+  listScroll.scrollTo({ top: listScroll.scrollHeight, behavior: 'instant' })
+  const last = await panel.findByRole('button', { name: '查看 示例字幕 302' })
+  await expect(last.closest('li')).toHaveAttribute('aria-setsize', '302')
+  await userEvent.click(last)
+  await userEvent.click(panel.getByRole('button', { name: '返回字幕列表' }))
+  await waitFor(() => expect(panel.getByRole('button', { name: '查看 示例字幕 302' })).toHaveFocus())
+  await userEvent.click(panel.getByRole('button', { name: '在线搜索' }))
+  await userEvent.click(panel.getByRole('button', { name: '搜索' }))
+  const result = await panel.findByRole('button', { name: '查看 搜索字幕 1' })
+  const results = result.closest('ul')!
+  await expect(within(results).getAllByRole('listitem').length).toBeLessThan(50)
+  const resultRows = within(results).getAllByRole('listitem')
+  const resultBoundary = resultRows[resultRows.length - 1]!
+  const nextResultIndex = Number(resultBoundary.getAttribute('aria-posinset')) + 1
+  within(resultBoundary).getByRole('button', { name: /^使用 / }).focus()
+  await userEvent.keyboard('{Tab}')
+  await waitFor(() => expect(document.activeElement?.closest('li')).toHaveAttribute('aria-posinset', String(nextResultIndex)))
+  const resultScroll = scrollParent(results)
+  resultScroll.scrollTo({ top: resultScroll.scrollHeight, behavior: 'instant' })
+  const lastResult = await panel.findByRole('button', { name: '查看 搜索字幕 300' })
+  await expect(lastResult.closest('li')).toHaveAttribute('aria-setsize', '300')
+  const offset = resultScroll.scrollTop
+  await userEvent.click(lastResult)
+  await userEvent.click(panel.getByRole('button', { name: '返回搜索结果' }))
+  await waitFor(() => expect(panel.getByRole('button', { name: '查看 搜索字幕 300' })).toHaveFocus())
+  await expect(scrollParent(panel.getByRole('button', { name: '查看 搜索字幕 300' }).closest('ul')!).scrollTop).toBeCloseTo(offset, 0)
 })
 
 export const SubtitleSearchOverflow = meta.story({ name: '在线搜索多条长标题', args: { subtitles: true, searchOverflow: true } })

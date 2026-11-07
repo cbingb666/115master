@@ -29,12 +29,17 @@
         <slot name="empty-actions" />
       </div>
     </div>
-    <ul ref="list" class="-mx-4 flex flex-col">
+    <ul ref="list" class="relative -mx-4" :style="{ height: `${virtualizer.getTotalSize()}px` }" @focusin="onFocusIn" @focusout="onFocusOut" @keydown="onKeydown">
       <li
-        v-for="item in subtitles.list.value"
-        :key="item.id"
-        class="x-player-subtitle-row relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4"
-        :class="subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10'"
+        v-for="{ row, item } in visibleItems"
+        :key="String(row.key)"
+        :ref="measure"
+        :data-index="row.index"
+        :aria-posinset="row.index + 1"
+        :aria-setsize="subtitles.list.value.length"
+        :style="{ transform: `translateY(${row.start - margin}px)` }"
+        class="x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4"
+        :class="[subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && subtitles.current.value?.id !== item.id && 'bg-base-content/[0.03]']"
         :data-selected="subtitles.current.value?.id === item.id"
       >
         <SubtitleDisplay :label="item.label" :format="item.format" :source="item.source" :selected="subtitles.current.value?.id === item.id" :preview-disabled="!item.raw && !item.url" preview-type="list" :preview-id="item.id" @preview="view(item)">
@@ -57,15 +62,21 @@
 <script setup lang="ts">
 import type { Subtitle } from '@/components/XPlayer/types'
 import { Button } from '@115master/ui'
-import { computed, nextTick, onMounted, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning.vue'
+import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
 const emit = defineEmits<{ preview: [subtitle: Subtitle, scrollTop: number], selected: [] }>()
 const { subtitles, rootProps } = usePlayerContext()
 const list = useTemplateRef('list')
+const scroll = shallowRef<HTMLElement>()
+const items = computed(() => subtitles.list.value)
+const { virtualizer, margin, focused, measure, updateMargin, onFocusIn, onFocusOut, onKeydown } = useSubtitleVirtualList(items, scroll, list, item => item.id)
+const visibleItems = computed(() => virtualizer.value.getVirtualItems().map(row => ({ row, item: items.value[row.index]! })))
+let restored = false
 const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
 const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
 
@@ -81,24 +92,21 @@ async function select(subtitle: Subtitle | null) {
   }
 }
 
-onMounted(() => {
-  const selected = list.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.closest('li')
-  const container = scrollContainer()
-  if (!container)
-    return
-
-  /** 首次绘制前完成定位；只操作最近的滚动容器，避免连带滚动播放器或宿主页面。 */
-  const bounds = container.getBoundingClientRect()
-  /** 弹窗入场时可能整体缩放，先把屏幕坐标还原为滚动容器的布局坐标。 */
-  const scale = bounds.height / container.offsetHeight
-  container.scrollTo({
-    top: selected
-      ? container.scrollTop + (selected.getBoundingClientRect().top - bounds.top) / scale
-      - container.clientTop - (container.clientHeight - selected.offsetHeight) / 2
-      : 0,
-    behavior: 'instant',
-  })
+onMounted(async () => {
+  scroll.value = scrollContainer()
+  await nextTick()
+  updateMargin()
 })
+let positioned = false
+watch(() => virtualizer.value.scrollRect?.height, (height) => {
+  if (!height || positioned)
+    return
+  positioned = true
+  const index = items.value.findIndex(item => item.id === subtitles.current.value?.id)
+  if (!restored && index >= 0)
+    virtualizer.value.scrollToIndex(index, { align: 'center' })
+}, { flush: 'post' })
+watch([() => subtitles.loadError.value, () => items.value.length], () => void nextTick(updateMargin))
 
 function view(subtitle: Subtitle) {
   emit('preview', subtitle, scrollContainer()?.scrollTop ?? 0)
@@ -111,11 +119,31 @@ function scrollContainer() {
   }
 }
 
-function restore(state: { id: string, scrollTop: number }) {
-  scrollContainer()?.scrollTo({ top: state.scrollTop, behavior: 'instant' })
-  const trigger = [...list.value?.querySelectorAll<HTMLElement>('[data-app-subtitle-preview]') ?? []]
-    .find(element => element.dataset.appSubtitlePreview === state.id)
-  trigger?.focus({ preventScroll: true })
+async function restore(state: { id: string, scrollTop: number }) {
+  restored = true
+  await nextTick()
+  scroll.value = scrollContainer()
+  updateMargin()
+  const index = items.value.findIndex(item => item.id === state.id)
+  if (index >= 0)
+    focused.value = index
+  for (let frame = 0; frame < 10; frame++) {
+    await nextTick()
+    if (scroll.value && virtualizer.value.scrollRect?.height && virtualizer.value.getTotalSize())
+      break
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  }
+  scroll.value?.scrollTo({ top: state.scrollTop, behavior: 'instant' })
+  for (let frame = 0; frame < 10; frame++) {
+    await nextTick()
+    const trigger = [...list.value?.querySelectorAll<HTMLElement>('[data-app-subtitle-preview]') ?? []]
+      .find(element => element.dataset.appSubtitlePreview === state.id)
+    if (trigger) {
+      trigger.focus({ preventScroll: true })
+      return
+    }
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  }
 }
 
 defineExpose({ restore })

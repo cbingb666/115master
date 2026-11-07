@@ -2,7 +2,7 @@
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import type { Subtitle, XPlayerProps } from '../../../types'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref, shallowRef } from 'vue'
 import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
@@ -11,10 +11,21 @@ import { useSubtitleSearch } from '../../../hooks/useSubtitleSearch'
 import SubtitleSearch from '../SubtitleSearch.vue'
 
 let app: ReturnType<typeof createApp> | undefined
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'LI' ? 68 : 640
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value(this: HTMLElement, options: ScrollToOptions) {
+    this.scrollTop = options.top ?? 0
+    this.dispatchEvent(new Event('scroll'))
+  } })
+})
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
 })
 
 function subtitle(id: string): Subtitle {

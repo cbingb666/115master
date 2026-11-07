@@ -2,18 +2,30 @@
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import type { Subtitle } from '../../../types'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import SubtitleSettings from '../SubtitleSettings.vue'
 
 let app: ReturnType<typeof createApp> | undefined
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'LI' ? 68 : 640
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value(this: HTMLElement, options: ScrollToOptions) {
+    this.scrollTop = options.top ?? 0
+    this.dispatchEvent(new Event('scroll'))
+  } })
+})
 afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
+  vi.restoreAllMocks()
+  delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
 })
 
-it('文件行通过查看台词进入预览，不切换正在使用的字幕', () => {
+it('文件行通过查看台词进入预览，不切换正在使用的字幕', async () => {
   const playing: Subtitle = { id: 'zh', label: '简体中文', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: new Blob(['中文字幕']) }
   const previewed: Subtitle = { id: 'en', label: 'English', format: 'srt', srclang: 'en', kind: 'subtitles', raw: new Blob(['English subtitles']) }
   const current = ref(playing)
@@ -35,11 +47,13 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', (
     },
   } as unknown as PlayerContext
   const host = document.createElement('div')
+  host.style.overflowY = 'auto'
   document.body.append(host)
   app = createApp({ render: () => h(SubtitleSettings, { onPreview: preview }) })
   app.provide(PlayerSymbol, context)
   app.mount(host)
 
+  await vi.waitFor(() => expect(host.querySelector('button[aria-label="查看 English"]')).not.toBeNull())
   const view = host.querySelector<HTMLButtonElement>('button[aria-label="查看 English"]')
   expect(view).not.toBeNull()
   expect(view!.textContent?.trim()).toBe('English')

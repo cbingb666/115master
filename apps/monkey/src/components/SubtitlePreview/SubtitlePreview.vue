@@ -38,7 +38,7 @@
       </div>
     </div>
 
-    <div ref="content" :class="scrollbar('sm')" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-1" :aria-busy="loading" role="region" aria-label="字幕正文" tabindex="0">
+    <div ref="content" :class="[scrollbar('sm'), mode !== 'cues' && 'py-1']" class="min-h-0 flex-1 overflow-auto overscroll-contain px-4" :aria-busy="loading" role="region" aria-label="字幕正文" tabindex="0">
       <div v-if="loading" role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
         <span class="loading loading-spinner loading-sm" aria-hidden="true" />
         字幕加载中…
@@ -49,18 +49,18 @@
           <Icon :name="I.SUBTITLES" aria-hidden="true" />
         </template>
       </Empty>
-      <ol v-else-if="mode === 'cues'" class="-mx-4">
-        <li v-for="(cue, index) in cues" :key="index" class="group even:bg-base-content/[0.03] relative flex items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none" :class="isCurrentCue(cue) ? 'bg-primary/15 hover:bg-primary/20' : canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10'" :aria-current="isCurrentCue(cue) ? 'time' : undefined">
+      <ol v-else-if="mode === 'cues'" class="relative -mx-4" :style="{ height: `${virtualizer.getTotalSize()}px` }" @focusin="onCueFocus" @focusout="onCueBlur" @keydown="onCueKeydown">
+        <li v-for="row in virtualRows" :key="String(row.key)" :ref="element => measureCue(element as HTMLElement | null)" :data-index="row.index" :aria-posinset="row.index + 1" :aria-setsize="cues.length" class="group absolute top-0 left-0 flex w-full items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none" :class="isCurrentCue(cues[row.index]!) ? 'bg-primary/15 hover:bg-primary/20' : [row.index % 2 === 1 && 'bg-base-content/[0.03]', canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10']" :style="{ transform: `translateY(${row.start}px)` }" :aria-current="isCurrentCue(cues[row.index]!) ? 'time' : undefined">
           <div class="min-w-0 flex-1 space-y-1.5">
-            <span class="app-font-time block text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cue) ? 'text-primary' : 'ui-text-muted'">{{ cue.start }} → {{ cue.end }}</span>
+            <span class="app-font-time block text-xs [overflow-wrap:anywhere]" :class="isCurrentCue(cues[row.index]!) ? 'text-primary' : 'ui-text-muted'">{{ cues[row.index]!.start }} → {{ cues[row.index]!.end }}</span>
             <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
-              {{ cue.text }}
+              {{ cues[row.index]!.text }}
             </span>
           </div>
-          <Button v-if="canSeek" size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" :aria-label="seekLabel(cue.start)" :aria-disabled="seekDisabled" :title="seekLabel(cue.start)" @click="!seekDisabled && $emit('seek', cue.startSeconds)">
+          <Button v-if="canSeek" size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" :aria-label="seekLabel(cues[row.index]!.start)" :aria-disabled="seekDisabled" :title="seekLabel(cues[row.index]!.start)" @click="!seekDisabled && $emit('seek', cues[row.index]!.startSeconds)">
             跳转
           </Button>
-          <p v-if="gapAfterCue === cue" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
+          <p v-if="gapAfterCue === cues[row.index]" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
             <span class="bg-primary h-1 w-8 shrink-0 rounded-full" aria-hidden="true" />
             <span class="bg-primary/40 h-px flex-1" aria-hidden="true" />
           </p>
@@ -87,9 +87,11 @@
 </template>
 
 <script setup lang="ts">
+import type { Range } from '@tanstack/vue-virtual'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import { Button, Empty, scrollbar, StatusFeedback } from '@115master/ui'
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { I, Icon } from '@/icons'
@@ -145,24 +147,50 @@ const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value 
   && (!!gapAfterCue.value || cues.value.some(isCurrentCue)))
 const header = useTemplateRef('header')
 const content = useTemplateRef('content')
+const focusedCue = shallowRef<number>()
+const locatingCue = shallowRef<number>()
+let movingFocus = false
+const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => {
+  const focused = focusedCue.value
+  const locating = locatingCue.value
+  return {
+    count: mode.value === 'cues' ? cues.value.length : 0,
+    getScrollElement: () => content.value ?? null,
+    estimateSize: () => 72,
+    overscan: 5,
+    rangeExtractor: (range: Range) => {
+      const indexes = defaultRangeExtractor(range)
+      for (const index of [focused, locating]) {
+        if (index !== undefined && index >= 0 && index < range.count && !indexes.includes(index))
+          indexes.push(index)
+      }
+      return indexes.sort((a, b) => a - b)
+    },
+  }
+}))
+const virtualRows = computed(() => virtualizer.value.getVirtualItems())
+let pendingInitialPosition = false
+let positionRevision = 0
+let locateRevision = 0
 
 watch(() => props.previewId, () => {
   initialView = undefined
+  focusedCue.value = undefined
 })
 watch(text, () => {
+  virtualizer.value.measure()
   if (content.value)
     content.value.scrollTop = 0
 })
 /** 进入时间轴或载入使用中的字幕后定位一次，不随播放进度反复抢回滚动位置。 */
 watch([mode, text, () => props.currentId], () => {
-  if (initialView) {
-    if (!loading.value && content.value) {
-      content.value.scrollTop = initialView.scrollTop
-      initialView = undefined
-    }
-    return
-  }
-  locateCurrent()
+  positionRevision++
+  pendingInitialPosition = true
+  void restoreInitialPosition()
+}, { flush: 'post' })
+watch(() => virtualizer.value.scrollRect?.height, () => {
+  if (pendingInitialPosition)
+    void restoreInitialPosition()
 }, { flush: 'post' })
 onMounted(async () => {
   await nextTick()
@@ -183,22 +211,92 @@ function seekLabel(time: string) {
   return props.canSeek ? `${seekAction.value}到 ${time}` : undefined
 }
 
-function locateCurrent() {
-  const container = content.value
-  const target = container?.querySelector<HTMLElement>('[aria-current="time"]')
-  if (!canLocateCurrent.value || !container || !target)
+async function restoreInitialPosition() {
+  if (!pendingInitialPosition || loading.value || !content.value)
     return
+  if (mode.value === 'cues' && !virtualizer.value.scrollRect?.height)
+    return
+  const revision = positionRevision
+  pendingInitialPosition = false
+  await nextTick()
+  if (!content.value || revision !== positionRevision)
+    return
+  if (initialView) {
+    content.value.scrollTop = initialView.scrollTop
+    initialView = undefined
+  }
+  else {
+    void locateCurrent()
+  }
+}
 
-  const bounds = container.getBoundingClientRect()
-  const scale = bounds.height / container.offsetHeight
-  if (!scale)
+function measureCue(element: HTMLElement | null) {
+  virtualizer.value.measureElement(element)
+}
+
+function onCueFocus(event: FocusEvent) {
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('li[data-index]')
+  focusedCue.value = row ? Number(row.dataset.index) : undefined
+}
+
+function onCueBlur(event: FocusEvent) {
+  if (!movingFocus && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+    focusedCue.value = undefined
+}
+
+async function onCueKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !props.canSeek)
     return
-  // 只滚动台词容器，并消除播放器缩放对居中位置的影响。
-  container.scrollTo({
-    top: container.scrollTop + (target.getBoundingClientRect().top - bounds.top) / scale
-      - container.clientTop - (container.clientHeight - target.offsetHeight) / 2,
-    behavior: 'instant',
-  })
+  const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('li[data-index]')
+  if (!row)
+    return
+  const index = Number(row.dataset.index) + (event.shiftKey ? -1 : 1)
+  if (index < 0 || index >= cues.value.length)
+    return
+  event.preventDefault()
+  movingFocus = true
+  focusedCue.value = index
+  virtualizer.value.scrollToIndex(index, { align: 'auto', behavior: 'auto' })
+  await nextTick()
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  content.value?.querySelector<HTMLButtonElement>(`li[data-index="${index}"] button`)?.focus({ preventScroll: true })
+  movingFocus = false
+}
+
+async function locateCurrent() {
+  const container = content.value
+  const gap = gapAfterCue.value
+  const index = gap ? cues.value.indexOf(gap) : cues.value.findIndex(isCurrentCue)
+  if (!canLocateCurrent.value || !container || index < 0)
+    return
+  const revision = ++locateRevision
+  locatingCue.value = index
+  try {
+    await nextTick()
+    if (revision !== locateRevision || content.value !== container || mode.value !== 'cues')
+      return
+    virtualizer.value.scrollToIndex(index, { align: 'center', behavior: 'auto' })
+    await nextTick()
+    for (let frame = 0; frame < 4; frame++)
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    if (revision !== locateRevision || content.value !== container || mode.value !== 'cues')
+      return
+    const row = container.querySelector<HTMLElement>(`li[data-index="${index}"]`)
+    const target = gap ? row?.querySelector<HTMLElement>('p[aria-current="time"]') : row
+    if (!target || (gap ? gapAfterCue.value !== gap : !isCurrentCue(cues.value[index]!)))
+      return
+    const bounds = container.getBoundingClientRect()
+    const scale = bounds.height / container.offsetHeight
+    if (!scale)
+      return
+    // 只滚动台词容器，并消除播放器缩放对居中位置的影响。
+    container.scrollTop += (target.getBoundingClientRect().top - bounds.top) / scale
+      - container.clientTop - (container.clientHeight - target.offsetHeight) / 2
+  }
+  finally {
+    if (revision === locateRevision)
+      locatingCue.value = undefined
+  }
 }
 
 function apply() {

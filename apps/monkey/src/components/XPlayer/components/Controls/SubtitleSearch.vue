@@ -18,7 +18,7 @@
     @apply="apply"
     @seek="seek"
   />
-  <div v-else class="flex h-full min-h-0 flex-col">
+  <div v-else ref="searchPanel" class="flex h-full min-h-0 flex-col">
     <SubtitlePanelHeader title="在线搜索" close-label="关闭字幕面板" can-return @back="$emit('back')" @close="$emit('close')" />
     <form class="shrink-0 space-y-2 px-4 pt-4 pb-3" @submit.prevent="run()">
       <div class="flex items-center gap-2">
@@ -60,8 +60,8 @@
           {{ error || '暂时无法获取字幕，请重试' }}
         </p>
         <template v-if="results.length">
-          <ul class="-mx-4 flex flex-col">
-            <li v-for="item in results" :key="item.id" class="x-player-subtitle-row relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4" :class="subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'even:bg-base-content/[0.03] hover:bg-base-content/5 dark:hover:bg-base-content/10'" :data-selected="subtitles.current.value?.id === item.id">
+          <ul ref="resultList" class="relative -mx-4" :style="{ height: `${virtualizer.getTotalSize()}px` }" @focusin="onFocusIn" @focusout="onFocusOut" @keydown="onKeydown">
+            <li v-for="{ row, item } in visibleItems" :key="String(row.key)" :ref="measure" :data-index="row.index" :aria-posinset="row.index + 1" :aria-setsize="results.length" :style="{ transform: `translateY(${row.start - margin}px)` }" class="x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4" :class="[subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && subtitles.current.value?.id !== item.id && 'bg-base-content/[0.03]']" :data-selected="subtitles.current.value?.id === item.id">
               <SubtitleDisplay :label="item.label" :format="item.format" :source="item.source" :selected="subtitles.current.value?.id === item.id" preview-type="search" :preview-id="item.id" @preview="openPreview(item.id)">
                 <template #meta-action>
                   <SubtitleUnavailableWarning v-if="subtitles.unavailableReason(item)" :label="item.label" :message="subtitles.unavailableReason(item)!" />
@@ -100,7 +100,7 @@
 <script setup lang="ts">
 import type { InputHandle } from '@115master/ui'
 import { Button, Empty, Input, Progress, scrollbar } from '@115master/ui'
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader.vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay.vue'
@@ -108,13 +108,18 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import SubtitleSourceWarning from './SubtitleSourceWarning.vue'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning.vue'
+import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
 defineEmits<{ back: [], close: [] }>()
 const { subtitles, subtitleSearch, playerCore } = usePlayerContext()
 const { keyword, searchedKeyword, results, loading, stopped, error, failedSources, run: search, cancel } = subtitleSearch
 const id = useId()
 const input = useTemplateRef<InputHandle>('input')
+const searchPanel = useTemplateRef('searchPanel')
 const resultsElement = useTemplateRef('resultsElement')
+const resultList = useTemplateRef('resultList')
+const { virtualizer, margin, focused, measure, updateMargin, onFocusIn, onFocusOut, onKeydown } = useSubtitleVirtualList(results, resultsElement, resultList, item => item.id)
+const visibleItems = computed(() => virtualizer.value.getVirtualItems().map(row => ({ row, item: results.value[row.index]! })))
 const previewId = shallowRef<string | null>(null)
 const seekDisabled = computed(() => {
   const core = playerCore.value
@@ -123,13 +128,19 @@ const seekDisabled = computed(() => {
 const initialSearch = shallowRef(!searchedKeyword.value)
 const applyFailure = shallowRef<{ id: string, message: string } | null>(null)
 let scrollTop = subtitleSearch.scrollTop.value
+let pendingRestore: { top: number } | undefined = { top: scrollTop }
 let disposed = false
 let searchRevision = 0
-onMounted(() => {
-  if (resultsElement.value)
-    resultsElement.value.scrollTop = scrollTop
-  input.value?.focus({ preventScroll: true })
-})
+watch([loading, stopped, error, failedSources], () => void nextTick(updateMargin))
+watch([resultsElement, resultList, () => virtualizer.value.getTotalSize(), () => virtualizer.value.scrollRect?.height, loading], ([element, track, height, viewport]) => {
+  if (!pendingRestore || !element || !track || !height || !viewport || (loading.value && initialSearch.value))
+    return
+  const restore = pendingRestore
+  pendingRestore = undefined
+  updateMargin()
+  element.scrollTop = restore.top
+}, { flush: 'post' })
+onMounted(() => input.value?.focus({ preventScroll: true }))
 onBeforeUnmount(() => {
   disposed = true
   previewId.value = null
@@ -160,16 +171,31 @@ function openPreview(id: string) {
   previewId.value = id
 }
 async function returnToResults() {
-  const previous = previewId.value
+  const id = previewId.value
+  pendingRestore = { top: scrollTop }
+  const index = results.value.findIndex(item => item.id === id)
+  if (index >= 0)
+    focused.value = index
   previewId.value = null
-  await nextTick()
-  if (resultsElement.value) {
-    resultsElement.value.scrollTop = scrollTop
-    Array.from(resultsElement.value.querySelectorAll<HTMLElement>('[data-app-search-preview]'))
-      .find(element => element.dataset.appSearchPreview === previous)
-      ?.focus({ preventScroll: true })
+  for (let frame = 0; frame < 30; frame++) {
+    await nextTick()
+    if (disposed || previewId.value)
+      return
+    if (document.activeElement && searchPanel.value?.contains(document.activeElement))
+      return
+    const target = [...resultsElement.value?.querySelectorAll<HTMLElement>('[data-app-search-preview]') ?? []]
+      .find(button => button.dataset.appSearchPreview === id)
+    if (target && virtualizer.value.scrollRect?.height) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      if (!disposed && !previewId.value && target.isConnected && (!document.activeElement || !searchPanel.value?.contains(document.activeElement))) {
+        target.focus({ preventScroll: true })
+        return
+      }
+    }
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   }
 }
+
 async function loadPreview(id: string) {
   const raw = results.value.find(item => item.id === id)?.raw
   if (!raw)
