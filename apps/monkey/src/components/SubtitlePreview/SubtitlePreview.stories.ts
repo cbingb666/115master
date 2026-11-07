@@ -297,13 +297,16 @@ BetweenCues.test('marks the gap until seeking to the next cue', async ({ canvasE
   await expect(position).toHaveTextContent('')
   const first = canvas.getByRole('button', { name: /^跳转到 00:01:08\.500/ })
   await expect(first.closest('li')).not.toHaveAttribute('aria-current')
-  await expect(first.closest('li')).toContainElement(position)
   const next = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })
+  await expect(next.closest('li')).toContainElement(position)
   await waitFor(() => {
     const nextTop = next.closest('li')!.getBoundingClientRect().top
     const marker = position.getBoundingClientRect()
     expect(Math.abs(nextTop - first.closest('li')!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1)
     expect(Math.abs((marker.top + marker.bottom) / 2 - nextTop)).toBeLessThanOrEqual(1)
+    const row = next.closest('li')!.getBoundingClientRect()
+    expect(Math.abs(marker.left - row.left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(marker.right - row.right)).toBeLessThanOrEqual(1)
   })
   const nextTop = next.closest('li')!.getBoundingClientRect().top
   const nextCue = canvas.getByRole('button', { name: /^跳转到 00:01:12\.040/ })

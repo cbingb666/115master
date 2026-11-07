@@ -88,8 +88,8 @@
           <Button v-if="canSeek" size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" :aria-label="seekLabel(cues[row.index]!.start)" :aria-disabled="seekDisabled" :title="seekLabel(cues[row.index]!.start)" @click="!seekDisabled && $emit('seek', cues[row.index]!.startSeconds)">
             跳转
           </Button>
-          <p v-if="gapAfterCue === cues[row.index]" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
-            <progress class="progress progress-primary h-1 w-full" :value="gapProgress" max="100" aria-hidden="true" />
+          <p v-if="gapBeforeCue === cues[row.index]" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute inset-x-0 top-0 flex h-1 -translate-y-1/2 items-center">
+            <progress class="progress progress-primary h-1 w-full [--radius-box:0px]" :value="gapProgress" max="100" aria-hidden="true" />
           </p>
         </li>
       </ol>
@@ -183,33 +183,27 @@ function cueParts(index: number) {
   parts.push({ text: value.slice(start) })
   return parts
 }
-const gapAfterCue = computed(() => {
+const gap = computed(() => {
   const time = props.currentTime
   if (props.currentId !== props.previewId || time === undefined || !Number.isFinite(time))
     return undefined
 
   let previous: SubtitlePreviewCue | undefined
-  let hasNext = false
+  let next: SubtitlePreviewCue | undefined
   for (const cue of cues.value) {
     if (cue.startSeconds <= time && time < cue.endSeconds)
       return undefined
-    if (cue.startSeconds > time)
-      hasNext = true
+    if (cue.startSeconds > time && (!next || cue.startSeconds < next.startSeconds))
+      next = cue
     if (cue.endSeconds <= time && (!previous || cue.endSeconds > previous.endSeconds))
       previous = cue
   }
-  return hasNext ? previous : undefined
+  return previous && next ? { previous, next, time } : undefined
 })
-const gapProgress = computed(() => {
-  const previous = gapAfterCue.value
-  const time = props.currentTime
-  if (!previous || time === undefined)
-    return 0
-  const nextStart = cues.value.reduce((next, cue) => cue.startSeconds > time ? Math.min(next, cue.startSeconds) : next, Infinity)
-  if (!Number.isFinite(nextStart))
-    return 0
-  return (time - previous.endSeconds) / (nextStart - previous.endSeconds) * 100
-})
+const gapBeforeCue = computed(() => gap.value?.next)
+const gapProgress = computed(() => gap.value
+  ? (gap.value.time - gap.value.previous.endSeconds) / (gap.value.next.startSeconds - gap.value.previous.endSeconds) * 100
+  : 0)
 const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
 let initialView = props.initialView
 const mode = computed<'cues' | 'raw'>({
@@ -217,7 +211,7 @@ const mode = computed<'cues' | 'raw'>({
   set: (value: 'cues' | 'raw') => preferredMode.value = value,
 })
 const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value
-  && (!!gapAfterCue.value || cues.value.some(isCurrentCue)))
+  && (!!gapBeforeCue.value || cues.value.some(isCurrentCue)))
 const header = useTemplateRef('header')
 const content = useTemplateRef('content')
 const searchButton = useTemplateRef('searchButton')
@@ -460,7 +454,7 @@ async function onCueKeydown(event: KeyboardEvent) {
 
 async function locateCurrent() {
   const container = content.value
-  const gap = gapAfterCue.value
+  const gap = gapBeforeCue.value
   const index = gap ? cues.value.indexOf(gap) : cues.value.findIndex(isCurrentCue)
   if (!canLocateCurrent.value || !container || index < 0)
     return
@@ -481,7 +475,7 @@ async function locateCurrent() {
       return
     const row = container.querySelector<HTMLElement>(`li[data-index="${index}"]`)
     const target = gap ? row?.querySelector<HTMLElement>('p[aria-current="time"]') : row
-    if (!target || (gap ? gapAfterCue.value !== gap : !isCurrentCue(cues.value[index]!)))
+    if (!target || (gap ? gapBeforeCue.value !== gap : !isCurrentCue(cues.value[index]!)))
       return
     const bounds = container.getBoundingClientRect()
     const scale = bounds.height / container.offsetHeight

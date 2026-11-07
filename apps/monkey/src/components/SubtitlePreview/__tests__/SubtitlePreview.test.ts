@@ -80,7 +80,7 @@ it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭�
   await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(4))
   const position = () => host.querySelector('p[aria-current="time"]')
   expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
-  expect(position()?.closest('li')?.textContent).toContain('第一句')
+  expect(position()?.closest('li')?.textContent).toContain('下一句')
   expect(position()?.querySelector('progress')?.value).toBe(0)
 
   for (const time of [6, 3.5, 2, 0, 11, undefined]) {
