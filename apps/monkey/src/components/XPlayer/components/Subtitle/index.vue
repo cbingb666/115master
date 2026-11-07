@@ -13,7 +13,7 @@
       @keydown.stop
       @keyup.stop
     >
-      <SubtitleText :text="currentText" :appearance="appearance" :class="appearance.style === 'background' && 'inline-block rounded-lg px-[0.3em] py-[0.05em]'" />
+      <SubtitleText :text="currentText" :appearance="appearance" class="inline-block rounded-lg px-[0.3em] py-[0.05em]" />
     </button>
   </div>
 </template>

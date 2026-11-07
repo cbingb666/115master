@@ -118,7 +118,10 @@ export interface SubtitleAppearance {
   unifiedStyle?: boolean
   size: number
   position: number
+  /** 旧版互斥样式，用于兼容已保存的设置。 */
   style: 'background' | 'outline'
+  backgroundEnabled?: boolean
+  outlineEnabled?: boolean
   outlineStyle?: 'classic' | 'soft' | 'comic' | 'raised'
   /** 底色透明度：0 为不透明，100 为完全透明。 */
   backgroundTransparency?: number

@@ -35,6 +35,14 @@ export const SUBTITLE_OUTLINE_STYLES = [
   { value: 'raised', label: '立体' },
 ] as const satisfies readonly { value: NonNullable<SubtitleAppearance['outlineStyle']>, label: string }[]
 
+export function subtitleBackgroundEnabled(appearance: SubtitleAppearance) {
+  return appearance.backgroundEnabled ?? appearance.style === 'background'
+}
+
+export function subtitleOutlineEnabled(appearance: SubtitleAppearance) {
+  return appearance.outlineEnabled ?? appearance.style === 'outline'
+}
+
 /** 缺少风格的旧描边沿用柔和效果。 */
 export function subtitleOutlineStyle(appearance: SubtitleAppearance) {
   if (!appearance.outlineStyle)
@@ -53,8 +61,8 @@ const outlineEffects = {
 export function subtitleTextStyle(appearance: SubtitleAppearance = DEFAULT_SUBTITLE_APPEARANCE): CSSProperties {
   return {
     color: appearance.textColor ?? DEFAULT_SUBTITLE_APPEARANCE.textColor,
-    backgroundColor: appearance.style === 'background' ? subtitleBackgroundColor(appearance.backgroundTransparency, appearance.backgroundColor) : 'transparent',
+    backgroundColor: subtitleBackgroundEnabled(appearance) ? subtitleBackgroundColor(appearance.backgroundTransparency, appearance.backgroundColor) : 'transparent',
     paintOrder: 'stroke fill',
-    ...(appearance.style === 'outline' ? outlineEffects[subtitleOutlineStyle(appearance)] ?? outlineEffects.classic : {}),
+    ...(subtitleOutlineEnabled(appearance) ? outlineEffects[subtitleOutlineStyle(appearance)] ?? outlineEffects.classic : {}),
   }
 }

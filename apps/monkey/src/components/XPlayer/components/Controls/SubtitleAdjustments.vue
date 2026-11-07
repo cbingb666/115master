@@ -54,19 +54,26 @@
           <SubtitleText text="这是一段字幕预览" :appearance="appearance" class="absolute left-1/2 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded px-2 py-1 text-center text-white" :style="{ fontSize: `${16 * appearance.size / 100}px`, bottom: `${appearance.position}px` }" />
         </div>
       </div>
-      <fieldset class="flex items-center gap-3 py-3">
-        <legend class="sr-only">
-          文字样式
-        </legend>
-        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0">文字样式</span>
-        <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
-          <label v-for="option in styleOptions" :key="option.value" class="relative cursor-pointer">
-            <input type="radio" :name="`${id}-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="appearance.style === option.value" @change="changeStyle(option.value)">
-            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
-          </label>
+      <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+        <label :for="`${id}-background`" class="subtitle-appearance-label cursor-pointer">背景</label>
+        <input :id="`${id}-background`" type="checkbox" role="switch" class="toggle toggle-sm toggle-primary shrink-0" :checked="subtitleBackgroundEnabled(appearance)" @change="changeEffect('backgroundEnabled', $event)">
+      </div>
+      <template v-if="subtitleBackgroundEnabled(appearance)">
+        <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
+          <label :for="`${id}-background-color`" class="subtitle-appearance-label">背景颜色</label>
+          <input :id="`${id}-background-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer justify-self-end rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.backgroundColor ?? defaultAppearance.backgroundColor" @input="changeColor('backgroundColor', $event)">
         </div>
-      </fieldset>
-      <fieldset v-if="appearance.style === 'outline'" class="flex items-start gap-3 py-3">
+        <div class="grid min-h-13 grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
+          <label :for="`${id}-opacity`" class="subtitle-appearance-label">背景不透明度</label>
+          <input :id="`${id}-opacity`" type="range" min="0" max="100" step="5" aria-label="背景不透明度" class="range range-xs range-primary w-full" :value="backgroundOpacity" @input="changeOpacity">
+          <output class="ui-text-muted text-right text-xs tabular-nums">{{ backgroundOpacity }}%</output>
+        </div>
+      </template>
+      <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+        <label :for="`${id}-outline`" class="subtitle-appearance-label cursor-pointer">描边</label>
+        <input :id="`${id}-outline`" type="checkbox" role="switch" class="toggle toggle-sm toggle-primary shrink-0" :checked="subtitleOutlineEnabled(appearance)" @change="changeEffect('outlineEnabled', $event)">
+      </div>
+      <fieldset v-if="subtitleOutlineEnabled(appearance)" class="flex items-start gap-3 py-3">
         <legend class="sr-only">
           描边风格
         </legend>
@@ -80,9 +87,9 @@
       </fieldset>
       <fieldset class="flex items-start gap-3 py-3">
         <legend class="sr-only">
-          字幕颜色
+          字体颜色
         </legend>
-        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">字幕颜色</span>
+        <span aria-hidden="true" class="subtitle-appearance-label w-18 shrink-0 pt-2">字体颜色</span>
         <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
           <label v-for="option in SUBTITLE_TEXT_COLORS" :key="option.value" class="relative cursor-pointer">
             <input type="radio" :name="`${id}-text-color`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="(appearance.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value" @change="changeTextColor(option.value)">
@@ -103,17 +110,6 @@
         <input :id="`${id}-position`" type="range" min="16" max="68" step="4" aria-label="字幕底部距离" class="range range-xs range-primary w-full" :value="appearance.position" @input="changeNumber('position', $event)">
         <output class="ui-text-muted text-right text-xs tabular-nums">{{ appearance.position }} px</output>
       </div>
-      <template v-if="appearance.style === 'background'">
-        <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-          <label :for="`${id}-background-color`" class="subtitle-appearance-label">背景颜色</label>
-          <input :id="`${id}-background-color`" type="color" class="col-span-2 h-9 w-16 cursor-pointer rounded-md bg-[var(--ui-field-surface)] p-1" :value="appearance.backgroundColor ?? defaultAppearance.backgroundColor" @input="changeColor('backgroundColor', $event)">
-        </div>
-        <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-          <label :for="`${id}-opacity`" class="subtitle-appearance-label">不透明度</label>
-          <input :id="`${id}-opacity`" type="range" min="0" max="100" step="5" aria-label="字幕底色不透明度" class="range range-xs range-primary w-full" :value="backgroundOpacity" @input="changeOpacity">
-          <output class="ui-text-muted text-right text-xs tabular-nums">{{ backgroundOpacity }}%</output>
-        </div>
-      </template>
     </SubtitleAdjustmentSection>
   </div>
 </template>
@@ -124,11 +120,10 @@ import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { Button, Input } from '@115master/ui'
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleBackgroundEnabled, subtitleOutlineEnabled, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 import SubtitleText from '../Subtitle/SubtitleText.vue'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection.vue'
 
-const styleOptions = [{ value: 'background', label: '底色' }, { value: 'outline', label: '描边' }] as const
 const ctx = usePlayerContext()
 const { subtitles } = ctx
 const id = useId()
@@ -137,7 +132,9 @@ const unifiedSwitch = useTemplateRef<HTMLInputElement>('unifiedSwitch')
 const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
 const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
 const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
-  && appearance.value.position === defaultAppearance.position && appearance.value.style === defaultAppearance.style
+  && appearance.value.position === defaultAppearance.position
+  && subtitleBackgroundEnabled(appearance.value) === subtitleBackgroundEnabled(defaultAppearance)
+  && subtitleOutlineEnabled(appearance.value) === subtitleOutlineEnabled(defaultAppearance)
   && subtitleOutlineStyle(appearance.value) === defaultAppearance.outlineStyle
   && (appearance.value.backgroundTransparency ?? defaultAppearance.backgroundTransparency) === defaultAppearance.backgroundTransparency
   && (appearance.value.textColor ?? defaultAppearance.textColor) === defaultAppearance.textColor
@@ -195,8 +192,14 @@ function changeColor(key: 'backgroundColor', event: Event) {
     ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: value })
 }
 
-function changeStyle(style: SubtitleAppearance['style']) {
-  ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, outlineStyle: subtitleOutlineStyle(appearance.value), style })
+function changeEffect(key: 'backgroundEnabled' | 'outlineEnabled', event: Event) {
+  ctx.rootEmit('update:subtitleAppearance', {
+    ...appearance.value,
+    backgroundEnabled: subtitleBackgroundEnabled(appearance.value),
+    outlineEnabled: subtitleOutlineEnabled(appearance.value),
+    outlineStyle: subtitleOutlineStyle(appearance.value),
+    [key]: (event.target as HTMLInputElement).checked,
+  })
 }
 function changeOutlineStyle(outlineStyle: NonNullable<SubtitleAppearance['outlineStyle']>) {
   ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, outlineStyle })

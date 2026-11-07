@@ -204,6 +204,23 @@ Appearance.test('updates text size, position and contrast while keeping clear of
   await expect(getComputedStyle(text).textShadow).toBe('none')
 })
 
+Appearance.test('keeps subtitle geometry stable when toggling the background', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  for (const [name, text] of [['SRT 字幕', 'SRT 字幕内容'], ['双语多行字幕', /穿过风雨，依然向前/]] as const) {
+    await userEvent.click(canvas.getByRole('button', { name }))
+    await picture.findByText(text)
+    await userEvent.click(canvas.getByRole('button', { name: '文字描边' }))
+    const subtitle = await picture.findByRole('button', { name: '查看字幕时间轴' })
+    const before = subtitle.getBoundingClientRect()
+    await userEvent.click(canvas.getByRole('button', { name: '底色' }))
+    const after = subtitle.getBoundingClientRect()
+    await expect(after.height).toBeCloseTo(before.height, 1)
+    await expect(after.top).toBeCloseTo(before.top, 1)
+    await expect(after.width).toBeCloseTo(before.width, 1)
+  }
+})
+
 Appearance.test('changes only the background opacity for SRT and VTT subtitles', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await userEvent.click(canvas.getByRole('button', { name: '底色' }))

@@ -7,14 +7,14 @@
 <script setup lang="ts">
 import type { SubtitleAppearance } from '../../types'
 import { computed } from 'vue'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle, subtitleTextStyle } from '../../subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineEnabled, subtitleOutlineStyle, subtitleTextStyle } from '../../subtitleAppearance'
 
 const props = withDefaults(defineProps<{
   text: string
   appearance?: SubtitleAppearance
 }>(), { appearance: () => ({ ...DEFAULT_SUBTITLE_APPEARANCE }) })
 
-const comic = computed(() => props.appearance.style === 'outline' && subtitleOutlineStyle(props.appearance) === 'comic')
+const comic = computed(() => subtitleOutlineEnabled(props.appearance) && subtitleOutlineStyle(props.appearance) === 'comic')
 </script>
 
 <style scoped>

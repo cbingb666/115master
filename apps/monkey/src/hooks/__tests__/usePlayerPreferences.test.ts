@@ -31,7 +31,7 @@ it('保存字幕显示偏好供其他视频使用', async () => {
 it('为已有字幕外观补充透明度，同时保留已保存的字号和样式', async () => {
   localStorage.setItem('x-player-preferences', JSON.stringify({ subtitleAppearance: { size: 120, position: 40, style: 'outline' } }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
-  expect(usePlayerPreferences().value.subtitleAppearance).toEqual({ size: 120, position: 40, style: 'outline', outlineStyle: 'soft', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true })
+  expect(usePlayerPreferences().value.subtitleAppearance).toEqual({ size: 120, position: 40, style: 'outline', outlineStyle: 'soft', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true, backgroundEnabled: false, outlineEnabled: true })
 })
 
 it('保留已保存的完全不透明底色', async () => {
@@ -187,4 +187,20 @@ it('关闭文件操作后统一持久化，重新打开播放器仍保留选择'
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value).toMatchObject({ showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
+})
+
+it.each([['background', true, false], ['outline', false, true]] as const)('迁移旧 %s 字幕样式为独立开关', async (style, backgroundEnabled, outlineEnabled) => {
+  localStorage.setItem('x-player-preferences', JSON.stringify({ subtitleAppearance: { style } }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  expect(usePlayerPreferences().value.subtitleAppearance).toMatchObject({ backgroundEnabled, outlineEnabled })
+})
+
+it('保存并恢复同时开启的底色和描边', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const preferences = usePlayerPreferences()
+  preferences.value.subtitleAppearance = { ...preferences.value.subtitleAppearance, backgroundEnabled: true, outlineEnabled: true }
+  await nextTick()
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.subtitleAppearance).toMatchObject({ backgroundEnabled: true, outlineEnabled: true })
 })

@@ -356,3 +356,25 @@ it.each(['srt', 'vtt'])('applies custom appearance to %s only while unified styl
   expect(position().style.bottom).toBe('48px')
   expect(appearance.textColor).toBe('#ffda44')
 })
+
+it('renders background and outline independently on the playing subtitle', async () => {
+  const { host, appearance } = await mount(track(srt('组合样式')))
+  appearance.unifiedStyle = true
+  appearance.backgroundEnabled = true
+  appearance.outlineEnabled = true
+  appearance.outlineStyle = 'classic'
+  await nextTick()
+  const text = () => host.querySelector<HTMLElement>('button span')!
+  expect(text().style.backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
+  expect(text().style.webkitTextStroke).toBe('0.09em #000')
+  appearance.outlineEnabled = false
+  await nextTick()
+  expect(text().style.backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
+  expect(text().style.webkitTextStroke).toBe('')
+  appearance.backgroundEnabled = false
+  await nextTick()
+  expect(text().style.backgroundColor).toBe('transparent')
+  appearance.outlineEnabled = true
+  await nextTick()
+  expect(text().style.webkitTextStroke).toBe('0.09em #000')
+})
