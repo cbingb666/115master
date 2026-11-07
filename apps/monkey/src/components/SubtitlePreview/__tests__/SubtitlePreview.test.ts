@@ -64,7 +64,7 @@ it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭�
   const currentTime = ref<number | undefined>(4)
   const currentId = ref<string | null>('test')
   const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
-  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:04,000\n第一句\n\n2\n00:00:02,000 --> 00:00:03,000\n重叠台词\n\n3\n00:00:06,000 --> 00:00:08,000\n下一句'])
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:04,000\n第一句\n\n2\n00:00:02,000 --> 00:00:03,000\n重叠台词\n\n3\n00:00:10,000 --> 00:00:11,000\n较后的台词\n\n4\n00:00:06,000 --> 00:00:08,000\n下一句'])
   const host = document.createElement('div')
   document.body.append(host)
   app = createApp({
@@ -77,12 +77,13 @@ it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭�
     }),
   })
   app.mount(host)
-  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(3))
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(4))
   const position = () => host.querySelector('p[aria-current="time"]')
   expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
   expect(position()?.closest('li')?.textContent).toContain('第一句')
+  expect(position()?.querySelector('progress')?.value).toBe(0)
 
-  for (const time of [6, 3.5, 2, 0, 8, undefined]) {
+  for (const time of [6, 3.5, 2, 0, 11, undefined]) {
     currentTime.value = time
     await nextTick()
     expect(position()).toBeNull()
@@ -90,6 +91,10 @@ it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭�
   currentTime.value = 5
   await nextTick()
   expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
+  expect(position()?.querySelector('progress')?.value).toBe(50)
+  currentTime.value = 5.5
+  await nextTick()
+  expect(position()?.querySelector('progress')?.value).toBe(75)
   currentId.value = null
   await nextTick()
   expect(position()).toBeNull()

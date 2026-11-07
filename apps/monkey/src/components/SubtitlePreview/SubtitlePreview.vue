@@ -89,8 +89,7 @@
             跳转
           </Button>
           <p v-if="gapAfterCue === cues[row.index]" role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute right-4 bottom-0 left-4 flex h-1 translate-y-1/2 items-center">
-            <span class="bg-primary h-1 w-8 shrink-0 rounded-full" aria-hidden="true" />
-            <span class="bg-primary/40 h-px flex-1" aria-hidden="true" />
+            <progress class="progress progress-primary h-1 w-full" :value="gapProgress" max="100" aria-hidden="true" />
           </p>
         </li>
       </ol>
@@ -200,6 +199,16 @@ const gapAfterCue = computed(() => {
       previous = cue
   }
   return hasNext ? previous : undefined
+})
+const gapProgress = computed(() => {
+  const previous = gapAfterCue.value
+  const time = props.currentTime
+  if (!previous || time === undefined)
+    return 0
+  const nextStart = cues.value.reduce((next, cue) => cue.startSeconds > time ? Math.min(next, cue.startSeconds) : next, Infinity)
+  if (!Number.isFinite(nextStart))
+    return 0
+  return (time - previous.endSeconds) / (nextStart - previous.endSeconds) * 100
 })
 const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
 let initialView = props.initialView
