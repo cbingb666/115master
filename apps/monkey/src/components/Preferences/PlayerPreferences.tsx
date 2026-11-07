@@ -189,6 +189,24 @@ const PlayerPreferences = defineComponent({
           </div>
         )}
 
+        {props.tab === 'controls' && (
+          <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
+            <section aria-label="控制栏">
+              <div class={preferenceStyles.group}>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>显示文件操作</span>
+                  <input
+                    type="checkbox"
+                    class="toggle toggle-sm toggle-primary"
+                    checked={preferences.value.showFileActions}
+                    onChange={event => preferences.value.showFileActions = (event.target as HTMLInputElement).checked}
+                  />
+                </label>
+              </div>
+            </section>
+          </div>
+        )}
+
         {props.tab === 'shortcuts' && <PlayerShortcutsPreferences />}
       </div>
     )

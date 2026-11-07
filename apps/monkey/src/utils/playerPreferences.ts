@@ -9,6 +9,7 @@ export interface PlayerPreferences {
   muted: boolean
   playbackRate: number
   showPlaylist: boolean
+  showFileActions: boolean
   autoLoadThumbnails: boolean
   disabledHDR: boolean
   thumbnailsSamplingInterval: number
@@ -35,6 +36,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   muted: true,
   playbackRate: 1,
   showPlaylist: false,
+  showFileActions: true,
   autoLoadThumbnails: true,
   disabledHDR: false,
   thumbnailsSamplingInterval: 60,

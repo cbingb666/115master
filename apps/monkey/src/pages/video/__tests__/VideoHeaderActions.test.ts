@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   mac: true,
   file: true,
   playlist: true,
+  showFileActions: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
   rename: vi.fn(),
@@ -22,6 +23,7 @@ beforeEach(() => {
   state.mac = true
   state.file = true
   state.playlist = true
+  state.showFileActions = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
   state.contextMenuGroups = undefined
   state.rename.mockReset()
@@ -105,6 +107,7 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
   return {
     usePlayerPreferences: () => ref({
       showPlaylist: false,
+      showFileActions: state.showFileActions,
       volume: 100,
       muted: false,
       playbackRate: 1,
@@ -218,10 +221,13 @@ it.each([
 })
 
 it.each([
-  { file: false, disabled: true },
-  { file: true, disabled: false },
+  { file: false, showFileActions: true, disabled: true },
+  { file: true, showFileActions: true, disabled: false },
+  { file: false, showFileActions: false, disabled: true },
+  { file: true, showFileActions: false, disabled: false },
 ])('播放器右键菜单的下载入口按文件信息就绪状态启用：$file', async (phase) => {
   state.file = phase.file
+  state.showFileActions = phase.showFileActions
   state.playlist = false
   state.path = []
   await render()
@@ -249,6 +255,31 @@ it.each([
     app.unmount()
     root.remove()
   }
+})
+
+it('关闭文件操作时保留其他顶部控件及完整右键文件操作', async () => {
+  state.showFileActions = false
+  const root = document.createElement('div')
+  root.innerHTML = await render()
+
+  expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
+    '磁力下载',
+    '打开上传任务',
+    'IINA 播放',
+    '播放列表',
+  ])
+  const groups = state.contextMenuGroups!({} as PlayerContext)
+  expect(groups.flat().map(action => action.label)).toEqual([
+    '置顶',
+    '星标',
+    '打标签',
+    '移动',
+    '提到上级',
+    '重命名',
+    '下载',
+    '文件信息',
+    '删除',
+  ])
 })
 
 it('keeps improve visible but disabled at the root directory', async () => {

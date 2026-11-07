@@ -31,6 +31,7 @@ const ICONS = {
 
 const PLAYER_ICONS = {
   play: I.PLAY,
+  controls: I.SETTINGS,
   shortcuts: I.SHORTCUTS,
 } satisfies Record<PlayerPreferenceSection, IconValue>
 

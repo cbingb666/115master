@@ -11,13 +11,13 @@ const meta = preview.meta({
   component: PlayerPreferences,
   args: { tab: 'play' },
   argTypes: {
-    tab: { control: 'select', options: ['play', 'shortcuts'] },
+    tab: { control: 'select', options: ['play', 'controls', 'shortcuts'] },
   },
   tags: ['autodocs', 'test'],
   parameters: {
     docs: {
       description: {
-        component: '播放器的播放偏好与快捷键配置，录入控件区分浏览、录制和冲突状态。',
+        component: '播放器的播放、控制栏与快捷键偏好，快捷键录入区分浏览、录制和冲突状态。',
       },
     },
   },
@@ -27,13 +27,14 @@ const meta = preview.meta({
       const preferences = usePlayerPreferences()
       const desktop = useMediaQuery('(min-width: 640px)')
       const open = ref(false)
-      const title = computed(() => args.tab === 'shortcuts' ? '快捷键设置' : '播放设置')
+      const title = computed(() => args.tab === 'shortcuts' ? '快捷键设置' : args.tab === 'controls' ? '控制栏设置' : '播放设置')
       let saved: typeof preferences.value | undefined
 
       function show() {
         saved = preferences.value
         preferences.value = {
           ...saved,
+          showFileActions: true,
           autoPlay: true,
           autoPlayNext: true,
           autoPlayNextCountdownSeconds: 5,

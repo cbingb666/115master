@@ -1,4 +1,4 @@
-export type PlayerPreferenceSection = 'play' | 'shortcuts'
+export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 
 export type PreferenceSection = (
   | readonly ['account']
@@ -36,6 +36,7 @@ interface PlayerPreferenceSectionItem {
 
 export const PLAYER_PREFERENCE_SECTIONS: readonly PlayerPreferenceSectionItem[] = [
   { id: 'play', label: '播放', target: ['player', 'play'] },
+  { id: 'controls', label: '控制栏', target: ['player', 'controls'] },
   { id: 'shortcuts', label: '快捷键', target: ['player', 'shortcuts'] },
 ]
 

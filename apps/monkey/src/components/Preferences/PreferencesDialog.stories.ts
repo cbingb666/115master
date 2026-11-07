@@ -112,6 +112,7 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
       const savedPreferences = preferences.value
       preferences.value = {
         ...savedPreferences,
+        showFileActions: true,
         autoPlay: true,
         autoPlayNext: true,
         longPressPlaybackRate: 3,
@@ -268,6 +269,11 @@ Default.test('switches desktop sections and returns focus after closing', async 
     await userEvent.click(navigation.getByRole('button', { name: '文件列表' }))
     await waitFor(() => expect(canvas.getByRole('combobox', { name: '加载方式' })).toBeVisible())
     await userEvent.click(navigation.getByRole('button', { name: '播放器' }))
+    await userEvent.click(navigation.getByRole('button', { name: '控制栏' }))
+    const fileActions = await canvas.findByRole('checkbox', { name: '显示文件操作' })
+    await expect(fileActions).toBeChecked()
+    await userEvent.click(fileActions)
+    await expect(fileActions).not.toBeChecked()
     await userEvent.click(navigation.getByRole('button', { name: '快捷键' }))
     await waitFor(() => expect(canvas.getByRole('toolbar', { name: '快捷键配置操作' })).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
@@ -290,6 +296,12 @@ Default.test('keeps mobile navigation and returns through each preference level'
     const canvas = within(dialog)
     await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
     await userEvent.click(await canvas.findByRole('button', { name: '播放器' }))
+    await userEvent.click(await canvas.findByRole('button', { name: '控制栏' }))
+    const fileActions = await canvas.findByRole('checkbox', { name: '显示文件操作' })
+    await expect(fileActions).toBeChecked()
+    await userEvent.click(fileActions)
+    await expect(fileActions).not.toBeChecked()
+    await userEvent.click(canvas.getByRole('button', { name: '返回播放器' }))
     await userEvent.click(await canvas.findByRole('button', { name: '快捷键' }))
     await waitFor(() => expect(canvas.getByRole('heading', { name: '快捷键' })).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: '返回播放器' }))

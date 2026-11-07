@@ -78,7 +78,7 @@
                 @open="uploads.open.value = true"
               />
 
-              <FileActionMenu :groups="FileActionGroups" :ctx="ctx" />
+              <FileActionMenu v-if="preferences.showFileActions" :groups="FileActionGroups" :ctx="ctx" />
 
               <PlayerControlSurface v-if="isMac">
                 <!-- IINA 播放按钮 -->

@@ -167,3 +167,22 @@ it('保留用户关闭统一样式的选择', async () => {
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value.subtitleAppearance.unifiedStyle).toBe(false)
 })
+
+it.each([undefined, { volume: 35 }])('新用户及已有播放器偏好默认显示文件操作：%j', async (player) => {
+  if (player)
+    localStorage.setItem('115Master_user_settings', JSON.stringify({ player }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+
+  expect(usePlayerPreferences().value.showFileActions).toBe(true)
+})
+
+it('关闭文件操作后统一持久化，重新打开播放器仍保留选择', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  usePlayerPreferences().value.showFileActions = false
+  await nextTick()
+
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.showFileActions).toBe(false)
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.showFileActions).toBe(false)
+})
