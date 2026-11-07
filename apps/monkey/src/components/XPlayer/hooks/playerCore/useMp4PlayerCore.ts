@@ -111,7 +111,8 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
         native.duration.value = video.duration
         native.videoWidth.value = video.videoWidth
         native.videoHeight.value = video.videoHeight
-        video.currentTime = restoredTime
+        if (video.currentTime !== restoredTime)
+          video.currentTime = restoredTime
         native.currentTime.value = restoredTime
         native.setPlaybackRate(native.playbackRate.value)
         native.loaded.value = true

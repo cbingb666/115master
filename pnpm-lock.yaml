@@ -8,6 +8,12 @@ patchedDependencies:
   assjs@0.1.4:
     hash: qchb5ko3yitbbv6cbiybzmjn3y
     path: patches/assjs@0.1.4.patch
+  xgplayer-mp4-loader@3.0.27:
+    hash: v2lwtxuxwrwu6nrzgzeeqfqmyi
+    path: patches/xgplayer-mp4-loader@3.0.27.patch
+  xgplayer-mp4@3.0.27:
+    hash: ycx3fjeastwx3kk763w2xjpqci
+    path: patches/xgplayer-mp4@3.0.27.patch
 
 importers:
 
@@ -141,7 +147,7 @@ importers:
         version: 3.0.27(core-js@3.51.0)
       xgplayer-mp4:
         specifier: 3.0.27
-        version: 3.0.27(core-js@3.51.0)(xgplayer@3.0.27(core-js@3.51.0))
+        version: 3.0.27(patch_hash=ycx3fjeastwx3kk763w2xjpqci)(core-js@3.51.0)(xgplayer@3.0.27(core-js@3.51.0))
     devDependencies:
       '@115master/eslint-config':
         specifier: workspace:*
@@ -10123,19 +10129,19 @@ snapshots:
     dependencies:
       is-wsl: 3.1.0
 
-  xgplayer-mp4-loader@3.0.27(core-js@3.51.0):
+  xgplayer-mp4-loader@3.0.27(patch_hash=v2lwtxuxwrwu6nrzgzeeqfqmyi)(core-js@3.51.0):
     dependencies:
       core-js: 3.51.0
       eventemitter3: 4.0.7
       xgplayer-streaming-shared: 3.0.27(core-js@3.51.0)
       xgplayer-transmuxer: 3.0.27(core-js@3.51.0)
 
-  xgplayer-mp4@3.0.27(core-js@3.51.0)(xgplayer@3.0.27(core-js@3.51.0)):
+  xgplayer-mp4@3.0.27(patch_hash=ycx3fjeastwx3kk763w2xjpqci)(core-js@3.51.0)(xgplayer@3.0.27(core-js@3.51.0)):
     dependencies:
       core-js: 3.51.0
       eventemitter3: 4.0.7
       xgplayer: 3.0.27(core-js@3.51.0)
-      xgplayer-mp4-loader: 3.0.27(core-js@3.51.0)
+      xgplayer-mp4-loader: 3.0.27(patch_hash=v2lwtxuxwrwu6nrzgzeeqfqmyi)(core-js@3.51.0)
       xgplayer-streaming-shared: 3.0.27(core-js@3.51.0)
       xgplayer-transmuxer: 3.0.27(core-js@3.51.0)
 

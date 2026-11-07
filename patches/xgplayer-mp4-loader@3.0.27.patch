@@ -1,0 +1,250 @@
+diff --git a/es/config.js b/es/config.js
+index 9828b66433f2dc0c90d2893a9bdf70c0ef719b4f..c8ad0c2f951276a89037dcb602eab9148873bb57 100644
+--- a/es/config.js
++++ b/es/config.js
+@@ -7,6 +7,7 @@ function getConfig(cfg) {
+     vid: "",
+     moovEnd: 8e4,
+     segmentDuration: 2,
++    audioGroupingStrategy: 1,
+     maxDownloadInfoSize: 30,
+     responseType: "arraybuffer",
+     fixEditListOffset: true,
+diff --git a/es/load-segment.js b/es/load-segment.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..920ed66ef797e706fe948b4a5cc71c36b1078d2e
+--- /dev/null
++++ b/es/load-segment.js
+@@ -0,0 +1,41 @@
++// Keep sparse track ranges separate instead of allocating/downloading their gap.
++function isClosedRange(range) {
++  return range && Number.isSafeInteger(range[0]) && Number.isSafeInteger(range[1]) && range[0] >= 0 && range[1] >= range[0];
++}
++export async function loadSegment(video, audio, cache, changeCurrent, config) {
++  if (!video && !audio) return;
++  const requestId = ++this._requestId;
++  const active = () => requestId === this._requestId;
++  const segIndex = video?.index ?? audio?.index ?? 0;
++  this._currentLoadingSegmentIndex = segIndex;
++  try {
++    const vr = video?.range;
++    const ar = audio?.range;
++    let split = false;
++    if (!this.meta.isFragmentMP4 && isClosedRange(vr) && isClosedRange(ar)) {
++      const gap = Math.max(vr[0], ar[0]) - Math.min(vr[1], ar[1]) - 1;
++      const trackBytes = vr[1] - vr[0] + ar[1] - ar[0] + 2;
++      split = gap > 1024 * 1024 && gap > trackBytes;
++    }
++    const range = split ? vr : [
++      Math.min(vr?.[0] ?? Infinity, ar?.[0] ?? Infinity),
++      vr?.[1] === "" || ar?.[1] === "" ? "" : Math.max(vr?.[1] ?? 0, ar?.[1] ?? 0)
++    ];
++    const res = await this.loadData(range, cache, config);
++    if (!active() || !res) return;
++    if (split) {
++      // NetLoader has one active request. Sequential reads preserve its retry,
++      // credentials and cancellation semantics without a second transport.
++      const audioRes = await this.loadData(ar, cache, config);
++      if (!active() || !audioRes) return;
++      res.audioData = audioRes.data;
++      res.audioDataStart = ar[0];
++    }
++    if (changeCurrent) this._currentSegmentIndex = segIndex;
++    res.video = video;
++    res.audio = audio;
++    return res;
++  } finally {
++    if (active()) this._currentLoadingSegmentIndex = -1;
++  }
++}
+diff --git a/es/loader.js b/es/loader.js
+index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb515f3bf5d 100644
+--- a/es/loader.js
++++ b/es/loader.js
+@@ -1,3 +1,4 @@
++import { loadSegment } from "./load-segment.js";
+ import { inherits as _inherits, createSuper as _createSuper, createClass as _createClass, classCallCheck as _classCallCheck, defineProperty as _defineProperty, assertThisInitialized as _assertThisInitialized, objectWithoutProperties as _objectWithoutProperties, asyncToGenerator as _asyncToGenerator, regeneratorRuntime as _regeneratorRuntime, slicedToArray as _slicedToArray, objectSpread2 as _objectSpread2 } from "./_virtual/_rollupPluginBabelHelpers.js";
+ import { Logger, NetLoader, EVENT, newUint8Array, concatUint8Array } from "xgplayer-streaming-shared";
+ import { MP4Parser } from "xgplayer-transmuxer";
+@@ -39,6 +40,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+     !!config.openLog && Logger.enable();
+     rest.logger = _this.logger;
+     _this.filesize = 0;
++    _this._requestId = 0;
+     _this._loader = new NetLoader(rest);
+     _this._loader.on(EVENT.REAL_TIME_SPEED, function(data) {
+       _this.emit(EVENT.REAL_TIME_SPEED, data);
+@@ -590,11 +592,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+     key: "loadSegmentByTime",
+     value: function() {
+       var _loadSegmentByTime = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee8(time, cache) {
+-        var changeCurrent, config, _this$getSegmentByTim, video, audio, _args8 = arguments;
++        var requestId, changeCurrent, config, _this$getSegmentByTim, video, audio, _args8 = arguments;
+         return _regeneratorRuntime().wrap(function _callee8$(_context8) {
+           while (1)
+             switch (_context8.prev = _context8.next) {
+               case 0:
++                requestId = this._requestId;
+                 changeCurrent = _args8.length > 2 && _args8[2] !== void 0 ? _args8[2] : true;
+                 config = _args8.length > 3 && _args8[3] !== void 0 ? _args8[3] : {};
+                 if (this.isMetaLoaded) {
+@@ -604,6 +607,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                 _context8.next = 5;
+                 return this.loadMeta(cache);
+               case 5:
++                if (requestId !== this._requestId) return _context8.abrupt("return");
+                 _this$getSegmentByTim = this.getSegmentByTime(time), video = _this$getSegmentByTim.video, audio = _this$getSegmentByTim.audio;
+                 return _context8.abrupt("return", this._loadSegment(video, audio, cache, changeCurrent, config));
+               case 7:
+@@ -621,11 +625,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+     key: "loadNextSegment",
+     value: function() {
+       var _loadNextSegment = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee9(cache) {
+-        var changeCurrent, config, video, audio, _args9 = arguments;
++        var requestId, changeCurrent, config, video, audio, _args9 = arguments;
+         return _regeneratorRuntime().wrap(function _callee9$(_context9) {
+           while (1)
+             switch (_context9.prev = _context9.next) {
+               case 0:
++                requestId = this._requestId;
+                 changeCurrent = _args9.length > 1 && _args9[1] !== void 0 ? _args9[1] : true;
+                 config = _args9.length > 2 && _args9[2] !== void 0 ? _args9[2] : {};
+                 if (this.isMetaLoaded) {
+@@ -635,6 +640,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                 _context9.next = 5;
+                 return this.loadMeta();
+               case 5:
++                if (requestId !== this._requestId) return _context9.abrupt("return");
+                 video = this.videoSegments[this._currentSegmentIndex + 1];
+                 audio = this.audioSegments[this._currentSegmentIndex + 1];
+                 return _context9.abrupt("return", this._loadSegment(video, audio, cache, changeCurrent, config));
+@@ -654,11 +660,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+     value: function() {
+       var _preload = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee11(time) {
+         var _this4 = this;
+-        var _this$getSegmentByTim2, video, audio, index, videos, audios, load;
++        var requestId, _this$getSegmentByTim2, video, audio, index, videos, audios, load;
+         return _regeneratorRuntime().wrap(function _callee11$(_context11) {
+           while (1)
+             switch (_context11.prev = _context11.next) {
+               case 0:
++                requestId = this._requestId;
+                 if (this.isMetaLoaded) {
+                   _context11.next = 3;
+                   break;
+@@ -672,6 +679,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                 }
+                 return _context11.abrupt("return");
+               case 5:
++                if (requestId !== this._requestId) return _context11.abrupt("return");
+                 _this$getSegmentByTim2 = this.getSegmentByTime(time), video = _this$getSegmentByTim2.video, audio = _this$getSegmentByTim2.audio;
+                 index = Math.max((video === null || video === void 0 ? void 0 : video.index) || 0, (audio === null || audio === void 0 ? void 0 : audio.index) || 0);
+                 if (index) {
+@@ -688,6 +696,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                       while (1)
+                         switch (_context10.prev = _context10.next) {
+                           case 0:
++                            if (requestId !== _this4._requestId) return _context10.abrupt("return");
++                            requestId++;
+                             if (!(i > index)) {
+                               _context10.next = 2;
+                               break;
+@@ -725,6 +735,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+   }, {
+     key: "cancel",
+     value: function cancel() {
++      this._requestId++;
++      this._currentLoadingSegmentIndex = -1;
+       return this._loader.cancel();
+     }
+   }, {
+@@ -737,6 +749,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+           while (1)
+             switch (_context12.prev = _context12.next) {
+               case 0:
++                this._requestId++;
+                 notCancelLoader = _args12.length > 0 && _args12[0] !== void 0 ? _args12[0] : false;
+                 if (notCancelLoader) {
+                   _context12.next = 5;
+@@ -793,69 +806,24 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+     }()
+   }, {
+     key: "_loadSegment",
+-    value: function() {
+-      var _loadSegment2 = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee14(video, audio, cache, changeCurrent, config) {
+-        var segIndex, res;
+-        return _regeneratorRuntime().wrap(function _callee14$(_context14) {
+-          while (1)
+-            switch (_context14.prev = _context14.next) {
+-              case 0:
+-                if (!(!video && !audio)) {
+-                  _context14.next = 2;
+-                  break;
+-                }
+-                return _context14.abrupt("return");
+-              case 2:
+-                segIndex = (video === null || video === void 0 ? void 0 : video.index) || (audio === null || audio === void 0 ? void 0 : audio.index) || 0;
+-                this._currentLoadingSegmentIndex = segIndex;
+-                _context14.prev = 4;
+-                _context14.next = 7;
+-                return this.loadData([Math.min((video === null || video === void 0 ? void 0 : video.range[0]) || Infinity, (audio === null || audio === void 0 ? void 0 : audio.range[0]) || Infinity), Math.max((video === null || video === void 0 ? void 0 : video.range[1]) || 0, (audio === null || audio === void 0 ? void 0 : audio.range[1]) || 0)], cache, config);
+-              case 7:
+-                res = _context14.sent;
+-              case 8:
+-                _context14.prev = 8;
+-                this._currentLoadingSegmentIndex = -1;
+-                return _context14.finish(8);
+-              case 11:
+-                if (res) {
+-                  _context14.next = 13;
+-                  break;
+-                }
+-                return _context14.abrupt("return");
+-              case 13:
+-                if (changeCurrent) {
+-                  this._currentSegmentIndex = segIndex;
+-                }
+-                res.video = video;
+-                res.audio = audio;
+-                return _context14.abrupt("return", res);
+-              case 17:
+-              case "end":
+-                return _context14.stop();
+-            }
+-        }, _callee14, this, [[4, , 8, 11]]);
+-      }));
+-      function _loadSegment(_x20, _x21, _x22, _x23, _x24) {
+-        return _loadSegment2.apply(this, arguments);
+-      }
+-      return _loadSegment;
+-    }()
++    value: loadSegment
+   }, {
+     key: "loadData",
+     value: function() {
+       var _loadData = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee15(range, cache) {
+-        var config, cacheKey, data, res, url, _args15 = arguments;
++        var requestId, config, cacheKey, data, res, url, _args15 = arguments;
+         return _regeneratorRuntime().wrap(function _callee15$(_context15) {
+           while (1)
+             switch (_context15.prev = _context15.next) {
+               case 0:
++                requestId = this._requestId;
+                 config = _args15.length > 2 && _args15[2] !== void 0 ? _args15[2] : {};
+                 cacheKey = this._getCacheKey(range);
+                 _context15.next = 4;
+                 return this.cache.get(cacheKey);
+               case 4:
+                 data = _context15.sent;
++                if (requestId !== this._requestId) return _context15.abrupt("return");
+                 if (data) {
+                   _context15.next = 12;
+                   break;
+@@ -881,6 +849,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                   }
+                 };
+               case 13:
++                if (requestId !== this._requestId) return _context15.abrupt("return");
+                 if (res) {
+                   _context15.next = 15;
+                   break;

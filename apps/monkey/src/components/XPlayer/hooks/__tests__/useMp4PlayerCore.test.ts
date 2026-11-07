@@ -191,3 +191,12 @@ it('seek 支持相同位置且在销毁时结束未完成的跳转', async () =>
   await core.destroy()
   await pending
 })
+
+it('从零开始加载时不重复设置 currentTime，避免重复首段请求', async () => {
+  const { core, video } = await setup()
+  const setTime = vi.spyOn(video, 'currentTime', 'set')
+  const loading = core.load('/movie.mp4', 0, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(setTime).not.toHaveBeenCalled()
+})

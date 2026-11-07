@@ -1,0 +1,131 @@
+diff --git a/es/mp4/buffer-service.d.ts b/es/mp4/buffer-service.d.ts
+index d8f6af71dd211fc13275bb69568b93dbaadcbad4..4709a95b714f2f7b32ad6ea7ae0e9fe3e75f650d 100644
+--- a/es/mp4/buffer-service.d.ts
++++ b/es/mp4/buffer-service.d.ts
+@@ -19,7 +19,7 @@ export declare class BufferService {
+     constructor(mp4: MP4, config: MP4Config);
+     get isMMS(): boolean;
+     setSegmentList(videoSegments: unknown[], audioSegments: unknown[], isFragmentMP4: boolean): void;
+-    appendBuffer(data: Uint8Array, dataStart: number, videoFrames: SegmentFrame[] | undefined, audioFrames: SegmentFrame[] | undefined, moov: unknown): Promise<unknown[] | undefined>;
++    appendBuffer(data: Uint8Array, dataStart: number, videoFrames: SegmentFrame[] | undefined, audioFrames: SegmentFrame[] | undefined, moov: unknown, audioData?: Uint8Array, audioDataStart?: number): Promise<unknown[] | undefined>;
+     private _appendByMain;
+     private _appendByWorker;
+     private _appendWorkerResult;
+diff --git a/es/mp4/buffer-service.js b/es/mp4/buffer-service.js
+index aa7980fb534c4ddd18401bf4b25e06635efde376..c149ff8f8807b70a5cb740a3985711853800b5c5 100644
+--- a/es/mp4/buffer-service.js
++++ b/es/mp4/buffer-service.js
+@@ -53,7 +53,7 @@ var BufferService = /* @__PURE__ */ function() {
+   }, {
+     key: "appendBuffer",
+     value: function() {
+-      var _appendBuffer = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee(data, dataStart, videoFrames, audioFrames, moov) {
++      var _appendBuffer = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee(data, dataStart, videoFrames, audioFrames, moov, audioData, audioDataStart) {
+         var videoIndexRange, audioIndexRange, _this$_softVideo$appe, _this$_softVideo, demuxer, _this$_demux, videoTrack, audioTrack;
+         return _regeneratorRuntime().wrap(function _callee$(_context) {
+           while (1)
+@@ -84,7 +84,7 @@ var BufferService = /* @__PURE__ */ function() {
+                 }
+                 return _context.abrupt("return");
+               case 10:
+-                _this$_demux = this._demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov), videoTrack = _this$_demux.videoTrack, audioTrack = _this$_demux.audioTrack;
++                _this$_demux = this._demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov, audioData, audioDataStart), videoTrack = _this$_demux.videoTrack, audioTrack = _this$_demux.audioTrack;
+                 (_this$_softVideo$appe = (_this$_softVideo = this._softVideo).appendBuffer) === null || _this$_softVideo$appe === void 0 ? void 0 : _this$_softVideo$appe.call(_this$_softVideo, videoTrack, audioTrack);
+                 return _context.abrupt("return");
+               case 13:
+@@ -94,7 +94,7 @@ var BufferService = /* @__PURE__ */ function() {
+                 }
+                 return _context.abrupt("return");
+               case 15:
+-                if (!this._worker) {
++                if (!this._worker || audioData) {
+                   _context.next = 31;
+                   break;
+                 }
+@@ -122,7 +122,7 @@ var BufferService = /* @__PURE__ */ function() {
+                 this._worker = null;
+                 this._needInitSegment = true;
+               case 31:
+-                return _context.abrupt("return", this._appendByMain(data, dataStart, videoIndexRange, audioIndexRange, moov));
++                return _context.abrupt("return", this._appendByMain(data, dataStart, videoIndexRange, audioIndexRange, moov, audioData, audioDataStart));
+               case 32:
+               case "end":
+                 return _context.stop();
+@@ -136,13 +136,13 @@ var BufferService = /* @__PURE__ */ function() {
+     }()
+   }, {
+     key: "_appendByMain",
+-    value: function _appendByMain(data, dataStart, videoIndexRange, audioIndexRange, moov) {
++    value: function _appendByMain(data, dataStart, videoIndexRange, audioIndexRange, moov, audioData, audioDataStart) {
+       var mse = this._mse;
+       var demuxer = this._demuxer;
+       var remuxer = this._remuxer;
+       if (!mse || !demuxer || !remuxer || this._destroyed)
+         return;
+-      var _this$_demux2 = this._demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov), videoTrack = _this$_demux2.videoTrack, audioTrack = _this$_demux2.audioTrack;
++      var _this$_demux2 = this._demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov, audioData, audioDataStart), videoTrack = _this$_demux2.videoTrack, audioTrack = _this$_demux2.audioTrack;
+       this._ensureSource(videoTrack.exist() ? {
+         type: videoTrack.type,
+         codec: videoTrack.codec
+@@ -448,10 +448,18 @@ var BufferService = /* @__PURE__ */ function() {
+     }()
+   }, {
+     key: "_demux",
+-    value: function _demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov) {
++    value: function _demux(demuxer, data, dataStart, videoIndexRange, audioIndexRange, moov, audioData, audioDataStart) {
+       if (this._isFragmentMP4) {
+         return demuxer.demuxPart(data, dataStart, moov);
+       }
++      if (audioData) {
++        // Demux each physical range at its original offset. No gap-sized buffer.
++        const video = demuxer.demux(data, dataStart, videoIndexRange, void 0, moov);
++        const samples = video.videoTrack.samples;
++        const result = demuxer.demux(audioData, audioDataStart, void 0, audioIndexRange, moov);
++        result.videoTrack.samples = samples;
++        return result;
++      }
+       return demuxer.demux(data, dataStart, videoIndexRange, audioIndexRange, moov);
+     }
+   }, {
+diff --git a/es/mp4/index.js b/es/mp4/index.js
+index 98f01493e0a25d0c0cdbce42aec735c1bf97b86f..562abbb1d52c6454d08316e5e8b55ed7c44249de 100644
+--- a/es/mp4/index.js
++++ b/es/mp4/index.js
+@@ -52,13 +52,13 @@ var MP4 = /* @__PURE__ */ function(_EventEmitter) {
+                 break;
+               }
+               info = Buffer.info(buffered, seekTime, 0.1);
+-              if (!(info.end && (info.end >= segment.endTime || info.end >= _this.media.duration))) {
++              if (!(info.end > seekTime && (info.end + 0.1 >= segment.endTime || info.end >= _this.media.duration))) {
+                 _context.next = 12;
+                 break;
+               }
+               return _context.abrupt("return");
+             case 12:
+-              loadId = _this._loadId;
++              loadId = ++_this._loadId;
+               _context.next = 15;
+               return _this._loader.cancel();
+             case 15:
+@@ -364,7 +364,7 @@ var MP4 = /* @__PURE__ */ function(_EventEmitter) {
+                 _context4.prev = 39;
+                 this._bufferService.setSegmentList(this._loader.videoSegments, this._loader.audioSegments, metadata.isFragmentMP4 === true);
+                 _context4.next = 43;
+-                return this._bufferService.appendBuffer(result.data, result.options.range[0], (_result$video2 = result.video) === null || _result$video2 === void 0 ? void 0 : _result$video2.frames, (_result$audio2 = result.audio) === null || _result$audio2 === void 0 ? void 0 : _result$audio2.frames, metadata.moov);
++                return this._bufferService.appendBuffer(result.data, result.options.range[0], (_result$video2 = result.video) === null || _result$video2 === void 0 ? void 0 : _result$video2.frames, (_result$audio2 = result.audio) === null || _result$audio2 === void 0 ? void 0 : _result$audio2.frames, metadata.moov, result.audioData, result.audioDataStart);
+               case 43:
+                 if (this._isActiveLoad(loadId)) {
+                   _context4.next = 46;
+diff --git a/es/types.d.ts b/es/types.d.ts
+index b601ea213629a9ac4ca27afab233648d36d4f7b8..4f9807678b4515af7c69b2e7856c86bb3f203e93 100644
+--- a/es/types.d.ts
++++ b/es/types.d.ts
+@@ -78,6 +78,8 @@ export interface SegmentTrack {
+ }
+ export interface LoadedSegment {
+     data: Uint8Array;
++    audioData?: Uint8Array;
++    audioDataStart?: number;
+     options: {
+         range: [number, number];
+     };
