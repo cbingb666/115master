@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+
+import type { PlayerContext } from '../usePlayerProvide'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
+import { EventMitt, EVENTS } from '../../events'
+import { useMp4PlayerCore } from '../playerCore/useMp4PlayerCore'
+
+const boundary = vi.hoisted(() => ({
+  supported: true,
+  load: vi.fn<(url: string, time?: number) => Promise<number>>(),
+  destroy: vi.fn<() => Promise<void>>(),
+  options: {} as Record<string, unknown>,
+  error: undefined as ((error: Error) => void) | undefined,
+}))
+vi.mock('xgplayer-mp4', () => ({
+  default: {
+    MP4: class {
+      load = boundary.load
+      destroy = boundary.destroy
+      constructor(options: Record<string, unknown>) { boundary.options = options }
+      static isSupported() { return boundary.supported }
+      on(_event: string, handler: (error: Error) => void) { boundary.error = handler }
+      off() { boundary.error = undefined }
+    },
+  },
+}))
+
+const cleanups: (() => Promise<void>)[] = []
+beforeEach(() => {
+  boundary.supported = true
+  boundary.load.mockReset().mockResolvedValue(0)
+  boundary.destroy.mockReset().mockResolvedValue()
+  boundary.error = undefined
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+})
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup()
+  vi.restoreAllMocks()
+})
+
+async function setup() {
+  const eventMitt = new EventMitt()
+  const errors = vi.fn()
+  eventMitt.on(EVENTS.ERROR, errors)
+  const ctx = { eventMitt, logger: { error: vi.fn() } } as unknown as PlayerContext
+  const scope = effectScope()
+  const core = scope.run(() => useMp4PlayerCore(ctx))!
+  cleanups.push(async () => {
+    await core.destroy()
+    scope.stop()
+  })
+  const container = document.createElement('div')
+  await core.init(container)
+  const video = core.getRenderElement() as HTMLVideoElement
+  Object.defineProperties(video, {
+    duration: { configurable: true, value: 120 },
+    videoWidth: { configurable: true, value: 1920 },
+    videoHeight: { configurable: true, value: 1080 },
+  })
+  return { core, video, errors, container }
+}
+
+it('加载首段和媒体元数据都完成后恢复断点，沿用控制状态及凭证', async () => {
+  const { core, video } = await setup()
+  core.volume.value = 35
+  core.muted.value = true
+  core.playbackRate.value = 1.5
+  boundary.load.mockResolvedValueOnce(24)
+  const loaded = vi.fn()
+  const loading = core.load('/movie.mp4', 25).then(loaded)
+  await Promise.resolve()
+  expect(loaded).not.toHaveBeenCalled()
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(boundary.options).toMatchObject({ media: video, preferMMS: true, enableWorker: false, reqOptions: { credentials: 'include' } })
+  expect(boundary.load).toHaveBeenCalledWith(new URL('/movie.mp4', document.baseURI).href, 25)
+  expect(video.currentTime).toBe(24)
+  expect(video.volume).toBe(0.35)
+  expect(video.muted).toBe(true)
+  expect(video.playbackRate).toBe(1.5)
+  expect(core.duration.value).toBe(120)
+  expect(core.videoWidth.value).toBe(1920)
+  expect(video.play).toHaveBeenCalledOnce()
+  expect(core.canplay.value).toBe(false)
+  video.dispatchEvent(new Event('canplay'))
+  expect(core.canplay.value).toBe(true)
+})
+
+it('暂停加载不修改自动播放偏好，元数据先到也等待首段完成', async () => {
+  const { core, video } = await setup()
+  let finish!: (time: number) => void
+  boundary.load.mockReturnValueOnce(new Promise((resolve) => {
+    finish = resolve
+  }))
+  const loading = core.load('/movie.mp4', 60, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(video.play).not.toHaveBeenCalled()
+  finish(0)
+  await loading
+  expect(video.currentTime).toBe(0)
+  expect(video.play).not.toHaveBeenCalled()
+  expect(core.autoPlay.value).toBe(true)
+  expect(video.autoplay).toBe(false)
+})
+
+it('不支持 MSE 时初始化失败且不留下 video', async () => {
+  boundary.supported = false
+  await expect(setup()).rejects.toThrow()
+  expect(boundary.load).not.toHaveBeenCalled()
+})
+
+it('用户暂停中断自动播放时不触发核心失败', async () => {
+  const { core, video, errors } = await setup()
+  vi.mocked(video.play).mockRejectedValueOnce(new DOMException('Paused', 'AbortError'))
+  const loading = core.load('/movie.mp4', 0)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(errors).not.toHaveBeenCalled()
+  expect(core.paused.value).toBe(true)
+})
+
+it('核心错误同时发出事件并拒绝加载时只通知一次', async () => {
+  const { core, errors } = await setup()
+  const error = new Error('Range request failed')
+  boundary.load.mockImplementationOnce(async () => {
+    boundary.error?.(error)
+    throw error
+  })
+  await expect(core.load('/movie.mp4', 0)).rejects.toBe(error)
+  expect(errors).toHaveBeenCalledTimes(1)
+  expect(core.loadError.value).toBe(error)
+  expect(core.isLoading.value).toBe(false)
+})
+
+it('媒体错误和核心错误共用一次错误通知', async () => {
+  const { core, video, errors } = await setup()
+  boundary.load.mockReturnValueOnce(new Promise(() => {}))
+  const error = new Error('Media decode failed')
+  Object.defineProperty(video, 'error', { value: error })
+  const loading = expect(core.load('/movie.mp4', 0)).rejects.toBe(error)
+  video.dispatchEvent(new Event('error'))
+  boundary.error?.(error)
+  await loading
+  expect(errors).toHaveBeenCalledOnce()
+})
+
+it('元数据已到但首段未完成时，销毁仍取消整个加载', async () => {
+  const { core, video } = await setup()
+  boundary.load.mockReturnValueOnce(new Promise(() => {}))
+  const loading = expect(core.load('/movie.mp4', 0)).rejects.toMatchObject({ name: 'AbortError' })
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await core.destroy()
+  await loading
+})
+
+it('销毁立即取消加载并屏蔽迟到事件，等待 MSE 释放后才移除 video', async () => {
+  const { core, video, container, errors } = await setup()
+  let release!: () => void
+  boundary.destroy.mockReturnValueOnce(new Promise((resolve) => {
+    release = resolve
+  }))
+  boundary.load.mockReturnValueOnce(new Promise(() => {}))
+  const loading = expect(core.load('/movie.mp4', 30)).rejects.toMatchObject({ name: 'AbortError' })
+  const lateError = boundary.error!
+  const destroying = core.destroy()
+  await loading
+  lateError(new Error('late'))
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(errors).not.toHaveBeenCalled()
+  expect(video.play).not.toHaveBeenCalled()
+  expect(container.contains(video)).toBe(true)
+  const again = core.destroy()
+  release()
+  await Promise.all([destroying, again])
+  expect(boundary.destroy).toHaveBeenCalledOnce()
+  expect(container.contains(video)).toBe(false)
+})
+
+it('seek 支持相同位置且在销毁时结束未完成的跳转', async () => {
+  const { core, video } = await setup()
+  await core.seek(0)
+  const seeking = core.seek(40)
+  expect(video.currentTime).toBe(40)
+  video.dispatchEvent(new Event('seeked'))
+  await seeking
+  const pending = expect(core.seek(60)).resolves.toBeUndefined()
+  await core.destroy()
+  await pending
+})

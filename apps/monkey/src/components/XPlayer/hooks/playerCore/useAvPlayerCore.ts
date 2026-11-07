@@ -408,7 +408,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
       }
     },
-    load: async (url, _lastTime) => {
+    load: async (url, _lastTime, autoPlay = state.autoPlay.value) => {
       seekRequest = undefined
       seeking = false
       lastTime.value = _lastTime ?? null
@@ -445,7 +445,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           methods.setPlaybackRate(state.playbackRate.value)
 
           // 自动播放
-          if (state.autoPlay.value) {
+          if (autoPlay) {
             await methods
               .play()
               .then(async () => {

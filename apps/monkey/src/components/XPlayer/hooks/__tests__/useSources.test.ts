@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const original: VideoSource = { name: '原画', url: '/original', type: 'auto', extension: 'mp4', quality: 100 }
+const original: VideoSource = { name: '原画', url: '/original', type: 'auto', extension: 'webm', quality: 100 }
 const hls: VideoSource = { name: 'HLS', url: '/hls', type: 'hls', extension: 'm3u8', quality: 80 }
 
 async function setup(sources = [original, hls]) {
@@ -33,7 +33,9 @@ async function setup(sources = [original, hls]) {
     }),
     loadError: undefined as unknown,
     init: vi.fn(async () => {}),
-    load: vi.fn(async () => {}),
+    load: vi.fn(async (_url: string, _lastTime?: number, autoPlay = false) => {
+      core.paused = !autoPlay
+    }),
     seek: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
   }
@@ -65,7 +67,7 @@ it.each([
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const { ctx, core, source } = await setup()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
-  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, false))
   expect(confirm).not.toHaveBeenCalled()
   expect(source.warning.value).toContain(reason)
   expect(source.current.value?.type).toBe('hls')
@@ -75,7 +77,7 @@ it('连续检测异常只降级一次，手动换源清除提示', async () => {
   const { ctx, core, source } = await setup()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS])
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED])
-  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, false))
   expect(core.load).toHaveBeenCalledTimes(2)
   await source.changeQuality(original)
   expect(source.warning.value).toBe('')
@@ -104,14 +106,14 @@ it.each([
   const { ctx, core } = await setup()
   await core.play()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
-  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, true))
   expect(core.paused).toBe(false)
 })
 
 it('暂停时触发降级仍保持暂停', async () => {
   const { ctx, core } = await setup()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS])
-  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, false))
   expect(core.paused).toBe(true)
   expect(core.play).not.toHaveBeenCalled()
 })
@@ -126,7 +128,7 @@ it('驱动销毁清理事件后，换回原画仍能检测并自动降级', asyn
   await source.changeQuality(original)
   await core.play()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS])
-  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42))
+  await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, true))
   expect(core.paused).toBe(false)
 })
 

@@ -110,3 +110,16 @@ it('原生内核销毁时取消已排队的视频帧，手动递交的迟到帧�
   expect(errors).not.toHaveBeenCalled()
   expect(requestFrame).toHaveBeenCalledOnce()
 })
+
+it('回退加载同步恢复断点并保持暂停，不修改自动播放偏好', async () => {
+  const { core, video } = await setup(1)
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  const loading = core.load('/fallback.mp4', 42, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(video.currentTime).toBe(42)
+  expect(core.currentTime.value).toBe(42)
+  expect(core.autoPlay.value).toBe(true)
+  expect(video.autoplay).toBe(false)
+  expect(play).not.toHaveBeenCalled()
+})

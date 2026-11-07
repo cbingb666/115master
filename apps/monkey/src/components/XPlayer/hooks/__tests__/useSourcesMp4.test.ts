@@ -1,0 +1,239 @@
+// @vitest-environment jsdom
+
+import type { VideoSource } from '../../types'
+import type { PlayerContext } from '../usePlayerProvide'
+import { afterEach, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { EventMitt, EVENTS } from '../../events'
+import { xPlayerLogger } from '../../utils/logger'
+import { PlayerCoreType } from '../playerCore/types'
+import { VIDEO_CATCH_ERROES } from '../playerCore/useCatchVideo'
+import { useSources } from '../useSources'
+
+const scopes: ReturnType<typeof effectScope>[] = []
+afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
+
+const original: VideoSource = { name: '原画', url: '/original', type: 'auto', extension: 'MP4', quality: 100 }
+const hls: VideoSource = { name: 'HLS', url: '/hls', type: 'hls', extension: 'm3u8', quality: 80 }
+
+function makeCore(type: PlayerCoreType, autoPlay: boolean) {
+  const core = {
+    type,
+    currentTime: 0,
+    paused: true,
+    isLoading: true,
+    loadError: undefined as unknown,
+    init: vi.fn(async () => {}),
+    load: vi.fn(async (_url: string, time = 0, play = autoPlay) => {
+      core.currentTime = time
+      core.paused = !play
+      core.isLoading = false
+    }),
+    play: vi.fn(async () => { core.paused = false }),
+    pause: vi.fn(async () => { core.paused = true }),
+    seek: vi.fn(async () => {}),
+    destroy: vi.fn(async () => {}),
+  }
+  return core
+}
+
+function setup(sources = [original, hls], autoPlay = false) {
+  const cores: ReturnType<typeof makeCore>[] = []
+  const ctx = {
+    logger: xPlayerLogger,
+    refs: { playerElementRef: shallowRef(document.createElement('div')) },
+    playerCore: shallowRef(),
+    rootProps: { sources: ref(sources), lastTime: 5 },
+    rootPropsVm: { autoPlay: ref(autoPlay) },
+    eventMitt: new EventMitt(),
+    driver: {
+      switchDriver: vi.fn(async (type: PlayerCoreType) => {
+        const core = makeCore(type, autoPlay)
+        cores.push(core)
+        ctx.playerCore.value = core as unknown as PlayerContext['playerCore']['value']
+      }),
+    },
+  } as unknown as PlayerContext
+  const scope = effectScope()
+  scopes.push(scope)
+  const source = scope.run(() => useSources(ctx))!
+  return { ctx, cores, source }
+}
+
+async function loaded(cores: ReturnType<typeof makeCore>[], count: number) {
+  await vi.waitFor(() => {
+    expect(cores).toHaveLength(count)
+    expect(cores[count - 1].load).toHaveBeenCalled()
+  })
+  await nextTick()
+}
+
+it('源的 MP4 扩展名忽略大小写，默认使用 MP4 核心', async () => {
+  const { ctx, cores } = setup()
+  await loaded(cores, 1)
+  expect(ctx.driver.switchDriver).toHaveBeenCalledWith(PlayerCoreType.Mp4)
+  expect(cores[0].load).toHaveBeenCalledWith('/original', 5)
+})
+
+it('转码 HLS 源优先按类型选择 HLS 核心', async () => {
+  const { cores } = setup([{ ...hls, extension: 'mp4' }])
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.Hls)
+})
+
+it.each([new Error('运行时失败'), VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS, VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED])('源的 MP4 失败依次回退同 URL Native、HLS，每个候选仅尝试一次：%s', async (error) => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  cores[0].currentTime = 42
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await loaded(cores, 2)
+  expect(cores[1].type).toBe(PlayerCoreType.Native)
+  expect(cores[1].load).toHaveBeenCalledWith('/original', 42, false)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await loaded(cores, 3)
+  expect(cores[2].type).toBe(PlayerCoreType.Hls)
+  expect(cores[2].load).toHaveBeenCalledWith('/hls', 42, false)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await nextTick()
+  expect(cores).toHaveLength(3)
+  expect(cores[2].loadError).toBe(error)
+  expect(cores[2].isLoading).toBe(false)
+  expect(source.current.value).toEqual(hls)
+})
+
+it('没有 HLS 时仍尝试 Native，失败后保留错误并停止 loading', async () => {
+  const { ctx, cores, source } = setup([original])
+  await loaded(cores, 1)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('MP4 失败')])
+  await loaded(cores, 2)
+  const error = new Error('Native 失败')
+  cores[1].isLoading = true
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await nextTick()
+  expect(cores).toHaveLength(2)
+  expect(cores[1].loadError).toBe(error)
+  expect(cores[1].isLoading).toBe(false)
+  expect(source.warning.value).toBe('')
+})
+
+it.each([true, false])('回退和手动换源保留用户实际暂停状态 %s，且不改自动播放偏好', async (paused) => {
+  const { ctx, cores, source } = setup(undefined, true)
+  await loaded(cores, 1)
+  cores[0].paused = paused
+  cores[0].currentTime = 42
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('MP4 失败')])
+  await loaded(cores, 2)
+  expect(cores[1].paused).toBe(paused)
+  expect(cores[1].currentTime).toBe(42)
+  expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
+  await source.changeQuality(original)
+  expect(cores[2].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[2].paused).toBe(paused)
+  expect(cores[2].currentTime).toBe(42)
+  expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
+})
+
+it('同一次加载的 error 事件和 reject 不会跳过 Native', async () => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  const switchDriver = ctx.driver.switchDriver
+  ctx.driver.switchDriver = async (type) => {
+    await switchDriver(type)
+    if (type === PlayerCoreType.Mp4) {
+      cores[cores.length - 1].load.mockImplementationOnce(async () => {
+        const error = new Error('加载失败')
+        ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+        throw error
+      })
+    }
+  }
+  await source.changeQuality(original)
+  await loaded(cores, 3)
+  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Mp4, PlayerCoreType.Mp4, PlayerCoreType.Native])
+  expect(cores[2].load).toHaveBeenCalledWith('/original', 5, false)
+})
+
+it('初始化失败也会回退，手动换源重新尝试默认 MP4 核心', async () => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  const switchDriver = ctx.driver.switchDriver
+  ctx.driver.switchDriver = async (type) => {
+    await switchDriver(type)
+    if (type === PlayerCoreType.Mp4)
+      cores[cores.length - 1].init.mockRejectedValueOnce(new Error('初始化失败'))
+  }
+  await source.changeQuality(original)
+  await loaded(cores, 3)
+  expect(cores[2].type).toBe(PlayerCoreType.Native)
+  ctx.driver.switchDriver = switchDriver
+  await source.changeQuality(original)
+  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.Mp4)
+})
+
+it('load 单独拒绝时回退 Native，仍保留请求的起播位置', async () => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  cores[0].currentTime = 42
+  const switchDriver = ctx.driver.switchDriver
+  ctx.driver.switchDriver = async (type) => {
+    await switchDriver(type)
+    if (type === PlayerCoreType.Mp4)
+      cores[cores.length - 1].load.mockRejectedValueOnce(new Error('加载失败'))
+  }
+  await source.changeQuality(original)
+  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.Native)
+  expect(cores[cores.length - 1].load).toHaveBeenCalledWith('/original', 42, false)
+})
+
+it('新源切换期间旧监听和迟到 load reject 不能替换新源', async () => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  let rejectLoad!: (error: Error) => void
+  let oldHandler: ((event: [PlayerContext, unknown]) => void) | undefined
+  const switchDriver = ctx.driver.switchDriver
+  ctx.driver.switchDriver = async (type) => {
+    await switchDriver(type)
+    if (cores.length === 2) {
+      cores[1].load.mockImplementationOnce(() => new Promise<void>((_, reject) => {
+        rejectLoad = reject
+        const handlers = ctx.eventMitt.emitter.all.get(EVENTS.ERROR)
+        oldHandler = handlers?.[handlers.length - 1] as typeof oldHandler
+      }))
+    }
+  }
+  const pending = source.changeQuality({ ...original, url: '/A' })
+  await loaded(cores, 2)
+  await source.changeQuality({ ...original, url: '/B' })
+  oldHandler?.([ctx, new Error('A 迟到事件')])
+  rejectLoad(new Error('A 迟到拒绝'))
+  await pending
+  expect(cores).toHaveLength(3)
+  expect(cores[2].load).toHaveBeenCalledWith('/B', 5, false)
+  expect(source.current.value?.url).toBe('/B')
+})
+
+it('驱动销毁后尚未创建新实例时仍接受最新手动画质选择', async () => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  const switchDriver = ctx.driver.switchDriver
+  let finishSwitch!: () => void
+  let switching = false
+  ctx.driver.switchDriver = async (type) => {
+    if (!switching) {
+      switching = true
+      ctx.playerCore.value = undefined
+      await new Promise<void>((resolve) => {
+        finishSwitch = resolve
+      })
+    }
+    await switchDriver(type)
+  }
+  const previous = source.changeQuality({ ...original, url: '/A' })
+  await vi.waitFor(() => expect(finishSwitch).toBeTypeOf('function'))
+  const latest = source.changeQuality({ ...original, url: '/B' })
+  finishSwitch()
+  await Promise.all([previous, latest])
+  expect(cores[cores.length - 1].load).toHaveBeenCalledWith('/B', 5, false)
+  expect(cores[1].load).not.toHaveBeenCalled()
+})

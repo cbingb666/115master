@@ -25,10 +25,32 @@ export function useSources(ctx: PlayerContext) {
   const current = ref<VideoSource | null>(null)
   /** 自动降级提示，由用户主动查看 */
   const warning = shallowRef('')
-  let degrading = false
   let revision = 0
   let switching = Promise.resolve()
   let disposed = false
+  type Core = NonNullable<PlayerContext['playerCore']['value']>
+  interface Candidate {
+    source: VideoSource
+    type: PlayerCoreType
+  }
+  interface Attempt {
+    request: number
+    candidates: Candidate[]
+    index: number
+    lastTime: number
+    paused?: boolean
+    core?: Core
+    loaded: boolean
+    failed: boolean
+    fallback?: Promise<void>
+  }
+  let activeAttempt: Attempt | undefined
+  let stopErrorListener: (() => void) | undefined
+
+  function clearErrorListener() {
+    stopErrorListener?.()
+    stopErrorListener = undefined
+  }
   /** 是否中断 */
   const isInterrupt = shallowRef(false)
   /** 是否正在切换播放器核心 */
@@ -40,6 +62,9 @@ export function useSources(ctx: PlayerContext) {
   const getDefaultPlayerCore = (source: VideoSource) => {
     if (source.type === 'hls') {
       return PlayerCoreType.Hls
+    }
+    if (source.extension.toLowerCase() === 'mp4') {
+      return PlayerCoreType.Mp4
     }
     if (AVPLAYER_ENABLED_EXTENSIONS.includes(source.extension)) {
       return PlayerCoreType.AvPlayer
@@ -62,107 +87,162 @@ export function useSources(ctx: PlayerContext) {
     return task
   }
 
-  /** 初始化视频 */
+  function isActive(attempt: Attempt) {
+    return !disposed && attempt.request === revision && activeAttempt === attempt
+  }
+
+  function playbackTime() {
+    if (activeAttempt && !activeAttempt.loaded)
+      return activeAttempt.lastTime
+    return playerCore.value?.currentTime ?? 0
+  }
+
+  function playbackPaused() {
+    if (activeAttempt && !activeAttempt.loaded && activeAttempt.paused !== undefined)
+      return activeAttempt.paused
+    return playerCore.value?.paused ?? true
+  }
+
+  /** 一次用户选择内，每个候选只尝试一次。事件和 load 拒绝共享同一失败入口。 */
+  function failAttempt(attempt: Attempt, error: unknown): Promise<void> {
+    if (attempt.failed && !disposed && attempt.request === revision)
+      return attempt.fallback ?? Promise.resolve()
+    if (!isActive(attempt))
+      return Promise.resolve()
+    if (attempt.core && attempt.core !== playerCore.value)
+      return Promise.resolve()
+
+    attempt.failed = true
+    clearErrorListener()
+    const core = attempt.core
+    const nextIndex = attempt.index + 1
+    if (nextIndex >= attempt.candidates.length) {
+      const failedCore = core ?? playerCore.value
+      if (failedCore) {
+        failedCore.loadError = error
+        failedCore.isLoading = false
+      }
+      return Promise.resolve()
+    }
+
+    const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
+      ? '视频轨道丢失'
+      : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
+    if (reason)
+      warning.value = `检测到${reason}`
+    logger.warn('当前视频源播放失败，尝试下一个播放器核心或视频源', error)
+
+    const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
+    const paused = attempt.loaded
+      ? core?.paused ?? true
+      : attempt.paused ?? (ctx.rootPropsVm.autoPlay ? !ctx.rootPropsVm.autoPlay.value : core?.paused ?? true)
+    attempt.fallback = runAttempt({
+      request: attempt.request,
+      candidates: attempt.candidates,
+      index: nextIndex,
+      lastTime,
+      paused,
+      loaded: false,
+      failed: false,
+    })
+    return attempt.fallback
+  }
+
+  async function runAttempt(attempt: Attempt): Promise<void> {
+    if (disposed || attempt.request !== revision)
+      return
+    activeAttempt = attempt
+    clearErrorListener()
+    const candidate = attempt.candidates[attempt.index]
+    current.value = candidate.source
+
+    try {
+      await transition(attempt.request, candidate.type)
+      if (!isActive(attempt))
+        return
+      const core = playerCore.value
+      if (!core)
+        throw new Error('player is not found')
+      attempt.core = core
+      if (!playerElementRef.value)
+        throw new Error('playerElementRef is not found')
+
+      /** ERROR 没有源标识，因此每次尝试绑定自己的 revision 和核心实例。 */
+      const handleError = ([_, error]: Events[typeof EVENTS.ERROR]) => {
+        if (!isActive(attempt) || core !== playerCore.value)
+          return
+        const detected = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
+          || error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED
+        const mp4Fallback = attempt.candidates[0].type === PlayerCoreType.Mp4
+        if (detected || mp4Fallback)
+          void failAttempt(attempt, error)
+      }
+      ctx.eventMitt.on(EVENTS.ERROR, handleError)
+      stopErrorListener = () => ctx.eventMitt.off(EVENTS.ERROR, handleError)
+
+      await core.init(playerElementRef.value)
+      if (!isActive(attempt) || core !== playerCore.value) {
+        await attempt.fallback
+        return
+      }
+      if (attempt.paused === undefined)
+        await core.load(candidate.source.url, attempt.lastTime)
+      else
+        await core.load(candidate.source.url, attempt.lastTime, !attempt.paused)
+      if (!isActive(attempt) || core !== playerCore.value) {
+        await attempt.fallback
+        return
+      }
+      attempt.loaded = true
+    }
+    catch (error) {
+      await failAttempt(attempt, error)
+    }
+  }
+
+  /** 新的主动选择重新建立候选链，允许重试默认核心。 */
   const initializeVideo = async (
     source: VideoSource,
     playerCoreType?: PlayerCoreType,
-    lastTime?: number,
+    lastTime = 0,
+    paused?: boolean,
   ) => {
     if (disposed)
       return
     const request = ++revision
-    // 更新当前源
-    current.value = source
+    clearErrorListener()
+    const type = playerCoreType ?? getDefaultPlayerCore(source)
+    const candidates: Candidate[] = [{ source, type }]
+    if (type === PlayerCoreType.Mp4)
+      candidates.push({ source, type: PlayerCoreType.Native })
     const hlsSource = getHlsSource()
+    if (hlsSource && type !== PlayerCoreType.Hls)
+      candidates.push({ source: hlsSource, type: PlayerCoreType.Hls })
 
-    try {
-      await transition(
-        request,
-        playerCoreType ?? getDefaultPlayerCore(source),
-      )
-
-      if (request !== revision)
-        return
-
-      const core = playerCore.value
-      if (!core) {
-        throw new Error('player is not found')
-      }
-
-      if (!playerElementRef.value) {
-        throw new Error('playerElementRef is not found')
-      }
-
-      // 每次初始化只保留一份检测监听。
-      ctx.eventMitt.off(EVENTS.ERROR, handleError)
-      ctx.eventMitt.on(EVENTS.ERROR, handleError)
-
-      // 初始化播放器
-      await core.init(playerElementRef.value)
-
-      if (request !== revision || core !== playerCore.value)
-        return
-
-      // 加载视频源
-      await core.load(source.url, lastTime ?? 0)
-    }
-    catch (error) {
-      if (request !== revision)
-        return
-      if (error instanceof Error || error instanceof MediaError) {
-        if (hlsSource && playerCore?.value?.type !== PlayerCoreType.Hls) {
-          logger.warn('当前视频源播放失败，尝试切换到 HLS 视频源', error)
-          await initializeVideo(hlsSource, undefined, lastTime ?? 0)
-        }
-        return
-      }
-      throw error
-    }
+    await runAttempt({ request, candidates, index: 0, lastTime, paused, loaded: false, failed: false })
   }
 
-  async function handleError([_, error]: Events[typeof EVENTS.ERROR]) {
-    const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
-      ? '视频轨道丢失'
-      : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
-    if (!reason || degrading)
-      return
-
-    const hls = getHlsSource()
-    if (!hls || playerCore.value?.type === PlayerCoreType.Hls) {
-      if (playerCore.value)
-        playerCore.value.loadError = error
-      return
-    }
-
-    const playing = playerCore.value?.paused === false
-    degrading = true
-    warning.value = `检测到${reason}`
-    try {
-      await initializeVideo(hls, undefined, playerCore.value?.currentTime ?? 0)
-      if (playing && playerCore.value?.paused)
-        await playerCore.value.play()
-    }
-    finally {
-      degrading = false
-    }
-  }
   onScopeDispose(() => {
     disposed = true
     void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
-    ctx.eventMitt.off(EVENTS.ERROR, handleError)
+    clearErrorListener()
   })
 
   /** 切换视频源 */
   const changeQuality = async (source: VideoSource) => {
-    if (!playerCore.value) {
+    if (!playerCore.value && !activeAttempt) {
       throw new Error('player is not found')
     }
     warning.value = ''
     /** 记住当前播放时间和播放状态 */
-    const currentTime = playerCore.value.currentTime || 0
+    const currentTime = playbackTime()
+    const initializing = initializeVideo(source, undefined, currentTime, playbackPaused())
+    const request = revision
 
     // 初始化新视频驱动
-    await initializeVideo(source, undefined, currentTime)
+    await initializing
+    if (request !== revision)
+      return
 
     // 更新偏好设置
     if (ctx.rootPropsVm.quality) {
@@ -207,6 +287,7 @@ export function useSources(ctx: PlayerContext) {
   /** 中断源 */
   const interruptSource = () => {
     isInterrupt.value = true
+    clearErrorListener()
     void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
   }
 
@@ -232,24 +313,16 @@ export function useSources(ctx: PlayerContext) {
     isSwitching.value = true
 
     try {
-      const currentTime = playerCore.value?.currentTime || 0
-      const wasPaused = playerCore.value?.paused ?? true
+      const currentTime = playbackTime()
+      const wasPaused = playbackPaused()
+      const request = revision
 
-      // 确保当前播放器完全停止
-      if (playerCore.value && !playerCore.value.paused) {
+      if (playerCore.value && !playerCore.value.paused)
         await playerCore.value.pause()
-      }
+      if (request !== revision || disposed)
+        return
 
-      await initializeVideo(current.value, type)
-
-      if (playerCore.value) {
-        await playerCore.value.seek(currentTime)
-
-        // 恢复播放状态
-        if (!wasPaused) {
-          await playerCore.value.play()
-        }
-      }
+      await initializeVideo(current.value, type, currentTime, wasPaused)
     }
     finally {
       isSwitching.value = false
@@ -290,6 +363,7 @@ export function useSources(ctx: PlayerContext) {
     warning.value = ''
     if (list.value.length === 0) {
       current.value = null
+      clearErrorListener()
       await transition(++revision)
       return
     }

@@ -14,6 +14,9 @@ vi.mock('../playerCore/useNativePlayerCore', () => ({
 vi.mock('../playerCore/useHlsPlayerCore', () => ({
   useHlsPlayerCore: () => createCore(PlayerCoreType.Hls),
 }))
+vi.mock('../playerCore/useMp4PlayerCore', () => ({
+  useMp4PlayerCore: () => createCore(PlayerCoreType.Mp4),
+}))
 vi.mock('../playerCore/useAvPlayerCore', () => ({
   useAvPlayerCore: () => createCore(PlayerCoreType.AvPlayer),
 }))
@@ -89,6 +92,8 @@ it.each([
   [PlayerCoreType.AvPlayer, PlayerCoreType.Hls],
   [PlayerCoreType.Hls, PlayerCoreType.Native],
   [PlayerCoreType.Native, PlayerCoreType.Native],
+  [PlayerCoreType.Mp4, PlayerCoreType.Native],
+  [PlayerCoreType.Hls, PlayerCoreType.Mp4],
 ])('从 %s 切换到 %s 以及销毁重建后仍能打开字幕侧栏', async (initial, next) => {
   const { ctx } = setup()
   await ctx.driver.switchDriver(initial)
@@ -115,7 +120,7 @@ it('反复换核不重复通知媒体回调，销毁只移除自身回调并保�
   const externalError = vi.fn()
   ctx.eventMitt.on(EVENTS.CANPLAY, externalCanplay)
   ctx.eventMitt.on(EVENTS.ERROR, externalError)
-  const drivers = [PlayerCoreType.AvPlayer, PlayerCoreType.Hls, PlayerCoreType.Native, PlayerCoreType.AvPlayer]
+  const drivers = [PlayerCoreType.AvPlayer, PlayerCoreType.Hls, PlayerCoreType.Mp4, PlayerCoreType.Native, PlayerCoreType.AvPlayer]
 
   for (const [index, driver] of drivers.entries()) {
     await ctx.driver.switchDriver(driver)

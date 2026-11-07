@@ -5,6 +5,7 @@ import { EVENTS } from '@/components/XPlayer/events'
 import { PlayerCoreType } from './types'
 import { useAvPlayerCore } from './useAvPlayerCore'
 import { useHlsPlayerCore } from './useHlsPlayerCore'
+import { useMp4PlayerCore } from './useMp4PlayerCore'
 import { useNativePlayerCore } from './useNativePlayerCore'
 
 /**
@@ -13,6 +14,7 @@ import { useNativePlayerCore } from './useNativePlayerCore'
 export function usePlayerCoreDecorator(usePlayerCore:
   | typeof useHlsPlayerCore
   | typeof useNativePlayerCore
+  | typeof useMp4PlayerCore
   | typeof useAvPlayerCore, ctx: PlayerContext) {
   const player = usePlayerCore(ctx)
 
@@ -111,6 +113,9 @@ export function useSwitchPlayerCore(ctx: PlayerContext) {
           break
         case PlayerCoreType.Hls:
           ctx.playerCore.value = usePlayerCoreDecorator(useHlsPlayerCore, ctx)
+          break
+        case PlayerCoreType.Mp4:
+          ctx.playerCore.value = usePlayerCoreDecorator(useMp4PlayerCore, ctx)
           break
         case PlayerCoreType.AvPlayer:
           ctx.playerCore.value = usePlayerCoreDecorator(useAvPlayerCore, ctx)

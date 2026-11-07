@@ -53,15 +53,17 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
         ...config,
       })
     },
-    load: (url: string, lastTime?: number) => {
+    load: (url: string, lastTime?: number, autoPlay = videoNative.autoPlay.value) => {
       const videoElement = videoNative.getRenderElement() as HTMLVideoElement
       const hls = getHlsRef()
+      const loading = videoNative.loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
+      videoElement.autoplay = false
       hls.loadSource(url)
       hls.attachMedia(videoElement)
       videoElement.muted = videoNative.muted.value
       videoElement.playbackRate = videoNative.playbackRate.value
       videoElement.volume = videoNative.volume.value / 100
-      return videoNative.loadWithPromise(videoElement, methods.play, lastTime)
+      return loading
     },
     destroy: () => {
       if (hlsRef.value) {

@@ -9,7 +9,7 @@ import { usePlayerCoreState } from './usePlayerCoreState'
 /**
  * 原生播放器核心
  */
-export function useNativePlayerCore(_ctx: PlayerContext) {
+export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unknown) => void) {
   /** 视频元素 */
   const renderElementRef = shallowRef<HTMLVideoElement>()
 
@@ -19,14 +19,21 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
   /** 事件 mitt */
   const eventMitt = _ctx.eventMitt
 
+  function reportError(error: unknown) {
+    if (onError)
+      onError(error)
+    else
+      eventMitt.emit(EVENTS.ERROR, [_ctx, error])
+  }
+
   /** 捕获视频轨道丢失异常 */
   const stopTrackLoss = useCatchVideoTrackLoss(renderElementRef, (error) => {
-    eventMitt.emit(EVENTS.ERROR, [_ctx, error])
+    reportError(error)
   })
 
   /** 捕获视频丢帧异常 */
   const stopFramedDropped = useCatchVideoFramedDropped(renderElementRef, (error) => {
-    eventMitt.emit(EVENTS.ERROR, [_ctx, error])
+    reportError(error)
   })
 
   /** 获取视频元素 */
@@ -117,7 +124,7 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
       const error = getError(_event)
       if (error) {
         state.loadError.value = error
-        eventMitt.emit(EVENTS.ERROR, [_ctx, error])
+        reportError(error)
       }
     },
   }
@@ -128,7 +135,7 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
     }
   }
 
-  function loadWithPromise(videoElement: HTMLVideoElement, play: () => Promise<void>, lastTime?: number) {
+  function loadWithPromise(videoElement: HTMLVideoElement, play: () => Promise<void>, lastTime?: number, autoPlay = state.autoPlay.value) {
     return new Promise<void>((resolve, reject) => {
       on('loadedmetadata', () => {
         state.duration.value = videoElement.duration
@@ -138,11 +145,12 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
         // 初始化播放时间
         if (lastTime !== undefined || state.currentTime.value > 0) {
           videoElement.currentTime = lastTime ?? state.currentTime.value
+          state.currentTime.value = videoElement.currentTime
         }
 
         resolve()
-        if (state.autoPlay.value) {
-          play()
+        if (autoPlay) {
+          void play().catch(error => _ctx.logger.error('自动播放失败:', error))
         }
       }, {
         once: true,
@@ -151,7 +159,7 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
         const error = getError(_event)
         if (error) {
           state.loadError.value = error
-          eventMitt.emit(EVENTS.ERROR, [_ctx, error])
+          reportError(error)
           reject(error)
         }
       }, {
@@ -183,7 +191,7 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
       onInitEvents()
       return Promise.resolve()
     },
-    load: async (url, lastTime) => {
+    load: async (url, lastTime, autoPlay = state.autoPlay.value) => {
       const videoElement = getVideoElementRef()
 
       // 初始化音量
@@ -191,12 +199,13 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
       // 初始化静音
       methods.setMute(state.muted.value)
       // 初始化自动播放
-      methods.setAutoPlay(state.autoPlay.value)
+      videoElement.autoplay = autoPlay
+      const loading = loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
       // 初始化视频源
       videoElement.src = url
       // 初始化倍速（必须在src赋值后设置）
       methods.setPlaybackRate(state.playbackRate.value)
-      return loadWithPromise(videoElement, methods.play, lastTime)
+      return loading
     },
     getRenderElement: () => {
       return getVideoElementRef()
@@ -314,6 +323,10 @@ export function useNativePlayerCore(_ctx: PlayerContext) {
     on,
     off,
     offListeners,
+    stopMonitoring: () => {
+      stopTrackLoss()
+      stopFramedDropped()
+    },
     loadWithPromise,
     renderElementRef,
     type: PlayerCoreType.Native as const,

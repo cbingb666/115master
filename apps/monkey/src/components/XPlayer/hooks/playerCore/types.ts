@@ -8,6 +8,8 @@ export enum PlayerCoreType {
   AvPlayer = 'AvPlayer',
   // hls.js
   Hls = 'HLS.js',
+  // xgplayer-mp4
+  Mp4 = 'xgplayer-mp4',
 }
 
 /**
@@ -22,6 +24,8 @@ export interface PlayerCoreMethods {
     url: string,
   // 上次播放时间
     lastTime?: number,
+  // 本次加载是否播放；省略时使用自动播放偏好，不修改偏好本身
+    autoPlay?: boolean,
   ) => Promise<void>
   /** 播放 */
   play: () => Promise<void>
