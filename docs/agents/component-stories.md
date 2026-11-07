@@ -49,7 +49,7 @@ Story 描述公开 UI 契约，不解释组件的私有实现。
 
 Story 导出名必须使用稳定的 PascalCase 英文标识符，例如 `Default`、`Sizes`、`Disabled`。需要中文展示名或特殊字符时使用 `name`，不通过改导出名调整文案。
 
-修改 `title` 或 Story 导出名会改变 Story ID；必须检查显式 `.test()` 子项是否仍附着在对应父 Story 下，验证范围按[验证平台](./verification.md#验证范围)选择。
+修改 `title` 或 Story 导出名会改变 Story ID。同步维护显式 `.test()` 子项的父 Story 关联，执行 UI 验证时检查附着结果。
 
 ## Story 组织
 
@@ -269,11 +269,11 @@ Behavior.test('executes the public action contract', async ({ canvasElement }) =
 - [ ] 键盘、焦点、label、busy/disabled 和装饰语义按契约覆盖
 - [ ] Theme、背景、Overlay、容器宽度等上下文真实且最小
 - [ ] Story ID 变更后，显式 `.test()` 子项仍附着在对应父 Story 下
-- [ ] 按[验证范围](./verification.md#验证范围)选定的相关检查通过
+- [ ] 记录验证结果，未运行的检查如实说明
 
 ## 验证
 
-验证范围、命令与并行规则统一见 [验证平台](./verification.md#验证范围)。Story 规范负责场景和断言质量，不要求每次修改都运行整个包的浏览器矩阵和两套静态构建。
+按仓库[验证指引](../../AGENTS.md#验证)确定所需检查。Story 浏览器验证的范围、命令和执行顺序见 [`verify-ui`](../../.agents/skills/verify-ui/SKILL.md)。
 
 ## 参考
 

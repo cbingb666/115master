@@ -37,9 +37,18 @@ pnpm analyze          # 构建分析
 
 ## 验证
 
-根据[验证范围](docs/agents/verification.md#验证范围)选择当前改动需要的检查；测试命令、浏览器矩阵与完整验证的触发条件统一见[验证平台](docs/agents/verification.md)。
+本地验证的触发条件、范围和 skill 入口见[验证指引](AGENTS.md#验证)。
 
 需要分析单测覆盖情况时，可运行 `pnpm test:coverage`，在相应包的 `coverage/` 目录查看报告。
+
+### CI 检查
+
+- PR 运行 lint、类型检查、单测和生产构建。
+- 推送到 `main` 时，额外运行 UI light 和 Monkey dark 的 Storybook 浏览器测试。
+- 手动运行完整 CI 时，在 PR 检查的基础上运行两套 Storybook 的全部浏览器测试和构建。
+- 日常 CI 对仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 的变更保留 Changes 和 Lint（含 CI 脚本测试）。`main` 还保留 Storybook Tests 状态汇总。`AGENTS.md` 变更或无法确定比较基线时执行常规检查。
+
+详细配置见 [CI 工作流](.github/workflows/ci.yml)。
 
 ## 版本管理
 
@@ -69,10 +78,10 @@ pnpm analyze          # 构建分析
 ## 提交 Pull Request
 
 1. Fork 本仓库并创建分支
-2. 完成开发和测试
+2. 完成开发
 3. 运行 `pnpm changeset` 添加变更记录
-4. 按[验证范围](docs/agents/verification.md#验证范围)完成相关检查
-5. 提交 PR
+4. 按[验证指引](AGENTS.md#验证)确定所需的本地检查
+5. 提交 PR，说明已运行或未运行的验证，并查看 CI 结果
 
 ### 下载 PR 测试包
 
