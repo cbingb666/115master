@@ -13,7 +13,7 @@
           :disabled="transform.rotate.value === -270"
           @click="transform.left"
         >
-          左转 90°
+          左转
         </Button>
         <Button
           variant="ghost"
@@ -23,7 +23,7 @@
           :disabled="transform.rotate.value === 270"
           @click="transform.right"
         >
-          右转 90°
+          右转
         </Button>
       </div>
     </fieldset>
