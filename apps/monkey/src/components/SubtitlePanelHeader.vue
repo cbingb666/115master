@@ -1,6 +1,6 @@
 <template>
   <header class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--ui-surface-border)] px-4">
-    <Button v-if="canReturn" size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" :aria-label="backLabel" @click="$emit('back')">
+    <Button v-if="canReturn" size="sm" shape="circle" variant="ghost" class="shrink-0" :aria-label="backLabel" @click="$emit('back')">
       <Icon :name="I.LEFT" size="md" aria-hidden="true" />
     </Button>
     <div class="flex min-w-0 flex-1 items-center gap-2">
