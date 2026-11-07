@@ -2,6 +2,7 @@ import { Button, Dialog, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import preview from '../../../.storybook/preview'
 import PlayerPreferences from './PlayerPreferences'
@@ -31,9 +32,14 @@ const meta = preview.meta({
       let saved: typeof preferences.value | undefined
 
       function show() {
+        if (saved) {
+          open.value = true
+          return
+        }
         saved = preferences.value
         preferences.value = {
           ...saved,
+          preferredCore: 'auto',
           showFileActions: true,
           showMagnetDownload: true,
           showUploadTasks: true,
@@ -59,12 +65,12 @@ const meta = preview.meta({
       }
 
       onBeforeUnmount(restore)
-      return { args, desktop, open, title, show, restore }
+      return { args, desktop, open, title, show }
     },
     template: `
       <div class="rounded-2xl bg-linear-to-br from-amber-900 via-zinc-500 to-sky-900 p-8">
         <Button @click="show">打开{{ title }}</Button>
-        <Dialog v-model:open="open" class="app-preferences-dialog" label="播放器偏好" size="lg" :inset="false" @closed="restore">
+        <Dialog v-model:open="open" class="app-preferences-dialog" label="播放器偏好" size="lg" :inset="false">
           <NavigationStack :immersive="!desktop" :title="title" :page-key="args.tab ?? 'play'" close-label="关闭偏好设置" @dismiss="open = false">
             <PlayerPreferences :tab="args.tab" />
           </NavigationStack>
@@ -79,6 +85,33 @@ export const Default = meta.story({ name: '播放设置' })
 export const Shortcuts = Default.extend({
   name: '快捷键设置',
   args: { tab: 'shortcuts' },
+})
+
+Default.test('键盘选择播放核心后保存，重新打开设置仍保留选择', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const body = within(canvasElement.ownerDocument.body)
+  const trigger = canvas.getByRole('button', { name: '打开播放设置' })
+  await userEvent.click(trigger)
+  const dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  const settings = within(dialog)
+  const core = settings.getByRole('combobox', { name: '首选播放核心' })
+  await expect(core).toHaveValue('auto')
+  await waitFor(() => expect(settings.getByText('优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')).toBeVisible())
+  await waitFor(() => expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false))
+  core.focus()
+  await expect(core).toHaveFocus()
+  const { userEvent: native } = await import('vitest/browser')
+  await native.keyboard(' {ArrowDown}{Enter}')
+  await expect(core).toHaveValue(PlayerCoreType.Mp4)
+  await expect(settings.getByText('适用于 MP4 和部分 MOV 文件')).toBeVisible()
+  await userEvent.selectOptions(core, PlayerCoreType.AvPlayer)
+  await expect(settings.getByText('目前适用于 MKV、AVI')).toBeVisible()
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.preferredCore).toBe(PlayerCoreType.AvPlayer))
+  await userEvent.click(settings.getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await userEvent.click(trigger)
+  const reopened = await body.findByRole('dialog', { name: '播放器偏好' })
+  await expect(within(reopened).getByRole('combobox', { name: '首选播放核心' })).toHaveValue(PlayerCoreType.AvPlayer)
 })
 
 Default.test('shows autoplay guidance only when help is activated', async ({ canvasElement }) => {

@@ -123,3 +123,75 @@ it('回退加载同步恢复断点并保持暂停，不修改自动播放偏好'
   expect(video.autoplay).toBe(false)
   expect(play).not.toHaveBeenCalled()
 })
+
+it('重新加载与销毁取消待完成加载，旧监听不会恢复断点', async () => {
+  const { core, video } = await setup(1)
+  const first = core.load('/first.mp4', 12, false)
+  const firstResult = expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  const second = core.load('/second.mp4', 24, false)
+  await firstResult
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await second
+  expect(video.currentTime).toBe(24)
+  const pending = core.load('/third.mp4', 36, false)
+  const pendingResult = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  await core.destroy()
+  await pendingResult
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(core.currentTime.value).toBe(0)
+})
+
+it('加载错误只报告一次并拒绝当前加载', async () => {
+  const { core, video, errors } = await setup(1)
+  const loading = core.load('/broken.mp4', undefined, false)
+  const result = expect(loading).rejects.toBeInstanceOf(Error)
+  video.dispatchEvent(new Event('error'))
+  await result
+  expect(errors).toHaveBeenCalledOnce()
+})
+
+it.each(['resolve', 'reject'] as const)('销毁后迟到的 play %s 不修改状态或重试播放', async (settle) => {
+  const { core } = await setup(1)
+  let resolvePlay!: () => void
+  let rejectPlay!: (error: unknown) => void
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => new Promise<void>((resolve, reject) => {
+    resolvePlay = resolve
+    rejectPlay = reject
+  }))
+  const playing = core.play()
+  const canceled = expect(playing).rejects.toMatchObject({ name: 'AbortError' })
+  await core.destroy()
+  if (settle === 'resolve')
+    resolvePlay()
+  else
+    rejectPlay(new DOMException('autoplay', 'NotAllowedError'))
+  await canceled
+  expect(core.paused.value).toBe(true)
+  expect(core.isSuspended.value).toBe(false)
+  expect(play).toHaveBeenCalledOnce()
+})
+
+it('元数据后的自动播放终止错误继续上报给来源回退', async () => {
+  const { core, video, errors } = await setup(1)
+  const error = new DOMException('unsupported codec', 'NotSupportedError')
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(error)
+  const loaded = core.load('/unsupported.mp4')
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loaded
+  await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce())
+  expect(core.loadError.value).toBe(error)
+  expect(core.isLoading.value).toBe(false)
+})
+
+it('用户取消媒体加载不触发终止错误且结束等待状态', async () => {
+  const { core, video, errors } = await setup(1)
+  const loading = core.load('/canceled.mp4', undefined, false)
+  const canceled = expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  Object.defineProperty(video, 'error', { value: { code: 1, message: 'aborted' }, configurable: true })
+  video.dispatchEvent(new Event('waiting'))
+  video.dispatchEvent(new Event('error'))
+  await canceled
+  expect(errors).not.toHaveBeenCalled()
+  expect(core.loadError.value).toBeNull()
+  expect(core.isLoading.value).toBe(false)
+})

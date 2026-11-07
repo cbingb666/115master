@@ -1,12 +1,13 @@
 import type { Events } from '../events'
+import type { PlayerCandidate } from './playerCore/candidates'
+import type { PlayerCoreType } from './playerCore/types'
 import type { PlayerContext } from './usePlayerProvide'
 import type { VideoSource } from '@/components/XPlayer/types'
 import { useDebounceFn } from '@vueuse/core'
 import { minBy } from 'lodash'
 import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
-import { AVPLAYER_ENABLED_EXTENSIONS } from '@/components/XPlayer/index.const'
-import { PlayerCoreType } from './playerCore/types'
+import { getPlayerCandidates } from './playerCore/candidates'
 import { VIDEO_CATCH_ERROES } from './playerCore/useCatchVideo'
 
 /**
@@ -25,17 +26,15 @@ export function useSources(ctx: PlayerContext) {
   const current = ref<VideoSource | null>(null)
   /** 自动降级提示，由用户主动查看 */
   const warning = shallowRef('')
+  /** 无可用核心或驱动创建失败时，也能通过现有错误区域反馈。 */
+  const loadError = shallowRef<unknown>()
   let revision = 0
   let switching = Promise.resolve()
   let disposed = false
   type Core = NonNullable<PlayerContext['playerCore']['value']>
-  interface Candidate {
-    source: VideoSource
-    type: PlayerCoreType
-  }
   interface Attempt {
     request: number
-    candidates: Candidate[]
+    candidates: PlayerCandidate[]
     index: number
     lastTime: number
     paused?: boolean
@@ -58,18 +57,6 @@ export function useSources(ctx: PlayerContext) {
   /** 获取 hls 视频源 */
   const getHlsSource = () => {
     return list.value.find(item => item.type === 'hls')
-  }
-  const getDefaultPlayerCore = (source: VideoSource) => {
-    if (source.type === 'hls') {
-      return PlayerCoreType.Hls
-    }
-    if (['mp4', 'mov'].includes(source.extension.toLowerCase())) {
-      return PlayerCoreType.Mp4
-    }
-    if (AVPLAYER_ENABLED_EXTENSIONS.includes(source.extension)) {
-      return PlayerCoreType.AvPlayer
-    }
-    return PlayerCoreType.Native
   }
 
   /** 内核切换和销毁串行执行，避免正在切换的驱动丢掉最新一次请求。 */
@@ -105,6 +92,8 @@ export function useSources(ctx: PlayerContext) {
 
   /** 一次用户选择内，每个候选只尝试一次。事件和 load 拒绝共享同一失败入口。 */
   function failAttempt(attempt: Attempt, error: unknown): Promise<void> {
+    if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
+      return Promise.resolve()
     if (attempt.failed && !disposed && attempt.request === revision)
       return attempt.fallback ?? Promise.resolve()
     if (!isActive(attempt))
@@ -117,6 +106,8 @@ export function useSources(ctx: PlayerContext) {
     const core = attempt.core
     const nextIndex = attempt.index + 1
     if (nextIndex >= attempt.candidates.length) {
+      warning.value = ''
+      loadError.value = error
       const failedCore = core ?? playerCore.value
       if (failedCore) {
         failedCore.loadError = error
@@ -128,8 +119,7 @@ export function useSources(ctx: PlayerContext) {
     const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
       ? '视频轨道丢失'
       : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
-    if (reason)
-      warning.value = `检测到${reason}`
+    warning.value = reason ? `检测到${reason}` : '当前播放方式不可用'
     logger.warn('当前视频源播放失败，尝试下一个播放器核心或视频源', error)
 
     const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
@@ -171,11 +161,7 @@ export function useSources(ctx: PlayerContext) {
       const handleError = ([_, error]: Events[typeof EVENTS.ERROR]) => {
         if (!isActive(attempt) || core !== playerCore.value)
           return
-        const detected = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
-          || error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED
-        const mp4Fallback = attempt.candidates[0].type === PlayerCoreType.Mp4
-        if (detected || mp4Fallback)
-          void failAttempt(attempt, error)
+        void failAttempt(attempt, error)
       }
       ctx.eventMitt.on(EVENTS.ERROR, handleError)
       stopErrorListener = () => ctx.eventMitt.off(EVENTS.ERROR, handleError)
@@ -211,13 +197,24 @@ export function useSources(ctx: PlayerContext) {
       return
     const request = ++revision
     clearErrorListener()
-    const type = playerCoreType ?? getDefaultPlayerCore(source)
-    const candidates: Candidate[] = [{ source, type }]
-    if (type === PlayerCoreType.Mp4)
-      candidates.push({ source, type: PlayerCoreType.Native })
-    const hlsSource = getHlsSource()
-    if (hlsSource && type !== PlayerCoreType.Hls)
-      candidates.push({ source: hlsSource, type: PlayerCoreType.Hls })
+    loadError.value = undefined
+    const candidates = getPlayerCandidates(source, getHlsSource(), ctx.rootProps.preferredCore, playerCoreType)
+    if (!candidates.length) {
+      activeAttempt = undefined
+      current.value = source
+      let error: unknown = new Error('当前浏览器没有可用的播放核心')
+      try {
+        await transition(request)
+      }
+      catch (cause) {
+        error = cause
+      }
+      if (disposed || request !== revision)
+        return
+      playerCore.value = undefined
+      loadError.value = error
+      return
+    }
 
     await runAttempt({ request, candidates, index: 0, lastTime, paused, loaded: false, failed: false })
   }
@@ -230,7 +227,7 @@ export function useSources(ctx: PlayerContext) {
 
   /** 切换视频源 */
   const changeQuality = async (source: VideoSource) => {
-    if (!playerCore.value && !activeAttempt) {
+    if (!playerCore.value && !activeAttempt && !current.value) {
       throw new Error('player is not found')
     }
     warning.value = ''
@@ -361,6 +358,7 @@ export function useSources(ctx: PlayerContext) {
   async function watchListCallback() {
     isInterrupt.value = false
     warning.value = ''
+    loadError.value = undefined
     if (list.value.length === 0) {
       current.value = null
       clearErrorListener()
@@ -387,6 +385,7 @@ export function useSources(ctx: PlayerContext) {
     list,
     current,
     warning,
+    loadError,
     changeQuality,
     cycleQualityUp,
     cycleQualityDown,

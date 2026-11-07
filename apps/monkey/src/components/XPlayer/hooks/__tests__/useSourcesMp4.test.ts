@@ -2,7 +2,7 @@
 
 import type { VideoSource } from '../../types'
 import type { PlayerContext } from '../usePlayerProvide'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
@@ -10,8 +10,20 @@ import { PlayerCoreType } from '../playerCore/types'
 import { VIDEO_CATCH_ERROES } from '../playerCore/useCatchVideo'
 import { useSources } from '../useSources'
 
+const support = vi.hoisted(() => ({ mp4: true, hls: true }))
+vi.mock('xgplayer-mp4', () => ({ default: { MP4: { isSupported: () => support.mp4 } } }))
+vi.mock('hls.js', () => ({ default: { isSupported: () => support.hls } }))
+beforeEach(() => {
+  support.mp4 = true
+  support.hls = true
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+})
+
 const scopes: ReturnType<typeof effectScope>[] = []
-afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
+afterEach(() => {
+  scopes.splice(0).forEach(scope => scope.stop())
+  vi.restoreAllMocks()
+})
 
 const original: VideoSource = { name: '原画', url: '/original', type: 'auto', extension: 'MP4', quality: 100 }
 const hls: VideoSource = { name: 'HLS', url: '/hls', type: 'hls', extension: 'm3u8', quality: 80 }
@@ -37,13 +49,14 @@ function makeCore(type: PlayerCoreType, autoPlay: boolean) {
   return core
 }
 
-function setup(sources = [original, hls], autoPlay = false) {
+function setup(sources = [original, hls], autoPlay = false, preferredCore = 'auto') {
+  const preference = ref(preferredCore)
   const cores: ReturnType<typeof makeCore>[] = []
   const ctx = {
     logger: xPlayerLogger,
     refs: { playerElementRef: shallowRef(document.createElement('div')) },
     playerCore: shallowRef(),
-    rootProps: { sources: ref(sources), lastTime: 5 },
+    rootProps: { sources: ref(sources), lastTime: 5, get preferredCore() { return preference.value } },
     rootPropsVm: { autoPlay: ref(autoPlay) },
     eventMitt: new EventMitt(),
     driver: {
@@ -57,7 +70,7 @@ function setup(sources = [original, hls], autoPlay = false) {
   const scope = effectScope()
   scopes.push(scope)
   const source = scope.run(() => useSources(ctx))!
-  return { ctx, cores, source }
+  return { ctx, cores, source, preference }
 }
 
 async function loaded(cores: ReturnType<typeof makeCore>[], count: number) {
@@ -241,4 +254,96 @@ it('驱动销毁后尚未创建新实例时仍接受最新手动画质选择', a
   await Promise.all([previous, latest])
   expect(cores[cores.length - 1].load).toHaveBeenCalledWith('/B', 5, false)
   expect(cores[1].load).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['MP4', PlayerCoreType.Native, PlayerCoreType.Native],
+  ['MOV', PlayerCoreType.Native, PlayerCoreType.Native],
+  ['MKV', PlayerCoreType.Native, PlayerCoreType.Native],
+  ['AVI', PlayerCoreType.Mp4, PlayerCoreType.AvPlayer],
+  ['mp4', PlayerCoreType.AvPlayer, PlayerCoreType.Mp4],
+  ['webm', PlayerCoreType.Mp4, PlayerCoreType.Native],
+  ['mkv', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
+] as const)('首选核心按格式适用范围生效：%s / %s', async (extension, preferred, expected) => {
+  const { cores } = setup([{ ...original, extension }], false, preferred)
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(expected)
+})
+
+it('native 首选的 MP4 依次尝试 Native、MP4、HLS，保留进度和暂停', async () => {
+  const { ctx, cores } = setup(undefined, true, PlayerCoreType.Native)
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.Native)
+  cores[0].currentTime = 37
+  cores[0].paused = true
+  for (let count = 2; count <= 3; count++) {
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('终止性错误')])
+    await loaded(cores, count)
+    expect(cores[count - 1].currentTime).toBe(37)
+    expect(cores[count - 1].paused).toBe(true)
+  }
+  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Native, PlayerCoreType.Mp4, PlayerCoreType.Hls])
+})
+
+it('native 首选的 MKV 失败后尝试 AvPlayer', async () => {
+  const { ctx, cores } = setup([{ ...original, extension: 'MKV' }], false, PlayerCoreType.Native)
+  await loaded(cores, 1)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('不支持 MKV')])
+  await loaded(cores, 2)
+  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Native, PlayerCoreType.AvPlayer])
+})
+
+it('修改偏好不重载、不改当前候选链，下次手动加载才应用', async () => {
+  const { ctx, cores, preference, source } = setup(undefined, false, PlayerCoreType.Native)
+  await loaded(cores, 1)
+  preference.value = 'auto'
+  await nextTick()
+  expect(cores).toHaveLength(1)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('Native 失败')])
+  await loaded(cores, 2)
+  expect(cores[1].type).toBe(PlayerCoreType.Mp4)
+  await source.changeQuality(original)
+  expect(cores[2].type).toBe(PlayerCoreType.Mp4)
+})
+
+it('mP4 环境不支持时跳过，并保留首选偏好', async () => {
+  support.mp4 = false
+  const { cores, preference } = setup(undefined, false, PlayerCoreType.Mp4)
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.Native)
+  expect(preference.value).toBe(PlayerCoreType.Mp4)
+})
+
+it('hLS.js 不支持时使用原生 HLS，忽略原文件偏好', async () => {
+  support.hls = false
+  vi.mocked(HTMLMediaElement.prototype.canPlayType).mockReturnValue('maybe')
+  const { cores } = setup([hls], false, PlayerCoreType.Mp4)
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.Native)
+  expect(cores[0].load).toHaveBeenCalledWith('/hls', 5)
+})
+
+it('hLS.js 终止性失败后尝试同 URL 原生 HLS', async () => {
+  vi.mocked(HTMLMediaElement.prototype.canPlayType).mockReturnValue('probably')
+  const { ctx, cores } = setup([hls])
+  await loaded(cores, 1)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('HLS fatal')])
+  await loaded(cores, 2)
+  expect(cores[1].type).toBe(PlayerCoreType.Native)
+  expect(cores[1].load).toHaveBeenCalledWith('/hls', 5, false)
+})
+
+it('没有可用 HLS 核心时显示错误而非无限等待', async () => {
+  support.hls = false
+  const { source, cores } = setup([hls])
+  await vi.waitFor(() => expect(source.loadError.value).toBeInstanceOf(Error))
+  expect(cores).toHaveLength(0)
+})
+
+it.each(['AbortError', 'NotAllowedError'])('%s 不触发核心回退', async (name) => {
+  const { ctx, cores } = setup()
+  await loaded(cores, 1)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new DOMException('操作中断或需用户交互', name)])
+  await nextTick()
+  expect(cores).toHaveLength(1)
 })

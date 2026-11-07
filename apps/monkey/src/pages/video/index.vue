@@ -23,6 +23,7 @@
           v-model:high-speed-seek-seconds="preferences.highSpeedSeekSeconds"
           v-model:percentage-seek="preferences.percentageSeek"
           v-model:subtitle-appearance="preferences.subtitleAppearance"
+          :preferred-core="preferences.preferredCore"
           :class="[styles.player.video]"
           :style="{
             aspectRatio,

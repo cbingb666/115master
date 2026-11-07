@@ -12,6 +12,9 @@ export enum PlayerCoreType {
   Mp4 = 'xgplayer-mp4',
 }
 
+/** 原文件首选核心；HLS 播放方式由源和浏览器能力决定。 */
+export type PreferredPlayerCore = 'auto' | PlayerCoreType.Native | PlayerCoreType.Mp4 | PlayerCoreType.AvPlayer
+
 /**
  * 播放器核心方法
  */

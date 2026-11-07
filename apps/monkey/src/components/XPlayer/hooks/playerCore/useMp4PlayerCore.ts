@@ -27,7 +27,7 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
   }
 
   function fail(error: unknown) {
-    if (destroyed || failed)
+    if (destroyed || failed || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)))
       return
     failed = true
     native.loadError.value = error
@@ -118,7 +118,7 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
         if (autoPlay) {
           const playing = native.play().catch((error: unknown) => {
             // 用户在 play() 完成前暂停，浏览器会拒绝播放请求；无需换核。
-            if (!(error instanceof DOMException && error.name === 'AbortError'))
+            if (!(error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)))
               throw error
           })
           await Promise.race([playing, cancelled])

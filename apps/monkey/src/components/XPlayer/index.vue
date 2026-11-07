@@ -57,12 +57,12 @@
 
         <!-- 错误提示 -->
         <div
-          v-if="playerCore?.loadError"
+          v-if="source.loadError.value || playerCore?.loadError"
           class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center"
         >
           <ErrorStatusFeedback
             class="pointer-events-auto"
-            :error="playerCore.loadError"
+            :error="source.loadError.value || playerCore?.loadError"
             title="播放器错误"
             detail-label="查看播放器错误"
             close-label="忽略错误"
@@ -198,6 +198,7 @@ function handlePopupActive(active: boolean) {
 }
 
 function closeError() {
+  source.loadError.value = undefined
   if (playerCore.value)
     playerCore.value.loadError = undefined
 }

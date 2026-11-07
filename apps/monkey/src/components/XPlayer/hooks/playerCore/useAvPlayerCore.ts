@@ -230,6 +230,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   let seeking = false
   let seekRequest: { paused: boolean } | undefined
   let revision = 0
+  let cancelLoad: ((error?: unknown) => void) | undefined
+  const abortError = () => new DOMException('Loading canceled', 'AbortError')
   /** 播放器引用 */
   const playerRef = shallowRef<AVPlayer | null>(null)
   /** 容器引用 */
@@ -351,7 +353,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           varName: 'AVPlayer',
         })
         if (request !== revision)
-          return
+          throw abortError()
         const player = new AVPlayer({
           ...DEFAULT_OPTIONS,
           ...ctx.rootProps.avPlayerConfig,
@@ -363,57 +365,90 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         playerRef.value = player
 
         player.on(AVPlayerEvents.PLAYING, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.PLAYING, ctx)
           state.paused.value = false
         })
         player.on(AVPlayerEvents.PAUSED, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
           state.paused.value = true
         })
         player.on(AVPlayerEvents.ENDED, () => {
+          if (player !== playerRef.value)
+            return
           state.paused.value = true
           ctx.eventMitt.emit(EVENTS.ENDED, ctx)
         })
         player.on(AVPlayerEvents.LOADED, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.LOADED, ctx)
           state.isLoading.value = false
           state.loaded.value = true
         })
         player.on(AVPlayerEvents.SEEKING, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.SEEKING, ctx)
           state.isLoading.value = true
         })
         player.on(AVPlayerEvents.SEEKED, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.SEEKED, ctx)
           state.isLoading.value = false
         })
         player.on(AVPlayerEvents.TIMEOUT, () => {
+          if (player !== playerRef.value)
+            return
           ctx.eventMitt.emit(EVENTS.TIMEOUT, ctx)
           logger.warn('avplayer timeout')
         })
         player.on(AVPlayerEvents.TIME, (pts) => {
+          if (player !== playerRef.value)
+            return
           if (seeking)
             return
           state.currentTime.value = Number(pts) / 1000
           ctx.eventMitt.emit(EVENTS.TIMEUPDATE, ctx)
         })
         player.on(AVPlayerEvents.ERROR, (error) => {
+          if (player !== playerRef.value)
+            return
+          cancelLoad?.(error)
           state.loadError.value = error
           ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
         })
       }
       catch (error) {
+        if (request !== revision)
+          throw abortError()
         logger.error('初始化 AVPlayer 失败:', error)
         state.loadError.value = error as Error
         ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+        throw error
       }
     },
     load: async (url, _lastTime, autoPlay = state.autoPlay.value) => {
       seekRequest = undefined
       seeking = false
+      cancelLoad?.()
+      const request = ++revision
+      const canceled = new Promise<never>((_resolve, reject) => {
+        cancelLoad = (error = abortError()) => reject(error)
+      })
+      const assertCurrent = () => {
+        if (request !== revision)
+          throw abortError()
+      }
       lastTime.value = _lastTime ?? null
+      if (_lastTime !== undefined)
+        state.currentTime.value = _lastTime
       const player = checkPlayer()
-      await player
+      await Promise.race([player
         .load(url, {
           http: {
             // 必须包含凭证, 否则 115 浏览器无法播放
@@ -421,7 +456,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           },
         })
         .then(async () => {
-          streams.value = await player.getStreams()
+          assertCurrent()
+          const loadedStreams = await player.getStreams()
+          assertCurrent()
+          streams.value = loadedStreams
 
           logger.log(videoStreams.value)
 
@@ -429,6 +467,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           const preferredAudioStream = getPreferredAudioStream(streams.value)
           if (preferredAudioStream) {
             await player.selectAudio(preferredAudioStream.id)
+            assertCurrent()
             audioStreamId.value = preferredAudioStream.id
           }
 
@@ -449,6 +488,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
             await methods
               .play()
               .then(async () => {
+                assertCurrent()
                 state.canplay.value = true
                 ctx.eventMitt.emit(EVENTS.CANPLAY, ctx)
 
@@ -456,6 +496,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
                   = !state.muted.value && player.isSuspended()
               })
               .catch((error) => {
+                assertCurrent()
+                if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
+                  return
                 logger.error('播放失败', error)
                 state.loadError.value = error
                 ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
@@ -467,11 +510,14 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           }
         })
         .catch((error) => {
+          assertCurrent()
           state.loadError.value = error
           ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
           pauseCollectStats()
           throw error
-        })
+        }), canceled])
+      assertCurrent()
+      cancelLoad = undefined
       // 获取视频时长
       state.duration.value = Number(player.getDuration()) / 1000
       /** 获取容器尺寸 */
@@ -492,6 +538,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       )
     },
     play: () => {
+      const request = revision
       if (seekRequest)
         seekRequest.paused = false
       const player = checkPlayer()
@@ -501,10 +548,13 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           subtitle: false,
         })
         .then(async () => {
+          if (request !== revision)
+            throw abortError()
           if (isFirstPlay.value) {
             // 回跳到上次播放时间, 必须在播放后，否则部分高画质视频会无法播放
             setTimeout(() => {
-              methods.seek(lastTime.value ?? state.currentTime.value)
+              if (request === revision)
+                void methods.seek(lastTime.value ?? state.currentTime.value)
             }, 1000)
             isFirstPlay.value = false
           }
@@ -578,6 +628,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     /** 销毁 */
     destroy: async () => {
       revision++
+      cancelLoad?.()
+      cancelLoad = undefined
       seekRequest = undefined
       seeking = false
       // 销毁事件监听
@@ -586,12 +638,13 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       pauseCollectStats()
       // 重置状态
       state.reset()
-      // 销毁播放器
-      if (playerRef.value) {
-        playerRef.value.pause()
-        await playerRef.value.destroy()
-      }
+      /** 销毁播放器 */
+      const player = playerRef.value
       playerRef.value = null
+      if (player) {
+        player.pause()
+        await player.destroy()
+      }
       return Promise.resolve()
     },
   }

@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 
 afterEach(() => {
   localStorage.clear()
@@ -203,4 +204,28 @@ it('保存并恢复同时开启的底色和描边', async () => {
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value.subtitleAppearance).toMatchObject({ backgroundEnabled: true, outlineEnabled: true })
+})
+
+it.each([undefined, { volume: 35 }])('新用户及旧偏好默认自动选择播放核心：%j', async (player) => {
+  if (player)
+    localStorage.setItem('115Master_user_settings', JSON.stringify({ player }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  expect(usePlayerPreferences().value.preferredCore).toBe('auto')
+})
+
+it.each([PlayerCoreType.Hls, 'unknown', '', null, 1, {}])('无效的播放核心偏好 %j 恢复为自动', async (preferredCore) => {
+  localStorage.setItem('115Master_user_settings', JSON.stringify({ player: { preferredCore } }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  expect(usePlayerPreferences().value.preferredCore).toBe('auto')
+})
+
+it.each(['auto', PlayerCoreType.Native, PlayerCoreType.Mp4, PlayerCoreType.AvPlayer] as const)('保存播放核心 %s 并在重新打开后恢复', async (preferredCore) => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  usePlayerPreferences().value.preferredCore = preferredCore === 'auto' ? PlayerCoreType.Native : 'auto'
+  usePlayerPreferences().value.preferredCore = preferredCore
+  await nextTick()
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.preferredCore).toBe(preferredCore)
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.preferredCore).toBe(preferredCore)
 })

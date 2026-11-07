@@ -4,6 +4,7 @@ import type { HlsConfig } from 'hls.js'
 import type { RequireAtLeastOne } from 'type-fest'
 import type { Ref } from 'vue'
 import type { ShortcutsExt, ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { VIDEO_SOURCE_EXTENSION } from '@/components/XPlayer/index.const'
 
@@ -133,6 +134,8 @@ export interface SubtitleAppearance {
  * 播放器属性
  */
 export interface XPlayerProps {
+  /** 优先播放核心；下次加载视频时生效。 */
+  preferredCore?: PreferredPlayerCore
   /** 视频源 */
   sources: Ref<VideoSource[]>
   /** 显示播放列表 */

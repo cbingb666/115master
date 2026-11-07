@@ -9,6 +9,7 @@ import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 const cores: ReturnType<typeof useAvPlayerCore>[] = []
+const load = vi.fn<() => Promise<void>>()
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYING: 'avplayer-playing',
@@ -24,6 +25,8 @@ const playerEvents = {
 
 beforeEach(() => {
   handlers.clear()
+  load.mockReset()
+  load.mockImplementation(() => new Promise(() => {}))
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL() { return 'blob:avplayer' }
     static revokeObjectURL() {}
@@ -32,6 +35,7 @@ beforeEach(() => {
     default: class {
       canvas = document.createElement('canvas')
       listeners = {}
+      load = load
       constructor(options: { container: HTMLElement }) {
         options.container.append(this.canvas)
       }
@@ -118,8 +122,9 @@ it('外部播放器模块加载失败时上报错误', async () => {
   const onError = vi.fn()
   eventMitt.on('error', onError)
   const pending = core.init(container)
+  const failure = expect(pending).rejects.toThrow('加载 @libmedia/avplayer 模块失败')
   document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('error'))
-  await pending
+  await failure
 
   expect(core.getRenderElement()).toBeNull()
   expect(core.loadError.value).toEqual(expect.objectContaining({ message: expect.stringContaining('加载 @libmedia/avplayer 模块失败') }))
@@ -132,9 +137,28 @@ it('销毁播放器后迟到的外部解码器加载不得重新创建渲染实�
   const pending = core.init(container)
   const script = document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!
   await core.destroy()
+  const canceled = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   script.dispatchEvent(new Event('load'))
-  await pending
+  await canceled
 
   expect(core.getRenderElement()).toBeNull()
   expect(container.children).toHaveLength(0)
+})
+
+it('销毁取消待完成加载并忽略旧播放器事件', async () => {
+  const { core, container, eventMitt } = setup()
+  const errors = vi.fn()
+  eventMitt.on('error', errors)
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  const loading = core.load('/pending.mkv', 42, false)
+  expect(core.currentTime.value).toBe(42)
+  const canceled = expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  await core.destroy()
+  await canceled
+  handlers.get(playerEvents.ERROR)?.(new Error('late'))
+  handlers.get(playerEvents.TIME)?.(12000)
+  expect(errors).not.toHaveBeenCalled()
+  expect(core.currentTime.value).toBe(0)
 })

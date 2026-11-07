@@ -11,6 +11,8 @@ import { VIDEO_CATCH_ERROES } from '../playerCore/useCatchVideo'
 import { useSwitchPlayerCore } from '../playerCore/usePlayerCore'
 import { useSources } from '../useSources'
 
+vi.mock('hls.js', () => ({ default: { isSupported: () => true } }))
+
 vi.mock('@libmedia/avplayer', () => ({ Events: {} }))
 
 const scopes: ReturnType<typeof effectScope>[] = []

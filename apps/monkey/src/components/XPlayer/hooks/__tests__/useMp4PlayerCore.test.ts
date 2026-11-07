@@ -112,14 +112,15 @@ it('不支持 MSE 时初始化失败且不留下 video', async () => {
   expect(boundary.load).not.toHaveBeenCalled()
 })
 
-it('用户暂停中断自动播放时不触发核心失败', async () => {
+it.each(['AbortError', 'NotAllowedError'])('用户暂停或浏览器阻止自动播放不触发核心失败：%s', async (name) => {
   const { core, video, errors } = await setup()
-  vi.mocked(video.play).mockRejectedValueOnce(new DOMException('Paused', 'AbortError'))
+  vi.mocked(video.play).mockRejectedValue(new DOMException('Playback interrupted', name))
   const loading = core.load('/movie.mp4', 0)
   video.dispatchEvent(new Event('loadedmetadata'))
   await loading
   expect(errors).not.toHaveBeenCalled()
   expect(core.paused.value).toBe(true)
+  expect(core.loadError.value).toBeUndefined()
 })
 
 it('核心错误同时发出事件并拒绝加载时只通知一次', async () => {

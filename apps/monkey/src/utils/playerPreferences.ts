@@ -1,10 +1,13 @@
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { isPlainObject, merge, pick } from 'lodash'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 
 /** 用户播放器偏好。 */
 export interface PlayerPreferences {
+  preferredCore: PreferredPlayerCore
   volume: number
   muted: boolean
   playbackRate: number
@@ -34,6 +37,7 @@ export const AUTO_PLAY_NEXT_COUNTDOWN = {
 } as const
 
 const DEFAULT_PREFERENCES: PlayerPreferences = {
+  preferredCore: 'auto',
   volume: 100,
   muted: true,
   playbackRate: 1,
@@ -62,6 +66,11 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
 export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
   const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
+  const preferredCore = storage.preferredCore
+  preferences.preferredCore = preferredCore === PlayerCoreType.Native
+    || preferredCore === PlayerCoreType.Mp4 || preferredCore === PlayerCoreType.AvPlayer
+    ? preferredCore
+    : 'auto'
   const countdown = storage.autoPlayNextCountdownSeconds
   const { minSeconds, maxSeconds, defaultSeconds } = AUTO_PLAY_NEXT_COUNTDOWN
   preferences.autoPlayNextCountdownSeconds = typeof countdown === 'number'

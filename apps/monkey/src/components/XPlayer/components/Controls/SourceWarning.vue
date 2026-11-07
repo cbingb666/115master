@@ -24,7 +24,7 @@
           {{ warning }}
         </p>
         <p class="text-base-content/65 text-xs leading-relaxed">
-          已自动切换至 HLS 播放。此检测为实验性功能，可能存在误判。
+          系统会尝试其他可用的播放方式，并保留播放位置和暂停状态。
         </p>
       </div>
     </Popup>

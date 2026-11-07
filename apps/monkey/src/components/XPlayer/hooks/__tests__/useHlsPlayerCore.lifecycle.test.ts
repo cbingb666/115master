@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+
+import type { PlayerContext } from '../usePlayerProvide'
+import Hls from 'hls.js'
+import { afterEach, expect, it, vi } from 'vitest'
+import { effectScope } from 'vue'
+import { EventMitt, EVENTS } from '../../events'
+import { useHlsPlayerCore } from '../playerCore/useHlsPlayerCore'
+
+vi.mock('hls.js', () => {
+  class MockHls {
+    static Events = { ERROR: 'error' }
+    static instances: MockHls[] = []
+    listeners = new Map<string, (event: string, data: unknown) => void>()
+    constructor() { MockHls.instances.push(this) }
+    on(event: string, callback: (event: string, data: unknown) => void) { this.listeners.set(event, callback) }
+    off(event: string) { this.listeners.delete(event) }
+    loadSource() {}
+    attachMedia() {}
+    destroy() { this.listeners.get('error')?.('error', { fatal: true, details: 'destroy' }) }
+  }
+  return { default: MockHls }
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+it('hLS 只转发一次致命错误并拒绝加载，销毁时取消新加载且移除监听', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  const eventMitt = new EventMitt()
+  const errors = vi.fn()
+  eventMitt.on(EVENTS.ERROR, errors)
+  const ctx = { eventMitt, rootProps: {}, logger: { error: vi.fn() } } as unknown as PlayerContext
+  const scope = effectScope()
+  const core = scope.run(() => useHlsPlayerCore(ctx))!
+  try {
+    await core.init(document.createElement('div'))
+    const instances = (Hls as unknown as { instances: { listeners: Map<string, (event: string, data: unknown) => void> }[] }).instances
+    const hls = instances[instances.length - 1]!
+    const handler = hls.listeners.get('error')!
+    const emit = (data: unknown) => handler('error', data)
+    const loading = core.load('/stream.m3u8', undefined, false)
+    const failure = expect(loading).rejects.toThrow('fatal')
+    emit({ fatal: false, details: 'retry' })
+    expect(errors).not.toHaveBeenCalled()
+    emit({ fatal: true, details: 'fatal' })
+    emit({ fatal: true, details: 'duplicate' })
+    await failure
+    expect(errors).toHaveBeenCalledOnce()
+    const pending = core.load('/next.m3u8', undefined, false)
+    const canceled = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await core.destroy()
+    await canceled
+    emit({ fatal: true, details: 'late' })
+    expect(hls.listeners.size).toBe(0)
+    expect(errors).toHaveBeenCalledOnce()
+  }
+  finally {
+    await core.destroy()
+    scope.stop()
+  }
+})

@@ -1,8 +1,10 @@
 import type { ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
+import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
 import { Button, Input, ResponsivePanel } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
@@ -150,6 +152,32 @@ const PlayerPreferences = defineComponent({
                     </Input>
                   </label>
                 ))}
+              </div>
+            </section>
+
+            <section>
+              <h3 class={preferenceStyles.sectionTitle}>播放核心</h3>
+              <div class={preferenceStyles.group}>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>首选播放核心</span>
+                  <select
+                    aria-label="首选播放核心"
+                    aria-describedby="preferred-player-core-description"
+                    class="select select-sm w-40 shrink-0 sm:w-44"
+                    value={preferences.value.preferredCore}
+                    onChange={event => preferences.value.preferredCore = (event.target as HTMLSelectElement).value as PreferredPlayerCore}
+                  >
+                    <option value="auto">自动（推荐）</option>
+                    <option value={PlayerCoreType.Mp4}>xgplayer-mp4</option>
+                    <option value={PlayerCoreType.Native}>Native</option>
+                    <option value={PlayerCoreType.AvPlayer}>AvPlayer</option>
+                  </select>
+                </label>
+                <p id="preferred-player-core-description" class="ui-text-muted pb-2 text-xs">
+                  优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。
+                </p>
+                {preferences.value.preferredCore === PlayerCoreType.Mp4 && <p class="ui-text-muted pb-2 text-xs">适用于 MP4 和部分 MOV 文件</p>}
+                {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p class="ui-text-muted pb-2 text-xs">目前适用于 MKV、AVI</p>}
               </div>
             </section>
 

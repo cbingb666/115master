@@ -19,6 +19,18 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
   /** 事件 mitt */
   const eventMitt = _ctx.eventMitt
 
+  let revision = 0
+  let pendingLoad: { reject: (error: unknown) => void, cleanup: () => void } | undefined
+
+  function cancelPendingLoad(error: unknown = new DOMException('Loading canceled', 'AbortError')) {
+    const pending = pendingLoad
+    pendingLoad = undefined
+    if (pending)
+      state.isLoading.value = false
+    pending?.cleanup()
+    pending?.reject(error)
+  }
+
   function reportError(error: unknown) {
     if (onError)
       onError(error)
@@ -123,8 +135,12 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
     error: (_event: Event) => {
       const error = getError(_event)
       if (error) {
-        state.loadError.value = error
-        reportError(error)
+        state.isLoading.value = false
+        cancelPendingLoad(error)
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          state.loadError.value = error
+          reportError(error)
+        }
       }
     },
   }
@@ -136,35 +152,38 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
   }
 
   function loadWithPromise(videoElement: HTMLVideoElement, play: () => Promise<void>, lastTime?: number, autoPlay = state.autoPlay.value) {
+    cancelPendingLoad()
+    const request = ++revision
     return new Promise<void>((resolve, reject) => {
-      on('loadedmetadata', () => {
+      const metadata = () => {
+        pendingLoad?.cleanup()
+        pendingLoad = undefined
         state.duration.value = videoElement.duration
         state.videoWidth.value = videoElement.videoWidth
         state.videoHeight.value = videoElement.videoHeight
-
-        // 初始化播放时间
         if (lastTime !== undefined || state.currentTime.value > 0) {
           videoElement.currentTime = lastTime ?? state.currentTime.value
           state.currentTime.value = videoElement.currentTime
         }
-
         resolve()
         if (autoPlay) {
-          void play().catch(error => _ctx.logger.error('自动播放失败:', error))
+          void play().catch((error) => {
+            if (request !== revision)
+              return
+            _ctx.logger.error('自动播放失败:', error)
+            if (!(error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))) {
+              state.loadError.value = error
+              state.isLoading.value = false
+              reportError(error)
+            }
+          })
         }
-      }, {
-        once: true,
-      })
-      on('error', (_event) => {
-        const error = getError(_event)
-        if (error) {
-          state.loadError.value = error
-          reportError(error)
-          reject(error)
-        }
-      }, {
-        once: true,
-      })
+      }
+      pendingLoad = {
+        reject,
+        cleanup: () => off('loadedmetadata', metadata),
+      }
+      on('loadedmetadata', metadata)
     })
   }
 
@@ -172,11 +191,8 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
     const error
       = (_event.target as HTMLVideoElement)?.error
         ?? new Error('Video element unknown error')
-    // if (error instanceof MediaError && error.code === MediaError.MEDIA_ERR_ABORTED)
-    //   return
-    // if (error instanceof DOMException && error.name === 'AbortError') {
-    //   return
-    // }
+    if ('code' in error && error.code === 1)
+      return new DOMException('Loading canceled', 'AbortError')
     return error
   }
 
@@ -211,19 +227,26 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       return getVideoElementRef()
     },
     play: () => {
+      const request = revision
+      const assertCurrent = () => {
+        if (request !== revision)
+          throw new DOMException('Playback canceled', 'AbortError')
+      }
       const videoElement = getVideoElementRef()
       return videoElement
         .play()
         .then(() => {
+          assertCurrent()
           state.paused.value = false
         })
         .catch((error) => {
+          assertCurrent()
           /**
            * 浏览器在未设置静音且未交互时，会抛出 NotAllowedError，不允许直接播放
            * 那么我们设置 video 为静音，并且标记音频被挂起，然后重新播放
            * @more NotAllowedError: play() failed because the user didn't interact with the document first. https://goo.gl/xX8pDD
            */
-          if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          if (error instanceof DOMException && error.name === 'NotAllowedError' && !videoElement.muted) {
             state.isSuspended.value = true
             const videoElement = getVideoElementRef()
             videoElement.muted = true
@@ -294,6 +317,8 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       })
     },
     destroy: () => {
+      revision++
+      cancelPendingLoad()
       stopTrackLoss()
       stopFramedDropped()
       const videoElement = renderElementRef.value
@@ -328,6 +353,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       stopFramedDropped()
     },
     loadWithPromise,
+    cancelPendingLoad,
     renderElementRef,
     type: PlayerCoreType.Native as const,
   }
