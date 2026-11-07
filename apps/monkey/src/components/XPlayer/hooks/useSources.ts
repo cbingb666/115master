@@ -63,7 +63,7 @@ export function useSources(ctx: PlayerContext) {
     if (source.type === 'hls') {
       return PlayerCoreType.Hls
     }
-    if (source.extension.toLowerCase() === 'mp4') {
+    if (['mp4', 'mov'].includes(source.extension.toLowerCase())) {
       return PlayerCoreType.Mp4
     }
     if (AVPLAYER_ENABLED_EXTENSIONS.includes(source.extension)) {

@@ -68,21 +68,26 @@ async function loaded(cores: ReturnType<typeof makeCore>[], count: number) {
   await nextTick()
 }
 
-it('源的 MP4 扩展名忽略大小写，默认使用 MP4 核心', async () => {
-  const { ctx, cores } = setup()
+it.each(['mp4', 'MP4', 'mov', 'MOV'])('源的 %s 扩展名默认使用 MP4 核心', async (extension) => {
+  const { ctx, cores } = setup([{ ...original, extension }, hls])
   await loaded(cores, 1)
   expect(ctx.driver.switchDriver).toHaveBeenCalledWith(PlayerCoreType.Mp4)
   expect(cores[0].load).toHaveBeenCalledWith('/original', 5)
 })
 
-it('转码 HLS 源优先按类型选择 HLS 核心', async () => {
-  const { cores } = setup([{ ...hls, extension: 'mp4' }])
+it.each(['mp4', 'mov'])('转码 HLS 源优先按类型选择 HLS 核心：%s', async (extension) => {
+  const { cores } = setup([{ ...hls, extension }])
   await loaded(cores, 1)
   expect(cores[0].type).toBe(PlayerCoreType.Hls)
 })
 
-it.each([new Error('运行时失败'), VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS, VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED])('源的 MP4 失败依次回退同 URL Native、HLS，每个候选仅尝试一次：%s', async (error) => {
-  const { ctx, cores, source } = setup()
+it.each([
+  ['mp4', new Error('运行时失败')],
+  ['mp4', VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS],
+  ['mp4', VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED],
+  ['mov', new Error('MOV 编码不支持')],
+] as const)('源的 %s 失败依次回退同 URL Native、HLS，每个候选仅尝试一次：%s', async (extension, error) => {
+  const { ctx, cores, source } = setup([{ ...original, extension }, hls])
   await loaded(cores, 1)
   cores[0].currentTime = 42
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
