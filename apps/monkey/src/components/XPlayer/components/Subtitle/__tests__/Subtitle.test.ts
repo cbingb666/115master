@@ -86,11 +86,12 @@ async function mount(initial: SubtitleTrack | null = null) {
   })
   const logger = { error: vi.fn(), warn: vi.fn() }
   const reportRenderError = vi.fn()
+  const openPreview = vi.fn()
   app = createApp({
     setup() {
       const ctx = {
         refs: { rootRef: shallowRef(host), playerElementRef: shallowRef(host) },
-        subtitles: { current, delay, reportRenderError },
+        subtitles: { current, delay, reportRenderError, openPreview },
         rootProps: { subtitleAppearance: appearance },
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom: shallowRef('0px') },
@@ -103,8 +104,23 @@ async function mount(initial: SubtitleTrack | null = null) {
   })
   app.mount(host)
   await settle()
-  return { host, current, delay, core, logger, reportRenderError, appearance }
+  return { host, current, delay, core, logger, reportRenderError, appearance, openPreview }
 }
+
+it('opens the current timeline from visible standard subtitle text without bubbling the click', async () => {
+  const subtitle = track(srt('可点击字幕'))
+  const { host, core, openPreview } = await mount(subtitle)
+  const parentClick = vi.fn()
+  host.addEventListener('click', parentClick)
+  await vi.waitFor(() => expect(host.querySelector('button[aria-label="查看字幕时间轴"]')).not.toBeNull())
+  host.querySelector<HTMLButtonElement>('button[aria-label="查看字幕时间轴"]')!.click()
+  expect(openPreview).toHaveBeenCalledWith(subtitle)
+  expect(parentClick).not.toHaveBeenCalled()
+  expect(core.paused).toBe(true)
+  core.currentTime = 5
+  await nextTick()
+  expect(host.querySelector('button[aria-label="查看字幕时间轴"]')).toBeNull()
+})
 
 it('loads an already selected SRT track when mounted and follows playback time', async () => {
   const { host, core } = await mount(track(srt('首选字幕')))
@@ -302,9 +318,11 @@ it.each(['ass', 'ssa'])('switches %s between original and unified styles without
   const text = `[Script Info]\nScriptType: ${format === 'ssa' ? 'v4.00' : 'v4.00+'}\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\b1}第一句\nDialogue: 1,0:00:01.00,0:00:04.00,Default,,0,0,0,,第一句\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,<另一句>\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 10 10`
   const { host, appearance, current, core, delay } = await mount(track(text, format))
   expect(host.textContent).toContain('[Events]')
+  expect(host.querySelector('button[aria-label="查看字幕时间轴"]')).toBeNull()
   appearance.unifiedStyle = true
   await nextTick()
   expect(host.textContent).toBe('第一句\n<另一句>')
+  expect(host.querySelector('button[aria-label="查看字幕时间轴"]')).not.toBeNull()
   expect(host.querySelector('video')).toBeNull()
   expect(core.currentTime).toBe(2)
   expect(core.paused).toBe(true)
@@ -325,15 +343,16 @@ it.each(['srt', 'vtt'])('applies custom appearance to %s only while unified styl
   appearance.position = 68
   await nextTick()
   const rendered = () => host.querySelector('span')!
+  const position = () => host.querySelector('button')!
   expect(rendered().style.color).toBe('rgb(255, 255, 255)')
-  expect(rendered().style.bottom).toBe('48px')
+  expect(position().style.bottom).toBe('48px')
   appearance.unifiedStyle = true
   await nextTick()
   expect(rendered().style.color).toBe('rgb(255, 218, 68)')
-  expect(rendered().style.bottom).toBe('68px')
+  expect(position().style.bottom).toBe('68px')
   appearance.unifiedStyle = false
   await nextTick()
   expect(rendered().style.color).toBe('rgb(255, 255, 255)')
-  expect(rendered().style.bottom).toBe('48px')
+  expect(position().style.bottom).toBe('48px')
   expect(appearance.textColor).toBe('#ffda44')
 })

@@ -27,9 +27,6 @@
 
         <SeekAnimation :feedback="ctx.seekFeedback.message.value" />
 
-        <!-- 字幕 -->
-        <Subtitle />
-
         <!-- 视频控制栏 -->
         <Controls>
           <ControlsHeader>
@@ -50,6 +47,7 @@
             </template>
           </ControlsHeader>
           <ControlsMask />
+          <Subtitle />
           <ControlsBar />
         </Controls>
 

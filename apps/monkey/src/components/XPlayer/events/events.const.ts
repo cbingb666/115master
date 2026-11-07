@@ -1,5 +1,6 @@
 export const EVENTS = {
   OPEN_SUBTITLE_SETTINGS: 'open-subtitle-settings',
+  OPEN_CURRENT_SUBTITLE_TIMELINE: 'open-current-subtitle-timeline',
   PLAY: 'play',
   PLAYING: 'playing',
   PAUSED: 'paused',

@@ -15,13 +15,22 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, useTemplateRef, watch } from 'vue'
+import { nextTick, onScopeDispose, useTemplateRef, watch } from 'vue'
+import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import SubtitlePanel from './SubtitlePanel.vue'
 
-const { subtitles } = usePlayerContext()
+const { subtitles, eventMitt } = usePlayerContext()
 const viewport = useTemplateRef('viewport')
 let returnFocus: HTMLElement | undefined
+
+function rememberTimelineEntry() {
+  if (document.activeElement instanceof HTMLElement)
+    returnFocus = document.activeElement
+}
+
+eventMitt.on(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberTimelineEntry)
+onScopeDispose(() => eventMitt.off(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, rememberTimelineEntry))
 
 watch(subtitles.panelOpen, async (open) => {
   if (open) {

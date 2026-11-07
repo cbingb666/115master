@@ -13,6 +13,7 @@ import { usePlayerProvide } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
 import PlayAnimation from '../PlayAnimation/index.vue'
 import PlayerViewport from '../PlayerViewport.vue'
+import Subtitle from '../Subtitle/index.vue'
 import ControlBar from './ControlBar.vue'
 import ControlHeader from './ControlHeader.vue'
 import ControlMask from './ControlMask.vue'
@@ -41,7 +42,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     },
   },
   render: args => ({
-    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport },
+    components: { BackButton, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle },
     setup() {
       const modal = useModal()
       const router = createRouter({
@@ -210,6 +211,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
                 <template #right><span class="text-sm text-white/60">播放器</span></template>
               </ControlHeader>
               <ControlMask />
+              <Subtitle />
               <ControlBar />
             </Controls>
           </PlayerViewport>
@@ -1077,6 +1079,30 @@ SubtitleDelayedSelection.test('keeps a subtitle load failure visible after switc
   finally {
     window.fetch = originalFetch
   }
+})
+
+Subtitles.test('opens the current timeline from the subtitle on the video', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(document.body)
+  await selectSubtitle(canvasElement, '简体中文')
+  const settings = await openSubtitlePanel(canvasElement)
+  await userEvent.click(settings.getByRole('button', { name: '查看 简体中文' }))
+  let panel = within(await page.findByRole('complementary', { name: '字幕预览' }))
+  await userEvent.click(await panel.findByRole('button', { name: '跳转到 00:01:08.500' }))
+  await userEvent.click(panel.getByRole('button', { name: '显示原文' }))
+  const entry = await canvas.findByRole('button', { name: '查看字幕时间轴' })
+  await userEvent.click(entry)
+  panel = within(await page.findByRole('complementary', { name: '字幕预览' }))
+  await expect(panel.getByRole('button', { name: '显示原文' })).toBeVisible()
+  await expect(panel.getByText('点击此句跳转')).toBeVisible()
+  await waitFor(() => expect(panel.getAllByRole('button', { name: '设置' })).toHaveLength(1))
+  await userEvent.click(panel.getByRole('button', { name: '设置' }))
+  await userEvent.click(entry)
+  panel = within(await page.findByRole('complementary', { name: '字幕预览' }))
+  await waitFor(() => expect(panel.getByText('点击此句跳转')).toBeVisible())
+  await expect(canvas.getByLabelText('媒体状态')).toHaveTextContent('暂停 / 进度 68.5')
+  await userEvent.keyboard('{Escape}')
+  await expect(entry).toHaveFocus()
 })
 
 Subtitles.test('opens the current subtitle content directly from the header and restores focus', async ({ canvasElement }) => {

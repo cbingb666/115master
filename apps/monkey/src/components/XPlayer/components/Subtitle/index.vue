@@ -1,17 +1,20 @@
 <template>
   <div class="pointer-events-none absolute inset-0">
     <AssSubtitle v-if="loaded && usesOriginalStyle" :content="loaded.text" @error="reportAssError" />
-    <SubtitleText
+    <button
       v-else-if="currentText"
-      :text="currentText"
-      :appearance="appearance"
+      type="button"
       :class="styles.content"
-      :style="{
-        fontSize,
-        bottom: `${position}px`,
-        transform: `translate(-50%, calc(0px - ${safeAreaBottom}))`,
-      }"
-    />
+      :style="{ fontSize, bottom: `${position}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom}))` }"
+      aria-label="查看字幕时间轴"
+      title="查看字幕时间轴"
+      @click.stop="openTimeline"
+      @dblclick.stop
+      @keydown.stop
+      @keyup.stop
+    >
+      <SubtitleText :text="currentText" :appearance="appearance" :class="appearance.style === 'background' && 'inline-block rounded-lg px-[0.3em] py-[0.05em]'" />
+    </button>
   </div>
 </template>
 
@@ -19,6 +22,7 @@
 import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, shallowRef, watch } from 'vue'
+import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
 import { parseAssSubtitle } from '@/utils/ass'
@@ -29,20 +33,28 @@ import SubtitleText from './SubtitleText.vue'
 
 const styles = clsx({
   content: [
-    'absolute left-1/2 mx-auto max-w-[80%] px-6',
+    'pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer px-6',
     'text-center whitespace-pre-wrap text-white',
     'transition-transform duration-200 ease-[var(--ui-ease-move)]',
-    'rounded-xl',
+    'rounded-xl hover:underline focus-visible:outline-2 focus-visible:outline-white',
   ],
 })
 
-const { subtitles, cssVar, refs, playerCore, logger, rootProps } = usePlayerContext()
+const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt } = usePlayerContext()
 const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
 const playerElementBounding = useElementBounding(refs.playerElementRef)
 const appearance = computed(() => (rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle) ? (rootProps.subtitleAppearance ?? DEFAULT_SUBTITLE_APPEARANCE) : DEFAULT_SUBTITLE_APPEARANCE)
 const position = computed(() => appearance.value.position)
 const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * appearance.value.size / 100}px`)
 const loaded = shallowRef<{ id: string, format: string, text: string } | null>(null)
+
+function openTimeline() {
+  const current = subtitles.current.value
+  if (!current)
+    return
+  subtitles.openPreview(current)
+  eventMitt.emit(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, undefined)
+}
 
 function reportAssError(error: unknown) {
   if (loaded.value)

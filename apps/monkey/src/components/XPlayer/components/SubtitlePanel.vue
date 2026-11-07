@@ -297,9 +297,18 @@ async function pickSubtitle() {
   }
 }
 
+async function showCurrentTimeline() {
+  previewView = undefined
+  page.value = 'list'
+  await nextTick()
+  await preview.value?.showCurrentTimeline()
+}
+
+ctx.eventMitt.on(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, showCurrentTimeline)
 ctx.eventMitt.on(EVENTS.OPEN_SUBTITLE_SETTINGS, showList)
 onScopeDispose(() => {
   importRevision++
   ctx.eventMitt.off(EVENTS.OPEN_SUBTITLE_SETTINGS, showList)
+  ctx.eventMitt.off(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, showCurrentTimeline)
 })
 </script>

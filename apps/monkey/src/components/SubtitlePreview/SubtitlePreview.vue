@@ -290,7 +290,15 @@ function captureView() {
   return { mode: preferredMode.value, scrollTop: content.value?.scrollTop ?? 0 }
 }
 
-defineExpose({ captureView })
+async function showCurrentTimeline() {
+  initialView = undefined
+  preferredMode.value = 'cues'
+  await nextTick()
+  header.value?.focusClose()
+  void locateCurrent()
+}
+
+defineExpose({ captureView, showCurrentTimeline })
 
 function isCurrentCue(cue: SubtitlePreviewCue) {
   return props.currentId === props.previewId && props.currentTime !== undefined && props.currentTime >= cue.startSeconds && props.currentTime < cue.endSeconds
