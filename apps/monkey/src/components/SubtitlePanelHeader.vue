@@ -10,7 +10,7 @@
       <slot name="title-actions" />
     </div>
     <slot name="actions" />
-    <Button ref="closeButton" size="sm" shape="square" variant="ghost" class="shrink-0 rounded-lg" :aria-label="closeLabel" @click="$emit('close')">
+    <Button ref="closeButton" size="sm" shape="circle" variant="ghost" class="shrink-0" :aria-label="closeLabel" @click="$emit('close')">
       <Icon :name="I.CLOSE" size="md" aria-hidden="true" />
     </Button>
   </header>
