@@ -33,7 +33,7 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
-import { PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
@@ -1114,15 +1114,14 @@ const Drive = defineComponent({
           class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center"
           data-app-drive-bottom={bottomMode.value ?? undefined}
         >
-          <FloatingDock class="rounded-none" variant="plain" contentKey={bottomMode.value}>
+          <FloatingDock class={bottomMode.value === 'actions' ? 'rounded-none' : undefined} variant={bottomMode.value === 'pagination' ? 'floating' : 'plain'} contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
               ? <ActionBar groups={actions.groups} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
                   <Pagination
-                    variant="solid"
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
-                    showSizeChanger={false}
+                    pageSizeOptions={[...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, store.query.size])].sort((a, b) => a - b)}
                     total={store.total}
                     labels={PAGINATION_LABELS}
                     onCurrentPageChange={store.changePage}
