@@ -809,6 +809,31 @@ const Drive = defineComponent({
       )
     }
 
+    function renderHeaderStart(dragging: boolean) {
+      return (
+        icon.value === I.STAR
+          ? (
+              <div class="flex min-h-10 items-center gap-2">
+                <Icon name={I.STAR} class="ui-text-muted" aria-hidden="true" />
+                <h1 class="text-base font-medium">星标</h1>
+              </div>
+            )
+          : (
+              <FilePath
+                variant="ghost"
+                path={path.value}
+                icon={icon.value}
+                avatar={avatar.value}
+                parent={parent.value}
+                dragging={dragging}
+                onDragMove={handleDragMove}
+                onItemContextmenu={handlePathContextmenu}
+                onNavigate={handleClickPath}
+              />
+            )
+      )
+    }
+
     function renderHeader(dragging: boolean) {
       if (isSearch.value)
         return renderSearchHeader()
@@ -826,6 +851,7 @@ const Drive = defineComponent({
             selectAllLabel="全选"
             onSelectAll={selectAll}
             v-slots={{
+              start: () => renderHeaderStart(false),
               exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
               selectAllIcon: () => <Icon name={I.SELECT_ALL} aria-hidden="true" />,
             }}
@@ -835,26 +861,7 @@ const Drive = defineComponent({
       return (
         <Header class="drive-header">
           <HeaderStart>
-            {icon.value === I.STAR
-              ? (
-                  <div class="flex min-h-10 items-center gap-2">
-                    <Icon name={I.STAR} class="ui-text-muted" aria-hidden="true" />
-                    <h1 class="text-base font-medium">星标</h1>
-                  </div>
-                )
-              : (
-                  <FilePath
-                    variant="ghost"
-                    path={path.value}
-                    icon={icon.value}
-                    avatar={avatar.value}
-                    parent={parent.value}
-                    dragging={dragging}
-                    onDragMove={handleDragMove}
-                    onItemContextmenu={handlePathContextmenu}
-                    onNavigate={handleClickPath}
-                  />
-                )}
+            {renderHeaderStart(dragging)}
           </HeaderStart>
           <HeaderEnd>
             <Tooltip content="刷新">

@@ -324,6 +324,12 @@ const TrashContent = defineComponent({
                 selectAllLabel="全选"
                 onSelectAll={() => !locked.value && selection.selectAll()}
                 v-slots={{
+                  start: () => (
+                    <div class="flex min-h-10 items-center gap-2">
+                      <Icon name={I.DELETE} class="ui-text-muted" aria-hidden="true" />
+                      <h1 class="text-base font-medium">回收站</h1>
+                    </div>
+                  ),
                   exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
                   selectAllIcon: () => <Icon name={I.SELECT_ALL} aria-hidden="true" />,
                 }}

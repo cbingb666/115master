@@ -164,6 +164,19 @@ const Tags = defineComponent({
       )
     }
 
+    function renderHeaderStart() {
+      return (
+        <Pill
+          variant="soft"
+          class="ui-text-muted cursor-default"
+        >
+          <Icon name={I.TAG} size="sm" />
+          <span class="truncate">标签</span>
+          <span class="text-base-content/50 flex-none text-xs font-normal">{store.tags.length}</span>
+        </Pill>
+      )
+    }
+
     function ListHeader() {
       if (multi.selectMode.value) {
         return (
@@ -176,6 +189,7 @@ const Tags = defineComponent({
             selectAllLabel="全选"
             onSelectAll={multi.selectAll}
             v-slots={{
+              start: renderHeaderStart,
               exitIcon: () => <Icon class="text-xl" name={I.CLOSE} />,
               selectAllIcon: () => <Icon class="text-xl" name={I.SELECT_ALL} />,
             }}
@@ -185,14 +199,7 @@ const Tags = defineComponent({
       return (
         <Header>
           <HeaderStart>
-            <Pill
-              variant="soft"
-              class="ui-text-muted cursor-default"
-            >
-              <Icon name={I.TAG} size="sm" />
-              <span class="truncate">标签</span>
-              <span class="text-base-content/50 flex-none text-xs font-normal">{store.tags.length}</span>
-            </Pill>
+            {renderHeaderStart()}
           </HeaderStart>
           <HeaderEnd>
             <SearchInput />

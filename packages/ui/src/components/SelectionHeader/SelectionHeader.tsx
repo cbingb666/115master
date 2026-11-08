@@ -59,6 +59,7 @@ export const SelectionHeader = defineComponent({
   props,
 
   slots: Object as SlotsType<{
+    start?: () => VNodeChild
     exitIcon?: () => VNodeChild
     selectAllIcon?: () => VNodeChild
   }>,
@@ -76,10 +77,11 @@ export const SelectionHeader = defineComponent({
       if (props.onSelectAll && !selectAll)
         throw new Error('SelectionHeader requires selectAllLabel when onSelectAll is provided.')
 
-      const Region = props.align === 'end' ? HeaderEnd : HeaderStart
+      const Region = props.align === 'end' || slots.start ? HeaderEnd : HeaderStart
 
       return (
         <Header data-ui-selection-header="">
+          {slots.start && <HeaderStart>{slots.start()}</HeaderStart>}
           <Region class={props.align === 'end' ? 'ml-auto' : undefined}>
             <Button
               class="rounded-full text-sm whitespace-nowrap"
