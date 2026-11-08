@@ -39,7 +39,7 @@ const FilterOptions = defineComponent({
                 aria-label={option.name}
                 class={{
                   'flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 transition-colors ease-[var(--ui-ease-standard)] sm:rounded-lg': true,
-                  'bg-primary/10 text-primary': active,
+                  'bg-primary/10 hover:bg-primary/15 text-primary': active,
                   'bg-base-content/5 text-base-content hover:bg-base-content/10': !active,
                 }}
                 onClick={() => props.onFilter(option.value)}
