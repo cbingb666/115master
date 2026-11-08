@@ -13,7 +13,7 @@
             <button type="button" class="link" aria-label="进入根目录" @click="$emit('navigate', '0')">/</button><template v-for="(path, index) in locationPaths" :key="path.file_id"><span v-if="index > 0">/</span><button type="button" class="link" @click="$emit('navigate', path.file_id)">{{ path.file_name }}</button></template>
           </span>
           <span v-else :data-app-file-info-field="row.label" class="whitespace-pre-wrap">{{ row.value ?? '未知' }}</span><Button v-if="row.copy && row.value" class="pointer-events-none ml-2 align-middle opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" :aria-label="`复制${row.copy}`" @click="copy(row.copy, row.value)">
-            <Icon :name="I.COPY" class="ui-text-muted" aria-hidden="true" />
+            <Icon :name="I.COPY" size="sm" class="ui-text-muted" aria-hidden="true" />
           </Button>
         </dd>
       </div>
