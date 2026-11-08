@@ -1,5 +1,5 @@
 <template>
-  <div v-if="route.name !== 'video' && !uploads.open.value" class="ui-z-fab fixed right-4 bottom-24">
+  <div v-if="route.name !== 'video' && !uploads.open.value" class="ui-z-fab app-compact:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))]">
     <UploadButton :tasks="uploads.tasks.value" :scanning="uploads.scanning.value" @open="uploads.open.value = true" />
   </div>
   <UploadWindow :open="uploads.open.value" @update:open="uploads.open.value = $event">
