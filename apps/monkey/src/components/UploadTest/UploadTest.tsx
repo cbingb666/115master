@@ -44,7 +44,7 @@ const UploadTest = defineComponent({
         result.value = null
         appError.value = ''
         logs.value = []
-        log(`已选择文件: ${f.name} (${format.fileSize(f.size)})`)
+        log('已选择文件')
       }
     }
 
@@ -57,8 +57,7 @@ const UploadTest = defineComponent({
       result.value = null
 
       const f = file.value
-      log(`开始上传: ${f.name} (${format.fileSize(f.size)})`)
-      log(`target: ${target.value}`)
+      log('开始上传')
 
       try {
         const info = await drive115.upload.initUpload({
@@ -78,7 +77,7 @@ const UploadTest = defineComponent({
         form.append('signature', info.signature)
         form.append('file', f, f.name)
 
-        const resp = await new Promise<string>((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           GM_xmlhttpRequest({
             method: 'POST',
             url: info.host,
@@ -86,7 +85,7 @@ const UploadTest = defineComponent({
             timeout: 5 * 60 * 1000,
             onload: (r) => {
               if (r.status === 200)
-                resolve(r.responseText)
+                resolve()
               else reject(new Error(`OSS ${r.status}: ${r.responseText.substring(0, 300)}`))
             },
             onerror: e => reject(new Error(`请求失败: ${e.error}`)),
@@ -96,12 +95,11 @@ const UploadTest = defineComponent({
 
         status.value = 'completed'
         log('上传成功!')
-        log(`OSS 响应: ${resp.substring(0, 300)}`)
       }
       catch (e) {
         status.value = 'error'
         appError.value = e instanceof Error ? e.message : String(e)
-        log(`上传失败: ${appError.value}`)
+        log('上传失败')
       }
     }
 

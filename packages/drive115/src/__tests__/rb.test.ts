@@ -25,11 +25,11 @@ function createClient(get = vi.fn(), post = vi.fn()) {
 }
 
 const mockRbItem = {
-  id: '3466995015190840819',
+  id: '301',
   file_name: 'test.mp4',
   type: '1' as const,
-  file_size: '8554345579',
-  dtime: '1783314012',
+  file_size: '1048576',
+  dtime: '1704067200',
   status: '0' as const,
   cid: 0,
   parent_name: '根目录',
@@ -96,9 +96,9 @@ describe('deleteFiles', () => {
     )
 
     const res = await client.deleteFiles({
-      'pid': '3013116589290552633',
-      'fid[0]': '3460275804229863111',
-      'fid[1]': '3460273038497417148',
+      'pid': '402',
+      'fid[0]': '403',
+      'fid[1]': '404',
     })
 
     expect(res.state).toBe(true)
@@ -106,9 +106,9 @@ describe('deleteFiles', () => {
     expect(post.mock.calls[0][0]).toContain('/rb/delete')
     expect(post.mock.calls[0][1]).toEqual({
       data: {
-        'pid': '3013116589290552633',
-        'fid[0]': '3460275804229863111',
-        'fid[1]': '3460273038497417148',
+        'pid': '402',
+        'fid[0]': '403',
+        'fid[1]': '404',
       },
     })
   })
@@ -124,8 +124,8 @@ describe('deleteFiles', () => {
     )
 
     const res = await client.deleteFiles({
-      'pid': '3013116589290552633',
-      'fid[0]': '3460275804229863111',
+      'pid': '402',
+      'fid[0]': '403',
       'ignore_warn': 1,
     })
 
@@ -146,8 +146,8 @@ describe('restoreRbFiles', () => {
     )
 
     const res = await client.restoreRbFiles({
-      'rid[0]': '3466995015190840819',
-      'rid[1]': '3460275804229863111',
+      'rid[0]': '301',
+      'rid[1]': '403',
     })
 
     expect(res.state).toBe(true)
@@ -155,8 +155,8 @@ describe('restoreRbFiles', () => {
     expect(post.mock.calls[0][0]).toContain('/rb/revert')
     expect(post.mock.calls[0][1]).toEqual({
       data: {
-        'rid[0]': '3466995015190840819',
-        'rid[1]': '3460275804229863111',
+        'rid[0]': '301',
+        'rid[1]': '403',
       },
     })
   })
@@ -172,7 +172,7 @@ describe('restoreRbFiles', () => {
     )
 
     const res = await client.restoreRbFiles({
-      'rid[0]': '3466995015190840819',
+      'rid[0]': '301',
     })
 
     expect(res.state).toBe(false)
@@ -192,8 +192,8 @@ describe('cleanRbFiles', () => {
     )
 
     const res = await client.cleanRbFiles({
-      'rid[0]': '3460275804229863111',
-      'password': '947694',
+      'rid[0]': '403',
+      'password': '123456',
     })
 
     expect(res.state).toBe(true)
@@ -201,8 +201,8 @@ describe('cleanRbFiles', () => {
     expect(post.mock.calls[0][0]).toContain('/rb/clean')
     expect(post.mock.calls[0][1]).toEqual({
       data: {
-        'rid[0]': '3460275804229863111',
-        'password': '947694',
+        'rid[0]': '403',
+        'password': '123456',
       },
     })
   })
@@ -217,7 +217,7 @@ describe('cleanRbFiles', () => {
     )
 
     const res = await client.cleanRbFiles({
-      'rid[0]': '3460275804229863111',
+      'rid[0]': '403',
       'password': '000000',
     })
 
@@ -237,13 +237,13 @@ describe('cleanAllRbFiles', () => {
       })),
     )
 
-    const res = await client.cleanAllRbFiles({ password: '947694' })
+    const res = await client.cleanAllRbFiles({ password: '123456' })
 
     expect(res.state).toBe(true)
     expect(post).toHaveBeenCalledTimes(1)
     expect(post.mock.calls[0][0]).toContain('/rb/clean')
     expect(post.mock.calls[0][1]).toEqual({
-      data: { password: '947694' },
+      data: { password: '123456' },
     })
   })
 
@@ -271,18 +271,18 @@ describe('getRbInfo', () => {
         error: '',
         data: {
           file_name: 'test.mp4',
-          file_size: '8554345579',
-          dtime: '1783314012',
+          file_size: '1048576',
+          dtime: '1704067200',
         },
       })),
     )
 
-    const res = await client.getRbInfo({ rid: '3466995015190840819' })
+    const res = await client.getRbInfo({ rid: '301' })
 
     expect(res.state).toBe(true)
     expect(res.data.file_name).toBe('test.mp4')
     expect(get).toHaveBeenCalledTimes(1)
     expect(get.mock.calls[0][0]).toContain('/rb/rb_info')
-    expect(get.mock.calls[0][1]).toEqual({ params: { rid: '3466995015190840819' } })
+    expect(get.mock.calls[0][1]).toEqual({ params: { rid: '301' } })
   })
 })

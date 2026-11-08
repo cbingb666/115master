@@ -180,7 +180,7 @@ export class UploadApiClient extends BaseApiClient {
    * @example
    * ```ts
    * const token = await drive115.upload.getToken({
-   *   userid: '340263991',
+   *   userid: '10001',
    *   filename: 'large.rar',
    *   filesize: 2_000_000_000,
    *   target: uploadTarget(1, 0),
@@ -210,7 +210,7 @@ export class UploadApiClient extends BaseApiClient {
    *
    * @example
    * ```ts
-   * const info = await drive115.upload.getUploadInfo({ userid: '340263991' })
+   * const info = await drive115.upload.getUploadInfo({ userid: '10001' })
    * // info.endpoint: 'oss-cn-shenzhen.aliyuncs.com'
    * // info.bucket: 'fhnfile'
    * ```
@@ -237,7 +237,7 @@ export class UploadApiClient extends BaseApiClient {
    * @example
    * ```ts
    * const result = await drive115.upload.resumeUpload({
-   *   userid: '340263991',
+   *   userid: '10001',
    *   filename: 'large.rar',
    *   filesize: 2_000_000_000,
    *   target: uploadTarget(1, 0),

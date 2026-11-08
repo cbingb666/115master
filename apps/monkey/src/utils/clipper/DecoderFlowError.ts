@@ -6,10 +6,9 @@ export class DecoderFlowError extends Error {
   static Timeout = class extends DecoderFlowError {
     constructor(
       readonly targetTime: number,
-      readonly segmentUrl: string,
       readonly timeoutMs: number,
     ) {
-      super(`DecoderFlow waitForFrame timeout, targetTime: ${targetTime}, segmentUrl: ${segmentUrl}, timeoutMs: ${timeoutMs}ms`)
+      super(`DecoderFlow waitForFrame timeout, targetTime: ${targetTime}, timeoutMs: ${timeoutMs}ms`)
       this.name = 'DecoderFlowTimeout'
     }
   }
@@ -38,10 +37,9 @@ export class DecoderFlowError extends Error {
   /** 数据读取错误 */
   static DataRead = class extends DecoderFlowError {
     constructor(
-      readonly segmentUrl: string,
       readonly originalError: unknown,
     ) {
-      super(`Data read failed, segmentUrl: ${segmentUrl}`)
+      super('Data read failed')
       this.name = 'DecoderFlowDataRead'
     }
   }

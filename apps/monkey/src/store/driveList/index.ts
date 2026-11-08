@@ -2,7 +2,6 @@ import type { Share } from '@115master/drive115'
 import type { InjectionKey, Ref } from 'vue'
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
-import { Core } from '@115master/drive115'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
@@ -118,10 +117,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       date: query.date,
       star: query.star,
     },
-    onSortError: cause => appLogger.warn(
-      '排序保存失败',
-      Core.toResult(Core.toDrive115Error(cause)),
-    ),
+    onSortError: () => appLogger.warn('排序保存失败'),
   })
 
   const items = list.items

@@ -61,7 +61,7 @@ export default defineComponent({
       const results = await Promise.allSettled([...stores.values()].map(store => store.applyMove(move)))
       results.forEach((result) => {
         if (result.status === 'rejected')
-          appLogger.warn('移动结果同步失败', result.reason)
+          appLogger.warn('移动结果同步失败')
       })
     })
     provide(driveStoreKey, facade)

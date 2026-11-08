@@ -120,7 +120,7 @@ export function useSources(ctx: PlayerContext) {
       ? '视频轨道丢失'
       : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
     warning.value = reason ? `检测到${reason}` : '当前播放方式不可用'
-    logger.warn('当前视频源播放失败，尝试下一个播放器核心或视频源', error)
+    logger.warn('当前视频源播放失败，尝试下一个播放器核心或视频源')
 
     const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
     const paused = attempt.loaded
@@ -221,7 +221,7 @@ export function useSources(ctx: PlayerContext) {
 
   onScopeDispose(() => {
     disposed = true
-    void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
+    void transition(++revision).catch(() => logger.error('销毁播放器失败'))
     clearErrorListener()
   })
 
@@ -285,7 +285,7 @@ export function useSources(ctx: PlayerContext) {
   const interruptSource = () => {
     isInterrupt.value = true
     clearErrorListener()
-    void transition(++revision).catch((error: unknown) => logger.error('销毁播放器失败:', error))
+    void transition(++revision).catch(() => logger.error('销毁播放器失败'))
   }
 
   /** 恢复源 */

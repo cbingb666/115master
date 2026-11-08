@@ -426,7 +426,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       catch (error) {
         if (request !== revision)
           throw abortError()
-        logger.error('初始化 AVPlayer 失败:', error)
+        logger.error('初始化 AVPlayer 失败')
         state.loadError.value = error as Error
         ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
         throw error
@@ -460,8 +460,6 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           const loadedStreams = await player.getStreams()
           assertCurrent()
           streams.value = loadedStreams
-
-          logger.log(videoStreams.value)
 
           /** 设置首选音频流 */
           const preferredAudioStream = getPreferredAudioStream(streams.value)
@@ -499,7 +497,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
                 assertCurrent()
                 if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
                   return
-                logger.error('播放失败', error)
+                logger.error('播放失败')
                 state.loadError.value = error
                 ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
               })

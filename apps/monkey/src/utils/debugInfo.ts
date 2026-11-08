@@ -20,8 +20,7 @@ ${GM_info.script.name} 启动成功，喜欢这个脚本的话，帮我在主页
 主页: ${GM_info.script.homepage}
 Issues: ${GM_info.script.supportURL}
 常见问题: ${GM_info.script.homepage}/discussions/categories/q-a
-开始执行脚本时间：${performance.now()} ms
-refferer: ${window.location.href}`,
+开始执行脚本时间：${performance.now()} ms`,
     )
   }
 }

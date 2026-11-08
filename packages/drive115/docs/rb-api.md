@@ -2,6 +2,8 @@
 
 ## 概述
 
+以下示例中的账号、文件、标签及密钥均为虚构数据。
+
 115网盘的回收站功能通过一组 REST API 实现，支持列出、还原、彻底删除和清空回收站中的文件。
 
 文件移入回收站后保留 **30 天**，到期自动清理。彻底删除和清空操作需要 **6 位安全密钥**。
@@ -47,11 +49,11 @@ GET /rb?aid=7&cid=0&offset=0&limit=115&source=&format=json
   "rb_pass": 0,
   "data": [
     {
-      "id": "3466995015190840819",
-      "file_name": "twitch_video_2676854744.mp4",
+      "id": "301",
+      "file_name": "示例视频.mp4",
       "type": "1",
-      "file_size": "8554345579",
-      "dtime": "1783314012",
+      "file_size": "1048576",
+      "dtime": "1704067200",
       "status": "0",
       "cid": 0,
       "parent_name": "根目录",
@@ -108,7 +110,7 @@ Content-Type: application/x-www-form-urlencoded
 **请求示例**:
 
 ```
-pid=3013116589290552633&fid[0]=3460275804229863111&fid[1]=3460273038497417148&ignore_warn=1
+pid=402&fid[0]=403&fid[1]=404&ignore_warn=1
 ```
 
 **响应**:
@@ -146,7 +148,7 @@ Content-Type: application/x-www-form-urlencoded
 **请求示例**:
 
 ```
-rid[0]=3466995015190840819
+rid[0]=301
 ```
 
 **响应**:
@@ -183,7 +185,7 @@ Content-Type: application/x-www-form-urlencoded
 **请求示例**:
 
 ```
-rid[0]=3460275804229863111&password=947694
+rid[0]=403&password=123456
 ```
 
 **响应**:
@@ -214,7 +216,7 @@ Content-Type: application/x-www-form-urlencoded
 **请求示例**:
 
 ```
-password=947694
+password=123456
 ```
 
 ---

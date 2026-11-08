@@ -170,7 +170,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
           void play().catch((error) => {
             if (request !== revision)
               return
-            _ctx.logger.error('自动播放失败:', error)
+            _ctx.logger.error('自动播放失败')
             if (!(error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))) {
               state.loadError.value = error
               state.isLoading.value = false
@@ -252,7 +252,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
             videoElement.muted = true
             return methods.play()
           }
-          _ctx.logger.error('播放失败:', error)
+          _ctx.logger.error('播放失败')
           throw error
         })
     },

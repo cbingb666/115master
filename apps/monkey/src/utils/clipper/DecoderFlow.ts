@@ -85,7 +85,7 @@ export class DecoderFlow {
   initialize(): void {
     this.signal?.throwIfAborted()
     this.signal?.addEventListener('abort', this.abort, { once: true })
-    this.logger.debug(`initialize 开始, segmentUrl: ${this.segmentUrl}`)
+    this.logger.debug('initialize 开始')
     this.videoDecoder = this._createDecoder()
     this.demuxer = this._createDemuxer()
     this.reader = this.io.createChunkReader(this.segmentUrl, 0, undefined, this.signal)
@@ -134,7 +134,7 @@ export class DecoderFlow {
       throw new DecoderFlowError.NotInitialized(component)
     }
     const startTime = Date.now()
-    this.logger.debug(`waitForFrame 开始, targetTime: ${this.targetTime}, timeoutMs: ${timeoutMs}, segmentUrl: ${this.segmentUrl}`)
+    this.logger.debug(`waitForFrame 开始, targetTime: ${this.targetTime}, timeoutMs: ${timeoutMs}`)
 
     await this.autoReadChunk()
     this.signal?.throwIfAborted()
@@ -168,7 +168,6 @@ export class DecoderFlow {
           this.logger.error(`超时! 循环次数: ${loopCount}, 已耗时: ${elapsed}ms`)
           this.logger.error(`超时时的状态:`, {
             targetTime: this.targetTime,
-            segmentUrl: this.segmentUrl,
             videoDecoderState: this.videoDecoder?.state,
             decodeQueueSize: this.videoDecoder?.decodeQueueSize,
             sampleQueueLength: this.sampleQueue.length,
@@ -182,7 +181,6 @@ export class DecoderFlow {
 
           throw new DecoderFlowError.Timeout(
             this.targetTime,
-            this.segmentUrl,
             timeoutMs,
           )
         }
@@ -450,7 +448,6 @@ export class DecoderFlow {
       }
       catch (error) {
         this.error = new DecoderFlowError.DataRead(
-          this.segmentUrl,
           error,
         )
         throw this.error
@@ -499,15 +496,8 @@ export class DecoderFlow {
         this.samplesProcessed.push(sample)
         this.videoDecoder.decode(sample.encodedChunk)
       }
-      catch (error) {
-        const decodeError = new DecoderFlowError.DecodeFailed(
-          sample.avcFrame.pts,
-          sample.avcFrame.keyframe,
-          sample.encodedChunk.timestamp,
-          this.videoDecoder?.state,
-          error,
-        )
-        this.logger.error('解码失败:', decodeError, {
+      catch {
+        this.logger.error('解码失败:', {
           sample: {
             pts: sample.avcFrame.pts,
             keyframe: sample.avcFrame.keyframe,

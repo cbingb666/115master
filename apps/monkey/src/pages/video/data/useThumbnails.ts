@@ -285,7 +285,7 @@ export function useDataThumbnails(
       const time = bufferQueue.pop()!
       if (hasCache(time) || pending.has(time))
         continue
-      void start(time, true).catch(error => logger.warn('缩略图预加载失败', error))
+      void start(time, true).catch(() => logger.warn('缩略图预加载失败'))
     }
   }
 

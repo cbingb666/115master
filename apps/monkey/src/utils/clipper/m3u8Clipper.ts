@@ -76,13 +76,13 @@ export class M3U8ClipperNew {
     try {
       const frameData = await this._seekWithSegment(segment, targetTime, firstFramePriority, logger, signal)
       if (frameData) {
-        logger.debug('seek success frameData', frameData)
+        logger.debug('seek success')
         return frameData
       }
       return undefined
     }
     catch (error) {
-      logger.error('seek error', error)
+      logger.error('seek error')
       throw error
     }
     finally {

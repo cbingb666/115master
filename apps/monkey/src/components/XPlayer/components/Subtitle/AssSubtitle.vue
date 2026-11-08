@@ -76,7 +76,7 @@ watch([
     renderer?.destroy()
     renderer = undefined
     host.replaceChildren()
-    logger.error('渲染 ASS 字幕失败:', error)
+    logger.error('渲染 ASS 字幕失败')
     emit('error', error)
   }
 }, { flush: 'post', immediate: true })

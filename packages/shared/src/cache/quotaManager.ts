@@ -91,8 +91,8 @@ export class QuotaManager {
         await this.metaStore.removeMeta(item.key)
         cleanedKeys.push(item.key)
       }
-      catch (error) {
-        this.logger.error(`清理缓存项 ${item.key} 失败:`, error)
+      catch {
+        this.logger.error('清理缓存项失败')
       }
     }
 

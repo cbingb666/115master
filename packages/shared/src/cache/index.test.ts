@@ -279,6 +279,20 @@ describe('cacheCore', () => {
       const stored = mockStorage.setItem.mock.calls[0][1]
       expect(stored.size).toBeUndefined()
     })
+
+    it('does not log a cache key or serialization error details', async () => {
+      const cache = createCache<unknown>()
+      mockStorage.getItem.mockResolvedValue(null)
+      await cache.set('private-key', {
+        toJSON: () => {
+          throw new Error('private-value')
+        },
+      })
+      expect(silentLogger.warn).toHaveBeenCalledWith('无法估算缓存项的大小')
+      const logs = JSON.stringify(vi.mocked(silentLogger.warn).mock.calls)
+      expect(logs).not.toContain('private-key')
+      expect(logs).not.toContain('private-value')
+    })
   })
 })
 
@@ -513,6 +527,8 @@ describe('quotaManager', () => {
     })
 
     const cleaned = await quota.cleanup(2)
+    expect(silentLogger.error).toHaveBeenCalledWith('清理缓存项失败')
+    expect(JSON.stringify(vi.mocked(silentLogger.error).mock.calls)).not.toContain('fail')
     expect(cleaned).toEqual(['ok'])
   })
 

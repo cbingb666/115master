@@ -36,7 +36,7 @@ describe('scoreFiles', () => {
     )
 
     const res = await client.scoreFiles({
-      file_id: '3458739456796787776',
+      file_id: '201',
       score: 4,
     })
 
@@ -47,7 +47,7 @@ describe('scoreFiles', () => {
     expect(post.mock.calls[0][0]).toContain('/files/score')
     expect(post.mock.calls[0][1]).toEqual({
       data: {
-        file_id: '3458739456796787776',
+        file_id: '201',
         score: 4,
       },
     })
@@ -64,7 +64,7 @@ describe('scoreFiles', () => {
     )
 
     const res = await client.scoreFiles({
-      file_id: '3458739456796787776',
+      file_id: '201',
       score: 0,
     })
 
@@ -72,7 +72,7 @@ describe('scoreFiles', () => {
     expect(post).toHaveBeenCalledTimes(1)
     expect(post.mock.calls[0][1]).toEqual({
       data: {
-        file_id: '3458739456796787776',
+        file_id: '201',
         score: 0,
       },
     })
@@ -88,7 +88,7 @@ describe('scoreFiles', () => {
     )
 
     const res = await client.scoreFiles({
-      file_id: '3458739456796787776',
+      file_id: '201',
       score: 5,
     })
 

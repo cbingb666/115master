@@ -78,8 +78,8 @@ export class MetaStore {
 
       await this.storage.setItem(fullKey, meta)
     }
-    catch (error) {
-      this.logger.error('更新缓存元数据失败:', error)
+    catch {
+      this.logger.error('更新缓存元数据失败')
     }
   }
 

@@ -287,7 +287,7 @@ describe('getToken', () => {
     )
 
     const token = await client.getToken({
-      userid: '340263991',
+      userid: '10001',
       filename: 'large.rar',
       filesize: 2_000_000_000,
       target: 'U_1_0',
@@ -296,7 +296,7 @@ describe('getToken', () => {
     expect(post).toHaveBeenCalledTimes(1)
     const [url, opts] = post.mock.calls[0]
     expect(url).toContain('gettoken.php')
-    expect(opts.body).toContain('userid=340263991')
+    expect(opts.body).toContain('userid=10001')
     expect(opts.body).toContain('filename=large.rar')
     expect(opts.body).toContain('filesize=2000000000')
     expect(opts.body).toContain('target=U_1_0')
@@ -321,12 +321,12 @@ describe('getUploadInfo', () => {
       vi.fn().mockImplementation(() => jsonResponse(mockUploadInfo)),
     )
 
-    const info = await client.getUploadInfo({ userid: '340263991' })
+    const info = await client.getUploadInfo({ userid: '10001' })
 
     expect(post).toHaveBeenCalledTimes(1)
     const [url, opts] = post.mock.calls[0]
     expect(url).toContain('getuploadinfo.php')
-    expect(opts.body).toContain('userid=340263991')
+    expect(opts.body).toContain('userid=10001')
 
     expect(info.endpoint).toBe('oss-cn-shenzhen.aliyuncs.com')
     expect(info.bucket).toBe('fhnfile')
@@ -352,7 +352,7 @@ describe('resumeUpload', () => {
       sp: 0,
       file_type: 103,
       object_id: '',
-      user_id: '340263991',
+      user_id: '10001',
       is_video: 0,
     },
   }
@@ -364,7 +364,7 @@ describe('resumeUpload', () => {
     )
 
     const result = await client.resumeUpload({
-      userid: '340263991',
+      userid: '10001',
       filename: 'large.rar',
       filesize: 2_000_000_000,
       target: 'U_1_0',
@@ -376,7 +376,7 @@ describe('resumeUpload', () => {
     expect(post).toHaveBeenCalledTimes(1)
     const [url, opts] = post.mock.calls[0]
     expect(url).toContain('resumeupload.php')
-    expect(opts.body).toContain('userid=340263991')
+    expect(opts.body).toContain('userid=10001')
     expect(opts.body).toContain('filename=large.rar')
     expect(opts.body).toContain('pickcode=pick123')
     expect(opts.body).toContain('object=large.rar.1234567890')

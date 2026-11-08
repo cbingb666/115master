@@ -143,7 +143,7 @@ watch(() => subtitles.current.value, async (current, _, onCleanup) => {
   }
   catch (error) {
     if (!controller.signal.aborted) {
-      logger.error('加载字幕失败:', error)
+      logger.error('加载字幕失败')
       subtitles.reportRenderError?.(current.id, error)
     }
   }

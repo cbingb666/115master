@@ -139,8 +139,8 @@ export class VideoApiClient extends BaseApiClient {
     try {
       return await this.proPostAppChromeDownurl(pickcode)
     }
-    catch (error) {
-      this.deps.logger?.warn('第一种获取下载链接失败', error)
+    catch {
+      this.deps.logger?.warn('第一种获取下载链接失败')
       return await this.webApiFilesDownload(pickcode)
     }
   }

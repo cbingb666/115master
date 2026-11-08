@@ -2,6 +2,8 @@
 
 ## 概述
 
+以下示例中的账号、文件、标签及密钥均为虚构数据。
+
 115 网盘的"文件标签"（也称"文件标签"）允许用户为文件打上自定义颜色标签，并按标签筛选文件。
 
 入口：左侧导航 → 文件标签
@@ -15,7 +17,7 @@
 ### 1. 获取标签列表 `GET /label/list`
 
 ```
-GET https://webapi.115.com/label/list?user_id=340263991&offset=0&limit=11500
+GET https://webapi.115.com/label/list?user_id=10001&offset=0&limit=11500
 ```
 
 > 注：实际请求可省略 `user_id`，后端从 cookie 推断。
@@ -40,12 +42,12 @@ GET https://webapi.115.com/label/list?user_id=340263991&offset=0&limit=11500
   "order": "desc",
   "list": [
     {
-      "id": "3326910728406523033",
-      "name": "解码超时",
+      "id": "101",
+      "name": "示例标签",
       "sort": "0",
       "color": "#000000",
-      "update_time": 1766614664,
-      "create_time": 1766614664
+      "update_time": 1704067200,
+      "create_time": 1704067200
     }
   ]
 }
@@ -94,7 +96,7 @@ name%5B0%5D=新标签%07%23FF4B30
 {
   "state": true,
   "data": [
-    { "id": "3470746961475274374", "name": "新标签", "sort": 0, "color": "#FF4B30", "update_time": 1783761279, "create_time": 1783761279 }
+    { "id": "102", "name": "新标签", "sort": 0, "color": "#FF4B30", "update_time": 1704153600, "create_time": 1704153600 }
   ]
 }
 ```
@@ -155,13 +157,13 @@ POST https://webapi.115.com/files/edit
 **设置多个标签**:
 
 ```
-fid=3467977411625223721&file_label=10,20,30
+fid=201&file_label=10,20,30
 ```
 
 **清空标签**:
 
 ```
-fid=3467977411625223721&file_label=
+fid=201&file_label=
 ```
 
 ---

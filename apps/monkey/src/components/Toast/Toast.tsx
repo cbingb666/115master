@@ -89,13 +89,6 @@ export const Toast = defineComponent({
       emit('close', props.id)
     }
 
-    function handleToastClick(event: MouseEvent) {
-      if ((event.target as HTMLElement).closest('[data-close]')) {
-        return
-      }
-      console.debug('Toast clicked:', event)
-    }
-
     function startTimer() {
       if (props.duration > 0) {
         timer.value = setTimeout(() => {
@@ -144,7 +137,7 @@ export const Toast = defineComponent({
     const currentIcon = computed(() => typeIconMap[props.type ?? 'info'])
 
     return () => (
-      <div class={toastClass.value} onClick={props.compact && !props.closable ? undefined : handleToastClick}>
+      <div class={toastClass.value}>
         <div class={['flex-none shrink-0', props.compact ? 'mr-2 size-4' : 'mr-3 size-7']}>
           {slots.icon
             ? slots.icon()

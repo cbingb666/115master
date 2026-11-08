@@ -82,7 +82,7 @@ export class CacheCore<T> {
     try {
       let size: number | undefined
       if (this.enableQuotaManagement)
-        size = this.estimateSize(value, key)
+        size = this.estimateSize(value)
 
       const now = Date.now()
       const existingCache = await this.storage.getItem<CacheValue<T>>(key)
@@ -122,7 +122,7 @@ export class CacheCore<T> {
         }
       }
       else {
-        this.logger.error('缓存失败:', error)
+        this.logger.error('缓存失败')
       }
     }
   }
@@ -203,10 +203,9 @@ export class CacheCore<T> {
   /**
    * 估算数据大小
    * @param value 需要估算大小的数据
-   * @param key 缓存键（用于日志记录）
    * @returns 估算的数据大小（字节）或 undefined（如果无法估算）
    */
-  private estimateSize(value: T, key: string): number | undefined {
+  private estimateSize(value: T): number | undefined {
     try {
       if (value instanceof Blob)
         return value.size
@@ -226,8 +225,8 @@ export class CacheCore<T> {
       const valueStr = JSON.stringify(value)
       return new Blob([valueStr]).size
     }
-    catch (e) {
-      this.logger.warn(`无法估算缓存项 ${key} 的大小:`, e)
+    catch {
+      this.logger.warn('无法估算缓存项的大小')
       return undefined
     }
   }

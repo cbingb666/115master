@@ -449,7 +449,7 @@ describe('字幕预览', () => {
     core.seek.mockRejectedValueOnce(error)
     await subtitles.seekPreview(10)
     expect(core.loadError).toBe(error)
-    expect(logger.error).toHaveBeenCalledWith('字幕跳转失败:', error)
+    expect(logger.error).toHaveBeenCalledWith('字幕跳转失败')
     expect(subtitles.previewSeeking.value).toBe(false)
     await subtitles.seekPreview(20)
     expect(core.currentTime).toBe(20)

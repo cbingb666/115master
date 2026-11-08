@@ -140,7 +140,7 @@ export function useSubtitles(ctx: PlayerContext) {
     catch (error) {
       if (isCurrent()) {
         core.loadError = error
-        ctx.logger.error('字幕跳转失败:', error)
+        ctx.logger.error('字幕跳转失败')
       }
     }
     finally {
@@ -213,7 +213,7 @@ export function useSubtitles(ctx: PlayerContext) {
     failedImport = false
   }
 
-  function reportRenderError(id: string, error: unknown) {
+  function reportRenderError(id: string, _error: unknown) {
     if (current.value?.id !== id)
       return
     failedSubtitle.value = current.value
@@ -241,7 +241,7 @@ export function useSubtitles(ctx: PlayerContext) {
     current.value = fallback
     previousSubtitle.value = fallback
     ctx.rootProps.onSubtitleChange?.(fallback)
-    ctx.logger.error('显示字幕失败:', error)
+    ctx.logger.error('显示字幕失败')
   }
 
   function getDelay(id: string): number {
@@ -365,7 +365,7 @@ export function useSubtitles(ctx: PlayerContext) {
           unavailable.value = new Map(unavailable.value).set(subtitle.id, { subtitle, message: error.message })
         if (isImport)
           importError.value = loadError.value
-        ctx.logger.error('加载字幕失败:', error)
+        ctx.logger.error('加载字幕失败')
       }
       return false
     }

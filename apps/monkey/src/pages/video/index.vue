@@ -450,11 +450,7 @@ const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
         return
       }
 
-      logger.info('Starting file move operation:', {
-        fileId: DataFileInfo.state.file_id,
-        fileName: DataFileInfo.state.file_name,
-        parentId: DataFileInfo.state.parent_id,
-      })
+      logger.info('Starting file move operation')
 
       /** 当前文件项（移动 API 使用） */
       const fileItem = currentItem.value
@@ -755,9 +751,9 @@ async function loadData(pickCode: string, isFirst: boolean, active: () => boolea
       try {
         await DataHistory.fetch(pickCode)
       }
-      catch (error) {
+      catch {
         if (active())
-          logger.error(error)
+          logger.error('获取播放历史失败')
       }
       if (!active())
         return

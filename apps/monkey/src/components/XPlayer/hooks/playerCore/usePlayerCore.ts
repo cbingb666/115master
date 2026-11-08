@@ -125,7 +125,7 @@ export function useSwitchPlayerCore(ctx: PlayerContext) {
       }
     }
     catch (error) {
-      logger.error('切换视频驱动失败:', error)
+      logger.error('切换视频驱动失败')
       throw error
     }
     finally {

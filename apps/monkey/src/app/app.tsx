@@ -25,8 +25,8 @@ const App = defineComponent({
   setup() {
     const route = useRoute()
 
-    onErrorCaptured((err, instance, info) => {
-      appLogger.error('Vue error captured:', err, instance, info)
+    onErrorCaptured(() => {
+      appLogger.error('Vue error captured')
       return false
     })
 

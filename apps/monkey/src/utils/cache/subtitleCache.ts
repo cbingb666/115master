@@ -42,27 +42,25 @@ export class SubtitleCache extends CacheCore<SubtitleCacheItem> {
       const cacheItem = await super.get(cacheKey)
 
       if (!cacheItem) {
-        this.logger.info('缓存未命中', { keyword, language })
+        this.logger.info('缓存未命中', { language })
         return null
       }
 
       // 检查是否过期
       if (Date.now() - cacheItem.value.timestamp > cacheItem.value.expiresIn) {
-        this.logger.info('缓存已过期', { keyword, language })
+        this.logger.info('缓存已过期', { language })
         await this.remove(cacheKey)
         return null
       }
 
       this.logger.info('缓存命中', {
-        keyword,
         language,
         count: cacheItem.value.subtitles.length,
-        cacheItem: cacheItem.value,
       })
       return cacheItem.value.subtitles
     }
-    catch (error) {
-      this.logger.error('获取缓存失败', error)
+    catch {
+      this.logger.error('获取缓存失败')
       return null
     }
   }
@@ -84,13 +82,12 @@ export class SubtitleCache extends CacheCore<SubtitleCacheItem> {
 
       await super.set(cacheKey, cacheItem)
       this.logger.info('设置缓存成功', {
-        keyword,
         language,
         count: subtitles.length,
       })
     }
-    catch (error) {
-      this.logger.error('设置缓存失败', error)
+    catch {
+      this.logger.error('设置缓存失败')
     }
   }
 
@@ -100,8 +97,8 @@ export class SubtitleCache extends CacheCore<SubtitleCacheItem> {
       await super.clear()
       this.logger.info('清除所有缓存成功')
     }
-    catch (error) {
-      this.logger.error('清除缓存失败', error)
+    catch {
+      this.logger.error('清除缓存失败')
     }
   }
 

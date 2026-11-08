@@ -9,6 +9,6 @@ export const useDriveSpaceInfoStore = defineStore('driveSpaceInfo', () => {
     return res
   }, null, {
     immediate: true,
-    onError: error => appLogger.warn('网盘容量加载失败', error),
+    onError: () => appLogger.warn('网盘容量加载失败'),
   })
 })

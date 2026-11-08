@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
     state: {
       state: true,
       data: {
-        uid: 340263991,
-        uname: '340263991',
+        uid: 10001,
+        uname: '10001',
         face: { face_l: '' },
         vip: {
           is_vip: true,
@@ -137,7 +137,7 @@ it('用户名等于 UID 时只显示一次 UID 数值', () => {
   const root = mount()
 
   const values = [...root.querySelectorAll('p, dd')]
-    .filter(item => item.textContent?.trim() === '340263991')
+    .filter(item => item.textContent?.trim() === '10001')
 
   expect(values).toHaveLength(1)
 })

@@ -110,8 +110,8 @@ export class GMRequestCache implements IRequestCache {
         url,
       })
     }
-    catch (error) {
-      this.logger.error('缓存响应失败:', error)
+    catch {
+      this.logger.error('缓存响应失败')
     }
   }
 
@@ -224,8 +224,8 @@ export class GMRequestCache implements IRequestCache {
           body = await clonedResponse.arrayBuffer()
         }
       }
-      catch (error) {
-        this.logger.error('序列化响应体失败:', error)
+      catch {
+        this.logger.error('序列化响应体失败')
         body = null
       }
     }

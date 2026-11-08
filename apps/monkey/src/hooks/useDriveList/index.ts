@@ -185,7 +185,7 @@ export function useDriveList(options: UseDriveListOptions) {
       fault.value = Core.toDrive115Error(cause)
       if (stale.value !== undefined)
         moreFault.value = fault.value
-      appLogger.warn(current.search ? '文件搜索失败' : '文件列表加载失败', Core.toResult(fault.value))
+      appLogger.warn(current.search ? '文件搜索失败' : '文件列表加载失败')
       return false
     }
     finally {
@@ -382,7 +382,7 @@ export function useDriveList(options: UseDriveListOptions) {
       if (token !== generation || active.signal.aborted)
         return false
       moreFault.value = Core.toDrive115Error(cause)
-      appLogger.warn(request.value.search ? '文件搜索失败' : '文件列表加载失败', Core.toResult(moreFault.value))
+      appLogger.warn(request.value.search ? '文件搜索失败' : '文件列表加载失败')
       return false
     }
     finally {
