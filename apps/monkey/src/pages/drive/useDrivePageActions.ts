@@ -8,7 +8,7 @@ import { router } from '@/app/router'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
-import { getFilesItemId, isExtractable } from '@/utils/filesItem'
+import { getFilesItemId, getFilesItemParent, isExtractable } from '@/utils/filesItem'
 
 type DriveAction = ReturnType<typeof useDriveAction>
 type DriveStore = ReturnType<typeof useDriveStore>
@@ -239,8 +239,26 @@ export function useDrivePageActions(
     [atoms.delete],
   ]
 
+  const menuGroups: ActionMenuGroup[] = [
+    [{
+      id: 'open-parent',
+      label: '打开所在文件夹',
+      leading: actionIcon(I.NEW_FOLDER),
+      visible: computed(() => !source && (store.nav.area !== 'all' || !!store.query.tags)
+        && values.value.length === 1 && !!getFilesItemParent(values.value[0]!)),
+      onSelect: () => {
+        const item = values.value.length === 1 ? values.value[0] : undefined
+        const cid = item && getFilesItemParent(item)
+        if (cid)
+          void router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
+      },
+    }],
+    ...groups,
+  ]
+
   return {
     groups,
+    menuGroups,
     newFolder,
     cloudDownload,
     dragMove,

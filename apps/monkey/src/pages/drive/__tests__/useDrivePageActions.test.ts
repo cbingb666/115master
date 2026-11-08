@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { describe, expect, it, vi } from 'vitest'
-import { toValue } from 'vue'
+import { reactive, toValue } from 'vue'
 import { router } from '@/app/router'
 import { useDrivePageActions } from '../useDrivePageActions'
 
@@ -21,10 +21,11 @@ function item(values: Partial<Share.Entity.FilesItem> = {}) {
 
 function setup() {
   vi.mocked(router.push).mockClear()
-  const selected = [item({ is_top: 1, m: 1 })]
+  const selected = reactive([item({ is_top: 1, m: 1 })])
   const afterAction = vi.fn(() => Promise.resolve())
-  const store = {
-    nav: { cid: '10' },
+  const store = reactive({
+    nav: { cid: '10', area: 'all' },
+    query: { tags: '' },
     path: [{ cid: '10', name: '目录' }],
     prevLevel: { cid: '5' },
     selection: {
@@ -34,7 +35,7 @@ function setup() {
     afterAction,
     beginRefresh: () => afterAction,
     beginMutation: () => vi.fn(async () => true),
-  } as unknown as DriveStore
+  }) as unknown as DriveStore
   const mocks = {
     newFolder: vi.fn(() => Promise.resolve(true)),
     topBatch: vi.fn(() => Promise.resolve(true)),
@@ -66,6 +67,34 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
+  it('聚合列表单选时从右键菜单打开文件或文件夹的所在目录', async () => {
+    const { actions, selected, store } = setup()
+    store.nav.area = 'search'
+    selected[0] = item({ fc: 1, cid: '42' })
+    const locate = actions.menuGroups[0]![0]!
+    expect(locate.id).toBe('open-parent')
+    expect(toValue(locate.visible)).toBe(true)
+    await locate.onSelect()
+    expect(router.push).toHaveBeenCalledWith({ name: 'drive', params: { cid: '42' } })
+
+    selected[0] = item({ fc: 0, cid: '99', pid: '0' })
+    await locate.onSelect()
+    expect(router.push).toHaveBeenLastCalledWith({ name: 'drive', params: { cid: '' } })
+    selected.push(item())
+    expect(toValue(locate.visible)).toBe(false)
+    selected.splice(1)
+    selected[0] = item({ fc: 1, cid: '' })
+    expect(toValue(locate.visible)).toBe(false)
+    selected[0] = item({ fc: 1, cid: '42' })
+    store.nav.area = 'all'
+    expect(toValue(locate.visible)).toBe(false)
+    store.nav.area = 'star'
+    expect(toValue(locate.visible)).toBe(true)
+    store.nav.area = 'all'
+    store.query.tags = 'tag'
+    expect(toValue(locate.visible)).toBe(true)
+  })
+
   it('文件信息仅作用于单选目标，不修改选择或刷新列表', () => {
     const { action, mocks, selected, afterAction } = setup()
     action('info').onSelect()

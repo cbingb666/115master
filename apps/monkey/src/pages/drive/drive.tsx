@@ -1089,7 +1089,7 @@ const Drive = defineComponent({
             overlay: () => (
               <ActionMenu
                 aria-label="文件操作"
-                groups={actions.groups}
+                groups={actions.menuGroups}
                 open={contextmenuShow.value}
                 position={contextmenuPosition.value}
                 onUpdate:open={open => contextmenuShow.value = open}
