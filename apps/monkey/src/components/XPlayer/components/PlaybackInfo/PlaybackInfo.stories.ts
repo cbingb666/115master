@@ -1,3 +1,4 @@
+import type { Mp4PlaybackDetails } from '../../hooks/playerCore/mp4PlaybackDetails'
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import { Button } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
@@ -9,7 +10,17 @@ import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import PlaybackInfo from './index.vue'
 
 const sourceUrl = `https://media.example.test/${'long-path/'.repeat(16)}video.mkv`
-const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'native' | 'shortAddress' | 'loading' | 'hls' | 'waiting' | 'buffering' } }>().meta({
+const mp4Details: Mp4PlaybackDetails = {
+  media: { videoCodec: 'avc1.640028', audioCodec: 'mp4a.40.2', width: 1920, height: 1080, duration: 7200, sampleRate: 48000, channels: 2, averageFramerate: 23.98, videoBitrate: 4200000, audioBitrate: 192000, keyframeInterval: 2 },
+  streams: [
+    { id: 1, mediaType: 'Video', codec: 'avc1.640028' },
+    { id: 2, mediaType: 'Audio', codec: 'mp4a.40.2', language: 'zh', sampleRate: 48000, channels: 2 },
+  ],
+  playback: { currentTime: 120, bufferedSeconds: 24, bufferedRanges: [[0, 144]], totalFrames: 2878, droppedFrames: 0, estimatedFramerate: 23.9 },
+  network: { bytes: 1048576, durationMs: 800, bytesPerSecond: 1310720 },
+}
+
+const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'native' | 'shortAddress' | 'loading' | 'hls' | 'waiting' | 'buffering' | 'mp4' | 'mp4Partial' | 'mp4Buffers' } }>().meta({
   title: 'UI/XPlayer/PlaybackInfo',
   component: PlaybackInfo,
   tags: ['autodocs', 'test'],
@@ -27,7 +38,14 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
       const core = args.scenario === 'empty'
         ? undefined
         : {
-            type: args.scenario === 'hls' ? PlayerCoreType.Hls : ['native', 'buffering'].includes(args.scenario) ? PlayerCoreType.Native : PlayerCoreType.AvPlayer,
+            type: args.scenario.startsWith('mp4') ? PlayerCoreType.Mp4 : args.scenario === 'hls' ? PlayerCoreType.Hls : ['native', 'buffering'].includes(args.scenario) ? PlayerCoreType.Native : PlayerCoreType.AvPlayer,
+            playbackDetails: args.scenario === 'mp4'
+              ? mp4Details
+              : args.scenario === 'mp4Partial'
+                ? { media: { audioCodec: 'mp4a.40.2', duration: Number.NaN, averageFramerate: -1 }, streams: [], playback: { currentTime: 0, bufferedSeconds: 0, totalFrames: 0, droppedFrames: 0 }, network: {} } satisfies Mp4PlaybackDetails
+                : args.scenario === 'mp4Buffers'
+                  ? { ...mp4Details, playback: { ...mp4Details.playback, bufferedRanges: Array.from({ length: 30 }, (_, index) => [index * 120, index * 120 + 30] as [number, number]) } }
+                  : undefined,
             loaded: !['loading', 'error'].includes(args.scenario),
             isLoading: ['loading', 'buffering'].includes(args.scenario),
             videoWidth: ['loading', 'error'].includes(args.scenario) ? 0 : 1920,
@@ -43,7 +61,7 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
                   { id: 2, mediaType: 'Audio', metadata: { title: '备用音轨', language: 'en' }, codecparProxy: { codecId: 86018 } },
                 ],
             isSupportStream: () => true,
-            stats: ['native', 'hls', 'waiting', 'loading', 'error', 'buffering'].includes(args.scenario)
+            stats: args.scenario.startsWith('mp4') || ['native', 'hls', 'waiting', 'loading', 'error', 'buffering'].includes(args.scenario)
               ? undefined
               : {
                   width: 1920,
@@ -62,9 +80,9 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
         source: { current: ref(args.scenario === 'empty'
           ? null
           : {
-              name: '示例视频 · 长片名与多音轨测试.mkv',
+              name: args.scenario.startsWith('mp4') ? '示例视频.mp4' : '示例视频 · 长片名与多音轨测试.mkv',
               type: args.scenario === 'hls' ? 'hls' : 'auto',
-              extension: args.scenario === 'hls' ? 'm3u8' : 'mkv',
+              extension: args.scenario.startsWith('mp4') ? 'mp4' : args.scenario === 'hls' ? 'm3u8' : 'mkv',
               url: args.scenario === 'shortAddress' ? 'https://example.test/v.mp4' : sourceUrl,
             }) },
       } as unknown as PlayerContext)
@@ -221,4 +239,60 @@ Buffering.test('keeps loaded video information visible while buffering', async (
   await expect(canvas.getByText(sourceUrl)).toBeVisible()
   await expect(canvas.getByText('1920 × 1080')).toBeVisible()
   await expect(canvas.queryByText('正在加载视频')).not.toBeInTheDocument()
+})
+
+export const Mp4 = meta.story({ name: 'MP4 完整信息', args: { scenario: 'mp4' } })
+export const Mp4Partial = meta.story({ name: 'MP4 部分信息与零计数', args: { scenario: 'mp4Partial' } })
+export const Mp4Buffers = meta.story({ name: 'MP4 多段缓冲', args: { scenario: 'mp4Buffers' } })
+
+Mp4.test('shows MP4 media, active tracks and latest completed request with explicit units', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '播放信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  await expect(canvas.getByText('23.98 帧/秒')).toBeVisible()
+  await expect(canvas.getByText('4200 kbps')).toBeVisible()
+  await expect(canvas.getByRole('region', { name: '音频 · ID 2' })).toBeInTheDocument()
+  await expect(canvas.getAllByRole('region').map(region => region.getAttribute('aria-label')))
+    .toEqual(['播放信息面板', '播放信息', '媒体流', '视频 · ID 1', '音频 · ID 2', '原始统计'])
+  const overview = within(canvas.getByRole('region', { name: '播放信息' }))
+  await expect(overview.getAllByRole('term').map(term => term.textContent?.trim()))
+    .toEqual(['视频源', '文件格式', '分辨率', '视频编码', '音频编码', '播放帧率（估算）', '播放内核', '类型', '视频源地址'])
+  const statistics = within(canvas.getByRole('region', { name: '原始统计' }))
+  await expect(statistics.getAllByRole('term').map(term => term.textContent?.trim()).slice(0, 12))
+    .toEqual(['音频编码', '视频编码', '宽度', '高度', '声道数', '音频采样率', '最近请求平均速度（估算）', '平均音频码率', '平均视频码率', '平均帧率', '播放帧率（估算）', '平均关键帧间隔'])
+  const request = within(canvas.getByRole('region', { name: '原始统计' }))
+  await expect(request.getByText('1024 KiB')).toBeInTheDocument()
+  await expect(request.getByText('800 毫秒')).toBeInTheDocument()
+  await expect(request.getByText('最近请求平均速度（估算）')).toBeInTheDocument()
+})
+
+Mp4Partial.test('preserves zero counters and hides missing or invalid information', async () => {
+  const dialog = await within(document.body).findByRole('dialog', { name: '播放信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const canvas = within(dialog)
+  const playback = within(canvas.getByRole('region', { name: '原始统计' }))
+  await expect(playback.getAllByText('0 帧')).toHaveLength(2)
+  await expect(playback.getAllByText('0 秒')).toHaveLength(2)
+  await expect(canvas.queryByText('平均帧率')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('时长', { exact: true })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('region', { name: '媒体流' })).not.toBeInTheDocument()
+  await expect(canvas.queryByText('最近请求耗时')).not.toBeInTheDocument()
+  await expect(canvas.queryByText(/NaN|Infinity/)).not.toBeInTheDocument()
+})
+
+Mp4Buffers.test('keeps all buffered ranges readable in the narrow panel', async () => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(360, 800)
+    const dialog = await within(document.body).findByRole('dialog', { name: '播放信息' })
+    await waitFor(() => expect(dialog).toBeVisible())
+    const canvas = within(dialog)
+    const ranges = canvas.getByText(/0–30 秒；120–150 秒/)
+    await expect(ranges).toHaveTextContent('3480–3510 秒')
+    await waitFor(() => expect(ranges.scrollWidth).toBeLessThanOrEqual(ranges.clientWidth + 1))
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
 })

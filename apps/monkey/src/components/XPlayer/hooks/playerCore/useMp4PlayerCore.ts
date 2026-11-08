@@ -3,6 +3,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import MP4Plugin from 'xgplayer-mp4'
 import { EVENTS } from '@/components/XPlayer/events'
 import { PlayerCoreType } from './types'
+import { useMp4PlaybackDetails } from './useMp4PlaybackDetails'
 import { useNativePlayerCore } from './useNativePlayerCore'
 
 /** 使用现有 video 和媒体控制，只由 xgplayer-mp4 负责分段加载与 MSE。 */
@@ -14,6 +15,11 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
   let revision = 0
   let failed = false
   const pending = new Set<(error: unknown) => void>()
+  const playbackDetails = useMp4PlaybackDetails({
+    visible: () => ctx.playbackInfo?.visible.value ?? false,
+    loaded: () => native.loaded.value,
+    loader: () => mp4?._loader,
+  })
 
   function getVideo() {
     const video = native.renderElementRef.value
@@ -76,6 +82,7 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
         reqOptions: { credentials: 'include' },
       })
       mp4.on('error', fail)
+      playbackDetails.attach(getVideo())
     },
     load: async (url, lastTime = 0, autoPlay = native.autoPlay.value) => {
       if (destroyed || !mp4)
@@ -88,6 +95,7 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
       native.loadError.value = undefined
       native.isLoading.value = true
       native.loaded.value = false
+      playbackDetails.reset()
       native.canplay.value = false
       const video = getVideo()
       // 由本次加载控制播放时机，不让 autoplay 提前播放或改变用户偏好。
@@ -156,6 +164,7 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
       if (destroyPromise)
         return destroyPromise
       destroyed = true
+      playbackDetails.dispose()
       revision++
       cancelPending(new DOMException('MP4 core destroyed', 'AbortError'))
       mp4?.off('error', fail)
@@ -175,5 +184,5 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
     },
   }
 
-  return { ...native, ...methods, type: PlayerCoreType.Mp4 as const }
+  return { ...native, ...methods, playbackDetails: playbackDetails.details, type: PlayerCoreType.Mp4 as const }
 }

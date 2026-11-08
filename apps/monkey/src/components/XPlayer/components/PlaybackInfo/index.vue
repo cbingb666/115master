@@ -123,7 +123,7 @@
             原始统计
           </h3>
           <dl class="mt-3 mb-0 space-y-2">
-            <div v-for="(value, key) in statsItems" :key="key" :class="styles.row">
+            <div v-for="(value, key) in displayStatsItems" :key="key" :class="styles.row">
               <dt class="font-mono text-xs" :class="[styles.label]">
                 {{ key }}
               </dt>
@@ -147,6 +147,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Mp4PlaybackDetails } from '../../hooks/playerCore/mp4PlaybackDetails'
 import { Button, Dialog, DialogHeader, scrollbar } from '@115master/ui'
 import { computed } from 'vue'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
@@ -182,6 +183,59 @@ const playerCoreType = computed(() => {
   return core.type ?? '未知'
 })
 
+const playbackDetails = computed(() => (playerCore.value as unknown as {
+  playbackDetails?: Mp4PlaybackDetails
+} | undefined)?.playbackDetails)
+
+function nonnegativeNumber(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+function numberText(value: number) {
+  return String(Number(value.toFixed(2)))
+}
+
+function addNumber(items: Record<string, string>, label: string, value: unknown, unit: string, allowZero = false) {
+  const number = allowZero ? nonnegativeNumber(value) : positiveNumber(value)
+  if (number !== undefined)
+    items[label] = `${numberText(number)} ${unit}`
+}
+
+/** MP4 与 AvPlayer 保持编码、尺寸、音频、码率、帧率、关键帧的统计顺序。 */
+const mp4StatsItems = computed(() => {
+  const items: Record<string, string> = {}
+  const details = playbackDetails.value
+  if (!details)
+    return items
+  const { media, playback, network } = details
+  if (media.audioCodec?.trim())
+    items['音频编码'] = media.audioCodec
+  if (media.videoCodec?.trim())
+    items['视频编码'] = media.videoCodec
+  addNumber(items, '宽度', media.width, '像素')
+  addNumber(items, '高度', media.height, '像素')
+  addNumber(items, '声道数', media.channels, '声道')
+  addNumber(items, '音频采样率', media.sampleRate, 'Hz')
+  addNumber(items, '最近请求平均速度（估算）', network.bytesPerSecond === undefined ? undefined : network.bytesPerSecond / 1024, 'KiB/秒', true)
+  addNumber(items, '平均音频码率', media.audioBitrate === undefined ? undefined : media.audioBitrate / 1000, 'kbps')
+  addNumber(items, '平均视频码率', media.videoBitrate === undefined ? undefined : media.videoBitrate / 1000, 'kbps')
+  addNumber(items, '平均帧率', media.averageFramerate, '帧/秒')
+  addNumber(items, '播放帧率（估算）', playback.estimatedFramerate, '帧/秒', true)
+  addNumber(items, '平均关键帧间隔', media.keyframeInterval, '秒')
+  /** AvPlayer 没有对应项的诊断字段接在既有统计顺序之后。 */
+  addNumber(items, '时长', media.duration, '秒')
+  addNumber(items, '播放位置', playback.currentTime, '秒', true)
+  addNumber(items, '当前位置可播放缓冲', playback.bufferedSeconds, '秒', true)
+  const ranges = playback.bufferedRanges?.filter(([start, end]) => nonnegativeNumber(start) !== undefined && positiveNumber(end) !== undefined && end > start)
+  if (ranges?.length)
+    items['已缓冲区间'] = ranges.map(([start, end]) => `${numberText(start)}–${numberText(end)} 秒`).join('；')
+  addNumber(items, '总视频帧数', playback.totalFrames, '帧', true)
+  addNumber(items, '丢帧数', playback.droppedFrames, '帧', true)
+  addNumber(items, '最近请求下载量', network.bytes === undefined ? undefined : network.bytes / 1024, 'KiB', true)
+  addNumber(items, '最近请求耗时', network.durationMs, '毫秒')
+  return items
+})
+
 /** 播放信息项目 */
 const statsItems = computed(() => {
   if (!playerCore.value)
@@ -203,28 +257,37 @@ const statsItems = computed(() => {
   return result
 })
 
+const displayStatsItems = computed(() => playbackDetails.value ? mp4StatsItems.value : statsItems.value)
+
 /** ==================== Source 信息 ==================== */
 const overviewItems = computed(() => {
   const items: Record<string, string> = {}
   const current = source.current.value
   const core = playerCore.value
   const stats = statsItems.value
+  const media = playbackDetails.value?.media
   if (current?.name)
     items['视频源'] = current.name
   if (current?.extension)
     items['文件格式'] = current.extension
 
-  const width = positiveNumber(core?.videoWidth) ?? positiveNumber(stats.width)
-  const height = positiveNumber(core?.videoHeight) ?? positiveNumber(stats.height)
+  const width = positiveNumber(media?.width) ?? positiveNumber(core?.videoWidth) ?? positiveNumber(stats.width)
+  const height = positiveNumber(media?.height) ?? positiveNumber(core?.videoHeight) ?? positiveNumber(stats.height)
   if (width && height)
     items['分辨率'] = `${width} × ${height}`
   if (typeof stats.videocodec === 'string' && stats.videocodec)
     items['视频编码'] = stats.videocodec
   if (typeof stats.audiocodec === 'string' && stats.audiocodec)
     items['音频编码'] = stats.audiocodec
+  if (media?.videoCodec?.trim())
+    items['视频编码'] = media.videoCodec
+  if (media?.audioCodec?.trim())
+    items['音频编码'] = media.audioCodec
   const framerate = stats.videoRenderFramerate
   if (typeof framerate === 'number' && Number.isFinite(framerate) && framerate >= 0)
     items['播放帧率'] = `${Number(framerate.toFixed(2))} 帧/秒`
+  if (playbackDetails.value)
+    addNumber(items, '播放帧率（估算）', playbackDetails.value.playback.estimatedFramerate, '帧/秒', true)
   items['播放内核'] = playerCoreType.value
   items['类型'] = current?.type === 'hls' ? 'HLS' : '自动识别'
   return items
@@ -240,31 +303,23 @@ function streamTypeName(type: string) {
 }
 
 // ==================== Streams 信息 ====================
-/** 是否有流 */
-const hasStreams = computed(() => {
-  if (!playerCore.value)
-    return false
-  const core = playerCore.value as unknown as {
-    type?: PlayerCoreType
-    streams?: Array<StreamInfo>
-  }
-  return (
-    core.type === PlayerCoreType.AvPlayer
-    && core.streams !== undefined
-    && core.streams.length > 0
-  )
-})
-
 /** 获取所有流 */
 const streams = computed((): Array<StreamInfo> => {
   if (!playerCore.value)
     return []
-  const core = playerCore.value as unknown as { streams?: Array<StreamInfo> }
-  return core.streams ?? []
+  if (playbackDetails.value)
+    return playbackDetails.value.streams.map(stream => ({ ...stream }))
+  const core = playerCore.value as unknown as { type?: PlayerCoreType, streams?: Array<StreamInfo> }
+  return core.type === PlayerCoreType.AvPlayer ? core.streams ?? [] : []
 })
+
+/** 是否有流 */
+const hasStreams = computed(() => streams.value.length > 0)
 
 /** 判断是否是活动流 */
 function isActiveStream(id: number): boolean {
+  if (playbackDetails.value)
+    return true
   if (!playerCore.value)
     return false
 
@@ -286,6 +341,17 @@ function isActiveStream(id: number): boolean {
 /** 获取流的所有属性（用于渲染） */
 function getStreamProperties(stream: StreamInfo) {
   const properties: Record<string, unknown> = {}
+
+  if (playbackDetails.value) {
+    if (typeof stream.codec === 'string' && stream.codec.trim())
+      properties['编码'] = stream.codec
+    const audio: Record<string, string> = {}
+    addNumber(audio, '声道数', stream.channels, '声道')
+    addNumber(audio, '采样率', stream.sampleRate, 'Hz')
+    if (typeof stream.language === 'string' && stream.language.trim())
+      audio['语言'] = stream.language
+    return { ...properties, ...audio }
+  }
 
   // 支持情况
   if (playerCore.value) {
@@ -328,14 +394,7 @@ function getStreamProperties(stream: StreamInfo) {
 
 // ==================== Stats 信息 ====================
 /** 是否有播放信息 */
-const hasStats = computed(() => {
-  if (!playerCore.value)
-    return false
-  const core = playerCore.value as unknown as {
-    stats?: Record<string, unknown>
-  }
-  return !!core.stats && Object.keys(core.stats).length > 0
-})
+const hasStats = computed(() => Object.keys(displayStatsItems.value).length > 0)
 
 /** 是否有音频和视频时间 */
 const hasAudioVideoTimes = computed(() => {
@@ -393,7 +452,8 @@ const errorMessage = computed(() => {
 /** 只在没有可用媒体信息时使用整页状态，局部缺失不遮挡已有内容。 */
 const hasMediaInfo = computed(() => {
   const core = playerCore.value
-  return hasStreams.value || hasStats.value || !!(core?.loaded || core?.canplay)
+  return Object.values(playbackDetails.value?.media ?? {}).some(value => positiveNumber(value) !== undefined || (typeof value === 'string' && value.trim().length > 0))
+    || hasStreams.value || hasStats.value || !!(core?.loaded || core?.canplay)
     || !!(positiveNumber(core?.videoWidth) && positiveNumber(core?.videoHeight))
 })
 
