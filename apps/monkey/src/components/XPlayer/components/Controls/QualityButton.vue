@@ -4,13 +4,14 @@
     variant="ghost"
     size="sm"
     :class="styles.btnText.root"
+    class="w-20 shrink-0 px-2"
     :title="qualityTip"
     aria-haspopup="menu"
     :aria-expanded="menuVisible"
     :aria-controls="id"
     @click="toggleMenu"
   >
-    <span>{{ currentQuality }}</span>
+    <span class="min-w-0 truncate">{{ currentQuality }}</span>
   </Button>
   <Popup
     :id="id"
@@ -71,7 +72,7 @@ const currentQuality = computed(() => {
 
 const qualityTip = computed(() => {
   const tip = shortcuts.getShortcutsTip('qualityDown')
-  return `${NAME}${tip}`
+  return `${NAME}：${currentQuality.value}${tip}`
 })
 
 function toggleMenu() {

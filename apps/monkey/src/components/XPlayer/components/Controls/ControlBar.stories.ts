@@ -565,6 +565,7 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
   const canvas = within(canvasElement)
   const page = within(document.body)
   const trigger = canvas.getByRole('button', { name: 'Ultra' })
+  const initialBounds = trigger.getBoundingClientRect()
 
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -582,6 +583,9 @@ Qualities.test('selects quality with the keyboard and returns focus after dismis
 
   await waitFor(() => expect(page.queryByRole('menu', { name: '画质' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('button', { name: '720P' })).toHaveAttribute('aria-expanded', 'false')
+  const changedBounds = trigger.getBoundingClientRect()
+  await expect(changedBounds.width).toBe(initialBounds.width)
+  await expect(changedBounds.left).toBe(initialBounds.left)
   await userEvent.click(trigger)
 
   const reopened = within(await page.findByRole('menu', { name: '画质' }))
