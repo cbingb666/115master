@@ -97,6 +97,7 @@ export const Pagination = defineComponent({
 
   setup(props) {
     const jump = ref('')
+    const jumpFocused = ref(false)
 
     watch(() => props.currentPage, () => {
       jump.value = ''
@@ -186,10 +187,12 @@ export const Pagination = defineComponent({
               : small ? 'w-12 px-1' : 'w-14 px-1',
           ]}
           aria-label={labels.jumpToPage}
-          placeholder={mobile ? `${props.currentPage}/${count.value}` : '…'}
+          placeholder={jumpFocused.value ? '' : mobile ? `${props.currentPage}/${count.value}` : '…'}
           value={jump.value}
           onInput={input}
           onKeydown={keydown}
+          onFocus={() => { jumpFocused.value = true }}
+          onBlur={() => { jumpFocused.value = false }}
         />
       )
 

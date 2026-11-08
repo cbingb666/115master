@@ -184,6 +184,14 @@ Behavior.test('changes pages by button and jump input, then changes page size', 
   if (!result)
     throw new Error('Pagination behavior story did not render its observable outcome')
 
+  const jump = canvas.getByRole('textbox', { name: 'Jump to page' })
+  const placeholder = jump.getAttribute('placeholder')
+  await expect(placeholder).toBeTruthy()
+  await userEvent.click(jump)
+  await expect(jump).toHaveAttribute('placeholder', '')
+  await userEvent.tab()
+  await expect(jump).toHaveAttribute('placeholder', placeholder)
+
   await userEvent.click(canvas.getByRole('button', { name: 'Next page' }))
   await expect(result).toHaveTextContent('6/30')
 
