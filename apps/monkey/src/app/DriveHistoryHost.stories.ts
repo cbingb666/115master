@@ -713,6 +713,31 @@ Search.test('submits the current keyword after inline suggestions are dismissed'
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('tags=travel')
 })
 
+Search.test('submits the current keyword with the inline search button', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const input = await canvas.findByRole('combobox', { name: '搜索文件' })
+  await userEvent.click(input)
+  await userEvent.clear(input)
+  await userEvent.type(input, '山川')
+  await userEvent.click(canvas.getByRole('button', { name: /^搜索$/ }))
+  await waitFor(() => expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('page=2'))
+  await expect(canvas.getByRole('combobox', { name: '搜索文件' })).toHaveValue('山川')
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('type=2')
+})
+
+Search.test('keeps inline actions visible while keyboard focus moves from input to clear and search', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const input = await canvas.findByRole('combobox', { name: '搜索文件' })
+  await userEvent.click(input)
+  await canvas.findByRole('region', { name: '搜索建议' })
+  await userEvent.tab()
+  await expect(canvas.getByRole('button', { name: '清除输入' })).toHaveFocus()
+  await expect(canvas.getByRole('region', { name: '搜索建议' })).toBeVisible()
+  await userEvent.tab()
+  await expect(canvas.getByRole('button', { name: /^搜索$/ })).toHaveFocus()
+  await expect(canvas.getByRole('region', { name: '搜索建议' })).toBeVisible()
+})
+
 Search.test('reopens dismissed suggestions before selecting history with arrow keys', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const input = await canvas.findByRole('combobox', { name: '搜索文件' })

@@ -52,12 +52,14 @@ const SearchPalette = defineComponent({
   },
   setup(props) {
     const root = shallowRef<HTMLElement>()
+    const header = shallowRef<HTMLElement>()
     const available = ref(480)
     const input = shallowRef<InputHandle>()
     const list = shallowRef<HTMLElement>()
     const id = useId()
     const composing = ref(false)
     const focused = ref(false)
+    let editorRevision = 0
     const touch = useMediaQuery('(pointer: coarse), (width < 40rem)')
     const router = inject(routerKey, applicationRouter)
     const search = props.search
@@ -389,7 +391,7 @@ const SearchPalette = defineComponent({
       if (!props.inline || !search.show.value || !root.value)
         return
       const viewport = window.visualViewport
-      available.value = Math.max(0, (viewport ? viewport.height + viewport.offsetTop : window.innerHeight) - root.value.getBoundingClientRect().bottom - 16)
+      available.value = Math.max(0, (viewport ? viewport.height + viewport.offsetTop : window.innerHeight) - (header.value ?? root.value).getBoundingClientRect().bottom - 16)
     }
 
     function expand() {
@@ -400,6 +402,7 @@ const SearchPalette = defineComponent({
     }
 
     watch([search.show, search.command], ([open]) => {
+      editorRevision++
       if (!open) {
         mode.value = 'search'
         entry.value = ''
@@ -447,6 +450,7 @@ const SearchPalette = defineComponent({
     }, { capture: props.inline })
     onClickOutside(root, () => props.inline && search.close())
     useResizeObserver(root, measure)
+    useResizeObserver(header, measure)
     useEventListener(window, 'resize', measure)
     useEventListener(window, 'scroll', measure, { capture: true, passive: true })
     useEventListener(window.visualViewport, 'resize', measure)
@@ -456,7 +460,7 @@ const SearchPalette = defineComponent({
       return (
         <Input
           ref={input}
-          size={props.inline ? 'md' : 'lg'}
+          size={props.inline && !(search.show.value && touch.value) ? 'md' : 'lg'}
           variant="plain"
           class={['search-palette-field min-w-0 flex-1 gap-0', props.inline && !search.show.value && 'search-palette-field-collapsed']}
           role="combobox"
@@ -496,7 +500,7 @@ const SearchPalette = defineComponent({
                 variant="ghost"
                 size="xs"
                 shape="square"
-                class={['ml-2', !props.inline && touch.value && 'size-11']}
+                class={['focus-visible:outline-primary ml-1 size-8 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2', !touch.value && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100', touch.value && 'size-11']}
                 onClick={() => {
                   change('')
                   focus()
@@ -507,6 +511,22 @@ const SearchPalette = defineComponent({
             ),
           }}
         </Input>
+      )
+    }
+
+    function renderSearchButton() {
+      return mode.value === 'search' && (!props.inline || search.show.value) && (
+        <div class="ml-2 flex shrink-0 items-center gap-2">
+          {search.word.value && <span aria-hidden="true" class={['bg-base-content/10 h-4 w-px', !touch.value && 'opacity-0 group-hover:opacity-100 group-has-[button:focus-visible]:opacity-100']} />}
+          <Button
+            variant="ghost"
+            size="sm"
+            class={['bg-base-content/8 hover:bg-base-content/12 w-[3.75rem] rounded-xl border-0 px-0 font-normal shadow-none', touch.value && 'min-h-11']}
+            onClick={() => { void search.submit() }}
+          >
+            搜索
+          </Button>
+        </div>
       )
     }
 
@@ -525,18 +545,20 @@ const SearchPalette = defineComponent({
             </div>
           )}
           {mode.value === 'search' && !populated.value && search.history.value.length > 0 && (
-            <div class="ui-text-muted flex items-center justify-between px-5 pb-2 text-xs">
+            <div class="search-palette-history ui-text-muted flex items-center justify-between pb-2 pl-5 text-xs">
               <span>最近搜索</span>
-              <button
+              <Button
                 type="button"
-                class={['text-base-content hover:text-primary', touch.value && 'min-h-11 min-w-11']}
+                variant="ghost"
+                size="xs"
+                class={['h-7 w-[3.75rem] px-0 text-center text-xs font-normal', touch.value && 'min-h-11']}
                 onClick={() => {
                   search.clearHistory()
                   focus()
                 }}
               >
                 清空
-              </button>
+              </Button>
             </div>
           )}
           {mode.value === 'tags' && (
@@ -600,7 +622,7 @@ const SearchPalette = defineComponent({
             )}
           </div>
           {(error.value || search.error.value) && <p id={`${id}-error`} role="alert" class="text-error px-5 pb-3 text-sm">{error.value || search.error.value}</p>}
-          <div class={['border-base-content/10 mx-5 flex min-h-10 shrink-0 flex-wrap items-center justify-end pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', !compact.value && 'border-t']}>
+          <div class={['border-base-content/10 flex min-h-10 shrink-0 flex-wrap items-center justify-end px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', !compact.value && 'border-t']}>
             <Button
               aria-label={`搜索范围：${scope.value}`}
               title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录）· 更改搜索范围`}
@@ -646,7 +668,6 @@ const SearchPalette = defineComponent({
               {touch.value && mode.value === 'search' && !populated.value && !compact.value && <span>点选候选项继续</span>}
             </span>
             {touch.value && mode.value !== 'search' && <Button class="min-h-11 min-w-11 text-xs" variant="ghost" size="xs" onClick={back}>返回搜索</Button>}
-            {touch.value && mode.value === 'search' && populated.value && <Button class="min-h-11 min-w-11 text-xs" color="primary" size="xs" onClick={() => { void search.submit() }}>搜索</Button>}
             {mode.value === 'tags' && <Button class={['text-xs', touch.value && 'min-h-11 min-w-11']} color="primary" size="xs" onClick={applyTags}>应用标签</Button>}
           </div>
         </>
@@ -659,20 +680,27 @@ const SearchPalette = defineComponent({
             ref={root}
             class="search-palette relative h-10 w-full min-w-0"
             onKeydown={onKeydown}
-            onFocusout={() => {
+            onFocusout={(event: FocusEvent) => {
+              if (event.relatedTarget instanceof Node && root.value?.contains(event.relatedTarget))
+                return
+              const revision = editorRevision
               void nextTick(() => {
-                if (!root.value?.contains(document.activeElement))
+                // A filter control can reopen the editor before the previous blur settles.
+                if (revision === editorRevision && !root.value?.contains(document.activeElement))
                   search.close()
               })
             }}
           >
             <div class={['ui-z-menu text-base-content absolute inset-x-0 top-0 flex flex-col overflow-hidden transition-shadow duration-150 motion-reduce:transition-none', search.show.value ? 'ui-surface-floating rounded-2xl' : 'rounded-full bg-(--ui-field-surface)']}>
-              <div class="mx-5 flex shrink-0 items-center">{renderInput()}</div>
+              <div ref={header} class={[search.show.value && 'search-palette-dialog-row', 'group flex shrink-0 items-center pl-5', search.show.value ? ['pr-2', touch.value ? 'h-14' : 'h-12'] : 'pr-3']}>
+                {renderInput()}
+                {renderSearchButton()}
+              </div>
               {search.show.value && (
                 <div
                   role="region"
                   aria-label="搜索建议"
-                  class={[...scrollbar(), 'flex min-h-0 flex-col overflow-y-auto overscroll-contain pt-3']}
+                  class={[...scrollbar(), 'flex min-h-0 flex-col overflow-y-auto overscroll-contain pt-2']}
                   style={{ maxHeight: `${available.value}px` }}
                   onMousedown={(event) => {
                     if (event.button === 0 && event.target instanceof Element && event.target.closest('button, [role="option"]'))
@@ -690,7 +718,7 @@ const SearchPalette = defineComponent({
             open={search.show.value}
             label="全局搜索"
             size="md"
-            class="sm:items-start sm:pt-[12dvh] [&_.ui-dialog__content]:flex [&_.ui-dialog__content]:flex-col [&_.ui-dialog__content]:overflow-hidden"
+            class="search-palette-dialog sm:items-start sm:pt-[12dvh] [&_.ui-dialog__content]:flex [&_.ui-dialog__content]:flex-col [&_.ui-dialog__content]:overflow-hidden"
             inset={false}
             closeOnEscape={false}
             initialFocus={() => input.value?.element}
@@ -698,7 +726,12 @@ const SearchPalette = defineComponent({
             onUpdate:open={open => !open && search.close()}
           >
             <div class="flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:pt-0">
-              <div class="mx-5 flex shrink-0 items-center pt-1 pb-2">{renderInput()}</div>
+              <div class="shrink-0 pb-2">
+                <div class="search-palette-dialog-row group flex h-14 items-center pr-3 pl-5">
+                  {renderInput()}
+                  {renderSearchButton()}
+                </div>
+              </div>
               {renderSuggestions()}
             </div>
           </Dialog>
