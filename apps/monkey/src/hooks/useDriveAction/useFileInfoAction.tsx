@@ -4,6 +4,7 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { FileInfoState, FileInfoTarget } from '@/components/FileInfo/types'
 import { onScopeDispose, reactive, toValue, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
+import { router } from '@/app/router'
 import FileInfo from '@/components/FileInfo/FileInfo.vue'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -92,7 +93,7 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
       showConfirm: false,
       showCancel: false,
       onCancel: () => controller.abort(),
-      content: () => <FileInfo item={item} state={state} closable onRetry={load} onRetryVideo={loadVideo} onClose={closeInfo} />,
+      content: () => <FileInfo item={item} state={state} closable onRetry={load} onRetryVideo={loadVideo} onClose={closeInfo} onNavigate={(cid: string) => router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })} />,
     })
     current = { handle, controller }
     void handle.closed.then(() => {

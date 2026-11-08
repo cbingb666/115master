@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import { useFileInfoAction } from '../useFileInfoAction'
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn(), getFilesVideo: vi.fn() }))
+const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn(), getFilesVideo: vi.fn(), push: vi.fn() }))
 vi.mock('@/app/modal', () => ({ useAppModal: () => ({ open: mocks.open }) }))
+vi.mock('@/app/router', () => ({ router: { push: mocks.push } }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: mocks.getFileInfo }, video: { getFilesVideo: mocks.getFilesVideo } } }))
 
 const apps: ReturnType<typeof createApp>[] = []
@@ -44,6 +45,26 @@ function setup() {
     return action!
   }, active, app }
 }
+
+it('navigates to each parent directory from the location path', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1, paths: [
+    { file_id: '0', file_name: '根目录' },
+    { file_id: '10', file_name: '旅行' },
+    { file_id: '20', file_name: '照片' },
+  ] } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '照片.jpg', fc: 1 })
+  await vi.waitFor(() => expect(views[0]!.querySelector('[data-app-file-info-field="所在位置"]')).not.toBeNull())
+  const location = views[0]!.querySelector('[data-app-file-info-field="所在位置"]')!
+  const links = location.querySelectorAll<HTMLButtonElement>('button')
+  expect(Array.from(links, link => link.textContent?.trim())).toEqual(['/', '旅行', '照片'])
+  links.forEach(link => link.click())
+  expect(mocks.push.mock.calls.map(call => call[0])).toEqual([
+    { name: 'drive', params: { cid: '' } },
+    { name: 'drive', params: { cid: '10' } },
+    { name: 'drive', params: { cid: '20' } },
+  ])
+})
 
 it('opens immediately, captures the target and retries business failures', async () => {
   mocks.getFileInfo.mockResolvedValueOnce({ state: false, message: '文件不存在' })

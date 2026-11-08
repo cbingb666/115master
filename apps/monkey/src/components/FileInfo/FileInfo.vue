@@ -8,9 +8,11 @@
         <dt class="ui-text-muted pt-1">
           {{ row.label }}
         </dt>
-        <dd class="flex min-w-0 items-start gap-2">
-          <span :data-app-file-info-field="row.label" class="min-w-0 flex-1 py-1 break-all whitespace-pre-wrap">{{ row.value ?? '未知' }}</span>
-          <Button v-if="row.copy && row.value" class="pointer-events-none opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" :aria-label="`复制${row.copy}`" @click="copy(row.copy, row.value)">
+        <dd class="min-w-0 py-1 break-all">
+          <span v-if="row.label === '所在位置' && location !== undefined" :data-app-file-info-field="row.label">
+            <button type="button" class="link" aria-label="进入根目录" @click="$emit('navigate', '0')">/</button><template v-for="(path, index) in locationPaths" :key="path.file_id"><span v-if="index > 0">/</span><button type="button" class="link" @click="$emit('navigate', path.file_id)">{{ path.file_name }}</button></template>
+          </span>
+          <span v-else :data-app-file-info-field="row.label" class="whitespace-pre-wrap">{{ row.value ?? '未知' }}</span><Button v-if="row.copy && row.value" class="pointer-events-none ml-2 align-middle opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" :aria-label="`复制${row.copy}`" @click="copy(row.copy, row.value)">
             <Icon :name="I.COPY" class="ui-text-muted" aria-hidden="true" />
           </Button>
         </dd>
@@ -54,16 +56,17 @@ import { formatTime } from '@/components/XPlayer/utils/time'
 import { I, Icon } from '@/icons'
 
 const props = defineProps<{ item: FileInfoTarget, state: FileInfoState, closable?: boolean }>()
-defineEmits<{ retry: [], retryVideo: [], close: [] }>()
+defineEmits<{ retry: [], retryVideo: [], close: [], navigate: [cid: string] }>()
 const notice = ref<{ id: number, type: 'success' | 'error', content: string }>()
 let sequence = 0
 const folder = computed(() => (props.state.data?.file_category ?? props.item.fc) === 0)
 const name = computed(() => props.state.data?.file_name || props.item.n)
+const locationPaths = computed(() => props.state.data?.paths?.filter(path => path.file_id !== '0') ?? [])
 const location = computed(() => {
   const paths = props.state.data?.paths
   if (!paths?.length)
     return
-  return `/${paths.filter(path => path.file_id !== '0').map(path => path.file_name).join('/')}`
+  return `/${locationPaths.value.map(path => path.file_name).join('/')}`
 })
 const fullpath = computed(() => location.value === undefined ? undefined : `${location.value.replace(/\/$/, '')}/${name.value}`)
 const size = computed(() => {
