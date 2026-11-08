@@ -69,7 +69,8 @@ const FileBrowserLocations = defineComponent({
             aria-current={props.activeCid === value.cid ? 'location' : undefined}
             aria-label={`${group.label}：${value.label}`}
             class={[
-              'hover:bg-base-content/5 aria-[current=location]:bg-primary/10 aria-[current=location]:text-primary focus-visible:ring-primary flex w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none',
+              'focus-visible:ring-primary flex w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none',
+              props.activeCid === value.cid ? 'bg-primary/10 hover:bg-primary/15 text-primary' : 'hover:bg-base-content/5',
               props.variant === 'sheet' ? 'h-11' : 'h-9',
             ]}
             title={value.label}
@@ -90,7 +91,10 @@ const FileBrowserLocations = defineComponent({
           type="button"
           aria-current={props.activeCid === value.cid ? 'location' : undefined}
           aria-label={`${group.label}：${value.label}`}
-          class="bg-base-content/5 hover:bg-base-content/10 aria-[current=location]:bg-primary/15 aria-[current=location]:text-primary focus-visible:ring-primary flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          class={[
+            'focus-visible:ring-primary flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm focus-visible:ring-2 focus-visible:outline-none',
+            props.activeCid === value.cid ? 'bg-primary/15 hover:bg-primary/20 text-primary' : 'bg-base-content/5 hover:bg-base-content/10',
+          ]}
           title={value.label}
           onClick={() => open(value.cid)}
         >

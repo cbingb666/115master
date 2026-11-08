@@ -170,7 +170,7 @@ const TagFilterOptions = defineComponent({
                               <label
                                 class={[
                                   'flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5',
-                                  selected.value.has(tag.id) ? 'bg-primary/10 text-primary' : 'hover:bg-base-content/5',
+                                  selected.value.has(tag.id) ? 'bg-primary/10 hover:bg-primary/15 text-primary' : 'hover:bg-base-content/5',
                                 ]}
                               >
                                 <input

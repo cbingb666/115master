@@ -108,8 +108,8 @@ const PreferencesContent = defineComponent({
                     'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
                     display.value === section.id
                       ? section.id === 'player' && isDesktop.value
-                        ? 'text-base-content font-medium'
-                        : 'bg-base-content/10 text-base-content font-medium'
+                        ? 'text-base-content hover:bg-base-content/5 font-medium'
+                        : 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
                       : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
                   ]}
                   aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
@@ -130,7 +130,7 @@ const PreferencesContent = defineComponent({
                         class={[
                           'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
                           props.section?.[0] === 'player' && props.section[1] === child.id
-                            ? 'bg-base-content/10 text-base-content font-medium'
+                            ? 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
                             : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
                         ]}
                         aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}

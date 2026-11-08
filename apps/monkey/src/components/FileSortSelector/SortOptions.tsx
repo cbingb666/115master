@@ -80,7 +80,7 @@ const SortOptions = defineComponent({
                 key={`${option.order}-${option.asc}`}
                 class={{
                   'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 transition-colors ease-[var(--ui-ease-standard)]': true,
-                  'bg-primary/10 text-primary': on,
+                  'bg-primary/10 hover:bg-primary/15 text-primary': on,
                   'hover:bg-base-content/5': !on,
                 }}
               >

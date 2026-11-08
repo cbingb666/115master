@@ -26,7 +26,7 @@ import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
 
 const { LabelColor } = Api.TagApi.Req
-const rowClass = 'hover:bg-base-content/5 flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm font-normal [@media(pointer:coarse)]:pr-12'
+const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm font-normal [@media(pointer:coarse)]:pr-12'
 const groupToggleClass = 'hover:bg-base-content/5 flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium [@media(pointer:coarse)]:h-11'
 
 interface ShortcutDrag {
@@ -384,7 +384,7 @@ const SiderContent = defineComponent({
                                             class={[
                                               rowClass,
                                               'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
-                                              activeShortcut.value === item.id && 'bg-primary/10 text-primary font-medium',
+                                              activeShortcut.value === item.id ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
                                               shortcutContext.value?.id === item.id && 'ring-primary/40 ring-1 ring-inset',
                                             ]}
                                             activeClass=""
@@ -459,7 +459,7 @@ const SiderContent = defineComponent({
                               class={[
                                 rowClass,
                                 'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
-                                activeTag.value === tag.id && 'bg-primary/10 text-primary font-medium',
+                                activeTag.value === tag.id ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
                                 context.value?.tag.id === tag.id && 'ring-primary/40 ring-1 ring-inset',
                               ]}
                               activeClass=""
