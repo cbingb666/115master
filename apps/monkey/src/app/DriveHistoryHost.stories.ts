@@ -336,6 +336,11 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       await page.viewport(width, 800)
       const title = await canvas.findByRole(scenario.role, { name: scenario.title })
       await expect(title).toBeVisible()
+      const header = title.closest('[data-ui-header-content]')
+      if (!header)
+        throw new Error('Page title is outside the header')
+      const label = scenario.role === 'group' ? within(title).getByText('根目录') : title
+      await expect(Math.abs(label.getBoundingClientRect().left - header.getBoundingClientRect().left - 48)).toBeLessThan(1)
       await expect(title.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
       await expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       const next = canvas.getByRole('button', { name: '下一页' })

@@ -31,6 +31,7 @@ export default defineComponent({
     },
     parent: String,
     showParent: { type: Boolean, default: true },
+    flushRoot: Boolean,
     dragging: Boolean,
     onDragMove: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
     onNavigate: {
@@ -206,7 +207,7 @@ export default defineComponent({
     function target() {
       if (props.path.length === 1) {
         return (
-          <div role="group" aria-label={`当前位置：${current.value}`} aria-current="location" class="flex h-10 w-full min-w-0 items-center gap-2 px-4 text-left">
+          <div role="group" aria-label={`当前位置：${current.value}`} aria-current="location" class={['flex h-10 w-full min-w-0 items-center gap-2 text-left', !props.flushRoot && 'px-4']}>
             {location()}
           </div>
         )

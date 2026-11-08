@@ -814,8 +814,8 @@ const Drive = defineComponent({
         icon.value === I.STAR
           ? (
               <div class="flex min-h-10 items-center gap-2">
-                <Icon name={I.STAR} class="ui-text-muted" aria-hidden="true" />
-                <h1 class="text-base font-medium">星标</h1>
+                <Icon name={I.STAR} size="lg" class="ui-text-muted" aria-hidden="true" />
+                <h1 class="text-sm font-medium">星标</h1>
               </div>
             )
           : (
@@ -825,6 +825,8 @@ const Drive = defineComponent({
                 icon={icon.value}
                 avatar={avatar.value}
                 parent={parent.value}
+                showParent={parent.value !== undefined}
+                flushRoot
                 dragging={dragging}
                 onDragMove={handleDragMove}
                 onItemContextmenu={handlePathContextmenu}

@@ -326,8 +326,8 @@ const TrashContent = defineComponent({
                 v-slots={{
                   start: () => (
                     <div class="flex min-h-10 items-center gap-2">
-                      <Icon name={I.DELETE} class="ui-text-muted" aria-hidden="true" />
-                      <h1 class="text-base font-medium">回收站</h1>
+                      <Icon name={I.DELETE} size="lg" class="ui-text-muted" aria-hidden="true" />
+                      <h1 class="text-sm font-medium">回收站</h1>
                     </div>
                   ),
                   exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
@@ -339,8 +339,8 @@ const TrashContent = defineComponent({
               <Header class="drive-header">
                 <HeaderStart>
                   <div class="flex min-h-10 items-center gap-2">
-                    <Icon name={I.DELETE} class="ui-text-muted" aria-hidden="true" />
-                    <h1 class="text-base font-medium">回收站</h1>
+                    <Icon name={I.DELETE} size="lg" class="ui-text-muted" aria-hidden="true" />
+                    <h1 class="text-sm font-medium">回收站</h1>
                   </div>
                 </HeaderStart>
                 <HeaderEnd>
