@@ -46,8 +46,8 @@
         {{ option.label }} {{ tasks.filter(option.match).length }}
       </button>
     </div>
-    <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col gap-2" tabindex="0">
-      <div class="border-base-content/10 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
+    <div :id="`${id}-panel`" role="tabpanel" :aria-labelledby="`${id}-${tab}`" class="flex flex-col" tabindex="0">
+      <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
         <Button v-if="scoped.some(active)" class="sm:rounded-lg" variant="soft" size="sm" :disabled="busy" aria-label="全部暂停" @click="emit('pause', undefined, undefined, scoped.map(task => task.id))">
           暂停
         </Button>
@@ -59,7 +59,7 @@
         </Button>
       </div>
       <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
-      <article v-for="group in groups" :key="group.id" class="border-base-content/10 bg-base-200/40 rounded-2xl border p-3 sm:rounded-xl" :aria-label="`上传批次 ${group.name}`">
+      <article v-for="(group, index) in groups" :key="group.id" class="-mx-[var(--upload-panel-gutter,0px)] px-[calc(var(--upload-panel-gutter,0px)+0.75rem)] py-3" :class="index % 2 === 1 && 'bg-base-content/[0.03]'" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2">
           <span class="ui-text-muted flex size-8 shrink-0 items-center justify-center">
             <Icon :name="group.single ? I.FILE_UPLOAD : I.NEW_FOLDER" size="sm" aria-hidden="true" />
@@ -211,7 +211,7 @@
           </li>
         </ul>
       </article>
-      <footer v-if="clearable" class="border-base-content/10 mt-1 flex items-center justify-between gap-3 border-t pt-2">
+      <footer v-if="clearable" class="border-base-content/10 mt-3 flex items-center justify-between gap-3 border-t pt-2">
         <span class="ui-text-muted text-xs">共 {{ scoped.length }} 条记录</span>
         <Button variant="ghost" size="sm" class="shrink-0 sm:rounded-lg" :disabled="busy" @click="clear">
           清空记录
