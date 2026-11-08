@@ -80,6 +80,13 @@ defineExpose({ focus })
   font-weight: 600;
 }
 
+@media (hover: hover) {
+  .subtitle-tabs [role='tab']:not(:disabled):hover {
+    background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+    color: var(--color-base-content);
+  }
+}
+
 .subtitle-tabs [role='tab'][aria-selected='true']::after {
   position: absolute;
   inset-inline: 1.5rem;

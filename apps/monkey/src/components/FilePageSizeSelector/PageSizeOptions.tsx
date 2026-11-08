@@ -32,7 +32,7 @@ const PageSizeOptions = defineComponent({
         {props.options.map(option => (
           <li key={option} class="w-full">
             <a
-              class={{ 'bg-primary text-primary-content': props.currentPageSize === option }}
+              class={{ 'bg-primary hover:bg-primary/85 text-primary-content': props.currentPageSize === option }}
               tabindex="0"
               onClick={() => handle(option)}
             >

@@ -404,7 +404,7 @@ const TrashContent = defineComponent({
                                     aria-checked={view.value === option.value}
                                     class={[
                                       'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm',
-                                      view.value === option.value ? 'bg-base-100 text-primary shadow-sm' : 'text-base-content/60',
+                                      view.value === option.value ? 'bg-base-100 hover:bg-base-200 text-primary shadow-sm' : 'text-base-content/60 hover:bg-base-content/5',
                                     ]}
                                     onClick={() => view.value = option.value}
                                   >

@@ -588,8 +588,8 @@ const Drive = defineComponent({
                     aria-checked={viewType.value === option.value}
                     class={{
                       'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
-                      'bg-base-100 text-primary shadow-sm': viewType.value === option.value,
-                      'text-base-content/60': viewType.value !== option.value,
+                      'bg-base-100 hover:bg-base-200 text-primary shadow-sm': viewType.value === option.value,
+                      'text-base-content/60 hover:bg-base-content/5': viewType.value !== option.value,
                     }}
                     onClick={() => viewType.value = option.value}
                   >

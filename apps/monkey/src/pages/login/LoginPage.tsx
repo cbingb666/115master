@@ -500,7 +500,7 @@ const LoginPage = defineComponent({
                 class={[
                   'rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
                   mode.value === item[0]
-                    ? 'bg-base-100 text-base-content shadow-sm'
+                    ? 'bg-base-100 hover:bg-base-300 text-base-content shadow-sm'
                     : 'text-base-content/55 hover:text-base-content',
                 ]}
                 onClick={() => selectMode(item[0])}
