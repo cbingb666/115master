@@ -44,7 +44,7 @@ export function detectBranch(): string {
 
 function devName(branch: string): string {
   if (branch === 'HEAD')
-    return `115M-head-${createHash('sha256').update(process.cwd()).digest('hex')}`
+    return `115M-head-${createHash('sha256').update(process.cwd()).digest('hex').slice(0, 8)}`
   return branch ? `115M-${branch}` : '115M'
 }
 

@@ -40,7 +40,7 @@ describe('devConfig', () => {
     const first = devConfig().userscript.name
     expect(devConfig().userscript.name).toBe(first)
     expect(devConfig('5260').userscript.name).toBe(first)
-    expect(first).toMatch(/^115M-head-[a-f0-9]{64}$/)
+    expect(first).toMatch(/^115M-head-[a-f0-9]{8}$/)
 
     vi.mocked(process.cwd).mockReturnValue('/workspace/second/apps/monkey')
     expect(devConfig().userscript.name).not.toBe(first)
