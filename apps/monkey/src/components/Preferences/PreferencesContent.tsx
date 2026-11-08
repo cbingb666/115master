@@ -1,3 +1,4 @@
+import type { ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import type {
   PlayerPreferenceSection,
@@ -6,7 +7,7 @@ import type {
 } from './sections'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
-import { Input } from '@115master/ui'
+import { Button, Input, ResponsivePanel } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -218,8 +219,22 @@ const PreferencesContent = defineComponent({
                 <section aria-label="搜索历史">
                   <h3 class={preferenceStyles.sectionTitle}>搜索历史</h3>
                   <div class={preferenceStyles.group}>
-                    <label class={preferenceStyles.row} for="search-history-limit">
-                      <span class={preferenceStyles.label}>保留条数</span>
+                    <div class={preferenceStyles.row}>
+                      <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                        <label for="search-history-limit">保留条数</label>
+                        <ResponsivePanel title="搜索历史帮助" placement="bottom-start">
+                          {{
+                            target: (trigger: ResponsivePanelTrigger) => (
+                              <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
+                                <Icon name={I.QA} size="sm" aria-hidden="true" />
+                              </Button>
+                            ),
+                            default: () => (
+                              <p class="ui-text-muted p-3 text-sm sm:max-w-72">设为 0 不保留搜索历史。减少条数会删除较早的记录。</p>
+                            ),
+                          }}
+                        </ResponsivePanel>
+                      </div>
                       <Input
                         id="search-history-limit"
                         type="number"
@@ -228,7 +243,6 @@ const PreferencesContent = defineComponent({
                         step="1"
                         size="sm"
                         class="app-field-soft w-24 shrink-0"
-                        aria-describedby="search-history-limit-help"
                         value={search.limit.value}
                         onChange={(event) => {
                           const input = event.target as HTMLInputElement
@@ -237,11 +251,8 @@ const PreferencesContent = defineComponent({
                           input.value = String(search.limit.value)
                         }}
                       />
-                    </label>
+                    </div>
                   </div>
-                  <p id="search-history-limit-help" class="ui-text-muted mt-2 px-3 text-xs">
-                    设为 0 不保留搜索历史。减少条数会删除较早的记录。
-                  </p>
                 </section>
               </div>
             )}
