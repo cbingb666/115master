@@ -2,6 +2,7 @@
 
 ## 工作方式
 
+- 禁止在代码、测试、示例和日志中写入真实用户的隐私数据，包括个人信息、Cookie、访问令牌和密码；测试与示例使用虚构或脱敏数据。
 - 先定位需求对应的行为或界面状态，阅读相关实现与测试。有影响验收结果的歧义时才询问。
 - 编码前读 [.agents/STYLE_GUIDE.md](.agents/STYLE_GUIDE.md)；UI 改动按相关主题阅读 [UI/UX 设计原则](docs/agents/ui-ux-principles.md)。
 - 涉及主题、颜色、尺寸、材质、动效或层叠时，按 [Design Token 规范](docs/agents/design-tokens.md)选择和扩展现有样式。
