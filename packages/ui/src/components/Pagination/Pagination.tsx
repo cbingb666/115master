@@ -305,6 +305,7 @@ export const Pagination = defineComponent({
                 'hidden items-center',
               ]}
             >
+              <span aria-hidden="true" class="h-4 border-l border-base-content/20" />
               <select
                 class={[
                   'select select-ghost text-base-content/80 cursor-pointer appearance-none rounded-xl focus:outline-none',
