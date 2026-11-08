@@ -81,7 +81,7 @@
         <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
           <label v-for="option in SUBTITLE_OUTLINE_STYLES" :key="option.value" class="relative cursor-pointer">
             <input type="radio" :name="`${id}-outline-style`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="subtitleOutlineStyle(appearance) === option.value" @change="changeOutlineStyle(option.value)">
-            <span class="peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
+            <span class="subtitle-appearance-option peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">{{ option.label }}</span>
           </label>
         </div>
       </fieldset>
@@ -93,7 +93,7 @@
         <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
           <label v-for="option in SUBTITLE_TEXT_COLORS" :key="option.value" class="relative cursor-pointer">
             <input type="radio" :name="`${id}-text-color`" class="peer absolute inset-0 size-full cursor-pointer opacity-0" :aria-label="option.label" :checked="(appearance.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value" @change="changeTextColor(option.value)">
-            <span class="peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">
+            <span class="subtitle-appearance-option peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:bg-[var(--ui-surface-bg)] peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2">
               <span aria-hidden="true" class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset" :style="{ backgroundColor: option.value }" />
               {{ option.label }}
             </span>
@@ -227,6 +227,16 @@ function changeOutlineStyle(outlineStyle: NonNullable<SubtitleAppearance['outlin
   font-size: var(--text-sm, 0.875rem);
   font-weight: 400;
   line-height: var(--text-sm--line-height, 1.42857);
+}
+
+@media (hover: hover) {
+  input:hover + .subtitle-appearance-option {
+    background-color: color-mix(in oklab, var(--ui-field-surface), var(--color-base-content) 10%);
+  }
+
+  input:checked:hover + .subtitle-appearance-option {
+    background-color: color-mix(in oklab, var(--ui-surface-bg), var(--color-base-content) 5%);
+  }
 }
 
 .subtitle-appearance-preview {
