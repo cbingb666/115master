@@ -158,11 +158,28 @@ const PlayerPreferences = defineComponent({
             <section>
               <h3 class={preferenceStyles.sectionTitle}>播放核心</h3>
               <div class={preferenceStyles.group}>
-                <label class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>首选播放核心</span>
+                <div class={preferenceStyles.row}>
+                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                    <span>首选播放核心</span>
+                    <ResponsivePanel title="播放核心帮助" placement="bottom-start">
+                      {{
+                        target: (trigger: ResponsivePanelTrigger) => (
+                          <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
+                            <Icon name={I.QA} size="sm" aria-hidden="true" />
+                          </Button>
+                        ),
+                        default: () => (
+                          <div class="ui-text-muted space-y-2 p-3 text-sm">
+                            <p>优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
+                            {preferences.value.preferredCore === PlayerCoreType.Mp4 && <p>适用于 MP4 和部分 MOV 文件</p>}
+                            {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p>目前适用于 MKV、AVI</p>}
+                          </div>
+                        ),
+                      }}
+                    </ResponsivePanel>
+                  </div>
                   <select
                     aria-label="首选播放核心"
-                    aria-describedby="preferred-player-core-description"
                     class="select select-sm w-40 shrink-0 sm:w-44"
                     value={preferences.value.preferredCore}
                     onChange={event => preferences.value.preferredCore = (event.target as HTMLSelectElement).value as PreferredPlayerCore}
@@ -172,12 +189,7 @@ const PlayerPreferences = defineComponent({
                     <option value={PlayerCoreType.Native}>Native</option>
                     <option value={PlayerCoreType.AvPlayer}>AvPlayer</option>
                   </select>
-                </label>
-                <p id="preferred-player-core-description" class="ui-text-muted pb-2 text-xs">
-                  优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。
-                </p>
-                {preferences.value.preferredCore === PlayerCoreType.Mp4 && <p class="ui-text-muted pb-2 text-xs">适用于 MP4 和部分 MOV 文件</p>}
-                {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p class="ui-text-muted pb-2 text-xs">目前适用于 MKV、AVI</p>}
+                </div>
               </div>
             </section>
 
