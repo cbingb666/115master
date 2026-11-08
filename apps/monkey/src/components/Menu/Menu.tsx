@@ -59,7 +59,7 @@ const Menu = defineComponent({
               <li key={menu.id}>
                 <RouterLink
                   class={[
-                    'flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm sm:h-8.5 [@media(pointer:coarse)]:h-11',
+                    'flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm sm:h-9 [@media(pointer:coarse)]:h-11',
                     active ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
                   ]}
                   activeClass=""

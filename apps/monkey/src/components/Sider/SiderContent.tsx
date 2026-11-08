@@ -27,7 +27,7 @@ import LocationIcon from '../LocationIcon/LocationIcon'
 
 const { LabelColor } = Api.TagApi.Req
 const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm font-normal [@media(pointer:coarse)]:pr-12'
-const groupToggleClass = 'hover:bg-base-content/5 flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium [@media(pointer:coarse)]:h-11'
+const groupToggleClass = 'hover:bg-base-content/5 flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium sm:h-9 [@media(pointer:coarse)]:h-11'
 
 interface ShortcutDrag {
   id: string
@@ -94,7 +94,13 @@ const SiderContent = defineComponent({
     const mask = computed(() => {
       if (scroll.arrivedState.top && scroll.arrivedState.bottom)
         return 'none'
-      return `linear-gradient(to bottom, ${scroll.arrivedState.top ? '#000' : 'transparent'}, #000 24px, #000 calc(100% - 24px), ${scroll.arrivedState.bottom ? '#000' : 'transparent'})`
+      const top = scroll.arrivedState.top
+        ? '#000 0%'
+        : 'transparent 0%, #0002 calc(var(--sider-mask-size) * 0.25), #0008 calc(var(--sider-mask-size) * 0.5), #000e calc(var(--sider-mask-size) * 0.75)'
+      const bottom = scroll.arrivedState.bottom
+        ? '#000 100%'
+        : '#000e calc(100% - var(--sider-mask-size) * 0.75), #0008 calc(100% - var(--sider-mask-size) * 0.5), #0002 calc(100% - var(--sider-mask-size) * 0.25), transparent 100%'
+      return `linear-gradient(to bottom, ${top}, #000 var(--sider-mask-size), #000 calc(100% - var(--sider-mask-size)), ${bottom})`
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
@@ -299,21 +305,21 @@ const SiderContent = defineComponent({
             <span>离线下载</span>
           </Button>
         </div>
-        <div class="flex-none pb-5 [@media(height<=44rem)]:pb-3">
+        <div class="border-base-content/10 mb-3 flex-none border-b pb-3">
           <Menu personalLocationActive={!!activeShortcut.value || !!activeTag.value} />
         </div>
         <div
           ref={viewport}
-          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [--sider-row-height:2.75rem] [scrollbar-width:none] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
+          class="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 [--sider-mask-size:min(var(--sider-row-height),50%)] [--sider-row-height:2.75rem] [scrollbar-width:none] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
           style={{ maskImage: mask.value }}
           role="region"
           aria-label="快捷入口和标签"
           tabindex={0}
         >
-          <div ref={content} class="flex flex-col gap-1">
+          <div ref={content} class="flex flex-col gap-0.5">
             {shortcuts.items.length > 0 && (
               <nav class="group/shortcuts" aria-label="快捷入口">
-                <div class="flex h-9 items-center [@media(pointer:coarse)]:h-11">
+                <div class="flex h-11 items-center sm:h-9 [@media(pointer:coarse)]:h-11">
                   <h2 class="min-w-0 flex-1">
                     <button
                       type="button"
@@ -430,7 +436,7 @@ const SiderContent = defineComponent({
               </nav>
             )}
             <nav aria-label="标签">
-              <div class="flex h-9 items-center [@media(pointer:coarse)]:h-11">
+              <div class="flex h-11 items-center sm:h-9 [@media(pointer:coarse)]:h-11">
                 <h2 class="min-w-0 flex-1">
                   <button
                     type="button"
