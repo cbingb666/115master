@@ -180,7 +180,7 @@ const PlayerPreferences = defineComponent({
                   </div>
                   <select
                     aria-label="首选播放核心"
-                    class="select select-sm w-40 shrink-0 sm:w-44"
+                    class="select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
                     value={preferences.value.preferredCore}
                     onChange={event => preferences.value.preferredCore = (event.target as HTMLSelectElement).value as PreferredPlayerCore}
                   >
