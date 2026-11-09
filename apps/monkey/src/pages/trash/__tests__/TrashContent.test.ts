@@ -516,8 +516,8 @@ describe('回收站页面', () => {
     await nextTick()
     expect(button('切换布局，当前列表')).toBeDefined()
     button('更多操作').click()
-    await vi.waitFor(() => expect(document.querySelector('select[aria-label="每页数量"]')).not.toBeNull())
-    const size = document.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"] select[aria-label="每页数量"]')).not.toBeNull())
+    const size = document.querySelector<HTMLSelectElement>('[role="dialog"][aria-label="更多操作"] select[aria-label="每页数量"]')!
     expect(size.value).toBe('30')
     expect([...size.options].filter(option => !option.disabled).map(option => option.value)).toEqual(['30', '50', '100', '300', '500', '1000'])
     size.value = '300'
@@ -544,8 +544,8 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 500, limit: 500, format: 'json' }))
     await vi.waitFor(() => expect(button('更多操作').disabled).toBe(false))
     button('更多操作').click()
-    await vi.waitFor(() => expect(document.querySelector('select[aria-label="每页数量"]')).not.toBeNull())
-    const size = document.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"] select[aria-label="每页数量"]')).not.toBeNull())
+    const size = document.querySelector<HTMLSelectElement>('[role="dialog"][aria-label="更多操作"] select[aria-label="每页数量"]')!
     size.value = '1000'
     size.dispatchEvent(new Event('change', { bubbles: true }))
     await vi.waitFor(() => expect(button('每页数量，当前1000项')).toBeDefined())
@@ -571,6 +571,20 @@ describe('回收站页面', () => {
     resolvePage(first)
     await vi.waitFor(() => expect(pagination.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
     expect(pagination.closest('fieldset')?.disabled).toBe(false)
+  })
+
+  it('从分页器调整每页数量并返回第一页', async () => {
+    api.getRbList.mockResolvedValue(response(files, '300'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"] select')).not.toBeNull())
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
+    const size = root.querySelector<HTMLSelectElement>('[aria-label="回收站分页"] select')!
+    size.value = '50'
+    size.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 50, format: 'json' }))
+    await vi.waitFor(() => expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('1'))
+    expect(localStorage.getItem('115Master_file_page_size')).toBe('50')
   })
 
   it('其他页面更新每页数量偏好后，重新加载第一页并清除旧选择', async () => {

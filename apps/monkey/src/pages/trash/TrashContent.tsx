@@ -474,18 +474,17 @@ const TrashContent = defineComponent({
           )}
         </div>
         <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center" data-app-drive-bottom={bottom.value ?? undefined}>
-          <FloatingDock class="rounded-none" variant="plain" contentKey={bottom.value}>
+          <FloatingDock class={bottom.value === 'actions' ? 'rounded-none' : undefined} variant={bottom.value === 'pagination' ? 'floating' : 'plain'} contentKey={bottom.value}>
             {bottom.value === 'actions'
               ? <ActionBar groups={actions.value} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
                   <nav aria-label="回收站分页">
                     <fieldset disabled={locked.value}>
                       <Pagination
-                        variant="solid"
                         currentPage={page.value}
                         currentPageSize={size.value}
+                        pageSizeOptions={[...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, size.value])].sort((a, b) => a - b)}
                         total={total.value}
-                        showSizeChanger={false}
                         labels={PAGINATION_LABELS}
                         onCurrentPageChange={number => load(number)}
                         onPageSizeChange={limit => load(1, limit)}
