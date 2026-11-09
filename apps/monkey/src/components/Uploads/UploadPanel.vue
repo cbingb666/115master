@@ -14,9 +14,7 @@
         上传到
       </h3>
       <button type="button" :aria-label="`选择上传目录，当前：${destinationParts.current}`" class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" :disabled="busy" @click="emit('target')">
-        <span class="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-lg">
-          <Icon :name="I.LOCATION" size="sm" aria-hidden="true" />
-        </span>
+        <Icon :name="I.FILE_FOLDER" size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-sm font-medium">{{ destinationParts.current }}</span>
           <span v-if="destinationParts.parents" class="ui-text-muted truncate text-sm">{{ destinationParts.parents }}</span>
