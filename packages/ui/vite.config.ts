@@ -2,7 +2,6 @@ import type { Plugin } from 'vite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
-import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig, normalizePath } from 'vite'
 
@@ -37,7 +36,7 @@ function styles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue(), vueJsx(), tailwindcss(), styles()],
+  plugins: [vueJsx(), tailwindcss(), styles()],
   build: {
     target: 'es2020',
     lib: {

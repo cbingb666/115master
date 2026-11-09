@@ -2,7 +2,7 @@ import { baseConfig, tailwindConfig } from '@115master/eslint-config'
 
 export default baseConfig.append(...tailwindConfig, {
   name: 'monkey/icon-boundary',
-  files: ['src/**/*.{ts,tsx,vue}'],
+  files: ['src/**/*.{ts,tsx}'],
   ignores: ['src/icons/icon.tsx'],
   rules: {
     'no-restricted-imports': ['error', {

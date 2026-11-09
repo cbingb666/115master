@@ -15,5 +15,5 @@
     "typeRoots": ["./src/types"],
     "noEmit": true
   },
-  "include": ["package.json", "src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "src/**/*.d.ts"]
+  "include": ["package.json", "src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"]
 }

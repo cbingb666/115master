@@ -24,8 +24,8 @@
     "dev": "vite",
     "build": "vite build",
     "type-check": "pnpm --filter . run --parallel \"/^type-check:(app|stories)$/\"",
-    "type-check:app": "vue-tsc -b --noEmit",
-    "type-check:stories": "vue-tsc -p tsconfig.stories.json --noEmit",
+    "type-check:app": "tsc -b --noEmit",
+    "type-check:stories": "tsc -p tsconfig.stories.json --noEmit",
     "test": "vitest run --project=unit",
     "test:stories": "vitest run --project=\"storybook-*\" --browser.fileParallelism=false",
     "test:stories:ci": "vitest run --project=storybook-dark --browser.fileParallelism=false",
@@ -93,7 +93,6 @@
     "@types/lodash": "^4.17.15",
     "@types/m3u8-parser": "^7.2.0",
     "@types/node": "^25.2.2",
-    "@vitejs/plugin-vue": "^5.2.1",
     "@vitejs/plugin-vue-jsx": "^5.0.1",
     "@vitest/browser-playwright": "4.1.8",
     "@vitest/coverage-v8": "^4.1.8",
@@ -112,7 +111,6 @@
     "vite-plugin-mkcert": "^2.1.0",
     "vite-plugin-monkey": "^5.0.5",
     "vite-svg-loader": "^5.1.0",
-    "vitest": "^4.1.8",
-    "vue-tsc": "^2.2.10"
+    "vitest": "^4.1.8"
   }
 }

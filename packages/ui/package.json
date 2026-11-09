@@ -35,11 +35,11 @@
     "node": ">=20.12"
   },
   "scripts": {
-    "build": "vite build && vue-tsc -p tsconfig.build.json && pnpm verify:exports",
+    "build": "vite build && tsc -p tsconfig.build.json && pnpm verify:exports",
     "dev": "pnpm --filter . run --parallel \"/^dev:(bundle|types)$/\"",
     "dev:bundle": "vite build --watch --emptyOutDir=false",
-    "dev:types": "vue-tsc -p tsconfig.build.json --watch --preserveWatchOutput",
-    "type-check": "vue-tsc -p tsconfig.json --noEmit && vue-tsc -p tsconfig.stories.json --noEmit",
+    "dev:types": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.stories.json --noEmit",
     "test": "vitest run --project=unit",
     "test:stories": "vitest run --project=\"storybook-*\"",
     "test:stories:ci": "vitest run --project=storybook-light",
@@ -69,7 +69,6 @@
     "@storybook/vue3-vite": "^10.5.5",
     "@tailwindcss/vite": "^4.1.7",
     "@types/node": "^25.2.2",
-    "@vitejs/plugin-vue": "^5.2.1",
     "@vitejs/plugin-vue-jsx": "^5.0.1",
     "@vitest/browser-playwright": "^4.1.10",
     "daisyui": "^5.6.16",
@@ -82,7 +81,6 @@
     "typescript": "^5.7.3",
     "vite": "^6.0.11",
     "vitest": "^4.1.10",
-    "vue": "^3.5.13",
-    "vue-tsc": "^2.2.10"
+    "vue": "^3.5.13"
   }
 }

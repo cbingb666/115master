@@ -40,9 +40,5 @@ export const baseConfig = antfu({
     '@typescript-eslint/member-ordering': 'error',
     /** 自定义事件名称大小写 */
     'vue/custom-event-name-casing': 'off',
-    /** 强制 Vue 组件块的顺序 */
-    'vue/block-order': ['error', {
-      order: ['template', 'script', 'style'],
-    }],
   },
 })

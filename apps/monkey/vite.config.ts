@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import * as transformer from '@libmedia/cheap/build/transformer'
 import typescript from '@rollup/plugin-typescript'
 import tailwindcss from '@tailwindcss/vite'
-import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig } from 'vite'
@@ -55,7 +54,6 @@ export default defineConfig({
       },
     }),
     mkcert(),
-    vue(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),
