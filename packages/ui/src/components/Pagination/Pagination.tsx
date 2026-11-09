@@ -157,6 +157,7 @@ export const Pagination = defineComponent({
       const solid = props.variant === 'solid'
       const button = [
         'font-medium shadow-none',
+        !solid && '[&:not([aria-current=page]):enabled:hover]:bg-base-content/5',
         solid && 'rounded-[10px] border-0 bg-transparent hover:bg-base-300 disabled:bg-transparent disabled:text-base-content/25',
       ]
       const labels = {
@@ -276,7 +277,7 @@ export const Pagination = defineComponent({
                   variant={active ? 'soft' : 'ghost'}
                   size={props.size}
                   shape="circle"
-                  class={[button, solid && active && 'bg-base-300! hover:bg-[color-mix(in_oklab,var(--color-base-300)_90%,var(--color-base-content))]! font-semibold']}
+                  class={[button, !solid && active && 'enabled:hover:bg-base-300', solid && active && 'bg-base-300! hover:bg-[color-mix(in_oklab,var(--color-base-300)_90%,var(--color-base-content))]! font-semibold']}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => props.onCurrentPageChange(page)}
                 >
