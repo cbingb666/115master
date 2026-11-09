@@ -62,14 +62,15 @@
   }
 }
 
-/* 用主题蓝区分持续选择与短暂悬停，明暗主题均保留正文对比度。 */
+/* 用主题主色区分持续选择与短暂悬停。 */
 .x-player-settings-surface .btn.btn-active:not(:disabled) {
-  background-color: color-mix(in oklab, var(--color-primary) 25%, var(--color-base-300));
+  color: var(--color-primary-content);
+  background-color: var(--color-primary);
 }
 
 @media (hover: hover) {
   .x-player-settings-surface .btn.btn-active:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--color-primary) 32%, var(--color-base-300));
+    background-color: color-mix(in oklab, var(--color-primary) 90%, black);
   }
 }
 
@@ -81,7 +82,7 @@
 }
 
 .x-player-settings-surface .btn.btn-active:active:not(:disabled) {
-  background-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
+  background-color: color-mix(in oklab, var(--color-primary) 80%, black);
 }
 
 /* 鼠标悬停或键盘进入行时展示操作；触屏始终保留入口。 */
