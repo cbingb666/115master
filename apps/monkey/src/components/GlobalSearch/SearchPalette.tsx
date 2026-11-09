@@ -4,7 +4,7 @@ import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
 import { Button, Dialog, Input, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, ref, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import { FILTER_OPTIONS } from '@/components/FileSortSelector/config'
@@ -690,25 +690,35 @@ const SearchPalette = defineComponent({
               })
             }}
           >
-            <div class={['ui-z-menu text-base-content absolute inset-x-0 top-0 flex flex-col overflow-hidden transition-shadow duration-150 motion-reduce:transition-none', search.show.value ? 'ui-surface-floating rounded-2xl' : 'rounded-full bg-(--ui-field-surface)']}>
-              <div ref={header} class={[search.show.value && 'search-palette-dialog-row', 'group flex shrink-0 items-center pl-5', search.show.value ? ['pr-2', touch.value ? 'h-14' : 'h-12'] : 'pr-3']}>
+            <div class={['search-palette-surface ui-z-menu text-base-content absolute inset-x-0 top-0 flex flex-col overflow-hidden', search.show.value ? 'ui-surface-floating rounded-2xl' : 'search-palette-surface-collapsed rounded-[1.25rem] bg-(--ui-field-surface)']}>
+              <div ref={header} class={[search.show.value && 'search-palette-dialog-row', 'search-palette-header group flex shrink-0 items-center pl-5', search.show.value ? ['pr-2', touch.value ? 'h-14' : 'h-12'] : 'h-[calc(2.5rem-2*var(--border))] pr-3']}>
                 {renderInput()}
                 {renderSearchButton()}
               </div>
-              {search.show.value && (
-                <div
-                  role="region"
-                  aria-label="搜索建议"
-                  class={[...scrollbar(), 'flex min-h-0 flex-col overflow-y-auto overscroll-contain pt-2']}
-                  style={{ maxHeight: `${available.value}px` }}
-                  onMousedown={(event) => {
-                    if (event.button === 0 && event.target instanceof Element && event.target.closest('button, [role="option"]'))
-                      event.preventDefault()
-                  }}
-                >
-                  {renderSuggestions()}
-                </div>
-              )}
+              <Transition
+                name="search-palette-expand"
+                onBeforeEnter={(element) => { (element as HTMLElement).inert = false }}
+                onBeforeLeave={(element) => { (element as HTMLElement).inert = true }}
+              >
+                {search.show.value && (
+                  <div class="search-palette-expansion">
+                    <div
+                      role="region"
+                      aria-label="搜索建议"
+                      class={[...scrollbar(), 'min-h-0 overflow-y-auto overscroll-contain']}
+                      style={{ maxHeight: `${available.value}px` }}
+                      onMousedown={(event) => {
+                        if (event.button === 0 && event.target instanceof Element && event.target.closest('button, [role="option"]'))
+                          event.preventDefault()
+                      }}
+                    >
+                      <div class="flex flex-col pt-2">
+                        {renderSuggestions()}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </Transition>
             </div>
           </div>
         )
