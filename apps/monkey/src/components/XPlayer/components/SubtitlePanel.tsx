@@ -1,0 +1,278 @@
+import type { SubtitleImportHandle } from './Controls/SubtitleImport'
+import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
+import type { SubtitlePreviewHandle } from '@/components/SubtitlePreview/SubtitlePreview'
+import type { Subtitle } from '@/components/XPlayer/types'
+import { Button, NavigationStack, Progress } from '@115master/ui'
+import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
+import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
+import { SubtitlePreview } from '@/components/SubtitlePreview'
+import { EVENTS } from '@/components/XPlayer/events'
+import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { I, Icon } from '@/icons'
+import SubtitleAdjustments from './Controls/SubtitleAdjustments'
+import SubtitleImport from './Controls/SubtitleImport'
+import SubtitleSearch from './Controls/SubtitleSearch'
+import SubtitleSettings from './Controls/SubtitleSettings'
+import SubtitleSourceWarning from './Controls/SubtitleSourceWarning'
+import './Controls/PlayerControlSurface.css'
+
+export default defineComponent({
+  setup() {
+    const ctx = usePlayerContext()
+    const { subtitles, playerCore } = ctx
+    const content = shallowRef<HTMLDivElement | null>(null)
+    const settings = shallowRef<SubtitleSettingsHandle | null>(null)
+    const header = shallowRef<{ focusClose: () => void } | null>(null)
+    const optionsButton = shallowRef<InstanceType<typeof Button> | null>(null)
+    const previewOptionsButton = shallowRef<InstanceType<typeof Button> | null>(null)
+    const preview = shallowRef<SubtitlePreviewHandle | null>(null)
+    let previewView: ReturnType<SubtitlePreviewHandle['captureView']> | undefined
+    const importActions = shallowRef<SubtitleImportHandle | null>(null)
+    const selectionRetry = shallowRef<InstanceType<typeof Button> | null>(null)
+    const page = shallowRef<'list' | 'adjust' | 'search'>('list')
+    const previewVisible = computed(() => !!subtitles.previewed.value && page.value !== 'adjust')
+    const navigationPage = computed(() => previewVisible.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
+    const pageTitle = computed(() => ({ list: '字幕', adjust: '字幕设置', search: '在线搜索' }[page.value]))
+    const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
+    const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
+    const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)
+    const picking = shallowRef(false)
+    const pickError = shallowRef<string | null>(null)
+    let importRevision = 0
+    let listScrollTop = 0
+    let previewReturn: { id: string, scrollTop: number } | undefined
+    const seekDisabled = computed(() => {
+      const core = playerCore.value
+      return !core?.canplay || !Number.isFinite(core.duration) || core.duration <= 0 || subtitles.previewSeeking.value
+    })
+
+    function focusClose() {
+      header.value?.focusClose()
+    }
+
+    onMounted(focusClose)
+
+    function previewSubtitle(subtitle: Subtitle, scrollTop: number) {
+      previewView = undefined
+      previewReturn = { id: subtitle.id, scrollTop }
+      subtitles.openPreview(subtitle)
+    }
+
+    async function showList() {
+      previewView = undefined
+      page.value = 'list'
+      await nextTick()
+      if (previewReturn)
+        settings.value?.restore(previewReturn)
+      else
+        focusClose()
+      previewReturn = undefined
+    }
+
+    async function navigate(destination: 'search' | 'adjust') {
+      if (previewVisible.value)
+        previewView = preview.value?.captureView()
+      else
+        listScrollTop = scrollContainer()?.scrollTop ?? 0
+      page.value = destination
+      await nextTick()
+      if (page.value === destination) {
+        scrollContainer()?.scrollTo({ top: 0, behavior: 'instant' })
+        content.value?.focus({ preventScroll: true })
+      }
+    }
+
+    function scrollContainer() {
+      for (let container = content.value?.parentElement; container; container = container.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(container).overflowY))
+          return container
+      }
+    }
+
+    async function retrySearch() {
+      if (!canRetrySearch.value)
+        return
+      ctx.rootProps.onSubtitleRetry?.()
+      await nextTick()
+      /** 查找开始后入口会隐藏，让键盘焦点留在当前任务内。 */
+      if (subtitles.panelOpen.value && page.value === 'list' && !subtitles.previewed.value)
+        content.value?.focus({ preventScroll: true })
+    }
+
+    async function retrySelection() {
+      const success = await subtitles.retryChange()
+      await nextTick()
+      if (!subtitles.panelOpen.value)
+        return
+      if (success) {
+        const target = content.value?.querySelector<HTMLElement>('[aria-pressed="true"], input:not(:disabled)') ?? content.value
+        target?.focus({ preventScroll: true })
+      }
+      else {
+        selectionRetry.value?.$el.focus({ preventScroll: true })
+      }
+    }
+
+    async function back() {
+      const origin = page.value
+      page.value = 'list'
+      await nextTick()
+      if (page.value !== 'list')
+        return
+      if (origin === 'adjust' && subtitles.previewed.value) {
+        await nextTick()
+        previewOptionsButton.value?.$el.focus({ preventScroll: true })
+        return
+      }
+      scrollContainer()?.scrollTo({ top: listScrollTop, behavior: 'instant' })
+      if (origin === 'adjust')
+        optionsButton.value?.$el.focus({ preventScroll: true })
+      else
+        importActions.value?.focus('search')
+    }
+
+    async function finishImport(revision: number, success: boolean, source: 'local' | 'drive') {
+      if (revision !== importRevision || page.value !== 'list' || !subtitles.panelOpen.value)
+        return
+      await nextTick()
+      if (success) {
+        const selected = content.value?.querySelector<HTMLElement>('[aria-pressed="true"]')
+        selected?.scrollIntoView({ block: 'nearest' })
+        selected?.focus({ preventScroll: true })
+      }
+      else {
+        importActions.value?.focus(source)
+      }
+    }
+
+    async function importLocal(file: File) {
+      const revision = ++importRevision
+      pickError.value = null
+      const success = await subtitles.addLocalFile(file)
+      await finishImport(revision, success, 'local')
+    }
+
+    async function pickSubtitle() {
+      const pick = ctx.rootProps.onSubtitlePick
+      if (!pick || picking.value)
+        return
+      const revision = ++importRevision
+      picking.value = true
+      pickError.value = null
+      let success = false
+      try {
+        const subtitle = await pick()
+        if (subtitle && revision === importRevision && subtitles.panelOpen.value)
+          success = await subtitles.addSubtitle(subtitle)
+      }
+      catch (error) {
+        if (revision === importRevision)
+          pickError.value = error instanceof Error ? error.message : '字幕添加失败，请重试'
+      }
+      finally {
+        if (revision === importRevision) {
+          picking.value = false
+          await finishImport(revision, success, 'drive')
+        }
+      }
+    }
+
+    async function showCurrentTimeline() {
+      previewView = undefined
+      page.value = 'list'
+      await nextTick()
+      await preview.value?.showCurrentTimeline()
+    }
+
+    ctx.eventMitt.on(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, showCurrentTimeline)
+    ctx.eventMitt.on(EVENTS.OPEN_SUBTITLE_SETTINGS, showList)
+    onScopeDispose(() => {
+      importRevision++
+      ctx.eventMitt.off(EVENTS.OPEN_SUBTITLE_SETTINGS, showList)
+      ctx.eventMitt.off(EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE, showCurrentTimeline)
+    })
+    return () => (
+      <aside
+        aria-label={previewVisible.value ? '字幕预览' : '字幕'}
+        class="x-player-settings-surface x-player-subtitle-surface flex h-full min-h-0 w-full flex-col overflow-hidden"
+        onKeydown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            event.preventDefault()
+            subtitles.closePanel()
+          }
+        }}
+        onKeyup={(event) => {
+          if (event.key === 'Escape')
+            event.stopPropagation()
+        }}
+      >
+        <NavigationStack size="sm" fill showHeader={false} title={previewVisible.value ? '字幕内容' : pageTitle.value} pageKey={navigationPage.value} depth={navigationPage.value === 'main' ? 0 : page.value === 'adjust' && subtitles.previewed.value ? 2 : 1} closeLabel="关闭字幕面板" class="x-player-subtitle-navigation min-h-0 w-full">
+          {previewVisible.value && subtitles.previewed.value
+            ? (
+                <SubtitlePreview ref={preview} class="x-player-subtitle-preview" {...{ 'role': 'presentation', 'aria-label': undefined }} items={subtitles.list.value} previewId={subtitles.previewed.value.id} currentId={subtitles.current.value?.id} currentTime={playerCore.value?.canplay ? playerCore.value.currentTime - subtitles.getDelay(subtitles.previewed.value.id) : undefined} canApply canSeek canReturn seekDisabled={seekDisabled.value} applyPending={subtitles.pending.value?.id === subtitles.previewed.value.id} applyError={subtitles.failedSubtitle.value?.id === subtitles.previewed.value.id ? subtitles.loadError.value : null} load={subtitles.loadPreview} initialView={previewView} onBack={subtitles.returnToList} onClose={subtitles.closePanel} onApply={subtitles.applyPreview} onSeek={subtitles.seekPreview} v-slots={{ actions: () => <Button ref={previewOptionsButton} size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" onClick={() => navigate('adjust')}><Icon name={I.SETTINGS} size="sm" aria-hidden="true" /></Button> }} />
+              )
+            : page.value === 'search'
+              ? <SubtitleSearch onBack={back} onClose={subtitles.closePanel} />
+              : (
+                  <div class="flex h-full min-h-0 flex-col">
+                    <SubtitlePanelHeader
+                      ref={header}
+                      title={pageTitle.value}
+                      canReturn={page.value === 'adjust'}
+                      backLabel={subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'}
+                      closeLabel="关闭字幕面板"
+                      onBack={back}
+                      onClose={subtitles.closePanel}
+                      v-slots={page.value === 'list'
+                        ? {
+                            'title-actions': () => (
+                              <>
+                                {subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value
+                                  ? (
+                                      <>
+                                        <span role="status" aria-label="字幕显示状态" class="sr-only">{subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭'}</span>
+                                        <input type="checkbox" role="switch" aria-label="显示字幕" title="显示字幕" class="toggle toggle-sm toggle-primary shrink-0" checked={!!subtitles.current.value || !!subtitles.pending.value} aria-busy={!subtitles.current.value && !!subtitles.pending.value} onChange={() => subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()} />
+                                      </>
+                                    )
+                                  : null}
+                                {canRetrySearch.value ? <Button size="sm" shape="square" variant="ghost" class="shrink-0" aria-label={retryLabel.value} title={retryLabel.value} onClick={retrySearch}><Icon name={I.RESTART} size="sm" aria-hidden="true" /></Button> : null}
+                                {failedSources.value.length ? <SubtitleSourceWarning sources={failedSources.value} /> : null}
+                              </>
+                            ),
+                            'actions': () => <Button ref={optionsButton} size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" onClick={() => navigate('adjust')}><Icon name={I.SETTINGS} size="sm" aria-hidden="true" /></Button>,
+                          }
+                        : {}}
+                    />
+                    {subtitles.loadError.value && !subtitles.importError.value && !(page.value === 'list' && subtitles.failedSubtitle.value && subtitles.unavailableReason(subtitles.failedSubtitle.value))
+                      ? (
+                          <div role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
+                            <p class="line-clamp-2" title={subtitles.failedSubtitle.value?.label}>{subtitles.failedSubtitle.value?.label}</p>
+                            <p>{subtitles.loadError.value}</p>
+                            {subtitles.current.value
+                              ? (
+                                  <p class="ui-text-muted line-clamp-2 text-xs" title={`仍在使用 ${subtitles.current.value.label}`}>
+                                    {`仍在使用 ${subtitles.current.value.label}`}
+                                  </p>
+                                )
+                              : null}
+                            <Button ref={selectionRetry} size="sm" variant="ghost" aria-disabled={!!subtitles.pending.value} onClick={() => !subtitles.pending.value && retrySelection()}>重试启用</Button>
+                          </div>
+                        )
+                      : null}
+                    <div class="relative isolate flex min-h-0 flex-1 flex-col">
+                      {page.value === 'list' ? <Progress active={subtitles.loading.value || !subtitles.ready.value} placement="container" /> : null}
+                      <NavigationStack size="sm" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class={['min-h-0 w-full', { 'x-player-subtitle-empty': page.value === 'list' && !subtitles.hasSubtitles.value }]}>
+                        <div ref={content} tabindex="-1" role="region" aria-label={pageTitle.value} class="outline-none">
+                          {page.value === 'list' ? <div class="py-1"><SubtitleSettings ref={settings} onPreview={previewSubtitle} /></div> : <SubtitleAdjustments />}
+                        </div>
+                      </NavigationStack>
+                    </div>
+                    {page.value === 'list' ? <SubtitleImport ref={importActions} class="shrink-0 px-4 py-3" busy={subtitles.importing.value} picking={picking.value} error={pickError.value || subtitles.importError.value} canPick={!!ctx.rootProps.onSubtitlePick} canSearch={!!ctx.rootProps.onSubtitleSearch} onSearch={() => navigate('search')} onLocal={importLocal} onPick={pickSubtitle} /> : null}
+                  </div>
+                )}
+        </NavigationStack>
+      </aside>
+    )
+  },
+})

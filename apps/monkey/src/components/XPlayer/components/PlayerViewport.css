@@ -1,0 +1,45 @@
+.x-player-viewport-layout {
+  --x-player-drawer-duration: 300ms;
+  --x-player-drawer-width: min(32rem, 45vw);
+  --x-player-drawer-height: min(32rem, 60dvh);
+}
+
+.x-player-viewport {
+  width: 100%;
+  height: 100%;
+  transition:
+    width var(--x-player-drawer-duration) var(--ui-ease-exit),
+    height var(--x-player-drawer-duration) var(--ui-ease-exit);
+}
+
+.x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
+  height: max(0px, calc(100% - var(--x-player-drawer-height)));
+  transition-timing-function: var(--ui-ease-enter);
+}
+
+.x-player-side-drawer {
+  --ui-drawer-duration: var(--x-player-drawer-duration);
+  --ui-drawer-size: var(--x-player-drawer-height);
+}
+
+/* Use reversible transitions so a close interrupted by reopening does not jump. */
+.x-player-side-drawer .ui-drawer__panel {
+  animation: none;
+}
+
+@media (min-width: 40rem) {
+  .x-player-side-drawer {
+    --ui-drawer-size: var(--x-player-drawer-width);
+  }
+
+  .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
+    width: max(0px, calc(100% - var(--x-player-drawer-width)));
+    height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x-player-viewport-layout {
+    --x-player-drawer-duration: 0ms;
+  }
+}

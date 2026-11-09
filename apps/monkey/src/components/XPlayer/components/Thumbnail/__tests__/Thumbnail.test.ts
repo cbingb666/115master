@@ -5,7 +5,7 @@ import type { ThumbnailFrame, ThumbnailRequest } from '../../../types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import Thumbnail from '../index.vue'
+import Thumbnail from '../index'
 
 let app: ReturnType<typeof createApp> | undefined
 const drawImage = vi.fn()

@@ -1,7 +1,7 @@
 import type { App } from 'vue'
 import { defer } from 'lodash'
 import { createApp } from 'vue'
-import ExtInfo from '@/pages/home/components/ExtInfo/index.vue'
+import ExtInfo from '@/pages/home/components/ExtInfo'
 import { FileListType, FileType, IvType } from '@/pages/home/types'
 import mainStyles from '@/styles/main.css?inline'
 import { FileItemModBase } from './base'

@@ -7,8 +7,8 @@ import {
   useFileBrowserDialog,
   useToast,
 } from '@/components'
-import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota.vue'
-import TorrentDownload from '@/components/CloudDownload/TorrentDownload.vue'
+import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
+import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'

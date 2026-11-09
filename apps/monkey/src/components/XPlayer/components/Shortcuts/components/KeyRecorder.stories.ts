@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../../../../.storybook/preview'
 import { useRecordState } from '../shortcuts.hooks'
-import KeyRecorder from './KeyRecorder.vue'
+import KeyRecorder from './KeyRecorder'
 
 const meta = preview.meta({
   title: 'UI/XPlayer/KeyRecorder',

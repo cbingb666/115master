@@ -4,8 +4,8 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createExtraction } from '@/hooks/useExtraction'
-import ExtractActions from '../ExtractActions.vue'
-import ExtractContent from '../ExtractContent.vue'
+import ExtractActions from '../ExtractActions'
+import ExtractContent from '../ExtractContent'
 
 import { viewport } from './viewport'
 

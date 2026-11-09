@@ -1,1 +1,1 @@
-export { default as FileTag } from './FileTag.vue'
+export { default as FileTag } from './FileTag'

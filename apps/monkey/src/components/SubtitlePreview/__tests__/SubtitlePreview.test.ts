@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import SubtitlePreview from '../SubtitlePreview.vue'
+import SubtitlePreview from '../SubtitlePreview'
 
 let app: ReturnType<typeof createApp> | undefined
 beforeEach(() => {

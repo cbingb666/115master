@@ -9,7 +9,7 @@ import { useSeekFeedback } from '../../../hooks/useSeekFeedback'
 import { DEFAULT_ACTION_MAP } from '../../Shortcuts/shortcuts.actions'
 import { DEFAULT_ACTION_KEY_BINDINGS } from '../../Shortcuts/shortcuts.const'
 import { useRecordState, useShortcutsActionListener } from '../../Shortcuts/shortcuts.hooks'
-import SeekAnimation from '../index.vue'
+import SeekAnimation from '../index'
 
 let app: ReturnType<typeof createApp> | undefined
 

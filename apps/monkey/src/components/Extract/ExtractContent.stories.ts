@@ -4,8 +4,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { onBeforeUnmount, ref, watchEffect } from 'vue'
 import { createExtraction } from '@/hooks/useExtraction'
 import preview from '../../../.storybook/preview'
-import ExtractActions from './ExtractActions.vue'
-import ExtractContent from './ExtractContent.vue'
+import ExtractActions from './ExtractActions'
+import ExtractContent from './ExtractContent'
 
 const files = [
   { file_category: 0 as const, file_name: '文档', size: 0, time: '' },

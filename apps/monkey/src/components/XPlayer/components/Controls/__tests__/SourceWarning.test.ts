@@ -3,7 +3,7 @@
 import { PopupHost } from '@115master/ui'
 import { afterEach, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import SourceWarning from '../SourceWarning.vue'
+import SourceWarning from '../SourceWarning'
 
 const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => apps.splice(0).forEach(app => app.unmount()))

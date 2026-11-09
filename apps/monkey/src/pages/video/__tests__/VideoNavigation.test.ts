@@ -8,7 +8,7 @@ import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import VideoPage from '../index.vue'
+import VideoPage from '../VideoPage'
 
 const api = vi.hoisted(() => ({
   history: vi.fn(),
@@ -237,7 +237,8 @@ it('倒计时可以取消或立即播放，取消后的计时器不会再切换'
   await vi.advanceTimersByTimeAsync(6000)
   expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'A' })
   root.querySelector('video')!.dispatchEvent(new Event('ended'))
-  await vi.advanceTimersByTimeAsync(0)
+  // Vue 忽略捕获阶段记录时间与新注册的按钮监听器处于同一毫秒的点击。
+  await vi.advanceTimersByTimeAsync(1)
   ;[...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '下一集')!.click()
   await vi.advanceTimersByTimeAsync(0)
   vi.useRealTimers()

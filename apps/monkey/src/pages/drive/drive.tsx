@@ -30,7 +30,7 @@ import {
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
-import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
+import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'

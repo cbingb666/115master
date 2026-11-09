@@ -7,7 +7,7 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import CloudDownload from '../CloudDownload'
-import TorrentDownload from '../TorrentDownload.vue'
+import TorrentDownload from '../TorrentDownload'
 
 vi.hoisted(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)

@@ -3,8 +3,8 @@ import type { AppModalService } from '@/app/modal'
 import type { ExtractionState } from '@/hooks/useExtraction'
 import { ref, watch } from 'vue'
 import { createExtraction } from '@/hooks/useExtraction'
-import ExtractActions from './ExtractActions.vue'
-import ExtractContent from './ExtractContent.vue'
+import ExtractActions from './ExtractActions'
+import ExtractContent from './ExtractContent'
 
 interface ExtractOptions {
   file: Share.Entity.FilesItem

@@ -6,7 +6,7 @@ import ActionBar from '@/components/ActionBar/ActionBar'
 import { I } from '@/icons'
 import { actionIcon } from '@/utils/action'
 import preview from '../../../.storybook/preview'
-import FileDownload from './FileDownload.vue'
+import FileDownload from './FileDownload'
 
 const items = [
   { fc: 1, fid: '1', pc: 'film', n: '旅行记录.mp4' },

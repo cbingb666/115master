@@ -1,0 +1,15 @@
+.playback {
+  opacity: 0;
+  transition: opacity 200ms var(--ui-ease-exit);
+}
+
+.playback[data-paused='true'] {
+  opacity: 1;
+  transition-timing-function: var(--ui-ease-enter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playback {
+    transition: none;
+  }
+}

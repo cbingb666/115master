@@ -4,7 +4,7 @@ import type { DialogConfirmOptions } from '@115master/ui'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import MovieInfo from '../index.vue'
+import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
   alert: vi.fn(),

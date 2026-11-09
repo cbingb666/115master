@@ -42,7 +42,7 @@ export const routes: RouteRecordRaw[] = [
   {
     name: 'video',
     path: '/video/:pickCode',
-    component: () => import('../pages/video/index.vue'),
+    component: () => import('../pages/video/VideoPage'),
   },
   {
     name: 'test',

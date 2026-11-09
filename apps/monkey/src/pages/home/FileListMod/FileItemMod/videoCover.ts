@@ -1,7 +1,7 @@
 import type { App } from 'vue'
 import { createApp } from 'vue'
 import { PLUS_VERSION } from '@/constants'
-import ExtVideoCover from '@/pages/home/components/ExtVideoCover/index.vue'
+import ExtVideoCover from '@/pages/home/components/ExtVideoCover'
 import { FileListType, IvType } from '@/pages/home/types'
 import mainStyles from '@/styles/main.css?inline'
 import { FileItemModBase } from './base'

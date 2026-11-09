@@ -1,0 +1,31 @@
+/* Loading动画关键帧定义 */
+@keyframes loading-bounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0);
+    opacity: 0.3;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Loading动画基础类 */
+.loading-dot-bounce {
+  animation: loading-bounce 1.4s infinite var(--ui-ease-standard) both;
+}
+
+/* 延迟动画类 */
+.loading-dot-delay-1 {
+  animation-delay: -0.32s;
+}
+
+.loading-dot-delay-2 {
+  animation-delay: -0.16s;
+}
+
+.loading-dot-delay-3 {
+  animation-delay: 0s;
+}

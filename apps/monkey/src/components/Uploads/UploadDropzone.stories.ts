@@ -1,7 +1,7 @@
 import { expect, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
-import UploadDropzone from './UploadDropzone.vue'
+import UploadDropzone from './UploadDropzone'
 
 const meta = preview.meta({
   title: 'App/UploadDropzone',

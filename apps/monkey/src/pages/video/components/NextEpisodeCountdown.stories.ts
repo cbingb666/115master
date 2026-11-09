@@ -1,6 +1,6 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import preview from '../../../../.storybook/preview'
-import NextEpisodeCountdown from './NextEpisodeCountdown.vue'
+import NextEpisodeCountdown from './NextEpisodeCountdown'
 
 const meta = preview.meta({
   title: 'App/NextEpisodeCountdown',

@@ -3,7 +3,7 @@ import type { ModalHandle } from '@115master/ui'
 import { GM_openInTab } from '$'
 import { onScopeDispose } from 'vue'
 import { useAppModal } from '@/app/modal'
-import FileDownload from '@/components/FileDownload/FileDownload.vue'
+import FileDownload from '@/components/FileDownload/FileDownload'
 import { drive115 } from '@/utils/drive115Instance'
 
 /** 获取原文件直链，将传输交给浏览器。 */

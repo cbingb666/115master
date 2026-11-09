@@ -1,0 +1,20 @@
+/* 两处宿主都定位字幕根节点；外层与正文共享字号、换行宽度及内边距。 */
+.subtitle-comic {
+  isolation: isolate;
+}
+
+.subtitle-comic-outer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: inherit;
+  pointer-events: none;
+  color: transparent;
+  -webkit-text-stroke: 0.24em #fff;
+  paint-order: stroke fill;
+  text-shadow: none;
+}
+
+.subtitle-comic-outer::before {
+  content: attr(data-text);
+}

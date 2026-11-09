@@ -7,9 +7,9 @@ import preview from '../../../../../.storybook/preview'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES } from '../../subtitleAppearance'
-import SubtitleAdjustments from '../Controls/SubtitleAdjustments.vue'
+import SubtitleAdjustments from '../Controls/SubtitleAdjustments'
 import { ssa, styledSsa } from './fixtures/ssa'
-import Subtitle from './index.vue'
+import Subtitle from './index'
 
 const ass = `[Script Info]
 ScriptType: v4.00+

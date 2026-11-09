@@ -4,11 +4,13 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
-import MagnetDownload from '../MagnetDownload.vue'
+import MagnetDownload from '../MagnetDownload'
 
 vi.hoisted(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
 })
+
+vi.mock('assjs', () => ({ default: class { destroy() {} } }))
 
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {

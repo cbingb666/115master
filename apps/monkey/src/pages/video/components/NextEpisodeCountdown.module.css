@@ -1,0 +1,20 @@
+.ring {
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--remaining));
+  animation: next-episode-countdown var(--duration) var(--ui-ease-linear) forwards;
+}
+
+@keyframes next-episode-countdown {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring {
+    animation: none;
+  }
+}

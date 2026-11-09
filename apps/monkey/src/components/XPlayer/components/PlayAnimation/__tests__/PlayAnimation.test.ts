@@ -4,7 +4,7 @@ import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import { afterEach, expect, it } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import PlayAnimation from '../index.vue'
+import PlayAnimation from '../index'
 
 let app: ReturnType<typeof createApp> | undefined
 

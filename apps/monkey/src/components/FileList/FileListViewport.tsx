@@ -1,0 +1,302 @@
+import type { Range } from '@tanstack/vue-virtual'
+import type { MaybeElement } from '@vueuse/core'
+import type { PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
+import { Empty, Progress, StatusFeedback } from '@115master/ui'
+import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
+import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
+import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
+import { errorFeedback } from '@/utils/errorFeedback'
+import { group } from './layout'
+
+export type FileListViewportItem = object
+
+const FileListViewport = defineComponent({
+  name: 'FileListViewport',
+  inheritAttrs: false,
+  props: {
+    items: { type: Array as PropType<FileListViewportItem[]>, required: true },
+    getKey: { type: Function as PropType<(item: never) => string>, required: true },
+    active: { type: Boolean, default: true },
+    viewType: { type: String as PropType<'card' | 'list'>, default: 'list' },
+    columns: Number,
+    getScrollElement: Function as PropType<() => HTMLElement | undefined>,
+    loading: { type: Boolean, default: false },
+    refreshing: { type: Boolean, default: false },
+    infinite: { type: Boolean, default: false },
+    hasMore: { type: Boolean, default: false },
+    loadingMore: { type: Boolean, default: false },
+    loadMoreError: { type: [Object, String] as PropType<Error | string | null>, default: null },
+    onLoadMore: { type: Function as PropType<() => void | Promise<unknown>>, default: () => {} },
+    error: { type: [Object, String] as PropType<Error | string | null>, default: null },
+    empty: { type: Boolean, default: false },
+    emptyDescription: { type: String, default: '暂无文件' },
+    label: { type: String, default: '文件列表' },
+    completion: { type: Boolean, default: true },
+  },
+  slots: Object as SlotsType<{
+    error?: (props: { error: Error | string }) => VNodeChild
+    emptyAction?: () => VNodeChild
+    item: (props: { item: FileListViewportItem, index: number }) => VNodeChild
+    overlay: () => VNodeChild
+  }>,
+  setup(props, { slots, attrs }) {
+    const track = ref<HTMLElement>()
+    const sentinel = ref<HTMLElement>()
+    const margin = shallowRef(0)
+    const width = shallowRef(0)
+    const focus = shallowRef<number>()
+    const paused = shallowRef(!props.active)
+    let offset = 0
+    const gap = computed(() => props.viewType === 'list' ? 4 : width.value >= 640 ? 16 : 8)
+    /** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
+    const columns = computed(() => props.viewType === 'list'
+      ? 1
+      : props.columns ?? Math.max(
+        width.value >= 320 + gap.value ? 2 : 1,
+        Math.floor((width.value + gap.value) / (200 + gap.value)),
+      ))
+    const rows = computed(() => group(props.items, columns.value))
+
+    watch(() => props.active, (active) => {
+      if (active) {
+        void nextTick(updateMargin)
+        return
+      }
+      paused.value = true
+      offset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
+    }, { flush: 'sync' })
+
+    function key(index: number) {
+      return `${columns.value}:${index}`
+    }
+
+    function range(value: Range) {
+      const indexes = defaultRangeExtractor(value)
+      if (focus.value === undefined)
+        return indexes
+      const index = Math.floor(focus.value / columns.value)
+      if (indexes.includes(index))
+        return indexes
+      return [...indexes, index].sort((a, b) => a - b)
+    }
+
+    function updateMargin() {
+      if (!props.active || !track.value)
+        return
+      const rect = track.value.getBoundingClientRect()
+      width.value = rect.width
+      const scroll = props.getScrollElement?.()
+      if (!scroll) {
+        margin.value = rect.top + window.scrollY
+        return
+      }
+      margin.value = rect.top
+        - scroll.getBoundingClientRect().top
+        + scroll.scrollTop
+        - scroll.clientTop
+    }
+
+    const options = computed(() => ({
+      count: rows.value.length,
+      estimateSize: () => props.viewType === 'list' ? 64 : 320,
+      gap: gap.value,
+      getItemKey: key,
+      overscan: props.viewType === 'list' ? 8 : 3,
+      rangeExtractor: range,
+      scrollMargin: margin.value,
+      /** 历史页面保留测量；disabled 会清空虚拟列表的尺寸缓存。 */
+      useCachedMeasurements: !props.active,
+    }))
+    const windowList = useWindowVirtualizer<HTMLElement>(computed(() => ({
+      ...options.value,
+      enabled: props.getScrollElement === undefined,
+    })))
+    const elementList = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
+      ...options.value,
+      enabled: props.getScrollElement !== undefined,
+      getScrollElement: () => props.getScrollElement?.() ?? null,
+    })))
+    const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
+    const visible = computed(() => virtualizer().getVirtualItems())
+    /** 平铺文件节点，保留 Drive 换行时不重挂载封面的行为。 */
+    const cells = computed(() => visible.value.flatMap((row, index) =>
+      (rows.value[row.index] ?? []).map((item, column) => ({
+        item,
+        index: row.index * columns.value + column,
+        row: index * 2 + 2,
+        column: column + 1,
+      })),
+    ))
+    const tracks = computed(() => {
+      const rendered = visible.value
+      const last = rendered[rendered.length - 1]
+      return [
+        ...rendered.flatMap((row, index) => [
+          `${Math.max(0, row.start - (rendered[index - 1]?.end ?? margin.value))}px`,
+          'auto',
+        ]),
+        `${Math.max(0, virtualizer().getTotalSize() - (last ? last.end - margin.value : 0))}px`,
+      ].join(' ')
+    })
+
+    function start() {
+      if (!props.active || paused.value)
+        return
+      const scroll = props.getScrollElement?.()
+      if (scroll) {
+        scroll.scrollTo({ top: 0, behavior: 'auto' })
+        return
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' })
+    }
+
+    async function reset() {
+      if (!props.active || paused.value)
+        return
+      updateMargin()
+      await nextTick()
+      if (!props.active || paused.value)
+        return
+      virtualizer().measure()
+      start()
+    }
+
+    watch(() => props.loading, (value, previous) => {
+      if (value) {
+        start()
+        return
+      }
+      if (previous)
+        void reset()
+    }, { flush: 'post' })
+    watch([() => props.viewType, columns], () => {
+      if (!props.active)
+        return
+      virtualizer().measure()
+    }, { flush: 'post' })
+
+    function checkMore() {
+      if (!props.active || paused.value || !props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
+        return
+      const scroll = props.getScrollElement?.()
+      const bottom = scroll?.getBoundingClientRect().bottom ?? window.innerHeight
+      if (sentinel.value.getBoundingClientRect().top <= bottom + 480)
+        void props.onLoadMore()
+    }
+
+    onMounted(() => void reset().then(checkMore))
+    useResizeObserver(track, updateMargin)
+    useEventListener(window, 'resize', updateMargin)
+    const handleScroll = useThrottleFn(() => {
+      checkMore()
+    }, 50)
+
+    function scroll() {
+      if (!props.active)
+        return
+      if (paused.value) {
+        if ((props.getScrollElement?.()?.scrollTop ?? window.scrollY) === offset)
+          return
+        paused.value = false
+        checkMore()
+        return
+      }
+      handleScroll()
+    }
+
+    useEventListener(window, 'scroll', () => {
+      if (!props.getScrollElement)
+        scroll()
+    }, { passive: true })
+    useEventListener(() => props.getScrollElement?.(), 'scroll', scroll, { passive: true })
+    watch(
+      [() => props.items.length, () => props.loadingMore, () => props.hasMore, () => props.infinite],
+      () => void nextTick(checkMore),
+      { flush: 'post' },
+    )
+
+    function handleFocusin(event: FocusEvent) {
+      const item = (event.target as HTMLElement).closest<HTMLElement>('[data-file-list-index]')
+      if (item)
+        focus.value = Number(item.dataset.fileListIndex)
+    }
+
+    function handleFocusout(event: FocusEvent) {
+      if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+        return
+      focus.value = undefined
+    }
+
+    const measurements = new Set<HTMLElement | null>()
+
+    function measure(value: MaybeElement) {
+      if (!props.active)
+        return
+      measurements.add((unrefElement(value) as HTMLElement | null | undefined) ?? null)
+    }
+
+    /** ref 在网格内容写入期间触发；等整批 DOM 完成后读尺寸，避免逐行强制布局。 */
+    function measureRows() {
+      const elements = [...measurements]
+      measurements.clear()
+      if (!props.active)
+        return
+      const list = virtualizer()
+      elements.forEach((element) => {
+        if (element === null || element.isConnected)
+          list.measureElement(element)
+      })
+    }
+
+    onMounted(measureRows)
+    onUpdated(measureRows)
+
+    return () => (
+      <div class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
+        {props.error
+          ? slots.error
+            ? <div class="absolute inset-0 flex items-center justify-center p-4">{slots.error({ error: props.error })}</div>
+            : <StatusFeedback class="absolute inset-0 m-auto" status="error" size="xs" padded={false} {...errorFeedback(props.error)} />
+          : <Progress active={props.loading || props.refreshing} />}
+        {!props.error && !props.loading && props.empty && (
+          <div class="absolute inset-0 flex justify-center pt-30" data-file-list-empty="">
+            <Empty description={props.emptyDescription} size="xl" v-slots={slots.emptyAction ? { default: slots.emptyAction } : undefined} />
+          </div>
+        )}
+        {!props.error && !props.loading && !props.empty && (
+          <div aria-label={props.label} class="relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
+            <div ref={track} class="relative grid w-full items-stretch" style={{ columnGap: `${gap.value}px`, gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`, gridTemplateRows: tracks.value }}>
+              {visible.value.map((row, index) => (
+                <div key={`row:${row.key}`} ref={value => measure(value as MaybeElement)} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />
+              ))}
+              {cells.value.map(cell => (
+                <div key={`file:${props.getKey(cell.item as never)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
+                  {slots.item?.({ item: cell.item, index: cell.index })}
+                </div>
+              ))}
+            </div>
+            {slots.overlay?.()}
+          </div>
+        )}
+        {!props.error && !props.loading && !props.empty && props.infinite && (
+          <div ref={sentinel} aria-live="polite" class="text-base-content/50 flex h-16 items-center justify-center text-xs" data-file-list-sentinel="">
+            {props.loadingMore && (
+              <span class="flex items-center gap-2">
+                <span class="loading loading-spinner loading-sm" aria-hidden="true" />
+                正在加载更多
+              </span>
+            )}
+            {props.loadMoreError && <button type="button" class="btn btn-ghost btn-sm" onClick={props.onLoadMore}>加载失败，点击重试</button>}
+            {props.completion && !props.hasMore && !props.loadingMore && !props.loadMoreError && (
+              <>
+                {`已加载全部 ${props.items.length} 项`}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  },
+})
+
+export default FileListViewport

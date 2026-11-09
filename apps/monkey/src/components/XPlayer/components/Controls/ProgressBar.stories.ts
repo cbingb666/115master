@@ -5,7 +5,7 @@ import { onScopeDispose, provide, shallowRef } from 'vue'
 import preview from '../../../../../.storybook/preview'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { useProgressBar } from '../../hooks/useProgressBar'
-import ProgressBar from './ProgressBar.vue'
+import ProgressBar from './ProgressBar'
 
 const meta = preview.type<{ args: { uncached: boolean } }>().meta({
   title: 'UI/XPlayer/ProgressBar',

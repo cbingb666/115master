@@ -1,0 +1,39 @@
+.wave {
+  opacity: 0;
+  transform: scale(0.75);
+  transform-box: view-box;
+  transform-origin: center;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0.4;
+  transition:
+    opacity 200ms var(--ui-ease-standard),
+    transform 200ms var(--ui-ease-move),
+    stroke-dashoffset 200ms var(--ui-ease-move);
+}
+
+.wave.visible {
+  opacity: 1;
+  transform: scale(1);
+  stroke-dashoffset: 0;
+}
+
+.slash {
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition:
+    opacity 200ms var(--ui-ease-standard),
+    stroke-dashoffset 200ms var(--ui-ease-move);
+}
+
+.volumeIcon[data-muted='true'] .slash {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave,
+  .slash {
+    transition: none;
+  }
+}

@@ -1,2 +1,2 @@
-export { default as SubtitlePreview } from './SubtitlePreview.vue'
+export { default as SubtitlePreview } from './SubtitlePreview'
 export type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'

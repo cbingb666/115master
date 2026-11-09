@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { defineComponent } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
-import FileListViewport from './FileListViewport.vue'
+import FileListViewport from './FileListViewport'
 
 const FileList = defineComponent({
   name: 'FileList',

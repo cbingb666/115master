@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, provide } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { createDriveHistory, driveHistoryKey } from '@/app/driveHistory'
-import BackButton from '../BackButton.vue'
+import BackButton from '../BackButton'
 
 const apps: ReturnType<typeof createApp>[] = []
 

@@ -2,7 +2,7 @@ import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
 import { assTimeline, ssaTimeline } from './fixtures/ass'
-import SubtitlePreview from './SubtitlePreview.vue'
+import SubtitlePreview from './SubtitlePreview'
 
 const items = [
   { id: 'zh', label: '海边来信.zh-CN.srt', format: 'srt', source: '115' },

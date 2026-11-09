@@ -2,7 +2,7 @@
 import { ModalHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
-import UploadWindow from '../UploadWindow.vue'
+import UploadWindow from '../UploadWindow'
 
 let app: ReturnType<typeof createApp> | undefined
 

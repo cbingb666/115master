@@ -1,7 +1,7 @@
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../../.storybook/preview'
-import VideoSourceStatus from './VideoSourceStatus.vue'
+import VideoSourceStatus from './VideoSourceStatus'
 
 const meta = preview.meta({
   title: 'App/VideoSourceStatus',

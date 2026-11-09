@@ -10,7 +10,7 @@ import {
   useSponsorBoot,
 } from '@/components'
 import { PreferencesDialog } from '@/components/Preferences'
-import UploadHost from '@/components/Uploads/UploadHost.vue'
+import UploadHost from '@/components/Uploads/UploadHost'
 import { appLogger } from '@/utils/logger'
 
 const Boot = defineComponent({

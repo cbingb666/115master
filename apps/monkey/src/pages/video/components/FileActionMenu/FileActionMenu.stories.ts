@@ -3,7 +3,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { computed, ref } from 'vue'
 import { I } from '@/icons'
 import preview from '../../../../../.storybook/preview'
-import FileActionMenu from './FileActionMenu.vue'
+import FileActionMenu from './FileActionMenu'
 import { groupFileActions } from './groups'
 
 const actions = [

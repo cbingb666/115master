@@ -71,7 +71,7 @@ vi.mock('@/components/Preferences', async () => {
   }
 })
 // This suite isolates the application shell's watermark from feature hosts.
-vi.mock('@/components/Uploads/UploadHost.vue', async () => {
+vi.mock('@/components/Uploads/UploadHost', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })

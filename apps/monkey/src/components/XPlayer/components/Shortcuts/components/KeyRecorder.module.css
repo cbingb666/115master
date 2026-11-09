@@ -1,0 +1,46 @@
+@media (hover: hover) and (pointer: fine) {
+  .binding {
+    padding-inline: 1.375rem;
+  }
+
+  .label {
+    transition: transform 180ms var(--ui-ease-move);
+  }
+
+  .remove {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 1.5rem;
+    height: 100%;
+    min-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(0.25rem);
+    transition:
+      transform 180ms var(--ui-ease-move),
+      opacity 120ms var(--ui-ease-standard),
+      background-color 120ms var(--ui-ease-standard),
+      color 120ms var(--ui-ease-standard);
+  }
+
+  .root:hover .label,
+  .root:focus-within .label {
+    transform: translateX(-0.75rem);
+  }
+
+  .root:hover .remove,
+  .root:focus-within .remove {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .label,
+  .remove {
+    transition: none;
+  }
+}

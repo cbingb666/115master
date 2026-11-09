@@ -5,7 +5,7 @@ import type { Subtitle } from '../../../types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import SubtitleSettings from '../SubtitleSettings.vue'
+import SubtitleSettings from '../SubtitleSettings'
 
 let app: ReturnType<typeof createApp> | undefined
 beforeEach(() => {

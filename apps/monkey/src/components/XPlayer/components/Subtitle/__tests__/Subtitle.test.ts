@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
 import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
-import Subtitle from '../index.vue'
+import Subtitle from '../index'
 
 const assFailure = vi.hoisted(() => ({ active: false, clocks: [] as HTMLVideoElement[] }))
 

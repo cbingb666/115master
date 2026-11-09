@@ -9,7 +9,7 @@ import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
 import { usePreferencesDialog } from './dialog'
-import PlayerShortcutsPreferences from './PlayerShortcutsPreferences.vue'
+import PlayerShortcutsPreferences from './PlayerShortcutsPreferences'
 import { preferenceStyles } from './preferenceStyles'
 
 export function usePlayerPreferencesDialog() {

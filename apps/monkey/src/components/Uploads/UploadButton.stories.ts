@@ -2,7 +2,7 @@ import type { UploadTask } from '@/uploads/queue'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
-import UploadButton from './UploadButton.vue'
+import UploadButton from './UploadButton'
 
 const tasks: UploadTask[] = ['uploading', 'needs-file', 'completed'].map((status, index) => ({
   id: String(index),
@@ -38,6 +38,10 @@ Default.test('opens uploads even when no tasks exist', async ({ canvasElement })
   const canvas = within(canvasElement)
   const button = canvas.getByRole('button', { name: '打开上传任务' })
   await expect(button.textContent?.trim()).toBe('')
+  const surface = button.parentElement
+  if (!surface)
+    throw new Error('Upload button surface was not rendered')
+  await expect(surface.getBoundingClientRect().width).toBeLessThanOrEqual(button.getBoundingClientRect().width + 4)
   await userEvent.click(button)
   await expect(canvas.getByRole('status')).toHaveTextContent('已打开上传任务')
 })

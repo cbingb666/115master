@@ -45,7 +45,7 @@ vi.mock('@115master/ui', async (original) => {
   }
 })
 
-vi.mock('@/components/XPlayer/index.vue', async () => {
+vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
@@ -67,21 +67,21 @@ vi.mock('@/components/XPlayer/components/Controls/PlayerControlSurface', async (
   return { default: defineComponent({ setup: (_, { slots }) => () => slots.default?.() }) }
 })
 
-vi.mock('@/components/Uploads/UploadButton.vue', async () => {
+vi.mock('@/components/Uploads/UploadButton', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({ setup: () => () => h('button', { 'aria-label': '打开上传任务' }) }) }
 })
 
-vi.mock('../components/MagnetDownload.vue', async () => {
+vi.mock('../components/MagnetDownload', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({ setup: () => () => h('button', { 'aria-label': '磁力下载' }) }) }
 })
 
-vi.mock('../components/BackButton.vue', async () => {
+vi.mock('../components/BackButton', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })
-vi.mock('../components/MovieInfo/index.vue', async () => {
+vi.mock('../components/MovieInfo/index', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })
@@ -186,7 +186,7 @@ vi.mock('../data/useDataMark', async () => {
   return { useMark: () => ({ isMark: ref(false), toggleMark: vi.fn() }) }
 })
 
-const { default: VideoPage } = await import('../index.vue')
+const { default: VideoPage } = await import('../VideoPage')
 
 function renderPage() {
   const service = createModalService({

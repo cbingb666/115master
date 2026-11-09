@@ -2,7 +2,7 @@ import type { UploadTask } from '@/uploads/queue'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
-import UploadPanel from './UploadPanel.vue'
+import UploadPanel from './UploadPanel'
 
 const tasks: UploadTask[] = [
   { id: 'directory', batch: 'batch', path: '旅行', name: '旅行', target: '42', destination: '根目录 / 旅行', size: 0, directory: true, status: 'paused', completed: 0, speed: 0 },

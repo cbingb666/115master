@@ -7,7 +7,7 @@ import preview from '../../../../../.storybook/preview'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlaybackInfo } from '../../hooks/usePlaybackInfo'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
-import PlaybackInfo from './index.vue'
+import PlaybackInfo from './index'
 
 const sourceUrl = `https://media.example.test/${'long-path/'.repeat(16)}video.mkv`
 const mp4Details: Mp4PlaybackDetails = {

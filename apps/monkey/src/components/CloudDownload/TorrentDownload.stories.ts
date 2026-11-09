@@ -4,8 +4,8 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { reactive, ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
 import CloudDownload from './CloudDownload'
-import CloudDownloadQuota from './CloudDownloadQuota.vue'
-import TorrentDownload from './TorrentDownload.vue'
+import CloudDownloadQuota from './CloudDownloadQuota'
+import TorrentDownload from './TorrentDownload'
 
 const empty: TorrentDownloadState = { filename: '', phase: 'idle', error: '', files: [], selected: [], savepath: '', uploaded: '' }
 const meta = preview.meta({

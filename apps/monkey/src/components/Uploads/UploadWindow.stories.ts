@@ -3,8 +3,8 @@ import { Input } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
-import UploadPanel from './UploadPanel.vue'
-import UploadWindow from './UploadWindow.vue'
+import UploadPanel from './UploadPanel'
+import UploadWindow from './UploadWindow'
 
 const meta = preview.meta({
   title: 'App/UploadWindow',

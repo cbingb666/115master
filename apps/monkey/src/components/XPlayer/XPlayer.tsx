@@ -1,0 +1,290 @@
+import type { PropType, SlotsType, VNodeChild } from 'vue'
+import type { PlayerContext } from './hooks/usePlayerProvide'
+import type { XPlayerEmit, XPlayerProps } from './types'
+import { ActionMenu, Button, PopupHost } from '@115master/ui'
+import { defineComponent, shallowRef, watch } from 'vue'
+import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { clsx } from '@/utils/clsx'
+import ControlsBar from './components/Controls/ControlBar'
+import ControlsHeader from './components/Controls/ControlHeader'
+import ControlsMask from './components/Controls/ControlMask'
+import Controls from './components/Controls/index'
+import SourceWarning from './components/Controls/SourceWarning'
+import HUD from './components/HUD/HUD'
+import Loading from './components/Loading/index'
+import PlayAnimation from './components/PlayAnimation/index'
+import PlaybackInfo from './components/PlaybackInfo/index'
+import PlayerViewport from './components/PlayerViewport'
+import SeekAnimation from './components/SeekAnimation/index'
+import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
+import Subtitle from './components/Subtitle/index'
+import { usePlayerProvide } from './hooks/usePlayerProvide'
+import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'
+import './player-backdrop.css'
+
+type PlayerCore = NonNullable<PlayerContext['playerCore']['value']>
+
+export interface XPlayerExposed {
+  togglePlay: PlayerCore['togglePlay'] | undefined
+  interruptSource: PlayerContext['source']['interruptSource']
+  seekTo: PlayerCore['seek'] | undefined
+  wakeControls: PlayerContext['controls']['wake']
+}
+
+const styles = clsx({
+  root: 'relative bg-black',
+  fullscreen: 'w-100vw h-100vh',
+  container: 'relative h-full w-full overflow-hidden',
+  videoPlayer: 'flex h-full w-full items-center justify-center',
+  resumeContainer:
+    'ui-z-cover absolute inset-0 flex items-center justify-center bg-black/90',
+  resumeButton: '',
+})
+
+export default defineComponent({
+  name: 'XPlayer',
+  props: {
+    preferredCore: String as PropType<XPlayerProps['preferredCore']>,
+    sources: { type: Object as PropType<XPlayerProps['sources']>, required: true },
+    showPlaylist: { type: Boolean, required: true },
+    volume: { type: Number, required: true },
+    muted: { type: Boolean, required: true },
+    playbackRate: { type: Number, required: true },
+    subtitles: { type: Object as PropType<XPlayerProps['subtitles']>, required: true },
+    subtitlesReady: { type: Object as PropType<XPlayerProps['subtitlesReady']>, required: true },
+    subtitlesLoading: { type: Object as PropType<XPlayerProps['subtitlesLoading']>, required: true },
+    subtitlesFailedSources: Object as PropType<XPlayerProps['subtitlesFailedSources']>,
+    onSubtitleRetry: Function as PropType<XPlayerProps['onSubtitleRetry']>,
+    onSubtitlePick: Function as PropType<XPlayerProps['onSubtitlePick']>,
+    subtitleSearchKeyword: String,
+    subtitleSearchKey: String,
+    onSubtitleSearch: Function as PropType<XPlayerProps['onSubtitleSearch']>,
+    subtitleAppearance: {
+      type: Object as PropType<XPlayerProps['subtitleAppearance']>,
+      default: () => ({ ...DEFAULT_SUBTITLE_APPEARANCE }),
+    },
+    lastTime: Number,
+    autoLoadThumbnails: { type: Boolean, required: true },
+    autoPlay: { type: Boolean, required: true },
+    quality: { type: Number, default: 0 },
+    disabledHDR: { type: Boolean, required: true },
+    thumbnailsSamplingInterval: { type: Number, required: true },
+    shortcutsPreference: { type: Object as PropType<XPlayerProps['shortcutsPreference']>, required: true },
+    longPressPlaybackRate: { type: Number, required: true, default: 15 },
+    seekSeconds: { type: Number, required: true, default: FAST_JUMP_OFFSET },
+    highSpeedSeekSeconds: { type: Number, required: true, default: HIGH_FAST_JUMP_OFFSET },
+    percentageSeek: { type: Number, required: true, default: 10 },
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    shortcutsExt: Object as PropType<XPlayerProps['shortcutsExt']>,
+    contextMenuGroups: Function as PropType<XPlayerProps['contextMenuGroups']>,
+    hlsConfig: { type: Object as PropType<XPlayerProps['hlsConfig']>, default: () => ({}) },
+    avPlayerConfig: { type: Object as PropType<XPlayerProps['avPlayerConfig']>, default: () => ({}) },
+    playlistCount: Number,
+    playlistIndex: Number,
+    onThumbnailRequest: Function as PropType<XPlayerProps['onThumbnailRequest']>,
+    onSubtitleChange: Function as PropType<XPlayerProps['onSubtitleChange']>,
+    onCanplay: Function as PropType<XPlayerProps['onCanplay']>,
+    onTimeupdate: Function as PropType<XPlayerProps['onTimeupdate']>,
+    onSeeking: Function as PropType<XPlayerProps['onSeeking']>,
+    onSeeked: Function as PropType<XPlayerProps['onSeeked']>,
+    onEnded: Function as PropType<XPlayerProps['onEnded']>,
+    onError: Function as PropType<XPlayerProps['onError']>,
+  },
+  emits: {
+    'update:subtitleAppearance': (..._args: XPlayerEmit['update:subtitleAppearance']) => true,
+    'update:showPlaylist': (..._args: XPlayerEmit['update:showPlaylist']) => true,
+    'update:volume': (..._args: XPlayerEmit['update:volume']) => true,
+    'update:muted': (..._args: XPlayerEmit['update:muted']) => true,
+    'update:playbackRate': (..._args: XPlayerEmit['update:playbackRate']) => true,
+    'update:autoLoadThumbnails': (..._args: XPlayerEmit['update:autoLoadThumbnails']) => true,
+    'update:autoPlay': (..._args: XPlayerEmit['update:autoPlay']) => true,
+    'update:quality': (..._args: XPlayerEmit['update:quality']) => true,
+    'update:disabledHDR': (..._args: XPlayerEmit['update:disabledHDR']) => true,
+    'update:thumbnailsSamplingInterval': (..._args: XPlayerEmit['update:thumbnailsSamplingInterval']) => true,
+    'update:shortcutsPreference': (..._args: XPlayerEmit['update:shortcutsPreference']) => true,
+    'update:longPressPlaybackRate': (..._args: XPlayerEmit['update:longPressPlaybackRate']) => true,
+    'update:seekSeconds': (..._args: XPlayerEmit['update:seekSeconds']) => true,
+    'update:highSpeedSeekSeconds': (..._args: XPlayerEmit['update:highSpeedSeekSeconds']) => true,
+    'update:percentageSeek': (..._args: XPlayerEmit['update:percentageSeek']) => true,
+    'playPrevious': (..._args: XPlayerEmit['playPrevious']) => true,
+    'playNext': (..._args: XPlayerEmit['playNext']) => true,
+    'openPreferences': (..._args: XPlayerEmit['openPreferences']) => true,
+  },
+  slots: Object as SlotsType<{
+    /** 头部返回入口 */
+    headerLeading?: (props: { ctx: PlayerContext }) => VNodeChild
+    /** 头部左侧插槽 */
+    headerLeft: (props: { ctx: PlayerContext }) => VNodeChild
+    /** 头部辅助信息 */
+    headerDetails?: (props: { ctx: PlayerContext }) => VNodeChild
+    /** 头部右侧插槽 */
+    headerRight: (props: { ctx: PlayerContext }) => VNodeChild
+    overlay?: () => VNodeChild
+    sideDrawer?: () => VNodeChild
+  }>,
+  setup(props, { emit, expose, slots }) {
+    /** 根元素 */
+    const rootRef = shallowRef<HTMLElement | null>(null)
+    /** 原生视频元素 */
+    const playerElementRef = shallowRef<HTMLDivElement | null>(null)
+    /** 视频播放器上下文 */
+    const ctx = usePlayerProvide(
+      {
+        rootRef,
+        playerElementRef,
+      },
+      props,
+      emit,
+    )
+
+    const {
+      fullscreen,
+      source,
+      transform,
+      videoEnhance,
+      playerCore,
+      controls,
+      contextMenu,
+    } = ctx
+
+    function handlePopupActive(active: boolean) {
+      ctx.popupActive.value = active
+      controls.setHasOpenPopup(active)
+      controls.setDisabledHideOnMouseLeave(active)
+    }
+
+    function closeError() {
+      source.loadError.value = undefined
+      if (playerCore.value)
+        playerCore.value.loadError = undefined
+    }
+
+    // 监听控制栏可见性，直接设置光标样式
+    watch(
+      () => controls.visible.value,
+      (visible) => {
+        if (rootRef.value) {
+          rootRef.value.style.cursor = visible ? 'auto' : 'none'
+        }
+      },
+      { immediate: true },
+    )
+
+    expose({
+      togglePlay: playerCore.value?.togglePlay,
+      interruptSource: source.interruptSource,
+      seekTo: playerCore.value?.seek,
+      wakeControls: controls.wake,
+    } satisfies XPlayerExposed)
+
+    function renderControls() {
+      const leading = slots.headerLeading
+      const details = slots.headerDetails
+
+      return (
+        <>
+          <ControlsHeader
+            v-slots={{
+              ...(leading && { leading: () => leading({ ctx }) }),
+              left: () => slots.headerLeft?.({ ctx }),
+              ...(details && { details: () => details({ ctx }) }),
+              right: () => (
+                <div class="flex items-center gap-2">
+                  <SourceWarning warning={source.warning.value} />
+                  {slots.headerRight?.({ ctx })}
+                </div>
+              ),
+            }}
+          />
+          <ControlsMask />
+          <Subtitle />
+          <ControlsBar />
+        </>
+      )
+    }
+
+    function renderStatus() {
+      const error = source.loadError.value || playerCore.value?.loadError
+      if (error) {
+        return (
+          <div class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center">
+            <ErrorStatusFeedback
+              class="pointer-events-auto"
+              error={error}
+              title="播放器错误"
+              detailLabel="查看播放器错误"
+              closeLabel="忽略错误"
+              onClose={closeError}
+            />
+          </div>
+        )
+      }
+
+      return playerCore.value?.isLoading ? <Loading /> : null
+    }
+
+    function renderViewport() {
+      return (
+        <>
+          {/* SVG 滤镜定义 */}
+          <div innerHTML={videoEnhance.renderFilter.value} />
+
+          <div
+            ref={playerElementRef}
+            class={styles.videoPlayer}
+            style={[
+              transform.transformStyle.value,
+              videoEnhance.getFilterStyle.value,
+            ]}
+          />
+
+          {!slots.overlay && <PlayAnimation />}
+          <SeekAnimation feedback={ctx.seekFeedback.message.value} />
+          <Controls v-slots={{ default: renderControls }} />
+          <HUD />
+
+          {slots.overlay?.()}
+          {renderStatus()}
+          <PlaybackInfo />
+
+          <ActionMenu
+            open={contextMenu.visible.value}
+            position={contextMenu.position.value}
+            groups={contextMenu.groups.value}
+            aria-label="播放器操作"
+            onUpdate:open={visible => contextMenu.visible.value = visible}
+          />
+
+          {source.isInterrupt.value && (
+            <div class={styles.resumeContainer}>
+              <Button variant="solid" class={styles.resumeButton} onClick={source.resumeSource}>
+                恢复播放
+              </Button>
+            </div>
+          )}
+        </>
+      )
+    }
+
+    return () => (
+      <div ref={rootRef} class={[styles.root, { [styles.fullscreen]: fullscreen.isFullscreen }]}>
+        <PopupHost
+          class="contents"
+          onActiveChange={handlePopupActive}
+          v-slots={{
+            default: () => (
+              <PlayerViewport
+                class="h-full"
+                v-slots={{
+                  default: renderViewport,
+                  drawer: () => slots.sideDrawer?.(),
+                }}
+              />
+            ),
+          }}
+        />
+      </div>
+    )
+  },
+})

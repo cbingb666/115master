@@ -4,20 +4,20 @@ import { Drawer, PopupHost, useModal } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, onScopeDispose, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import BackButton from '@/pages/video/components/BackButton.vue'
-import HeaderTags from '@/pages/video/components/HeaderInfo/HeaderTags.vue'
-import HeaderInfo from '@/pages/video/components/HeaderInfo/index.vue'
+import BackButton from '@/pages/video/components/BackButton'
+import HeaderTags from '@/pages/video/components/HeaderInfo/HeaderTags'
+import HeaderInfo from '@/pages/video/components/HeaderInfo/index'
 import preview from '../../../../../.storybook/preview'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlayerProvide } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
-import PlayAnimation from '../PlayAnimation/index.vue'
-import PlayerViewport from '../PlayerViewport.vue'
-import Subtitle from '../Subtitle/index.vue'
-import ControlBar from './ControlBar.vue'
-import ControlHeader from './ControlHeader.vue'
-import ControlMask from './ControlMask.vue'
-import Controls from './index.vue'
+import PlayAnimation from '../PlayAnimation/index'
+import PlayerViewport from '../PlayerViewport'
+import Subtitle from '../Subtitle/index'
+import ControlBar from './ControlBar'
+import ControlHeader from './ControlHeader'
+import ControlMask from './ControlMask'
+import Controls from './index'
 
 const onlineSubtitleTitles = [
   '山海之间.S01E02.2026.2160p.WEB-DL.简体中文与英文双语字幕.导演剪辑加长版.修订时间轴',
@@ -1289,6 +1289,9 @@ Subtitles.test('keeps subtitle information in the header clear of expanded volum
   await waitFor(() => expect(details).toBeVisible())
   const trigger = canvas.getByRole('button', { name: /^静音/ })
   const timeline = canvasElement.querySelector<HTMLElement>('[data-app-player-progress]')!
+  /** 抽屉从无障碍树移除后，播放器宽度仍可能正在恢复。 */
+  const viewport = timeline.closest<HTMLElement>('[data-app-player-viewport]')!
+  await Promise.allSettled(viewport.getAnimations().map(animation => animation.finished))
   const before = timeline.getBoundingClientRect()
   await userEvent.hover(trigger)
   const slider = await canvas.findByRole('slider', { name: '音量' })

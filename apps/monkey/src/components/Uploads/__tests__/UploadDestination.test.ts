@@ -5,8 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
 import { dropped } from '@/uploads/entries'
-import UploadDropzone from '../UploadDropzone.vue'
-import UploadPanel from '../UploadPanel.vue'
+import UploadDropzone from '../UploadDropzone'
+import UploadPanel from '../UploadPanel'
 
 let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {

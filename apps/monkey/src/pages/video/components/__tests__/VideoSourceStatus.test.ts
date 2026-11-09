@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { useDataVideoSources } from '@/pages/video/data/useVideoSource'
-import VideoSourceStatus from '../VideoSourceStatus.vue'
+import VideoSourceStatus from '../VideoSourceStatus'
 
 const api = vi.hoisted(() => ({ getFileDownloadUrl: vi.fn(), getM3u8: vi.fn(), cookie: vi.fn() }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: api } }))

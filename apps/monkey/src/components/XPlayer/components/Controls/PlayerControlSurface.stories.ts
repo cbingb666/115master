@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import preview from '../../../../../.storybook/preview'
-import PlayIcon from '../PlayIcon.vue'
+import PlayIcon from '../PlayIcon'
 import PlayerControlSurface from './PlayerControlSurface'
 
 const meta = preview.meta({

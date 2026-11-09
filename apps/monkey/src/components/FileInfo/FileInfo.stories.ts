@@ -3,7 +3,7 @@ import { Button, Dialog } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { reactive, ref } from 'vue'
 import preview from '../../../.storybook/preview'
-import FileInfo from './FileInfo.vue'
+import FileInfo from './FileInfo'
 
 const data = {
   file_name: '旅行记录.txt',

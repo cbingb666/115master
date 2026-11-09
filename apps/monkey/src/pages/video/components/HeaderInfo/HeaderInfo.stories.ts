@@ -3,14 +3,14 @@ import { Button } from '@115master/ui'
 import { expect, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import ControlHeader from '@/components/XPlayer/components/Controls/ControlHeader.vue'
+import ControlHeader from '@/components/XPlayer/components/Controls/ControlHeader'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { usePlayerProvide } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
-import BackButton from '@/pages/video/components/BackButton.vue'
+import BackButton from '@/pages/video/components/BackButton'
 import preview from '../../../../../.storybook/preview'
-import HeaderTags from './HeaderTags.vue'
-import HeaderInfo from './index.vue'
+import HeaderTags from './HeaderTags'
+import HeaderInfo from './index'
 
 const fileInfo = {
   isLoading: false,

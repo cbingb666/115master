@@ -5,7 +5,7 @@ import type { FileInfoState, FileInfoTarget } from '@/components/FileInfo/types'
 import { onScopeDispose, reactive, toValue, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
-import FileInfo from '@/components/FileInfo/FileInfo.vue'
+import FileInfo from '@/components/FileInfo/FileInfo'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 

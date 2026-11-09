@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
-import FileInfo from '../FileInfo.vue'
+import FileInfo from '../FileInfo'
 
 const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => {

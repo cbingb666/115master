@@ -3,8 +3,8 @@ import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
 import { createModalService, ModalHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import UploadPanel from '../UploadPanel.vue'
-import UploadWindow from '../UploadWindow.vue'
+import UploadPanel from '../UploadPanel'
+import UploadWindow from '../UploadWindow'
 
 let app: ReturnType<typeof createApp> | undefined
 
@@ -86,6 +86,33 @@ it.each(([
   expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain(`暂无${label}`)
   for (const other of ['已完成', '已失败', '已取消', '进行中'].filter(value => value !== label))
     expect(button(host, `${other} 1`)).toBeDefined()
+})
+
+it('does not widen a repeated cancel confirmation to all tasks', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const cancel = vi.fn()
+  const tasks: UploadTask[] = [
+    { id: 'folder', batch: 'trip', name: '旅行', path: '旅行', target: '0', root: 'trip-root', size: 0, directory: true, status: 'queued', completed: 0, speed: 0 },
+    { id: 'other-folder', batch: 'other', name: '其他', path: '其他', target: '0', root: 'other-root', size: 0, directory: true, status: 'queued', completed: 0, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks, onCancel: cancel }) }) })
+  app.mount(host)
+  await nextTick()
+
+  host.querySelector<HTMLButtonElement>('[aria-label="取消 旅行 当前分类的任务"]')!.click()
+  await nextTick()
+  const confirm = button(host, '确认取消')
+  confirm.click()
+  await nextTick()
+  confirm.click()
+
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(cancel).toHaveBeenCalledWith(undefined, undefined, ['folder'])
 })
 
 it.each([

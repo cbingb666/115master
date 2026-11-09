@@ -8,7 +8,7 @@ import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import { useSubtitles } from '../../../hooks/useSubtitles'
 import { useSubtitleSearch } from '../../../hooks/useSubtitleSearch'
-import SubtitleSearch from '../SubtitleSearch.vue'
+import SubtitleSearch from '../SubtitleSearch'
 
 let app: ReturnType<typeof createApp> | undefined
 beforeEach(() => {

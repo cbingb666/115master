@@ -1,4 +1,4 @@
-import HUD from './index.vue'
+import HUD from './HUD'
 
 export type { HudMessage } from './types'
 export { HUD }

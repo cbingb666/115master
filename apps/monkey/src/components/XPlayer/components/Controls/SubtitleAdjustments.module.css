@@ -1,0 +1,41 @@
+.delayInput input {
+  appearance: textfield;
+  field-sizing: content;
+  flex: none;
+  width: auto;
+  min-width: 1ch;
+  max-width: calc(100% - 1rem);
+}
+
+.delayInput input::-webkit-inner-spin-button,
+.delayInput input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.appearanceLabel {
+  font-family: inherit;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+  line-height: var(--text-sm--line-height, 1.42857);
+}
+
+input:checked + .appearanceOption {
+  background-color: color-mix(in oklab, var(--ui-field-surface), currentColor 14%);
+}
+
+@media (hover: hover) {
+  input:hover + .appearanceOption {
+    background-color: color-mix(in oklab, var(--ui-field-surface), currentColor 10%);
+  }
+
+  input:checked:hover + .appearanceOption {
+    background-color: color-mix(in oklab, var(--ui-field-surface), currentColor 20%);
+  }
+}
+
+.appearancePreview {
+  background-color: #d4d4d8;
+  background-image: conic-gradient(#71717a 25%, transparent 0 50%, #71717a 0 75%, transparent 0);
+  background-size: 24px 24px;
+}

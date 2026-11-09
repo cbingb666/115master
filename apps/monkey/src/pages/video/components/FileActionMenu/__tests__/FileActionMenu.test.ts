@@ -4,7 +4,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
 import { I } from '@/icons'
-import FileActionMenu from '../FileActionMenu.vue'
+import FileActionMenu from '../FileActionMenu'
 import { groupFileActions } from '../groups'
 
 const apps: ReturnType<typeof createApp>[] = []
