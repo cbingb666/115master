@@ -58,7 +58,7 @@ const ActionBar = defineComponent({
           class={[
             'pointer-events-auto inline-flex min-h-10 max-w-[min(100%,calc(100vw-1rem))] items-center justify-start overflow-x-auto p-1 text-sm leading-none font-medium whitespace-nowrap',
             props.variant === 'solid'
-              ? 'rounded-2xl bg-(--ui-field-surface) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+              ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
               : ['gap-3', ...scrollbar('xs')],
           ]}
           onFocusin={focus}
@@ -84,7 +84,7 @@ const ActionBar = defineComponent({
                       class={[
                         'relative',
                         props.variant === 'solid'
-                          ? 'hover:bg-base-content/10 disabled:text-base-content/25 h-10 w-10 rounded-xl border-0 shadow-none'
+                          ? 'hover:bg-base-content/10 disabled:text-base-content/25 h-10 w-10 border-0 shadow-none'
                           : 'h-11 w-11',
                       ]}
                       disabled={item.disabled === undefined ? false : toValue(item.disabled)}

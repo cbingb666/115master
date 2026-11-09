@@ -450,7 +450,7 @@ const TrashContent = defineComponent({
           )}
         </div>
         <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center" data-app-drive-bottom={bottom.value ?? undefined}>
-          <FloatingDock class={bottom.value === 'actions' ? 'rounded-none' : undefined} variant={bottom.value === 'pagination' ? 'floating' : 'plain'} contentKey={bottom.value}>
+          <FloatingDock contentKey={bottom.value}>
             {bottom.value === 'actions'
               ? <ActionBar groups={actions.value} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (

@@ -39,7 +39,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '通用分组操作栏：统一处理操作分组、显隐、激活状态与异步加载反馈。默认由调用方提供承载表面；solid 使用统一的实心圆角底面，功能组之间以细竖线分隔。',
+          '通用分组操作栏：统一处理操作分组、显隐、激活状态与异步加载反馈。默认由调用方提供承载表面；solid 在功能组之间显示细竖线。',
       },
     },
   },
@@ -52,7 +52,7 @@ export const Grouped = meta.story({
 })
 
 export const Solid = meta.story({
-  name: '实心分隔',
+  name: '分组分隔',
   args: {
     variant: 'solid',
     groups: [
@@ -65,9 +65,9 @@ export const Solid = meta.story({
     ],
   },
   render: args => ({
-    components: { ActionBar },
+    components: { ActionBar, Pill },
     setup: () => ({ args }),
-    template: '<div class="flex min-h-48 items-center justify-center bg-base-100 p-6"><ActionBar v-bind="args" /></div>',
+    template: '<div class="flex min-h-48 items-center justify-center bg-base-100 p-6"><Pill as="div" variant="floating" size="md" class="p-0"><ActionBar v-bind="args" /></Pill></div>',
   }),
 })
 
@@ -121,7 +121,7 @@ export const Overflow = meta.story({
     template: `
       <section aria-label="窄屏文件操作" class="w-80 max-w-full">
         <Pill as="div" variant="floating" size="md" class="max-w-full p-0">
-          <ActionBar :groups="groups" role="group" aria-label="文件操作" />
+          <ActionBar :groups="groups" variant="solid" role="group" aria-label="文件操作" />
         </Pill>
         <output aria-live="polite" data-app-action-bar-result>{{ selected }}</output>
       </section>

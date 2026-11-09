@@ -1084,7 +1084,7 @@ const Drive = defineComponent({
           class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center"
           data-app-drive-bottom={bottomMode.value ?? undefined}
         >
-          <FloatingDock class={bottomMode.value === 'actions' ? 'rounded-none' : undefined} variant={bottomMode.value === 'pagination' ? 'floating' : 'plain'} contentKey={bottomMode.value}>
+          <FloatingDock contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
               ? <ActionBar groups={actions.groups} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
