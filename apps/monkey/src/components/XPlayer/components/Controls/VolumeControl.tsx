@@ -10,7 +10,7 @@ export default defineComponent({
   name: 'VolumeControl',
 
   setup() {
-    const { playerCore, hud, shortcuts } = usePlayerContext()
+    const { playerCore, hud, shortcuts, progressBar } = usePlayerContext()
     const restoring = shallowRef(false)
     const handleWheelWithThrottle = useThrottleFn(handleWheel, 60)
 
@@ -55,7 +55,7 @@ export default defineComponent({
     return () => (
       <ExpandableControlGroup
         label="音量控制"
-        expandable={!!playerCore.value?.canplay && !playerCore.value?.isSuspended && !restoring.value}
+        expandable={!!playerCore.value?.canplay && !playerCore.value?.isSuspended && !restoring.value && !progressBar.isDragging.value}
         {...{
           onWheel: (event: WheelEvent) => {
             event.preventDefault()

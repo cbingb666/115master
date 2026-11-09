@@ -452,6 +452,48 @@ Default.test('expands the volume capsule upward without moving the timeline', as
   await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('静音')
 })
 
+Default.test('keeps the volume slider interactive where it crosses the separate timeline', async ({ canvasElement }) => {
+  const preferences = usePlayerPreferences()
+  const saved = preferences.value.progressBarLayout
+  try {
+    preferences.value.progressBarLayout = 'separate'
+    const canvas = within(canvasElement)
+    await userEvent.hover(canvas.getByRole('button', { name: /^静音/ }))
+    const slider = await canvas.findByRole('slider', { name: '音量' })
+    const timeline = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+    await waitFor(() => {
+      const sliderRect = slider.getBoundingClientRect()
+      const timelineRect = timeline.getBoundingClientRect()
+      const y = (Math.max(sliderRect.top, timelineRect.top) + Math.min(sliderRect.bottom, timelineRect.bottom)) / 2
+      expect(Math.min(sliderRect.bottom, timelineRect.bottom)).toBeGreaterThan(Math.max(sliderRect.top, timelineRect.top))
+      expect(document.elementFromPoint(sliderRect.left + sliderRect.width / 2, y)).toBe(slider)
+    })
+    fireEvent.input(slider, { target: { value: '35' } })
+    await waitFor(() => expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('音量 35'))
+  }
+  finally {
+    preferences.value.progressBarLayout = saved
+  }
+})
+
+Default.test('keeps volume collapsed while dragging the timeline and opens it after release', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const timeline = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const trigger = canvas.getByRole('button', { name: /^静音/ })
+  const user = userEvent.setup({ delay: 200 })
+  const bounds = timeline.getBoundingClientRect()
+  await fireEvent.mouseDown(timeline, { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 })
+  try {
+    await user.hover(trigger)
+    await expect(canvas.queryByRole('slider', { name: '音量' })).not.toBeInTheDocument()
+    await fireEvent.mouseUp(document, { clientX: bounds.left, clientY: bounds.top })
+    await waitFor(() => expect(canvas.getByRole('slider', { name: '音量' })).toBeVisible())
+  }
+  finally {
+    await fireEvent.mouseUp(document)
+  }
+})
+
 Default.test('folds the volume capsule after switching from keyboard to pointer on the same button', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const user = userEvent.setup()
