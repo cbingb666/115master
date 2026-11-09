@@ -11,8 +11,6 @@ const labels: PaginationLabels = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   jumpToPage: 'Jump to page',
-  pageSize: 'Items per page',
-  pageSizeUnit: 'items',
 }
 
 const meta = preview.meta({
@@ -22,11 +20,9 @@ const meta = preview.meta({
     currentPage: 1,
     currentPageSize: 30,
     total: 90,
-    showSizeChanger: true,
     variant: 'ghost',
     labels,
     onCurrentPageChange: () => {},
-    onPageSizeChange: () => {},
   } satisfies PaginationProps,
   argTypes: {
     variant: { control: 'inline-radio', options: ['ghost', 'solid'] },
@@ -40,7 +36,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Pagination 是受控的响应式页码导航，适合分页数据集。调用方拥有当前页、每页数量、本地化文案与状态变更；模块不请求数据，也不管理业务查询状态。',
+          'Pagination 是受控的响应式页码导航，适合分页数据集。组件根据调用方提供的总条目数和每页数量计算页数，并通过回调报告页码变更。',
       },
     },
   },
@@ -61,7 +57,7 @@ export const ManyPages = meta.story({
 
 export const Solid = meta.story({
   name: '实心工具栏',
-  args: { variant: 'solid', currentPage: 50, total: 5000, showSizeChanger: false },
+  args: { variant: 'solid', currentPage: 50, total: 5000 },
   render: args => ({
     components: { Pagination },
     setup: () => ({ args }),
@@ -130,21 +126,11 @@ export const Floating = meta.story({
   }),
 })
 
-export const WithoutSizeChanger = meta.story({
-  name: '隐藏每页数量',
-  args: {
-    currentPage: 3,
-    total: 150,
-    showSizeChanger: false,
-  },
-})
-
 export const Small = meta.story({
   name: '紧凑尺寸',
   args: {
     currentPage: 3,
     total: 150,
-    showSizeChanger: false,
     size: 'sm',
   },
 })
@@ -158,26 +144,24 @@ export const Behavior = meta.story({
     components: { Pagination },
     setup() {
       const page = ref(5)
-      const size = ref(30)
-      return { labels, page, size }
+      return { labels, page }
     },
     template: `
       <main aria-label="Pagination behavior" class="flex min-h-48 flex-col items-center justify-center gap-4 bg-base-200 p-6">
         <Pagination
           :current-page="page"
-          :current-page-size="size"
+          :current-page-size="30"
           :total="300"
           :labels="labels"
           :on-current-page-change="value => page = value"
-          :on-page-size-change="value => size = value"
         />
-        <output data-ui-pagination-result aria-live="polite">{{ page }}/{{ size }}</output>
+        <output data-ui-pagination-result aria-live="polite">{{ page }}</output>
       </main>
     `,
   }),
 })
 
-Behavior.test('changes pages by button and jump input, then changes page size', async ({ canvasElement }) => {
+Behavior.test('changes pages by button and jump input', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-pagination-result]')
 
@@ -193,11 +177,8 @@ Behavior.test('changes pages by button and jump input, then changes page size', 
   await expect(jump).toHaveAttribute('placeholder', placeholder)
 
   await userEvent.click(canvas.getByRole('button', { name: 'Next page' }))
-  await expect(result).toHaveTextContent('6/30')
+  await expect(result).toHaveTextContent('6')
 
   await userEvent.type(canvas.getByRole('textbox', { name: 'Jump to page' }), '9{Enter}')
-  await expect(result).toHaveTextContent('9/30')
-
-  await userEvent.selectOptions(canvas.getByRole('combobox', { name: 'Items per page' }), '50')
-  await expect(result).toHaveTextContent('9/50')
+  await expect(result).toHaveTextContent('9')
 })

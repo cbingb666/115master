@@ -4,9 +4,8 @@ import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, Hea
 import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
-import FilePageSizeSelector from '@/components/FilePageSizeSelector/FilePageSizeSelector'
 import FileViewType from '@/components/FileViewType/FileViewType'
-import { PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_LABELS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
@@ -355,11 +354,6 @@ const TrashContent = defineComponent({
                         <Icon name={I.DELETE} class="text-xl" aria-hidden="true" />
                       </Button>
                     </Tooltip>
-                    {paginated.value && (
-                      <fieldset disabled={locked.value} class="contents">
-                        <FilePageSizeSelector variant="ghost" currentPageSize={size.value} onChangePageSize={limit => load(1, limit)} />
-                      </fieldset>
-                    )}
                     <FileViewType variant="ghost" value={view.value} onUpdateValue={value => view.value = value} />
                   </div>
                   <div class="@[480px]:hidden">
@@ -372,24 +366,6 @@ const TrashContent = defineComponent({
                         ),
                         default: (panel: ResponsivePanelActions) => (
                           <div class="flex min-w-56 flex-col gap-2 p-2">
-                            {paginated.value && (
-                              <label class="flex min-h-12 items-center justify-between gap-4 px-4 text-sm">
-                                每页数量
-                                <select
-                                  aria-label="每页数量"
-                                  class="select select-sm w-24 appearance-none"
-                                  value={size.value}
-                                  disabled={locked.value}
-                                  onChange={(event) => {
-                                    panel.close()
-                                    void load(1, Number((event.target as HTMLSelectElement).value))
-                                  }}
-                                >
-                                  {!PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS.includes(size.value) && <option value={size.value} disabled>{`${size.value} 项`}</option>}
-                                  {PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS.map(value => <option value={value}>{`${value} 项`}</option>)}
-                                </select>
-                              </label>
-                            )}
                             <div class="bg-base-content/5 flex min-h-14 items-center gap-4 rounded-xl px-4">
                               <span class="text-sm">布局</span>
                               <div class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1" role="radiogroup" aria-label="布局">
@@ -483,11 +459,9 @@ const TrashContent = defineComponent({
                       <Pagination
                         currentPage={page.value}
                         currentPageSize={size.value}
-                        pageSizeOptions={[...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, size.value])].sort((a, b) => a - b)}
                         total={total.value}
                         labels={PAGINATION_LABELS}
                         onCurrentPageChange={number => load(number)}
-                        onPageSizeChange={limit => load(1, limit)}
                       />
                     </fieldset>
                   </nav>

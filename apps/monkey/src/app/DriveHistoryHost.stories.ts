@@ -345,6 +345,8 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       await expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       const next = canvas.getByRole('button', { name: '下一页' })
       await waitFor(() => expect(next).toBeVisible())
+      await expect(canvas.queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
+      await expect(canvas.queryByRole('combobox', { name: /每页/ })).not.toBeInTheDocument()
       await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       if (width === 1280) {
         await expect(canvas.getByRole('button', { name: '切换布局，当前列表' })).toBeVisible()
@@ -356,6 +358,7 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       await userEvent.click(more)
       const dialog = await body.findByRole('dialog', { name: '更多操作' })
       await waitFor(() => expect(within(dialog).getByRole('radiogroup', { name: '布局' })).toBeVisible())
+      await expect(within(dialog).queryByText('每页数量')).not.toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(body.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
       const menu = canvas.getByRole('button', { name: '打开菜单' })
@@ -1368,6 +1371,8 @@ Navigation.test('keeps file browser header and footer controls reachable on desk
       const path = dialog.querySelector<HTMLElement>('[data-file-browser-path]')!
       const pagination = dialog.querySelector<HTMLElement>('[data-file-browser-pagination]')!
       const toolbar = within(dialog.querySelector<HTMLElement>('[data-file-browser-toolbar]')!)
+      await expect(toolbar.queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
+      await expect(within(dialog).queryByRole('combobox', { name: /每页/ })).not.toBeInTheDocument()
       const cancel = within(dialog).getByRole('button', { name: '取消' })
       const confirm = within(dialog).getByRole('button', { name: '移动到此目录' })
       await waitFor(async () => {
@@ -1396,6 +1401,7 @@ Navigation.test('keeps file browser header and footer controls reachable on desk
         await userEvent.click(more)
         const tools = await screen.findByRole('dialog', { name: '目录操作' })
         await waitFor(() => expect(within(tools).getByRole('button', { name: '关闭目录操作' })).toBeVisible())
+        await expect(within(tools).queryByText('每页数量')).not.toBeInTheDocument()
         await userEvent.click(within(tools).getByRole('button', { name: '关闭目录操作' }))
         await waitFor(() => expect(screen.queryByRole('dialog', { name: '目录操作' })).not.toBeInTheDocument())
       }
@@ -1414,7 +1420,10 @@ Navigation.test('keeps file browser header and footer controls reachable on desk
       await expect(path).toHaveTextContent('目录 A')
       await userEvent.click(within(dialog).getByRole('button', { name: '下一页' }))
       await waitFor(() => expect(within(dialog).getByText('A-目录-81')).toBeVisible())
-      await expect(within(pagination).getByRole('button', { current: 'page' })).toHaveTextContent('2')
+      if (width === 320)
+        await expect(within(pagination).getByRole('textbox', { name: '跳转到页码' })).toHaveAttribute('placeholder', '2/2')
+      else
+        await expect(within(pagination).getByRole('button', { current: 'page' })).toHaveTextContent('2')
       await userEvent.click(width === 320 ? confirm : cancel)
       await waitFor(() => expect(screen.queryByRole('dialog', { name: '移动到' })).not.toBeInTheDocument())
     }
@@ -1757,11 +1766,7 @@ Navigation.test('uses shared page size and infinite loading in the directory pic
     save('115Master_drive_list_load_mode', 'pagination')
     await waitFor(() => expect(dialog.querySelector('[data-file-browser-pagination]')).not.toBeNull())
     await waitFor(() => expect(view.querySelector('[data-file-list-sentinel]')).toBeNull())
-    await expect(within(view).getByRole('button', { name: '每页数量，当前50项' })).toBeVisible()
-    await userEvent.click(within(view).getByRole('button', { name: '每页数量，当前50项' }))
-    await userEvent.click(within(canvasElement.ownerDocument.body).getByText('100', { exact: true }))
-    await waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('100'))
-    await expect(within(view).getByRole('button', { name: '每页数量，当前100项' })).toBeVisible()
+    await expect(within(view).queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: '取消' }))
   }
   finally {

@@ -14,14 +14,12 @@ import {
   FileItem,
   FileList,
   FileNewFolderButton,
-  FilePageSizeSelector,
   FilePath,
   FileSortSelector,
   FileViewType,
   FILTER_OPTIONS,
   FilterOptions,
   Main,
-  PageSizeOptions,
   SORT_OPTIONS,
   SortOptions,
   TagFilterOptions,
@@ -33,7 +31,7 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone.vue'
-import { PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_LABELS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
@@ -203,13 +201,12 @@ const Drive = defineComponent({
       get: () => store.viewType,
       set: (value: 'list' | 'card') => store.viewType = value,
     })
-    const more = ref<'filter' | 'menu' | 'page' | 'sort' | 'tags'>('menu')
+    const more = ref<'filter' | 'menu' | 'sort' | 'tags'>('menu')
     const moreOpen = ref(false)
     const tagDraft = ref<string[]>([])
     const moreTitle = computed(() => ({
       filter: '文件类型',
       menu: '更多操作',
-      page: '每页数量',
       sort: '排序',
       tags: '标签筛选',
     })[more.value])
@@ -425,10 +422,6 @@ const Drive = defineComponent({
     const sort = computed(() => SORT_OPTIONS.find(option => (
       option.order === sorter.value.order && option.asc === sorter.value.asc
     )) ?? SORT_OPTIONS[0]!)
-    const page = computed(() => ({
-      currentPageSize: store.query.size,
-      onChangePageSize: store.changeSize,
-    }))
 
     function renderMore() {
       if (more.value === 'tags') {
@@ -473,20 +466,6 @@ const Drive = defineComponent({
               }}
             />
           </div>
-        )
-      }
-
-      if (more.value === 'page') {
-        return (
-          <ul class="menu w-full p-0">
-            <PageSizeOptions
-              currentPageSize={page.value.currentPageSize}
-              onChangePageSize={(size) => {
-                page.value.onChangePageSize(size)
-                more.value = 'menu'
-              }}
-            />
-          </ul>
         )
       }
 
@@ -552,20 +531,6 @@ const Drive = defineComponent({
                 <Icon class="text-base-content/40" name={I.RIGHT} />
               </button>
             </div>
-          )}
-
-          {paginated.value && (
-            <button
-              type="button"
-              aria-label={`每页数量，当前${page.value.currentPageSize}项`}
-              class="bg-base-content/5 hover:bg-base-content/10 mt-3 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left"
-              onClick={() => more.value = 'page'}
-            >
-              <Icon class="text-base-content/70 text-lg" name={I.DOCUMENT} />
-              <span class="flex-1 text-sm">每页数量</span>
-              <span class="text-base-content/50 text-sm">{`${page.value.currentPageSize} 项`}</span>
-              <Icon class="text-base-content/40" name={I.RIGHT} />
-            </button>
           )}
 
           {!isSearch.value && (
@@ -888,11 +853,6 @@ const Drive = defineComponent({
             <div class="hidden @[480px]:inline-flex">
               <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
             </div>
-            {paginated.value && (
-              <div class="hidden @[480px]:inline-flex">
-                <FilePageSizeSelector {...page.value} variant="ghost" />
-              </div>
-            )}
             <div class="hidden @[480px]:inline-flex">
               <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
             </div>
@@ -1131,11 +1091,9 @@ const Drive = defineComponent({
                   <Pagination
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
-                    pageSizeOptions={[...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, store.query.size])].sort((a, b) => a - b)}
                     total={paginationState.value.total}
                     labels={PAGINATION_LABELS}
                     onCurrentPageChange={store.changePage}
-                    onPageSizeChange={store.changeSize}
                   />
                 )}
           </FloatingDock>

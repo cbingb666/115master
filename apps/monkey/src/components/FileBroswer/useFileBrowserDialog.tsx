@@ -116,14 +116,9 @@ export function useFileBrowserDialog() {
                   currentPage={page.value}
                   currentPageSize={size.value}
                   size="sm"
-                  showSizeChanger={false}
                   total={total.value}
                   labels={PAGINATION_LABELS}
                   onCurrentPageChange={value => page.value = value}
-                  onPageSizeChange={(value) => {
-                    size.value = value
-                    page.value = 1
-                  }}
                 />
               </div>
             )}

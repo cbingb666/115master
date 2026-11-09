@@ -14,11 +14,7 @@ export interface PaginationLabels {
   previousPage: string
   nextPage: string
   jumpToPage: string
-  pageSize: string
-  pageSizeUnit: string
 }
-
-const options = [30, 50, 100, 300, 500, 1000] as const
 
 const props = {
   currentPage: {
@@ -33,14 +29,6 @@ const props = {
     type: Number,
     required: true,
   },
-  pageSizeOptions: {
-    type: Array as PropType<readonly number[]>,
-    default: () => options,
-  },
-  showSizeChanger: {
-    type: Boolean,
-    default: true,
-  },
   size: {
     type: String as PropType<PaginationSize>,
     default: 'md',
@@ -51,10 +39,6 @@ const props = {
   },
   labels: {
     type: Object as PropType<PaginationLabels>,
-    required: true,
-  },
-  onPageSizeChange: {
-    type: Function as PropType<(size: number) => void>,
     required: true,
   },
   onCurrentPageChange: {
@@ -88,7 +72,7 @@ function chevron(next = false) {
 
 /**
  * An application-agnostic controlled pagination navigator. Callers own the
- * current state, localized labels and state-changing callbacks.
+ * current page, page size, localized labels and navigation callback.
  */
 export const Pagination = defineComponent({
   name: 'Pagination',
@@ -127,10 +111,6 @@ export const Pagination = defineComponent({
       ]
     })
 
-    function changeSize(event: Event) {
-      props.onPageSizeChange(Number((event.target as HTMLSelectElement).value))
-    }
-
     function input(event: Event) {
       jump.value = (event.target as HTMLInputElement).value.replace(/\D/g, '')
     }
@@ -164,14 +144,10 @@ export const Pagination = defineComponent({
         previousPage: props.labels.previousPage.trim(),
         nextPage: props.labels.nextPage.trim(),
         jumpToPage: props.labels.jumpToPage.trim(),
-        pageSize: props.labels.pageSize.trim(),
-        pageSizeUnit: props.labels.pageSizeUnit.trim(),
       }
 
       if (!labels.previousPage || !labels.nextPage || !labels.jumpToPage)
         throw new Error('Pagination requires non-empty navigation labels.')
-      if (props.showSizeChanger && !labels.pageSize)
-        throw new Error('Pagination requires pageSize label when showSizeChanger is enabled.')
 
       const jumpInput = (mobile = false) => (
         <Input
@@ -201,7 +177,7 @@ export const Pagination = defineComponent({
         <div
           class={[
             'inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
-            small ? 'min-h-8 gap-1 text-xs' : 'min-h-10 gap-1.5 text-sm',
+            small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
             solid ? 'rounded-2xl bg-base-200 p-1' : small ? 'p-0' : 'p-1.5',
           ]}
           data-ui-pagination=""
@@ -298,33 +274,6 @@ export const Pagination = defineComponent({
               {chevron(true)}
             </Button>
           </div>
-
-          {props.showSizeChanger && (
-            <div
-              class={[
-                small ? 'ml-3 gap-1.5 lg:flex' : 'ml-4 gap-2 md:flex',
-                'hidden items-center',
-              ]}
-            >
-              <span aria-hidden="true" class="h-4 border-l border-base-content/20" />
-              <select
-                class={[
-                  'select select-ghost text-base-content w-auto shrink-0 cursor-pointer appearance-none rounded-full text-sm font-medium hover:bg-base-300 focus:bg-base-300 focus:outline-none',
-                  small ? 'select-xs' : 'select-sm',
-                ]}
-                aria-label={labels.pageSize}
-                value={props.currentPageSize}
-                onChange={changeSize}
-              >
-                {props.pageSizeOptions.map(size => (
-                  <option key={size} value={size}>
-                    {size}
-                    {labels.pageSizeUnit && ` ${labels.pageSizeUnit}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
         </div>
       )
     }

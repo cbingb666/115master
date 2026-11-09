@@ -13,11 +13,9 @@ import {
   FileItemThumbnail,
   FileList,
   FileNewFolderButton,
-  FilePageSizeSelector,
   FilePath,
   FileSortSelector,
   FileViewType,
-  PageSizeOptions,
   SORT_OPTIONS,
   SortOptions,
 } from '@/components'
@@ -380,10 +378,10 @@ const FileBrowserView = defineComponent({
     function openTools() {
       if (!props.active)
         return
-      const page = shallowRef<'menu' | 'page' | 'sort'>('menu')
+      const page = shallowRef<'menu' | 'sort'>('menu')
       const title = computed(() => page.value === 'sort'
         ? '排序'
-        : page.value === 'page' ? '每页数量' : '目录操作')
+        : '目录操作')
       const instance: ReturnType<typeof modal.open> = modal.open({
         surface: 'drawer',
         label: '目录操作',
@@ -429,99 +427,71 @@ const FileBrowserView = defineComponent({
                       />
                     </div>
                   )
-                : page.value === 'page'
-                  ? (
-                      <ul class="menu w-full p-0">
-                        <PageSizeOptions
-                          currentPageSize={size.value}
-                          onChangePageSize={(value) => {
-                            explorer.changeSize(value)
-                            page.value = 'menu'
+                : (
+                    <div class="space-y-3">
+                      <div class="bg-base-content/5 overflow-hidden rounded-xl">
+                        <button
+                          type="button"
+                          aria-label="新建文件夹"
+                          class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                          onClick={() => {
+                            const session = activation
+                            instance.close()
+                            void instance.closed.then(() => {
+                              if (props.active && session === activation)
+                                return handleNewFolder()
+                            })
                           }}
-                        />
-                      </ul>
-                    )
-                  : (
-                      <div class="space-y-3">
-                        <div class="bg-base-content/5 overflow-hidden rounded-xl">
-                          <button
-                            type="button"
-                            aria-label="新建文件夹"
-                            class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                            onClick={() => {
-                              const session = activation
-                              instance.close()
-                              void instance.closed.then(() => {
-                                if (props.active && session === activation)
-                                  return handleNewFolder()
-                              })
-                            }}
-                          >
-                            <Icon class="text-base-content/70 text-lg" name={I.NEW_FOLDER} />
-                            <span class="flex-1 text-sm">新建文件夹</span>
-                          </button>
-                          <div class="border-base-content/10 mx-3 border-t" />
-                          <button
-                            type="button"
-                            aria-label={`排序，当前${currentSort.value.name}`}
-                            class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                            onClick={() => page.value = 'sort'}
-                          >
-                            <Icon class="text-base-content/70 text-lg" name={currentSort.value.icon} />
-                            <span class="flex-1 text-sm">排序</span>
-                            <span class="text-base-content/50 text-sm">{currentSort.value.name}</span>
-                            <Icon class="text-base-content/40" name={I.RIGHT} />
-                          </button>
-                          {paginated.value && (
-                            <>
-                              <div class="border-base-content/10 mx-3 border-t" />
-                              <button
-                                type="button"
-                                aria-label={`每页数量，当前${size.value}项`}
-                                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                                onClick={() => page.value = 'page'}
-                              >
-                                <Icon class="text-base-content/70 text-lg" name={I.DOCUMENT} />
-                                <span class="flex-1 text-sm">每页数量</span>
-                                <span class="text-base-content/50 text-sm">{`${size.value} 项`}</span>
-                                <Icon class="text-base-content/40" name={I.RIGHT} />
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        >
+                          <Icon class="text-base-content/70 text-lg" name={I.NEW_FOLDER} />
+                          <span class="flex-1 text-sm">新建文件夹</span>
+                        </button>
+                        <div class="border-base-content/10 mx-3 border-t" />
+                        <button
+                          type="button"
+                          aria-label={`排序，当前${currentSort.value.name}`}
+                          class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                          onClick={() => page.value = 'sort'}
+                        >
+                          <Icon class="text-base-content/70 text-lg" name={currentSort.value.icon} />
+                          <span class="flex-1 text-sm">排序</span>
+                          <span class="text-base-content/50 text-sm">{currentSort.value.name}</span>
+                          <Icon class="text-base-content/40" name={I.RIGHT} />
+                        </button>
+                      </div>
 
-                        <div class="bg-base-content/5 flex min-h-14 items-center gap-3 rounded-xl px-3">
-                          <span class="text-sm">布局</span>
-                          <div
-                            class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
-                            role="radiogroup"
-                            aria-label="布局"
-                          >
-                            {([
-                              { icon: I.LIST, name: '列表', value: 'list' as const },
-                              { icon: I.GRID, name: '卡片', value: 'card' as const },
-                            ]).map(option => (
-                              <button
-                                key={option.value}
-                                type="button"
-                                role="radio"
-                                aria-label={option.name}
-                                aria-checked={viewType.value === option.value}
-                                class={{
-                                  'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
-                                  'bg-base-100 hover:bg-base-200 text-primary shadow-sm': viewType.value === option.value,
-                                  'text-base-content/60 hover:bg-base-content/5': viewType.value !== option.value,
-                                }}
-                                onClick={() => viewType.value = option.value}
-                              >
-                                <Icon name={option.icon} />
-                                {option.name}
-                              </button>
-                            ))}
-                          </div>
+                      <div class="bg-base-content/5 flex min-h-14 items-center gap-3 rounded-xl px-3">
+                        <span class="text-sm">布局</span>
+                        <div
+                          class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
+                          role="radiogroup"
+                          aria-label="布局"
+                        >
+                          {([
+                            { icon: I.LIST, name: '列表', value: 'list' as const },
+                            { icon: I.GRID, name: '卡片', value: 'card' as const },
+                          ]).map(option => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="radio"
+                              aria-label={option.name}
+                              aria-checked={viewType.value === option.value}
+                              class={{
+                                'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
+                                'bg-base-100 hover:bg-base-200 text-primary shadow-sm': viewType.value === option.value,
+                                'text-base-content/60 hover:bg-base-content/5': viewType.value !== option.value,
+                              }}
+                              onClick={() => viewType.value = option.value}
+                            >
+                              <Icon name={option.icon} />
+                              {option.name}
+                            </button>
+                          ))}
                         </div>
                       </div>
-                    )}
+                    </div>
+                  )}
             </div>
           </section>
         ),
@@ -728,13 +698,6 @@ const FileBrowserView = defineComponent({
                     : (
                         <div key={menus.value} class="ui-z-elevated relative flex shrink-0 items-center gap-2">
                           <FileNewFolderButton variant="ghost" onClick={handleNewFolder} />
-                          {paginated.value && (
-                            <FilePageSizeSelector
-                              variant="ghost"
-                              currentPageSize={size.value}
-                              onChangePageSize={explorer.changeSize}
-                            />
-                          )}
                           <FileSortSelector
                             variant="ghost"
                             asc={explorer.asc.value || 0}
