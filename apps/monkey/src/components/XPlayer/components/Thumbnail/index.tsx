@@ -180,12 +180,13 @@ export default defineComponent({
       const edgeGap = 12
       const borderWidth = 4
       const bounds = shallowRef<{ left: number, width: number }>()
+      const viewport = computed(() => progressBar.progressBarWrapperRef.value?.closest<HTMLElement>('[data-app-player-viewport]') ?? refs.rootRef.value)
 
       /** 仅在显示或容器尺寸变化时读取布局，鼠标移动只使用缓存的边界。 */
       function updateBounds() {
         if (!props.visible)
           return
-        const player = refs.rootRef.value
+        const player = viewport.value
         const track = progressBar.progressBarWrapperRef.value
         if (!player || !track || props.progressBarWidth <= 0) {
           bounds.value = undefined
@@ -204,7 +205,7 @@ export default defineComponent({
         }
       }
 
-      useResizeObserver([refs.rootRef, progressBar.progressBarWrapperRef], updateBounds, { box: 'border-box' })
+      useResizeObserver([viewport, progressBar.progressBarWrapperRef], updateBounds, { box: 'border-box' })
       watch(() => [props.visible, props.progressBarWidth], updateBounds, { flush: 'post', immediate: true })
 
       const thumbnailContainerSize = computed(() => {

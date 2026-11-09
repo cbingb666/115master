@@ -628,6 +628,31 @@ export const Subtitles = meta.story({ name: '字幕选择与阅读', args: { sub
 
 export const PlaylistDrawer = meta.story({ name: '播放列表弹层', args: { playlistDrawer: true } })
 
+PlaylistDrawer.test('侧边栏展开时进度缩略图不超出视频区域', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  try {
+    await page.viewport(1280, 844)
+    await userEvent.click(within(canvasElement).getByRole('button', { name: '打开播放列表' }))
+    const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+    await Promise.allSettled(viewport.getAnimations().map(animation => animation.finished))
+    const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+    const rect = track.getBoundingClientRect()
+    await fireEvent.mouseEnter(track, { clientX: rect.right - 2, clientY: rect.top + rect.height / 2 })
+    await fireEvent.mouseMove(track, { clientX: rect.right - 2, clientY: rect.top + rect.height / 2 })
+    const thumbnail = canvasElement.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+    await waitFor(() => expect(thumbnail.getBoundingClientRect().width).toBeGreaterThan(0))
+    await Promise.allSettled(thumbnail.getAnimations({ subtree: true }).map(animation => animation.finished))
+    await waitFor(() => {
+      expect(thumbnail.getBoundingClientRect().width).toBeGreaterThan(0)
+      expect(thumbnail.getBoundingClientRect().right).toBeLessThanOrEqual(viewport.getBoundingClientRect().right)
+    })
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
+
 PlaylistDrawer.test('moves the player with the playlist drawer on wide and narrow screens', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const original = { width: window.innerWidth, height: window.innerHeight }
