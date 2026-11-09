@@ -1,6 +1,7 @@
 import { computed, defineComponent, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { clsx } from '@/utils/clsx'
 import EpisodeButton from './EpisodeButton'
 import FullscreenButton from './FullscreenButton'
@@ -33,6 +34,7 @@ export default defineComponent({
         mainBar: 'flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap',
         mainBarLeft: 'flex items-center gap-2',
         mainBarCenter: 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0',
+        mainBarCenterSeparate: 'order-first w-full flex-none px-0',
         mainBarRight: 'flex items-center gap-2',
         subBar: 'flex items-center justify-between',
         subBarLeft: 'flex items-center gap-2',
@@ -44,6 +46,7 @@ export default defineComponent({
     const ctx = usePlayerContext()
 
     const { controls, rootProps, rootEmit } = ctx
+    const preferences = usePlayerPreferences()
 
     /** 控制栏引用 */
     const controlBarRef = shallowRef<HTMLDivElement | null>(null)
@@ -82,7 +85,7 @@ export default defineComponent({
                     <div class={styles.controlBar.subBarLeft} />
                     <div class={styles.controlBar.subBarRight} />
                   </div>
-                  <div class={styles.controlBar.mainBar}>
+                  <div class={[styles.controlBar.mainBar, preferences.value.progressBarLayout === 'separate' && 'flex-wrap']}>
                     <div class={styles.controlBar.mainBarLeft}>
                       <PlayerControlSurface>
                         {/* 上一集按钮 */}
@@ -106,7 +109,7 @@ export default defineComponent({
                         <TimeDisplay />
                       </PlayerControlSurface>
                     </div>
-                    <div class={styles.controlBar.mainBarCenter}>
+                    <div class={preferences.value.progressBarLayout === 'separate' ? styles.controlBar.mainBarCenterSeparate : styles.controlBar.mainBarCenter}>
                       {/* 进度条 */}
                       <ProgressBar data-app-player-progress="" />
                     </div>

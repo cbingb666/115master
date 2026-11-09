@@ -4,6 +4,7 @@ import { Drawer, PopupHost, useModal } from '@115master/ui'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, onScopeDispose, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import BackButton from '@/pages/video/components/BackButton'
 import HeaderTags from '@/pages/video/components/HeaderInfo/HeaderTags'
 import HeaderInfo from '@/pages/video/components/HeaderInfo/index'
@@ -237,6 +238,31 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
 })
 
 export const Default = meta.story({ name: '固定布局' })
+
+Default.test('进度条布局实时切换并保留窄屏自适应', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const preferences = usePlayerPreferences()
+  const saved = preferences.value.progressBarLayout
+  const progress = canvasElement.querySelector<HTMLElement>('[data-app-player-progress]')!
+  const play = within(canvasElement).getByRole('button', { name: '播放/暂停Space' })
+  try {
+    await page.viewport(1200, 800)
+    preferences.value.progressBarLayout = 'compact'
+    await waitFor(() => expect(Math.abs(progress.getBoundingClientRect().top - play.getBoundingClientRect().top)).toBeLessThan(30))
+    preferences.value.progressBarLayout = 'separate'
+    await waitFor(() => expect(progress.getBoundingClientRect().bottom).toBeLessThanOrEqual(play.getBoundingClientRect().top))
+    await page.viewport(390, 844)
+    preferences.value.progressBarLayout = 'compact'
+    await waitFor(() => expect(progress.getBoundingClientRect().bottom).toBeLessThanOrEqual(play.getBoundingClientRect().top))
+    preferences.value.progressBarLayout = 'separate'
+    await waitFor(() => expect(progress.getBoundingClientRect().bottom).toBeLessThanOrEqual(play.getBoundingClientRect().top))
+  }
+  finally {
+    preferences.value.progressBarLayout = saved
+    await page.viewport(original.width, original.height)
+  }
+})
 
 Default.test('keeps paused feedback visible and fades it during playback', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

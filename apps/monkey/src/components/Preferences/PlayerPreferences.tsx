@@ -233,6 +233,18 @@ const PlayerPreferences = defineComponent({
           <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
             <section aria-label="控制栏">
               <div class={preferenceStyles.group}>
+                <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>进度条布局</span>
+                  <select
+                    aria-label="进度条布局"
+                    class="select select-sm w-30 shrink-0 appearance-none"
+                    value={preferences.value.progressBarLayout}
+                    onChange={event => preferences.value.progressBarLayout = (event.target as HTMLSelectElement).value === 'separate' ? 'separate' : 'compact'}
+                  >
+                    <option value="compact">紧凑</option>
+                    <option value="separate">独立</option>
+                  </select>
+                </label>
                 <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示搜索</span>
                   <input

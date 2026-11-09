@@ -8,6 +8,7 @@ import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/
 /** 用户播放器偏好。 */
 export interface PlayerPreferences {
   preferredCore: PreferredPlayerCore
+  progressBarLayout: 'compact' | 'separate'
   volume: number
   muted: boolean
   playbackRate: number
@@ -39,6 +40,7 @@ export const AUTO_PLAY_NEXT_COUNTDOWN = {
 
 const DEFAULT_PREFERENCES: PlayerPreferences = {
   preferredCore: 'auto',
+  progressBarLayout: 'compact',
   volume: 100,
   muted: true,
   playbackRate: 1,
@@ -68,6 +70,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
 export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
   const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
+  preferences.progressBarLayout = storage.progressBarLayout === 'separate' ? 'separate' : 'compact'
   const preferredCore = storage.preferredCore
   preferences.preferredCore = preferredCore === PlayerCoreType.Native
     || preferredCore === PlayerCoreType.Mp4 || preferredCore === PlayerCoreType.AvPlayer
