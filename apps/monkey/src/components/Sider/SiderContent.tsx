@@ -391,7 +391,7 @@ const SiderContent = defineComponent({
                                               rowClass,
                                               'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary select-none data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
                                               activeShortcut.value === item.id ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
-                                              shortcutContext.value?.id === item.id && 'ring-primary/40 ring-1 ring-inset',
+                                              activeShortcut.value !== item.id && shortcutContext.value?.id === item.id && 'bg-base-content/5',
                                             ]}
                                             activeClass=""
                                             exactActiveClass=""
@@ -466,7 +466,7 @@ const SiderContent = defineComponent({
                                 rowClass,
                                 'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
                                 activeTag.value === tag.id ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium' : 'hover:bg-base-content/5',
-                                context.value?.tag.id === tag.id && 'ring-primary/40 ring-1 ring-inset',
+                                activeTag.value !== tag.id && context.value?.tag.id === tag.id && 'bg-base-content/5',
                               ]}
                               activeClass=""
                               exactActiveClass=""
