@@ -239,10 +239,10 @@ const PlayerPreferences = defineComponent({
                     aria-label="进度条布局"
                     class="select select-sm w-30 shrink-0 appearance-none"
                     value={preferences.value.progressBarLayout}
-                    onChange={event => preferences.value.progressBarLayout = (event.target as HTMLSelectElement).value === 'separate' ? 'separate' : 'compact'}
+                    onChange={event => preferences.value.progressBarLayout = (event.target as HTMLSelectElement).value === 'compact' ? 'compact' : 'separate'}
                   >
-                    <option value="compact">紧凑</option>
                     <option value="separate">独立</option>
+                    <option value="compact">紧凑</option>
                   </select>
                 </label>
                 <div class={preferenceStyles.row}>

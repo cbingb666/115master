@@ -9,20 +9,20 @@ afterEach(() => {
   vi.resetModules()
 })
 
-it('默认使用紧凑进度条布局，保存独立布局后可恢复', async () => {
+it('默认使用独立进度条布局，保存紧凑布局后可恢复', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const preferences = usePlayerPreferences()
-  expect(preferences.value.progressBarLayout).toBe('compact')
-  preferences.value.progressBarLayout = 'separate'
+  expect(preferences.value.progressBarLayout).toBe('separate')
+  preferences.value.progressBarLayout = 'compact'
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
-  expect(reopened.usePlayerPreferences().value.progressBarLayout).toBe('separate')
+  expect(reopened.usePlayerPreferences().value.progressBarLayout).toBe('compact')
 })
 
 it('对无效进度条布局使用默认值', async () => {
   localStorage.setItem('x-player-preferences', JSON.stringify({ progressBarLayout: 'invalid' }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
-  expect(usePlayerPreferences().value.progressBarLayout).toBe('compact')
+  expect(usePlayerPreferences().value.progressBarLayout).toBe('separate')
 })
 
 it('为已有播放器偏好补充字幕显示默认值', async () => {

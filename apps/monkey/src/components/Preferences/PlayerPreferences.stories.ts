@@ -40,7 +40,7 @@ const meta = preview.meta({
         preferences.value = {
           ...saved,
           preferredCore: 'auto',
-          progressBarLayout: 'compact',
+          progressBarLayout: 'separate',
           showFileActions: true,
           showSearch: true,
           showMagnetDownload: true,
@@ -92,13 +92,14 @@ Controls.test('切换进度条布局并在重新打开设置时保留', async ({
   await userEvent.click(trigger)
   let dialog = await body.findByRole('dialog', { name: '播放器偏好' })
   const select = within(dialog).getByRole('combobox', { name: '进度条布局' })
-  await expect(select).toHaveValue('compact')
-  await userEvent.selectOptions(select, 'separate')
+  await expect(select).toHaveValue('separate')
+  await expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(['独立', '紧凑'])
+  await userEvent.selectOptions(select, 'compact')
   await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
   await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
   await userEvent.click(trigger)
   dialog = await body.findByRole('dialog', { name: '播放器偏好' })
-  await expect(within(dialog).getByRole('combobox', { name: '进度条布局' })).toHaveValue('separate')
+  await expect(within(dialog).getByRole('combobox', { name: '进度条布局' })).toHaveValue('compact')
 })
 
 export const Shortcuts = Default.extend({
