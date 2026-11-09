@@ -290,6 +290,9 @@ const SearchPalette = defineComponent({
     })
 
     const compact = computed(() => mode.value === 'search' && !options.value.length)
+    const showFooterHint = computed(() => touch.value
+      ? mode.value === 'search' && !populated.value && !compact.value
+      : mode.value !== 'search')
 
     function change(value: string) {
       error.value = ''
@@ -457,6 +460,7 @@ const SearchPalette = defineComponent({
     useEventListener(window.visualViewport, 'scroll', measure)
 
     function renderInput() {
+      const description = [showFooterHint.value && `${id}-hint`, (error.value || search.error.value) && `${id}-error`].filter(Boolean).join(' ')
       return (
         <Input
           ref={input}
@@ -469,7 +473,7 @@ const SearchPalette = defineComponent({
           aria-autocomplete="list"
           aria-controls={search.show.value ? `${id}-options` : undefined}
           aria-activedescendant={search.show.value && options.value[selected.value] ? `${id}-option-${selected.value}` : undefined}
-          aria-describedby={search.show.value ? `${id}-hint${error.value || search.error.value ? ` ${id}-error` : ''}` : undefined}
+          aria-describedby={search.show.value && description ? description : undefined}
           aria-invalid={!!(error.value || search.error.value)}
           autocomplete="off"
           spellcheck={false}
@@ -637,36 +641,31 @@ const SearchPalette = defineComponent({
               <span class="ui-text-muted shrink-0">范围：</span>
               <span class="truncate">{scope.value}</span>
             </Button>
-            <span id={`${id}-hint`} class="ui-text-muted text-xs">
-              {!touch.value && (
-                <span class="flex items-center gap-5">
-                  {[
-                    ...(!compact.value ? [mode.value === 'commands' ? ['Tab', '补全'] : mode.value === 'tags' ? ['Space', '多选'] : ['ArrowUp / ArrowDown', '选择']] : []),
-                    ...(!compact.value || populated.value ? [['Enter', mode.value === 'search' ? '搜索' : mode.value === 'commands' ? '添加' : '确认']] : []),
-                    ['Escape', mode.value === 'search' ? '关闭' : '返回'],
-                  ].map(([key, label]) => (
-                    <span key={key} class="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <kbd aria-label={key} title={key} class="inline-flex h-4 shrink-0 items-center justify-center font-sans text-xs leading-4">
-                        {key === 'ArrowUp / ArrowDown'
-                          ? (
-                              <>
-                                <Icon aria-hidden="true" name={I.KEY_UP} size="xs" />
-                                <Icon aria-hidden="true" name={I.KEY_DOWN} size="xs" class="-ml-1" />
-                              </>
-                            )
-                          : key === 'Enter'
+            {showFooterHint.value && (
+              <span id={`${id}-hint`} class="ui-text-muted text-xs">
+                {touch.value && '点选候选项继续'}
+                {!touch.value && (
+                  <span class="flex items-center gap-5">
+                    {[
+                      mode.value === 'commands' ? ['Tab', '补全'] : ['Space', '多选'],
+                      ['Enter', mode.value === 'commands' ? '添加' : '确认'],
+                      ['Escape', '返回'],
+                    ].map(([key, label]) => (
+                      <span key={key} class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <kbd aria-label={key} title={key} class="inline-flex h-4 shrink-0 items-center justify-center font-sans text-xs leading-4">
+                          {key === 'Enter'
                             ? <Icon aria-hidden="true" name={I.KEY_ENTER} size="xs" />
                             : key === 'Escape'
                               ? <Icon aria-hidden="true" name={I.KEY_ESCAPE} size="xs" />
                               : key}
-                      </kbd>
-                      <span>{label}</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-              {touch.value && mode.value === 'search' && !populated.value && !compact.value && <span>点选候选项继续</span>}
-            </span>
+                        </kbd>
+                        <span>{label}</span>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </span>
+            )}
             {touch.value && mode.value !== 'search' && <Button class="min-h-11 min-w-11 text-xs" variant="ghost" size="xs" onClick={back}>返回搜索</Button>}
             {mode.value === 'tags' && <Button class={['text-xs', touch.value && 'min-h-11 min-w-11']} color="primary" size="xs" onClick={applyTags}>应用标签</Button>}
           </div>

@@ -353,7 +353,7 @@ Default.test('collapses cleared history and restores input focus until there is 
   await userEvent.keyboard('{Escape}')
   await expect(input).toHaveAttribute('aria-expanded', 'false')
   await userEvent.type(input, '报告')
-  await expect(within(dialog).getByLabelText('Enter')).toBeVisible()
+  await expect(within(dialog).queryByLabelText('Enter')).not.toBeInTheDocument()
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(body.queryByRole('dialog', { name: '全局搜索' })).not.toBeInTheDocument())
   await expect(result).toHaveTextContent('已搜索：报告')
