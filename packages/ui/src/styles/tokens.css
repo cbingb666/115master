@@ -122,3 +122,11 @@
 @utility ui-text-muted {
   color: var(--ui-content-muted);
 }
+
+/* Translucent interaction layers resolve currentColor on the consuming element,
+ * including controls inside fixed-dark media surfaces and nested themes. */
+:root,
+[data-theme] {
+  --ui-state-hover: color-mix(in oklab, currentColor 10%, transparent);
+  --ui-state-pressed: color-mix(in oklab, currentColor 16%, transparent);
+}

@@ -10,6 +10,18 @@
 }
 
 @layer utilities {
+  @media (hover: hover) {
+    .ui-button.btn-ghost:hover:not(:disabled, [aria-disabled='true']) {
+      --btn-bg: var(--ui-state-hover);
+      --btn-border: transparent;
+    }
+  }
+
+  .ui-button.btn-ghost:active:not(:disabled, [aria-disabled='true']) {
+    --btn-bg: var(--ui-state-pressed);
+    --btn-border: transparent;
+  }
+
   .ui-button.btn-soft {
     --btn-soft-bg: var(--color-base-200);
   }
