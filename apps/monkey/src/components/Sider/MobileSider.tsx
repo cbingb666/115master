@@ -1,5 +1,5 @@
 import type { SlotsType } from 'vue'
-import { Button, Drawer, scrollbar } from '@115master/ui'
+import { Button, Drawer, Pill, scrollbar } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -43,17 +43,23 @@ const MobileSider = defineComponent({
 
     return () => (
       <>
-        <Button
-          color="primary"
+        <Pill
+          as="div"
+          variant="floating"
           size="lg"
-          shape="circle"
-          aria-label="打开菜单"
-          data-ui-mobile-sider-trigger
-          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] hidden shadow-lg"
-          onClick={open}
+          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] hidden p-0"
         >
-          <Icon name={I.MENU} class="text-xl" />
-        </Button>
+          <Button
+            variant="ghost"
+            size="lg"
+            shape="circle"
+            aria-label="打开菜单"
+            data-ui-mobile-sider-trigger
+            onClick={open}
+          >
+            <Icon name={I.MENU} class="text-xl" />
+          </Button>
+        </Pill>
 
         <Drawer
           open={isOpen.value}
