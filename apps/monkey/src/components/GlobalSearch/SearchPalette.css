@@ -31,7 +31,7 @@
 }
 
 .search-palette-dialog-row:has(input:focus-visible) {
-  box-shadow: inset 0 -1px color-mix(in oklab, var(--color-primary) 40%, transparent);
+  box-shadow: inset 0 -1px var(--color-primary);
 }
 
 .search-palette-dialog-row:has(input[aria-invalid='true']) {
