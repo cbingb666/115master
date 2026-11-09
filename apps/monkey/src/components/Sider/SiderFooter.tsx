@@ -21,7 +21,6 @@ const SiderFooter = defineComponent({
           title="返回 115 官方页面"
         >
           <Icon name={I.LEFT} size="sm" class="shrink-0" aria-hidden="true" />
-          <span>返回 115</span>
         </a>
         <SiderMenuButton beforeOpen={props.beforeOpen} />
       </div>

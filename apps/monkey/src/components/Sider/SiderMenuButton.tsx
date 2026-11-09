@@ -30,7 +30,6 @@ const SiderMenuButton = defineComponent({
         onClick={show}
       >
         <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
-        <span>偏好设置</span>
       </Button>
     )
   },
