@@ -12,6 +12,7 @@ export interface PlayerPreferences {
   muted: boolean
   playbackRate: number
   showPlaylist: boolean
+  showSearch: boolean
   showFileActions: boolean
   showMagnetDownload: boolean
   showUploadTasks: boolean
@@ -42,6 +43,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   muted: true,
   playbackRate: 1,
   showPlaylist: false,
+  showSearch: true,
   showFileActions: true,
   showMagnetDownload: true,
   showUploadTasks: true,

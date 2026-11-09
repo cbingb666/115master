@@ -67,6 +67,12 @@
           </template>
           <template #headerRight="{ ctx }">
             <div class="flex items-center gap-2">
+              <PlayerControlSurface v-if="preferences.showSearch">
+                <Button variant="ghost" shape="circle" aria-label="搜索" title="搜索" @click="search.open">
+                  <Icon :name="I.SEARCH" :class="styles.controls.btn.icon" />
+                </Button>
+              </PlayerControlSurface>
+
               <MagnetDownload
                 v-if="preferences.showMagnetDownload"
                 :cid="fileReady ? DataFileInfo.state.parent_id : undefined"
@@ -196,6 +202,7 @@ import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
 import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
 import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
+import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useLockFn } from '@/hooks/useLockFn'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
@@ -230,6 +237,8 @@ import { searchOnlineSubtitles, useDataSubtitles } from './data/useSubtitlesData
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
 import { useSubtitleImport } from './useSubtitleImport'
+
+const search = useGlobalSearch()
 
 const styles = clsx({
   // 容器样式

@@ -41,6 +41,7 @@ const meta = preview.meta({
           ...saved,
           preferredCore: 'auto',
           showFileActions: true,
+          showSearch: true,
           showMagnetDownload: true,
           showUploadTasks: true,
           autoPlay: true,

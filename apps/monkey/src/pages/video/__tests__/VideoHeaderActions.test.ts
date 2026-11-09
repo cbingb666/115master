@@ -6,12 +6,14 @@ import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, createSSRApp, h, nextTick, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 
 const state = vi.hoisted(() => ({
   mac: true,
   file: true,
   playlist: true,
   showFileActions: true,
+  showSearch: true,
   showMagnetDownload: true,
   showUploadTasks: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
@@ -26,6 +28,7 @@ beforeEach(() => {
   state.file = true
   state.playlist = true
   state.showFileActions = true
+  state.showSearch = true
   state.showMagnetDownload = true
   state.showUploadTasks = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
@@ -112,6 +115,7 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
     usePlayerPreferences: () => ref({
       showPlaylist: false,
       showFileActions: state.showFileActions,
+      showSearch: state.showSearch,
       showMagnetDownload: state.showMagnetDownload,
       showUploadTasks: state.showUploadTasks,
       volume: 100,
@@ -209,6 +213,7 @@ it.each([
   root.innerHTML = await render()
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    '搜索',
     '磁力下载',
     '打开上传任务',
     '星标',
@@ -269,6 +274,7 @@ it('关闭文件操作时保留其他顶部控件及完整右键文件操作', a
   root.innerHTML = await render()
 
   expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
+    '搜索',
     '磁力下载',
     '打开上传任务',
     'IINA 播放',
@@ -286,6 +292,32 @@ it('关闭文件操作时保留其他顶部控件及完整右键文件操作', a
     '文件信息',
     '删除',
   ])
+})
+
+it('播放器搜索入口打开全局搜索', async () => {
+  const search = useGlobalSearch()
+  search.close()
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    root.querySelector<HTMLButtonElement>('header button[aria-label="搜索"]')!.click()
+    expect(search.show.value).toBe(true)
+  }
+  finally {
+    search.close()
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('关闭搜索入口时保留其他顶部控件', async () => {
+  state.showSearch = false
+  const root = document.createElement('div')
+  root.innerHTML = await render()
+  expect(root.querySelector('header button[aria-label="搜索"]')).toBeNull()
+  expect(root.querySelector('header button[aria-label="播放列表"]')).not.toBeNull()
 })
 
 it.each([

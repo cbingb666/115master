@@ -234,6 +234,15 @@ const PlayerPreferences = defineComponent({
             <section aria-label="控制栏">
               <div class={preferenceStyles.group}>
                 <label class={preferenceStyles.row}>
+                  <span class={preferenceStyles.label}>显示搜索</span>
+                  <input
+                    type="checkbox"
+                    class="toggle toggle-sm toggle-primary"
+                    checked={preferences.value.showSearch}
+                    onChange={event => preferences.value.showSearch = (event.target as HTMLInputElement).checked}
+                  />
+                </label>
+                <label class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示磁力下载</span>
                   <input
                     type="checkbox"

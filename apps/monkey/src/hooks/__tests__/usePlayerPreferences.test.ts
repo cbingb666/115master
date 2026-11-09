@@ -174,20 +174,21 @@ it.each([undefined, { volume: 35 }])('新用户及已有播放器偏好默认显
     localStorage.setItem('115Master_user_settings', JSON.stringify({ player }))
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
 
-  expect(usePlayerPreferences().value).toMatchObject({ showFileActions: true, showMagnetDownload: true, showUploadTasks: true })
+  expect(usePlayerPreferences().value).toMatchObject({ showSearch: true, showFileActions: true, showMagnetDownload: true, showUploadTasks: true })
 })
 
 it('关闭文件操作后统一持久化，重新打开播放器仍保留选择', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  usePlayerPreferences().value.showSearch = false
   usePlayerPreferences().value.showFileActions = false
   usePlayerPreferences().value.showMagnetDownload = false
   usePlayerPreferences().value.showUploadTasks = false
   await nextTick()
 
-  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player).toMatchObject({ showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player).toMatchObject({ showSearch: false, showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
-  expect(reopened.usePlayerPreferences().value).toMatchObject({ showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
+  expect(reopened.usePlayerPreferences().value).toMatchObject({ showSearch: false, showFileActions: false, showMagnetDownload: false, showUploadTasks: false })
 })
 
 it.each([['background', true, false], ['outline', false, true]] as const)('迁移旧 %s 字幕样式为独立开关', async (style, backgroundEnabled, outlineEnabled) => {
