@@ -67,7 +67,7 @@ export default defineComponent({
           anchor={buttonRef.value}
           placement="top"
           aria-label="画质"
-          class="x-player-settings-surface"
+          class="x-player-settings-surface rounded-2xl"
         >
           <ul class="flex min-w-32 flex-col gap-0.5 p-2" role="none">
             {source.list.value.map(item => (
