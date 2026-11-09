@@ -262,20 +262,19 @@ const UploadPanel = defineComponent({
                         )}
                     {group.single && (!finished(group.items[0]) || group.items[0].uncertain) && <span class="ui-text-muted shrink-0 text-xs">{label(group.items[0])}</span>}
                   </div>
-                  <div class="ui-text-muted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <div class="flex min-w-40 flex-1 items-center gap-1.5">
-                      <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>{group.destination.split(' / ').join('/')}</button>
-                      <span aria-hidden="true">·</span>
-                      <span class="shrink-0 tabular-nums">{size(group.single ? group.items[0].size : group.summary.total)}</span>
-                      {group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span class="shrink-0">{label(group.items[0])}</span>
-                        </>
-                      )}
-                    </div>
-                    {group.createdAt ? <time class="app-font-time ml-auto shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
+                  <div class="ui-text-muted flex items-center gap-1.5 text-xs">
+                    <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>{group.destination.split(' / ').join('/')}</button>
+                    {group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span class="shrink-0">{label(group.items[0])}</span>
+                      </>
+                    )}
                   </div>
+                </div>
+                <div class="ui-text-muted shrink-0 text-right text-xs">
+                  <div class="flex min-h-8 items-center justify-end tabular-nums">{size(group.single ? group.items[0].size : group.summary.total)}</div>
+                  {group.createdAt ? <time class="app-font-time block" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
                 </div>
               </div>
               {!group.single && !group.items.every(finished) && (
