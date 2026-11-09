@@ -274,14 +274,14 @@ Default.test('switches desktop sections and returns focus after closing', async 
     await userEvent.click(navigation.getByRole('button', { name: '播放器' }))
     await userEvent.click(navigation.getByRole('button', { name: '控制栏' }))
     const fileActions = await canvas.findByRole('checkbox', { name: '显示文件操作' })
-    for (const name of ['显示搜索', '显示磁力下载', '显示上传任务']) {
+    for (const name of ['显示搜索', '显示磁力下载', '显示上传任务', '显示文件操作']) {
       const control = canvas.getByRole('checkbox', { name })
+      await expect(control).toBeChecked()
+      await userEvent.click(canvas.getByText(name, { exact: true }))
       await expect(control).toBeChecked()
       await userEvent.click(control)
       await expect(control).not.toBeChecked()
     }
-    await expect(fileActions).toBeChecked()
-    await userEvent.click(fileActions)
     await expect(fileActions).not.toBeChecked()
     await userEvent.click(navigation.getByRole('button', { name: '快捷键' }))
     await waitFor(() => expect(canvas.getByRole('toolbar', { name: '快捷键配置操作' })).toBeVisible())

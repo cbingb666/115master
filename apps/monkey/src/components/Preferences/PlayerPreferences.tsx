@@ -97,7 +97,7 @@ const PlayerPreferences = defineComponent({
                 </div>
 
                 <div>
-                  <label class={preferenceStyles.row}>
+                  <div class={preferenceStyles.row}>
                     <span class={preferenceStyles.label}>自动播放下一集</span>
                     <input
                       type="checkbox"
@@ -106,7 +106,7 @@ const PlayerPreferences = defineComponent({
                       checked={preferences.value.autoPlayNext}
                       onChange={event => preferences.value.autoPlayNext = (event.target as HTMLInputElement).checked}
                     />
-                  </label>
+                  </div>
                   <label class={preferenceStyles.row}>
                     <span class={[preferenceStyles.label, 'pl-4']}>倒计时</span>
                     <Input
@@ -196,7 +196,7 @@ const PlayerPreferences = defineComponent({
             <section>
               <h3 class={preferenceStyles.sectionTitle}>预览图</h3>
               <div class={preferenceStyles.group}>
-                <label class={preferenceStyles.row}>
+                <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>自动缓冲预览图</span>
                   <input
                     type="checkbox"
@@ -205,7 +205,7 @@ const PlayerPreferences = defineComponent({
                     checked={preferences.value.autoLoadThumbnails}
                     onChange={event => preferences.value.autoLoadThumbnails = (event.target as HTMLInputElement).checked}
                   />
-                </label>
+                </div>
 
                 <label class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>最大采样间隔</span>
@@ -233,42 +233,46 @@ const PlayerPreferences = defineComponent({
           <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
             <section aria-label="控制栏">
               <div class={preferenceStyles.group}>
-                <label class={preferenceStyles.row}>
+                <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示搜索</span>
                   <input
                     type="checkbox"
+                    aria-label="显示搜索"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.showSearch}
                     onChange={event => preferences.value.showSearch = (event.target as HTMLInputElement).checked}
                   />
-                </label>
-                <label class={preferenceStyles.row}>
+                </div>
+                <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示磁力下载</span>
                   <input
                     type="checkbox"
+                    aria-label="显示磁力下载"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.showMagnetDownload}
                     onChange={event => preferences.value.showMagnetDownload = (event.target as HTMLInputElement).checked}
                   />
-                </label>
-                <label class={preferenceStyles.row}>
+                </div>
+                <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示上传任务</span>
                   <input
                     type="checkbox"
+                    aria-label="显示上传任务"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.showUploadTasks}
                     onChange={event => preferences.value.showUploadTasks = (event.target as HTMLInputElement).checked}
                   />
-                </label>
-                <label class={preferenceStyles.row}>
+                </div>
+                <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>显示文件操作</span>
                   <input
                     type="checkbox"
+                    aria-label="显示文件操作"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.showFileActions}
                     onChange={event => preferences.value.showFileActions = (event.target as HTMLInputElement).checked}
                   />
-                </label>
+                </div>
               </div>
             </section>
           </div>
