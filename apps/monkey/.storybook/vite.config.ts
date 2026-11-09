@@ -1,10 +1,9 @@
 import { resolve } from 'node:path'
-import * as transformer from '@libmedia/cheap/build/transformer'
-import typescript from '@rollup/plugin-typescript'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
+import { inlineConstEnums } from '../plugins/constEnums'
 
 export default defineConfig({
   resolve: {
@@ -18,12 +17,7 @@ export default defineConfig({
     exclude: ['@libmedia/avplayer'],
   },
   plugins: [
-    typescript({
-      tsconfig: './tsconfig.app.json',
-      transformers: {
-        before: [{ type: 'program', factory: program => transformer.before(program) }],
-      },
-    }),
+    inlineConstEnums(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),

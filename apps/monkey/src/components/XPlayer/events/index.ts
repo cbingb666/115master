@@ -2,7 +2,7 @@ export {
   EVENTS,
 } from './events.const'
 
-export {
+export type {
   Events,
 } from './events.types'
 

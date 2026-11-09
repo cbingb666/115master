@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import * as transformer from '@libmedia/cheap/build/transformer'
-import typescript from '@rollup/plugin-typescript'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
@@ -10,6 +8,7 @@ import mkcert from 'vite-plugin-mkcert'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json'
+import { inlineConstEnums } from './plugins/constEnums'
 import { devConfig } from './plugins/dev'
 
 // eslint-disable-next-line node/prefer-global/process
@@ -37,27 +36,12 @@ export default defineConfig({
   },
   server: dev?.server,
   plugins: [
-    typescript({
-      // ref: https://zhaohappy.github.io/libmedia/docs/guide/quick-start#%E7%BC%96%E8%AF%91%E9%85%8D%E7%BD%AE
-      // 配置使用的 tsconfig.json 配置文件
-      // include 中需要包含要处理的文件
-      tsconfig: './tsconfig.app.json',
-      transformers: {
-        before: [
-          {
-            type: 'program',
-            factory: (program) => {
-              return transformer.before(program)
-            },
-          },
-        ],
-      },
-    }),
+    inlineConstEnums(),
     mkcert(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),
-    visualizer({
+    isAnalyze && visualizer({
       filename: 'dist/stats.html',
       open: isAnalyze,
       gzipSize: true,

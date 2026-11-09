@@ -1,21 +1,34 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
-  "globalDependencies": ["eslint.config.js", "packages/eslint-config/*.js", "packages/eslint-config/package.json", "packages/tsconfig/*.json"],
+  "globalDependencies": ["packages/tsconfig/*.json"],
   "globalEnv": ["CI", "NODE_ENV"],
   "globalPassThroughEnv": ["NODE_OPTIONS"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["dist/**", ".output/**", ".next/**"]
+    },
+    "@115master/eslint-config#build": {
+      "inputs": ["package.json"]
+    },
+    "@115master/monkey#build": {
+      "dependsOn": ["^build"],
       "env": ["VITE_*", "ANALYZE"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", ".output/**", ".next/**"]
+      "outputs": ["dist/**"]
     },
     "@115master/ui#build": {
       "dependsOn": ["^build"],
-      "env": ["VITE_*", "ANALYZE"],
+      "env": ["!VITE_*"],
       "inputs": ["$TURBO_DEFAULT$", ".env*", "!*.md"],
       "outputs": ["dist/**"]
+    },
+    "analyze": {
+      "dependsOn": ["^build"],
+      "env": ["VITE_*", "ANALYZE"],
+      "cache": false
     },
     "build-storybook": {
       "dependsOn": ["^build"],
@@ -89,10 +102,10 @@
       "outputs": ["coverage/**"]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/packages/eslint-config/*.js", "$TURBO_ROOT$/packages/eslint-config/package.json"]
     },
     "lint:fix": {
-      "inputs": ["$TURBO_DEFAULT$"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/packages/eslint-config/*.js", "$TURBO_ROOT$/packages/eslint-config/package.json"],
       "outputs": ["**/*.{ts,tsx,vue,js,json}"]
     },
     "dev": {
