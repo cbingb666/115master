@@ -1,6 +1,11 @@
 import type { StorybookConfig } from '@storybook/vue3-vite'
+import { mergeConfig } from 'vite'
+import { getLibmediaFsAllow } from '../plugins/localLibmedia'
 
 const config: StorybookConfig = {
+  viteFinal: config => mergeConfig(config, {
+    server: { fs: { allow: getLibmediaFsAllow() } },
+  }),
   stories: ['../src/**/*.stories.@(ts|tsx)'],
   addons: [
     '@storybook/addon-docs',

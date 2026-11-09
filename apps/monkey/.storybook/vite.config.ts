@@ -4,8 +4,10 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { inlineConstEnums } from '../plugins/constEnums'
+import { getLibmediaFsAllow } from '../plugins/localLibmedia'
 
 export default defineConfig({
+  server: { fs: { allow: getLibmediaFsAllow() } },
   resolve: {
     alias: [
       { find: '@', replacement: resolve(__dirname, '../src') },

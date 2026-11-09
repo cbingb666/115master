@@ -10,6 +10,7 @@ import svgLoader from 'vite-svg-loader'
 import PKG from './package.json'
 import { inlineConstEnums } from './plugins/constEnums'
 import { devConfig } from './plugins/dev'
+import { getLibmediaFsAllow } from './plugins/localLibmedia'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
@@ -35,7 +36,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],
   },
-  server: dev?.server,
+  server: { ...dev?.server, fs: { allow: getLibmediaFsAllow() } },
   plugins: [
     inlineConstEnums(),
     mkcert(),

@@ -20,6 +20,14 @@ const boundary = vi.hoisted(() => {
       getSelectedVideoStreamId: () => 0,
       getSelectedSubtitleStreamId: () => 0,
       destroy: vi.fn(async () => {}),
+      load: vi.fn(async () => {}),
+      getStreams: vi.fn(async () => []),
+      getDuration: vi.fn(() => 600000n),
+      getStats: vi.fn(),
+      setVolume: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      resume: vi.fn(async () => {}),
+      resize: vi.fn(),
     },
   }
 })
@@ -30,7 +38,7 @@ vi.mock('@/utils/loadESM', () => ({
         return boundary.engine
       }
     },
-    Events: { PLAYING: 'playing', PAUSED: 'paused' },
+    Events: { PLAYING: 'playing', PAUSED: 'paused', ENDED: 'ended' },
   }),
 }))
 
@@ -41,7 +49,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   boundary.handlers.clear()
-  boundary.engine.seek.mockImplementation(async () => {
+  boundary.engine.seek.mockReset().mockImplementation(async () => {
     boundary.handlers.get('playing')?.()
   })
 })
@@ -96,13 +104,161 @@ it.each([false, true])('跳转等待期间遵循用户最新的暂停意图：%s
   expect(boundary.engine.pause).toHaveBeenCalledTimes(paused ? 1 : 0)
 })
 
-it('销毁后旧跳转结束不能再操作解码器', async () => {
+it('跳转中直接销毁解码器，旧跳转结束后也不暂停', async () => {
   const core = await setup()
   const finish = pendingSeek()
   const seeking = core.seek(10)
   await core.destroy()
-  boundary.engine.pause.mockClear()
+  expect(boundary.engine.destroy).toHaveBeenCalledOnce()
+  expect(boundary.engine.pause).not.toHaveBeenCalled()
   finish()
   await seeking
   expect(boundary.engine.pause).not.toHaveBeenCalled()
+})
+
+it('没有历史位置时首次播放不再触发一次额外跳转', async () => {
+  const core = await setup()
+  await core.play()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(boundary.engine.seek).not.toHaveBeenCalled()
+})
+
+it.each([0, 120])('历史位置 %s：仅正数位置需要恢复跳转', async (time) => {
+  const core = await setup()
+  await core.load('https://example.com/video.avi', time, false)
+  await core.play()
+  await vi.advanceTimersByTimeAsync(1000)
+  if (time > 0)
+    expect(boundary.engine.seek).toHaveBeenCalledExactlyOnceWith(BigInt(time * 1000))
+  else
+    expect(boundary.engine.seek).not.toHaveBeenCalled()
+})
+
+it('串行执行跳转，只保留等待中的最新位置', async () => {
+  const core = await setup()
+  const finishFirst = pendingSeek()
+  const finishLatest = pendingSeek()
+  const first = core.seek(10)
+  const superseded = core.seek(20)
+  const onLatest = vi.fn()
+  const latest = core.seek(30).then(onLatest)
+
+  expect(core.currentTime.value).toBe(30)
+  expect(boundary.engine.seek.mock.calls).toEqual([[10000n]])
+  await superseded
+  expect(onLatest).not.toHaveBeenCalled()
+
+  finishFirst()
+  await first
+  expect(boundary.engine.seek.mock.calls).toEqual([[10000n], [30000n]])
+  expect(onLatest).not.toHaveBeenCalled()
+
+  finishLatest()
+  await latest
+  expect(core.paused.value).toBe(true)
+})
+
+it.each(['destroy', 'load', 'init'] as const)('%s 取消旧的跳转队列', async (operation) => {
+  const core = await setup()
+  const finish = pendingSeek()
+  const first = core.seek(10)
+  const queued = core.seek(20)
+  if (operation === 'load')
+    await core.load('https://example.com/video.avi', 0, false)
+  else if (operation === 'init')
+    await core.init(document.createElement('div'))
+  else
+    await core.destroy()
+
+  await Promise.all([first, queued])
+  finish()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(boundary.engine.seek.mock.calls).toEqual([[10000n]])
+})
+
+it('跳转失败后继续执行等待中的目标', async () => {
+  const core = await setup()
+  const error = new Error('seek failed')
+  boundary.engine.seek.mockRejectedValueOnce(error)
+  const first = core.seek(10)
+  const latest = core.seek(20)
+  await expect(first).rejects.toBe(error)
+  await latest
+  await core.seek(30)
+  expect(boundary.engine.seek.mock.calls).toEqual([[10000n], [20000n], [30000n]])
+})
+
+it('内核仍在跳转时先记录播放意图，最后一个位置完成后再播放', async () => {
+  const core = await setup()
+  const finishFirst = pendingSeek()
+  const finishLatest = pendingSeek()
+  const first = core.seek(10)
+  const latest = core.seek(20)
+  await core.play()
+  expect(boundary.engine.play).not.toHaveBeenCalled()
+
+  finishFirst()
+  await first
+  expect(boundary.engine.play).not.toHaveBeenCalled()
+
+  finishLatest()
+  await latest
+  expect(boundary.engine.play).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(false)
+})
+
+it('播放中跳到片尾时保留结束状态', async () => {
+  const core = await setup()
+  await core.play()
+  boundary.engine.play.mockClear()
+  boundary.engine.seek.mockImplementationOnce(async () => {
+    boundary.handlers.get('ended')?.()
+  })
+
+  await core.seek(600)
+  expect(core.paused.value).toBe(true)
+  expect(boundary.engine.play).not.toHaveBeenCalled()
+})
+
+it('手动跳转取消待执行的历史位置恢复', async () => {
+  const core = await setup()
+  await core.load('https://example.com/video.avi', 120, false)
+  await core.play()
+
+  const finish = pendingSeek()
+  const seeking = core.seek(300)
+  await vi.advanceTimersByTimeAsync(1000)
+  finish()
+  await seeking
+  await vi.advanceTimersByTimeAsync(0)
+  expect(boundary.engine.seek).toHaveBeenCalledExactlyOnceWith(300000n)
+})
+
+it('首次播放完成前的手动跳转也取消历史恢复', async () => {
+  const core = await setup()
+  await core.load('https://example.com/video.avi', 120, false)
+  let finishPlay!: () => void
+  boundary.engine.play.mockImplementationOnce(() => new Promise<void>(resolve => finishPlay = resolve))
+  const playing = core.play()
+
+  const seeking = core.seek(300)
+  expect(boundary.engine.seek).not.toHaveBeenCalled()
+  finishPlay()
+  await Promise.all([playing, seeking])
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(boundary.engine.seek).toHaveBeenCalledExactlyOnceWith(300000n)
+})
+
+it('销毁后，等待首次播放的跳转不会进入内核', async () => {
+  const core = await setup()
+  let finishPlay!: () => void
+  boundary.engine.play.mockImplementationOnce(() => new Promise<void>(resolve => finishPlay = resolve))
+  const playing = expect(core.play()).rejects.toMatchObject({ name: 'AbortError' })
+  const seeking = core.seek(300)
+
+  await core.destroy()
+  await seeking
+  finishPlay()
+  await playing
+  expect(boundary.engine.seek).not.toHaveBeenCalled()
 })

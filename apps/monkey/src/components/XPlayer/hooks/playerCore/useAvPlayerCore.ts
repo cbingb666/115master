@@ -12,6 +12,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
+import { AVPLAYER_VERSION, getAvPlayerModuleUrl } from './libmedia'
 import { PlayerCoreType } from './types'
 import { usePlayerCoreState } from './usePlayerCoreState'
 /** 获取 wasm 参数 */
@@ -44,7 +45,7 @@ export interface Stream {
 }
 
 /** 资源 CDN 地址 */
-const CDN_URL_WASM = `${CDN_BASE_URL}/gh/zhaohappy/libmedia@latest/dist`
+const CDN_URL_WASM = `${CDN_BASE_URL}/gh/zhaohappy/libmedia@v${AVPLAYER_VERSION}/dist`
 
 /** 默认配置 */
 export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
@@ -122,6 +123,19 @@ export const PICK_STATS_KEYS: (keyof Stats)[] = [
 
 /** 外部播放器模块类型 */
 type AVPlayerModule = typeof import('@libmedia/avplayer')
+
+interface SeekRequest {
+  timestamp: bigint
+  resolve: () => void
+  reject: (error: unknown) => void
+}
+
+interface SeekBatch {
+  paused: boolean
+  playRequested: boolean
+  active?: SeekRequest
+  pending?: SeekRequest
+}
 
 /** 获取 wasm 地址 */
 function getWasmUrl(...args: GetWasmArgs) {
@@ -226,9 +240,9 @@ function collectUnsupportWasm(collect: Array<GetWasmArgs>, getWasmFn: typeof get
 export function useAvPlayerCore(ctx: PlayerContext) {
   /** 日志 */
   const logger = ctx.logger.sub('useAvPlayerCore')
-  /** 是否正在跳转 */
-  let seeking = false
-  let seekRequest: { paused: boolean } | undefined
+  let seekBatch: SeekBatch | undefined
+  let playPending: Promise<void> | undefined
+  let resumeSeekTimer: ReturnType<typeof setTimeout> | undefined
   let revision = 0
   let cancelLoad: ((error?: unknown) => void) | undefined
   const abortError = () => new DOMException('Loading canceled', 'AbortError')
@@ -344,13 +358,13 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const methods: PlayerCoreMethods = {
     init: async (container) => {
       const request = ++revision
-      seekRequest = undefined
-      seeking = false
+      cancelSeeks()
       try {
         const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<AVPlayerModule>({
           pkgName: '@libmedia/avplayer',
           path: 'dist/esm/avplayer.js',
           varName: 'AVPlayer',
+          moduleUrl: getAvPlayerModuleUrl(),
         })
         if (request !== revision)
           throw abortError()
@@ -361,6 +375,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           getWasm: collectUnsupportWasm(unsupportWasm.value, getWasmUrl),
         })
 
+        cancelSeeks()
         containerRef.value = container
         playerRef.value = player
 
@@ -410,7 +425,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         player.on(AVPlayerEvents.TIME, (pts) => {
           if (player !== playerRef.value)
             return
-          if (seeking)
+          if (seekBatch)
             return
           state.currentTime.value = Number(pts) / 1000
           ctx.eventMitt.emit(EVENTS.TIMEUPDATE, ctx)
@@ -433,8 +448,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       }
     },
     load: async (url, _lastTime, autoPlay = state.autoPlay.value) => {
-      seekRequest = undefined
-      seeking = false
+      cancelSeeks()
       cancelLoad?.()
       const request = ++revision
       const canceled = new Promise<never>((_resolve, reject) => {
@@ -535,41 +549,27 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         ?? null
       )
     },
-    play: () => {
-      const request = revision
-      if (seekRequest)
-        seekRequest.paused = false
+    play: async () => {
       const player = checkPlayer()
-      state.paused.value = false
-      return player
-        .play({
-          subtitle: false,
-        })
-        .then(async () => {
-          if (request !== revision)
-            throw abortError()
-          if (isFirstPlay.value) {
-            // 回跳到上次播放时间, 必须在播放后，否则部分高画质视频会无法播放
-            setTimeout(() => {
-              if (request === revision)
-                void methods.seek(lastTime.value ?? state.currentTime.value)
-            }, 1000)
-            isFirstPlay.value = false
-          }
-
-          videoStreamId.value = player.getSelectedVideoStreamId()
-          subtitleStreamId.value = player.getSelectedSubtitleStreamId()
-        })
+      if (seekBatch) {
+        seekBatch.paused = false
+        seekBatch.playRequested = true
+        state.paused.value = false
+        return
+      }
+      await playPlayer(player)
     },
-    pause: () => {
-      if (seekRequest)
-        seekRequest.paused = true
+    pause: async () => {
       const player = checkPlayer()
-      state.paused.value = true
-      return player.pause()
+      if (seekBatch) {
+        seekBatch.paused = true
+        state.paused.value = true
+        return
+      }
+      await pausePlayer(player)
     },
     togglePlay: () => {
-      if (state.paused.value) {
+      if (seekBatch?.paused ?? state.paused.value) {
         return methods.play()
       }
       return methods.pause()
@@ -605,31 +605,30 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     seek: async (time) => {
       const player = checkPlayer()
-      const request = { paused: state.paused.value }
-      seekRequest = request
-      seeking = true
-      state.currentTime.value = time
-      try {
-        await player.seek(BigInt(Math.floor(time * 1000)))
-        await nextTick()
-        /** 解码器从结尾跳转可能自行播放，沿用等待期间用户最新的播放意图。 */
-        if (seekRequest === request && player === playerRef.value && request.paused)
-          await methods.pause()
-      }
-      finally {
-        if (seekRequest === request) {
-          seekRequest = undefined
-          seeking = false
+      const timestamp = BigInt(Math.floor(time * 1000))
+      cancelResumeSeek()
+      lastTime.value = null
+      return new Promise<void>((resolve, reject) => {
+        const request = { timestamp, resolve, reject }
+        if (seekBatch) {
+          seekBatch.pending?.resolve()
+          seekBatch.pending = request
+          state.currentTime.value = time
+          return
         }
-      }
+
+        const batch = { paused: state.paused.value, playRequested: false, active: request }
+        seekBatch = batch
+        state.currentTime.value = time
+        void drainSeeks(player, batch)
+      })
     },
     /** 销毁 */
     destroy: async () => {
       revision++
       cancelLoad?.()
       cancelLoad = undefined
-      seekRequest = undefined
-      seeking = false
+      cancelSeeks()
       // 销毁事件监听
       offEvents()
       // 暂停收集播放统计数据
@@ -639,12 +638,105 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       /** 销毁播放器 */
       const player = playerRef.value
       playerRef.value = null
-      if (player) {
-        player.pause()
-        await player.destroy()
-      }
+      await player?.destroy()
       return Promise.resolve()
     },
+  }
+
+  function playPlayer(player: AVPlayer) {
+    if (playPending)
+      return playPending
+
+    const request = revision
+    const pending = player
+      .play({
+        subtitle: false,
+      })
+      .then(async () => {
+        if (request !== revision)
+          throw abortError()
+        if (isFirstPlay.value) {
+          const resumeTime = lastTime.value
+          // 仅恢复有效的历史位置；从头播放不需要再次刷新解码器和网络读取。
+          if (resumeTime !== null && Number.isFinite(resumeTime) && resumeTime > 0) {
+            // 必须在播放后恢复，否则部分高画质视频会无法播放。
+            resumeSeekTimer = setTimeout(() => {
+              resumeSeekTimer = undefined
+              if (request === revision)
+                void methods.seek(resumeTime)
+            }, 1000)
+          }
+          isFirstPlay.value = false
+        }
+
+        videoStreamId.value = player.getSelectedVideoStreamId()
+        subtitleStreamId.value = player.getSelectedSubtitleStreamId()
+      })
+      .finally(() => {
+        if (playPending === pending)
+          playPending = undefined
+      })
+    playPending = pending
+    state.paused.value = false
+    return pending
+  }
+
+  function pausePlayer(player: AVPlayer) {
+    state.paused.value = true
+    return player.pause()
+  }
+
+  function cancelResumeSeek() {
+    clearTimeout(resumeSeekTimer)
+    resumeSeekTimer = undefined
+  }
+
+  function cancelSeeks() {
+    cancelResumeSeek()
+    playPending = undefined
+    seekBatch?.active?.resolve()
+    seekBatch?.pending?.resolve()
+    seekBatch = undefined
+  }
+
+  async function drainSeeks(player: AVPlayer, batch: SeekBatch) {
+    while (batch.active) {
+      if (seekBatch !== batch)
+        return
+      const request = batch.active
+      try {
+        // 首次播放先建立解码与渲染链路，随后才能跳转。
+        if (playPending)
+          await playPending
+        if (seekBatch !== batch)
+          return
+        await player.seek(request.timestamp)
+        await nextTick()
+
+        // 内核在跳转时可能忽略播放命令，或从结尾跳转后自行播放。
+        for (;;) {
+          if (seekBatch !== batch || batch.pending)
+            break
+          const paused = batch.paused
+          if (paused)
+            await pausePlayer(player)
+          else if (batch.playRequested)
+            await playPlayer(player)
+          if (paused === batch.paused)
+            break
+        }
+        request.resolve()
+      }
+      catch (error) {
+        request.reject(error)
+      }
+
+      batch.active = batch.pending
+      batch.pending = undefined
+    }
+
+    if (seekBatch === batch)
+      seekBatch = undefined
   }
 
   return {

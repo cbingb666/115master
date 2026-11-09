@@ -13,6 +13,8 @@
 
 ## 快速开始
 
+当前播放器依赖相邻的 libmedia 仓库。首次启动前，先完成下方的 [libmedia 本地开发准备](#libmedia-本地开发)。
+
 ```bash
 # 安装依赖（必须使用 pnpm）
 pnpm install
@@ -23,6 +25,60 @@ pnpm dev
 # 构建
 pnpm build
 ```
+
+## libmedia 本地开发
+
+当前使用 `libmedia: link:../../../libmedia`，路径相对于 `apps/monkey`。两个仓库需要保持同级：
+
+```text
+code/
+├── 115master/
+└── libmedia/
+```
+
+libmedia 工作目录需包含本项目使用的 AVI 修复、`libmedia/avplayer` 包入口和单文件构建命令。这是本地开发依赖；新机器或 CI 也需要准备对应源码和产物，不能仅安装 115master。以后改为已发布的包时，应将本地链接替换为固定版本。
+
+### 首次准备
+
+使用 Node.js 24，在 115master 根目录执行：
+
+```bash
+cd ../libmedia
+
+git submodule update --init --recursive
+npm ci --ignore-scripts --no-audit --no-fund
+(cd packages/common && npm ci --ignore-scripts --no-audit --no-fund)
+(cd packages/cheap && npm install --ignore-scripts --no-package-lock --no-audit --no-fund)
+npm exec -- simple-git-hooks
+npm run build:avplayer:single
+
+cd ../115master
+pnpm install
+```
+
+`cheap` 子模块的锁文件与依赖声明存在不一致，使用上述安装方式保留现有锁文件和子模块版本。`pnpm install` 会建立或恢复本地链接，不需要复制内核文件。
+
+### 日常迭代
+
+在 libmedia 根目录运行：
+
+```bash
+npm run watch:avplayer:single
+```
+
+在另一个终端的 115master 根目录运行：
+
+```bash
+pnpm dev
+```
+
+libmedia 编译成功后，刷新播放器页面，让主线程和 Worker 加载新模块。watch 和单次构建写入同一输出目录，不要同时运行。
+
+`libmedia/avplayer` 导出对应 `dist/avplayer-single/avplayer.js`。115master 通过 `libmedia/avplayer?raw` 读取它，并将内容打入用户脚本，再通过 Blob 模块地址加载。开发时可以使用 libmedia 尚未提交的修改，不校验固定 HEAD。
+
+构建 115master 前应先完成 libmedia 构建；115master 不会自动编译相邻仓库。由于链接产物位于 Turbo 工作区之外，Monkey 消费内核的构建和测试任务暂时禁用缓存，其他包保留缓存。
+
+上游 `@libmedia/*` 包仍提供固定版本的类型和编码器常量，WASM 解码器使用上游 `v1.3.1`。
 
 ## 常用命令
 

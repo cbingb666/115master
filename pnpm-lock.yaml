@@ -65,14 +65,14 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0(vue@3.5.27(typescript@5.9.3))
       '@libmedia/avplayer':
-        specifier: ^1.2.2
-        version: 1.2.2
+        specifier: 1.3.1
+        version: 1.3.1
       '@libmedia/avutil':
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: 1.3.1
+        version: 1.3.1
       '@libmedia/common':
-        specifier: ^2.2.0
-        version: 2.2.0
+        specifier: 2.3.0
+        version: 2.3.0
       '@tanstack/vue-virtual':
         specifier: ^3.13.35
         version: 3.13.35(vue@3.5.27(typescript@5.9.3))
@@ -112,6 +112,9 @@ importers:
       jschardet:
         specifier: ^3.1.4
         version: 3.1.4
+      libmedia:
+        specifier: link:../../../libmedia
+        version: link:../../../libmedia
       localforage:
         specifier: ^1.10.0
         version: 1.10.0
@@ -165,11 +168,11 @@ importers:
         specifier: ^1.2.7
         version: 1.2.7
       '@libmedia/avpipeline':
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: 1.3.1
+        version: 1.3.1
       '@libmedia/cheap':
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: 1.3.1
+        version: 1.3.1
       '@rollup/plugin-typescript':
         specifier: ^12.1.2
         version: 12.3.0(rollup@4.67.2)(tslib@2.8.1)(typescript@5.9.3)
@@ -1176,41 +1179,41 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@libmedia/audioresample@1.2.0':
-    resolution: {integrity: sha512-AA9YqOynHrzESqj84MX6txaeFmAUptWy6cYCqZHaiuh8g6nfvpd0Y0ZcRrgQKrj9IchKG7FLN65vXygsydmYNg==}
+  '@libmedia/audioresample@1.3.1':
+    resolution: {integrity: sha512-RCvJhEa+4IUNvj629vBU33MNGf7DkVfbdGmeOWRkPkR0U2LaUJPjvqbGAldL8W8zQKBW1w0wnDbd9zIqJzJQ1Q==}
 
-  '@libmedia/audiostretchpitch@1.2.0':
-    resolution: {integrity: sha512-XUXsqt/vS5/m7Vo57uVvDhgsAo/XNuxbPCd0u9XnfwAvPLeqnbT/rUVmU2D0/GcuSsdK6BdtvTidRCDsGQS0jQ==}
+  '@libmedia/audiostretchpitch@1.3.1':
+    resolution: {integrity: sha512-hVYAKVJpRXURL3E2MTqkof7TkYHq4FKODQRjHY4WuzNIQtxjwlzL7oeHWLxbKPtRj83O/gZzcq7SjF2YfLuN6A==}
 
-  '@libmedia/avcodec@1.2.0':
-    resolution: {integrity: sha512-fLNZmNWXYxu0BhMVch/ypno3dfFSP57xrRi/9nVJrYxUxvrh9nBxB01DFLgqV9mIcgY/8fVIbvujLZSKGndhmA==}
+  '@libmedia/avcodec@1.3.1':
+    resolution: {integrity: sha512-NtuVxz2eANARdl/53P6sHma2NSrgtCiV08TQN5w2yNYrcaPWv61fxa23kHaVoYdWw+pzcbiNHGPIAM8Mt4+mQQ==}
 
-  '@libmedia/avformat@1.2.0':
-    resolution: {integrity: sha512-3Bs0TbS013qwWSGhAV3LvHdFNgco7k2di726RbejOAZMHOgIfVQRZDxcMPHa68Eomum2OTBKjSxYa1ZyNoLPrg==}
+  '@libmedia/avformat@1.3.1':
+    resolution: {integrity: sha512-pWvtbKvfxRcU5PPb6KWzphZkz4jeLxHU46hGTdEGdZvPLeiEcrTy94UEoF8pYQ4/CGqjQ5YL8hxjfEm2FyR9LQ==}
 
-  '@libmedia/avnetwork@1.2.0':
-    resolution: {integrity: sha512-HjdzMn8lv1PB1zFUuaWuazvO3QOKfXX+eGe+BibKSfh5Xi2QZBqmD4IXicQv6hekO+N+wdJSmmIisXSHnSVXiQ==}
+  '@libmedia/avnetwork@1.3.1':
+    resolution: {integrity: sha512-/nVocpuWbH3E0GYcicFoY4/Tm7ukwJ6QVP0erWwBcxQLqaautYj+22j3LVrlsH1ZeDnaeGQTJR9dTiIa9oAXlQ==}
 
-  '@libmedia/avpipeline@1.2.0':
-    resolution: {integrity: sha512-R5IQu9z5gHYXWY+wS+3Sl1rweBiJc7W10JlnQM5zloKTWclsz5fQMGevFcgqVmFjiAPi0GLQAmIHgTap43rdBg==}
+  '@libmedia/avpipeline@1.3.1':
+    resolution: {integrity: sha512-dRDazU+MSQ3rMvulJ85voie71VodH4eFXL+gmPpHPxgsZuCHoWLzWGe1NoL9rZrjSk8pH/0oP9tnLvR7nUsSJQ==}
 
-  '@libmedia/avplayer@1.2.2':
-    resolution: {integrity: sha512-2YRlftT9VknnGUQ9j5gj4RyJogpzQlqGrBg4Bm5mAw+oLeLazbYBKCwFgUhK83SuytVXTwyUcp/fYQzZsnvc3Q==}
+  '@libmedia/avplayer@1.3.1':
+    resolution: {integrity: sha512-wRELj99DbfS0t9iKkts5p1v/PSlyGkQ7A5Vy/GNTFg4ZiNo+OWTkkW/ioQuoT8seeljqizN0lWYJjJ9Ra32fcA==}
 
-  '@libmedia/avprotocol@1.2.0':
-    resolution: {integrity: sha512-gBteAW+IUmMyPIvn5fNYFvxVrz8PGP5dSyqi0s1tvNLR9ckRomOPS0yBnnE4w6WOoP6Kf3DSdifUNcp91YWehQ==}
+  '@libmedia/avprotocol@1.3.1':
+    resolution: {integrity: sha512-ACX8PMpj1o0qqP/WMikT5dxEcNRJv9oquIF7J9Nt9uKagQilR8HnFYGccWPUBI72cYabXTRxxdYYOnE4aa9ifw==}
 
-  '@libmedia/avrender@1.2.0':
-    resolution: {integrity: sha512-vb6wW8dPtmXAsvd6Lxk1nJ2wUlQJ/CK4UekhtC7IgN8J+9ybl7lp1kkByVyiaffxa8z9lhBvZZRdr6aaOtTeMg==}
+  '@libmedia/avrender@1.3.1':
+    resolution: {integrity: sha512-qxnv5WS+QyP6psmIfIcjB/kiq07OhQNb6Zr8ofvUrlEt00KL3IHL8QkKAR6HA4kwIPuwIxN9z394BZ7j3AUe6g==}
 
-  '@libmedia/avutil@1.2.0':
-    resolution: {integrity: sha512-/O9jiuFi33XS3O7Qp/qM2HxkglXlmZEUXiX4WMUO2lDg9zOOWXCcz9Sy+ADljy2NMNmL8f8D3G+Wkxa+IqLrMA==}
+  '@libmedia/avutil@1.3.1':
+    resolution: {integrity: sha512-JIucrOKVKA5sacC3X21GxWTrO//QG0Vl665dLRvNWJZUH0Bb56jQWzVkcWKB8+JX8Dt74IidbwXJ1JsdyGSVSg==}
 
-  '@libmedia/cheap@1.2.0':
-    resolution: {integrity: sha512-MznflChbjaYnH25wlPoORlZQXdw2IqlrxsKVJirHFRAvkhhqmFj89jfn/I8psXdYCR56k8LQfGl3zVyqlRXugA==}
+  '@libmedia/cheap@1.3.1':
+    resolution: {integrity: sha512-bCbYDCBinaVlaTy4vBjUoIJyCThK9JzVWEPZYZeJkHUxNKZ5g5BZ5hlft/nmS/c7ojaEyHMaRGOUNZ72nA7f6A==}
 
-  '@libmedia/common@2.2.0':
-    resolution: {integrity: sha512-ScNUKvmpfNn4zOZItFY78K0Nnkb404hE5suPLe2x8rVb8/BN1avXfyOudZo23aO518a4ERUK7NrFuadsK5ZxzA==}
+  '@libmedia/common@2.3.0':
+    resolution: {integrity: sha512-fD8v6oDs2EeD+/BU6jhsuPF5MTJx2f18+avhTB7gTgkpQDPzrgpCz6e8qHJDuWA+rbNQA89hwMTBOhzL6b8HEQ==}
 
   '@manypkg/find-root@1.1.0':
     resolution: {integrity: sha512-mki5uBvhHzO8kYYix/WRy2WX8S3B5wdVSc9D6KcU5lQNglP2yt58/VfLuAK49glRXChosY8ap2oJ1qgma3GUVA==}
@@ -6364,91 +6367,91 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@libmedia/audioresample@1.2.0':
+  '@libmedia/audioresample@1.3.1':
     dependencies:
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/audiostretchpitch@1.2.0':
+  '@libmedia/audiostretchpitch@1.3.1':
     dependencies:
-      '@libmedia/cheap': 1.2.0
+      '@libmedia/cheap': 1.3.1
 
-  '@libmedia/avcodec@1.2.0':
+  '@libmedia/avcodec@1.3.1':
     dependencies:
-      '@libmedia/avformat': 1.2.0
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avformat': 1.3.1
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avformat@1.2.0':
+  '@libmedia/avformat@1.3.1':
     dependencies:
-      '@libmedia/avcodec': 1.2.0
-      '@libmedia/avprotocol': 1.2.0
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avcodec': 1.3.1
+      '@libmedia/avprotocol': 1.3.1
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avnetwork@1.2.0':
+  '@libmedia/avnetwork@1.3.1':
     dependencies:
-      '@libmedia/avformat': 1.2.0
-      '@libmedia/avprotocol': 1.2.0
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avformat': 1.3.1
+      '@libmedia/avprotocol': 1.3.1
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avpipeline@1.2.0':
+  '@libmedia/avpipeline@1.3.1':
     dependencies:
-      '@libmedia/audioresample': 1.2.0
-      '@libmedia/audiostretchpitch': 1.2.0
-      '@libmedia/avcodec': 1.2.0
-      '@libmedia/avformat': 1.2.0
-      '@libmedia/avnetwork': 1.2.0
-      '@libmedia/avprotocol': 1.2.0
-      '@libmedia/avrender': 1.2.0
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/audioresample': 1.3.1
+      '@libmedia/audiostretchpitch': 1.3.1
+      '@libmedia/avcodec': 1.3.1
+      '@libmedia/avformat': 1.3.1
+      '@libmedia/avnetwork': 1.3.1
+      '@libmedia/avprotocol': 1.3.1
+      '@libmedia/avrender': 1.3.1
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avplayer@1.2.2':
+  '@libmedia/avplayer@1.3.1':
     dependencies:
-      '@libmedia/audioresample': 1.2.0
-      '@libmedia/audiostretchpitch': 1.2.0
-      '@libmedia/avcodec': 1.2.0
-      '@libmedia/avformat': 1.2.0
-      '@libmedia/avnetwork': 1.2.0
-      '@libmedia/avpipeline': 1.2.0
-      '@libmedia/avprotocol': 1.2.0
-      '@libmedia/avrender': 1.2.0
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/audioresample': 1.3.1
+      '@libmedia/audiostretchpitch': 1.3.1
+      '@libmedia/avcodec': 1.3.1
+      '@libmedia/avformat': 1.3.1
+      '@libmedia/avnetwork': 1.3.1
+      '@libmedia/avpipeline': 1.3.1
+      '@libmedia/avprotocol': 1.3.1
+      '@libmedia/avrender': 1.3.1
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
       ass-compiler: 0.1.16
       assjs: 0.1.4(patch_hash=qchb5ko3yitbbv6cbiybzmjn3y)
 
-  '@libmedia/avprotocol@1.2.0':
+  '@libmedia/avprotocol@1.3.1':
     dependencies:
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avrender@1.2.0':
+  '@libmedia/avrender@1.3.1':
     dependencies:
-      '@libmedia/avutil': 1.2.0
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/avutil': 1.3.1
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/avutil@1.2.0':
+  '@libmedia/avutil@1.3.1':
     dependencies:
-      '@libmedia/cheap': 1.2.0
-      '@libmedia/common': 2.2.0
+      '@libmedia/cheap': 1.3.1
+      '@libmedia/common': 2.3.0
 
-  '@libmedia/cheap@1.2.0':
+  '@libmedia/cheap@1.3.1':
     dependencies:
-      '@libmedia/common': 2.2.0
+      '@libmedia/common': 2.3.0
       commander: 13.1.0
 
-  '@libmedia/common@2.2.0': {}
+  '@libmedia/common@2.3.0': {}
 
   '@manypkg/find-root@1.1.0':
     dependencies:

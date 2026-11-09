@@ -14,6 +14,7 @@
       "inputs": ["package.json"]
     },
     "@115master/monkey#build": {
+      "cache": false,
       "dependsOn": ["^build"],
       "env": ["VITE_*", "ANALYZE"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
@@ -41,6 +42,7 @@
       "outputs": ["storybook-static/**"]
     },
     "@115master/monkey#build-storybook": {
+      "cache": false,
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": ["storybook-static/**"]
@@ -80,6 +82,29 @@
       "dependsOn": ["build"],
       "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/monkey#test": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/monkey#test:stories": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["VITEST_STORYBOOK"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/monkey#test:stories:ci": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["VITEST_STORYBOOK"],
+      "inputs": ["$TURBO_DEFAULT$"]
+    },
+    "@115master/monkey#test:coverage": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["coverage/**"]
     },
     "test:watch": {
       "dependsOn": ["^build"],

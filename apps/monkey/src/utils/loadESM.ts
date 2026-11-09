@@ -9,6 +9,7 @@ import { CDN_BASE_URL } from '@/constants'
  * @param params.version 版本
  * @param params.path 路径
  * @param params.varName 变量名
+ * @param params.moduleUrl 可选的 ESM 资源地址
  * @returns 包含默认导出与具名导出的 ESM 模块命名空间
  */
 export async function loadESM<T>({
@@ -16,11 +17,14 @@ export async function loadESM<T>({
   version,
   path,
   varName,
+  moduleUrl,
 }: {
   pkgName: string
   version?: string
   path: string
   varName: string
+  /** 已准备的 ESM 资源；省略时按包名从 CDN 加载。 */
+  moduleUrl?: string
 }): Promise<T> {
   if (!version) {
     if (pkgName in pkg.dependencies) {
@@ -32,7 +36,7 @@ export async function loadESM<T>({
   }
   /** 创建一个动态导入的脚本 */
   const importScript = `
-      import * as ${varName} from "${CDN_BASE_URL}/npm/${pkgName}@${version}/${path}";
+      import * as ${varName} from ${JSON.stringify(moduleUrl ?? `${CDN_BASE_URL}/npm/${pkgName}@${version}/${path}`)};
       window.${varName} = ${varName};
   `
 
