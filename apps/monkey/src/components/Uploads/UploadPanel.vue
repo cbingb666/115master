@@ -61,9 +61,6 @@
       <Empty v-if="!groups.length" :description="`暂无${category.label}`" size="lg" class="py-8" />
       <article v-for="(group, index) in groups" :key="group.id" class="-mx-[var(--upload-panel-gutter,0px)] px-[calc(var(--upload-panel-gutter,0px)+0.75rem)] py-3" :class="index % 2 === 1 && 'bg-base-content/[0.03]'" :aria-label="`上传批次 ${group.name}`">
         <div class="flex items-start gap-2">
-          <span class="ui-text-muted flex size-8 shrink-0 items-center justify-center">
-            <Icon :name="group.single ? I.FILE_UPLOAD : I.NEW_FOLDER" size="sm" aria-hidden="true" />
-          </span>
           <div class="min-w-0 flex-1">
             <div class="flex min-h-8 items-center gap-2">
               <p v-if="group.single" class="min-w-0 flex-1 truncate text-sm font-medium" :title="group.items[0].name">
@@ -151,7 +148,7 @@
             <div v-if="!group.single" class="flex justify-between gap-2">
               <span class="min-w-0 text-sm break-all">{{ task.name }}</span><span class="ui-text-muted shrink-0 text-xs">{{ label(task) }}</span>
             </div>
-            <p v-if="task.path !== task.name" class="ui-text-muted mt-1 text-xs break-all" :class="group.single && 'ml-10'">
+            <p v-if="task.path !== task.name" class="ui-text-muted mt-1 text-xs break-all">
               原路径：{{ task.path }}
             </p>
             <progress v-if="['hashing', 'uploading', 'paused'].includes(task.status) && !task.directory" class="progress progress-primary mt-2 w-full" :aria-label="`${labels[task.status]} ${task.name}`" :value="task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed" :max="Math.max(1, task.size)" />
