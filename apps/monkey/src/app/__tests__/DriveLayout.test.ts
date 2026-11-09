@@ -173,6 +173,46 @@ it('切换文件夹时保留侧栏节点和滚动位置', async () => {
   expect(sider.scrollTop).toBe(120)
 })
 
+it('翻页请求期间保持分页器可见，返回后更新页码', async () => {
+  localStorage.setItem('115Master_file_page_size', '1')
+  const result = { state: true, data: [], count: 3, path: [] }
+  let resolvePage!: (value: typeof result) => void
+  api.getFilesWithFallback.mockResolvedValueOnce(result).mockImplementationOnce(() => new Promise((resolve) => {
+    resolvePage = resolve
+  }))
+  const root = await mount('/drive/0')
+  const dock = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-bottom]')
+  await vi.waitFor(() => expect(dock()?.dataset.appDriveBottom).toBe('pagination'))
+  const pagination = dock()!.querySelector('[data-ui-pagination]')
+  dock()!.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+  await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2))
+  expect(dock()?.dataset.appDriveBottom).toBe('pagination')
+  expect(dock()?.querySelector('[data-ui-pagination]')).toBe(pagination)
+  resolvePage(result)
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="文件内容"]')?.getAttribute('aria-busy')).toBe('false'))
+  await vi.waitFor(() => expect(dock()?.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
+})
+
+it('搜索结果翻页期间保持分页器可见', async () => {
+  localStorage.setItem('115Master_file_page_size', '1')
+  const result = { state: true, data: [], count: 3, path: [] }
+  let resolvePage!: (value: typeof result) => void
+  api.searchFiles.mockResolvedValueOnce(result).mockImplementationOnce(() => new Promise((resolve) => {
+    resolvePage = resolve
+  }))
+  const root = await mount('/drive/search/0?keyword=旅行')
+  const dock = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-bottom]')
+  await vi.waitFor(() => expect(dock()?.dataset.appDriveBottom).toBe('pagination'))
+  const pagination = dock()!.querySelector('[data-ui-pagination]')
+  dock()!.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+  await vi.waitFor(() => expect(resolvePage).toBeDefined())
+  expect(dock()?.dataset.appDriveBottom).toBe('pagination')
+  expect(dock()?.querySelector('[data-ui-pagination]')).toBe(pagination)
+  resolvePage(result)
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="文件内容"]')?.getAttribute('aria-busy')).toBe('false'))
+  expect(dock()?.querySelector('[aria-current="page"]')?.textContent).toBe('2')
+})
+
 it('侧栏分组可独立折叠，切换路由和重新挂载后保留选择', async () => {
   const root = await mount('/drive/0')
   const region = root.querySelector<HTMLElement>('[role="region"][aria-label="快捷入口和标签"]')!
@@ -1034,6 +1074,33 @@ it.each(['/drive/42', '/drive/star/0'])('%s 的页头刷新按钮显示最新文
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('刷新后的目录'))
   expect(refresh!.disabled).toBe(false)
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(2)
+})
+
+it('文件浏览器翻页加载期间保持分页器可见', async () => {
+  localStorage.setItem('115Master_file_page_size', '1')
+  const result = { state: true, data: [], count: 3, path: [{ cid: '42', name: '目录' }] }
+  let resolvePage!: (value: typeof result) => void
+  api.getFilesWithFallback.mockImplementation(params => params.nf === '1' && params.offset === 1
+    ? new Promise(resolve => resolvePage = resolve)
+    : Promise.resolve(result))
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => void browser.pick({ intent: 'move', initialCid: '42' }) }, '选择目录')
+    },
+  })
+  const root = await mount('/drive/42', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择目录')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-file-browser-pagination]')).not.toBeNull())
+  const pagination = document.querySelector('[data-file-browser-pagination]')!
+  pagination.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+  await vi.waitFor(() => expect(resolvePage).toBeDefined())
+  expect(document.querySelector('[data-file-browser-pagination]')).toBe(pagination)
+  resolvePage({ ...result, count: 2 })
+  await vi.waitFor(() => expect(pagination.querySelector('input[aria-label="跳转到页码"]')?.getAttribute('placeholder')).toBe('2/2'))
+  expect(pagination.querySelector('[aria-current="page"]')?.textContent).toBe('2')
+  ;[...pagination.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
+  await vi.waitFor(() => expect(document.body.contains(pagination)).toBe(false))
 })
 
 it('文件浏览器页头刷新当前目录', async () => {

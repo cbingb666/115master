@@ -322,9 +322,16 @@ const FileBrowserView = defineComponent({
         props.currentPathRef.value = path
     }, { immediate: true })
 
-    watch([explorer.total, () => props.active], ([total, active]) => {
+    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
+      const key = JSON.stringify([source.area.value, source.cid.value, keyword.value.trim(), mode.value, size.value])
+      return {
+        key,
+        total: explorer.loading.value && previous?.key === key ? previous.total : explorer.total.value,
+      }
+    })
+    watch([paginationState, () => props.active], ([pagination, active]) => {
       if (active && props.total)
-        props.total.value = total
+        props.total.value = pagination.total
     }, { immediate: true })
 
     function handleClickLocation(cid: string) {

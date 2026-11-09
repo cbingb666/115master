@@ -86,7 +86,7 @@ const TrashContent = defineComponent({
         onSelect: () => confirm('delete', chosen.value),
       },
     ]])
-    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && !loading.value && total.value > size.value ? 'pagination' : null)
+    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && total.value > size.value ? 'pagination' : null)
     let generation = 0
     let disposed = false
     let verification = 0

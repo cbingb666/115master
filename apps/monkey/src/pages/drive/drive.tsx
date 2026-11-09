@@ -1102,10 +1102,18 @@ const Drive = defineComponent({
       )
     }
 
+    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
+      const { page: _page, ...filters } = store.query
+      const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
+      return {
+        key,
+        total: store.loading && previous?.key === key ? previous.total : store.total,
+      }
+    })
     const bottomMode = computed(() => {
       if (selectMode.value && store.selection.count > 0)
         return 'actions'
-      if (paginated.value && !store.loading && store.pageCount > 1)
+      if (paginated.value && paginationState.value.total > store.query.size)
         return 'pagination'
       return null
     })
@@ -1124,7 +1132,7 @@ const Drive = defineComponent({
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
                     pageSizeOptions={[...new Set([...PAGINATION_DEFAULT_PAGE_SIZE_OPTIONS, store.query.size])].sort((a, b) => a - b)}
-                    total={store.total}
+                    total={paginationState.value.total}
                     labels={PAGINATION_LABELS}
                     onCurrentPageChange={store.changePage}
                     onPageSizeChange={store.changeSize}

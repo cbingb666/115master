@@ -554,6 +554,25 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('1000'))
   })
 
+  it('翻页请求期间保持分页器可见，请求完成后更新页码', async () => {
+    const first = response(files, '90')
+    let resolvePage!: (value: typeof first) => void
+    api.getRbList.mockResolvedValueOnce(first).mockImplementationOnce(() => new Promise((resolve) => {
+      resolvePage = resolve
+    }))
+    const root = mount()
+    await vi.waitFor(() => expect(root.querySelector('[data-ui-pagination]')).not.toBeNull())
+    const pagination = root.querySelector('[data-ui-pagination]')!
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(resolvePage).toBeDefined())
+    expect(root.querySelector<HTMLElement>('[data-app-drive-bottom]')?.dataset.appDriveBottom).toBe('pagination')
+    expect(root.querySelector('[data-ui-pagination]')).toBe(pagination)
+    expect(pagination.closest('fieldset')?.disabled).toBe(true)
+    resolvePage(first)
+    await vi.waitFor(() => expect(pagination.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
+    expect(pagination.closest('fieldset')?.disabled).toBe(false)
+  })
+
   it('其他页面更新每页数量偏好后，重新加载第一页并清除旧选择', async () => {
     localStorage.setItem('115Master_file_page_size', '500')
     api.getRbList.mockResolvedValue(response(files, '2000'))
