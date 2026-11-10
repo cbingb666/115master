@@ -11,6 +11,7 @@ import PKG from './package.json'
 import { inlineConstEnums } from './plugins/constEnums'
 import { devConfig } from './plugins/dev'
 import { getLibmediaFsAllow } from './plugins/localLibmedia'
+import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
@@ -38,6 +39,7 @@ export default defineConfig({
   },
   server: { ...dev?.server, fs: { allow: getLibmediaFsAllow() } },
   plugins: [
+    playerCoreMetadataPlugin(),
     inlineConstEnums(),
     mkcert(),
     vueJsx(),

@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { inlineConstEnums } from '../plugins/constEnums'
 import { getLibmediaFsAllow } from '../plugins/localLibmedia'
+import { playerCoreMetadataPlugin } from '../plugins/playerCoreMetadata'
 
 export default defineConfig({
   server: { fs: { allow: getLibmediaFsAllow() } },
@@ -19,6 +20,7 @@ export default defineConfig({
     exclude: ['@libmedia/avplayer'],
   },
   plugins: [
+    playerCoreMetadataPlugin(),
     inlineConstEnums(),
     vueJsx(),
     tailwindcss(),

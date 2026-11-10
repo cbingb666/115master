@@ -2,6 +2,7 @@ import type { PreferenceSection } from './sections'
 import { Button } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { getCurrentInstance, onBeforeUnmount } from 'vue'
 import { DRIVE_LIST_MODE_KEY } from '@/hooks/useDriveListMode'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
@@ -186,6 +187,60 @@ export const Shortcuts = Default.extend({
 export const About = Default.extend({
   name: '关于',
   args: { section: ['about'] },
+})
+
+About.test('shows core versions and seven-character commit links on desktop and at 320px', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    for (const width of [960, 320]) {
+      await page.viewport(width, 740)
+      await userEvent.click(within(canvasElement).getByRole('button', { name: '打开偏好设置' }))
+      const dialog = await body.findByRole('dialog')
+      await waitFor(async () => {
+        await expect(dialog).toBeVisible()
+        await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+      })
+      const canvas = within(dialog)
+      const cores = canvas.getByRole('region', { name: '播放内核' })
+      const info = within(cores)
+      for (const name of ['Native', 'HLS.js', 'xgplayer-mp4', 'AvPlayer'])
+        await expect(info.getByText(name, { exact: true })).toBeVisible()
+      await expect(info.getByText('浏览器内置')).toBeVisible()
+      await expect(info.getByText('含本地补丁')).toBeVisible()
+      await expect(info.getByText('上游提交')).toBeVisible()
+      await expect(info.getAllByRole('link')).toHaveLength(playerCoreMetadata.filter(core => core.commitUrl).length)
+      for (const core of playerCoreMetadata) {
+        await expect(info.getByText(`v${core.version}`, { exact: true })).toBeVisible()
+        await expect(info.getByText(core.commit.slice(0, 7), { exact: true })).toHaveTextContent(/^[a-f0-9]{7}$/)
+        if (!core.commitUrl) {
+          await expect(info.queryByRole('link', { name: new RegExp(core.name) })).not.toBeInTheDocument()
+          continue
+        }
+        const link = info.getByRole('link', { name: `${core.name} ${core.upstream ? '上游提交' : 'Commit'} ${core.commit.slice(0, 7)}` })
+        await expect(link).toHaveTextContent(/^[a-f0-9]{7}$/)
+        await expect(link).toHaveAttribute('href', core.commitUrl)
+        await expect(link).toHaveAttribute('target', '_blank')
+        await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+        link.focus()
+        await expect(link).toHaveFocus()
+        const bounds = link.getBoundingClientRect()
+        await expect(bounds.left).toBeGreaterThanOrEqual(0)
+        await expect(bounds.right).toBeLessThanOrEqual(width)
+      }
+      await expect(cores.scrollWidth).toBeLessThanOrEqual(cores.clientWidth)
+      await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
+      await expect(canvas.getByRole('region', { name: '应用信息' })).toBeVisible()
+      for (const name of ['GitHub 主页', '提交反馈', '赞助'])
+        await expect(canvas.getByRole('link', { name })).toBeVisible()
+      await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+      await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
 })
 
 async function openAccountDialog(canvasElement: HTMLElement) {

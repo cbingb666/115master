@@ -8,6 +8,7 @@ import type {
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
 import { Button, Input, ResponsivePanel } from '@115master/ui'
+import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -273,6 +274,45 @@ const PreferencesContent = defineComponent({
                       </span>
                     </div>
                   </div>
+                </section>
+                <section aria-label="播放内核">
+                  <h3 class={preferenceStyles.sectionTitle}>播放内核</h3>
+                  <dl class={preferenceStyles.group}>
+                    <div class={[preferenceStyles.row, 'flex-wrap']}>
+                      <dt class={preferenceStyles.label}>Native</dt>
+                      <dd class="ui-text-muted min-w-0 text-right text-xs">
+                        浏览器内置
+                      </dd>
+                    </div>
+                    {playerCoreMetadata.map(core => (
+                      <div key={core.name} class={[preferenceStyles.row, 'flex-wrap']}>
+                        <dt class={preferenceStyles.label}>{core.name}</dt>
+                        <dd class="ui-text-muted max-w-full min-w-0 text-right text-xs">
+                          <div class="break-all tabular-nums">
+                            v
+                            {core.version}
+                          </div>
+                          <div class="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-1">
+                            <span>{core.upstream ? '上游提交' : 'Commit'}</span>
+                            {core.commitUrl
+                              ? (
+                                  <a
+                                    class="link font-mono"
+                                    href={core.commitUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`${core.name} ${core.upstream ? '上游提交' : 'Commit'} ${core.commit.slice(0, 7)}`}
+                                  >
+                                    {core.commit.slice(0, 7)}
+                                  </a>
+                                )
+                              : <code>{core.commit.slice(0, 7)}</code>}
+                          </div>
+                          {core.patched && <div class="mt-1">含本地补丁</div>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
                 </section>
                 <section aria-label="相关链接">
                   <h3 class={preferenceStyles.sectionTitle}>相关链接</h3>
