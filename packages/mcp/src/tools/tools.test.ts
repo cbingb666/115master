@@ -139,3 +139,17 @@ it('accepts an archive password only through the local confirmation page', async
   expect(context.authorize).toHaveBeenCalledExactlyOnceWith({ kind: 'archive_extract', pick_code: 'fixture' })
   expect(request.post).not.toHaveBeenCalled()
 })
+
+it('bounds explicit page sizes and the search window before making a request', async () => {
+  const { request, tool } = setup()
+  await expect(tool('files_list').run({ limit: 1151 })).rejects.toThrow()
+  await expect(tool('shortcuts_list').run({ limit: 1151 })).rejects.toThrow()
+  await expect(tool('offline_paths').run({ limit: 1151 })).rejects.toThrow()
+  await expect(tool('archive_list').run({ pick_code: 'fixture', page_count: 1000 })).rejects.toThrow()
+  await expect(tool('files_search').run({ search_value: 'fixture', offset: 9900 })).rejects.toThrow('Narrow your search')
+  await expect(tool('labels_files').run({ file_label: '1', offset: 9900 })).rejects.toThrow('Narrow your search')
+  expect(request.get).not.toHaveBeenCalled()
+
+  await tool('files_search').run({ search_value: 'fixture', offset: 9900, limit: 100 })
+  expect(request.get).toHaveBeenCalledTimes(1)
+})

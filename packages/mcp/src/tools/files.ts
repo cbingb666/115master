@@ -2,7 +2,7 @@ import type { BusinessToolContext } from './definition.ts'
 import { Api } from '@115master/drive115'
 import { z } from 'zod'
 import { create, defineTool, readOnly, remove, update } from './definition.ts'
-import { bit, empty, id, ids, indexed, json, nonemptyText, nonnegativeInteger, pagination, pickcode, positiveInteger, sorting } from './schemas.ts'
+import { bit, empty, id, ids, indexed, json, nonemptyText, nonnegativeInteger, pageLimit, pagination, pickcode, positiveInteger, searchWindowCheck, sorting, withinSearchWindow } from './schemas.ts'
 
 const list = z.strictObject({
   ...pagination,
@@ -44,11 +44,11 @@ const search = z.strictObject({
 }).refine(input => Boolean(input.search_value.trim() || input.date || input.file_label), {
   message: 'Provide search_value, date, or file_label',
   path: ['search_value'],
-})
+}).refine(withinSearchWindow, searchWindowCheck)
 
 const optionalPagination = z.strictObject({
   offset: nonnegativeInteger.optional(),
-  limit: positiveInteger.optional(),
+  limit: pageLimit.optional(),
 })
 
 const history = z.strictObject({
@@ -60,7 +60,7 @@ export function fileTools(context: BusinessToolContext) {
   return [
     defineTool({
       name: 'files_list',
-      description: 'List files and folders in a directory, with compatibility fallback.',
+      description: 'List files and folders in a directory.',
       ...readOnly,
       inputSchema: list,
       run: (input, signal) => context.drive.file.getFilesWithFallback(input, signal),

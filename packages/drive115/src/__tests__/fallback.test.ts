@@ -129,6 +129,19 @@ describe('fileApiClient.getFilesWithFallback', () => {
     expect(fetchRequest.get).toHaveBeenCalledTimes(2)
   })
 
+  it.each([1, 429])('can suppress APS fallback for upstream code %s', async (errNo) => {
+    const fetchRequest = createMockRequest(vi.fn().mockImplementation(() => jsonResponse({ state: false, errNo })))
+    const client = new FileApiClient({
+      fetchRequest,
+      proApiRequest: fetchRequest,
+      crypto115: new Crypto115(),
+      allowFileFallback: () => false,
+    })
+
+    await expect(client.getFilesWithFallback({} as never)).resolves.toMatchObject({ state: false, code: errNo })
+    expect(fetchRequest.get).toHaveBeenCalledTimes(1)
+  })
+
   it('throws when both primary and fallback fail', async () => {
     const fetchRequest = createMockRequest(
       vi.fn().mockImplementation(() => jsonResponse({

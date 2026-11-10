@@ -1,23 +1,46 @@
 import { Crypto115, Drive115 } from '@115master/drive115'
 import { CookieJar } from 'tough-cookie'
+import { findRequestControlError } from './results.ts'
 import { NodeRequest } from './runtime/nodeRequest.ts'
+import { RequestControl, runWithBusinessRevision } from './runtime/requestControl.ts'
+import { SerialQueue } from './runtime/serialQueue.ts'
 import { SessionStore, SessionWriteCancelledError } from './runtime/sessionStore.ts'
 
-export function createDrive(jar: CookieJar, onCookiesChanged?: () => Promise<void>) {
-  const request = new NodeRequest(jar, { onCookiesChanged })
-  return { request, drive: new Drive115({ fetchRequest: request, proApiRequest: request, crypto115: new Crypto115() }) }
+export interface SessionStatus {
+  authenticated: boolean | null
+  userId?: string
+  verification?: 'deferred'
+  requestControl?: Awaited<ReturnType<RequestControl['status']>>
+}
+
+export function createDrive(jar: CookieJar, onCookiesChanged?: () => Promise<void>, control?: RequestControl, authentication = false) {
+  const request = new NodeRequest(jar, { onCookiesChanged, control, authentication })
+  return { request, drive: new Drive115({
+    fetchRequest: request,
+    proApiRequest: request,
+    crypto115: new Crypto115(),
+    allowFileFallback: () => false,
+    allowDownloadFallback: () => false,
+    strictPagination: true,
+    shouldRetryTransfer: (error) => {
+      const failure = findRequestControlError(error)
+      return !failure || (failure.code === 'REQUEST_FAILED' && failure.retryable)
+    },
+  }) }
 }
 
 /** Serialize local session transitions and reload credentials saved by a separate login command. */
 export class Session {
   readonly store: SessionStore
+  readonly control: RequestControl
   jar = new CookieJar()
   drive: Drive115
-  private queue: Promise<unknown> = Promise.resolve()
+  private readonly queue = new SerialQueue()
 
   constructor(readonly dataDir: string) {
     this.store = new SessionStore(dataDir)
-    this.drive = createDrive(this.jar).drive
+    this.control = new RequestControl(dataDir)
+    this.drive = createDrive(this.jar, undefined, this.control).drive
   }
 
   async reload() {
@@ -25,30 +48,39 @@ export class Session {
     const jar = this.jar
     this.drive = createDrive(jar, async () => {
       await this.store.update(jar)
-    }).drive
+    }, this.control).drive
   }
 
-  async exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(fn, fn)
-    this.queue = result.catch(() => undefined)
-    return result
+  exclusive<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.queue.run(fn, signal)
+  }
+
+  async business<T>(fn: () => Promise<T>, write: boolean, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted()
+    const revision = await this.control.checkBusiness(write)
+    return this.exclusive(async () => {
+      await this.control.checkBusiness(write, revision)
+      return runWithBusinessRevision(revision, fn)
+    }, signal)
   }
 
   async accept(jar: CookieJar, epoch: string | undefined, valid: () => boolean = () => true, refresh = false) {
-    const { drive } = createDrive(jar)
+    const authenticationRevision = await this.control.authenticationRevision()
+    const { drive } = createDrive(jar, undefined, this.control, true)
     const user = await drive.user.getUserAq()
     if (!user.state || !user.data?.uid)
       throw new Error('无法验证登录状态，请重新登录')
     await this.exclusive(async () => {
       if (!valid())
         throw new Error('登录请求已失效')
+      let acceptedEpoch = epoch
       try {
         if (refresh) {
           if (!await this.store.update(jar, valid, { epoch }))
             throw new Error('登录会话已改变，请重新发起验证')
         }
         else {
-          await this.store.save(jar, valid, { epoch })
+          acceptedEpoch = await this.store.save(jar, valid, { epoch })
         }
       }
       catch (error) {
@@ -57,25 +89,38 @@ export class Session {
         throw error
       }
       await this.reload()
+      await this.store.withLoginEpoch(acceptedEpoch, () => this.control.clearAuthentication(authenticationRevision))
     })
     return { authenticated: true, userId: String(user.data.uid) }
   }
 
-  async status() {
+  async status(signal?: AbortSignal): Promise<SessionStatus> {
     return this.exclusive(async () => {
       await this.reload()
+      const requestControl = await this.control.status()
       if (!(await this.jar.getCookies('https://my.115.com')).length)
-        return { authenticated: false }
-      const user = await this.drive.user.getUserAq()
-      return { authenticated: Boolean(user.state && user.data?.uid), ...(user.state && user.data?.uid ? { userId: String(user.data.uid) } : {}) }
-    })
+        return { authenticated: false, requestControl }
+      if (['rate', 'waf', 'probing', 'verify', 'relogin'].includes(requestControl.business.phase))
+        return { authenticated: null, verification: 'deferred' as const, requestControl }
+      let user
+      try {
+        user = await this.drive.user.getUserAq()
+      }
+      catch (error) {
+        const action = findRequestControlError(error)?.action
+        if (action === 'wait' || action === 'verify' || action === 'relogin')
+          return { authenticated: null, verification: 'deferred', requestControl: await this.control.status() }
+        throw error
+      }
+      return { authenticated: Boolean(user.state && user.data?.uid), ...(user.state && user.data?.uid ? { userId: String(user.data.uid) } : {}), requestControl: await this.control.status() }
+    }, signal)
   }
 
   async logout() {
     return this.exclusive(async () => {
       await this.store.clear()
       this.jar = new CookieJar()
-      this.drive = createDrive(this.jar).drive
+      this.drive = createDrive(this.jar, undefined, this.control).drive
       return { authenticated: false }
     })
   }

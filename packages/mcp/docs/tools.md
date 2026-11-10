@@ -1,6 +1,6 @@
 # 工具使用
 
-服务提供 68 个业务工具，以及 `auth_login`、`auth_verify`、`auth_status`、`auth_logout`、`uploads_list`、`operation_status`。准确参数由客户端发现的 `inputSchema` 提供；[覆盖表](api-coverage.md)列出全部现有 API 的对应关系。
+服务提供 68 个业务工具，以及 `auth_login`、`auth_verify`、`auth_status`、`auth_logout`、`uploads_list`、`operation_status`、`request_status`（共 75 个）。准确参数由客户端发现的 `inputSchema` 提供；[覆盖表](api-coverage.md)列出全部现有 API 的对应关系。
 
 ## 常见流程
 
@@ -11,6 +11,8 @@
 - 媒体：图片列表与信息、视频和字幕信息、HLS 信息及原文件下载。
 
 业务工具返回 `structuredContent.result`，并附带等价 JSON 文本。业务错误标记 `isError`；异常包含适用的 `code`、`action` 和 `retryable`。`retryable` 不代表已经自动重试；写操作失败应先查询远端结果。原始凭据字段不会进入结果。
+
+分页工具在 `result` 之外提供可选 `pagination`；搜索短页或不可靠计数不代表已读完。默认启用共享请求间隔与冷却，`request_status` 可查看本地状态。参数边界、恢复规则及错误字段见[请求频控与分页保护](request-control.md)。
 
 ## 安全密码确认
 

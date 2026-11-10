@@ -1,4 +1,5 @@
 import type { IRequest } from '@115master/shared'
+import type { Drive115CoreDeps } from '../core/deps.ts'
 import { Buffer } from 'node:buffer'
 import { createDecipheriv } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
@@ -8,11 +9,11 @@ import { BlobFileSource, MultipartUpload } from '../clients/upload/multipart-upl
 const initialized = { status: 1, pickcode: 'pending-pick', bucket: 'bucket', object: 'server/object', callback: { callback: '{"callbackUrl":"https://115.com/callback"}', callback_var: '{"x:pick_code":"pending-pick"}' } }
 const credentials = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
 
-function server() {
+function server(policy: Pick<Drive115CoreDeps, 'strictPagination' | 'shouldRetryTransfer'> = {}) {
   const request = vi.fn<IRequest['request']>()
   const transport = { request, get: request, post: request }
   const onError = vi.fn()
-  const client = new UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null!, onError })
+  const client = new UploadApiClient({ fetchRequest: transport, proApiRequest: transport, crypto115: null!, onError, ...policy })
   return { client, request, onError }
 }
 
@@ -247,6 +248,38 @@ it('recognizes the search endpoint resetting an exhausted offset to its first pa
   await expect(client.registered(session)).resolves.toBe('final')
 })
 
+it('does not infer a unique registration from a rewound page under strict pagination', async () => {
+  const { client, request } = server({ strictPagination: true })
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockImplementation(async () => Response.json({ state: true, offset: 0, count: 1, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: session.sha1, s: 3 }] }))
+  await expect(client.registered(session)).rejects.toThrow('搜索不完整')
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it.each([undefined, 1])('checks that a noninitial empty page confirms the search offset %s in strict mode', async (offset) => {
+  const { client, request } = server({ strictPagination: true })
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, offset: 0, data: [{ fid: '900', cid: '42', n: 'a.txt', pc: 'final', sha: session.sha1, s: 3 }] }))
+  request.mockResolvedValueOnce(Response.json({ state: true, count: 1, offset, data: [] }))
+  const registration = client.registered(session)
+  if (offset === undefined)
+    await expect(registration).rejects.toThrow('搜索不完整')
+  else
+    await expect(registration).resolves.toBe('final')
+  expect(request).toHaveBeenCalledTimes(2)
+})
+
+it('stops a registration search after 100 short pages', async () => {
+  const { client, request } = server()
+  const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
+  request.mockImplementation(async (_url, options) => {
+    const offset = Number(options?.params?.offset)
+    return Response.json({ state: true, offset, count: 10000, data: offset <= 100 ? [{ fid: String(offset + 1) }] : [] })
+  })
+  await expect(client.registered(session)).rejects.toThrow('搜索不完整')
+  expect(request).toHaveBeenCalledTimes(100)
+})
+
 it('leaves a capped search unconfirmed instead of assuming its only match is unique', async () => {
   const { client, request } = server()
   const session = { filename: 'a.txt', target: 'U_1_42', pickcode: 'pending-pick', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', filesize: 3 }
@@ -336,4 +369,29 @@ it('reuses a verified immutable Blob source without reading its contents twice',
   const upload = new MultipartUpload({ source, filename: 'a.txt', userid: '1', target: 'U_1_42', client })
   await expect(upload.start()).resolves.toMatchObject({ pickcode: 'instant' })
   expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('stops OSS part restoration when the cursor repeats', async () => {
+  const { client, request } = server()
+  const session = { version: 1 as const, filename: 'a.txt', filesize: 3, userid: '1', target: 'U_1_42', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', bucket: 'bucket', object: 'server/object', pickcode: 'pending-pick', callback: initialized.callback, uploadId: 'session', partSize: 8388608, parts: [], phase: 'uploading' as const }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  const page = '<ListPartsResult><IsTruncated>true</IsTruncated><NextPartNumberMarker>1</NextPartNumberMarker></ListPartsResult>'
+  request.mockResolvedValueOnce(new Response(page))
+  request.mockResolvedValueOnce(new Response(page))
+  const upload = await MultipartUpload.resume(session, new BlobFileSource(new Blob(['abc'])), client)
+  await expect(upload.start()).rejects.toThrow('分片分页响应无效')
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+it('does not retry an upload part when the transport policy blocks retry', async () => {
+  const { client, request } = server({ shouldRetryTransfer: () => false })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<InitiateMultipartUploadResult><UploadId>session</UploadId></InitiateMultipartUploadResult>'))
+  request.mockRejectedValue(new Error('request blocked'))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).rejects.toThrow('request blocked')
+  expect(request).toHaveBeenCalledTimes(5)
 })

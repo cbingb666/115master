@@ -24,10 +24,33 @@ it('reloads and verifies a session saved by another instance, including a host-o
     })
     vi.stubGlobal('fetch', fetch)
 
-    expect(await session.status()).toEqual({ authenticated: true, userId: '123456' })
+    expect(await session.status()).toMatchObject({ authenticated: true, userId: '123456', requestControl: { business: { active: 0, intervalMs: 1500 } } })
     await writer.logout()
-    expect(await session.status()).toEqual({ authenticated: false })
+    expect(await session.status()).toMatchObject({ authenticated: false })
     expect(fetch).toHaveBeenCalledOnce()
+  }
+  finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('defers online status during shared cooldown and keeps it across logout and reload', async () => {
+  const directory = await mkdtemp(join(tmpdir(), '115-session-cooldown-'))
+  try {
+    const session = new Session(directory)
+    const jar = new CookieJar()
+    await jar.setCookie('UID=fixture-user; Secure; Path=/', 'https://my.115.com')
+    await session.store.save(jar)
+    const permit = await session.control.acquire({ lane: 'business', write: false })
+    await permit.complete({ kind: 'rate', statusCode: 429 })
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const other = new Session(directory)
+    await expect(other.status()).resolves.toMatchObject({ authenticated: null, verification: 'deferred', requestControl: { business: { phase: 'rate' } } })
+    await other.logout()
+    await session.reload()
+    await expect(session.control.status()).resolves.toMatchObject({ business: { phase: 'rate' } })
+    expect(fetch).not.toHaveBeenCalled()
   }
   finally {
     await rm(directory, { recursive: true, force: true })

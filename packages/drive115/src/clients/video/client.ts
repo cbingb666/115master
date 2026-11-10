@@ -2,6 +2,7 @@ import type { Drive115Response } from '../../core/response.ts'
 import type { Req, Res } from './index.ts'
 import type { DownloadResult, M3u8Item } from './model.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
+import { normalizeResponse } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { QUALITY_CODE_MAP } from './constant.ts'
@@ -22,7 +23,7 @@ export class VideoApiClient extends BaseApiClient {
 
     if (!res.state || !res.file_url) {
       throw new Drive115Error(
-        `服务器返回数据格式错误: ${JSON.stringify(res)}`,
+        '服务器返回了无效下载地址',
         Drive115ErrorCode.DecodeError,
       )
     }
@@ -40,22 +41,19 @@ export class VideoApiClient extends BaseApiClient {
   ): Promise<DownloadResult> {
     const { tm, encoded, encodedData: data } = this.proApiEncodeData({ pickcode })
 
-    const res = await this.handle<Res.FilesAppChromeDownurl>(
-      this.proApiRequest.post(
-        new URL(`/app/chrome/downurl?t=${tm}&c=9999`, URL_115.PRO_API).href,
-        {
-          body: data,
-        },
-      ).then(r => r.json()),
-    )
+    const result = await this.guard(this.postDecoded(
+      new URL(`/app/chrome/downurl?t=${tm}&c=9999`, URL_115.PRO_API).href,
+      { body: data },
+      async (response, observe) => {
+        const payload: unknown = await response.json()
+        observe(payload)
+        const res = normalizeResponse<Res.FilesAppChromeDownurl>(payload)
+        if (!res.state)
+          throw new Drive115Error('获取下载地址失败', Drive115ErrorCode.Unknown)
 
-    if (!res.state) {
-      throw new Drive115Error(`获取下载地址失败: ${JSON.stringify(res)}`, Drive115ErrorCode.Unknown)
-    }
-
-    const result = JSON.parse(
-      this.crypto115.m115_decode(res.data, encoded.key),
-    )
+        return JSON.parse(this.crypto115.m115_decode(res.data, encoded.key)) as Record<string, unknown>
+      },
+    ))
     const entries = Object.values(result)
     const parsed = DownloadResultSchema.safeParse(entries[0])
     if (!parsed.success) {
@@ -139,7 +137,9 @@ export class VideoApiClient extends BaseApiClient {
     try {
       return await this.proPostAppChromeDownurl(pickcode)
     }
-    catch {
+    catch (error) {
+      if (this.deps.allowDownloadFallback?.(error) === false)
+        throw error
       this.deps.logger?.warn('第一种获取下载链接失败')
       return await this.webApiFilesDownload(pickcode)
     }

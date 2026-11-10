@@ -73,7 +73,7 @@ export class ProtectedOperations {
     // Consume before any await. Failure must never automatically replay a destructive request.
     item.status = 'running'
     try {
-      item.result = await this.session.exclusive(async () => {
+      item.result = await this.session.business(async () => {
         signal.throwIfAborted()
         if (this.pending.get(item.id) !== item || item.expires <= Date.now()
           || await this.session.store.loginEpoch() !== item.epoch) {
@@ -92,7 +92,7 @@ export class ProtectedOperations {
           }
         })
         return success(result)
-      })
+      }, true, signal)
     }
     catch (error) {
       item.result = failure(error)

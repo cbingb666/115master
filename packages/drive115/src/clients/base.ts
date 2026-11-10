@@ -1,4 +1,4 @@
-import type { IRequest } from '@115master/shared'
+import type { IRequest, RequestOptions } from '@115master/shared'
 import type { z } from 'zod'
 import type { M115EncodeResult } from '../core/crypto.ts'
 import type { Drive115CoreDeps } from '../core/deps.ts'
@@ -28,13 +28,29 @@ export class BaseApiClient {
     return this.deps.proApiRequest
   }
 
+  protected async postDecoded<T>(
+    url: string,
+    options: RequestOptions,
+    decode: (response: Response, observe: (payload: unknown) => void) => Promise<T>,
+  ): Promise<T> {
+    const request = this.deps.proApiRequest
+    if (request.postDecoded)
+      return request.postDecoded(url, options, decode)
+
+    return decode(await request.post(url, options), () => {})
+  }
+
   /** 统一响应处理：normalizeResponse + 边界归一化 + onError 拦截 */
   protected async handle<T>(
     payload: Promise<unknown>,
     schema?: z.ZodType<T>,
   ): Promise<Drive115Response<T>> {
+    return this.guard(payload.then(raw => normalizeResponse<T>(raw, schema)))
+  }
+
+  protected async guard<T>(payload: Promise<T>): Promise<T> {
     try {
-      return normalizeResponse<T>(await payload, schema)
+      return await payload
     }
     catch (e) {
       const err = toDrive115Error(e)

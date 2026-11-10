@@ -95,7 +95,7 @@ export function mediaTools(context: BusinessToolContext) {
         file_name: z.string().default('').describe('Relative directory path inside the archive'),
         paths: z.literal('文件').default('文件'),
         next_marker: z.string().default(''),
-        page_count: positiveInteger.default(100),
+        page_count: positiveInteger.max(999).default(100),
       }),
       run: input => context.drive.extract.getExtractInfo(input),
     }),

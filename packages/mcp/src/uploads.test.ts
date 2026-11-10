@@ -7,6 +7,7 @@ import process from 'node:process'
 import { Core } from '@115master/drive115'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { success } from './results.ts'
+import { RequestControlError } from './runtime/requestControl.ts'
 import { Session } from './session.ts'
 import { Uploads } from './uploads.ts'
 
@@ -113,7 +114,7 @@ it.each(['another', 'longer fixture'])('keeps a failed resume record when the lo
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ state: true, data: { uid: 101 } })))
   const resumeId = randomUUID()
   const directory = join(session.dataDir, 'uploads')
-  await mkdir(directory, { recursive: true })
+  await mkdir(directory, { recursive: true, mode: 0o700 })
   await writeFile(join(directory, `${resumeId}.json`), JSON.stringify({
     version: 1,
     path,
@@ -187,16 +188,38 @@ it('rejects a live resume lock and recovers a lock left by an exited process', a
   const exitedPid = process.pid + 1
   await writeFile(join(lock, `${exitedPid}-${ownerId}`), '')
   const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+    if (pid === process.pid && signal === 0)
+      return true
     expect([pid, signal]).toEqual([exitedPid, 0])
     throw Object.assign(new Error('Fixture process exited'), { code: 'ESRCH' })
   })
   try {
     await expect(uploads.upload(input)).resolves.toMatchObject({ state: true, pickcode: 'fixture', instant: true })
-    expect(kill).toHaveBeenCalledTimes(1)
+    expect(kill.mock.calls.filter(([pid]) => pid === exitedPid)).toHaveLength(1)
   }
   finally {
     kill.mockRestore()
   }
   await expect(stat(lock)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await uploads.list()).toEqual([])
+})
+
+it('preserves cooldown timing and the upload resume record without retrying initialization', async () => {
+  const { root, session, uploads } = await setup()
+  const path = join(root, 'sample.txt')
+  await writeFile(path, 'fixture')
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ state: true, data: { uid: 101 } })))
+  const initialize = vi.spyOn(session.drive.upload, 'initialize').mockRejectedValue(new RequestControlError('RATE_LIMITED', 'fixture-private', {
+    action: 'wait',
+    retryable: true,
+    requestSent: true,
+    statusCode: 429,
+    retryAfterSeconds: 60,
+    resumeAt: '2030-01-01T00:01:00.000Z',
+  }))
+  const result = await uploads.upload({ path, cid: '0' })
+  expect(result).toMatchObject({ state: false, resumeId: expect.any(String), code: 'RATE_LIMITED', action: 'wait', retryAfterSeconds: 60, requestSent: true, message: expect.stringContaining('冷却') })
+  expect(JSON.stringify(result)).not.toContain('fixture-private')
+  expect(initialize).toHaveBeenCalledOnce()
+  expect(await uploads.list()).toHaveLength(1)
 })

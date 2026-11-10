@@ -1,12 +1,14 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
+import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { isPrivateIpv4 } from '@115master/shared/mcpBridge'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, it } from 'vitest'
+import { RequestControl } from './runtime/requestControl.ts'
 
 it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the built CLI', async (mode) => {
   const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-stdio-'))
@@ -19,8 +21,11 @@ it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the bu
     expect(tools.some(tool => tool.name === 'files_list')).toBe(true)
     expect(tools.some(tool => tool.name === 'files_upload')).toBe(false)
     expect(tools.some(tool => tool.name === 'auth_login')).toBe(true)
+    expect(tools.find(tool => tool.name === 'request_status')?.annotations?.readOnlyHint).toBe(true)
+    const frequency = await client.callTool({ name: 'request_status', arguments: {} })
+    expect(frequency.structuredContent).toMatchObject({ result: { business: { phase: 'normal', active: 0, intervalMs: 1500, writeIntervalMs: 3000 }, auth: { intervalMs: 2000 } } })
     const status = await client.callTool({ name: 'auth_status', arguments: {} })
-    expect(status.structuredContent).toEqual({ result: { authenticated: false } })
+    expect(status.structuredContent).toMatchObject({ result: { authenticated: false, requestControl: { business: { phase: 'normal' } } } })
     const login = await client.callTool({ name: 'auth_login', arguments: { method: 'page' } })
     const result = (login.structuredContent as Record<string, unknown>)?.result as { url: string }
     expect(result.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#/)
@@ -78,6 +83,46 @@ it('exposes password-free write tools and tracks local confirmation over stdio',
     expect(revoked.structuredContent).toMatchObject({ result: { status: 'expired' } })
   }
   finally {
+    await client.close()
+    await rm(dataDir, { recursive: true, force: true })
+  }
+}, 15000)
+
+it('returns structured cooldown errors and cancels queued calls over SDK stdio without late requests', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-sdk-control-'))
+  const cli = process.env.MCP_TEST_CLI || fileURLToPath(new URL('../dist/cli.js', import.meta.url))
+  const fixture = join(dataDir, 'fetch-fixture.mjs')
+  const calls = join(dataDir, 'fetch-calls.txt')
+  await writeFile(calls, '')
+  // All child-process fetches are isolated from the network, even if cancellation regresses.
+  await writeFile(fixture, `import { appendFile } from 'node:fs/promises'; globalThis.fetch = async () => { await appendFile(${JSON.stringify(calls)}, '1'); return Response.json({ state: true, data: [], count: 0, offset: 0 }); };`)
+  const control = new RequestControl(dataDir)
+  const permit = await control.acquire({ lane: 'business', write: false })
+  const client = new Client({ name: 'fixture-control', version: '1.0.0' })
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', fixture, cli, '--data-dir', dataDir], stderr: 'pipe' })
+  try {
+    await client.connect(transport)
+    const controller = new AbortController()
+    const cancelled = client.callTool({ name: 'files_list', arguments: { cid: '0' } }, { signal: controller.signal }).catch(error => error)
+    await setTimeout(150)
+    controller.abort()
+    expect(await cancelled).toBeInstanceOf(Error)
+    await permit.complete({ kind: 'success' })
+    await setTimeout(1800)
+    expect(await readFile(calls, 'utf8')).toBe('')
+
+    const successful = await client.callTool({ name: 'files_list', arguments: { cid: '0' } })
+    expect(successful.isError).not.toBe(true)
+    expect(successful.structuredContent).toMatchObject({ result: { state: true }, pagination: { mode: 'offset' } })
+    const blocked = await control.acquire({ lane: 'business', write: false })
+    await blocked.complete({ kind: 'rate', statusCode: 429 })
+    const rejected = await client.callTool({ name: 'folders_create', arguments: { pid: '0', cname: 'fixture-folder' } })
+    expect(rejected).toMatchObject({ isError: true, structuredContent: { error: { code: 'RATE_LIMITED', action: 'wait', requestSent: false, retryAfterSeconds: expect.any(Number), resumeAt: expect.any(String) } } })
+    expect((await client.callTool({ name: 'request_status', arguments: {} })).structuredContent).toMatchObject({ result: { business: { phase: 'rate', active: 0 } } })
+    expect(await readFile(calls, 'utf8')).toBe('1')
+  }
+  finally {
+    await permit.complete()
     await client.close()
     await rm(dataDir, { recursive: true, force: true })
   }

@@ -16,6 +16,7 @@ npm install -g @115master/mcp
 - [接入 Codex、Claude 与 DeepSeek Harness](docs/clients.md)
 - [登录、浏览器 bridge 与凭据管理](docs/authentication.md)
 - [工具使用与上传](docs/tools.md)
+- [请求频控与分页保护](docs/request-control.md)
 - [现有 API 覆盖表](docs/api-coverage.md)
 - [兼容性与故障排查](docs/troubleshooting.md)
 - [真实服务联调记录](docs/live-integration.md)

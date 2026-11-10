@@ -126,7 +126,7 @@ export class LocalServer {
           return this.session.store.load()
         })
       : new CookieJar()
-    this.attempts.set(token, { token, epoch, browserToken: randomToken(), expires: Date.now() + 15 * 60_000, method, verification, status: 'pending', busy: false, jar, api: createDrive(jar) })
+    this.attempts.set(token, { token, epoch, browserToken: randomToken(), expires: Date.now() + 15 * 60_000, method, verification, status: 'pending', busy: false, jar, api: createDrive(jar, undefined, this.session.control, true) })
     const url = method === 'page'
       ? `${this.base}/#${token}`
       : `https://115.com/web/lixian/master/#/mcp?${new URLSearchParams({ port: new URL(this.base).port, token })}`
@@ -218,7 +218,7 @@ export class LocalServer {
         json(response, 416, { error: 'Invalid range' })
         return
       }
-      const upstream = await new NodeRequest(resource.jar).request(resource.url, {
+      const upstream = await new NodeRequest(resource.jar, { control: this.session.control, media: true }).request(resource.url, {
         method: request.method,
         signal: controller.signal,
         headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) },
@@ -283,7 +283,9 @@ export class LocalServer {
         const source = kind === 'qrcode'
           ? attempt.api.drive.auth.getQrcodeImage(text.parse(url.searchParams.get('uid')), nonce)
           : attempt.api.drive.auth.getCaptchaImage(kind, z.coerce.number().int().min(0).max(9).parse(url.searchParams.get('id') || 0), nonce)
-        const upstream = await attempt.api.request.get(source)
+        const controller = new AbortController()
+        response.on('close', () => controller.abort())
+        const upstream = await attempt.api.request.get(source, { signal: controller.signal })
         response.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'image/png' })
         response.end(Buffer.from(await upstream.arrayBuffer()))
         return

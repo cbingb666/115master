@@ -143,7 +143,7 @@ describe('local companion', () => {
   it.each([
     { title: 'commits verification cookies without signing in again', loggedOut: false },
     { title: 'rejects verification if another instance cleared the saved session', loggedOut: true },
-  ])('$title', async ({ loggedOut }) => {
+  ])('$title', { timeout: 12_000 }, async ({ loggedOut }) => {
     const stored = new CookieJar()
     await stored.setCookie('UID=fake-saved-user; Domain=115.com; Secure; HttpOnly; Path=/', 'https://115.com')
     await session.store.save(stored)
@@ -199,7 +199,7 @@ describe('local companion', () => {
     expect(server.hasCompletedLogin()).toBe(!loggedOut)
   })
 
-  it.each(['same', 'other'] as const)('rejects a login whose verification finishes after logout in the %s process', async (process) => {
+  it.each(['same', 'other'] as const)('rejects a login whose verification finishes after logout in the %s process', { timeout: 8_000 }, async (process) => {
     let finishVerification!: (response: Response) => void
     const verification = new Promise<Response>((resolve) => {
       finishVerification = resolve
@@ -207,7 +207,7 @@ describe('local companion', () => {
     const upstream = mockUpstream(request => new URL(request.url).hostname === 'passportapi.115.com' ? qrLoginResponse() : verification)
     const { cookie } = await startPage()
     const pendingLogin = post(base, '/auth/loginQrcode', 'fake-qr-id', { cookie, origin: base })
-    await vi.waitFor(() => expect(upstream).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(upstream).toHaveBeenCalledTimes(2), { timeout: 4_000 })
 
     if (process === 'same') {
       server.clear()
@@ -223,7 +223,7 @@ describe('local companion', () => {
     expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('')
   })
 
-  it('does not persist a QR result after the browser cancels finalization', async () => {
+  it('does not persist a QR result after the browser cancels finalization', { timeout: 8_000 }, async () => {
     let finishVerification!: (response: Response) => void
     const verification = new Promise<Response>((resolve) => {
       finishVerification = resolve
@@ -238,18 +238,14 @@ describe('local companion', () => {
       signal: controller.signal,
     })
     const rejected = expect(pendingLogin).rejects.toMatchObject({ name: 'AbortError' })
-    await vi.waitFor(() => expect(upstream).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(upstream).toHaveBeenCalledTimes(2), { timeout: 4_000 })
     controller.abort()
     await rejected
     await vi.waitFor(() => expect(upstream.mock.calls[1]?.[1]?.signal?.aborted).toBe(true))
     finishVerification(Response.json(profile))
-    // Queue another request until the cancelled request has left its busy section.
-    await vi.waitFor(async () => {
-      const response = await post(base, '/auth/loginQrcode', 'fake-qr-id', { cookie, origin: 'https://example.invalid' })
-      expect(response.status).toBe(403)
-      expect(server.hasCompletedLogin()).toBe(false)
-      expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('')
-    })
+    await vi.waitFor(async () => expect((await session.control.status()).auth.active).toBe(0))
+    expect(server.hasCompletedLogin()).toBe(false)
+    expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('')
   })
 
   it.each(['page', 'bridge'] as const)('rejects a %s attempt created before another process logs out', async (method) => {

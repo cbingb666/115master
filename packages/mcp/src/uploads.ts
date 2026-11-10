@@ -105,6 +105,8 @@ export class Uploads {
         let { message } = error
         if (error.action === 'relogin' || error.action === 'verify')
           message += '，之后可使用 resumeId 和原文件恢复。'
+        else if (error.action === 'wait')
+          message += ' 冷却结束后，可使用 resumeId 和原文件恢复。'
         else if (error.retryable)
           message = '上传未完成，可使用 resumeId 和原文件恢复。'
         else

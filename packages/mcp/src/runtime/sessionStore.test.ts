@@ -97,6 +97,21 @@ describe('session store', () => {
     expect(await readdir(directory)).toEqual(['cookies.json'])
   })
 
+  it('only clears a local gate while the accepted login still owns the session', async () => {
+    const store = new SessionStore(directory)
+    const epoch = await store.save(new CookieJar())
+    let cleared = 0
+    await store.withLoginEpoch(epoch, async () => {
+      cleared++
+    })
+    expect(cleared).toBe(1)
+    await new SessionStore(directory).clear()
+    await store.withLoginEpoch(epoch, async () => {
+      cleared++
+    })
+    expect(cleared).toBe(1)
+  })
+
   it('reports corrupted session data without disclosing its contents', async () => {
     await writeFile(join(directory, 'cookies.json'), 'corrupted-secret', { mode: 0o600 })
     await expect(new SessionStore(directory).load()).rejects.toThrow(/^Cannot read the saved 115 session$/)

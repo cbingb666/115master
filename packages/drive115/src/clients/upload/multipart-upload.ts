@@ -3,6 +3,7 @@ import type { Initialized, RegisteredUpload } from './res.ts'
 import { sha1 } from '@noble/hashes/sha1'
 import { bytesToHex } from '@noble/hashes/utils'
 import { Drive115Error, Drive115ErrorCode, toDrive115Error } from '../../core/error.ts'
+import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 
 export type UploadState = 'idle' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'failed' | 'completed' | 'aborted'
 export interface Progress { completed: number, total: number, percent: number }
@@ -229,22 +230,31 @@ export class MultipartUpload {
   private async send(credentials: Awaited<ReturnType<UploadApiClient['credentials']>>, restore: boolean): Promise<RegisteredUpload> {
     const session = this.checkpoint!
     const signal = this.controller.signal
+    const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
     if (restore) {
       const parts: PartState[] = []
+      const seen = new Set<number>()
+      const paginationSignal = uploadPaginationSignal(signal)
       let marker = ''
+      let page = 0
       do {
-        const response = await this.options.client.transfer(session, credentials, 'GET', { uploadId: session.uploadId, ...(marker ? { 'part-number-marker': marker } : {}) }, { signal })
+        if (page++ >= MAX_UPLOAD_PAGINATION_PAGES)
+          throw new Drive115Error('分片分页超过页数上限', Drive115ErrorCode.DecodeError)
+        paginationSignal.throwIfAborted()
+        const response = await this.options.client.transfer(session, credentials, 'GET', { uploadId: session.uploadId, ...(marker ? { 'part-number-marker': marker } : {}) }, { signal: paginationSignal })
         const xml = await response.text()
+        paginationSignal.throwIfAborted()
         for (const match of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
           const number = Number(match[1].match(/<PartNumber>(\d+)<\/PartNumber>/)?.[1])
           const size = Number(match[1].match(/<Size>(\d+)<\/Size>/)?.[1])
           const etag = match[1].match(/<ETag>([^<]+)<\/ETag>/)?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
-          if (!Number.isSafeInteger(number) || number < 1 || size !== Math.min(session.partSize, session.filesize - (number - 1) * session.partSize) || !etag)
+          if (!Number.isSafeInteger(number) || number < 1 || number > count || seen.has(number) || size !== Math.min(session.partSize, session.filesize - (number - 1) * session.partSize) || !etag)
             throw new Drive115Error('服务端分片记录无效', Drive115ErrorCode.DecodeError)
+          seen.add(number)
           parts.push({ partNumber: number, size, etag })
         }
         const next = xml.includes('<IsTruncated>true</IsTruncated>') ? xml.match(/<NextPartNumberMarker>(\d+)<\/NextPartNumberMarker>/)?.[1] : ''
-        if (next === undefined || (next && Number(next) <= Number(marker)))
+        if (next === undefined || (next && (Number(next) <= Number(marker) || Number(next) > count)))
           throw new Drive115Error('分片分页响应无效', Drive115ErrorCode.DecodeError)
         marker = next
       } while (marker)
@@ -254,7 +264,6 @@ export class MultipartUpload {
     this.stateChanged('uploading')
     const confirmed = session.parts.reduce((sum, part) => sum + part.size, 0)
     this.onProgress?.({ completed: confirmed, total: session.filesize, percent: session.filesize ? confirmed / session.filesize * 100 : 0 })
-    const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
     for (let number = 1; number <= count; number++) {
       signal.throwIfAborted()
       if (session.parts.some(part => part.partNumber === number))
@@ -276,7 +285,7 @@ export class MultipartUpload {
           catch (error) {
             signal.throwIfAborted()
             const failure = toDrive115Error(error)
-            if (attempt >= 2 || (failure.statusCode && !failure.retryable))
+            if (attempt >= 2 || (failure.statusCode && !failure.retryable) || !this.options.client.shouldRetryTransfer(failure))
               throw failure
             if (failure.statusCode === 403)
               credentials = await this.options.client.credentials(signal)

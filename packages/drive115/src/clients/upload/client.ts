@@ -8,6 +8,7 @@ import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { multipartBodySize, multipartStream } from './multipart.ts'
 import { ossSign } from './oss-multipart.ts'
+import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 import { decode, encode } from './protocol.ts'
 
 /**
@@ -55,6 +56,10 @@ export class UploadApiClient extends BaseApiClient {
     })
   }
 
+  shouldRetryTransfer(error: unknown): boolean {
+    return this.deps.shouldRetryTransfer?.(error) ?? true
+  }
+
   async registered(session: Pick<UploadSession, 'target' | 'pickcode' | 'sha1' | 'filesize' | 'filename'>, signal?: AbortSignal) {
     return this.checked(async () => {
       const cid = /^U_1_(\d+)$/.exec(session.target)?.[1]
@@ -63,15 +68,21 @@ export class UploadApiClient extends BaseApiClient {
       let offset = 0
       const matches: string[] = []
       const seen = new Set<string>()
-      while (true) {
-        const result: Drive115Response<{ count: number, offset?: number, data: { fid?: string, cid?: string | number, n?: string, pc?: string, sha?: string, s?: number | string }[] }> = normalizeResponse(await this.proApiRequest.get(`${URL_115.WEB_API}/files/search`, { signal, params: { aid: 1, cid, search_value: session.sha1, offset, limit: 100, type: 0, show_dir: 0 } }).then(r => r.json()))
+      const paginationSignal = uploadPaginationSignal(signal)
+      const searchWindow = 10_000
+      for (let page = 0; page < MAX_UPLOAD_PAGINATION_PAGES && offset < searchWindow; page++) {
+        paginationSignal.throwIfAborted()
+        const result: Drive115Response<{ count: number, offset?: number, data: { fid?: string, cid?: string | number, n?: string, pc?: string, sha?: string, s?: number | string }[] }> = normalizeResponse(await this.proApiRequest.get(`${URL_115.WEB_API}/files/search`, { signal: paginationSignal, params: { aid: 1, cid, search_value: session.sha1, offset, limit: Math.min(100, searchWindow - offset), type: 0, show_dir: 0 } }).then(r => r.json()))
+        paginationSignal.throwIfAborted()
         if (!result.state || !Array.isArray(result.data) || !Number.isSafeInteger(Number(result.count)))
           throw new Drive115Error(result.message || '无法核对上传结果', Drive115ErrorCode.DecodeError)
         // 搜索 count 可能不准确；越界时服务端也可能重置到首页，需核对是否全是已读结果。
-        if (offset > 0 && result.offset === 0 && offset >= Number(result.count) && result.data.every(item => item.fid && seen.has(item.fid)))
+        if (!this.deps.strictPagination && offset > 0 && result.offset === 0 && offset >= Number(result.count) && result.data.every(item => item.fid && seen.has(item.fid)))
           return matches.length === 1 ? matches[0] : false
+        if (result.offset !== undefined && Number(result.offset) !== offset)
+          throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
         if (!result.data.length) {
-          if (offset < Number(result.count))
+          if (offset < Number(result.count) || (this.deps.strictPagination && offset > 0 && result.offset === undefined))
             throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
           return matches.length === 1 ? matches[0] : false
         }
@@ -89,10 +100,9 @@ export class UploadApiClient extends BaseApiClient {
             matches.push(item.pc)
         }
         offset += result.data.length
-        // 搜索只提供前 10,000 条，达到上限不能据此认定候选唯一。
-        if (offset >= 10000)
-          throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
       }
+      // 达到搜索上限或页数预算时，不能据此认定候选唯一。
+      throw new Drive115Error('上传结果搜索不完整，请稍后重试', Drive115ErrorCode.DecodeError)
     })
   }
 
@@ -119,17 +129,16 @@ export class UploadApiClient extends BaseApiClient {
   async initialize(params: Req.SampleInitUpload & { fileid: string, sign_key?: string, sign_val?: string }, signal?: AbortSignal) {
     const account = await this.account(params.userid, signal)
     const encoded = await encode({ ...params, userkey: account.userkey })
-    return this.handle<Res.Initialized>((async () => {
-      const response = await this.proApiRequest.post(`${URL_115.UPLB}/4.0/initupload.php?k_ec=${encodeURIComponent(encoded.ticket)}`, {
-        signal,
-        body: encoded.body,
-        responseType: 'arraybuffer',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': encoded.agent },
-      })
+    return this.handle<Res.Initialized>(this.postDecoded(`${URL_115.UPLB}/4.0/initupload.php?k_ec=${encodeURIComponent(encoded.ticket)}`, {
+      signal,
+      body: encoded.body,
+      responseType: 'arraybuffer',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': encoded.agent },
+    }, (response) => {
       if (!response.ok)
         throw new Drive115Error(`上传初始化失败（HTTP ${response.status}）`, Drive115ErrorCode.NetworkError)
       return decode(response)
-    })())
+    }))
   }
 
   /**

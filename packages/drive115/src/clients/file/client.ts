@@ -91,6 +91,9 @@ export class FileApiClient extends BaseApiClient {
     if (signal?.aborted)
       throw signal.reason ?? new DOMException('请求已取消', 'AbortError')
 
+    if (this.deps.allowFileFallback?.(primary) === false)
+      return primary
+
     const fallback = await this.handle<Res.Files>(
       this.apsGetNatsortFilesRaw(params, primary.order, primary.is_asc, signal),
     )

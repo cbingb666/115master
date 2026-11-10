@@ -1,7 +1,7 @@
 import type { BusinessToolContext } from './definition.ts'
 import { z } from 'zod'
 import { create, defineTool, readOnly, remove, update } from './definition.ts'
-import { bit, id, json, nonemptyText, nonnegativeInteger, pagination, positiveInteger, sorting } from './schemas.ts'
+import { bit, id, json, nonemptyText, nonnegativeInteger, pagination, positiveInteger, searchWindowCheck, sorting, withinSearchWindow } from './schemas.ts'
 
 const label = z.strictObject({
   name: nonemptyText,
@@ -89,7 +89,7 @@ export function tagTools(context: BusinessToolContext) {
         type: nonnegativeInteger.optional(),
         source: z.string().optional(),
         format: json.optional(),
-      }),
+      }).refine(withinSearchWindow, searchWindowCheck),
       run: input => context.drive.tag.getFilesByLabel(input),
     }),
   ]

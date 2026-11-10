@@ -177,6 +177,8 @@ it.each(['clear', 'expire'] as const)('%s revokes in-flight verification and pre
   }
   finish(Response.json({ state: true, data: { uid: 123456 } }))
   await response
+  // Closing the listener can finish the HTTP response before verification releases its permit.
+  await vi.waitFor(async () => expect((await session.control.status()).auth.active).toBe(0))
   expect(server.hasCompletedLogin()).toBe(false)
   expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('')
 })

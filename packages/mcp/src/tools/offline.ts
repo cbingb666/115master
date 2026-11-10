@@ -3,7 +3,7 @@ import type { BusinessToolContext } from './definition.ts'
 import { Core } from '@115master/drive115'
 import { z } from 'zod'
 import { create, defineTool, readOnly, remove } from './definition.ts'
-import { bit, empty, id, indexed, nonemptyText, nonnegativeInteger, positiveInteger } from './schemas.ts'
+import { bit, empty, id, indexed, nonemptyText, nonnegativeInteger, pageLimit, positiveInteger } from './schemas.ts'
 
 const taskPage = z.strictObject({ page: positiveInteger.optional() })
 const taskUrl = z.url({ protocol: /^(?:https?|ftp|magnet|ed2k|thunder)$/i })
@@ -41,7 +41,7 @@ export function offlineTools(context: BusinessToolContext) {
       name: 'offline_paths',
       description: 'List default destination directories for cloud downloads.',
       ...readOnly,
-      inputSchema: z.strictObject({ limit: positiveInteger.optional() }),
+      inputSchema: z.strictObject({ limit: pageLimit.optional() }),
       run: input => context.drive.offline.getOfflineDownloadPath(input),
     }),
     defineTool({

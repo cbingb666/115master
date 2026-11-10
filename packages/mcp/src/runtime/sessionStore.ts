@@ -104,19 +104,29 @@ export class SessionStore {
     }
   }
 
-  async save(jar: CookieJar, valid?: () => boolean, attempt?: LoginAttempt): Promise<void> {
+  async save(jar: CookieJar, valid?: () => boolean, attempt?: LoginAttempt): Promise<string> {
     try {
+      let epoch = ''
       await this.withWriteLock(async () => {
         if (attempt && loginEpoch(await this.readSnapshot()) !== attempt.epoch)
           throw new SessionWriteCancelledError()
-        await this.writeSnapshot(jar, valid)
+        epoch = await this.writeSnapshot(jar, valid)
       }, valid)
+      return epoch
     }
     catch (error) {
       if (error instanceof SessionWriteCancelledError)
         throw error
       throw new Error('Cannot save the 115 session')
     }
+  }
+
+  /** Run a local transition only while the accepted login still owns the saved session. */
+  async withLoginEpoch(epoch: string | undefined, action: () => Promise<void>): Promise<void> {
+    await this.withWriteLock(async () => {
+      if (loginEpoch(await this.readSnapshot()) === epoch)
+        await action()
+    })
   }
 
   /** Persist cookie refreshes only while their originating snapshot is current. */
@@ -144,7 +154,9 @@ export class SessionStore {
   async clear(): Promise<void> {
     try {
       // An empty snapshot retains the logout boundary for requests that started without credentials.
-      await this.withWriteLock(() => this.writeSnapshot(new CookieJar()))
+      await this.withWriteLock(async () => {
+        await this.writeSnapshot(new CookieJar())
+      })
     }
     catch {
       throw new Error('Cannot clear the saved 115 session')
@@ -175,7 +187,7 @@ export class SessionStore {
     }
   }
 
-  private async writeSnapshot(jar: CookieJar, valid?: () => boolean, epoch?: string): Promise<void> {
+  private async writeSnapshot(jar: CookieJar, valid?: () => boolean, epoch?: string): Promise<string> {
     const { cookies } = await jar.serialize()
     const revision = randomUUID()
     const snapshot: CookieSnapshot = { version: 1, revision, loginEpoch: epoch ?? revision, cookies }
@@ -192,6 +204,7 @@ export class SessionStore {
       assertWriteValid(valid)
       await rename(tempPath, this.cookiePath)
       this.revisions.set(jar, revision)
+      return snapshot.loginEpoch!
     }
     finally {
       await rm(tempPath, { force: true })

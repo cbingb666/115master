@@ -1,6 +1,7 @@
 import { Core } from '@115master/drive115'
 import { expect, it } from 'vitest'
 import { failure, success } from './results.ts'
+import { RequestControlError } from './runtime/requestControl.ts'
 
 it('filters nested credentials in both result representations while retaining business fields', () => {
   const response = success({
@@ -23,6 +24,22 @@ it('filters nested credentials in both result representations while retaining bu
   expect(response.structuredContent).toEqual(expected)
   expect(response.content).toEqual([{ type: 'text', text: JSON.stringify(expected) }])
   expect(response.isError).toBeUndefined()
+})
+
+it('retains safe control metadata through Drive115 wrappers without exposing raw errors', () => {
+  const control = new RequestControlError('RATE_LIMITED', 'fixture-cookie-never-print', {
+    action: 'wait',
+    retryable: true,
+    statusCode: 429,
+    requestSent: true,
+    retryAfterSeconds: 300,
+    resumeAt: '2030-01-01T00:05:00.000Z',
+  })
+  const wrapped = Core.toDrive115Error(control)
+  const response = failure(wrapped)
+  expect(response.structuredContent.error).toMatchObject({ code: 'RATE_LIMITED', action: 'wait', requestSent: true, retryAfterSeconds: 300, resumeAt: '2030-01-01T00:05:00.000Z' })
+  expect(response.structuredContent.error.message).toContain('先核对结果')
+  expect(JSON.stringify(response)).not.toContain('fixture-cookie')
 })
 
 it('marks a false Drive115 state as an error while preserving its status and retry metadata', () => {

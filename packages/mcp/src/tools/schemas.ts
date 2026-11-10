@@ -8,11 +8,23 @@ export const nonemptyText = z.string().min(1)
 export const bit = z.literal([0, 1])
 export const nonnegativeInteger = z.int().min(0)
 export const positiveInteger = z.int().min(1)
+export const pageLimit = positiveInteger.max(1150)
+export const defaultPageLimit = 115
+export const searchWindow = 10_000
 export const json = z.literal('json')
 
 export const pagination = {
   offset: nonnegativeInteger.default(0).describe('Zero-based item offset'),
-  limit: positiveInteger.default(115).describe('Maximum number of items to return'),
+  limit: pageLimit.default(defaultPageLimit).describe('Maximum number of items to return'),
+}
+
+export const searchWindowCheck = {
+  message: 'Search only supports the first 10,000 results. Narrow your search by directory, date, label, or query.',
+  path: ['offset'],
+}
+
+export function withinSearchWindow({ offset, limit }: { offset: number, limit: number }) {
+  return offset + limit <= searchWindow
 }
 
 export const sorting = {
