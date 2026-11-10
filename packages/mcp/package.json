@@ -1,0 +1,60 @@
+{
+  "name": "@115master/mcp",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "115Master MCP server with local login and browser session bridge",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cbingb666/115master.git",
+    "directory": "packages/mcp"
+  },
+  "bin": {
+    "115master-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist",
+    "docs"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs && vite build",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "dev": "pnpm --filter . run --parallel \"/^dev:(server|web)$/\"",
+    "clean": "rm -rf dist",
+    "dev:server": "node build.mjs --watch",
+    "dev:web": "vite build --watch"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "tough-cookie": "^6.0.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@115master/drive115": "workspace:*",
+    "@115master/login-ui": "workspace:*",
+    "@115master/shared": "workspace:*",
+    "@115master/tsconfig": "workspace:*",
+    "@115master/ui": "workspace:*",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@tailwindcss/vite": "4.2.2",
+    "@types/node": "^25.2.2",
+    "@vitejs/plugin-vue-jsx": "5.1.6",
+    "daisyui": "^5.6.16",
+    "esbuild": "^0.27.0",
+    "tailwindcss": "4.2.2",
+    "typescript": "^5.7.3",
+    "vite": "8.3.6",
+    "vitest": "^4.1.10",
+    "vue": "^3.5.13"
+  }
+}

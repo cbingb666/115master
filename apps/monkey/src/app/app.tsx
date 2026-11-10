@@ -39,7 +39,7 @@ const App = defineComponent({
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
-                <UploadHost />
+                {route.name !== 'mcp' && <UploadHost />}
                 <DriveHistoryHost />
               </ToastContainer>
               {import.meta.env.DEV && route.name !== 'video' && (

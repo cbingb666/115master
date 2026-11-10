@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { LoginView } from '@115master/login-ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     loginQrcode: vi.fn(),
     getQrcodeImage: vi.fn(() => 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
     getCaptchaSign: vi.fn(),
+    verifyCaptcha: vi.fn(),
     getCaptchaImage: vi.fn(() => 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
     sendSms: vi.fn(),
     isSmsCaptchaRequired: vi.fn(),
@@ -49,8 +51,10 @@ async function settle() {
 
 beforeEach(() => {
   mocks.auth.verify.mockReset()
+  mocks.auth.verifyCaptcha.mockReset()
   mocks.auth.sendSms.mockReset().mockResolvedValue({ state: true })
   mocks.auth.login.mockReset()
+  mocks.auth.loginQrcode.mockReset()
   mocks.auth.getQrcodeToken.mockReset().mockResolvedValue({
     uid: 'uid',
     time: '1',
@@ -150,4 +154,64 @@ it('从账号登录错误进入点选验证码，并携带选择结果重试', a
   })
 
   app.unmount()
+})
+
+it('离开扫码登录后不接收迟到的扫码认证结果', async () => {
+  let complete: ((outcome: unknown) => void) | undefined
+  mocks.auth.getQrcodeStatus.mockResolvedValueOnce({ status: 2 })
+  mocks.auth.loginQrcode.mockImplementationOnce(() => new Promise((resolve) => {
+    complete = resolve
+  }))
+
+  const root = document.createElement('div')
+  const app = createApp(LoginPage)
+  apps.push(app)
+  app.mount(root)
+  await vi.waitFor(() => expect(mocks.auth.loginQrcode).toHaveBeenCalledWith('uid', expect.any(AbortSignal)))
+
+  button(root, '账号登录')!.click()
+  expect(mocks.auth.loginQrcode.mock.calls[0]?.[1]?.aborted).toBe(true)
+  complete?.({ kind: 'success', raw: {} })
+  await settle()
+
+  expect(root.querySelector('[data-title]')?.textContent).toBe('登录 115')
+  expect(root.querySelector('[name="username"]')).not.toBeNull()
+})
+
+it('为现有会话提交四字安全验证码，失败后可以重试', async () => {
+  const result = { state: true, code: 0, message: '', raw: {} }
+  mocks.auth.verifyCaptcha.mockResolvedValueOnce({ state: false, message: '验证码错误' }).mockResolvedValueOnce(result)
+  const onVerified = vi.fn()
+  const onSuccess = vi.fn()
+  const root = document.createElement('div')
+  const app = createApp(LoginView, {
+    auth: mocks.auth,
+    reason: '安全验证',
+    verificationOnly: true,
+    onSuccess,
+    onVerified,
+  })
+  apps.push(app)
+  app.mount(root)
+  await settle()
+
+  expect(mocks.auth.getQrcodeToken).not.toHaveBeenCalled()
+  const confirm = async () => {
+    for (const digit of [2, 1, 4, 3]) {
+      root.querySelector<HTMLButtonElement>(`[title="选择候选文字 ${digit}"]`)!.click()
+      await nextTick()
+    }
+    button(root, '确认验证')!.click()
+    await settle()
+  }
+  await confirm()
+  expect(root.querySelector('[role="alert"]')?.textContent).toBe('验证码错误')
+  expect(onVerified).not.toHaveBeenCalled()
+
+  await confirm()
+  expect(mocks.auth.verifyCaptcha).toHaveBeenCalledTimes(2)
+  expect(mocks.auth.verifyCaptcha).toHaveBeenLastCalledWith({ code: '1032', sign: 'captcha-sign' })
+  expect(root.querySelector('[data-title]')?.textContent).toBe('验证成功')
+  expect(onVerified).toHaveBeenCalledWith(result)
+  expect(onSuccess).not.toHaveBeenCalled()
 })

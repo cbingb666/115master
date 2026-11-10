@@ -41,6 +41,7 @@
   },
   "dependencies": {
     "@115master/drive115": "workspace:*",
+    "@115master/login-ui": "workspace:*",
     "@115master/subtitle-source": "workspace:*",
     "@115master/ui": "workspace:*",
     "@cbingbing/demuxer": "^2.4.1",

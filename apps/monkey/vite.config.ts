@@ -75,6 +75,9 @@ export default defineConfig({
         ],
         // 自动允许脚本跨域访问的域名
         'connect': [
+          // LAN bridge accepts only canonical RFC1918 targets at runtime; users' IPs vary.
+          '*',
+          '127.0.0.1',
           '115.com',
           '115vod.com',
           'aps.115.com',

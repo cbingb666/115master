@@ -1,0 +1,141 @@
+import type { IRequest } from '@115master/shared'
+import { Crypto115, Drive115 } from '@115master/drive115'
+import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { createBusinessTools } from './index.ts'
+
+function setup() {
+  const response = async () => Response.json({ state: true })
+  const request = {
+    get: vi.fn<IRequest['get']>(response),
+    post: vi.fn<IRequest['post']>(response),
+    request: vi.fn<IRequest['request']>(response),
+  }
+  const drive = new Drive115({ fetchRequest: request, proApiRequest: request, crypto115: new Crypto115() })
+  const download = vi.fn(async () => ({ url: 'http://127.0.0.1:12345/download/example' }))
+  const upload = vi.fn(async () => ({ state: true }))
+  const context = { drive, download, upload, authorize: vi.fn(async () => ({})) }
+  const tools = createBusinessTools(context)
+
+  function tool(name: string) {
+    const definition = tools.find(tool => tool.name === name)
+    if (!definition)
+      throw new Error(`Missing tool ${name}`)
+    return definition
+  }
+
+  return { request, drive, download, upload, context, tools, tool }
+}
+
+const largeId = '9876543210987654321'
+
+it('advertises unique tool names and JSON object inputs', () => {
+  const { tools } = setup()
+  expect(new Set(tools.map(tool => tool.name)).size).toBe(tools.length)
+  for (const tool of tools) {
+    expect(z.toJSONSchema(tool.inputSchema, { io: 'input' }).type).toBe('object')
+  }
+})
+
+it('uses the current Drive115 instance after the session replaces it', async () => {
+  const original = setup()
+  const replacement = setup()
+  original.context.drive = replacement.drive
+
+  await original.tool('files_list').run({})
+  await original.tool('video_info').run({ pickcode: 'fixture' })
+  await original.tool('offline_tasks').run({})
+  await original.tool('labels_list').run({})
+  await original.tool('user_info').run({})
+
+  expect(original.request.get).not.toHaveBeenCalled()
+  expect(replacement.request.get).toHaveBeenCalledTimes(5)
+})
+
+it('keeps directory and file IDs as exact decimal strings across GET and batch POST', async () => {
+  const { request, tool } = setup()
+  await tool('trash_list').run({ cid: largeId })
+  expect(request.get.mock.lastCall?.[1]?.params).toEqual({ aid: 7, cid: largeId, limit: 115, offset: 0 })
+
+  await tool('files_rename').run({ entries: [{ id: largeId, name: 'renamed.txt' }] })
+  expect(request.post.mock.lastCall?.[1]?.data).toEqual({ [`files_new_name[${largeId}]`]: 'renamed.txt' })
+
+  await tool('files_trash').run({ pid: '0', ids: [largeId, '123'] })
+  expect(request.post.mock.lastCall?.[1]?.data).toEqual({ 'pid': '0', 'fid[0]': largeId, 'fid[1]': '123' })
+  expect(tool('files_trash')).toMatchObject({ readOnly: false, destructive: true, idempotent: false })
+})
+
+it('rejects invalid search and batch inputs before dispatch', async () => {
+  const { request, tool } = setup()
+  await expect(tool('files_search').run({ cid: '0', search_value: '' })).rejects.toThrow('Provide search_value')
+  await expect(tool('files_trash').run({ pid: '0', ids: [] })).rejects.toThrow()
+  await expect(tool('files_trash').run({ pid: '0', ids: [123] })).rejects.toThrow()
+  await expect(tool('files_trash').run({ 'pid': '0', 'ids': ['123'], 'fid[0]': '321' })).rejects.toThrow()
+  expect(request.get).not.toHaveBeenCalled()
+  expect(request.post).not.toHaveBeenCalled()
+
+  await tool('files_search').run({ date: '2026-01', cid: '0' })
+  expect(request.get.mock.lastCall?.[1]?.params).toMatchObject({ search_value: '', date: '2026-01', cid: '0' })
+})
+
+it('passes the upstream download result only to the download boundary', async () => {
+  const { drive, download, tool } = setup()
+  const upstream = { url: {
+    url: 'https://example.test/file',
+    auth_cookie: { expire: '', name: 'fixture', path: '/', value: 'dummy' },
+  } }
+  vi.spyOn(drive.video, 'getFileDownloadUrl').mockResolvedValue(upstream)
+
+  await expect(tool('files_download').run({ pickcode: 'example123' })).resolves.toEqual({ url: 'http://127.0.0.1:12345/download/example' })
+  expect(download).toHaveBeenCalledExactlyOnceWith(upstream)
+  await expect(tool('video_streams').run({ pickcode: 'https://example.test/file' })).rejects.toThrow()
+})
+
+it('forwards the resume identifier and cancellation signal to the upload boundary', async () => {
+  const { upload, tool } = setup()
+  const { signal } = new AbortController()
+  const input = { path: '/test/fixture.txt', cid: largeId, resumeId: 'fixture' }
+  await tool('files_upload').run(input, signal)
+  expect(upload).toHaveBeenCalledExactlyOnceWith(input, signal)
+  await expect(tool('files_upload').run(input, AbortSignal.abort())).rejects.toThrow()
+  expect(upload).toHaveBeenCalledTimes(1)
+})
+
+describe('signed cloud download operations', () => {
+  it('gets the signature on the server and excludes it from the space result', async () => {
+    const { request, tool } = setup()
+    request.get.mockImplementation(async () => Response.json({ state: true, sign: 'fixture-sign', time: 1234, data: 5, limit: 1, size: '1 GB' }))
+    await expect(tool('offline_space').run({})).resolves.toEqual({ state: true, code: 0, data: 5, limit: 1, size: '1 GB' })
+    await tool('offline_delete_tasks').run({ hashes: ['abc123'] })
+    expect(request.post.mock.lastCall?.[1]?.data).toEqual({ 'hash[0]': 'abc123', 'flag': 0, 'sign': 'fixture-sign', 'time': 1234 })
+  })
+
+  it('stops before the destructive call if the server did not issue a signature', async () => {
+    const { request, tool } = setup()
+    await expect(tool('offline_clear_tasks').run({ flag: 0 })).rejects.toThrow('valid signature')
+    expect(request.post).not.toHaveBeenCalled()
+  })
+})
+
+it('keeps security keys out of MCP inputs and defers deletion to the local confirmation page', async () => {
+  const { tool, request, context } = setup()
+  const authorize = vi.fn(async () => ({ status: 'pending', operationId: 'fixture-operation' }))
+  Object.assign(context, { authorize })
+  for (const name of ['trash_delete', 'trash_empty']) {
+    const input = name === 'trash_delete' ? { ids: ['123'] } : {}
+    expect(z.toJSONSchema(tool(name).inputSchema)).not.toHaveProperty('properties.password')
+    await expect(tool(name).run({ ...input, password: '123456' })).rejects.toThrow()
+    await expect(tool(name).run(input)).resolves.toMatchObject({ status: 'pending' })
+  }
+  expect(authorize.mock.calls).toEqual([[{ kind: 'trash_delete', ids: ['123'] }], [{ kind: 'trash_empty' }]])
+  expect(request.post).not.toHaveBeenCalled()
+})
+
+it('accepts an archive password only through the local confirmation page', async () => {
+  const { tool, context, request } = setup()
+  expect(z.toJSONSchema(tool('archive_extract').inputSchema)).not.toHaveProperty('properties.secret')
+  await expect(tool('archive_extract').run({ pick_code: 'fixture', secret: 'fixture-password' })).rejects.toThrow()
+  await tool('archive_extract').run({ pick_code: 'fixture', passwordRequired: true })
+  expect(context.authorize).toHaveBeenCalledExactlyOnceWith({ kind: 'archive_extract', pick_code: 'fixture' })
+  expect(request.post).not.toHaveBeenCalled()
+})

@@ -3,3 +3,5 @@
 @import './daisy-overrides.css';
 @import './app.css';
 @import './reset.css';
+
+@source '../../../../packages/login-ui/dist';

@@ -24,6 +24,10 @@
     "./115polyfills": {
       "types": "./dist/115polyfills/index.d.ts",
       "default": "./dist/115polyfills/index.js"
+    },
+    "./mcpBridge": {
+      "types": "./dist/mcpBridge.d.ts",
+      "default": "./dist/mcpBridge.js"
     }
   },
   "main": "./dist/index.js",

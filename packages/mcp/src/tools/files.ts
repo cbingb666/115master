@@ -1,0 +1,272 @@
+import type { BusinessToolContext } from './definition.ts'
+import { Api } from '@115master/drive115'
+import { z } from 'zod'
+import { create, defineTool, readOnly, remove, update } from './definition.ts'
+import { bit, empty, id, ids, indexed, json, nonemptyText, nonnegativeInteger, pagination, pickcode, positiveInteger, sorting } from './schemas.ts'
+
+const list = z.strictObject({
+  ...pagination,
+  ...sorting,
+  aid: positiveInteger.default(1),
+  cid: id.default('0').describe('Directory ID, or 0 for the root'),
+  format: json.optional(),
+  suffix: nonemptyText.optional(),
+  type: nonnegativeInteger.optional(),
+  star: bit.optional(),
+  cur: bit.optional(),
+  natsort: bit.optional(),
+  custom_order: z.literal([0, 1, 2]).optional().describe('Use 1 or 2 to apply custom sorting'),
+  nf: z.string().optional(),
+  show_dir: bit.optional(),
+  qid: nonnegativeInteger.optional(),
+  source: z.string().optional(),
+  is_q: z.string().optional(),
+  is_share: z.string().optional(),
+  r_all: nonnegativeInteger.optional(),
+})
+
+const search = z.strictObject({
+  ...pagination,
+  ...sorting,
+  aid: positiveInteger.default(1),
+  cid: id.optional(),
+  format: json.optional(),
+  suffix: nonemptyText.optional(),
+  type: nonnegativeInteger.optional(),
+  search_value: z.string().default('').describe('Search text; may be empty with date or label filters'),
+  count_folders: bit.optional(),
+  date: z.string().regex(/^\d{4}(?:-\d{2}){0,2}$/).optional().describe('YYYY, YYYY-MM or YYYY-MM-DD'),
+  fc: z.literal([1, 2]).optional().describe('1 for folders only, 2 for files only'),
+  file_label: z.string().regex(/^\d+(?:,\d+)*$/).optional().describe('Comma-separated label IDs, matched together'),
+  pick_code: pickcode.optional(),
+  show_dir: bit.optional(),
+  source: z.string().optional(),
+}).refine(input => Boolean(input.search_value.trim() || input.date || input.file_label), {
+  message: 'Provide search_value, date, or file_label',
+  path: ['search_value'],
+})
+
+const optionalPagination = z.strictObject({
+  offset: nonnegativeInteger.optional(),
+  limit: positiveInteger.optional(),
+})
+
+const history = z.strictObject({
+  pick_code: pickcode,
+  share_id: id.default('0'),
+})
+
+export function fileTools(context: BusinessToolContext) {
+  return [
+    defineTool({
+      name: 'files_list',
+      description: 'List files and folders in a directory, with compatibility fallback.',
+      ...readOnly,
+      inputSchema: list,
+      run: (input, signal) => context.drive.file.getFilesWithFallback(input, signal),
+    }),
+    defineTool({
+      name: 'files_list_web',
+      description: 'List files and folders using the standard web endpoint.',
+      ...readOnly,
+      inputSchema: list,
+      run: input => context.drive.file.getFiles(input),
+    }),
+    defineTool({
+      name: 'files_list_natural',
+      description: 'List files and folders using the legacy natural-sort endpoint.',
+      ...readOnly,
+      inputSchema: list,
+      run: input => context.drive.file.apsGetNatsortFiles(input),
+    }),
+    defineTool({
+      name: 'files_search',
+      description: 'Search files and folders by text, date, or label.',
+      ...readOnly,
+      inputSchema: search,
+      run: (input, signal) => context.drive.file.searchFiles(input, signal),
+    }),
+    defineTool({
+      name: 'files_info',
+      description: 'Get file or folder properties. Use the file ID or a non-root directory ID.',
+      ...readOnly,
+      inputSchema: z.strictObject({ cid: id }),
+      run: (input, signal) => context.drive.file.getFileInfo(input, signal),
+    }),
+    defineTool({
+      name: 'files_index_info',
+      description: 'Get total, used, and available drive storage.',
+      ...readOnly,
+      inputSchema: empty,
+      run: () => context.drive.file.getFilesIndexInfo(),
+    }),
+    defineTool({
+      name: 'folders_create',
+      description: 'Create a folder in a parent directory.',
+      ...create,
+      inputSchema: z.strictObject({ pid: id.default('0'), cname: nonemptyText }),
+      run: input => context.drive.file.addFolder(input),
+    }),
+    defineTool({
+      name: 'files_rename',
+      description: 'Rename one or more files or folders. Include each file extension in the new name.',
+      ...update,
+      inputSchema: z.strictObject({ entries: z.array(z.strictObject({ id, name: nonemptyText })).nonempty() }),
+      run: ({ entries }) => context.drive.file.batchRenameFiles(Object.fromEntries(entries.map(({ id, name }) => [`files_new_name[${id}]`, name]))),
+    }),
+    defineTool({
+      name: 'files_move',
+      description: 'Move files or folders to a directory. Supply a move_proid to track progress.',
+      ...create,
+      inputSchema: z.strictObject({ pid: id, ids, move_proid: nonemptyText.optional() }),
+      run: ({ pid, ids, move_proid }) => context.drive.file.moveFiles({ pid, ...indexed('fid', ids), ...(move_proid === undefined ? {} : { move_proid }) }),
+    }),
+    defineTool({
+      name: 'files_move_progress',
+      description: 'Check progress of a move by its move_proid.',
+      ...readOnly,
+      inputSchema: z.strictObject({ move_proid: nonemptyText }),
+      run: input => context.drive.file.getFilesMoveProgress(input),
+    }),
+    defineTool({
+      name: 'files_trash',
+      description: 'Move selected files or folders to the recycle bin.',
+      ...remove,
+      inputSchema: z.strictObject({ pid: id, ids, ignore_warn: z.literal(1).optional() }),
+      run: ({ pid, ids, ignore_warn }) => context.drive.file.deleteFiles({ pid, ...indexed('fid', ids), ...(ignore_warn === undefined ? {} : { ignore_warn }) }),
+    }),
+    defineTool({
+      name: 'trash_list',
+      description: 'List items in the recycle bin, optionally by original parent directory.',
+      ...readOnly,
+      inputSchema: z.strictObject({
+        ...pagination,
+        ...sorting,
+        aid: z.literal(7).default(7),
+        cid: id.optional(),
+        format: json.optional(),
+        source: z.string().optional(),
+      }),
+      run: input => context.drive.file.getRbList(input),
+    }),
+    defineTool({
+      name: 'trash_info',
+      description: 'Get the properties of a recycle bin item by recycle bin ID.',
+      ...readOnly,
+      inputSchema: z.strictObject({ rid: id }),
+      run: input => context.drive.file.getRbInfo(input),
+    }),
+    defineTool({
+      name: 'trash_restore',
+      description: 'Restore the selected recycle bin items.',
+      ...create,
+      inputSchema: z.strictObject({ ids: ids.describe('Recycle bin item IDs') }),
+      run: ({ ids }) => context.drive.file.restoreRbFiles(indexed('rid', ids)),
+    }),
+    defineTool({
+      name: 'trash_delete',
+      description: 'Permanently delete the selected recycle bin items after the user enters their security key on a local confirmation page. Returns a pending operation; query operation_status for its result.',
+      ...remove,
+      inputSchema: z.strictObject({ ids: ids.describe('Recycle bin item IDs') }),
+      run: ({ ids }) => context.authorize({ kind: 'trash_delete', ids }),
+    }),
+    defineTool({
+      name: 'trash_empty',
+      description: 'Permanently delete every recycle bin item after the user enters their security key on a local confirmation page. Returns a pending operation; query operation_status for its result.',
+      ...remove,
+      inputSchema: z.strictObject({}),
+      run: () => context.authorize({ kind: 'trash_empty' }),
+    }),
+    defineTool({
+      name: 'files_star',
+      description: 'Set or remove the star on one or more files or folders.',
+      ...update,
+      inputSchema: z.strictObject({ file_id: z.union([id, ids]), star: z.enum(Api.FileApi.Req.MarkStatus) }),
+      run: input => context.drive.file.starFiles(input),
+    }),
+    defineTool({
+      name: 'files_top',
+      description: 'Pin or unpin one or more files or folders in their list.',
+      ...update,
+      inputSchema: z.strictObject({ ids, top: bit }),
+      run: ({ ids, top }) => context.drive.file.topFiles({ file_id: ids.join(','), top }),
+    }),
+    defineTool({
+      name: 'files_score',
+      description: 'Set a score from 0 to 5 for the selected files. Use 0 to clear the score.',
+      ...update,
+      inputSchema: z.strictObject({ ids, score: nonnegativeInteger.max(5) }),
+      run: ({ ids, score }) => context.drive.file.scoreFiles({ file_id: ids.join(','), score }),
+    }),
+    defineTool({
+      name: 'files_set_order',
+      description: 'Save the listing order for a directory.',
+      ...update,
+      inputSchema: z.strictObject({ file_id: id, user_order: nonemptyText, user_asc: bit, fc_mix: bit.optional() }),
+      run: input => context.drive.file.setFilesOrder(input),
+    }),
+    defineTool({
+      name: 'shortcuts_list',
+      description: 'List folder shortcuts.',
+      ...readOnly,
+      inputSchema: optionalPagination,
+      run: input => context.drive.file.getShortcuts(input),
+    }),
+    defineTool({
+      name: 'files_move_targets',
+      description: 'List recently used destination directories for file moves.',
+      ...readOnly,
+      inputSchema: optionalPagination,
+      run: input => context.drive.file.getMoveTargets(input),
+    }),
+    defineTool({
+      name: 'shortcuts_set',
+      description: 'Add or remove folder shortcuts.',
+      ...update,
+      inputSchema: z.strictObject({ ids, op: z.enum(['add', 'delete']) }),
+      run: ({ ids, op }) => context.drive.file.setShortcuts({ file_id: ids.join(','), op }),
+    }),
+    defineTool({
+      name: 'shortcuts_sort',
+      description: 'Set the position of a folder shortcut.',
+      ...update,
+      inputSchema: z.strictObject({ file_id: id, sort: nonnegativeInteger }),
+      run: input => context.drive.file.sortShortcut(input),
+    }),
+    defineTool({
+      name: 'shortcuts_top',
+      description: 'Pin a folder shortcut to the top of the shortcut list.',
+      ...update,
+      inputSchema: z.strictObject({ file_id: id }),
+      run: input => context.drive.file.topShortcut(input),
+    }),
+    defineTool({
+      name: 'video_playlist',
+      description: 'List playable videos in a directory.',
+      ...readOnly,
+      inputSchema: z.strictObject({ cid: id, offset: nonnegativeInteger.default(0) }),
+      run: ({ cid, offset }) => context.drive.file.getPlaylist(cid, offset),
+    }),
+    defineTool({
+      name: 'video_history',
+      description: 'Get the saved playback position of a video.',
+      ...readOnly,
+      inputSchema: history,
+      run: input => context.drive.file.getFilesHistory({ ...input, category: '1', fetch: 'one' }),
+    }),
+    defineTool({
+      name: 'video_history_update',
+      description: 'Save the playback position of a video in seconds.',
+      ...update,
+      inputSchema: history.extend({ time: z.number().min(0) }),
+      run: input => context.drive.file.updateFilesHistory({ ...input, category: '1', op: 'update', definition: '0' }),
+    }),
+    defineTool({
+      name: 'video_subtitles',
+      description: 'Get the subtitles associated with a video.',
+      ...readOnly,
+      inputSchema: z.strictObject({ pickcode }),
+      run: input => context.drive.file.getMoviesSubtitle(input),
+    }),
+  ]
+}

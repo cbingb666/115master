@@ -173,7 +173,7 @@ export interface GetRbList extends BaseParams, Sorter {
   /** 空间ID，回收站固定为 7 */
   aid: number
   /** 原目录ID */
-  cid?: number
+  cid?: string | number
   /** 偏移量 */
   offset?: number
   /** 每页数量 */

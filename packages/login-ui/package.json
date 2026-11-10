@@ -1,0 +1,37 @@
+{
+  "name": "@115master/login-ui",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared 115 login view",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "dev": "pnpm --filter . run --parallel \"/^dev:(bundle|types)$/\"",
+    "dev:bundle": "vite build --watch --emptyOutDir=false",
+    "dev:types": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint",
+    "lint:fix": "eslint --fix",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.13"
+  },
+  "dependencies": {
+    "@115master/drive115": "workspace:*",
+    "@115master/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@115master/tsconfig": "workspace:*",
+    "@vitejs/plugin-vue-jsx": "5.1.6",
+    "typescript": "^5.7.3",
+    "vite": "8.3.6",
+    "vue": "^3.5.13"
+  }
+}

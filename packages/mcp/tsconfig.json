@@ -1,0 +1,13 @@
+{
+  "extends": "@115master/tsconfig/base.json",
+  "compilerOptions": {
+    "target": "ES2023",
+    "jsx": "preserve",
+    "jsxImportSource": "vue",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "web/**/*.ts", "web/**/*.tsx", "vite.config.ts"]
+}

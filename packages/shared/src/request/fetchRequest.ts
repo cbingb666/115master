@@ -1,5 +1,5 @@
 import type { IRequest, RequestOptions, ResponseType } from './types.ts'
-import { merge } from 'lodash'
+import merge from 'lodash/merge.js'
 import { InfraError } from '../error/InfraError.ts'
 
 /** 默认请求选项 */

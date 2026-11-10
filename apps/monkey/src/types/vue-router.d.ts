@@ -6,6 +6,8 @@
 import type { RouteRecordInfo } from 'vue-router'
 
 export interface RouteNamedMap {
+  /** MCP 配对授权页 */
+  mcp: RouteRecordInfo<'mcp', '/mcp', Record<never, never>, Record<never, never>>
   /** 登录页 */
   login: RouteRecordInfo<
     'login',

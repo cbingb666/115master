@@ -40,6 +40,12 @@ export const routes: RouteRecordRaw[] = [
   },
 
   {
+    name: 'mcp',
+    path: '/mcp',
+    component: () => import('../pages/mcp/McpBridgePage'),
+  },
+
+  {
     name: 'video',
     path: '/video/:pickCode',
     component: () => import('../pages/video/VideoPage'),
