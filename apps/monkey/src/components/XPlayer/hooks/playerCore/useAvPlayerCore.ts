@@ -675,7 +675,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     const request = revision
     const pending = player
       .play({
+        audio: true,
         subtitle: false,
+        video: true,
       })
       .then(async () => {
         if (request !== revision)
