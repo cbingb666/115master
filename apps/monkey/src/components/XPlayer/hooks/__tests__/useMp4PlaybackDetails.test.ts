@@ -34,8 +34,23 @@ function setup() {
     collector.dispose()
     scope.stop()
   })
-  return { collector, visible, loaded, video, quality, loader }
+  return { collector, visible, loaded, video, quality, loader, scope }
 }
+
+it('在作用域内创建时，停止作用域自动结束采集', () => {
+  const { collector, visible, quality, scope } = setup()
+  visible.value = true
+  vi.advanceTimersByTime(1)
+  expect(collector.details.value).toBeDefined()
+  scope.stop()
+  quality.mockClear()
+  visible.value = false
+  visible.value = true
+  document.dispatchEvent(new Event('visibilitychange'))
+  vi.advanceTimersByTime(5000)
+  expect(quality).not.toHaveBeenCalled()
+  expect(collector.details.value).toBeUndefined()
+})
 
 it('仅面板打开时采集，保留零丢帧、缓冲与最近请求口径', () => {
   const { collector, visible, quality } = setup()

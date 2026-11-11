@@ -2,7 +2,6 @@
 
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { useMp4PlayerCore } from '../playerCore/useMp4PlayerCore'
 
@@ -46,11 +45,10 @@ async function setup() {
   const errors = vi.fn()
   eventMitt.on(EVENTS.ERROR, errors)
   const ctx = { eventMitt, logger: { error: vi.fn() } } as unknown as PlayerContext
-  const scope = effectScope()
-  const core = scope.run(() => useMp4PlayerCore(ctx))!
+  /** 内核在异步切换后创建，不处于组件的 effect scope 中。 */
+  const core = useMp4PlayerCore(ctx)
   cleanups.push(async () => {
     await core.destroy()
-    scope.stop()
   })
   const container = document.createElement('div')
   await core.init(container)
@@ -62,6 +60,18 @@ async function setup() {
   })
   return { core, video, errors, container }
 }
+
+it('异步创建内核无需活动作用域，销毁仍移除播放信息监听', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const addListener = vi.spyOn(document, 'addEventListener')
+  const removeListener = vi.spyOn(document, 'removeEventListener')
+  const { core } = await setup()
+  const visibilityListener = addListener.mock.calls.find(([event]) => event === 'visibilitychange')?.[1]
+  expect(visibilityListener).toBeTypeOf('function')
+  await core.destroy()
+  expect(removeListener).toHaveBeenCalledWith('visibilitychange', visibilityListener)
+  expect(warn).not.toHaveBeenCalled()
+})
 
 it('加载首段和媒体元数据都完成后恢复断点，沿用控制状态及凭证', async () => {
   const { core, video } = await setup()

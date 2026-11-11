@@ -1,5 +1,5 @@
 import type { Mp4PlaybackDetails } from './mp4PlaybackDetails'
-import { onScopeDispose, shallowReadonly, shallowRef, watch } from 'vue'
+import { getCurrentScope, onScopeDispose, shallowReadonly, shallowRef, watch } from 'vue'
 import { calculateMp4Averages, observeMp4Network, readMp4Metadata, readMp4Network } from './mp4PlaybackDetails'
 
 interface DetailsSource {
@@ -220,6 +220,8 @@ export function useMp4PlaybackDetails(source: DetailsSource) {
     unwatch()
     document.removeEventListener('visibilitychange', reconcile)
   }
-  onScopeDispose(dispose)
+  // 异步创建的内核由 destroy 显式清理；存在作用域时也支持自动释放。
+  if (getCurrentScope())
+    onScopeDispose(dispose)
   return { details: shallowReadonly(details), attach, reset, dispose }
 }
