@@ -36,7 +36,7 @@ code/
 └── libmedia/
 ```
 
-libmedia 工作目录需包含本项目使用的 AVI 修复、`libmedia/avplayer` 包入口和单文件构建命令。这是本地开发依赖；新机器或 CI 也需要准备对应源码和产物，不能仅安装 115master。以后改为已发布的包时，应将本地链接替换为固定版本。
+libmedia 工作目录需包含本项目使用的 AVI 修复、RM/RMVB、ASF/WMV 和蓝光/DVD ISO 支持、`libmedia/avplayer` 包入口和单文件构建命令，并提供 `dist/decode` 下配套的 `rv-simd.wasm`、`ra-simd.wasm`、`wmv-simd.wasm`、`wma-simd.wasm`。这是本地开发依赖；新机器或 CI 也需要准备对应源码和产物，不能仅安装 115master。以后改为已发布的包时，应将本地链接替换为固定版本。
 
 ### 首次准备
 
@@ -78,7 +78,9 @@ libmedia 编译成功后，刷新播放器页面，让主线程和 Worker 加载
 
 构建 115master 前应先完成 libmedia 构建；115master 不会自动编译相邻仓库。由于链接产物位于 Turbo 工作区之外，Monkey 消费内核的构建和测试任务暂时禁用缓存，其他包保留缓存。
 
-上游 `@libmedia/*` 包仍提供固定版本的类型和编码器常量，WASM 解码器使用上游 `v1.3.1`。
+上游 `@libmedia/*` 包仍提供固定版本的类型和编码器常量。RealVideo、RealAudio、WMV/VC-1 和 WMA 使用本地 `dist/decode` 下的配套 SIMD WASM，构建时内嵌到用户脚本，运行时直接向内核提供字节；其余 WASM 资源仍使用上游 `v1.3.1`。单文件内核构建不会重新编译 WASM，更新解码器时需同时准备对应的 WASM 产物。
+
+ISO 原画使用本地 AvPlayer，默认由内核选择最长的可用标题。支持未加密蓝光/DVD 镜像，不提供标题选择、光盘菜单、BD-J 或解密；音视频支持取决于现有解码器。网络来源须支持 HTTP Range，并正确返回和暴露 `Content-Range`、`Content-Length`、`Accept-Ranges`。本地内核的完整范围见相邻仓库 `packages/avplayer/README.md` 的「ISO 光盘镜像」。
 
 ## 常用命令
 

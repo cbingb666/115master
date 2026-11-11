@@ -133,7 +133,7 @@ Default.test('键盘选择播放核心后保存，重新打开设置仍保留选
   await userEvent.keyboard('{Escape}')
   await userEvent.selectOptions(core, PlayerCoreType.AvPlayer)
   await userEvent.click(help)
-  await waitFor(() => expect(body.getByText('目前适用于 MKV、AVI')).toBeVisible())
+  await waitFor(() => expect(body.getByText('目前适用于 MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。')).toBeVisible())
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.preferredCore).toBe(PlayerCoreType.AvPlayer))
   await userEvent.click(settings.getByRole('button', { name: '关闭偏好设置' }))

@@ -88,6 +88,19 @@ it.each(['mp4', 'MP4', 'mov', 'MOV'])('源的 %s 扩展名默认使用 MP4 核�
   expect(cores[0].load).toHaveBeenCalledWith('/original', 5)
 })
 
+it.each(['rm', 'RMVB', 'wmv', 'ASF', 'iso', 'ISO'])('源的 %s 默认使用 AvPlayer，解码失败后才回退 HLS', async (extension) => {
+  const { ctx, cores } = setup([{ ...original, extension }, hls])
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[0].load).toHaveBeenCalledWith('/original', 5)
+
+  cores[0].currentTime = 42
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('解码失败')])
+  await loaded(cores, 2)
+  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.AvPlayer, PlayerCoreType.Hls])
+  expect(cores[1].load).toHaveBeenCalledWith('/hls', 42, false)
+})
+
 it.each(['mp4', 'mov'])('转码 HLS 源优先按类型选择 HLS 核心：%s', async (extension) => {
   const { cores } = setup([{ ...hls, extension }])
   await loaded(cores, 1)

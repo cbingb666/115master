@@ -12,7 +12,10 @@ export const VIDEO_SOURCE_EXTENSION = {
   flv: 'flv',
   avi: 'avi',
   mkv: 'mkv',
+  rm: 'rm',
   rmvb: 'rmvb',
+  wmv: 'wmv',
+  asf: 'asf',
   mov: 'mov',
   webm: 'webm',
   iso: 'iso',
@@ -25,4 +28,9 @@ export const VIDEO_SOURCE_EXTENSION = {
 export const AVPLAYER_ENABLED_EXTENSIONS = [
   VIDEO_SOURCE_EXTENSION.mkv,
   VIDEO_SOURCE_EXTENSION.avi,
+  VIDEO_SOURCE_EXTENSION.rm,
+  VIDEO_SOURCE_EXTENSION.rmvb,
+  VIDEO_SOURCE_EXTENSION.wmv,
+  VIDEO_SOURCE_EXTENSION.asf,
+  VIDEO_SOURCE_EXTENSION.iso,
 ] satisfies ValueOf<typeof VIDEO_SOURCE_EXTENSION>[]

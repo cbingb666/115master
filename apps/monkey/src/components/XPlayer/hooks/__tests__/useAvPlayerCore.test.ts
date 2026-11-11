@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
@@ -10,6 +11,8 @@ import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
 const scopes: ReturnType<typeof effectScope>[] = []
 const cores: ReturnType<typeof useAvPlayerCore>[] = []
 const load = vi.fn<() => Promise<void>>()
+const setPlaybackRate = vi.fn<(rate: number) => void>()
+let playerOptions: AVPlayerOptions | undefined
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYING: 'avplayer-playing',
@@ -24,8 +27,10 @@ const playerEvents = {
 }
 
 beforeEach(() => {
+  playerOptions = undefined
   handlers.clear()
   load.mockReset()
+  setPlaybackRate.mockReset()
   load.mockImplementation(() => new Promise(() => {}))
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL() { return 'blob:avplayer' }
@@ -36,7 +41,9 @@ beforeEach(() => {
       canvas = document.createElement('canvas')
       listeners = {}
       load = load
-      constructor(options: { container: HTMLElement }) {
+      setPlaybackRate = setPlaybackRate
+      constructor(options: AVPlayerOptions & { container: HTMLDivElement }) {
+        playerOptions = options
         options.container.append(this.canvas)
       }
 
@@ -73,6 +80,50 @@ function setup() {
   document.body.append(container)
   return { core, container, eventMitt }
 }
+
+it.each([
+  [0.3, 0.3],
+  [1, 1],
+  [3, 3],
+  [15, 15],
+  [0.1, 0.3],
+  [20, 15],
+])('倍速 %s 在内核支持范围内生效，状态与实际请求一致：%s', async (requested, expected) => {
+  const { core, container } = setup()
+  const pending = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await pending
+
+  core.setPlaybackRate(requested)
+
+  expect(setPlaybackRate).toHaveBeenCalledExactlyOnceWith(expected)
+  expect(core.playbackRate.value).toBe(expected)
+})
+
+it('向本地内核提供配套的 RealMedia 和 Windows Media WASM 解码器', async () => {
+  const { core, container } = setup()
+  const pending = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await pending
+
+  const groups = [
+    [5, 6, 68, 69], // RV10、RV20、RV30、RV40 的 AVCodecID
+    [86036, 86057, 86073], // Cook、SIPR、RALF 的 AVCodecID
+    [17, 18, 70, 71], // WMV1、WMV2、VC-1、WMV3 的 AVCodecID
+    [86023, 86024, 86052, 86053, 86054], // WMA1、WMA2、Voice、Pro、Lossless 的 AVCodecID
+  ]
+  const buffers = groups.map((codecs) => {
+    const wasm = playerOptions!.getWasm!('decoder', codecs[0])
+    expect(wasm).toBeInstanceOf(ArrayBuffer)
+    if (!(wasm instanceof ArrayBuffer))
+      throw new TypeError('Expected embedded WASM bytes')
+    expect(WebAssembly.validate(wasm)).toBe(true)
+    for (const codec of codecs)
+      expect(playerOptions!.getWasm!('decoder', codec)).toEqual(wasm)
+    return wasm
+  })
+  expect(new Set(buffers).size).toBe(groups.length)
+})
 
 it('使用外部模块的构造函数和事件初始化播放器并更新播放状态', async () => {
   const { core, container, eventMitt } = setup()

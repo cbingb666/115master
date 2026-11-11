@@ -12,7 +12,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
-import { AVPLAYER_VERSION, getAvPlayerModuleUrl } from './libmedia'
+import { AVPLAYER_VERSION, getAvPlayerModuleUrl, getLocalDecoder } from './libmedia'
 import { PlayerCoreType } from './types'
 import { usePlayerCoreState } from './usePlayerCoreState'
 /** 获取 wasm 参数 */
@@ -152,6 +152,18 @@ function getWasmUrl(...args: GetWasmArgs) {
       }
       switch (codecId) {
         // -- 视频解码器 --
+        // RealVideo
+        case AVCodecID.AV_CODEC_ID_RV10:
+        case AVCodecID.AV_CODEC_ID_RV20:
+        case AVCodecID.AV_CODEC_ID_RV30:
+        case AVCodecID.AV_CODEC_ID_RV40:
+          return getLocalDecoder('rv')
+        // Windows Media Video / VC-1
+        case AVCodecID.AV_CODEC_ID_WMV1:
+        case AVCodecID.AV_CODEC_ID_WMV2:
+        case AVCodecID.AV_CODEC_ID_WMV3:
+        case AVCodecID.AV_CODEC_ID_VC1:
+          return getLocalDecoder('wmv')
         // H264
         case AVCodecID.AV_CODEC_ID_H264:
           return `${DECODE_BASE_URL}/h264-simd.wasm`
@@ -181,6 +193,18 @@ function getWasmUrl(...args: GetWasmArgs) {
           return `${DECODE_BASE_URL}/mpeg2video-simd.wasm`
 
           // -- 音频解码器 --
+          // RealAudio
+        case AVCodecID.AV_CODEC_ID_COOK:
+        case AVCodecID.AV_CODEC_ID_SIPR:
+        case AVCodecID.AV_CODEC_ID_RALF:
+          return getLocalDecoder('ra')
+          // Windows Media Audio
+        case AVCodecID.AV_CODEC_ID_WMAV1:
+        case AVCodecID.AV_CODEC_ID_WMAV2:
+        case AVCodecID.AV_CODEC_ID_WMAVOICE:
+        case AVCodecID.AV_CODEC_ID_WMAPRO:
+        case AVCodecID.AV_CODEC_ID_WMALOSSLESS:
+          return getLocalDecoder('wma')
           // AAC
         case AVCodecID.AV_CODEC_ID_AAC:
           return `${DECODE_BASE_URL}/aac-simd.wasm`
@@ -576,8 +600,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     setPlaybackRate: (rate) => {
       const player = checkPlayer()
-      state.playbackRate.value = rate
-      player.setPlaybackRate(Math.min(rate, 2))
+      const playbackRate = Math.min(Math.max(rate, 0.3), 15)
+      state.playbackRate.value = playbackRate
+      player.setPlaybackRate(playbackRate)
     },
     setVolume: (volume) => {
       const player = checkPlayer()
