@@ -31,6 +31,9 @@ describe('drive115Error', () => {
 })
 
 describe('action getter（code + retryable 派生）', () => {
+  it('explicit upload rejection has no retry action', () => {
+    expect(new Drive115Error('denied', Drive115ErrorCode.UploadRejected).action).toBe('none')
+  })
   it('sessionExpired -> relogin', () => {
     expect(new Drive115Error('x', Drive115ErrorCode.SessionExpired).action).toBe('relogin')
   })

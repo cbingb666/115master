@@ -311,13 +311,69 @@ it('refreshes expired credentials and retries the failed part', async () => {
   request.mockResolvedValueOnce(Response.json(initialized))
   request.mockResolvedValueOnce(Response.json(credentials))
   request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
-  request.mockResolvedValueOnce(new Response('', { status: 403 }))
+  request.mockResolvedValueOnce(new Response('<Error><Code>SecurityTokenExpired</Code></Error>', { status: 403 }))
   request.mockResolvedValueOnce(Response.json({ ...credentials, AccessKeyId: 'renewed' }))
   request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"part1"' } }))
   request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'pending-pick', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick' })
   expect(new Headers(request.mock.calls[6][1]?.headers).get('authorization')).toMatch(/^OSS renewed:/)
+})
+
+it.each(['AccessDenied', 'SignatureDoesNotMatch', 'InvalidSecurityToken'])('does not retry or refresh credentials for %s', async (code) => {
+  const { client, request, onError } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValue(new Response(`<Error><Code>${code}</Code><Message>private-fixture</Message><EC>0003-00000205</EC><StringToSign>private-fixture</StringToSign></Error>`, { status: 403 }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).rejects.toMatchObject({ action: 'none', retryable: false, statusCode: 403, ossCode: code, ossEc: '0003-00000205' })
+  expect(request).toHaveBeenCalledTimes(5)
+  expect(JSON.stringify(onError.mock.calls)).not.toContain('private-fixture')
+})
+
+it('bounds OSS error parsing and discards unsupported error fields', async () => {
+  const { client, request, onError } = server()
+  let cancelled = false
+  request.mockResolvedValue(new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(`<Error><Code>AccessDenied</Code><EC>0003-00000205</EC>${'x'.repeat(65536)}`))
+    },
+    cancel() { cancelled = true },
+  }), { status: 403 }))
+  await expect(client.transfer({ bucket: 'bucket', object: 'object' }, credentials, 'POST', { uploads: '' }))
+    .rejects
+    .toMatchObject({ ossCode: 'AccessDenied', retryable: false })
+  expect(cancelled).toBe(true)
+  expect(JSON.stringify(onError.mock.calls)).not.toContain('xxx')
+})
+
+it('reports initialization and multipart creation before any file bytes are sent', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 }))
+  const onStage = vi.fn()
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client, onStage })
+  await expect(upload.start()).rejects.toMatchObject({ ossCode: 'AccessDenied' })
+  expect(onStage.mock.calls.map(([stage]) => stage)).toEqual(['hashing', 'initializing', 'creating-multipart'])
+  expect(upload.session).toBeNull()
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+it('refreshes an explicitly expired token only once while creating the multipart session', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<Error><Code>SecurityTokenExpired</Code></Error>', { status: 403 }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<Error><Code>SecurityTokenExpired</Code></Error>', { status: 403 }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).rejects.toMatchObject({ ossCode: 'SecurityTokenExpired' })
+  expect(request).toHaveBeenCalledTimes(6)
 })
 
 it('refuses to resume a session under another account', async () => {

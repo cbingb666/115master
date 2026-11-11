@@ -11,6 +11,36 @@ import { ossSign } from './oss-multipart.ts'
 import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 import { decode, encode } from './protocol.ts'
 
+const ossErrorCodes = new Set(['AccessDenied', 'SecurityTokenExpired', 'ExpiredToken', 'InvalidSecurityToken', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'NoSuchUpload', 'RequestTimeTooSkewed', 'RequestTimeout', 'InternalError', 'ServiceUnavailable'])
+
+/** Error documents can contain signed requests and credentials; retain only bounded, allowlisted identifiers. */
+async function readOssError(response: Response) {
+  const reader = response.body?.getReader()
+  const chunks: Uint8Array[] = []
+  let remaining = 64 * 1024
+  if (reader) {
+    try {
+      while (remaining > 0) {
+        const { value, done } = await reader.read()
+        if (done)
+          break
+        const chunk = value.subarray(0, remaining)
+        chunks.push(chunk)
+        remaining -= chunk.length
+      }
+    }
+    finally {
+      await reader.cancel().catch(() => undefined)
+      reader.releaseLock()
+    }
+  }
+  const decoder = new TextDecoder()
+  const source = chunks.map(chunk => decoder.decode(chunk, { stream: true })).join('') + decoder.decode()
+  const code = /<Code>([A-Za-z0-9]+)<\/Code>/.exec(source)?.[1]
+  const ec = /<EC>(\d{4}-\d{8})<\/EC>/.exec(source)?.[1]
+  return { ossCode: code && ossErrorCodes.has(code) ? code : undefined, ossEc: ec }
+}
+
 /**
  * 文件上传 API
  *
@@ -45,13 +75,20 @@ export class UploadApiClient extends BaseApiClient {
         timeout: 120000,
         headers: { ...headers, Authorization: `OSS ${credentials.AccessKeyId}:${signature}` },
       })
-      if (response.status === 404 && (await response.clone().text()).includes('<Code>NoSuchUpload</Code>')) {
-        if (method === 'DELETE')
-          return new Response(null, { status: 204 })
-        throw new Drive115Error('上传会话已失效，请取消此任务并重新添加文件上传', Drive115ErrorCode.DecodeError, { statusCode: 404, retryable: false })
+      if (!response.ok) {
+        const details = await readOssError(response)
+        if (response.status === 404 && details.ossCode === 'NoSuchUpload') {
+          if (method === 'DELETE')
+            return new Response(null, { status: 204 })
+          throw new Drive115Error('上传会话已失效，请取消此任务并重新添加文件上传', Drive115ErrorCode.DecodeError, { ...details, statusCode: 404, retryable: false })
+        }
+        const expired = details.ossCode === 'SecurityTokenExpired' || details.ossCode === 'ExpiredToken'
+        const retryable = expired || response.status >= 500
+        const message = details.ossCode === 'AccessDenied'
+          ? '上传被存储服务的权限策略拒绝，请检查上传请求兼容性；自动重试无法解决。'
+          : expired ? '上传临时凭据已过期。' : `分片上传失败（HTTP ${response.status}）。`
+        throw new Drive115Error(message, retryable ? Drive115ErrorCode.NetworkError : Drive115ErrorCode.UploadRejected, { ...details, statusCode: response.status, retryable })
       }
-      if (!response.ok)
-        throw new Drive115Error(`分片上传失败（HTTP ${response.status}）`, Drive115ErrorCode.NetworkError, { statusCode: response.status, retryable: response.status >= 500 || response.status === 403 })
       return response
     })
   }

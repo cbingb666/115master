@@ -4,6 +4,7 @@ import type { RequestControl, RequestOutcome } from './requestControl.ts'
 import type { EndpointPolicy } from './requestPolicy.ts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { InfraError } from '@115master/shared'
+import { captureDownloadAuthorization, DOWNLOAD_USER_AGENT, isDownloadEndpoint, isWebDownloadCookie } from './downloadContext.ts'
 import { RequestControlError, requestOutcomeError } from './requestControl.ts'
 import { apiHosts, httpOutcome, ossBucketHost, payloadOutcome, requestPolicy, retryAfter, wafPage } from './requestPolicy.ts'
 
@@ -76,6 +77,33 @@ function withBody(response: Response, body: BodyInit): Response {
     type: { value: response.type },
   })
   return result
+}
+
+async function readBoundedError(response: Response): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = response.body!.getReader()
+  const limit = 64 * 1024
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < limit) {
+      const { value, done } = await reader.read()
+      if (done)
+        break
+      const chunk = value.subarray(0, limit - size)
+      chunks.push(chunk)
+      size += chunk.length
+    }
+  }
+  finally {
+    await reader.cancel().catch(() => {})
+  }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return bytes
 }
 
 function trackStream(response: Response, signal: AbortSignal | undefined, complete: Complete, outcome: RequestOutcome): Response {
@@ -214,6 +242,8 @@ export class NodeRequest implements IRequest {
     headers.delete('cookie')
     headers.delete('host')
     headers.delete('proxy-authorization')
+    if (isDownloadEndpoint(url))
+      headers.set('user-agent', DOWNLOAD_USER_AGENT)
 
     let body = options.body
     if (method !== 'GET' && method !== 'HEAD' && body == null && options.data != null)
@@ -275,9 +305,13 @@ export class NodeRequest implements IRequest {
       }
 
       try {
+        if (isDownloadEndpoint(url))
+          await captureDownloadAuthorization(this.jar, url, response)
         if (useCookies) {
           let changed = false
           for (const value of response.headers.getSetCookie()) {
+            if (isWebDownloadCookie(url, value))
+              continue
             const cookie = await this.jar.setCookie(value, url.href, { ignoreError: true })
             changed ||= cookie !== undefined
           }
@@ -364,7 +398,7 @@ export class NodeRequest implements IRequest {
       const html = contentType.includes('text/html')
       const json = contentType.includes('json')
       if (response.body) {
-        if (policy.response === 'stream' && !html && !json && !decode
+        if (policy.response === 'stream' && ((!html && !json) || (this.options.media && response.ok)) && !decode
           && (policy.lane !== 'auth' || contentType.startsWith('image/'))) {
           const result = trackStream(response, signal, complete, outcome)
           streaming = true
@@ -375,7 +409,9 @@ export class NodeRequest implements IRequest {
           await response.body.cancel()
         }
         else {
-          const bytes = await response.arrayBuffer()
+          const bytes = (policy.lane === 'oss' || this.options.media) && !response.ok
+            ? await readBoundedError(response)
+            : await response.arrayBuffer()
           const source = new TextDecoder().decode(bytes)
           if (wafPage(source)) {
             outcome = { kind: 'waf', statusCode: response.status, retryAfterMs: retryAfter(response.headers.get('retry-after')) }
@@ -393,6 +429,8 @@ export class NodeRequest implements IRequest {
             observe(payload)
           }
           response = withBody(response, bytes)
+          if ((policy.lane === 'oss' || this.options.media) && !response.ok)
+            response.headers.delete('content-length')
           if (policy.response === 'stream' && !decode) {
             const result = trackStream(response, signal, complete, outcome)
             streaming = true

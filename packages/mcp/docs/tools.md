@@ -1,6 +1,6 @@
 # 工具使用
 
-服务提供 68 个业务工具，以及 `auth_login`、`auth_verify`、`auth_status`、`auth_logout`、`uploads_list`、`operation_status`、`request_status`（共 75 个）。准确参数由客户端发现的 `inputSchema` 提供；[覆盖表](api-coverage.md)列出全部现有 API 的对应关系。
+服务提供 68 个业务工具，以及登录、请求状态、上传恢复和本机下载工具（默认共 78 个）。准确参数由客户端发现的 `inputSchema` 提供；[覆盖表](api-coverage.md)列出全部现有 API 的对应关系。
 
 ## 常见流程
 
@@ -46,9 +46,25 @@
 
 以上恢复标识仅是格式示例，请使用真实工具返回值。恢复会校验文件大小和内容摘要，不允许替换文件或目标目录。失败保留 `resumeId`，同时返回脱敏后的 `code`、`action` 和 `retryable`。遇到 `relogin` / `verify` 先完成登录或安全验证；文件变化等不可重试错误需要先纠正原因。取消的任务可恢复，但不自动重试。成功后自动删除本地恢复记录；恢复文件位于数据目录的 `uploads/`，其中包含上传会话资料，应保持私密。
 
-## 下载
+## 下载到 MCP 主机
 
-无额外 Cookie 要求时返回 115 下载链接；需要额外认证 Cookie 时返回本地短期链接，由 MCP 服务代为附带 Cookie。链接最长有效 5 分钟，且不超过上游认证期限。保持 MCP 服务运行，在同一台电脑访问，支持单段 HTTP Range；不要把链接当永久地址。
+启动时通过 `--download-root /your/downloads` 授权保存目录，可重复指定。默认没有本地写入权限，`--read-only` 不开放创建和取消下载工具。路径属于运行 MCP 的电脑；远程 MCP 的保存目录不在聊天客户端电脑上。
+
+```json
+{ "pickcode": "example-pickcode", "path": "/your/downloads/example.bin" }
+```
+
+将上述参数传给 `files_download_to`，工具立即返回 `downloadId`。用 `downloads_status({ downloadId })` 查询阶段、已下载字节和总大小；只有 `phase: "completed"` 且 `verified: true` 才表示文件大小、SHA-1 均已校验并保存。后台任务不依赖最初的工具调用持续连接，但 MCP 进程必须保持运行。
+
+目标父目录必须已存在，目标文件不能存在，路径不能经过符号链接或进入 MCP 数据目录。下载先写临时文件，校验失败不会留下最终文件。使用 `downloads_cancel({ downloadId })` 取消当前连接发起的任务并清理临时文件；不删除已经完成的文件。退出登录会取消本进程活动下载。进程异常退出的任务显示 `interrupted`，不自动续传；确认旧任务结束后，用新的目标路径重新发起。
+
+同时最多运行四个任务。下载长时间没有收到数据会失败，错误中保留适用的限流等待信息；遵守 `retryAfterSeconds` / `resumeAt`，不要循环重新发起任务。任务记录不保存下载签名链接或 Cookie。
+
+## 下载链接
+
+`files_download`、`files_download_pro`、`files_download_web` 保留链接接口，返回 `accessScope: "mcp-host"` 的本机短期代理链接。获取上游链接和实际传输使用一致的 User-Agent；所需下载 Cookie 由服务端保管，不会进入聊天。链接最长有效 5 分钟，且不超过上游认证期限。
+
+保持 MCP 服务运行，在同一台电脑访问，支持单段 HTTP Range 和 HEAD。跨设备直接打开 `127.0.0.1` 链接不可用；AI 下载优先使用 `files_download_to`。不要把链接当永久地址。
 
 ## 只读模式
 

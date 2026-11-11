@@ -58,6 +58,14 @@ Codex、Claude Code、Claude Desktop、DeepSeek Harness 的具体命令和配置
 
 默认命令等同于 `serve`。服务使用 stdin/stdout 交换 MCP 消息，诊断写入 stderr。没有远程 MCP HTTP 端点；回环 HTTP 承载独立登录、本机 bridge 和临时下载代理，发起 bridge 登录时按需开启的局域网端口仅用于加密配对。
 
+要上传或保存文件，在启动参数中授权对应目录，例如：
+
+```bash
+115master-mcp --upload-root /your/uploads --download-root /your/downloads
+```
+
+这两个参数均可重复指定。目录须已存在，下载路径必须在授权目录内且不能覆盖已有文件。`files_download_to` 立即返回任务标识；使用 `downloads_status` 查询到 `completed` 且 `verified: true` 后，才表示文件已通过大小与 SHA-1 校验。`downloads_cancel` 可取消当前连接创建的任务。下载路径和临时链接均位于 MCP 主机；远程客户端需另行取回主机上的文件。
+
 ## 多个独立账号
 
 每个数据目录保存一个账号。不同账号配置不同 `--data-dir`，登录命令与客户端启动参数必须一致：

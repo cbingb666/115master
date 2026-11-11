@@ -16,7 +16,7 @@
 
 在实际运行 MCP 子进程的机器和系统用户下安装、登录。桌面客户端、SSH 执行环境、容器可能位于不同机器；浏览器登录和 bridge 默认要求浏览器与 MCP 在同一台机器。
 
-下面先用 `--read-only` 验证读取能力。需要完整读写工具时移除此参数；上传另需添加 `--upload-root`，见[工具与上传](tools.md)。客户端配置不需要 Cookie、密码或 115 API Key。
+下面先用 `--read-only` 验证读取能力。需要完整读写工具时移除此参数；上传另需添加 `--upload-root`，下载到 MCP 主机另需添加 `--download-root`，见[文件传输工具](tools.md)。客户端配置不需要 Cookie、密码或 115 API Key。
 
 ## Codex
 

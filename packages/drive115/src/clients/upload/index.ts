@@ -1,6 +1,6 @@
 export { UploadApiClient } from './client.ts'
 export { BlobFileSource, MultipartUpload } from './multipart-upload.ts'
-export type { FileSource, PartState, Progress, UploadSession, UploadState } from './multipart-upload.ts'
+export type { FileSource, PartState, Progress, UploadSession, UploadStage, UploadState } from './multipart-upload.ts'
 export { multipartBodySize, multipartStream } from './multipart.ts'
 export * as OssMultipart from './oss-multipart.ts'
 export * as Req from './req.ts'

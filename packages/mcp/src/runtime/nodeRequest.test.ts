@@ -136,6 +136,38 @@ describe('controlled requests', () => {
     await Promise.all(temporary.splice(0).map(directory => rm(directory, { recursive: true, force: true })))
   })
 
+  it.each(['application/json', 'text/html'])('streams %s files without decoding their contents as API responses', async (contentType) => {
+    const { control } = await create()
+    const cancel = vi.fn()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('fixture prefix'))
+      },
+      cancel,
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { headers: { 'Content-Type': contentType } })))
+    const response = await new NodeRequest(new CookieJar(), { control, media: true }).get('https://dl.115cdn.net/file')
+    const reader = response.body!.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('fixture prefix')
+    await reader.cancel()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect((await control.status()).media.active).toBe(0)
+  })
+
+  it('bounds OSS error bodies before handing them to the upload client', async () => {
+    const { control, request } = await create()
+    const cancel = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) { controller.enqueue(new Uint8Array(40 * 1024)) },
+      cancel,
+    }), { status: 403, headers: { 'Content-Length': '100000000' } })))
+    const response = await request.post('https://test-bucket.oss-cn-shenzhen.aliyuncs.com/file?uploads')
+    expect((await response.arrayBuffer()).byteLength).toBe(64 * 1024)
+    expect(response.headers.has('content-length')).toBe(false)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect((await control.status()).oss.active).toBe(0)
+  })
+
   it.each([
     { status: 429, body: 'fake private upstream response', code: 'RATE_LIMITED', minimum: 120, phase: 'rate' },
     { status: 405, body: 'fake private upstream response', code: 'WAF_BLOCKED', minimum: 300, phase: 'waf' },

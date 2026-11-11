@@ -57,3 +57,16 @@ it('projects a verification error without forwarding its message or verification
   expect(response).toMatchObject({ isError: true, structuredContent: { error: { code: 911, action: 'verify' } } })
   expect(JSON.stringify(response)).not.toContain('fixture-sensitive')
 })
+
+it('exposes only safe OSS error identifiers and locally generated policy hints', () => {
+  const response = failure(new Core.Drive115Error('private-fixture', Core.Drive115ErrorCode.UploadRejected, {
+    statusCode: 403,
+    retryable: false,
+    ossCode: 'AccessDenied',
+    ossEc: '0003-00000205',
+  }))
+  expect(response.structuredContent.error).toMatchObject({ action: 'none', retryable: false, ossCode: 'AccessDenied', ossEc: '0003-00000205', message: expect.stringContaining('权限策略') })
+  expect(JSON.stringify(response)).not.toContain('private-fixture')
+  const malformed = failure(new Core.Drive115Error('private-fixture', Core.Drive115ErrorCode.UploadRejected, { ossCode: 'private-fixture', ossEc: 'private-fixture' }))
+  expect(JSON.stringify(malformed)).not.toContain('private-fixture')
+})

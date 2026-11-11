@@ -20,6 +20,9 @@ it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the bu
     const { tools } = await client.listTools()
     expect(tools.some(tool => tool.name === 'files_list')).toBe(true)
     expect(tools.some(tool => tool.name === 'files_upload')).toBe(false)
+    expect(tools.some(tool => tool.name === 'files_download_to')).toBe(false)
+    expect(tools.some(tool => tool.name === 'downloads_cancel')).toBe(false)
+    expect(tools.some(tool => tool.name === 'downloads_status')).toBe(true)
     expect(tools.some(tool => tool.name === 'auth_login')).toBe(true)
     expect(tools.find(tool => tool.name === 'request_status')?.annotations?.readOnlyHint).toBe(true)
     const frequency = await client.callTool({ name: 'request_status', arguments: {} })
@@ -63,6 +66,9 @@ it('exposes password-free write tools and tracks local confirmation over stdio',
   try {
     await client.connect(transport)
     const { tools } = await client.listTools()
+    expect(tools.some(tool => tool.name === 'files_download_to')).toBe(true)
+    const download = await client.callTool({ name: 'files_download_to', arguments: { pickcode: 'fixture', path: join(dataDir, 'output.txt') } })
+    expect(download.structuredContent).toMatchObject({ result: { state: false, code: 'DOWNLOAD_ROOT_REQUIRED' } })
     for (const name of ['trash_delete', 'trash_empty', 'archive_extract']) {
       const tool = tools.find(tool => tool.name === name)!
       expect(tool).toBeDefined()

@@ -6,6 +6,7 @@ import { Drive115Error, Drive115ErrorCode, toDrive115Error } from '../../core/er
 import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 
 export type UploadState = 'idle' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'failed' | 'completed' | 'aborted'
+export type UploadStage = 'hashing' | 'initializing' | 'creating-multipart' | 'uploading' | 'registering'
 export interface Progress { completed: number, total: number, percent: number }
 export interface PartState { partNumber: number, size: number, etag: string }
 export interface UploadSession {
@@ -56,6 +57,7 @@ interface Options {
   client: UploadApiClient
   onProgress?: (progress: Progress) => void
   onState?: (state: UploadState) => void
+  onStage?: (stage: UploadStage) => Promise<void> | void
   onCheckpoint?: (session: UploadSession) => Promise<void> | void
   onFingerprint?: (hash: string) => Promise<void> | void
   expectedSha1?: string
@@ -103,7 +105,7 @@ export class MultipartUpload {
     return hash
   }
 
-  static async resume(session: UploadSession, source: FileSource, client: UploadApiClient, options: Partial<Pick<Options, 'onProgress' | 'onState' | 'onCheckpoint' | 'onFingerprint' | 'expectedSha1'>> = {}) {
+  static async resume(session: UploadSession, source: FileSource, client: UploadApiClient, options: Partial<Pick<Options, 'onProgress' | 'onState' | 'onStage' | 'onCheckpoint' | 'onFingerprint' | 'expectedSha1'>> = {}) {
     if (session.version !== 1 || source.size !== session.filesize || !session.uploadId || !session.pickcode || !Number.isSafeInteger(session.partSize) || session.partSize < 100 * 1024)
       throw new Drive115Error('上传记录无效或文件大小不匹配', Drive115ErrorCode.DecodeError)
     const upload = new MultipartUpload({ ...session, source, client, ...options })
@@ -176,6 +178,7 @@ export class MultipartUpload {
     const signal = this.controller.signal
     if (this.checkpoint && this.checkpoint.phase !== 'uploading') {
       this.stateChanged('registering')
+      await this.options.onStage?.('registering')
       const result = await MultipartUpload.confirm(this.checkpoint, this.options.client, signal)
       if (result) {
         this.checkpoint.pickcode = result.pickcode
@@ -186,14 +189,16 @@ export class MultipartUpload {
       }
     }
     this.stateChanged('hashing')
+    await this.options.onStage?.('hashing')
     const hash = await MultipartUpload.fingerprint(this.options.source, signal, this.onProgress)
     if ((this.checkpoint && this.checkpoint.sha1 !== hash) || (this.options.expectedSha1 && this.options.expectedSha1 !== hash))
       throw new Drive115Error('所选文件内容与原上传文件不一致', Drive115ErrorCode.DecodeError)
     await this.options.onFingerprint?.(hash)
     signal.throwIfAborted()
     if (!this.checkpoint) {
+      await this.options.onStage?.('initializing')
       const params = { filename: this.options.filename, userid: this.options.userid, target: this.options.target, filesize: this.options.source.size, fileid: hash }
-      let result: Initialized = await this.options.client.initialize(params)
+      let result: Initialized = await this.options.client.initialize(params, signal)
       if (result.status === 7) {
         signal.throwIfAborted()
         const range = /^(\d+)-(\d+)$/.exec(result.sign_check ?? '')
@@ -202,7 +207,7 @@ export class MultipartUpload {
         if (!range || !result.sign_key || !Number.isSafeInteger(end) || start > end || end >= this.options.source.size)
           throw new Drive115Error('上传摘要校验范围无效', Drive115ErrorCode.DecodeError)
         const challenge: FileSource = { size: end + 1 - start, read: (offset, length) => this.options.source.read(start + offset, length) }
-        result = await this.options.client.initialize({ ...params, sign_key: result.sign_key, sign_val: await MultipartUpload.fingerprint(challenge, signal) })
+        result = await this.options.client.initialize({ ...params, sign_key: result.sign_key, sign_val: await MultipartUpload.fingerprint(challenge, signal) }, signal)
       }
       if (result.status === 2 && result.pickcode) {
         this.stateChanged('completed')
@@ -210,10 +215,23 @@ export class MultipartUpload {
       }
       if (result.status !== 1 || !result.pickcode || !result.bucket || !result.object || !result.callback)
         throw new Drive115Error('上传初始化未成功', Drive115ErrorCode.Unknown)
-      const credentials = await this.options.client.credentials()
+      let credentials = await this.options.client.credentials(signal)
       const info = { bucket: result.bucket, object: result.object }
+      await this.options.onStage?.('creating-multipart')
       /** 115 登记回调依赖 OSS 计算整文件 SHA-1，分片必须按顺序上传。 */
-      const response = await this.options.client.transfer(info, credentials, 'POST', { 'uploads': '', 'sequential': '', 'x-oss-enable-sha1': '' })
+      const create = () => this.options.client.transfer(info, credentials, 'POST', { 'uploads': '', 'sequential': '', 'x-oss-enable-sha1': '' }, { signal })
+      let response: Response
+      try {
+        response = await create()
+      }
+      catch (error) {
+        const failure = toDrive115Error(error)
+        if (!['SecurityTokenExpired', 'ExpiredToken'].includes(failure.ossCode || '') || !this.options.client.shouldRetryTransfer(failure))
+          throw failure
+        signal.throwIfAborted()
+        credentials = await this.options.client.credentials(signal)
+        response = await create()
+      }
       const id = (await response.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1]
       if (!id)
         throw new Drive115Error('缺少分片会话标识', Drive115ErrorCode.DecodeError)
@@ -223,6 +241,7 @@ export class MultipartUpload {
       return this.send(credentials, false)
     }
     signal.throwIfAborted()
+    await this.options.onStage?.('initializing')
     await this.options.client.account(this.options.userid, signal)
     return this.send(await this.options.client.credentials(signal), true)
   }
@@ -231,6 +250,7 @@ export class MultipartUpload {
     const session = this.checkpoint!
     const signal = this.controller.signal
     const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
+    await this.options.onStage?.('uploading')
     if (restore) {
       const parts: PartState[] = []
       const seen = new Set<number>()
@@ -287,7 +307,7 @@ export class MultipartUpload {
             const failure = toDrive115Error(error)
             if (attempt >= 2 || (failure.statusCode && !failure.retryable) || !this.options.client.shouldRetryTransfer(failure))
               throw failure
-            if (failure.statusCode === 403)
+            if (failure.ossCode === 'SecurityTokenExpired' || failure.ossCode === 'ExpiredToken')
               credentials = await this.options.client.credentials(signal)
             await new Promise<void>((resolve) => {
               setTimeout(resolve, 250 * 2 ** attempt)
@@ -306,6 +326,7 @@ export class MultipartUpload {
     }
     signal.throwIfAborted()
     this.stateChanged('registering')
+    await this.options.onStage?.('registering')
     session.phase = 'registering'
     await this.save()
     const base64 = (value: string) => btoa(String.fromCharCode(...new TextEncoder().encode(value)))

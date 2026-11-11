@@ -16,6 +16,8 @@ export enum Drive115ErrorCode {
   CaptchaRequired = 911,
   /** 网络层失败（来自 InfraError，可重试） */
   NetworkError = -1,
+  /** 上传服务明确拒绝请求，重复发送不能解决。 */
+  UploadRejected = -2,
 }
 
 export interface Drive115ErrorOptions {
@@ -24,6 +26,8 @@ export interface Drive115ErrorOptions {
   url?: string
   statusCode?: number
   retryable?: boolean
+  ossCode?: string
+  ossEc?: string
 }
 
 /**
@@ -39,6 +43,8 @@ export class Drive115Error extends Error {
   readonly statusCode?: number
   readonly retryable: boolean
   readonly details?: { verifyUrl?: string }
+  readonly ossCode?: string
+  readonly ossEc?: string
 
   constructor(
     message: string,
@@ -52,6 +58,8 @@ export class Drive115Error extends Error {
     this.statusCode = options.statusCode
     this.retryable = options.retryable ?? false
     this.details = options.details
+    this.ossCode = options.ossCode
+    this.ossEc = options.ossEc
     if (options.cause !== undefined)
       this.cause = options.cause
   }
@@ -71,6 +79,8 @@ export interface ErrorResult {
   url?: string
   statusCode?: number
   details?: { verifyUrl?: string }
+  ossCode?: string
+  ossEc?: string
 }
 
 /** action 决策：code 优先映射，retryable 兜底 */
@@ -80,6 +90,8 @@ export function decideAction(code: Drive115ErrorCode, retryable: boolean): Actio
       return 'relogin'
     case Drive115ErrorCode.CaptchaRequired:
       return 'verify'
+    case Drive115ErrorCode.UploadRejected:
+      return 'none'
     case Drive115ErrorCode.DecodeError:
     case Drive115ErrorCode.NotFoundM3u8File:
     case Drive115ErrorCode.NetworkError:
@@ -122,5 +134,7 @@ export function toResult(e: Drive115Error): ErrorResult {
     url: e.url,
     statusCode: e.statusCode,
     details: e.details,
+    ...(e.ossCode ? { ossCode: e.ossCode } : {}),
+    ...(e.ossEc ? { ossEc: e.ossEc } : {}),
   }
 }

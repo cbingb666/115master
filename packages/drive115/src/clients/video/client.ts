@@ -54,8 +54,11 @@ export class VideoApiClient extends BaseApiClient {
         return JSON.parse(this.crypto115.m115_decode(res.data, encoded.key)) as Record<string, unknown>
       },
     ))
-    const entries = Object.values(result)
-    const parsed = DownloadResultSchema.safeParse(entries[0])
+    const entry = Object.entries(result)[0]
+    const value = entry?.[1]
+    const parsed = DownloadResultSchema.safeParse(entry && value && typeof value === 'object'
+      ? { ...value, ...(/^\d+$/.test(entry[0]) ? { file_id: entry[0] } : {}) }
+      : value)
     if (!parsed.success) {
       throw new Drive115Error(
         'Invalid download response',

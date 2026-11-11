@@ -10,8 +10,9 @@ import { createApplication } from './server.ts'
 const help = `115master-mcp [serve|login|status|logout]
 
   --method page|bridge    登录方式（默认 page）
-  --data-dir PATH        凭据与上传恢复记录目录
+  --data-dir PATH        凭据、上传恢复与下载任务记录目录
   --upload-root PATH     可上传目录，可重复指定
+  --download-root PATH   可下载保存目录，可重复指定
   --read-only            仅提供只读网盘业务工具
   --no-open              登录时只显示链接，不自动打开浏览器
   --bridge-host HOST     bridge 地址：auto（默认）、loopback 或私网 IPv4
@@ -42,6 +43,7 @@ async function main() {
     'method': { type: 'string', default: 'page' },
     'data-dir': { type: 'string' },
     'upload-root': { type: 'string', multiple: true, default: [] },
+    'download-root': { type: 'string', multiple: true, default: [] },
     'read-only': { type: 'boolean', default: false },
     'no-open': { type: 'boolean', default: false },
     'bridge-host': { type: 'string' },
@@ -67,11 +69,11 @@ async function main() {
     throw new Error('--json 仅用于 status')
   if (command === 'login' && values.method !== 'bridge' && (values['bridge-host'] !== undefined || values['bridge-port'] !== undefined))
     throw new BridgeConfigError('局域网登录仅支持 bridge，请使用 login --method bridge --bridge-host IPv4。')
-  const app = createApplication({ dataDir: values['data-dir'] || defaultDataDir(), uploadRoots: values['upload-root'], readOnly: values['read-only'], bridgeHost: values['bridge-host'], bridgePort: values['bridge-port'] })
+  const app = createApplication({ dataDir: values['data-dir'] || defaultDataDir(), uploadRoots: values['upload-root'], downloadRoots: values['download-root'], readOnly: values['read-only'], bridgeHost: values['bridge-host'], bridgePort: values['bridge-port'] })
   if (command === 'serve') {
     const handle = serveStdio(app.createServer, { onerror: () => process.stderr.write('MCP 协议请求失败。\n') })
     const close = () => {
-      void Promise.all([handle.close(), app.local.close()]).then(() => process.exit(0))
+      void app.downloads.close().then(() => Promise.all([handle.close(), app.local.close()])).then(() => process.exit(0))
     }
     process.once('SIGINT', close)
     process.once('SIGTERM', close)

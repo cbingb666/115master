@@ -77,8 +77,8 @@ it('requires a matching file, destination, and account to resume an upload', asy
   userid = 102
   await expect(uploads.upload({ path, cid: '0', resumeId })).rejects.toThrow('不匹配')
 
-  expect(initialize).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filename: 'sample.txt', target: 'U_1_0', userid: '101' }))
-  expect(await uploads.list()).toEqual([{ resumeId, filename: 'sample.txt', cid: '0', phase: 'hashing' }])
+  expect(initialize).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filename: 'sample.txt', target: 'U_1_0', userid: '101' }), expect.any(AbortSignal))
+  expect(await uploads.list()).toEqual([{ resumeId, filename: 'sample.txt', cid: '0', phase: 'initializing' }])
 })
 
 it.each([
@@ -104,7 +104,7 @@ it.each([
     result: { state: false, resumeId: expect.any(String), code, action, retryable, message: expect.stringContaining(hint) },
   } })
   expect(JSON.stringify(response)).not.toContain(privateFixture)
-  expect(await uploads.list()).toEqual([{ resumeId: getResumeId(result), filename: 'sample.txt', cid: '0', phase: 'hashing' }])
+  expect(await uploads.list()).toEqual([{ resumeId: getResumeId(result), filename: 'sample.txt', cid: '0', phase: 'initializing' }])
 })
 
 it.each(['another', 'longer fixture'])('keeps a failed resume record when the local file changes to %s', async (contents) => {
@@ -146,7 +146,7 @@ it.each(['another', 'longer fixture'])('keeps a failed resume record when the lo
     action: 'retry',
     retryable: false,
   })
-  expect(await uploads.list()).toEqual([{ resumeId, filename: 'sample.txt', cid: '0', phase: 'uploading' }])
+  expect(await uploads.list()).toEqual([{ resumeId, filename: 'sample.txt', cid: '0', phase: contents.length === 'fixture'.length ? 'hashing' : 'uploading' }])
 })
 
 it('keeps a cancelled upload available to resume with the original file', async () => {
@@ -222,4 +222,33 @@ it('preserves cooldown timing and the upload resume record without retrying init
   expect(JSON.stringify(result)).not.toContain('fixture-private')
   expect(initialize).toHaveBeenCalledOnce()
   expect(await uploads.list()).toHaveLength(1)
+})
+
+it('preserves the actual failed stage and non-retryable OSS denial in the recovery record', async () => {
+  const { root, session, uploads } = await setup()
+  const path = join(root, 'sample.txt')
+  await writeFile(path, 'fixture')
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ state: true, data: { uid: 101 } })))
+  vi.spyOn(session.drive.upload, 'initialize').mockResolvedValue({ state: true, code: 0, message: '', status: 1, pickcode: 'fixture-pick', bucket: 'bucket', object: 'fixture-object', callback: { callback: 'fixture', callback_var: 'fixture' } })
+  vi.spyOn(session.drive.upload, 'credentials').mockResolvedValue({ StatusCode: '200', AccessKeyId: 'fixture', AccessKeySecret: 'fixture', SecurityToken: 'fixture', Expiration: '2099-01-01T00:00:00Z' })
+  const transfer = vi.spyOn(session.drive.upload, 'transfer').mockRejectedValue(new Core.Drive115Error('private-fixture', Core.Drive115ErrorCode.UploadRejected, {
+    statusCode: 403,
+    retryable: false,
+    ossCode: 'AccessDenied',
+    ossEc: '0003-00000205',
+  }))
+  const result = await uploads.upload({ path, cid: '0' })
+  expect(result).toMatchObject({ state: false, phase: 'creating-multipart', action: 'none', retryable: false, ossCode: 'AccessDenied', message: expect.stringContaining('权限策略') })
+  expect(transfer).toHaveBeenCalledTimes(1)
+  expect(await uploads.list()).toEqual([{ resumeId: getResumeId(result), filename: 'sample.txt', cid: '0', phase: 'creating-multipart' }])
+  expect(JSON.stringify(result)).not.toContain('private-fixture')
+})
+
+it('lists legacy recovery records without a phase field', async () => {
+  const { root, session, uploads } = await setup()
+  const id = randomUUID()
+  const directory = join(session.dataDir, 'uploads')
+  await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, `${id}.json`), JSON.stringify({ version: 1, path: join(root, 'sample.txt'), cid: '0', userid: '101', filename: 'sample.txt' }))
+  expect(await uploads.list()).toEqual([{ resumeId: id, filename: 'sample.txt', cid: '0', phase: 'hashing' }])
 })

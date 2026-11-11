@@ -309,4 +309,55 @@ describe('local companion', () => {
     expect(await response.text()).toBe('part')
     expect(upstream).toHaveBeenCalledTimes(3)
   })
+
+  it('keeps Web download cookies and its User-Agent behind the local proxy', async () => {
+    await session.jar.setCookie('UID=fake-account; Domain=115.com; Secure; Path=/', 'https://115.com')
+    await session.jar.setCookie('old=fake-previous-download; Domain=115.com; Secure; Path=/', 'https://115.com')
+    const source = 'https://cdnfhnfile.115.com/file?f=3'
+    const upstream = mockUpstream((request) => {
+      expect(request.headers.get('user-agent')).toBe('node')
+      if (new URL(request.url).hostname === 'webapi.115.com') {
+        return Response.json({ state: true, file_url: source }, { headers: [
+          ['Set-Cookie', 'download=fake-fresh-download; Domain=115.com; Secure; Path=/'],
+          ['Set-Cookie', 'UID=fake-refreshed-account; Domain=115.com; Secure; Path=/'],
+        ] })
+      }
+      expect(request.headers.get('cookie')).toBe('download=fake-fresh-download')
+      return new Response('file')
+    })
+    const result = await server.download(await session.drive.video.webApiFilesDownload('fake-pickcode'))
+    expect(await session.jar.getCookieString(source)).not.toContain('fake-fresh-download')
+    expect(result.accessScope).toBe('mcp-host')
+    expect(JSON.stringify(result)).not.toContain('fake-fresh-download')
+    const response = await localFetch(result.url.url, { headers: { 'User-Agent': 'Python-urllib/3.11', 'Cookie': 'injected=fake' } })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('file')
+    expect(upstream).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves HEAD using a bounded GET and cancels the upstream body', async () => {
+    const cancel = vi.fn()
+    const upstream = mockUpstream((request) => {
+      expect(request.method).toBe('GET')
+      expect(request.headers.get('range')).toBe('bytes=0-0')
+      expect(request.headers.get('user-agent')).toBe('node')
+      return new Response(new ReadableStream({ cancel }), { status: 206, headers: { 'Content-Range': 'bytes 0-0/4096', 'Content-Length': '1' } })
+    })
+    const result = await server.download({ url: { url: 'https://dl.115cdn.net/file' } })
+    const response = await localFetch(result.url.url, { method: 'HEAD' })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-length')).toBe('4096')
+    expect(await response.text()).toBe('')
+    expect(upstream).toHaveBeenCalledOnce()
+    expect(cancel).toHaveBeenCalledOnce()
+    expect((await session.control.status()).media.active).toBe(0)
+  })
+
+  it('invalidates a local download link after the saved account changes', async () => {
+    const upstream = mockUpstream(() => new Response('private fixture'))
+    const result = await server.download({ url: { url: 'https://dl.115cdn.net/file' } })
+    await session.store.save(new CookieJar())
+    expect((await localFetch(result.url.url)).status).toBe(502)
+    expect(upstream).not.toHaveBeenCalled()
+  })
 })

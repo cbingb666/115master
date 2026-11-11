@@ -52,12 +52,20 @@ export function publicError(cause: unknown) {
     }
   }
   const error = Core.toDrive115Error(cause)
+  const ossCodes = new Set(['AccessDenied', 'SecurityTokenExpired', 'ExpiredToken', 'InvalidSecurityToken', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'NoSuchUpload', 'RequestTimeTooSkewed', 'RequestTimeout', 'InternalError', 'ServiceUnavailable'])
+  const ossCode = error.ossCode && ossCodes.has(error.ossCode) ? error.ossCode : undefined
+  const ossEc = error.ossEc && /^\d{4}-\d{8}$/.test(error.ossEc) ? error.ossEc : undefined
+  const message = ossCode === 'AccessDenied'
+    ? '上传被存储服务的权限策略拒绝，请检查上传请求兼容性；自动重试无法解决。'
+    : error.code === Core.Drive115ErrorCode.UploadRejected ? '存储服务拒绝了上传请求，请检查上传协议与凭据；不会自动重试。' : error.action === 'relogin' ? '登录已失效，请调用 auth_login 重新登录' : error.action === 'verify' ? '需要安全验证，请调用 auth_verify 并在浏览器完成验证后重试' : '操作未完成，请检查参数、登录状态和网络后重试'
   return {
     code: error.code,
-    message: error.action === 'relogin' ? '登录已失效，请调用 auth_login 重新登录' : error.action === 'verify' ? '需要安全验证，请调用 auth_verify 并在浏览器完成验证后重试' : '操作未完成，请检查参数、登录状态和网络后重试',
+    message,
     action: error.action,
     retryable: error.retryable,
     ...(error.statusCode ? { statusCode: error.statusCode } : {}),
+    ...(ossCode ? { ossCode } : {}),
+    ...(ossEc ? { ossEc } : {}),
   }
 }
 

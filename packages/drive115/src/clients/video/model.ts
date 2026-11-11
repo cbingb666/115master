@@ -10,6 +10,10 @@ export interface M3u8Item {
 
 /** 下载结果 */
 export interface DownloadResult {
+  /** File identity retained for download integrity verification. */
+  file_id?: string
+  file_size?: string | number
+  sha1?: string
   /** URL 信息 */
   url: {
     /** 认证 cookie */

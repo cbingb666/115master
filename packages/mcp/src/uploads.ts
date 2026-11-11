@@ -16,6 +16,7 @@ interface SavedUpload {
   userid: string
   filename: string
   session?: Api.UploadApi.UploadSession
+  phase?: Api.UploadApi.UploadStage
 }
 
 const resumeId = z.uuid()
@@ -39,7 +40,7 @@ export class Uploads {
       if (!resumeId.safeParse(id).success)
         continue
       const item = await this.read(id)
-      result.push({ resumeId: id, filename: item.filename, cid: item.cid, phase: item.session?.phase || 'hashing' })
+      result.push({ resumeId: id, filename: item.filename, cid: item.cid, phase: item.phase || item.session?.phase || 'hashing' })
     }
     return result
   }
@@ -73,9 +74,13 @@ export class Uploads {
           throw new Error('恢复记录与文件、目标目录或账号不匹配')
       }
       const source: Api.UploadApi.FileSource = { size: info.size, read: (offset, length) => this.readChunk(handle, offset, length) }
-      let phase = 'hashing'
+      let phase: Api.UploadApi.UploadStage = saved.phase || (saved.session ? saved.session.phase === 'uploading' ? 'uploading' : 'registering' : 'hashing')
       const options = {
-        onState: (state: Api.UploadApi.UploadState) => { phase = state },
+        onStage: async (stage: Api.UploadApi.UploadStage) => {
+          phase = stage
+          saved.phase = stage
+          await this.save(id, saved)
+        },
         onProgress: (value: Api.UploadApi.Progress) => progress?.((phase === 'hashing' ? 0 : info.size) + value.completed, 2 * info.size),
         onCheckpoint: async (checkpoint: Api.UploadApi.UploadSession) => {
           saved.session = checkpoint
@@ -101,7 +106,7 @@ export class Uploads {
       catch (cause) {
         const error = publicError(cause)
         if (signal?.aborted)
-          return { ...error, state: false, resumeId: id, action: 'retry', retryable: true, message: '上传已取消，可使用 resumeId 和原文件恢复。' }
+          return { ...error, state: false, resumeId: id, phase, action: 'retry', retryable: true, message: '上传已取消，可使用 resumeId 和原文件恢复。' }
         let { message } = error
         if (error.action === 'relogin' || error.action === 'verify')
           message += '，之后可使用 resumeId 和原文件恢复。'
@@ -109,9 +114,9 @@ export class Uploads {
           message += ' 冷却结束后，可使用 resumeId 和原文件恢复。'
         else if (error.retryable)
           message = '上传未完成，可使用 resumeId 和原文件恢复。'
-        else
+        else if (!('ossCode' in error) || !error.ossCode)
           message = '上传未完成，请核对原文件和目标目录后再决定是否恢复。'
-        return { ...error, state: false, resumeId: id, message }
+        return { ...error, state: false, resumeId: id, phase, message }
       }
       finally {
         signal?.removeEventListener('abort', cancel)
@@ -207,6 +212,8 @@ export class Uploads {
     const value = JSON.parse(await readFile(join(this.directory(), `${resumeId.parse(id)}.json`), 'utf8')) as SavedUpload
     if (value.version !== 1 || typeof value.path !== 'string' || typeof value.userid !== 'string' || typeof value.cid !== 'string')
       throw new Error('上传恢复记录无效')
+    if (value.phase !== undefined && !['hashing', 'initializing', 'creating-multipart', 'uploading', 'registering'].includes(value.phase))
+      throw new Error('上传恢复阶段无效')
     return value
   }
 

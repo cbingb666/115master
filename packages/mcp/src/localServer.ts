@@ -1,6 +1,7 @@
 import type { Api } from '@115master/drive115'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { DownloadResource } from './downloadSource.ts'
 import type { BridgeOptions } from './lanBridge.ts'
 import type { ProtectedOperation } from './protectedOperations.ts'
 import type { Session } from './session.ts'
@@ -14,9 +15,11 @@ import { fileURLToPath } from 'node:url'
 import { Cookie, CookieJar } from 'tough-cookie'
 import { z } from 'zod'
 import { bridgeCookieJar } from './bridgeCookies.ts'
+import { createDownloadResource, openDownloadResource } from './downloadSource.ts'
 import { LanBridgeServer } from './lanBridge.ts'
 import { ProtectedOperations } from './protectedOperations.ts'
-import { NodeRequest, runWithSignal } from './runtime/nodeRequest.ts'
+import { publicError } from './results.ts'
+import { runWithSignal } from './runtime/nodeRequest.ts'
 import { createDrive } from './session.ts'
 
 const captcha = z.object({ code: z.string().max(8), sign: z.string().max(1024) }).strict()
@@ -34,7 +37,6 @@ interface Attempt {
   jar: CookieJar
   api: ReturnType<typeof createDrive>
 }
-interface Resource { url: string, jar: CookieJar, expires: number }
 
 async function body(request: IncomingMessage) {
   const chunks: Buffer[] = []
@@ -58,16 +60,22 @@ export class LocalServer {
   readonly operations: ProtectedOperations
 
   private server = createServer((request, response) => {
-    void this.handle(request, response).catch(() => {
-      if (!response.headersSent)
+    void this.handle(request, response).catch((cause: unknown) => {
+      if (!response.headersSent && request.url?.startsWith('/download/')) {
+        const error = publicError(cause)
+        json(response, ('statusCode' in error ? error.statusCode : undefined) ?? 502, { error })
+      }
+      else if (!response.headersSent) {
         json(response, 400, { error: '请求未完成，请重新发起登录或重试' })
-      else
+      }
+      else {
         response.destroy()
+      }
     })
   })
 
   private attempts = new Map<string, Attempt>()
-  private resources = new Map<string, Resource>()
+  private resources = new Map<string, DownloadResource>()
   private starting?: Promise<void>
   private base = ''
 
@@ -143,22 +151,12 @@ export class LocalServer {
 
   async download(value: unknown) {
     const result = value as Api.VideoApi.Model.DownloadResult
-    if (!result.url?.auth_cookie)
-      return value
+    const resource = await createDownloadResource(this.session, result)
     await this.start()
     this.prune()
-    const target = new URL(result.url.url)
-    const jar = new CookieJar()
-    const item = result.url.auth_cookie
-    const upstreamExpiry = Number(item.expire) * 1000
-    const expires = Math.min(Date.now() + 5 * 60_000, Number.isFinite(upstreamExpiry) && upstreamExpiry > 0 ? upstreamExpiry : Infinity)
-    if (expires <= Date.now())
-      throw new Error('下载凭据已过期，请重新获取')
-    const domain = target.hostname === '115cdn.net' || target.hostname.endsWith('.115cdn.net') ? '115cdn.net' : undefined
-    await jar.setCookie(new Cookie({ key: item.name, value: item.value, domain, path: item.path || '/', secure: true, expires: new Date(expires) }), target.href)
     const token = randomToken()
-    this.resources.set(token, { url: target.href, jar, expires })
-    return { url: { url: `${this.base}/download/${token}` }, expiresAt: new Date(expires).toISOString() }
+    this.resources.set(token, resource)
+    return { url: { url: `${this.base}/download/${token}` }, expiresAt: new Date(resource.expires).toISOString(), accessScope: 'mcp-host' }
   }
 
   private prune() {
@@ -218,11 +216,26 @@ export class LocalServer {
         json(response, 416, { error: 'Invalid range' })
         return
       }
-      const upstream = await new NodeRequest(resource.jar, { control: this.session.control, media: true }).request(resource.url, {
-        method: request.method,
-        signal: controller.signal,
-        headers: { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) },
-      })
+      const head = request.method === 'HEAD'
+      const upstream = await openDownloadResource(this.session, resource, controller.signal, head ? 'bytes=0-0' : range)
+      const total = upstream.headers.get('content-range')?.match(/\/(\d+)$/)?.[1]
+      if (head && (upstream.ok || (upstream.status === 416 && total === '0'))) {
+        if (total || upstream.headers.get('content-length'))
+          response.setHeader('Content-Length', total ?? upstream.headers.get('content-length')!)
+        response.setHeader('Accept-Ranges', 'bytes')
+        response.setHeader('Content-Type', upstream.headers.get('content-type') ?? 'application/octet-stream')
+        await upstream.body?.cancel()
+        response.writeHead(200)
+        response.end()
+        return
+      }
+      if (!upstream.ok) {
+        await upstream.body?.cancel()
+        if (upstream.status === 416 && total)
+          response.setHeader('Content-Range', `bytes */${total}`)
+        json(response, upstream.status, { error: '下载服务拒绝请求，请重新获取链接或检查请求范围', statusCode: upstream.status })
+        return
+      }
       for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
         const value = upstream.headers.get(name)
         if (value && !(name === 'content-length' && upstream.headers.has('content-encoding')))
