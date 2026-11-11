@@ -3,7 +3,7 @@ import type {
   PaginationProps,
 } from '@115master/ui'
 import { Pagination, Pill } from '@115master/ui'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
@@ -126,6 +126,37 @@ export const Floating = meta.story({
   }),
 })
 
+Floating.test('preserves the current page fill during keyboard focus', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const current = canvas.queryByRole('button', { current: 'page' })
+
+  // Narrow layouts show the page summary instead of individual page buttons.
+  if (!current)
+    return
+
+  const background = getComputedStyle(current).backgroundColor
+  const other = canvas.getByRole('button', { name: '1', exact: true })
+  await userEvent.hover(other)
+  await waitFor(() => {
+    expect(getComputedStyle(other).backgroundColor).not.toBe(background)
+  })
+  await userEvent.unhover(other)
+  current.focus()
+  await expect(current).toHaveFocus()
+  await waitFor(() => {
+    expect(getComputedStyle(current).backgroundColor).toBe(background)
+  })
+  await expect(current).toHaveAttribute('aria-current', 'page')
+})
+
+export const LargePageNumbers = Floating.extend({
+  name: '长页码',
+  args: {
+    currentPage: 123456,
+    total: 29999970,
+  },
+})
+
 export const Small = meta.story({
   name: '紧凑尺寸',
   args: {
@@ -181,4 +212,22 @@ Behavior.test('changes pages by button and jump input', async ({ canvasElement }
 
   await userEvent.type(canvas.getByRole('textbox', { name: 'Jump to page' }), '9{Enter}')
   await expect(result).toHaveTextContent('9')
+})
+
+Behavior.test('filters letters and ignores invalid jump destinations', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const jump = canvas.getByRole('textbox', { name: 'Jump to page' })
+  const result = canvasElement.querySelector<HTMLOutputElement>('[data-ui-pagination-result]')
+
+  if (!result)
+    throw new Error('Pagination behavior story did not render its observable outcome')
+
+  await userEvent.type(jump, 'abc')
+  await expect(jump).toHaveValue('')
+
+  for (const value of ['0', '11', '5']) {
+    await userEvent.type(jump, `${value}{Enter}`)
+    await expect(jump).toHaveValue('')
+    await expect(result).toHaveTextContent('5')
+  }
 })

@@ -1,0 +1,107 @@
+@layer utilities {
+  .ui-pagination {
+    --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 10);
+    --ui-pagination-control-radius: 9999px;
+    --ui-pagination-selected: color-mix(in oklab, var(--color-base-300) 85%, var(--color-base-content));
+    --ui-pagination-selected-hover: color-mix(in oklab, var(--color-base-300) 80%, var(--color-base-content));
+    --ui-pagination-selected-pressed: color-mix(in oklab, var(--color-base-300) 75%, var(--color-base-content));
+    --ui-pagination-hover: color-mix(in oklab, var(--color-base-content) 4%, transparent);
+    --ui-pagination-pressed: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  }
+
+  .ui-pagination-sm {
+    --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 8);
+  }
+
+  .ui-pagination-solid {
+    --ui-pagination-control-radius: 0.625rem;
+  }
+
+  .ui-pagination__button,
+  .ui-pagination__jump {
+    border: 0;
+    border-radius: var(--ui-pagination-control-radius);
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .ui-pagination__button {
+    width: auto;
+    min-width: var(--ui-pagination-control-size);
+    padding-inline: 0.5rem;
+    font-weight: 500;
+  }
+
+  .ui-pagination__button[aria-current='page'] {
+    background-color: var(--ui-pagination-selected);
+    font-weight: 600;
+  }
+
+  .ui-pagination__button:disabled {
+    background-color: transparent;
+    color: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+  }
+
+  .ui-pagination__jump {
+    width: max(calc(var(--ui-pagination-control-size) * 2), calc(var(--ui-pagination-digits) * 1ch + 1.5rem));
+    flex-shrink: 0;
+    border-radius: 9999px;
+    padding-inline: 0.75rem;
+    text-align: center;
+    outline: none;
+  }
+
+  .ui-pagination__jump-mobile {
+    width: max(calc(var(--ui-pagination-control-size) * 2), calc((var(--ui-pagination-digits) * 2 + 1) * 1ch + 1.5rem));
+  }
+
+  .ui-pagination__jump:focus-within {
+    background-color: var(--ui-pagination-hover);
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  .ui-pagination__jump > input {
+    caret-color: currentColor;
+  }
+
+  @media (hover: hover) {
+    .ui-pagination__button:enabled:hover,
+    .ui-pagination__jump:not(:has(> input:disabled)):hover {
+      background-color: var(--ui-pagination-hover);
+    }
+
+    .ui-pagination__button[aria-current='page']:enabled:hover {
+      background-color: var(--ui-pagination-selected-hover);
+    }
+  }
+
+  .ui-pagination__button:enabled:active {
+    background-color: var(--ui-pagination-pressed);
+  }
+
+  .ui-pagination__button[aria-current='page']:enabled:active {
+    background-color: var(--ui-pagination-selected-pressed);
+  }
+
+  @media (forced-colors: active) {
+    .ui-pagination {
+      --ui-pagination-selected: Highlight;
+      --ui-pagination-selected-hover: Highlight;
+      --ui-pagination-selected-pressed: Highlight;
+    }
+
+    .ui-pagination__button[aria-current='page']:enabled {
+      color: HighlightText;
+    }
+
+    .ui-pagination__jump:focus-within {
+      outline-color: Highlight;
+    }
+  }
+}
+
+/* Pagination keeps its floating container lighter than task panels. */
+.ui-surface-floating:has([data-ui-pagination]) {
+  box-shadow: 0 2px 8px oklch(0% 0 0 / 0.1);
+}

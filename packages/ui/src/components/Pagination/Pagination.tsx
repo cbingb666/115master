@@ -112,7 +112,10 @@ export const Pagination = defineComponent({
     })
 
     function input(event: Event) {
-      jump.value = (event.target as HTMLInputElement).value.replace(/\D/g, '')
+      const element = event.target as HTMLInputElement
+      const value = element.value.replace(/\D/g, '')
+      element.value = value
+      jump.value = value
     }
 
     function submit() {
@@ -135,11 +138,7 @@ export const Pagination = defineComponent({
     return () => {
       const small = props.size === 'sm'
       const solid = props.variant === 'solid'
-      const button = [
-        'font-medium shadow-none',
-        !solid && '[&:not([aria-current=page]):enabled:hover]:bg-base-content/5',
-        solid && 'rounded-[10px] border-0 bg-transparent hover:bg-base-300 disabled:bg-transparent disabled:text-base-content/25',
-      ]
+      const button = 'ui-pagination__button'
       const labels = {
         previousPage: props.labels.previousPage.trim(),
         nextPage: props.labels.nextPage.trim(),
@@ -152,16 +151,13 @@ export const Pagination = defineComponent({
       const jumpInput = (mobile = false) => (
         <Input
           size={props.size}
-          variant={solid ? 'plain' : 'default'}
-          shape={solid ? 'default' : 'pill'}
+          shape="pill"
           type="text"
           inputmode="numeric"
           pattern="[0-9]*"
           class={[
-            'px-2 text-center',
-            mobile
-              ? small ? 'w-20' : 'w-24'
-              : small ? 'w-12 px-1' : 'w-14 px-1',
+            'ui-pagination__jump',
+            mobile && 'ui-pagination__jump-mobile',
           ]}
           aria-label={labels.jumpToPage}
           placeholder={jumpFocused.value ? '' : mobile ? `${props.currentPage}/${count.value}` : '…'}
@@ -176,10 +172,13 @@ export const Pagination = defineComponent({
       return (
         <div
           class={[
-            'inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
+            'ui-pagination inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
+            small && 'ui-pagination-sm',
+            solid && 'ui-pagination-solid',
             small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
             solid ? 'rounded-2xl bg-base-200 p-1' : small ? 'p-0' : 'p-1.5',
           ]}
+          style={{ '--ui-pagination-digits': String(count.value).length }}
           data-ui-pagination=""
         >
           <div
@@ -250,10 +249,10 @@ export const Pagination = defineComponent({
 
               return (
                 <Button
-                  variant={active ? 'soft' : 'ghost'}
+                  variant="ghost"
                   size={props.size}
                   shape="circle"
-                  class={[button, !solid && active && 'enabled:hover:bg-base-300', solid && active && 'bg-base-300! hover:bg-[color-mix(in_oklab,var(--color-base-300)_90%,var(--color-base-content))]! font-semibold']}
+                  class={button}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => props.onCurrentPageChange(page)}
                 >
