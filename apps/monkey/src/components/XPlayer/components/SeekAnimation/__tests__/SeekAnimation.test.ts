@@ -16,6 +16,7 @@ let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {
   app?.unmount()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 function mount() {
@@ -53,6 +54,17 @@ async function press(key: string, repeat = false) {
   window.dispatchEvent(new KeyboardEvent('keydown', { key, repeat }))
   await nextTick()
 }
+
+it('accepts empty feedback on mount and after dismissal without Vue warnings', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { host } = mount()
+  expect(host.querySelector('[role="status"]')).toBeNull()
+  await press('ArrowRight')
+  expect(host.querySelector('[role="status"]')).not.toBeNull()
+  await vi.advanceTimersByTimeAsync(700)
+  expect(host.querySelector('[role="status"]')).toBeNull()
+  expect(warn).not.toHaveBeenCalled()
+})
 
 it('shows forward and backward seconds on the corresponding side without a seek HUD', async () => {
   const { host, skip } = mount()

@@ -119,6 +119,7 @@ it('跳转中直接销毁解码器，旧跳转结束后也不暂停', async () =
 it('没有历史位置时首次播放不再触发一次额外跳转', async () => {
   const core = await setup()
   await core.play()
+  expect(boundary.engine.play).toHaveBeenCalledExactlyOnceWith({ audio: true, video: true, subtitle: false })
   await vi.advanceTimersByTimeAsync(1000)
   expect(boundary.engine.seek).not.toHaveBeenCalled()
 })

@@ -4,7 +4,7 @@ import { computed, defineComponent } from 'vue'
 import styles from './style.module.css'
 
 export default defineComponent({
-  props: { feedback: { type: Object as PropType<SeekFeedback | null>, required: true } },
+  props: { feedback: { type: [Object, null] as PropType<SeekFeedback | null>, required: true } },
   setup(props) {
     const value = computed(() => props.feedback?.kind === 'rate' ? props.feedback.rate : Number((props.feedback?.seconds ?? 0).toFixed(1)))
     const unit = computed(() => props.feedback?.kind === 'rate' ? '×' : '秒')

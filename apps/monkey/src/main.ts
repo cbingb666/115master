@@ -14,7 +14,8 @@ import { debugInfo } from './utils/debugInfo'
 /** 设置 document.domain 以支持 115 Bridge 跨域通信 */
 /** 必须在任何代码执行之前设置 */
 try {
-  if (document.domain && document.domain.endsWith('115.com')) {
+  // Origin-keyed 页面不允许修改 domain，赋值只会产生浏览器警告。
+  if (!window.originAgentCluster && (document.domain === '115.com' || document.domain?.endsWith('.115.com'))) {
     document.domain = '115.com'
   }
 }
