@@ -1,6 +1,7 @@
 import type { Mp4PlaybackDetails } from '../../hooks/playerCore/mp4PlaybackDetails'
 import { Button, Dialog, DialogHeader, scrollbar } from '@115master/ui'
 import { computed, defineComponent, toDisplayString } from 'vue'
+import { getAvPlayerRuntimeItems } from '@/components/XPlayer/hooks/playerCore/avPlayerRuntimeInfo'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
@@ -111,7 +112,13 @@ export default defineComponent({
       return result
     })
 
-    const displayStatsItems = computed(() => playbackDetails.value ? mp4StatsItems.value : statsItems.value)
+    const kernelInfoItems = computed(() => {
+      const core = playerCore.value
+      const runtime = core?.type === PlayerCoreType.AvPlayer && core.runtimeInfo
+        ? getAvPlayerRuntimeItems(core.runtimeInfo)
+        : {}
+      return { ...runtime, ...(playbackDetails.value ? mp4StatsItems.value : statsItems.value) }
+    })
 
     /** ==================== Source 信息 ==================== */
     const overviewItems = computed(() => {
@@ -246,9 +253,9 @@ export default defineComponent({
       return properties
     }
 
-    // ==================== Stats 信息 ====================
-    /** 是否有播放信息 */
-    const hasStats = computed(() => Object.keys(displayStatsItems.value).length > 0)
+    // ==================== 内核信息 ====================
+    /** 是否有内核运行信息或统计数据 */
+    const hasKernelInfo = computed(() => Object.keys(kernelInfoItems.value).length > 0)
 
     /** 是否有音频和视频时间 */
     const hasAudioVideoTimes = computed(() => {
@@ -307,7 +314,7 @@ export default defineComponent({
     const hasMediaInfo = computed(() => {
       const core = playerCore.value
       return Object.values(playbackDetails.value?.media ?? {}).some(value => positiveNumber(value) !== undefined || (typeof value === 'string' && value.trim().length > 0))
-        || hasStreams.value || hasStats.value || !!(core?.loaded || core?.canplay)
+        || hasStreams.value || hasKernelInfo.value || !!(core?.loaded || core?.canplay)
         || !!(positiveNumber(core?.videoWidth) && positiveNumber(core?.videoHeight))
     })
 
@@ -447,8 +454,8 @@ export default defineComponent({
                 </section>
               )
             : null}
-          <section aria-label="播放信息">
-            <h3 class={styles.heading}>播放信息</h3>
+          <section aria-label="媒体概览">
+            <h3 class={styles.heading}>媒体概览</h3>
             <PlaybackOverview items={overviewItems.value} url={source.current.value?.url} />
           </section>
           {hasStreams.value
@@ -493,12 +500,12 @@ export default defineComponent({
                 </section>
               )
             : null}
-          {hasStats.value
+          {hasKernelInfo.value
             ? (
-                <section aria-label="原始统计">
-                  <h3 class={styles.heading}>原始统计</h3>
+                <section aria-label="内核信息">
+                  <h3 class={styles.heading}>内核信息</h3>
                   <dl class="mt-3 mb-0 space-y-2">
-                    {Object.entries(displayStatsItems.value).map(([key, value]) => (
+                    {Object.entries(kernelInfoItems.value).map(([key, value]) => (
                       <div
                         key={key}
                         class={styles.row}

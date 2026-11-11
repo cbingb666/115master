@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import type { AVPlayerOptions } from '@libmedia/avplayer'
+import type { AvPlayerRuntimeInfo } from '../playerCore/avPlayerRuntimeInfo'
+import type { LocalAVPlayerOptions } from '../playerCore/libmedia'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
@@ -12,7 +13,13 @@ const scopes: ReturnType<typeof effectScope>[] = []
 const cores: ReturnType<typeof useAvPlayerCore>[] = []
 const load = vi.fn<() => Promise<void>>()
 const setPlaybackRate = vi.fn<(rate: number) => void>()
-let playerOptions: AVPlayerOptions | undefined
+const getRuntimeInfo = vi.fn<() => Promise<AvPlayerRuntimeInfo>>()
+const isMSE = vi.fn(() => false)
+const play = vi.fn(async () => {})
+const pause = vi.fn(async () => {})
+/** 默认处于 AVPlayerStatus.LOADED。 */
+const getStatus = vi.fn(() => 4)
+let playerOptions: LocalAVPlayerOptions | undefined
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYING: 'avplayer-playing',
@@ -31,6 +38,11 @@ beforeEach(() => {
   handlers.clear()
   load.mockReset()
   setPlaybackRate.mockReset()
+  getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
+  isMSE.mockReset().mockReturnValue(false)
+  play.mockReset().mockResolvedValue(undefined)
+  pause.mockReset().mockResolvedValue(undefined)
+  getStatus.mockReset().mockReturnValue(4)
   load.mockImplementation(() => new Promise(() => {}))
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL() { return 'blob:avplayer' }
@@ -42,16 +54,31 @@ beforeEach(() => {
       listeners = {}
       load = load
       setPlaybackRate = setPlaybackRate
-      constructor(options: AVPlayerOptions & { container: HTMLDivElement }) {
+      play = play
+      pause = pause
+      getStatus = getStatus
+      isMSE = isMSE
+      getRuntimeInfo = getRuntimeInfo
+      constructor(options: LocalAVPlayerOptions & { container: HTMLDivElement }) {
         playerOptions = options
         options.container.append(this.canvas)
       }
+
+      hasVideo = () => true
+      getStreams = async () => []
+      getDuration = () => 60000n
+      getStats = () => undefined
+      getSelectedVideoStreamId = () => 0
+      getSelectedSubtitleStreamId = () => -1
+      isSuspended = () => false
+      setVolume() {}
+      resize() {}
+      async resume() {}
 
       on(event: string, handler: (value?: number | Error) => void) {
         handlers.set(event, handler)
       }
 
-      pause() {}
       async destroy() { this.canvas.remove() }
     },
     Events: playerEvents,
@@ -64,6 +91,7 @@ afterEach(async () => {
   document.head.querySelectorAll('script[src="blob:avplayer"]').forEach(script => script.remove())
   document.body.replaceChildren()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function setup() {
@@ -114,10 +142,10 @@ it('向本地内核提供配套的 RealMedia 和 Windows Media WASM 解码器', 
   ]
   const buffers = groups.map((codecs) => {
     const wasm = playerOptions!.getWasm!('decoder', codecs[0])
-    expect(wasm).toBeInstanceOf(ArrayBuffer)
-    if (!(wasm instanceof ArrayBuffer))
-      throw new TypeError('Expected embedded WASM bytes')
-    expect(WebAssembly.validate(wasm)).toBe(true)
+    expect(wasm).toMatchObject({ source: expect.any(ArrayBuffer), metadata: { variant: 'simd' } })
+    if (typeof wasm !== 'object' || !('source' in wasm))
+      throw new TypeError('Expected embedded WASM source with metadata')
+    expect(WebAssembly.validate(wasm.source)).toBe(true)
     for (const codec of codecs)
       expect(playerOptions!.getWasm!('decoder', codec)).toEqual(wasm)
     return wasm
@@ -212,4 +240,189 @@ it('销毁取消待完成加载并忽略旧播放器事件', async () => {
   handlers.get(playerEvents.TIME)?.(12000)
   expect(errors).not.toHaveBeenCalled()
   expect(core.currentTime.value).toBe(0)
+})
+
+it('加载后即查询运行信息，播放完成与 WebCodecs 回退后继续刷新', async () => {
+  vi.useFakeTimers()
+  load.mockResolvedValue(undefined)
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  await core.load('https://media.example.test/video.mkv', undefined, false)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
+  expect(getRuntimeInfo).toHaveBeenCalled()
+
+  await core.play()
+  expect(core.runtimeInfo.value).toEqual({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
+  getRuntimeInfo.mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'wasm', wasm: { variant: 'unknown', variantSource: 'unknown', threadCount: 0 } } })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value).toEqual({ mode: 'custom', videoDecoder: { backend: 'wasm', wasm: { variant: 'unknown', variantSource: 'unknown', threadCount: 0 } } })
+})
+
+it('换源与销毁清除模式，忽略旧解码管线的迟到结果', async () => {
+  vi.useFakeTimers()
+  load.mockResolvedValue(undefined)
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  await core.load('https://media.example.test/first.mkv')
+  expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
+
+  let finish!: (info: AvPlayerRuntimeInfo) => void
+  getRuntimeInfo.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+  await vi.advanceTimersByTimeAsync(1000)
+  getRuntimeInfo.mockResolvedValue({ mode: 'unknown' })
+  await core.load('https://media.example.test/second.mp4', undefined, false)
+  expect(core.runtimeInfo.value).toEqual({ mode: 'unknown' })
+  getRuntimeInfo.mockResolvedValue({ mode: 'mse', videoDecoder: { backend: 'browser' } })
+  await core.play()
+  expect(core.runtimeInfo.value).toEqual({ mode: 'mse', videoDecoder: { backend: 'browser' } })
+  finish({ mode: 'custom', videoDecoder: { backend: 'wasm', wasm: { variant: 'unknown', variantSource: 'unknown', threadCount: 0 } } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(core.runtimeInfo.value).toEqual({ mode: 'mse', videoDecoder: { backend: 'browser' } })
+
+  isMSE.mockReturnValue(false)
+  getRuntimeInfo.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+  await vi.advanceTimersByTimeAsync(1000)
+  await core.destroy()
+  finish({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value).toBeUndefined()
+})
+
+it('play 尚未完成时也展示内核原始状态，不因启动卡住而隐藏诊断', async () => {
+  vi.useFakeTimers()
+  load.mockResolvedValue(undefined)
+  getRuntimeInfo.mockResolvedValue({ mode: 'unknown' })
+  let finishPlay!: () => void
+  play.mockImplementationOnce(() => new Promise<void>(resolve => finishPlay = resolve))
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  const loading = core.load('https://media.example.test/sample.iso')
+  void loading.catch(() => {})
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(play).toHaveBeenCalledOnce()
+  expect(core.runtimeInfo.value).toEqual({ mode: 'unknown' })
+  getRuntimeInfo.mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-software' } })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
+  finishPlay()
+  await loading
+})
+
+it('诊断查询异常时显示 unknown，并在下次轮询恢复', async () => {
+  vi.useFakeTimers()
+  load.mockResolvedValue(undefined)
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  await core.load('https://media.example.test/sample.mp4')
+  getRuntimeInfo.mockRejectedValueOnce(new Error('diagnostics unavailable'))
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value).toEqual({ mode: 'unknown' })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
+})
+
+it.each([
+  ['STOPPED', 0],
+  ['LOADING', 3],
+  ['PLAYING', 5],
+  ['SEEKING', 9],
+  ['CHANGING', 10],
+])('点击时内核为 %s，不发送非法播放命令', async (_name, status) => {
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  getStatus.mockReturnValue(status)
+  await expect(core.togglePlay()).resolves.toBeUndefined()
+  expect(play).not.toHaveBeenCalled()
+  expect(pause).not.toHaveBeenCalled()
+})
+
+it('快速暂停后继续播放，等待暂停完成再执行最后一次点击', async () => {
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  getStatus.mockReturnValue(6) // PLAYED
+  core.paused.value = false
+  let finishPause!: () => void
+  pause.mockImplementationOnce(async () => {
+    await new Promise<void>(resolve => finishPause = resolve)
+    getStatus.mockReturnValue(8) // PAUSED
+  })
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(6)
+  })
+  const pausing = core.togglePlay()
+  const resuming = core.togglePlay()
+  expect(pause).toHaveBeenCalledOnce()
+  expect(play).not.toHaveBeenCalled()
+  finishPause()
+  await Promise.all([pausing, resuming])
+  expect(play).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(false)
+})
+
+it('首次启动中的暂停点击等待 play 完成，不操作半初始化管线', async () => {
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  let finishPlay!: () => void
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(5) // PLAYING
+    await new Promise<void>(resolve => finishPlay = resolve)
+    getStatus.mockReturnValue(6) // PLAYED
+  })
+  pause.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(8)
+  })
+  const playing = core.play()
+  const pausing = core.togglePlay()
+  expect(pause).not.toHaveBeenCalled()
+  finishPlay()
+  await Promise.all([playing, pausing])
+  expect(pause).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(true)
+})
+
+it('换源后不执行上一次点击排队的恢复命令', async () => {
+  load.mockResolvedValue(undefined)
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  getStatus.mockReturnValue(6)
+  core.paused.value = false
+  let finishPause!: () => void
+  pause.mockImplementationOnce(() => new Promise<void>(resolve => finishPause = resolve))
+  const pausing = core.togglePlay()
+  const resuming = core.togglePlay()
+  await core.load('https://media.example.test/replacement.mp4', undefined, false)
+  finishPause()
+  await Promise.all([pausing, resuming])
+  expect(play).not.toHaveBeenCalled()
+})
+
+it('点击播放的真实错误进入错误通道，不向 UI 抛出未处理的 Promise', async () => {
+  const { core, container, eventMitt } = setup()
+  const errors = vi.fn()
+  eventMitt.on('error', errors)
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  const error = new Error('decoder unavailable')
+  play.mockRejectedValueOnce(error)
+  await expect(core.togglePlay()).resolves.toBeUndefined()
+  expect(core.loadError.value).toBe(error)
+  expect(errors).toHaveBeenCalledOnce()
 })

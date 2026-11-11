@@ -3,8 +3,11 @@ import type AVPlayer from '@libmedia/avplayer'
 import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { AVCodecParameters, AVRational } from '@libmedia/avutil'
 import type { Data } from '@libmedia/common'
+import type { AvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
+import type { LocalAVPlayerModule } from './libmedia'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { AVPlayerStatus } from '@libmedia/avplayer'
 import { AVCodecID } from '@libmedia/avutil'
 import { useDebounceFn, useElementSize, useIntervalFn } from '@vueuse/core'
 import { get } from 'lodash'
@@ -12,6 +15,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
+import { readAvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
 import { AVPLAYER_VERSION, getAvPlayerModuleUrl, getLocalDecoder } from './libmedia'
 import { PlayerCoreType } from './types'
 import { usePlayerCoreState } from './usePlayerCoreState'
@@ -120,9 +124,6 @@ export const PICK_STATS_KEYS: (keyof Stats)[] = [
   /** 视频卡顿次数 */
   'videoStutter',
 ]
-
-/** 外部播放器模块类型 */
-type AVPlayerModule = typeof import('@libmedia/avplayer')
 
 interface SeekRequest {
   timestamp: bigint
@@ -266,6 +267,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const logger = ctx.logger.sub('useAvPlayerCore')
   let seekBatch: SeekBatch | undefined
   let playPending: Promise<void> | undefined
+  let toggleBatch: { paused: boolean, pending?: Promise<void> } | undefined
   let resumeSeekTimer: ReturnType<typeof setTimeout> | undefined
   let revision = 0
   let cancelLoad: ((error?: unknown) => void) | undefined
@@ -278,6 +280,39 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const state = usePlayerCoreState()
   /** 播放统计数据 */
   const stats = ref<Stats | undefined>()
+  /** 内核运行信息，启动阶段也查询，由正式接口判断哪些字段已就绪。 */
+  const runtimeInfo = shallowRef<AvPlayerRuntimeInfo>()
+  let legacyRuntimeInfoReady = false
+  let runtimeInfoRequest: object | undefined
+
+  async function collectRuntimeInfo() {
+    const player = playerRef.value
+    if (!player || runtimeInfoRequest)
+      return
+    const request = {}
+    const currentRevision = revision
+    runtimeInfoRequest = request
+    try {
+      const info = await readAvPlayerRuntimeInfo(player, legacyRuntimeInfoReady)
+      if (player === playerRef.value && currentRevision === revision)
+        runtimeInfo.value = info
+    }
+    catch {
+      // 查询失败保留未知状态，下一轮重试；不隐藏整个诊断区。
+      if (player === playerRef.value && currentRevision === revision)
+        runtimeInfo.value = { mode: 'unknown' }
+    }
+    finally {
+      if (runtimeInfoRequest === request)
+        runtimeInfoRequest = undefined
+    }
+  }
+
+  function resetRuntimeInfo() {
+    legacyRuntimeInfoReady = false
+    runtimeInfoRequest = undefined
+    runtimeInfo.value = undefined
+  }
   /** 不支持的 wasm */
   const unsupportWasm = shallowRef<GetWasmArgs[]>([])
   /** 流 */
@@ -325,6 +360,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const { pause: pauseCollectStats, resume: resumeCollectStats }
     = useIntervalFn(
       () => {
+        void collectRuntimeInfo()
         const statsKeys = PICK_STATS_KEYS
         const _stats = playerRef.value?.getStats()
 
@@ -384,7 +420,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       const request = ++revision
       cancelSeeks()
       try {
-        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<AVPlayerModule>({
+        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<LocalAVPlayerModule>({
           pkgName: '@libmedia/avplayer',
           path: 'dist/esm/avplayer.js',
           varName: 'AVPlayer',
@@ -475,6 +511,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       cancelSeeks()
       cancelLoad?.()
       const request = ++revision
+      resetRuntimeInfo()
+      stats.value = undefined
+      pauseCollectStats()
       const canceled = new Promise<never>((_resolve, reject) => {
         cancelLoad = (error = abortError()) => reject(error)
       })
@@ -509,6 +548,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
           // 恢复收集播放统计数据
           resumeCollectStats()
+          void collectRuntimeInfo()
 
           // 设置音量
           methods.setVolume(state.volume.value)
@@ -592,11 +632,24 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       }
       await pausePlayer(player)
     },
-    togglePlay: () => {
-      if (seekBatch?.paused ?? state.paused.value) {
-        return methods.play()
+    togglePlay: async () => {
+      const player = playerRef.value
+      if (!player)
+        return
+      if (toggleBatch) {
+        toggleBatch.paused = !toggleBatch.paused
+        return toggleBatch.pending
       }
-      return methods.pause()
+      if (seekBatch)
+        return seekBatch.paused ? methods.play() : methods.pause()
+
+      const status = player.getStatus()
+      if (!canToggle(status) && !(status === AVPlayerStatus.PLAYING && playPending))
+        return
+      const batch = { paused: status === AVPlayerStatus.PLAYED || status === AVPlayerStatus.PLAYING, pending: undefined as Promise<void> | undefined }
+      toggleBatch = batch
+      batch.pending = drainToggle(player, batch, revision)
+      return batch.pending
     },
     setPlaybackRate: (rate) => {
       const player = checkPlayer()
@@ -651,6 +704,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     /** 销毁 */
     destroy: async () => {
       revision++
+      resetRuntimeInfo()
+      stats.value = undefined
       cancelLoad?.()
       cancelLoad = undefined
       cancelSeeks()
@@ -668,6 +723,52 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
   }
 
+  function canToggle(status: AVPlayerStatus) {
+    return status === AVPlayerStatus.LOADED || status === AVPlayerStatus.PLAYED
+      || status === AVPlayerStatus.PAUSED || status === AVPlayerStatus.ENDED
+  }
+
+  /** 点击命令串行执行，连续点击只保留最新意图；加载或切流时不越过内核状态机。 */
+  async function drainToggle(player: AVPlayer, batch: { paused: boolean }, request: number) {
+    const isCurrent = () => toggleBatch === batch && revision === request && playerRef.value === player
+    try {
+      if (playPending)
+        await playPending
+      while (isCurrent()) {
+        const paused = batch.paused
+        if (seekBatch) {
+          await (paused ? methods.pause() : methods.play())
+        }
+        else {
+          const status = player.getStatus()
+          if (!canToggle(status))
+            break
+          if (paused && status === AVPlayerStatus.PLAYED)
+            await pausePlayer(player)
+          else if (!paused && status !== AVPlayerStatus.PLAYED)
+            await playPlayer(player)
+          if (!isCurrent())
+            return
+          // 直播等内核可能忽略暂停，以实际状态为准。
+          state.paused.value = player.getStatus() !== AVPlayerStatus.PLAYED
+        }
+        if (paused === batch.paused)
+          break
+      }
+    }
+    catch (error) {
+      if (!isCurrent() || (error instanceof DOMException && error.name === 'AbortError'))
+        return
+      state.paused.value = player.getStatus() !== AVPlayerStatus.PLAYED
+      state.loadError.value = error
+      ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+    }
+    finally {
+      if (toggleBatch === batch)
+        toggleBatch = undefined
+    }
+  }
+
   function playPlayer(player: AVPlayer) {
     if (playPending)
       return playPending
@@ -682,6 +783,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       .then(async () => {
         if (request !== revision)
           throw abortError()
+        legacyRuntimeInfoReady = true
+        void collectRuntimeInfo()
         if (isFirstPlay.value) {
           const resumeTime = lastTime.value
           // 仅恢复有效的历史位置；从头播放不需要再次刷新解码器和网络读取。
@@ -720,6 +823,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
   function cancelSeeks() {
     cancelResumeSeek()
+    toggleBatch = undefined
     playPending = undefined
     seekBatch?.active?.resolve()
     seekBatch?.pending?.resolve()
@@ -770,6 +874,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     ...state,
     ...methods,
     stats,
+    runtimeInfo,
     streams,
     audioStreams,
     videoStreams,
