@@ -43,6 +43,21 @@
 
 支持 [任何网站的 Magnet 链接一键唤起离线任务](https://github.com/cbingb666/115master/discussions/238)。
 
+## XPlayer 播放格式
+
+XPlayer 根据视频源格式自动选择播放核心：
+
+| 格式                              | 播放核心                  |
+| --------------------------------- | ------------------------- |
+| MP4、MOV                          | xgplayer-mp4 / 浏览器原生 |
+| MKV、AVI、RM、RMVB、WMV、ASF、ISO | libmedia（AvPlayer）      |
+| HLS（M3U8）                       | hls.js / 浏览器原生       |
+| 其他格式（如 WebM）               | 浏览器原生                |
+
+文件扩展名表示封装格式，能否播放还取决于其中的音视频编码、文件完整性和浏览器能力。原画播放失败且有可用转码源时，会自动尝试 HLS。
+
+ISO 支持未加密蓝光/DVD 镜像，默认播放最长的可用标题，网络源需要支持 HTTP Range。当前未提供标题选择、光盘菜单、BD-J 或解密功能。
+
 ## 安装
 
 1. 使用 `Chrome 130+` 或 `115Browser 35+` 浏览器。
