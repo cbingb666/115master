@@ -1,3 +1,35 @@
+diff --git a/es/audio-support.js b/es/audio-support.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb0d2c409333e88a5a8822e1fbc5edc20cebe071
+--- /dev/null
++++ b/es/audio-support.js
+@@ -0,0 +1,26 @@
++import { MP4Parser } from "xgplayer-transmuxer";
++
++const pcmTypes = ["ipcm", "fpcm", "lpcm", "sowt", "twos", "raw ", "in24", "in32", "fl32", "fl64"];
++
++export function assertAudioDescriptionSupported(stsd) {
++  const entries = stsd?.entries || [];
++  // Recognized integer PCM is grouped and losslessly repackaged by the parser.
++  // Other PCM layouts must be rejected before expanding their sample tables.
++  if ((stsd?.entryCount !== undefined && stsd.entryCount !== entries.length) || entries.some(entry => pcmTypes.includes(entry.type) && !entry.pcm)) {
++    const error = new Error("Audio format is not supported by the MP4 remuxer");
++    error.code = "MP4_UNSUPPORTED_AUDIO";
++    throw error;
++  }
++}
++
++export function assertMoovAudioSupported(moov) {
++  // Inspect only audio descriptions before moov() allocates stsz arrays.
++  for (const trak of MP4Parser.findBox(moov.data, ["moov", "trak"])) {
++    const mdia = MP4Parser.findBox(trak.data, ["trak", "mdia"])[0];
++    if (!mdia) continue;
++    const hdlr = MP4Parser.findBox(mdia.data, ["mdia", "hdlr"])[0];
++    if (MP4Parser.hdlr(hdlr)?.handlerType !== "soun") continue;
++    const stsd = MP4Parser.findBox(mdia.data, ["mdia", "minf", "stbl", "stsd"])[0];
++    assertAudioDescriptionSupported(MP4Parser.stsd(stsd));
++  }
++}
 diff --git a/es/config.js b/es/config.js
 index 9828b66433f2dc0c90d2893a9bdf70c0ef719b4f..c8ad0c2f951276a89037dcb602eab9148873bb57 100644
 --- a/es/config.js
@@ -58,15 +90,16 @@ index 0000000000000000000000000000000000000000..920ed66ef797e706fe948b4a5cc71c36
 +  }
 +}
 diff --git a/es/loader.js b/es/loader.js
-index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb515f3bf5d 100644
+index c1b2288e67c24e6754283264e42a9e5e01b81055..58637897fe2b0be1f3acceaaf6ea4449372bee42 100644
 --- a/es/loader.js
 +++ b/es/loader.js
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
 +import { loadSegment } from "./load-segment.js";
++import { assertMoovAudioSupported } from "./audio-support.js";
  import { inherits as _inherits, createSuper as _createSuper, createClass as _createClass, classCallCheck as _classCallCheck, defineProperty as _defineProperty, assertThisInitialized as _assertThisInitialized, objectWithoutProperties as _objectWithoutProperties, asyncToGenerator as _asyncToGenerator, regeneratorRuntime as _regeneratorRuntime, slicedToArray as _slicedToArray, objectSpread2 as _objectSpread2 } from "./_virtual/_rollupPluginBabelHelpers.js";
  import { Logger, NetLoader, EVENT, newUint8Array, concatUint8Array } from "xgplayer-streaming-shared";
  import { MP4Parser } from "xgplayer-transmuxer";
-@@ -39,6 +40,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -39,6 +41,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
      !!config.openLog && Logger.enable();
      rest.logger = _this.logger;
      _this.filesize = 0;
@@ -74,7 +107,23 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
      _this._loader = new NetLoader(rest);
      _this._loader.on(EVENT.REAL_TIME_SPEED, function(data) {
        _this.emit(EVENT.REAL_TIME_SPEED, data);
-@@ -590,11 +592,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -272,6 +275,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                               _context4.next = 60;
+                               break;
+                             }
++                            assertMoovAudioSupported(moov);
+                             parsedMoov = MP4Parser.moov(moov);
+                             if (parsedMoov) {
+                               _context4.next = 41;
+@@ -460,6 +464,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+                 responses.push(res);
+                 moov.data = concatUint8Array(moov.data, res.data);
+               case 32:
++                assertMoovAudioSupported(moov);
+                 parsedMoov = MP4Parser.moov(moov);
+                 if (parsedMoov) {
+                   _context7.next = 35;
+@@ -590,11 +595,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
      key: "loadSegmentByTime",
      value: function() {
        var _loadSegmentByTime = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee8(time, cache) {
@@ -88,7 +137,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  changeCurrent = _args8.length > 2 && _args8[2] !== void 0 ? _args8[2] : true;
                  config = _args8.length > 3 && _args8[3] !== void 0 ? _args8[3] : {};
                  if (this.isMetaLoaded) {
-@@ -604,6 +607,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -604,6 +610,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
                  _context8.next = 5;
                  return this.loadMeta(cache);
                case 5:
@@ -96,7 +145,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  _this$getSegmentByTim = this.getSegmentByTime(time), video = _this$getSegmentByTim.video, audio = _this$getSegmentByTim.audio;
                  return _context8.abrupt("return", this._loadSegment(video, audio, cache, changeCurrent, config));
                case 7:
-@@ -621,11 +625,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -621,11 +628,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
      key: "loadNextSegment",
      value: function() {
        var _loadNextSegment = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee9(cache) {
@@ -110,7 +159,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  changeCurrent = _args9.length > 1 && _args9[1] !== void 0 ? _args9[1] : true;
                  config = _args9.length > 2 && _args9[2] !== void 0 ? _args9[2] : {};
                  if (this.isMetaLoaded) {
-@@ -635,6 +640,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -635,6 +643,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
                  _context9.next = 5;
                  return this.loadMeta();
                case 5:
@@ -118,7 +167,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  video = this.videoSegments[this._currentSegmentIndex + 1];
                  audio = this.audioSegments[this._currentSegmentIndex + 1];
                  return _context9.abrupt("return", this._loadSegment(video, audio, cache, changeCurrent, config));
-@@ -654,11 +660,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -654,11 +663,12 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
      value: function() {
        var _preload = _asyncToGenerator(/* @__PURE__ */ _regeneratorRuntime().mark(function _callee11(time) {
          var _this4 = this;
@@ -132,7 +181,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  if (this.isMetaLoaded) {
                    _context11.next = 3;
                    break;
-@@ -672,6 +679,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -672,6 +682,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
                  }
                  return _context11.abrupt("return");
                case 5:
@@ -140,7 +189,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  _this$getSegmentByTim2 = this.getSegmentByTime(time), video = _this$getSegmentByTim2.video, audio = _this$getSegmentByTim2.audio;
                  index = Math.max((video === null || video === void 0 ? void 0 : video.index) || 0, (audio === null || audio === void 0 ? void 0 : audio.index) || 0);
                  if (index) {
-@@ -688,6 +696,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -688,6 +699,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
                        while (1)
                          switch (_context10.prev = _context10.next) {
                            case 0:
@@ -149,7 +198,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                              if (!(i > index)) {
                                _context10.next = 2;
                                break;
-@@ -725,6 +735,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -725,6 +738,8 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
    }, {
      key: "cancel",
      value: function cancel() {
@@ -158,7 +207,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
        return this._loader.cancel();
      }
    }, {
-@@ -737,6 +749,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -737,6 +752,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
            while (1)
              switch (_context12.prev = _context12.next) {
                case 0:
@@ -166,7 +215,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  notCancelLoader = _args12.length > 0 && _args12[0] !== void 0 ? _args12[0] : false;
                  if (notCancelLoader) {
                    _context12.next = 5;
-@@ -793,69 +806,24 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -793,69 +809,24 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
      }()
    }, {
      key: "_loadSegment",
@@ -240,7 +289,7 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  if (data) {
                    _context15.next = 12;
                    break;
-@@ -881,6 +849,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
+@@ -881,6 +852,7 @@ var MP4Loader = /* @__PURE__ */ function(_EventEmitter) {
                    }
                  };
                case 13:
@@ -248,3 +297,60 @@ index c1b2288e67c24e6754283264e42a9e5e01b81055..e707c20b1d54619005b6529bede82fb5
                  if (res) {
                    _context15.next = 15;
                    break;
+diff --git a/es/utils.js b/es/utils.js
+index 171515c4a1229a9ee8f7819171f644420d134bbb..2d24646280aa9b25d65ef0eaf9e3afc25fdceaf9 100644
+--- a/es/utils.js
++++ b/es/utils.js
+@@ -1,5 +1,7 @@
++import { normalizePcmSampleTable } from "xgplayer-transmuxer/es/mp4/pcm-sample-table.js";
+ import { toConsumableArray as _toConsumableArray } from "./_virtual/_rollupPluginBabelHelpers.js";
+ import GopItem from "./gopItem.js";
++import { assertAudioDescriptionSupported } from "./audio-support.js";
+ function sidxToSegments(moov, sidx) {
+   var tracks = moov.trak;
+   if (!tracks || !tracks.length)
+@@ -86,6 +88,8 @@ function moovToSegments(moov, config) {
+   });
+   if (!videoTrack && !audioTrack)
+     return;
++  assertAudioDescriptionSupported(audioTrack?.mdia?.minf?.stbl?.stsd);
++  if (audioTrack) normalizePcmSampleTable(audioTrack, moov.mvhd && moov.mvhd.timescale);
+   var videoSegments = [];
+   var audioSegments = [];
+   var segmentDurations;
+@@ -161,7 +165,7 @@ function getSegments(type, track, segDuration, config) {
+   var offsetInChunk = 0;
+   var lastSampleInChunk = stscEntries.length > 0 ? stscEntries[0].samplesPerChunk : 0;
+   var lastChunkInRun = stscEntries.length > 1 && stscEntries[1] ? stscEntries[1].firstChunk - 1 : Infinity;
+-  var dts = 0;
++  var dts = stbl.pcmTimestampOffset || 0;
+   var gopId = -1;
+   var editListApplied = false;
+   var beforeCttsInfo = {};
+@@ -195,7 +199,7 @@ function getSegments(type, track, segDuration, config) {
+           }
+         }
+       }
+-      if (editListOffset === 0 && pos === 0) {
++      if (editListOffset === 0 && pos === 0 && !stbl.pcmGrouped) {
+         frame.pts = 0;
+       }
+       if (frame.pts === void 0) {
+@@ -273,7 +277,7 @@ function getSegments(type, track, segDuration, config) {
+   }
+   var segments = [];
+   var segFrames = [];
+-  var time = 0;
++  var time = stbl.pcmTimestampOffset || 0;
+   var adjust = 0;
+   var segMinPts = 0;
+   var segMaxPts = 0;
+@@ -469,7 +473,7 @@ function moovToMeta(moov, isFragmentMP4) {
+         var _e1$esds, _audioTrack$mdia3, _audioTrack$mdia3$mdh;
+         audioChannelCount = e1.channelCount;
+         audioSampleRate = getAudioSampleRate(e1);
+-        audioCodec = (_e1$esds = e1.esds) === null || _e1$esds === void 0 ? void 0 : _e1$esds.codec;
++        audioCodec = e1.pcm ? "flac" : (_e1$esds = e1.esds) === null || _e1$esds === void 0 ? void 0 : _e1$esds.codec;
+         audioTimescale = (_audioTrack$mdia3 = audioTrack.mdia) === null || _audioTrack$mdia3 === void 0 ? void 0 : (_audioTrack$mdia3$mdh = _audioTrack$mdia3.mdhd) === null || _audioTrack$mdia3$mdh === void 0 ? void 0 : _audioTrack$mdia3$mdh.timescale;
+         if (e1.type === "enca") {
+           var _e1$sinf2, _e1$sinf2$schi;
