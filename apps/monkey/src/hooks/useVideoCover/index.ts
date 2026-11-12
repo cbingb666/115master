@@ -1,10 +1,7 @@
 import type { Ref } from 'vue'
-import { Core } from '@115master/drive115'
-
 import { image as imageUtil } from '@115master/utils'
 import { useElementVisibility, useScroll } from '@vueuse/core'
-import { onUnmounted, reactive, watch } from 'vue'
-import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
+import { computed, onUnmounted, reactive, watch } from 'vue'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
@@ -15,6 +12,11 @@ const MAX_WIDTH = 1280
 
 /** 最大高度 */
 const MAX_HEIGHT = 1280
+
+/** 播放源检查不与分片下载、解码共用并发名额。 */
+const videoSourceScheduler = new Scheduler<string>({ maxConcurrent: 3 })
+const COVER_TIMEOUT_MS = 10_000
+let nextRunId = 0
 
 /** 视频封面调度器 */
 const videoCoverScheduler = new Scheduler<VideoCover[]>({
@@ -125,109 +127,116 @@ function toDisplayableData(rawData: VideoCoverRaw): VideoCover {
 /**
  * 生成单个视频封面原始数据
  */
-async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number): Promise<VideoCoverRaw> {
-  /** 获取截图 */
-  const result = await clipper.seek(time, true)
-  if (!result) {
-    throw new Error('no clipper result')
-  }
+async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, signal: AbortSignal): Promise<VideoCoverRaw> {
+  const result = await clipper.seek(time, true, 1, undefined, signal)
+  if (!result)
+    throw new Error('未能提取视频封面')
 
-  /** 缩放 */
-  const resize = imageUtil.resize(
-    result.videoFrame.displayWidth,
-    result.videoFrame.displayHeight,
-    MAX_WIDTH,
-    MAX_HEIGHT,
-  )
+  let bitmap: ImageBitmap | undefined
+  try {
+    signal.throwIfAborted()
+    const resize = imageUtil.resize(
+      result.videoFrame.displayWidth,
+      result.videoFrame.displayHeight,
+      MAX_WIDTH,
+      MAX_HEIGHT,
+    )
+    const canvas = new OffscreenCanvas(resize.width, resize.height)
+    const ctx = canvas.getContext('2d')
+    if (!ctx)
+      throw new Error('无法绘制视频封面')
 
-  /** 使用 OffscreenCanvas */
-  const canvas = new OffscreenCanvas(resize.width, resize.height)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('no canvas context')
-  }
-
-  // 绘制
-  ctx.drawImage(
-    await createImageBitmap(result.videoFrame, {
+    bitmap = await createImageBitmap(result.videoFrame, {
       resizeQuality: 'pixelated',
       resizeWidth: resize.width,
       resizeHeight: resize.height,
-    }),
-    0,
-    0,
-    resize.width,
-    resize.height,
-  )
-
-  /** 转换成 blob */
-  const blob = await canvas.convertToBlob({
-    type: 'image/webp',
-    quality: 0.9,
-  })
-
-  // 关闭
-  result.videoFrame.close()
-
-  /** 缓存 blob 数据 */
-  const raw: VideoCoverRaw = {
-    blob,
-    width: resize.width,
-    height: resize.height,
-    frameTime: result.frameTime,
-    seekTime: time,
+    })
+    signal.throwIfAborted()
+    ctx.drawImage(bitmap, 0, 0, resize.width, resize.height)
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.9 })
+    signal.throwIfAborted()
+    return { blob, width: resize.width, height: resize.height, frameTime: result.frameTime, seekTime: time }
   }
-  return raw
+  finally {
+    bitmap?.close()
+    result.videoFrame.close()
+  }
 }
 
 /**
  * 从缓存获取视频封面
  */
 async function getVideoCoversFromCache(sha1: string, times: number[]): Promise<VideoCover[]> {
-  const covers: VideoCover[] = []
+  const raw: VideoCoverRaw[] = []
   for (const time of times) {
-    const cacheKey = getCacheKey(sha1, time)
-    const cache = await videoCoverCache.get(cacheKey)
-    if (!cache) {
+    const cache = await videoCoverCache.get(getCacheKey(sha1, time))
+    if (!cache)
       return []
-    }
-    const cacheData = cache.value
-    covers.push(toDisplayableData(cacheData))
+    raw.push(cache.value)
   }
-  return covers
+  return raw.map(toDisplayableData)
 }
 
-/**
- * 获取视频封面
- */
-async function getVideoCover(sha1: string, pickCode: string, times: number[]): Promise<VideoCover[]> {
-  /** 获取 m3u8 列表 */
-  const m3u8List = await drive115.video.getM3u8(pickCode)
-
-  /** 获取源 */
-  const source = m3u8List.sort((a, b) => a.quality - b.quality)[0]
-  if (!source) {
-    throw new Error('source is null')
+/** 超时会中止底层请求，计时覆盖响应体读取；排队时间不计入。 */
+async function withCoverTimeout<T>(execute: (signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted()
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  signal.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(() => controller.abort(new Error('封面加载超时，请重试')), COVER_TIMEOUT_MS)
+  try {
+    const result = await execute(controller.signal)
+    controller.signal.throwIfAborted()
+    return result
   }
+  catch (error) {
+    // FetchRequest 可能包装 AbortError，保留本次取消或超时的真实原因。
+    throw controller.signal.aborted ? controller.signal.reason : error
+  }
+  finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
+  }
+}
 
-  /** 创建 clipper */
-  const clipper = new M3U8ClipperNew({
-    url: source.url,
-  })
-
-  // 打开 clipper
-  await clipper.open()
-
-  /** 获取每个时间点的视频封面 */
-  const promises = times.map(async (time) => {
-    const cacheKey = getCacheKey(sha1, time)
-    const raw = await generateVideoCoverRaw(clipper, time)
-    videoCoverCache.set(cacheKey, raw)
-    return toDisplayableData(raw)
-  })
-
-  // 返回用于显示的数据
-  return Promise.all(promises)
+async function getVideoCover(sha1: string, url: string, times: number[], signal: AbortSignal): Promise<VideoCover[]> {
+  const clipper = new M3U8ClipperNew({ url })
+  const abort = () => clipper.destroy()
+  signal.throwIfAborted()
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    await withCoverTimeout(requestSignal => clipper.open(requestSignal), signal)
+    /** 分片读取也可能挂起，不能仅依赖解码器读取完成后的超时检查。 */
+    const raw = await withCoverTimeout(async (requestSignal) => {
+      let failure: { error: unknown } | undefined
+      const results = await Promise.allSettled(times.map(time =>
+        generateVideoCoverRaw(clipper, time, requestSignal).catch((error) => {
+          if (!failure) {
+            failure = { error }
+            clipper.destroy()
+          }
+          throw error
+        }),
+      ))
+      if (failure)
+        throw failure.error
+      return results.map((result) => {
+        if (result.status === 'rejected')
+          throw result.reason
+        return result.value
+      })
+    }, signal)
+    signal.throwIfAborted()
+    /** 缓存写回不阻塞封面交付和截帧队列；CacheCore 自行记录写入错误。 */
+    void Promise.allSettled(raw.map(async (cover, index) =>
+      videoCoverCache.set(getCacheKey(sha1, times[index]!), cover),
+    ))
+    return raw.map(toDisplayableData)
+  }
+  finally {
+    signal.removeEventListener('abort', abort)
+    clipper.destroy()
+  }
 }
 
 /**
@@ -263,158 +272,153 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     state: [],
   })
 
-  /** 任务ID */
-  const taskId = generateTaskId(options.value)
-
-  /** 时间点 */
-  const times = calculateVideoCoverTimes(
-    options.value.duration,
-    options.value.coverNum,
-  )
-
-  /** 可见性 */
+  interface CoverRun {
+    id: string
+    controller: AbortController
+    cacheOnly: boolean
+    promise: Promise<void>
+  }
+  let activeRun: CoverRun | undefined
+  let disposed = false
   const visibility = useElementVisibility(config.elementRef, {
     threshold: config.threshold ?? 0,
     rootMargin: config.rootMargin ?? '0%',
     scrollTarget: config.scrollTarget,
   })
+  const visible = computed(() => visibility.value && (config.additionalVisible?.value ?? true))
+  const isCurrent = (run: CoverRun) => !disposed && activeRun === run && !run.controller.signal.aborted
 
-  /** 添加任务 */
-  const addTask = (
-    id: string,
-    sha1: string,
-    pickCode: string,
-    times: number[],
-  ) => {
-    return videoCoverScheduler.add(
-      () => {
-        return getVideoCover(sha1, pickCode, times)
-      },
-      {
-        id,
-        immediate: true,
-      },
-    )
-  }
-
-  /** 取消任务 */
   const cancelTask = () => {
-    const task = videoCoverScheduler.get(taskId)
-    if (task && task.status === TaskStatus.Pending) {
-      videoCoverScheduler.cancel(taskId)
+    const run = activeRun
+    activeRun = undefined
+    if (run) {
+      run.controller.abort()
+      // 正在执行的任务由 abort 后的 finally 释放名额，不能提前放行更多请求。
+      if (videoSourceScheduler.get(run.id)?.status === TaskStatus.Pending)
+        videoSourceScheduler.cancel(run.id)
+      if (videoCoverScheduler.get(run.id)?.status === TaskStatus.Pending)
+        videoCoverScheduler.cancel(run.id)
     }
+    videoCover.isLoading = false
   }
 
-  /**
-   * 获取数据
-   */
-  const getData = async (id: string, options: VideoCoverOptions) => {
-    if (videoCover.isReady || videoCover.error) {
+  const getData = async (cacheOnly = false, skipCache = false): Promise<void> => {
+    if (disposed || videoCover.isReady || videoCover.error)
+      return
+    if (activeRun) {
+      const previous = activeRun
+      await previous.promise
+      if (previous.cacheOnly && !cacheOnly && visible.value)
+        return getData()
       return
     }
 
-    const task = videoCoverScheduler.get(id)
-    if (task) {
-      return
+    const currentOptions = { ...options.value }
+    const times = calculateVideoCoverTimes(currentOptions.duration, currentOptions.coverNum)
+    const run: CoverRun = {
+      id: `${generateTaskId(currentOptions)}_${++nextRunId}`,
+      controller: new AbortController(),
+      cacheOnly,
+      promise: Promise.resolve(),
     }
-    videoCover.isLoading = true
-    try {
-      const data = await addTask(id, options.sha1, options.pickCode, times)
-      videoCover.state = data
-      videoCover.isReady = true
-    }
-    catch (error) {
-      if (error instanceof SchedulerError.TaskCancelled) {
-        return
-      }
-      if (
-        error instanceof Core.Drive115Error
-        && error.code === Core.Drive115ErrorCode.NotFoundM3u8File
-      ) {
-        videoCover.error
-          = FRIENDLY_ERROR_MESSAGE.CANNOT_VIDEO_COVER_WITHOUT_TRANSCODING
-        return
-      }
-      videoCover.error = normalizeError(error)
-    }
-    finally {
-      videoCover.isLoading = false
-    }
-  }
+    activeRun = run
+    const signal = run.controller.signal
+    run.promise = (async () => {
+      try {
+        if (!skipCache) {
+          const cached = await getVideoCoversFromCache(currentOptions.sha1, times)
+          if (!isCurrent(run)) {
+            cleanupBlobUrl(cached.map(item => item.img))
+            return
+          }
+          if (cached.length) {
+            videoCover.state = cached
+            videoCover.isReady = true
+            return
+          }
+        }
+        if (cacheOnly || !isCurrent(run))
+          return
 
-  /** 从缓存获取数据 */
-  const getDataByCache = async (options: VideoCoverOptions) => {
-    if (videoCover.isReady || videoCover.error) {
-      return
-    }
-
-    videoCover.isLoading = true
-    try {
-      const data = await getVideoCoversFromCache(options.sha1, times)
-      if (data.length > 0) {
-        videoCover.state = data
+        const url = await videoSourceScheduler.add(async () => {
+          signal.throwIfAborted()
+          if (isCurrent(run))
+            videoCover.isLoading = true
+          return withCoverTimeout(async (requestSignal) => {
+            const sources = await drive115.video.getM3u8(currentOptions.pickCode, requestSignal)
+            const source = sources.sort((a, b) => a.quality - b.quality)[0]
+            if (!source)
+              throw new Error('未获取到可用的视频播放源')
+            return source.url
+          }, signal)
+        }, { id: run.id, immediate: true, action: 'push' })
+        if (!isCurrent(run))
+          return
         videoCover.isLoading = false
+        const data = await videoCoverScheduler.add(() => {
+          signal.throwIfAborted()
+          if (isCurrent(run))
+            videoCover.isLoading = true
+          return getVideoCover(currentOptions.sha1, url, times, signal)
+        }, { id: run.id, immediate: true, action: 'push' })
+        if (!isCurrent(run)) {
+          cleanupBlobUrl(data.map(item => item.img))
+          return
+        }
+        videoCover.state = data
         videoCover.isReady = true
       }
-    }
-    catch (error) {
-      videoCover.error = normalizeError(error)
-    }
-    finally {
-      videoCover.isLoading = false
-    }
+      catch (error) {
+        if (isCurrent(run) && !(error instanceof SchedulerError.TaskCancelled))
+          videoCover.error = normalizeError(error)
+      }
+      finally {
+        videoSourceScheduler.remove(run.id)
+        videoCoverScheduler.remove(run.id)
+        if (activeRun === run) {
+          videoCover.isLoading = false
+          activeRun = undefined
+        }
+      }
+    })()
+    return run.promise
   }
 
-  /** 重新生成视频封面 */
-  const retry = () => {
-    videoCoverScheduler.remove(taskId)
+  const reset = () => {
+    cancelTask()
     cleanupBlobUrl(videoCover.state.map(item => item.img))
     videoCover.state = []
     videoCover.isReady = false
     videoCover.error = undefined
-    return getData(taskId, options.value)
+  }
+  const retry = () => {
+    reset()
+    return getData(false, true)
   }
 
-  /** 滚动 */
   const { isScrolling } = useScroll(config.scrollTarget, {
     throttle: 1000 / 60,
     idle: 100,
-    onStop: async () => {
-      if (visibility.value) {
-        await getDataByCache(options.value)
-        getData(taskId, options.value)
-      }
+    onStop: () => {
+      if (visible.value)
+        void getData()
     },
   })
-
-  /** 监听可见性 */
-  watch(visibility, async (value) => {
-    if (value) {
-      if (isScrolling.value) {
-        getDataByCache(options.value)
-      }
-      else {
-        await getDataByCache(options.value)
-        getData(taskId, options.value)
-      }
-    }
-    else {
+  watch(visible, (value) => {
+    if (value)
+      void getData(isScrolling.value)
+    else
       cancelTask()
-    }
   })
-
-  /** 卸载 */
+  watch(() => generateTaskId(options.value), () => {
+    reset()
+    if (visible.value)
+      void getData(isScrolling.value)
+  })
   onUnmounted(() => {
-    videoCoverScheduler.remove(taskId)
-    cleanupBlobUrl(
-      videoCover.state
-        .map(item => item?.img)
-        .filter(item => item !== undefined),
-    )
+    disposed = true
+    reset()
   })
 
-  return {
-    videoCover,
-    retry,
-  }
+  return { videoCover, retry }
 }

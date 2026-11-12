@@ -52,9 +52,17 @@ export class HlsIO extends FetchIO {
    * 打开
    * @param info 请求信息
    */
-  async open(info: FetchInfo): Promise<void> {
+  async open(info: FetchInfo, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
     this.info = info
-    await this.fetchMasterPlaylist()
+    const abort = () => this.controller.abort(signal?.reason)
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      await this.fetchMasterPlaylist()
+    }
+    finally {
+      signal?.removeEventListener('abort', abort)
+    }
   }
 
   /**
@@ -93,13 +101,21 @@ export class HlsIO extends FetchIO {
       headers: this.info.headers,
       signal: this.controller.signal,
     })
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      throw new Error(`视频播放源加载失败（HTTP ${response.status}）`)
+    }
     const m3u8Text = await response.text()
+    if (!m3u8Text.trimStart().startsWith('#EXTM3U'))
+      throw new Error('未获取到可用的视频播放源')
     this.controller.signal.throwIfAborted()
     const parser = new Parser({
       uri: this.info.url,
     })
     parser.push(m3u8Text)
     parser.end()
+    if (!parser.manifest.segments.length)
+      throw new Error('未获取到可用的视频播放源')
     let start = 0
     this.segments = parser.manifest.segments.map((segment) => {
       const timestamp = start

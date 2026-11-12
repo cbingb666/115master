@@ -8,7 +8,8 @@ import FileItem from '../FileItem'
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
-  error: '视频未转码，无法获取封面' as Error | string,
+  error: '视频未转码，无法获取封面' as Error | string | undefined,
+  loading: false,
   retry: vi.fn(),
 }))
 
@@ -23,7 +24,7 @@ vi.mock('@/hooks/useVideoCover', () => ({
   useSmartVideoCover: () => ({
     videoCover: {
       error: mocks.error,
-      isLoading: false,
+      isLoading: mocks.loading,
       isReady: false,
       state: [],
     },
@@ -78,6 +79,7 @@ function mountItem() {
 
 beforeEach(() => {
   mocks.error = '视频未转码，无法获取封面'
+  mocks.loading = false
   mocks.confirm.mockResolvedValue(false)
 })
 
@@ -127,4 +129,11 @@ describe('fileItem video cover error', () => {
     expect(target.textContent).toContain('技术详情')
     expect(target.querySelector('details')?.hasAttribute('open')).toBe(false)
   })
+})
+
+it.each([false, true])('封面实际 loading 为 %s 时才显示骨架', (loading) => {
+  mocks.error = undefined
+  mocks.loading = loading
+  const root = mountItem()
+  expect(!!root.querySelector('[data-video-cover-skeleton]')).toBe(loading)
 })

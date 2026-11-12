@@ -86,7 +86,7 @@ export function useFileItem(options: UseFileItemOptions) {
   const isVideoCoverLoading = computed(() =>
     isVideo.value
     && !!videoCoverResult
-    && !videoCoverResult.videoCover.isReady
+    && videoCoverResult.videoCover.isLoading
     && !videoCoverResult.videoCover.error,
   )
 

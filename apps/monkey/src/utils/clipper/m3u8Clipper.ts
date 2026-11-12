@@ -45,8 +45,8 @@ export class M3U8ClipperNew {
    * 打开
    * @description 打开 m3u8 文件
    */
-  async open(): Promise<void> {
-    await this.hlsIo.open(this.options)
+  async open(signal?: AbortSignal): Promise<void> {
+    await this.hlsIo.open(this.options, signal)
   }
 
   /**
@@ -127,6 +127,7 @@ export class M3U8ClipperNew {
     }
     finally {
       signal?.removeEventListener('abort', abort)
+      controller.abort()
       this.controllers.delete(controller)
       decoderFlow.destroy()
     }

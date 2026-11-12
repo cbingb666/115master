@@ -1,108 +1,273 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, shallowRef } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, shallowRef } from 'vue'
+import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { useSmartVideoCover } from '..'
 
-const scheduler = vi.hoisted(() => ({
-  add: vi.fn(),
-  cancel: vi.fn(),
-  get: vi.fn(),
-  remove: vi.fn(),
+const environment = vi.hoisted(() => ({
+  cacheGet: vi.fn(),
+  cacheSet: vi.fn(),
+  visibility: [] as { value: boolean }[],
 }))
-
 vi.mock('@vueuse/core', async () => {
   const { shallowRef } = await import('vue')
   return {
-    useElementVisibility: () => shallowRef(false),
+    useElementVisibility: () => {
+      const visible = shallowRef(false)
+      environment.visibility.push(visible)
+      return visible
+    },
     useScroll: () => ({ isScrolling: shallowRef(false) }),
   }
 })
-
-vi.mock('@/utils/scheduler', () => ({
-  Scheduler: class {
-    add = scheduler.add
-    cancel = scheduler.cancel
-    get = scheduler.get
-    remove = scheduler.remove
-  },
-  SchedulerError: {
-    TaskCancelled: class extends Error {},
-  },
-  TaskStatus: {
-    Pending: 'pending',
-  },
-}))
-
 vi.mock('@/utils/cache', () => ({
   videoCoverCache: {
-    get: vi.fn(),
-    set: vi.fn(),
+    get: environment.cacheGet,
+    set: environment.cacheSet,
   },
 }))
-
-vi.mock('@/utils/clipper/m3u8Clipper', () => ({
-  M3U8ClipperNew: class {},
-}))
-
-vi.mock('@/utils/drive115Instance', () => ({
-  drive115: {
-    video: {
-      getM3u8: vi.fn(),
-    },
-  },
-}))
-
-afterEach(() => {
-  scheduler.add.mockReset()
-  scheduler.cancel.mockReset()
-  scheduler.get.mockReset()
-  scheduler.remove.mockReset()
-  document.body.innerHTML = ''
-  vi.unstubAllGlobals()
+vi.mock('@/utils/clipper/demuxerTsNew', () => ({ DemuxerTsNew: class {} }))
+vi.mock('@/utils/drive115Instance', async () => {
+  const { Crypto115, Drive115 } = await import('@115master/drive115')
+  const { FetchRequest } = await import('@115master/shared')
+  const request = new FetchRequest()
+  return { drive115: new Drive115({ fetchRequest: request, proApiRequest: request, crypto115: new Crypto115() }) }
 })
 
-describe('useSmartVideoCover', () => {
-  it('重试时移除旧任务、清空错误并重新调度封面', async () => {
-    const generated = [{
-      img: 'blob:retried-cover',
-      width: 1280,
-      height: 720,
+const apps: ReturnType<typeof createApp>[] = []
+const pending: { url: string, signal: AbortSignal, resolve: (response: Response) => void }[] = []
+const html = () => new Response('<html>Unavailable</html>')
+const master = () => new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,NAME="SD"\nhttps://example.test/media.m3u8\n')
+function mount(id = 'synthetic-video') {
+  let result!: ReturnType<typeof useSmartVideoCover>
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp({ setup() {
+    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), { elementRef: shallowRef(root) })
+    return () => h('div')
+  } })
+  app.mount(root)
+  apps.push(app)
+  return { ...result, app, visible: environment.visibility[environment.visibility.length - 1]! }
+}
+async function flush() {
+  await vi.advanceTimersByTimeAsync(0)
+}
+beforeEach(() => {
+  vi.useFakeTimers()
+  environment.cacheGet.mockResolvedValue(null)
+  environment.cacheSet.mockResolvedValue(undefined)
+  vi.stubGlobal('fetch', vi.fn((url: string, options: RequestInit) => new Promise<Response>((resolve, reject) => {
+    const signal = options?.signal as AbortSignal
+    pending.push({ url, signal, resolve })
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })))
+})
+afterEach(async () => {
+  apps.splice(0).forEach(app => app.unmount())
+  // Drain old requests too, so failures on the unpatched code do not occupy later tests' slots.
+  pending.splice(0).forEach(request => request.resolve(html()))
+  await flush()
+  environment.visibility.length = 0
+  environment.cacheGet.mockReset()
+  environment.cacheSet.mockReset()
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('封面加载的网络等待与任务生命周期', () => {
+  it('请求头等待超过 10 秒会中止请求并显示超时', async () => {
+    const item = mount()
+    const done = item.retry()
+    await flush()
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(item.videoCover.isLoading).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pending[0]!.signal?.aborted).toBe(true)
+    await done
+    expect(item.videoCover.isLoading).toBe(false)
+    expect(String(item.videoCover.error)).toContain('封面加载超时，请重试')
+  })
+
+  it('收到 HTTP 200 后响应体未结束也在 10 秒后中止', async () => {
+    const item = mount()
+    const done = item.retry()
+    await flush()
+    const request = pending[0]!
+    request.resolve({ ok: true, status: 200, text: () => new Promise((_resolve, reject) => {
+      request.signal?.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+    }) } as Response)
+    await flush()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(request.signal?.aborted).toBe(true)
+    await done
+    expect(String(item.videoCover.error)).toContain('封面加载超时，请重试')
+  })
+
+  it('三个分片列表挂起时，其他视频仍可完成源检查；挂起任务超时后销毁', async () => {
+    const destroy = vi.spyOn(M3U8ClipperNew.prototype, 'destroy')
+    const blockers = [1, 2, 3].map(i => mount(`blocker-${i}`))
+    const blockerDone = blockers.map(item => item.retry())
+    await flush()
+    pending.slice(0, 3).forEach(request => request.resolve(master()))
+    await flush()
+    expect(pending).toHaveLength(6)
+    const target = mount('target')
+    const done = target.retry()
+    await flush()
+    const targetRequest = pending.find(request => request.url.includes('/target.m3u8'))
+    expect(targetRequest).toBeDefined()
+    targetRequest!.resolve(html())
+    await done
+    expect(String(target.videoCover.error)).toContain('未获取到可用的视频播放源')
+    expect(blockers.every(item => item.videoCover.isLoading)).toBe(true)
+    await vi.advanceTimersByTimeAsync(10000)
+    await Promise.all(blockerDone)
+    expect(destroy).toHaveBeenCalledTimes(3)
+    expect(pending.filter(request => request.url.includes('example.test')).every(request => request.signal.aborted)).toBe(true)
+  })
+
+  it('三个缓存写入挂起时，已生成封面立即交付并释放截帧名额', async () => {
+    const cacheReleases: Array<() => void> = []
+    environment.cacheSet.mockImplementation(() => new Promise<void>((resolve) => {
+      cacheReleases.push(resolve)
+    }))
+    vi.spyOn(M3U8ClipperNew.prototype, 'seek').mockResolvedValue({
+      videoFrame: { displayWidth: 640, displayHeight: 360, close: vi.fn() } as unknown as VideoFrame,
       frameTime: 24,
       seekTime: 24,
-    }]
-    scheduler.add.mockResolvedValue(generated)
-    scheduler.get.mockReturnValue(undefined)
-    vi.stubGlobal('URL', {
-      ...URL,
-      revokeObjectURL: vi.fn(),
+      consumedTime: 1,
+    })
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() { return { drawImage: vi.fn() } }
+      async convertToBlob() { return new Blob(['synthetic-cover']) }
+    })
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:synthetic-cover' }
+      static revokeObjectURL() {}
     })
 
-    let result: ReturnType<typeof useSmartVideoCover> | undefined
-    const root = document.createElement('div')
-    document.body.appendChild(root)
-    const app = createApp(defineComponent({
-      setup() {
-        result = useSmartVideoCover(shallowRef({
-          sha1: 'sha-a',
-          pickCode: 'pick-a',
-          coverNum: 1,
-          duration: 120,
-        }), { elementRef: shallowRef<HTMLElement>() })
-        return () => h('div')
-      },
-    }))
-    app.mount(root)
-    result!.videoCover.error = new Error('first load failed')
+    const items = [1, 2, 3, 4].map(i => mount(`cache-${i}`))
+    const done = items.map(item => item.retry())
+    try {
+      await flush()
+      pending.slice(0, 3).forEach(request => request.resolve(master()))
+      await vi.waitFor(() => {
+        expect(pending.filter(request => request.url === 'https://example.test/media.m3u8')).toHaveLength(3)
+        expect(pending.some(request => request.url.includes('/cache-4.m3u8'))).toBe(true)
+      })
+      pending.find(request => request.url.includes('/cache-4.m3u8'))!.resolve(master())
+      pending
+        .filter(request => request.url === 'https://example.test/media.m3u8')
+        .forEach(request => request.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n')))
+      await vi.waitFor(() => expect(cacheReleases).toHaveLength(3))
 
-    await result!.retry()
+      expect(items.slice(0, 3).every(item => item.videoCover.isReady)).toBe(true)
+      expect(pending.filter(request => request.url === 'https://example.test/media.m3u8')).toHaveLength(4)
+    }
+    finally {
+      cacheReleases.splice(0).forEach(release => release())
+      pending.forEach(request => request.resolve(html()))
+      await Promise.all(done)
+    }
+  })
 
-    expect(scheduler.remove).toHaveBeenCalledWith('cover_sha-a_pick-a_1_120')
-    expect(scheduler.add).toHaveBeenCalledOnce()
-    expect(result!.videoCover.error).toBeUndefined()
-    expect(result!.videoCover.isLoading).toBe(false)
-    expect(result!.videoCover.isReady).toBe(true)
-    expect(result!.videoCover.state).toEqual(generated)
+  it('源请求排队期间不显示 loading，开始执行后才显示', async () => {
+    const items = [1, 2, 3, 4].map(i => mount(`queue-${i}`))
+    const done = items.map(item => item.retry())
+    await flush()
+    expect(pending).toHaveLength(3)
+    expect(items[3]!.videoCover.isLoading).toBe(false)
+    pending[0]!.resolve(html())
+    await flush()
+    expect(pending).toHaveLength(4)
+    expect(items[3]!.videoCover.isLoading).toBe(true)
+    pending.forEach(request => request.resolve(html()))
+    await Promise.all(done)
+  })
 
-    app.unmount()
+  it('移出视口取消正在执行的请求，再进入可重新加载', async () => {
+    const item = mount()
+    item.visible.value = true
+    await flush()
+    expect(pending).toHaveLength(1)
+    item.visible.value = false
+    await flush()
+    expect(pending[0]!.signal?.aborted).toBe(true)
+    expect(item.videoCover.isLoading).toBe(false)
+    expect(item.videoCover.error).toBeUndefined()
+    item.visible.value = true
+    await flush()
+    expect(pending).toHaveLength(2)
+  })
+
+  it('连续重试取消旧请求，旧结果不能覆盖新请求的 loading 和错误', async () => {
+    const item = mount()
+    const first = item.retry()
+    await flush()
+    const second = item.retry()
+    await flush()
+    expect(pending[0]!.signal?.aborted).toBe(true)
+    expect(pending).toHaveLength(2)
+    await first
+    expect(item.videoCover.isLoading).toBe(true)
+    expect(item.videoCover.error).toBeUndefined()
+    pending[1]!.resolve(html())
+    await second
+    expect(String(item.videoCover.error)).toContain('未获取到可用的视频播放源')
+    expect(item.videoCover.isLoading).toBe(false)
+  })
+
+  it('封面成功后关闭帧、位图和 clipper，卸载时回收图片 URL', async () => {
+    const frameClose = vi.fn()
+    const bitmapClose = vi.fn()
+    const revoke = vi.fn()
+    const destroy = vi.spyOn(M3U8ClipperNew.prototype, 'destroy')
+    vi.spyOn(M3U8ClipperNew.prototype, 'seek').mockResolvedValue({
+      videoFrame: { displayWidth: 640, displayHeight: 360, close: frameClose } as unknown as VideoFrame,
+      frameTime: 24,
+      seekTime: 24,
+      consumedTime: 1,
+    })
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: bitmapClose }))
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() { return { drawImage: vi.fn() } }
+      async convertToBlob() { return new Blob(['synthetic-cover']) }
+    })
+    vi.stubGlobal('URL', class extends URL {
+      static revokeObjectURL = revoke
+      static createObjectURL() { return 'blob:synthetic-cover' }
+    })
+    const item = mount()
+    const done = item.retry()
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    pending[1]!.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n'))
+    await done
+    expect(item.videoCover.isReady).toBe(true)
+    expect(item.videoCover.error).toBeUndefined()
+    expect(item.videoCover.state[0]?.img).toBe('blob:synthetic-cover')
+    expect(frameClose).toHaveBeenCalledOnce()
+    expect(bitmapClose).toHaveBeenCalledOnce()
+    expect(destroy).toHaveBeenCalledOnce()
+    apps.pop()!.unmount()
+    expect(revoke).toHaveBeenCalledWith('blob:synthetic-cover')
+  })
+
+  it('卸载排队项目不会再发出请求', async () => {
+    const blockers = [1, 2, 3].map(i => mount(`occupant-${i}`))
+    const blockerDone = blockers.map(item => item.retry())
+    const target = mount('unmounted')
+    const done = target.retry()
+    await flush()
+    apps.pop()!.unmount()
+    pending.forEach(request => request.resolve(html()))
+    await Promise.all([...blockerDone, done])
+    expect(pending).toHaveLength(3)
+    expect(pending.some(request => request.url.includes('unmounted'))).toBe(false)
   })
 })

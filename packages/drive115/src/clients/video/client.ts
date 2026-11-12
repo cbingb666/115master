@@ -86,24 +86,44 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 解析 m3u8 列表 */
-  async getM3u8Info(url: string): Promise<M3u8Item[]> {
+  async getM3u8Info(url: string, signal?: AbortSignal): Promise<M3u8Item[]> {
+    signal?.throwIfAborted()
     const response = await this.fetchRequest.get(url, {
+      signal,
       headers: {
         'Content-Type': 'application/json',
       },
     })
 
-    const htmlText = await response.text()
-    if (!htmlText.startsWith('#')) {
-      let res: Res.VideoM3u8 | undefined
+    signal?.throwIfAborted()
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      throw new Drive115Error(
+        `视频播放源加载失败（HTTP ${response.status}）`,
+        Drive115ErrorCode.NetworkError,
+        { url, statusCode: response.status, retryable: true },
+      )
+    }
+
+    const htmlText = (await response.text()).trim()
+    signal?.throwIfAborted()
+    const unavailableSource = () => new Drive115Error(
+      '未获取到可用的视频播放源',
+      Drive115ErrorCode.DecodeError,
+      { url },
+    )
+    if (!htmlText.startsWith('#EXTM3U')) {
+      let res: unknown
       try {
-        res = JSON.parse(htmlText) as Res.VideoM3u8
+        res = JSON.parse(htmlText)
       }
       catch {
-        throw new Drive115Error('Not found m3u8 file', Drive115ErrorCode.NotFoundM3u8File)
+        throw unavailableSource()
       }
 
-      await this.handle<Res.VideoM3u8>(Promise.resolve(res))
+      if (res && typeof res === 'object')
+        await this.handle<Res.VideoM3u8>(Promise.resolve(res))
+      throw unavailableSource()
     }
     const lines = htmlText.split('\n')
     const m3u8List: M3u8Item[] = []
@@ -113,16 +133,24 @@ export class VideoApiClient extends BaseApiClient {
         const extXStreamInf = line.match(/#EXT-X-STREAM-INF/)
         if (extXStreamInf) {
           const name = line.match(/NAME="([^"]*)"/)?.[1] ?? ''
-          const url = lines[index + 1]?.trim()
+          const sourceUrl = lines[index + 1]?.trim()
+          if (!sourceUrl || sourceUrl.startsWith('#') || /[<>\s]/.test(sourceUrl) || !URL.canParse(sourceUrl, url))
+            return
+          const parsedUrl = new URL(sourceUrl, url)
+          if (!['http:', 'https:'].includes(parsedUrl.protocol))
+            return
           m3u8List.push({
             name,
             quality:
               QUALITY_CODE_MAP[name as unknown as keyof typeof QUALITY_CODE_MAP],
-            url: getXUrl(url),
+            url: getXUrl(parsedUrl.href),
           })
         }
       }
     })
+
+    if (!m3u8List.length)
+      throw unavailableSource()
 
     // 按照 UD HD BD 排序
     m3u8List.sort((a, b) => b.quality - a.quality)
@@ -130,9 +158,9 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 获取 m3u8 列表 */
-  async getM3u8(pickcode: string): Promise<M3u8Item[]> {
+  async getM3u8(pickcode: string, signal?: AbortSignal): Promise<M3u8Item[]> {
     const url = this.getM3u8Url(pickcode)
-    return this.getM3u8Info(url)
+    return this.getM3u8Info(url, signal)
   }
 
   /** 获取下载地址 */
