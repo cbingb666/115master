@@ -813,6 +813,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
   function pausePlayer(player: AVPlayer) {
     state.paused.value = true
+    // 首次播放前保持 LOADED；提前进入 PAUSED 会让 play 跳过解码与渲染初始化。
+    if (player.getStatus() === AVPlayerStatus.LOADED)
+      return
     return player.pause()
   }
 
@@ -836,7 +839,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         return
       const request = batch.active
       try {
-        // 首次播放先建立解码与渲染链路，随后才能跳转。
+        // 等待进行中的播放初始化完成，避免跳转与链路建立并发。
         if (playPending)
           await playPending
         if (seekBatch !== batch)

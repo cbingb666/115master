@@ -17,6 +17,8 @@ const boundary = vi.hoisted(() => {
       seek: vi.fn<() => Promise<void>>(),
       play: vi.fn(async () => { handlers.get('playing')?.() }),
       pause: vi.fn(async () => { handlers.get('paused')?.() }),
+      // AVPlayerStatus 是 const enum；与内核边界约定 PAUSED=8、LOADED=4、PLAYED=6。
+      getStatus: vi.fn(() => 8),
       getSelectedVideoStreamId: () => 0,
       getSelectedSubtitleStreamId: () => 0,
       destroy: vi.fn(async () => {}),
@@ -49,6 +51,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   boundary.handlers.clear()
+  boundary.engine.getStatus.mockReset().mockReturnValue(8)
   boundary.engine.seek.mockReset().mockImplementation(async () => {
     boundary.handlers.get('playing')?.()
   })
@@ -262,4 +265,29 @@ it('销毁后，等待首次播放的跳转不会进入内核', async () => {
   finishPlay()
   await playing
   expect(boundary.engine.seek).not.toHaveBeenCalled()
+})
+
+// LOADED 表示尚未建立播放链路；不能通过 pause 将它改为 PAUSED。
+it('关闭自动播放后先拖动进度，保留首次播放所需的已加载状态', async () => {
+  const core = await setup()
+  await core.load('https://example.com/video.mp4', 120, false)
+  boundary.engine.getStatus.mockReturnValue(4)
+  boundary.engine.seek.mockResolvedValue()
+
+  await core.seek(30)
+  await core.seek(90)
+  expect(core.currentTime.value).toBe(90)
+  expect(core.paused.value).toBe(true)
+  expect(boundary.engine.pause).not.toHaveBeenCalled()
+  expect(boundary.engine.play).not.toHaveBeenCalled()
+
+  boundary.engine.play.mockImplementationOnce(async () => {
+    boundary.engine.getStatus.mockReturnValue(6)
+    boundary.handlers.get('playing')?.()
+  })
+  await core.togglePlay()
+  expect(core.paused.value).toBe(false)
+  expect(boundary.engine.play).toHaveBeenCalledExactlyOnceWith({ audio: true, video: true, subtitle: false })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(boundary.engine.seek.mock.calls).toEqual([[30000n], [90000n]])
 })
