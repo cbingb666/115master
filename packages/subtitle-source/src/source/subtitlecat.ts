@@ -20,7 +20,7 @@ interface SubtitleSearchResult {
  * subtitlecat 字幕客户端
  */
 export class SubtitleCat {
-  private domain = 'https://subtitlecat.com'
+  private domain = 'https://www.subtitlecat.com'
   private request: SubtitleDeps['request']
 
   constructor(deps: SubtitleDeps) {
@@ -28,14 +28,15 @@ export class SubtitleCat {
   }
 
   async getSubtitleBlob(url: string, signal?: AbortSignal): Promise<Blob> {
-    const response = await this.request.get(url, { responseType: 'arraybuffer', signal })
+    const response = await this.request.get(url, { responseType: 'arraybuffer', redirect: 'follow', signal })
     if (!response.ok)
       throw new Error(`Subtitle request failed: ${response.status}`)
     return response.blob()
   }
 
   async fetchSubtitleUrl(url: string, language: string, signal?: AbortSignal): Promise<string | undefined> {
-    const response = await this.request.get(url, { signal })
+    /** 旧详情链接会跳转到 www 域名，覆盖 GM 请求默认的手动重定向。 */
+    const response = await this.request.get(url, { redirect: 'follow', signal })
     if (!response.ok)
       throw new Error(`Subtitle request failed: ${response.status}`)
     const parser = new DOMParser()
@@ -57,7 +58,7 @@ export class SubtitleCat {
     if (!keyword)
       return []
 
-    const response = await this.request.get(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, { signal: options.signal })
+    const response = await this.request.get(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, { redirect: 'follow', signal: options.signal })
     if (!response.ok)
       throw new Error(`Subtitle request failed: ${response.status}`)
     const parser = new DOMParser()

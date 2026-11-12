@@ -288,6 +288,31 @@ describe('subtitleSource.SubtitleCat', () => {
   })
 })
 
+it.each(['search', 'detail', 'download'])('follows redirects when fetching the %s', async (redirectedStage) => {
+  const onDownloadError = vi.fn()
+  const content = '1\n00:00:01,000 --> 00:00:02,000\nExample subtitle\n'
+  const get = vi.fn<IRequest['get']>(async (url, options) => {
+    const stage = url.includes('/index.php?search=') ? 'search' : url.endsWith('.html') ? 'detail' : 'download'
+    if (stage === redirectedStage && options?.redirect !== 'follow')
+      return new Response(null, { status: 301, headers: { location: 'https://www.subtitlecat.com/subs/example.html' } })
+    if (stage === 'search') {
+      return new Response(createSearchHtml([
+        { title: 'Example movie', href: '/subs/example.html', downloads: 1, comment: 'none', originLanguage: 'en' },
+      ]))
+    }
+    if (stage === 'detail')
+      return new Response(createDownloadHtml('zh-CN', 'example.srt'))
+    return new Response(content)
+  })
+  const cat = new SubtitleCat({ request: createMockRequest(get) })
+
+  const result = await cat.fetchSubtitle('Example movie', 'zh-CN', { onDownloadError })
+
+  expect(result).toHaveLength(1)
+  expect(await result[0].raw.text()).toBe(content)
+  expect(onDownloadError).not.toHaveBeenCalled()
+})
+
 it('encodes search text and resolves relative links while preserving successful downloads', async () => {
   const keyword = 'A & B #1'
   const signal = new AbortController().signal
@@ -299,16 +324,16 @@ it('encodes search text and resolves relative links while preserving successful 
         { title: keyword, href: '/subs/two.html', downloads: 1, comment: 'none', originLanguage: 'en' },
       ]))
     }
-    if (url === 'https://subtitlecat.com/subs/one.html')
+    if (url === 'https://www.subtitlecat.com/subs/one.html')
       return new Response(createDownloadHtml('zh-CN', 'one.srt'))
-    if (url === 'https://subtitlecat.com/subs/one.srt')
+    if (url === 'https://www.subtitlecat.com/subs/one.srt')
       return new Response('subtitle')
     throw new Error('unavailable')
   })
   const cat = new SubtitleCat({ request: createMockRequest(get) })
   const result = await cat.fetchSubtitle(keyword, 'zh-CN', { signal, onDownloadError })
   expect(result).toHaveLength(1)
-  expect(get.mock.calls[0][0]).toBe(`https://subtitlecat.com/index.php?search=${encodeURIComponent(keyword)}`)
+  expect(get.mock.calls[0][0]).toBe(`https://www.subtitlecat.com/index.php?search=${encodeURIComponent(keyword)}`)
   expect(get.mock.calls.every(([, options]) => options?.signal === signal)).toBe(true)
   expect(onDownloadError).toHaveBeenCalledOnce()
 })
