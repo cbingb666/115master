@@ -164,6 +164,11 @@ export const AccountStatisticsError = Account.extend({
   args: { accountScenario: 'statistics-error' },
 })
 
+export const Cache = Default.extend({
+  name: '缓存空间',
+  args: { section: ['cache'] },
+})
+
 export const Files = Default.extend({
   name: '文件列表设置',
   args: { section: ['files'] },
@@ -324,6 +329,10 @@ Default.test('switches desktop sections and returns focus after closing', async 
     await expect(canvas.getAllByRole('heading', { name: '偏好设置' })).toHaveLength(1)
     await waitFor(() => expect(canvas.getByRole('combobox', { name: '主题' })).toBeVisible())
     const navigation = within(canvas.getByRole('navigation', { name: '偏好设置分类' }))
+    await userEvent.click(navigation.getByRole('button', { name: '缓存空间' }))
+    await waitFor(() => expect(canvas.getByRole('region', { name: '缓存概览' })).toBeVisible())
+    await expect(canvas.getByText('图片与封面')).toBeVisible()
+    await waitFor(() => expect(canvas.queryByText('正在统计…')).not.toBeInTheDocument())
     await userEvent.click(navigation.getByRole('button', { name: '文件列表' }))
     await waitFor(() => expect(canvas.getByRole('combobox', { name: '加载方式' })).toBeVisible())
     await userEvent.click(navigation.getByRole('button', { name: '播放器' }))
@@ -358,6 +367,12 @@ Default.test('keeps mobile navigation and returns through each preference level'
     await userEvent.click(within(canvasElement).getByRole('button', { name: '打开偏好设置' }))
     const dialog = await body.findByRole('dialog', { name: '外观' })
     const canvas = within(dialog)
+    await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
+    await userEvent.click(await canvas.findByRole('button', { name: '缓存空间' }))
+    await waitFor(() => expect(canvas.getByRole('region', { name: '缓存概览' })).toBeVisible())
+    await expect(canvas.getByText('图片与封面')).toBeVisible()
+    await waitFor(() => expect(canvas.queryByText('正在统计…')).not.toBeInTheDocument())
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth)
     await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
     await userEvent.click(await canvas.findByRole('button', { name: '播放器' }))
     await userEvent.click(await canvas.findByRole('button', { name: '控制栏' }))

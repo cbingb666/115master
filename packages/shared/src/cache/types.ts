@@ -38,6 +38,14 @@ export interface CacheValue<T> {
   version?: number
 }
 
+/** 缓存内容统计 */
+export interface CacheStats {
+  /** 当前存储中的缓存条目数 */
+  itemCount: number
+  /** 缓存值的估算大小（字节），不包含数据库索引和存储开销 */
+  estimatedSize: number
+}
+
 /** 缓存元数据项 */
 export interface CacheMetaItem {
   /** 原始缓存键 */

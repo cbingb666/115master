@@ -268,3 +268,6 @@ export class GMRequestCache implements IRequestCache {
     })
   }
 }
+
+/** 请求层与缓存管理共用的实例。 */
+export const gmRequestCache = new GMRequestCache()

@@ -9,6 +9,7 @@ export const I = {
   RESTART: 'ion:refresh',
   SETTINGS: 'ion:settings',
   ACCOUNT: 'ion:person-circle-outline',
+  CACHE: 'ion:server-outline',
   LOGOUT: 'ion:log-out-outline',
   CLOSE: 'ion:close',
   CHECK: 'ion:checkmark-circle',

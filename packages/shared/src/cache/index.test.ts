@@ -223,6 +223,55 @@ describe('cacheCore', () => {
     expect(errorLogger).toHaveBeenCalled()
   })
 
+  describe('getStats', () => {
+    it('returns zero totals for an empty store', async () => {
+      const cache = createCache({ enableQuotaManagement: false })
+      mockStorage.iterate.mockImplementationOnce(() => Promise.resolve())
+
+      expect(await cache.getStats()).toEqual({ itemCount: 0, estimatedSize: 0 })
+    })
+
+    it('counts actual entries and reestimates nested binary values without metadata', async () => {
+      const cache = createCache({ enableQuotaManagement: false })
+      const value = {
+        files: [new Blob(['hello']), { buffer: new ArrayBuffer(7) }],
+        view: new Uint16Array(4),
+        data: new DataView(new ArrayBuffer(12), 2, 3),
+      }
+      mockStorage.iterate.mockImplementationOnce((callback: (value: unknown) => void) => {
+        callback({ value, size: 1, createdAt: 1, updatedAt: 1 })
+        callback({ value: new Blob(['abc']), createdAt: 1, updatedAt: 1 })
+        return Promise.resolve()
+      })
+
+      const stats = await cache.getStats()
+      expect(stats.itemCount).toBe(2)
+      expect(stats.estimatedSize).toBe(45)
+      expect(mockStorage.getItem).not.toHaveBeenCalled()
+      expect(mockStorage.setItem).not.toHaveBeenCalled()
+    })
+
+    it('handles circular references while retaining nested binary sizes', async () => {
+      const cache = createCache()
+      const value: { blob: Blob, self?: unknown } = { blob: new Blob(['hello']) }
+      value.self = value
+      mockStorage.iterate.mockImplementationOnce((callback: (value: unknown) => void) => {
+        callback({ value, createdAt: 1, updatedAt: 1 })
+        return Promise.resolve()
+      })
+
+      expect((await cache.getStats()).estimatedSize).toBeGreaterThanOrEqual(5)
+    })
+
+    it('propagates iteration failures', async () => {
+      const cache = createCache()
+      const error = new Error('storage unavailable')
+      mockStorage.iterate.mockRejectedValueOnce(error)
+
+      await expect(cache.getStats()).rejects.toBe(error)
+    })
+  })
+
   describe('estimateSize', () => {
     it('estimates Blob size', async () => {
       const cache = createCache<Blob>()
@@ -247,14 +296,28 @@ describe('cacheCore', () => {
       expect(stored.size).toBe(3)
     })
 
-    it('ignores non-Blob items in Blob array', async () => {
+    it('includes non-Blob items in mixed arrays', async () => {
       const cache = createCache<Array<Blob | string>>()
       const blobs = [new Blob(['a'], { type: 'text/plain' }), 'not-a-blob']
       mockStorage.getItem.mockResolvedValue(null)
 
       await cache.set('key', blobs)
       const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBe(1)
+      expect(stored.size).toBeGreaterThan(1)
+    })
+
+    it('includes nested binary values in stored quota estimates', async () => {
+      const cache = createCache()
+      mockStorage.getItem.mockResolvedValue(null)
+
+      await cache.set('key', {
+        files: [new Blob(['hello']), { buffer: new ArrayBuffer(7) }],
+        view: new Uint16Array(4),
+        data: new DataView(new ArrayBuffer(12), 2, 3),
+      })
+
+      const stored = mockStorage.setItem.mock.calls[0][1]
+      expect(stored.size).toBe(42)
     })
 
     it('estimates plain object size', async () => {

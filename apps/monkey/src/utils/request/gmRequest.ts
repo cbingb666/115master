@@ -2,7 +2,7 @@ import type { IRequest, IRequestCache, RequestOptions, ResponseType } from '@115
 import { InfraError } from '@115master/shared'
 import { merge } from 'lodash'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
-import { GMRequestCache } from '@/utils/cache/gmRequestCache'
+import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 
 /** 默认请求选项 */
 const DEFAULT_OPTIONS: RequestOptions = {
@@ -214,4 +214,4 @@ export class GMRequest implements IRequest {
 }
 
 /** 带缓存的 GMRequest 实例 */
-export const GMRequestInstance = new GMRequest({}, new GMRequestCache('gm-request-cache'))
+export const GMRequestInstance = new GMRequest({}, gmRequestCache)

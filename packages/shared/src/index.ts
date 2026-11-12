@@ -7,7 +7,7 @@
 // 缓存
 export { CacheCore, MetaStore, QuotaManager } from './cache/index.ts'
 
-export type { CacheCoreOptions, CacheMetaItem, CacheValue, StorageUsage } from './cache/index.ts'
+export type { CacheCoreOptions, CacheMetaItem, CacheStats, CacheValue, StorageUsage } from './cache/index.ts'
 // 错误
 export { InfraError } from './error/index.ts'
 

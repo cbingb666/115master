@@ -16,6 +16,7 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
+import CachePreferences from './CachePreferences'
 import PlayerPreferences from './PlayerPreferences'
 import { preferenceStyles } from './preferenceStyles'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
@@ -25,6 +26,7 @@ const ICONS = {
   appearance: I.THEME_LIGHT,
   files: I.LIST,
   search: I.SEARCH,
+  cache: I.CACHE,
   player: I.PLAY,
   about: I.ABOUT,
 } satisfies Record<PreferenceSectionRoot, IconValue>
@@ -233,6 +235,8 @@ const PreferencesContent = defineComponent({
                 </section>
               </div>
             )}
+
+            {display.value === 'cache' && <CachePreferences />}
 
             {display.value === 'account' && (
               <AccountPreferences onLoggedOut={() => emit('loggedOut')} />

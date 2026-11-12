@@ -97,8 +97,9 @@ export class SubtitleCache extends CacheCore<SubtitleCacheItem> {
       await super.clear()
       this.logger.info('清除所有缓存成功')
     }
-    catch {
+    catch (error) {
       this.logger.error('清除缓存失败')
+      throw error
     }
   }
 

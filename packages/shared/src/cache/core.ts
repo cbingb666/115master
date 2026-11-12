@@ -1,5 +1,5 @@
 import type { ILogger } from '../logger/types.ts'
-import type { CacheCoreOptions, CacheValue } from './types.ts'
+import type { CacheCoreOptions, CacheStats, CacheValue } from './types.ts'
 import localforage from 'localforage'
 import { DEFAULT_STORE_NAME } from './const.ts'
 import { QuotaManager } from './quotaManager.ts'
@@ -149,6 +149,19 @@ export class CacheCore<T> {
   }
 
   /**
+   * 统计实际缓存条目及值的估算大小，不包含数据库索引和存储开销。
+   * @returns 缓存条目数与估算大小（字节）
+   */
+  async getStats(): Promise<CacheStats> {
+    const stats: CacheStats = { itemCount: 0, estimatedSize: 0 }
+    await this.storage.iterate<CacheValue<T>, void>((cache) => {
+      stats.itemCount += 1
+      stats.estimatedSize += this.estimateSize(cache.value) ?? 0
+    })
+    return stats
+  }
+
+  /**
    * 获取空间限额管理器
    * @returns 空间限额管理器实例
    */
@@ -207,23 +220,33 @@ export class CacheCore<T> {
    */
   private estimateSize(value: T): number | undefined {
     try {
-      if (value instanceof Blob)
-        return value.size
+      const visited = new WeakSet<object>()
+      const estimate = (item: unknown): number => {
+        if (item instanceof Blob)
+          return item.size
+        if (item instanceof ArrayBuffer || ArrayBuffer.isView(item))
+          return item.byteLength
 
-      if (
-        Array.isArray(value)
-        && value.length > 0
-        && value[0] instanceof Blob
-      ) {
-        return value.reduce((total, item) => {
-          if (item instanceof Blob)
-            return total + item.size
-          return total
-        }, 0)
+        if (item !== null && typeof item === 'object') {
+          if (visited.has(item))
+            return 0
+          visited.add(item)
+
+          if ('toJSON' in item && typeof item.toJSON === 'function')
+            return estimate(item.toJSON())
+          if (Array.isArray(item))
+            return item.reduce((total, entry) => total + estimate(entry), 0)
+
+          return Object.entries(item).reduce(
+            (total, [key, entry]) => total + new Blob([key]).size + estimate(entry),
+            0,
+          )
+        }
+
+        const serialized = JSON.stringify(item)
+        return serialized === undefined ? 0 : new Blob([serialized]).size
       }
-
-      const valueStr = JSON.stringify(value)
-      return new Blob([valueStr]).size
+      return estimate(value)
     }
     catch {
       this.logger.warn('无法估算缓存项的大小')
