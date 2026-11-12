@@ -79,6 +79,12 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
         media: getVideo(),
         preferMMS: true,
         enableWorker: false,
+        // 长时长、高码率原片会预建数十万个采样索引；避免复制索引，
+        // 同时限制 MSE 前后缓冲，降低渲染进程的常驻与瞬时内存。
+        memoryOpt: true,
+        minBufferLength: 4,
+        maxBufferLength: 12,
+        bufferBehind: 4,
         reqOptions: { credentials: 'include' },
       })
       mp4.on('error', fail)
