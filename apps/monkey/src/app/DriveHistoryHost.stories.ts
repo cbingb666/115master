@@ -349,8 +349,7 @@ export const DirectoryTagged = Navigation.extend({
 
 async function checkStarScope(help: HTMLElement) {
   const body = within(document.body)
-  const description = '默认仅查看当前目录；开启“包含子目录”后，也会显示下级目录中的星标文件。'
-  await expect(body.queryByText(description)).not.toBeInTheDocument()
+  await expect(body.queryByText('仅查看当前目录，不含子目录')).not.toBeInTheDocument()
   if (window.innerWidth >= 640) {
     help.focus()
     await userEvent.keyboard('{Enter}')
@@ -359,7 +358,7 @@ async function checkStarScope(help: HTMLElement) {
     await userEvent.click(help)
   }
   const details = within(await body.findByRole('dialog', { name: '星标筛选范围' }))
-  await waitFor(() => expect(details.getByText(description)).toBeVisible())
+  await waitFor(() => expect(details.getByText('仅查看当前目录，不含子目录')).toBeVisible())
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(body.queryByRole('dialog', { name: '星标筛选范围' })).not.toBeInTheDocument())
 }
@@ -459,15 +458,10 @@ DirectoryFilters.test('filters current directory stars and preserves the filter 
   await expect(toggle).toBeChecked()
   await checkStarScope(panel.getByRole('button', { name: '星标筛选范围' }))
   await expect(toggle).toBeChecked()
-  const recursive = panel.getByRole('switch', { name: '包含子目录' })
-  await expect(recursive).not.toBeChecked()
-  await userEvent.click(recursive)
-  await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star_scope=all'))
-  await expect(recursive).toBeChecked()
   await userEvent.click(panel.getByRole('radio', { name: '视频' }))
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('type=4'))
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
-  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前视频、仅星标（含子目录）' }))
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前视频、仅星标' }))
   await userEvent.click(within(await body.findByRole('dialog', { name: '筛选' })).getByRole('radio', { name: '全部' }))
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('type='))
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
@@ -481,12 +475,12 @@ DirectoryFilters.test('filters current directory stars and preserves the filter 
   await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/b'))
   await expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('star=')
   await userEvent.click(canvas.getByRole('button', { name: '后退一步' }))
-  await waitFor(() => expect(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标（含子目录）' })).toBeVisible())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标' })).toBeVisible())
   await userEvent.click(canvas.getByRole('button', { name: '刷新' }))
   await waitFor(() => expect(canvas.getByRole('button', { name: '刷新' })).toBeEnabled())
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
-  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标（含子目录）' }))
-  await waitFor(() => expect(body.getByRole('switch', { name: '包含子目录' })).toBeChecked())
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标' }))
+  await waitFor(() => expect(body.getByRole('switch', { name: '仅星标' })).toBeVisible())
 })
 
 export const Trash = AllFiles.extend({

@@ -16,10 +16,8 @@ const FilterOptions = defineComponent({
     },
     showStar: Boolean,
     star: Boolean,
-    includeSubdirectories: Boolean,
     starDisabled: Boolean,
     onStar: Function as PropType<(enabled: boolean) => void>,
-    onIncludeSubdirectories: Function as PropType<(enabled: boolean) => void>,
     onFilter: {
       type: Function as PropType<(value: string) => void>,
       required: true,
@@ -76,7 +74,7 @@ const FilterOptions = defineComponent({
                             </Button>
                           ),
                           default: () => (
-                            <p class="ui-text-muted max-w-72 p-3 text-sm">默认仅查看当前目录；开启“包含子目录”后，也会显示下级目录中的星标文件。</p>
+                            <p class="ui-text-muted p-3 text-sm">仅查看当前目录，不含子目录</p>
                           ),
                         }}
                       </ResponsivePanel>
@@ -89,7 +87,7 @@ const FilterOptions = defineComponent({
                         size="xs"
                         shape="circle"
                         class="ui-text-muted"
-                        onClick={() => void modal.alert({ title: '星标筛选范围', content: '默认仅查看当前目录；开启“包含子目录”后，也会显示下级目录中的星标文件。', confirmText: '知道了' })}
+                        onClick={() => void modal.alert({ title: '星标筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了' })}
                       >
                         <Icon name={I.QA} size="sm" aria-hidden="true" />
                       </Button>
@@ -107,20 +105,6 @@ const FilterOptions = defineComponent({
                 onChange={event => props.onStar?.((event.target as HTMLInputElement).checked)}
               />
             </div>
-            {props.star && (
-              <div class="flex min-h-11 items-center gap-3">
-                <label for={`${label}-star-subdirectories`} class="flex-1 cursor-pointer text-sm">包含子目录</label>
-                <input
-                  id={`${label}-star-subdirectories`}
-                  type="checkbox"
-                  role="switch"
-                  aria-label="包含子目录"
-                  class="toggle toggle-sm toggle-primary shrink-0"
-                  checked={props.includeSubdirectories}
-                  onChange={event => props.onIncludeSubdirectories?.((event.target as HTMLInputElement).checked)}
-                />
-              </div>
-            )}
             {props.starDisabled && <p id={`${label}-star-help`} class="ui-text-muted pb-1 text-sm">清除标签筛选后可用</p>}
           </div>
         )}
