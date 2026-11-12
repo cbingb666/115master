@@ -8,7 +8,6 @@ import vite from './.storybook/vite.config'
 
 const require = createRequire(import.meta.url)
 const mp4Entry = resolve(dirname(require.resolve('xgplayer-mp4/package.json')), 'es/index.js')
-const transmuxerEntry = resolve(dirname(require.resolve('xgplayer-transmuxer/package.json')), 'es/index.js')
 const mp4LoaderEntry = resolve(dirname(createRequire(mp4Entry).resolve('xgplayer-mp4-loader/package.json')), 'es/index.js')
 
 export default mergeConfig(vite, defineConfig({
@@ -25,7 +24,6 @@ export default mergeConfig(vite, defineConfig({
         extends: true,
         resolve: {
           alias: [
-            { find: /^xgplayer-transmuxer$/, replacement: transmuxerEntry },
             { find: /^xgplayer-mp4$/, replacement: mp4Entry },
             { find: /^xgplayer-mp4-loader$/, replacement: mp4LoaderEntry },
           ],
@@ -34,7 +32,7 @@ export default mergeConfig(vite, defineConfig({
           name: 'unit',
           environment: 'node',
           /** 使用用户脚本实际打包的 ESM 补丁入口验证。 */
-          server: { deps: { inline: [/xgplayer-mp4/, /xgplayer-transmuxer/] } },
+          server: { deps: { inline: [/xgplayer-mp4/] } },
           include: ['**/__tests__/**/*.test.ts'],
           coverage: {
             provider: 'v8',

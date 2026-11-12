@@ -148,29 +148,6 @@ it('没有 HLS 时仍尝试 Native，失败后保留错误并停止 loading', as
   expect(source.warning.value).toBe('')
 })
 
-it.each([true, false])('含 PCM 的原画直接回退转码，保留进度和暂停状态 %s', async (paused) => {
-  const { ctx, cores, source } = setup()
-  await loaded(cores, 1)
-  cores[0].currentTime = 42
-  cores[0].paused = paused
-  const error = { originError: { originError: { code: 'MP4_UNSUPPORTED_AUDIO' } } }
-  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
-  await loaded(cores, 2)
-  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Mp4, PlayerCoreType.Hls])
-  expect(cores[1].load).toHaveBeenCalledWith('/hls', 42, !paused)
-  expect(source.current.value).toEqual(hls)
-})
-
-it('含 PCM 的原画没有转码源时停止加载并说明音频不受支持', async () => {
-  const { ctx, cores, source } = setup([original])
-  await loaded(cores, 1)
-  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, { code: 'MP4_UNSUPPORTED_AUDIO' }])
-  await nextTick()
-  expect(cores).toHaveLength(1)
-  expect(cores[0].isLoading).toBe(false)
-  expect(source.loadError.value).toMatchObject({ message: '当前原画音频不受支持，请选择转码画质' })
-})
-
 it.each([true, false])('回退和手动换源保留用户实际暂停状态 %s，且不改自动播放偏好', async (paused) => {
   const { ctx, cores, source } = setup(undefined, true)
   await loaded(cores, 1)

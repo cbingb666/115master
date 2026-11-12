@@ -9,14 +9,11 @@ patchedDependencies:
     hash: qchb5ko3yitbbv6cbiybzmjn3y
     path: patches/assjs@0.1.4.patch
   xgplayer-mp4-loader@3.0.27:
-    hash: 3bfvmkhnmowl42v5dow7szmrli
+    hash: v2lwtxuxwrwu6nrzgzeeqfqmyi
     path: patches/xgplayer-mp4-loader@3.0.27.patch
   xgplayer-mp4@3.0.27:
     hash: ycx3fjeastwx3kk763w2xjpqci
     path: patches/xgplayer-mp4@3.0.27.patch
-  xgplayer-transmuxer@3.0.27:
-    hash: g7cczfrtdnse6kfo4hey75y52q
-    path: patches/xgplayer-transmuxer@3.0.27.patch
 
 importers:
 
@@ -266,9 +263,6 @@ importers:
       vitest:
         specifier: ^4.1.8
         version: 4.1.8(@types/node@25.2.2)(@vitest/browser-playwright@4.1.8)(@vitest/coverage-v8@4.1.8)(@vitest/ui@4.1.8)(happy-dom@20.10.3)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.6.1)(yaml@2.8.2))
-      xgplayer-transmuxer:
-        specifier: 3.0.27
-        version: 3.0.27(patch_hash=g7cczfrtdnse6kfo4hey75y52q)(core-js@3.51.0)
 
   packages/drive115:
     dependencies:
@@ -11207,21 +11201,21 @@ snapshots:
       is-wsl: 3.1.0
       powershell-utils: 0.2.1
 
-  xgplayer-mp4-loader@3.0.27(patch_hash=3bfvmkhnmowl42v5dow7szmrli)(core-js@3.51.0):
+  xgplayer-mp4-loader@3.0.27(patch_hash=v2lwtxuxwrwu6nrzgzeeqfqmyi)(core-js@3.51.0):
     dependencies:
       core-js: 3.51.0
       eventemitter3: 4.0.7
       xgplayer-streaming-shared: 3.0.27(core-js@3.51.0)
-      xgplayer-transmuxer: 3.0.27(patch_hash=g7cczfrtdnse6kfo4hey75y52q)(core-js@3.51.0)
+      xgplayer-transmuxer: 3.0.27(core-js@3.51.0)
 
   xgplayer-mp4@3.0.27(patch_hash=ycx3fjeastwx3kk763w2xjpqci)(core-js@3.51.0)(xgplayer@3.0.27(core-js@3.51.0)):
     dependencies:
       core-js: 3.51.0
       eventemitter3: 4.0.7
       xgplayer: 3.0.27(core-js@3.51.0)
-      xgplayer-mp4-loader: 3.0.27(patch_hash=3bfvmkhnmowl42v5dow7szmrli)(core-js@3.51.0)
+      xgplayer-mp4-loader: 3.0.27(patch_hash=v2lwtxuxwrwu6nrzgzeeqfqmyi)(core-js@3.51.0)
       xgplayer-streaming-shared: 3.0.27(core-js@3.51.0)
-      xgplayer-transmuxer: 3.0.27(patch_hash=g7cczfrtdnse6kfo4hey75y52q)(core-js@3.51.0)
+      xgplayer-transmuxer: 3.0.27(core-js@3.51.0)
 
   xgplayer-streaming-shared@3.0.27(core-js@3.51.0):
     dependencies:
@@ -11233,7 +11227,7 @@ snapshots:
       core-js: 3.51.0
       eventemitter3: 4.0.7
 
-  xgplayer-transmuxer@3.0.27(patch_hash=g7cczfrtdnse6kfo4hey75y52q)(core-js@3.51.0):
+  xgplayer-transmuxer@3.0.27(core-js@3.51.0):
     dependencies:
       '@babel/runtime': 7.28.6
       concat-typed-array: 1.0.2

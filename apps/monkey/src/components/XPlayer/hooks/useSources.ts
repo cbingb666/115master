@@ -8,7 +8,6 @@ import { minBy } from 'lodash'
 import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { getPlayerCandidates } from './playerCore/candidates'
-import { isUnsupportedMp4Audio } from './playerCore/mp4Errors'
 import { VIDEO_CATCH_ERROES } from './playerCore/useCatchVideo'
 
 /**
@@ -105,14 +104,8 @@ export function useSources(ctx: PlayerContext) {
     attempt.failed = true
     clearErrorListener()
     const core = attempt.core
-    /** 原生播放可能只保留画面而丢弃 PCM 音轨，直接尝试转码源。 */
-    const unsupportedAudio = isUnsupportedMp4Audio(error)
-    const nextIndex = unsupportedAudio
-      ? attempt.candidates.findIndex((candidate, index) => index > attempt.index && candidate.source.type === 'hls')
-      : attempt.index + 1
-    if (nextIndex < 0 || nextIndex >= attempt.candidates.length) {
-      if (unsupportedAudio)
-        error = Object.assign(new Error('当前原画音频不受支持，请选择转码画质'), { cause: error })
+    const nextIndex = attempt.index + 1
+    if (nextIndex >= attempt.candidates.length) {
       warning.value = ''
       loadError.value = error
       const failedCore = core ?? playerCore.value

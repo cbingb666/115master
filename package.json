@@ -59,8 +59,7 @@
     "patchedDependencies": {
       "assjs@0.1.4": "patches/assjs@0.1.4.patch",
       "xgplayer-mp4-loader@3.0.27": "patches/xgplayer-mp4-loader@3.0.27.patch",
-      "xgplayer-mp4@3.0.27": "patches/xgplayer-mp4@3.0.27.patch",
-      "xgplayer-transmuxer@3.0.27": "patches/xgplayer-transmuxer@3.0.27.patch"
+      "xgplayer-mp4@3.0.27": "patches/xgplayer-mp4@3.0.27.patch"
     }
   },
   "simple-git-hooks": {

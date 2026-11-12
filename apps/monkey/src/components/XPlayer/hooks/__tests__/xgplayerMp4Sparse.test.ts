@@ -3,8 +3,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import MP4Plugin from 'xgplayer-mp4'
 
-import { MP4Parser } from 'xgplayer-transmuxer'
-
 type ByteRange = [number, number | string]
 interface Segment {
   index: number
@@ -54,79 +52,6 @@ function segment(range: ByteRange): Segment {
 function response(range: ByteRange, value = 1): Response {
   return { data: Uint8Array.of(value), options: { range }, state: true }
 }
-
-it.each(['ipcm', 'fpcm', 'lpcm', 'sowt', 'twos', 'raw ', 'in24', 'in32', 'fl32', 'fl64'])('rejects %s audio before expanding its per-sample index', (type) => {
-  const { loader } = setup()
-  const expand = vi.fn(() => {
-    throw new Error('PCM sample expansion started')
-  })
-  const stbl = {
-    stsd: { entries: [{ type }] },
-    // A synthetic multi-hour PCM track must never allocate one object per sample.
-    stsz: { sampleSize: 4, sampleCount: 400_000_000, entrySizes: [] },
-    stts: { get entries() { return expand() } },
-    stsc: { entries: [{ firstChunk: 1, samplesPerChunk: 400_000_000 }] },
-    stco: { entries: [100] },
-  }
-  expect(() => loader.loadCacheMeta({
-    moov: { trak: [{ mdia: { hdlr: { handlerType: 'soun' }, mdhd: { timescale: 48000 }, minf: { stbl } } }] },
-  }, 0)).toThrow(expect.objectContaining({ code: 'MP4_UNSUPPORTED_AUDIO' }))
-  expect(expand).not.toHaveBeenCalled()
-})
-
-it('rejects a partially recognized audio description table', () => {
-  const { loader } = setup()
-  expect(() => loader.loadCacheMeta({ moov: { trak: [{ mdia: {
-    hdlr: { handlerType: 'soun' },
-    minf: { stbl: { stsd: { entryCount: 2, entries: [{ type: 'mp4a' }] } } },
-  } }] } }, 0)).toThrow(expect.objectContaining({ code: 'MP4_UNSUPPORTED_AUDIO' }))
-})
-
-it('rejects an unrecognized PCM entry from binary metadata and preserves the fallback error code', async () => {
-  function uint32(...values: number[]) {
-    const bytes = new Uint8Array(values.length * 4)
-    values.forEach((value, index) => new DataView(bytes.buffer).setUint32(index * 4, value))
-    return bytes
-  }
-  function box(type: string, ...parts: Uint8Array[]) {
-    const size = 8 + parts.reduce((sum, part) => sum + part.length, 0)
-    const bytes = new Uint8Array(size)
-    bytes.set(uint32(size))
-    bytes.set(Array.from(type, char => char.charCodeAt(0)), 4)
-    let offset = 8
-    for (const part of parts) {
-      bytes.set(part, offset)
-      offset += part.length
-    }
-    return bytes
-  }
-  /** Keep the unpatched fixture small enough to fail safely, without exhausting memory. */
-  const description = box('stsd', uint32(0, 1), box('ipcm', new Uint8Array(28)))
-  const timing = box('stts', uint32(0, 1, 48, 1))
-  const chunks = box('stsc', uint32(0, 1, 1, 48, 1))
-  const sizes = box('stsz', uint32(0, 4, 48))
-  const offsets = box('stco', uint32(0, 1, 1000))
-  const samples = box('stbl', description, timing, chunks, sizes, offsets)
-  const audioHandler = box('hdlr', uint32(0, 0), new TextEncoder().encode('soun'), new Uint8Array(12))
-  const audioHeader = box('mdhd', uint32(0, 0, 0, 48000, 48, 0))
-  const audioTrack = box('trak', box('mdia', audioHandler, audioHeader, box('minf', samples)))
-  const videoHandler = box('hdlr', uint32(0, 0), new TextEncoder().encode('vide'), new Uint8Array(12))
-  const videoTrack = box('trak', box('mdia', videoHandler))
-  const moov = box('moov', videoTrack, audioTrack)
-  const { mp4, network } = setup()
-  network.mockImplementation(async (_url, options) => ({ ...response(options.range), data: moov }))
-  const errors = vi.fn()
-  mp4.on('error', errors)
-  const parse = vi.spyOn(MP4Parser, 'moov')
-
-  await expect(mp4.load('https://example.test/pcm.mp4')).rejects.toMatchObject({
-    originError: { code: 'MP4_UNSUPPORTED_AUDIO' },
-  })
-  expect(errors).toHaveBeenCalledWith(expect.objectContaining({
-    originError: expect.objectContaining({ code: 'MP4_UNSUPPORTED_AUDIO' }),
-  }))
-  expect(parse).not.toHaveBeenCalled()
-})
 
 function setup(video: ByteRange | undefined = [100, 199], audio: ByteRange | undefined = [8_000_000, 8_000_049]) {
   const mp4 = new MP4Plugin.MP4({ media: document.createElement('video'), softDecode: true, enableWorker: false })
