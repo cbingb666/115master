@@ -212,6 +212,11 @@ export const States = meta.story({
       <div aria-label="Button states" class="flex flex-wrap items-center gap-3 p-6">
         <Button>Enabled</Button>
         <Button active>Active</Button>
+        <Button active aria-label="Active ghost" color="primary" shape="circle" variant="ghost">
+          <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4" fill="currentColor">
+            <path d="M8 1.5 9.7 6.3 14.5 8l-4.8 1.7L8 14.5 6.3 9.7 1.5 8l4.8-1.7L8 1.5Z" />
+          </svg>
+        </Button>
         <Button disabled>Disabled</Button>
         <Button loading>Loading</Button>
       </div>
