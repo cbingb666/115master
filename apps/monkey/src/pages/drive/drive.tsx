@@ -31,7 +31,7 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
-import { PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
@@ -1063,7 +1063,7 @@ const Drive = defineComponent({
     }
 
     const paginationState = computed((previous: { key: string, total: number } | undefined) => {
-      const { page: _page, ...filters } = store.query
+      const { page: _page, size: _size, ...filters } = store.query
       const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
       return {
         key,
@@ -1073,7 +1073,7 @@ const Drive = defineComponent({
     const bottomMode = computed(() => {
       if (selectMode.value && store.selection.count > 0)
         return 'actions'
-      if (paginated.value && paginationState.value.total > store.query.size)
+      if (paginated.value && paginationState.value.total > 0)
         return 'pagination'
       return null
     })
@@ -1089,11 +1089,14 @@ const Drive = defineComponent({
               ? <ActionBar groups={actions.groups} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
               : (
                   <Pagination
+                    class="max-w-[var(--drive-dock-width)]"
                     currentPage={store.query.page}
                     currentPageSize={store.query.size}
                     total={paginationState.value.total}
                     labels={PAGINATION_LABELS}
+                    pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
                     onCurrentPageChange={store.changePage}
+                    onCurrentPageSizeChange={store.changeSize}
                   />
                 )}
           </FloatingDock>

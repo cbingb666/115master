@@ -20,9 +20,13 @@ export const FRIENDLY_ERROR_MESSAGE = {
 /** 分页默认每页大小 */
 export const PAGINATION_DEFAULT_PAGE_SIZE = 30
 
+export const PAGINATION_PAGE_SIZE_OPTIONS = [30, 50, 100, 200, 500, 1000] as const
+
 /** 分页器本地化文案 */
 export const PAGINATION_LABELS = {
   previousPage: '上一页',
   nextPage: '下一页',
   jumpToPage: '跳转到页码',
+  pageSize: '每页数量',
+  pageSizeOption: (size: number) => `${size} / 页`,
 } satisfies PaginationLabels

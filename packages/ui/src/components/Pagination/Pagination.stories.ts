@@ -11,6 +11,8 @@ const labels: PaginationLabels = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   jumpToPage: 'Jump to page',
+  pageSize: 'Items per page',
+  pageSizeOption: size => `${size} / page`,
 }
 
 const meta = preview.meta({
@@ -230,4 +232,49 @@ Behavior.test('filters letters and ignores invalid jump destinations', async ({ 
     await expect(jump).toHaveValue('')
     await expect(result).toHaveTextContent('5')
   }
+})
+
+export const PageSize = meta.story({
+  name: '每页数量',
+  args: { pageSizeOptions: [30, 50, 100, 200, 500, 1000] },
+  render: args => ({
+    components: { Pagination },
+    setup() {
+      const page = ref(3)
+      const size = ref(30)
+      function changeSize(value: number) {
+        size.value = value
+        page.value = 1
+      }
+      return { args, page, size, changeSize }
+    },
+    template: `
+      <div class="flex min-h-48 items-center justify-center bg-base-200 p-4">
+        <Pagination
+          v-bind="args"
+          class="max-w-full"
+          :current-page="page"
+          :current-page-size="size"
+          :on-current-page-change="value => page = value"
+          :on-current-page-size-change="changeSize"
+        />
+      </div>
+    `,
+  }),
+})
+
+PageSize.test('changes page size and keeps the selector available for a single page', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const select = canvas.getByRole('combobox', { name: 'Items per page' })
+  select.focus()
+  await expect(select).toHaveFocus()
+  await userEvent.selectOptions(select, '100')
+  await expect(select).toHaveValue('100')
+  await expect(canvas.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  await expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await userEvent.selectOptions(select, '30')
+  await expect(canvas.getByRole('button', { name: 'Next page' })).toBeEnabled()
+  const bounds = select.getBoundingClientRect()
+  await expect(bounds.left).toBeGreaterThanOrEqual(0)
+  await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
 })

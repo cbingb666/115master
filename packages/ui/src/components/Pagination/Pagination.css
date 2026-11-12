@@ -18,7 +18,8 @@
   }
 
   .ui-pagination__button,
-  .ui-pagination__jump {
+  .ui-pagination__jump,
+  .ui-pagination__size {
     border: 0;
     border-radius: var(--ui-pagination-control-radius);
     background-color: transparent;
@@ -55,7 +56,8 @@
     width: max(calc(var(--ui-pagination-control-size) * 2), calc((var(--ui-pagination-digits) * 2 + 1) * 1ch + 1.5rem));
   }
 
-  .ui-pagination__jump:focus-within {
+  .ui-pagination__jump:focus-within,
+  .ui-pagination__size:is(:focus, :open) {
     background-color: var(--ui-pagination-hover);
     outline: 2px solid currentColor;
     outline-offset: -2px;
@@ -67,7 +69,8 @@
 
   @media (hover: hover) {
     .ui-pagination__button:enabled:hover,
-    .ui-pagination__jump:not(:has(> input:disabled)):hover {
+    .ui-pagination__jump:not(:has(> input:disabled)):hover,
+    .ui-pagination__size:enabled:hover {
       background-color: var(--ui-pagination-hover);
     }
 
@@ -84,6 +87,40 @@
     background-color: var(--ui-pagination-selected-pressed);
   }
 
+  .ui-pagination__divider {
+    width: 1px;
+    height: calc(var(--ui-pagination-control-size) / 2);
+    flex-shrink: 0;
+    background-color: var(--ui-field-border);
+  }
+
+  .ui-pagination__size {
+    padding-inline-start: 0.5rem;
+    font-weight: inherit;
+    outline-offset: -2px;
+  }
+
+  @media (width < 40rem) {
+    .ui-pagination-with-size {
+      --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 8);
+    }
+
+    .ui-pagination-with-size .ui-pagination__compact {
+      gap: 0;
+    }
+
+    .ui-pagination-with-size :is(.ui-pagination__button, .ui-pagination__jump, .ui-pagination__size) {
+      height: var(--ui-pagination-control-size);
+      min-height: var(--ui-pagination-control-size);
+      font-size: 0.75rem;
+    }
+
+    .ui-pagination-with-size .ui-pagination__jump-mobile {
+      width: max(3rem, calc((var(--ui-pagination-digits) * 2 + 1) * 1ch + 1rem));
+      padding-inline: 0.5rem;
+    }
+  }
+
   @media (forced-colors: active) {
     .ui-pagination {
       --ui-pagination-selected: Highlight;
@@ -95,7 +132,8 @@
       color: HighlightText;
     }
 
-    .ui-pagination__jump:focus-within {
+    .ui-pagination__jump:focus-within,
+    .ui-pagination__size:focus {
       outline-color: Highlight;
     }
   }

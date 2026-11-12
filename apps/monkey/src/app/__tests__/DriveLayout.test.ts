@@ -193,6 +193,24 @@ it('翻页请求期间保持分页器可见，返回后更新页码', async () =
   await vi.waitFor(() => expect(dock()?.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
 })
 
+it('文件列表切换每页数量回到首页并保存偏好，单页仍可改回', async () => {
+  api.getFilesWithFallback.mockResolvedValue({ state: true, data: [], count: 45, path: [] })
+  const root = await mount('/drive/0?page=2')
+  const select = () => root.querySelector<HTMLSelectElement>('[data-app-drive-active="true"] select[aria-label="每页数量"]')
+  await vi.waitFor(() => expect(select()?.value).toBe('30'))
+  expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 30, limit: 30 }), expect.anything())
+  select()!.value = '50'
+  select()!.dispatchEvent(new Event('change', { bubbles: true }))
+  await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 50 }), expect.anything()))
+  await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('50'))
+  await vi.waitFor(() => expect(router.currentRoute.value.query.page).toBeUndefined())
+  await vi.waitFor(() => expect(select()?.value).toBe('50'))
+  select()!.value = '30'
+  select()!.dispatchEvent(new Event('change', { bubbles: true }))
+  await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 30 }), expect.anything()))
+  await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('30'))
+})
+
 it('搜索结果翻页期间保持分页器可见', async () => {
   localStorage.setItem('115Master_file_page_size', '1')
   const result = { state: true, data: [], count: 3, path: [] }
@@ -1101,6 +1119,39 @@ it('文件浏览器翻页加载期间保持分页器可见', async () => {
   expect(pagination.querySelector('[aria-current="page"]')?.textContent).toBe('2')
   ;[...pagination.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
   await vi.waitFor(() => expect(document.body.contains(pagination)).toBe(false))
+})
+
+it('文件浏览器切换每页数量回到首页并保存偏好，单页仍可改回', async () => {
+  api.getFilesWithFallback.mockResolvedValue({ state: true, data: [], count: 45, path: [{ cid: '42', name: '目录' }] })
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => void browser.pick({ intent: 'move', initialCid: '42' }) }, '选择目录')
+    },
+  })
+  const root = await mount('/drive/42', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择目录')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-file-browser-pagination]')).not.toBeNull())
+  const pagination = document.querySelector('[data-file-browser-pagination]')!
+  const dialog = pagination.closest('dialog')!
+  const select = () => dialog.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')
+  try {
+    pagination.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 30, limit: 30 }))
+    select()!.value = '50'
+    select()!.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 0, limit: 50 }))
+    await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('50'))
+    await vi.waitFor(() => expect(select()?.value).toBe('50'))
+    select()!.value = '30'
+    select()!.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 0, limit: 30 }))
+    await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('30'))
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消' && !button.closest('[data-app-file-browser-entry]'))!.click()
+    await vi.waitFor(() => expect(document.body.contains(pagination)).toBe(false))
+  }
 })
 
 it('文件浏览器页头刷新当前目录', async () => {

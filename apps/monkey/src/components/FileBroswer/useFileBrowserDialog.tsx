@@ -4,7 +4,7 @@ import { computed, hasInjectionContext, inject, ref, shallowRef } from 'vue'
 import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { router as applicationRouter } from '@/app/router'
-import { PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useQueryNav } from '@/hooks/useDriveNav'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
@@ -106,7 +106,7 @@ export function useFileBrowserDialog() {
                 {options.extensions?.length ? `支持 ${options.extensions.map(value => value.replace(/^\./, '').toUpperCase()).join('、')} 文件，点击文件即可选择` : '点击文件即可选择'}
               </p>
             )}
-            {mode.value === 'pagination' && total.value > size.value && (
+            {mode.value === 'pagination' && total.value > 0 && (
               <div
                 class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
                 data-file-browser-pagination
@@ -118,7 +118,9 @@ export function useFileBrowserDialog() {
                   size="sm"
                   total={total.value}
                   labels={PAGINATION_LABELS}
+                  pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
                   onCurrentPageChange={value => page.value = value}
+                  onCurrentPageSizeChange={value => size.value = value}
                 />
               </div>
             )}

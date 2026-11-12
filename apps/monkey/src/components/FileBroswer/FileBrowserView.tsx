@@ -321,7 +321,7 @@ const FileBrowserView = defineComponent({
     }, { immediate: true })
 
     const paginationState = computed((previous: { key: string, total: number } | undefined) => {
-      const key = JSON.stringify([source.area.value, source.cid.value, keyword.value.trim(), mode.value, size.value])
+      const key = JSON.stringify([source.area.value, source.cid.value, keyword.value.trim(), mode.value])
       return {
         key,
         total: explorer.loading.value && previous?.key === key ? previous.total : explorer.total.value,

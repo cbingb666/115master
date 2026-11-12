@@ -14,6 +14,8 @@ export interface PaginationLabels {
   previousPage: string
   nextPage: string
   jumpToPage: string
+  pageSize?: string
+  pageSizeOption?: (size: number) => string
 }
 
 const props = {
@@ -25,6 +27,11 @@ const props = {
     type: Number,
     required: true,
   },
+  pageSizeOptions: {
+    type: Array as PropType<readonly number[]>,
+    default: () => [],
+  },
+  onCurrentPageSizeChange: Function as PropType<(size: number) => void>,
   total: {
     type: Number,
     required: true,
@@ -82,6 +89,9 @@ export const Pagination = defineComponent({
   setup(props) {
     const jump = ref('')
     const jumpFocused = ref(false)
+    const pageSizes = computed(() => [...new Set([props.currentPageSize, ...props.pageSizeOptions])]
+      .filter(size => Number.isInteger(size) && size > 0)
+      .sort((a, b) => a - b))
 
     watch(() => props.currentPage, () => {
       jump.value = ''
@@ -138,6 +148,7 @@ export const Pagination = defineComponent({
     return () => {
       const small = props.size === 'sm'
       const solid = props.variant === 'solid'
+      const showPageSize = props.pageSizeOptions.length > 0 && !!props.onCurrentPageSizeChange
       const button = 'ui-pagination__button'
       const labels = {
         previousPage: props.labels.previousPage.trim(),
@@ -147,6 +158,8 @@ export const Pagination = defineComponent({
 
       if (!labels.previousPage || !labels.nextPage || !labels.jumpToPage)
         throw new Error('Pagination requires non-empty navigation labels.')
+      if (showPageSize && !props.labels.pageSize?.trim())
+        throw new Error('Pagination requires a non-empty page size label when the selector is enabled.')
 
       const jumpInput = (mobile = false) => (
         <Input
@@ -173,6 +186,7 @@ export const Pagination = defineComponent({
         <div
           class={[
             'ui-pagination inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
+            showPageSize && 'ui-pagination-with-size justify-center gap-1',
             small && 'ui-pagination-sm',
             solid && 'ui-pagination-solid',
             small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
@@ -183,7 +197,7 @@ export const Pagination = defineComponent({
         >
           <div
             class={[
-              'flex items-center gap-1',
+              'ui-pagination__compact flex items-center gap-1',
               small ? 'lg:hidden' : 'md:hidden',
             ]}
           >
@@ -273,6 +287,25 @@ export const Pagination = defineComponent({
               {chevron(true)}
             </Button>
           </div>
+          {showPageSize && (
+            <div class="flex shrink-0 items-center gap-1">
+              <span class="ui-pagination__divider" aria-hidden="true" />
+              <select
+                class={['ui-pagination__size select select-ghost w-auto shrink-0', small ? 'select-sm' : 'select-md']}
+                aria-label={props.labels.pageSize}
+                value={props.currentPageSize}
+                onChange={(event) => {
+                  const size = Number((event.target as HTMLSelectElement).value)
+                  if (size !== props.currentPageSize && pageSizes.value.includes(size))
+                    props.onCurrentPageSizeChange?.(size)
+                }}
+              >
+                {pageSizes.value.map(size => (
+                  <option key={size} value={size}>{props.labels.pageSizeOption?.(size) ?? size}</option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       )
     }

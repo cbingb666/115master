@@ -332,7 +332,7 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
   const body = within(canvasElement.ownerDocument.body)
   try {
     await canvas.findByRole('list', { name: scenario.list })
-    for (const width of [1280, 320]) {
+    for (const width of [1280, 320, 1280]) {
       await page.viewport(width, 800)
       const title = await canvas.findByRole(scenario.role, { name: scenario.title })
       await expect(title).toBeVisible()
@@ -346,7 +346,18 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       const next = canvas.getByRole('button', { name: '下一页' })
       await waitFor(() => expect(next).toBeVisible())
       await expect(canvas.queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
-      await expect(canvas.queryByRole('combobox', { name: /每页/ })).not.toBeInTheDocument()
+      if (scenario.list === '回收站文件') {
+        await expect(canvas.queryByRole('combobox', { name: '每页数量' })).not.toBeInTheDocument()
+      }
+      else {
+        const pageSize = canvas.getByRole('combobox', { name: '每页数量' })
+        await expect(pageSize).toBeVisible()
+        await waitFor(() => {
+          const select = pageSize.getBoundingClientRect()
+          const button = next.getBoundingClientRect()
+          expect(Math.abs(select.top + select.height / 2 - button.top - button.height / 2)).toBeLessThan(1)
+        })
+      }
       await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       if (width === 1280) {
         await expect(canvas.getByRole('button', { name: '切换布局，当前列表' })).toBeVisible()
@@ -1372,7 +1383,7 @@ Navigation.test('keeps file browser header and footer controls reachable on desk
       const pagination = dialog.querySelector<HTMLElement>('[data-file-browser-pagination]')!
       const toolbar = within(dialog.querySelector<HTMLElement>('[data-file-browser-toolbar]')!)
       await expect(toolbar.queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
-      await expect(within(dialog).queryByRole('combobox', { name: /每页/ })).not.toBeInTheDocument()
+      await expect(within(dialog).getByRole('combobox', { name: '每页数量' })).toBeVisible()
       const cancel = within(dialog).getByRole('button', { name: '取消' })
       const confirm = within(dialog).getByRole('button', { name: '移动到此目录' })
       await waitFor(async () => {
