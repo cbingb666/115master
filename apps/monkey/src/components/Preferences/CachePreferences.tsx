@@ -1,7 +1,7 @@
 import type { CacheGroupId } from '@/utils/cache/cacheManagement'
 import { Button } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, defineComponent, onMounted, ref } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { CACHE_GROUP_INFO, clearAllCacheGroups, clearCacheGroup, getAllCacheGroupStats, getCacheGroupStats } from '@/utils/cache/cacheManagement'
 import { preferenceStyles } from './preferenceStyles'
@@ -24,6 +24,8 @@ const CachePreferences = defineComponent({
     const loading = ref(true)
     const feedback = ref('')
     const failed = ref(false)
+    let active = true
+    let statsController: AbortController | undefined
     const total = computed(() => groups.reduce((sum, group) => {
       const stats = states.value[group.id]?.stats
       return { itemCount: sum.itemCount + (stats?.itemCount ?? 0), estimatedSize: sum.estimatedSize + (stats?.estimatedSize ?? 0) }
@@ -31,19 +33,29 @@ const CachePreferences = defineComponent({
     const incomplete = computed(() => groups.some(group => !states.value[group.id]?.stats))
 
     async function loadAll() {
+      statsController?.abort()
+      const controller = new AbortController()
+      statsController = controller
       loading.value = true
       try {
-        const results = await getAllCacheGroupStats()
+        const results = await getAllCacheGroupStats(controller.signal)
+        if (!active || controller.signal.aborted)
+          return
         groups.forEach((group) => {
           const result = results.find(result => result.id === group.id)
           states.value[group.id] = result?.status === 'fulfilled' ? { stats: result.value } : { error: true }
         })
       }
       catch {
+        if (!active || controller.signal.aborted)
+          return
         groups.forEach(group => states.value[group.id] = { error: true })
       }
       finally {
-        loading.value = false
+        if (active && statsController === controller) {
+          loading.value = false
+          statsController = undefined
+        }
       }
     }
 
@@ -62,13 +74,23 @@ const CachePreferences = defineComponent({
       if (busy.value)
         return
       busy.value = true
+      statsController?.abort()
+      const controller = new AbortController()
+      statsController = controller
       try {
-        states.value[id] = { stats: await getCacheGroupStats(id) }
+        const stats = await getCacheGroupStats(id, controller.signal)
+        if (active && !controller.signal.aborted)
+          states.value[id] = { stats }
       }
       catch {
-        states.value[id] = { error: true }
+        if (active && !controller.signal.aborted)
+          states.value[id] = { error: true }
       }
-      finally { busy.value = false }
+      finally {
+        if (statsController === controller)
+          statsController = undefined
+        busy.value = false
+      }
     }
 
     async function clear(id?: GroupId) {
@@ -115,12 +137,17 @@ const CachePreferences = defineComponent({
           failed.value = true
           feedback.value = group ? `${group.label}清除失败，请重试。` : '清除缓存失败，请重试。'
         }
-        await loadAll()
+        if (active)
+          await loadAll()
       }
       finally { busy.value = false }
     }
 
     onMounted(refresh)
+    onBeforeUnmount(() => {
+      active = false
+      statsController?.abort()
+    })
     return () => (
       <div class={preferenceStyles.page} data-cache-preferences>
         <section aria-label="缓存概览">

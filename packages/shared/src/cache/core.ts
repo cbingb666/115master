@@ -5,6 +5,8 @@ import { DEFAULT_STORE_NAME } from './const.ts'
 import { QuotaManager } from './quotaManager.ts'
 
 const ESTIMATE_YIELD_INTERVAL = 2000
+const STRING_YIELD_INTERVAL = 64 * 1024
+const STATS_READ_BATCH_SIZE = 16
 
 function utf8Size(value: string): number {
   let size = 0
@@ -35,6 +37,52 @@ function utf8Size(value: string): number {
 
 function yieldToMainThread(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0))
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted)
+    throw signal.reason ?? new DOMException('操作已取消', 'AbortError')
+}
+
+async function jsonStringSize(value: string, signal?: AbortSignal): Promise<number> {
+  let size = 2
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    if (code === 0x22 || code === 0x5C || code === 0x08 || code === 0x09 || code === 0x0A || code === 0x0C || code === 0x0D) {
+      size += 2
+    }
+    else if (code < 0x20) {
+      size += 6
+    }
+    else if (code < 0x80) {
+      size += 1
+    }
+    else if (code < 0x800) {
+      size += 2
+    }
+    else if (code >= 0xD800 && code <= 0xDBFF && index + 1 < value.length) {
+      const next = value.charCodeAt(index + 1)
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        size += 4
+        index += 1
+      }
+      else {
+        size += 6
+      }
+    }
+    else if (code >= 0xD800 && code <= 0xDFFF) {
+      size += 6
+    }
+    else {
+      size += 3
+    }
+
+    if ((index + 1) % STRING_YIELD_INTERVAL === 0 && index + 1 < value.length) {
+      await yieldToMainThread()
+      throwIfAborted(signal)
+    }
+  }
+  return size
 }
 
 /**
@@ -183,17 +231,29 @@ export class CacheCore<T> {
 
   /**
    * 统计实际缓存条目及值的估算大小，不包含数据库索引和存储开销。
+   * @param signal 可选的取消信号
    * @returns 缓存条目数与估算大小（字节）
    */
-  async getStats(): Promise<CacheStats> {
+  async getStats(signal?: AbortSignal): Promise<CacheStats> {
     const stats: CacheStats = { itemCount: 0, estimatedSize: 0 }
+    throwIfAborted(signal)
     const keys = await this.storage.keys()
-    for (const key of keys) {
-      const cache = await this.storage.getItem<CacheValue<T>>(key)
-      if (!cache)
-        continue
-      stats.itemCount += 1
-      stats.estimatedSize += await this.estimateSize(cache.value) ?? 0
+    throwIfAborted(signal)
+    for (let offset = 0; offset < keys.length; offset += STATS_READ_BATCH_SIZE) {
+      const batchKeys = keys.slice(offset, offset + STATS_READ_BATCH_SIZE)
+      const caches = await Promise.all(
+        batchKeys.map(key => this.storage.getItem<CacheValue<T>>(key)),
+      )
+      throwIfAborted(signal)
+      for (const cache of caches) {
+        if (!cache)
+          continue
+        stats.itemCount += 1
+        stats.estimatedSize += await this.estimateSize(cache.value, signal) ?? 0
+      }
+      if (offset + STATS_READ_BATCH_SIZE < keys.length)
+        await yieldToMainThread()
+      throwIfAborted(signal)
     }
     return stats
   }
@@ -255,15 +315,33 @@ export class CacheCore<T> {
    * @param value 需要估算大小的数据
    * @returns 估算的数据大小（字节）或 undefined（如果无法估算）
    */
-  private async estimateSize(value: T): Promise<number | undefined> {
+  private async estimateSize(value: T, signal?: AbortSignal): Promise<number | undefined> {
     try {
       const visited = new WeakSet<object>()
-      const pending: unknown[] = [value]
+      type Pending
+        = | { type: 'value', value: unknown }
+          | { type: 'array', value: unknown[], index: number }
+      const pending: Pending[] = [{ type: 'value', value }]
       let estimatedSize = 0
       let processed = 0
 
       while (pending.length > 0) {
-        const item = pending.pop()
+        throwIfAborted(signal)
+        const task = pending.pop()!
+        if (task.type === 'array') {
+          if (task.index < task.value.length) {
+            pending.push({ ...task, index: task.index + 1 })
+            pending.push({ type: 'value', value: task.value[task.index] })
+          }
+          processed += 1
+          if (processed >= ESTIMATE_YIELD_INTERVAL && pending.length > 0) {
+            processed = 0
+            await yieldToMainThread()
+          }
+          continue
+        }
+
+        const item = task.value
         if (item instanceof Blob) {
           estimatedSize += item.size
         }
@@ -275,19 +353,21 @@ export class CacheCore<T> {
             visited.add(item)
 
             if ('toJSON' in item && typeof item.toJSON === 'function') {
-              pending.push(item.toJSON())
+              pending.push({ type: 'value', value: item.toJSON() })
             }
             else if (Array.isArray(item)) {
-              for (const entry of item)
-                pending.push(entry)
+              pending.push({ type: 'array', value: item, index: 0 })
             }
             else {
               for (const [key, entry] of Object.entries(item)) {
                 estimatedSize += utf8Size(key)
-                pending.push(entry)
+                pending.push({ type: 'value', value: entry })
               }
             }
           }
+        }
+        else if (typeof item === 'string') {
+          estimatedSize += await jsonStringSize(item, signal)
         }
         else {
           const serialized = JSON.stringify(item)
@@ -303,7 +383,9 @@ export class CacheCore<T> {
       }
       return estimatedSize
     }
-    catch {
+    catch (error) {
+      if (signal?.aborted)
+        throw error
       this.logger.warn('无法估算缓存项的大小')
       return undefined
     }

@@ -48,6 +48,14 @@ describe('cache management', () => {
     expect(subtitlePreference.getStats).not.toHaveBeenCalled()
   })
 
+  it('forwards cancellation to every store in a group', async () => {
+    const controller = new AbortController()
+    await getCacheGroupStats('images', controller.signal)
+
+    for (const name of groupStores.images)
+      expect(mocks.stores.get(name)!.getStats).toHaveBeenCalledWith(controller.signal)
+  })
+
   it.each(Object.entries(groupStores))('clears only the %s group', async (id, storeNames) => {
     await clearCacheGroup(id as keyof typeof groupStores)
     for (const [name, store] of mocks.stores) {

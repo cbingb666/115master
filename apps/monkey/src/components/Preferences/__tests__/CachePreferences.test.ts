@@ -24,6 +24,13 @@ function success() {
     { id: 'metadata', status: 'fulfilled', value: stats },
   ]
 }
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
 async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
   await nextTick()
@@ -63,7 +70,7 @@ it('加载、刷新并在统计失败时单独重试', async () => {
   expect(root.textContent).toContain('0 B')
   button(root, '重试图片与封面统计').click()
   await settle()
-  expect(mocks.one).toHaveBeenCalledWith('images')
+  expect(mocks.one).toHaveBeenCalledWith('images', expect.any(AbortSignal))
   expect(root.textContent).not.toContain('统计失败')
   button(root, '刷新').click()
   await settle()
@@ -127,4 +134,19 @@ it('单组清除失败时仍重新统计并显示错误', async () => {
   await settle()
   expect(root.querySelector('[role="alert"]')?.textContent).toContain('清除失败')
   expect(mocks.all).toHaveBeenCalledTimes(2)
+})
+
+it('卸载时中止尚未完成的统计', async () => {
+  const pending = deferred<ReturnType<typeof success>>()
+  mocks.all.mockReturnValueOnce(pending.promise)
+  mount()
+  await nextTick()
+  const signal = mocks.all.mock.calls[0]?.[0] as AbortSignal | undefined
+
+  expect(signal).toBeInstanceOf(AbortSignal)
+  expect(signal?.aborted).toBe(false)
+  app.unmount()
+  expect(signal?.aborted).toBe(true)
+  pending.resolve(success())
+  await settle()
 })

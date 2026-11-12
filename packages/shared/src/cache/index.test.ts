@@ -35,6 +35,14 @@ function createCache<T>(options: ConstructorParameters<typeof CacheCore<T>>[0] =
   return new CacheCore<T>({ ...options, logger: silentLogger })
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -289,6 +297,56 @@ describe('cacheCore', () => {
       expect(timerRan).toBe(true)
       expect(stats.itemCount).toBe(1)
       expect(stats.estimatedSize).toBeGreaterThan(0)
+    })
+
+    it('yields while estimating a large string entry', async () => {
+      const cache = createCache<string>()
+      const value = 'subtitle content\n'.repeat(20_000)
+      mockStorage.keys.mockResolvedValueOnce(['large-string'])
+      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
+      let timerRan = false
+      setTimeout(() => timerRan = true, 0)
+
+      const stats = await cache.getStats()
+
+      expect(timerRan).toBe(true)
+      expect(stats.estimatedSize).toBe(new Blob([JSON.stringify(value)]).size)
+    })
+
+    it('reads cache entries in bounded concurrent batches', async () => {
+      const cache = createCache<string>()
+      const keys = Array.from({ length: 17 }, (_, index) => `key-${index}`)
+      const pending = keys.slice(0, 16).map(() => deferred<{ value: string, createdAt: number, updatedAt: number }>())
+      mockStorage.keys.mockResolvedValueOnce(keys)
+      pending.forEach(({ promise }) => mockStorage.getItem.mockReturnValueOnce(promise))
+      mockStorage.getItem.mockResolvedValueOnce({ value: 'last', createdAt: 1, updatedAt: 1 })
+
+      const statsPromise = cache.getStats()
+      await Promise.resolve()
+
+      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
+      pending.forEach(({ resolve }, index) => resolve({ value: `value-${index}`, createdAt: 1, updatedAt: 1 }))
+      await expect(statsPromise).resolves.toEqual({ itemCount: 17, estimatedSize: 156 })
+      expect(mockStorage.getItem).toHaveBeenCalledTimes(17)
+    })
+
+    it('stops reading later batches after cancellation', async () => {
+      const cache = createCache<string>()
+      const controller = new AbortController()
+      const reason = new Error('view closed')
+      const keys = Array.from({ length: 17 }, (_, index) => `key-${index}`)
+      const pending = keys.slice(0, 16).map(() => deferred<{ value: string, createdAt: number, updatedAt: number }>())
+      mockStorage.keys.mockResolvedValueOnce(keys)
+      pending.forEach(({ promise }) => mockStorage.getItem.mockReturnValueOnce(promise))
+
+      const statsPromise = cache.getStats(controller.signal)
+      await Promise.resolve()
+      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
+
+      controller.abort(reason)
+      pending.forEach(({ resolve }) => resolve({ value: 'value', createdAt: 1, updatedAt: 1 }))
+      await expect(statsPromise).rejects.toBe(reason)
+      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
     })
 
     it('propagates storage failures', async () => {

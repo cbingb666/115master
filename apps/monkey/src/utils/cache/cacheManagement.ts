@@ -22,7 +22,7 @@ export const CACHE_GROUP_INFO: Record<CacheGroupId, { label: string, description
 }
 
 interface ManagedCache {
-  getStats: () => Promise<CacheGroupStats>
+  getStats: (signal?: AbortSignal) => Promise<CacheGroupStats>
   clear: () => Promise<void>
 }
 
@@ -36,8 +36,8 @@ const cacheGroups: Record<CacheGroupId, ManagedCache[]> = {
 
 const cacheGroupIds = Object.keys(cacheGroups) as CacheGroupId[]
 
-export async function getCacheGroupStats(id: CacheGroupId): Promise<CacheGroupStats> {
-  const stats = await Promise.all(cacheGroups[id].map(cache => cache.getStats()))
+export async function getCacheGroupStats(id: CacheGroupId, signal?: AbortSignal): Promise<CacheGroupStats> {
+  const stats = await Promise.all(cacheGroups[id].map(cache => cache.getStats(signal)))
   return stats.reduce((total, current) => ({
     itemCount: total.itemCount + current.itemCount,
     estimatedSize: total.estimatedSize + current.estimatedSize,
@@ -56,8 +56,8 @@ async function runForAllGroups<T>(operation: (id: CacheGroupId) => Promise<T>): 
   return results.map((result, index) => ({ id: cacheGroupIds[index], ...result }))
 }
 
-export function getAllCacheGroupStats(): Promise<CacheGroupResult<CacheGroupStats>[]> {
-  return runForAllGroups(getCacheGroupStats)
+export function getAllCacheGroupStats(signal?: AbortSignal): Promise<CacheGroupResult<CacheGroupStats>[]> {
+  return runForAllGroups(id => getCacheGroupStats(id, signal))
 }
 
 export function clearAllCacheGroups(): Promise<CacheGroupResult<void>[]> {
