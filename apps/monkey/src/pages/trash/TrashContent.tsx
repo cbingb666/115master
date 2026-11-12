@@ -5,7 +5,7 @@ import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileViewType from '@/components/FileViewType/FileViewType'
-import { PAGINATION_LABELS } from '@/constants'
+import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
@@ -85,7 +85,7 @@ const TrashContent = defineComponent({
         onSelect: () => confirm('delete', chosen.value),
       },
     ]])
-    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && total.value > size.value ? 'pagination' : null)
+    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && total.value > 0 ? 'pagination' : null)
     let generation = 0
     let disposed = false
     let verification = 0
@@ -457,11 +457,14 @@ const TrashContent = defineComponent({
                   <nav aria-label="回收站分页">
                     <fieldset disabled={locked.value}>
                       <Pagination
+                        class="max-w-[var(--drive-dock-width)]"
                         currentPage={page.value}
                         currentPageSize={size.value}
                         total={total.value}
                         labels={PAGINATION_LABELS}
+                        pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
                         onCurrentPageChange={number => load(number)}
+                        onCurrentPageSizeChange={limit => load(1, limit)}
                       />
                     </fieldset>
                   </nav>

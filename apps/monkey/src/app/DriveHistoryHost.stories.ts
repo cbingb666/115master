@@ -346,19 +346,15 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       const next = canvas.getByRole('button', { name: '下一页' })
       await waitFor(() => expect(next).toBeVisible())
       await expect(canvas.queryByRole('button', { name: /每页数量/ })).not.toBeInTheDocument()
-      if (scenario.list === '回收站文件') {
-        await expect(canvas.queryByRole('combobox', { name: '每页数量' })).not.toBeInTheDocument()
-      }
-      else {
-        const pageSize = canvas.getByRole('combobox', { name: '每页数量' })
-        await expect(pageSize).toBeVisible()
-        await waitFor(() => {
-          const select = pageSize.getBoundingClientRect()
-          const button = next.getBoundingClientRect()
-          expect(Math.abs(select.top + select.height / 2 - button.top - button.height / 2)).toBeLessThan(1)
-        })
-      }
+      const pageSize = canvas.getByRole('combobox', { name: '每页数量' })
+      await expect(pageSize).toBeVisible()
+      await waitFor(() => {
+        const select = pageSize.getBoundingClientRect()
+        const button = next.getBoundingClientRect()
+        expect(Math.abs(select.top + select.height / 2 - button.top - button.height / 2)).toBeLessThan(1)
+      })
       await expect(next.getBoundingClientRect().right).toBeLessThanOrEqual(width)
+      await expect(pageSize.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       if (width === 1280) {
         await expect(canvas.getByRole('button', { name: '切换布局，当前列表' })).toBeVisible()
         continue
@@ -373,7 +369,7 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(body.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
       const menu = canvas.getByRole('button', { name: '打开菜单' })
-      await expect(next.getBoundingClientRect().right + 16).toBeLessThanOrEqual(menu.getBoundingClientRect().left)
+      await expect(pageSize.getBoundingClientRect().right + 16).toBeLessThanOrEqual(menu.getBoundingClientRect().left)
     }
     await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
     await expect(await canvas.findByText(scenario.file, { exact: true })).toBeVisible()

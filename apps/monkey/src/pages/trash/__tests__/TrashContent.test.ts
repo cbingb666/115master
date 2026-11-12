@@ -238,7 +238,7 @@ describe('回收站页面', () => {
     localStorage.setItem('115Master_drive_list_load_mode', 'pagination')
     window.dispatchEvent(new StorageEvent('storage', { key: '115Master_drive_list_load_mode', oldValue: 'infinite', newValue: 'pagination', storageArea: localStorage }))
     await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"]')).not.toBeNull())
-    expect(root.querySelector('[aria-label^="每页数量"]')).toBeNull()
+    expect(root.querySelector('select[aria-label="每页数量"]')).not.toBeNull()
     finish(response(batch(31, 1), '31'))
     await Promise.resolve()
     await nextTick()
@@ -457,7 +457,9 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
     expect(button('刷新回收站', root)).toBeDefined()
     expect(button('清空回收站', root)).toBeDefined()
-    expect(root.querySelector('[aria-label^="每页数量"]')).toBeNull()
+    const size = root.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    expect(size).not.toBeNull()
+    expect([...size.options].map(option => option.value)).toEqual(['30', '50', '100', '200', '500', '1000'])
     expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
   })
 
@@ -528,7 +530,33 @@ describe('回收站页面', () => {
     expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 500, format: 'json' })
     button('下一页', root).click()
     await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 500, limit: 500, format: 'json' }))
-    expect(root.querySelector('[aria-label="回收站分页"] select')).toBeNull()
+    expect(root.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')?.value).toBe('500')
+  })
+
+  it('切换每页数量失败保留当前页，重试成功后回到第一页并保存偏好', async () => {
+    api.getRbList.mockResolvedValue(response(files, '90'))
+    const root = mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('2'))
+    const size = root.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
+    expect(size).not.toBeNull()
+    api.getRbList.mockRejectedValueOnce(new Error('切换数量失败'))
+    size.value = '50'
+    size.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(root.textContent).toContain('切换数量失败'))
+    expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('2')
+    expect(root.textContent).toContain('旅行笔记.txt')
+    expect(size.value).toBe('30')
+    expect(localStorage.getItem('115Master_file_page_size')).toBe('30')
+
+    button('重试', root).click()
+    await vi.waitFor(() => expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('1'))
+    expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 50, format: 'json' })
+    expect(size.value).toBe('50')
+    expect(localStorage.getItem('115Master_file_page_size')).toBe('50')
+    button('下一页', root).click()
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 50, limit: 50, format: 'json' }))
   })
 
   it('翻页请求期间保持分页器可见，请求完成后更新页码', async () => {
@@ -712,7 +740,8 @@ describe('回收站页面', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.textContent).not.toContain('回收站为空')
     expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
-    expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
+    expect(button('下一页', root).disabled).toBe(true)
+    expect(root.querySelector('select[aria-label="每页数量"]')).not.toBeNull()
   })
 
   it('翻页失败后仍可选择当前列表，重试继续请求目标页', async () => {
