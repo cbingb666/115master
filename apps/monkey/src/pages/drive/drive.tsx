@@ -382,11 +382,15 @@ const Drive = defineComponent({
     }))
     const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
     const directoryStar = computed(() => store.nav.area === 'all' && store.query.star === '1')
+    const directoryStarRecursive = computed(() => directoryStar.value && store.query.starScope === 'all')
+    const directoryStarText = computed(() => directoryStarRecursive.value ? '仅星标（含子目录）' : '仅星标')
     const starOptions = computed(() => ({
       showStar: store.nav.area === 'all',
       star: directoryStar.value,
+      includeSubdirectories: directoryStarRecursive.value,
       starDisabled: store.tagIds.length > 0,
       onStar: store.changeStar,
+      onIncludeSubdirectories: store.changeStarScope,
     }))
     const onlyStar = computed(() => directoryStar.value && !store.query.type && !store.query.suffix && !store.query.date && !store.tagIds.length)
     const filtered = computed(() => Boolean(store.query.type || store.query.suffix || store.query.date || store.query.star) || store.tagIds.length > 0)
@@ -395,7 +399,7 @@ const Drive = defineComponent({
       { key: 'tags', active: store.tagIds.length > 0, label: `标签：${store.tagNames.join('、')}`, text: store.tagNames.join('、'), icon: I.TAG, command: '#' },
       { key: 'suffix', active: !!store.query.suffix, label: `扩展名：.${store.query.suffix}`, text: `.${store.query.suffix}`, icon: I.DOCUMENT, command: '@ext:' },
       { key: 'date', active: !!store.query.date, label: `创建日期：${store.query.date}`, text: `创建于 ${store.query.date}`, icon: I.SORT_CREATED, command: '@date:' },
-      { key: 'star', active: store.query.star === '1', label: '星标筛选', text: '仅星标', icon: I.STAR, command: '@' },
+      { key: 'star', active: store.query.star === '1', label: '星标筛选', text: directoryStarText.value, icon: I.STAR, command: '@' },
     ] as const).filter(item => item.active))
     const issue = computed(() => isSearch.value ? searchIssue({ ...store.query, star: store.query.star === '1' }) : '')
     const directory = computed(() => locations.folders.get(store.nav.cid)?.name ?? `目录 ${store.nav.cid}`)
@@ -536,13 +540,13 @@ const Drive = defineComponent({
               <div class="border-base-content/10 mx-3 border-t" />
               <button
                 type="button"
-                aria-label={`筛选，当前${store.query.type ? filter.value.name : '全部类型'}${directoryStar.value ? '、仅星标' : ''}`}
+                aria-label={`筛选，当前${store.query.type ? filter.value.name : '全部类型'}${directoryStar.value ? `、${directoryStarText.value}` : ''}`}
                 class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                 onClick={() => more.value = 'filter'}
               >
                 <Icon class="text-base-content/70 text-lg" name={store.query.type ? filter.value.icon : I.FILTER} />
                 <span class="flex-1 text-sm">筛选</span>
-                <span class="ui-text-muted text-sm">{[store.query.type ? filter.value.name : '全部类型', ...(directoryStar.value ? ['仅星标'] : [])].join('、')}</span>
+                <span class="ui-text-muted text-sm">{[store.query.type ? filter.value.name : '全部类型', ...(directoryStar.value ? [directoryStarText.value] : [])].join('、')}</span>
                 <Icon class="text-base-content/40" name={I.RIGHT} />
               </button>
             </div>
@@ -891,7 +895,7 @@ const Drive = defineComponent({
           {directoryStar.value && (
             <span class="bg-primary/10 text-base-content inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full pl-3 text-sm font-medium">
               <Icon name={I.STAR} class="text-primary" aria-hidden="true" />
-              仅星标
+              {directoryStarText.value}
               <button
                 type="button"
                 aria-label="清除星标筛选"
@@ -1049,7 +1053,7 @@ const Drive = defineComponent({
           loadMoreError={store.moreError}
           error={store.error ?? undefined}
           empty={!store.loading && store.total === 0}
-          emptyDescription={onlyStar.value ? '当前目录暂无星标文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
+          emptyDescription={onlyStar.value ? directoryStarRecursive.value ? '当前目录及子目录暂无星标文件' : '当前目录暂无星标文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
           onLoadMore={store.loadMore}
         >
           {{

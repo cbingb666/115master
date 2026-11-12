@@ -71,6 +71,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     tags: field('tags', ''),
     date: field('date', ''),
     star: field('star', ''),
+    starScope: field('star_scope', ''),
     page: entry
       ? ref(Math.max(1, Number(route.value.query.page) || 1))
       : useRouteQuery<number>('page', 1, { transform: Number }),
@@ -116,6 +117,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       tags: tagIds,
       date: query.date,
       star: query.star,
+      starScope: query.starScope,
     },
     onSortError: () => appLogger.warn('排序保存失败'),
   })
@@ -186,17 +188,33 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
         ...router.currentRoute.value.query,
         page: undefined,
         star: enabled ? '1' : undefined,
+        star_scope: undefined,
+      },
+    })
+  }
+
+  function changeStarScope(includeSubdirectories: boolean) {
+    if (nav.area.value !== 'all' || query.star.value !== '1' || (query.starScope.value === 'all') === includeSubdirectories)
+      return Promise.resolve(false)
+    selection.clear()
+    return router.replace({
+      query: {
+        ...router.currentRoute.value.query,
+        page: undefined,
+        star_scope: includeSubdirectories ? 'all' : undefined,
       },
     })
   }
 
   function clearFilters(key?: 'type' | 'tags' | 'suffix' | 'date' | 'star') {
     selection.clear()
+    const keys = key ? [key] : ['type', 'tags', 'suffix', 'date', 'star']
     return router.push({
       query: {
         ...router.currentRoute.value.query,
         page: undefined,
-        ...Object.fromEntries((key ? [key] : ['type', 'tags', 'suffix', 'date', 'star']).map(key => [key, undefined])),
+        ...Object.fromEntries(keys.map(key => [key, undefined])),
+        ...((!key || key === 'star') && { star_scope: undefined }),
       },
     })
   }
@@ -235,7 +253,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   }, { flush: 'sync' })
 
   watch(
-    [query.keyword, query.tags, query.type, query.suffix, query.star, query.page, query.size, mode],
+    [query.keyword, query.tags, query.type, query.suffix, query.star, query.starScope, query.page, query.size, mode],
     () => {
       selection.clear()
     },
@@ -291,6 +309,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     changeType,
     changeTags,
     changeStar,
+    changeStarScope,
     clearFilters,
     beginMutation,
     applyMove: list.applyMove,

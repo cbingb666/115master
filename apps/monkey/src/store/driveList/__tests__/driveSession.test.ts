@@ -373,6 +373,11 @@ it('仅星标开关清除选择和页码，保留类型，并在目录导航返�
   expect(store.query.star).toBe('1')
   expect(store.selection.count).toBe(0)
   expect(router.currentRoute.value.query).toEqual({ type: '4', star: '1', keep: 'value' })
+  store.selection.radio(store.items[0]!)
+  await store.changeStarScope(true)
+  expect(store.query.starScope).toBe('all')
+  expect(store.selection.count).toBe(0)
+  expect(router.currentRoute.value.query).toEqual({ type: '4', star: '1', star_scope: 'all', keep: 'value' })
   const starredPath = router.currentRoute.value.fullPath
   await router.push('/drive/99')
   expect(router.currentRoute.value.query.star).toBeUndefined()
@@ -380,7 +385,7 @@ it('仅星标开关清除选择和页码，保留类型，并在目录导航返�
   await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(starredPath))
   const returned = scopes[0]!.run(() => createDriveSession(history.current.value!, router))!
   await vi.waitFor(() => expect(returned.loading).toBe(false))
-  expect(returned.query).toMatchObject({ star: '1', type: '4', page: 1 })
+  expect(returned.query).toMatchObject({ star: '1', starScope: 'all', type: '4', page: 1 })
   await returned.changeStar(false)
   expect(router.currentRoute.value.query).toEqual({ type: '4', keep: 'value' })
 })

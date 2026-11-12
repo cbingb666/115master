@@ -36,6 +36,7 @@ interface DriveListFilter {
   nf?: Input<string>
   date?: Input<string>
   star?: Input<string>
+  starScope?: Input<string>
 }
 
 interface UseDriveListOptions {
@@ -74,6 +75,7 @@ export function useDriveList(options: UseDriveListOptions) {
       nf: read(options.filter?.nf, ''),
       date: read(options.filter?.date, ''),
       star: read(options.filter?.star, ''),
+      starScope: read(options.filter?.starScope, ''),
       order: requested.value.order ?? '',
       asc: requested.value.asc ?? 0,
       fcMix: requested.value.fcMix ?? 0,
@@ -465,6 +467,7 @@ export function useDriveList(options: UseDriveListOptions) {
       () => request.value.nf,
       () => request.value.date,
       () => request.value.star,
+      () => request.value.starScope,
       () => request.value.size,
       mode,
     ],

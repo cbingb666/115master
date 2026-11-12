@@ -536,7 +536,12 @@ describe('useDriveList', () => {
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['pagination', 'infinite'] as const)('后续页与取消星标补页保留当前目录筛选：%s', async (mode) => {
+  it.each([
+    { mode: 'pagination' as const, starScope: '', cur: 1 },
+    { mode: 'infinite' as const, starScope: '', cur: 1 },
+    { mode: 'pagination' as const, starScope: 'all', cur: 0 },
+    { mode: 'infinite' as const, starScope: 'all', cur: 0 },
+  ])('后续页与取消星标补页保留当前目录筛选：$mode / $starScope', async ({ mode, starScope, cur }) => {
     const records = ['1', '2', '3', '4', '5'].map(id => ({ ...item(id), m: 1 as const }))
     vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
       filesRes(records.slice(params.offset, Number(params.offset) + Number(params.limit)), records.length),
@@ -547,7 +552,7 @@ describe('useDriveList', () => {
       page,
       size: ref(2),
       mode,
-      filter: { star: '1', type: '4' },
+      filter: { star: '1', starScope, type: '4' },
     }))!
     await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2']))
     if (mode === 'infinite') {
@@ -557,7 +562,7 @@ describe('useDriveList', () => {
       list.changePage(2)
       await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['3', '4']))
     }
-    const filters = { cid: '42', star: 1, cur: 1, type: 4, limit: 2 }
+    const filters = { cid: '42', star: 1, cur, type: 4, limit: 2 }
     expect(file.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, offset: 2 }), expect.anything())
     const removed = list.items.value[0]!
     records.splice(records.findIndex(record => getFilesItemId(record) === getFilesItemId(removed)), 1)
