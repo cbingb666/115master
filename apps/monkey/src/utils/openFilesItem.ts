@@ -37,7 +37,6 @@ export function resolveFileLink(item: Share.Entity.FilesItem): FileLink | undefi
 export interface OpenFilesItemCtx {
   router: { push: (to: string) => void }
   alert: (opts: { title?: string, content: string, confirmText?: string }) => void
-  folderPreview?: { open: (item: Share.Entity.FilesItem) => Promise<void> } | null
   onPreview?: (item: Share.Entity.FilesItem) => void
   onSubtitlePreview?: (item: Share.Entity.FilesItem) => void
   onExtract?: (item: Share.Entity.FilesItem) => void | Promise<void>
@@ -69,10 +68,7 @@ export async function openFilesItem(
   }
 
   if (item.u) {
-    if (ctx.folderPreview)
-      await ctx.folderPreview.open(item)
-    else
-      ctx.onPreview?.(item)
+    ctx.onPreview?.(item)
     return
   }
 

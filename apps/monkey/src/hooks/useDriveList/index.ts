@@ -1,5 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeRefOrGetter, Ref } from 'vue'
+import type { ImagePreviewSource } from './imagePreviewSource'
 import type { DriveListPage, DriveListRequest } from './query'
 import type { DriveMove } from '@/app/driveMoves'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
@@ -10,6 +11,7 @@ import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { appLogger } from '@/utils/logger'
 import { encodeTagIds } from '@/utils/tagFilter'
+import { createImagePreviewSource as createPreviewSource } from './imagePreviewSource'
 import { fetchDriveListPage, mergeDriveListPages } from './query'
 
 export interface DriveListChange {
@@ -98,6 +100,13 @@ export function useDriveList(options: UseDriveListOptions) {
   const stale = shallowRef<number>()
   let task: Promise<boolean> = Promise.resolve(false)
   let repair: number | undefined
+  const previews = new Set<ImagePreviewSource>()
+  const previewPages = new Map<number, DriveListPage>()
+
+  function disposePreviews() {
+    previews.forEach(source => source.dispose())
+    previewPages.clear()
+  }
 
   const pageData = computed(() => page.value)
   const infiniteData = computed(() => mergeDriveListPages(pages.value))
@@ -120,6 +129,20 @@ export function useDriveList(options: UseDriveListOptions) {
   const path = computed(() => normalized.value?.path ?? [])
   const pageCount = computed(() => Math.ceil(total.value / options.size.value))
 
+  function createImagePreviewSource(startItem: Share.Entity.FilesItem) {
+    if (disposed || !enabled.value)
+      throw new Error('当前文件列表已关闭')
+    const source = createPreviewSource({
+      request: { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix },
+      pages: mode.value === 'infinite' ? pages.value : page.value ? [page.value] : [],
+      startItem,
+      cachedPages: previewPages,
+      onDispose: () => previews.delete(source),
+    })
+    previews.add(source)
+    return source
+  }
+
   async function fetchPage(input: typeof request.value, signal: AbortSignal) {
     const session = activation
     try {
@@ -135,6 +158,7 @@ export function useDriveList(options: UseDriveListOptions) {
   async function load(reset: boolean, from = 1, reason: 'read' | 'move' = 'read') {
     if (disposed || (!enabled.value && reason === 'read'))
       return false
+    disposePreviews()
     const current = reason === 'move'
       ? { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix }
       : request.value
@@ -229,6 +253,7 @@ export function useDriveList(options: UseDriveListOptions) {
         || (change.destination !== undefined && origin.cid !== '0' && (origin.search || !!origin.tags || origin.area === 'star')))
       const pending = loading.value || refreshing.value
       const remoteSort = sorted && (incomplete || order.value === 'file_name' || order.value === 'user_otime')
+      disposePreviews()
       generation++
       controller?.abort()
       moreController?.abort()
@@ -316,6 +341,7 @@ export function useDriveList(options: UseDriveListOptions) {
       await load(false, 1, 'move')
       return
     }
+    disposePreviews()
     generation++
     controller?.abort()
     moreController?.abort()
@@ -443,6 +469,7 @@ export function useDriveList(options: UseDriveListOptions) {
     if (value)
       return
     activation++
+    disposePreviews()
     if (normalized.value === undefined || repair === generation)
       return
     generation++
@@ -490,6 +517,7 @@ export function useDriveList(options: UseDriveListOptions) {
   }, { immediate: true })
   onScopeDispose(() => {
     disposed = true
+    disposePreviews()
     generation++
     controller?.abort()
     moreController?.abort()
@@ -497,6 +525,7 @@ export function useDriveList(options: UseDriveListOptions) {
 
   return {
     items,
+    createImagePreviewSource,
     loading,
     refreshing,
     loadingMore,

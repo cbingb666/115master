@@ -191,3 +191,13 @@ describe('fileApiClient.searchFiles', () => {
     )
   })
 })
+
+describe('fileApiClient.getFiles', () => {
+  it('forwards cancellation for a single-endpoint preview request', async () => {
+    const fetchRequest = createMockRequest(vi.fn().mockImplementation(() => jsonResponse({ state: false, errNo: 429 })))
+    const client = new FileApiClient({ fetchRequest, proApiRequest: fetchRequest, crypto115: new Crypto115() })
+    const signal = new AbortController().signal
+    await expect(client.getFiles({} as never, signal)).resolves.toMatchObject({ state: false, code: 429 })
+    expect(fetchRequest.get).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({ signal }))
+  })
+})

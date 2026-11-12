@@ -4,7 +4,7 @@ import { useAsyncState } from '@vueuse/core'
 import { computed, shallowRef, toValue, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
-import { useFolderImagePreview } from '@/hooks/useFolderImagePreview'
+import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { openFilesItem, resolveFileLink } from '@/utils/openFilesItem'
@@ -32,14 +32,7 @@ export function useFileItem(options: UseFileItemOptions) {
   const modal = useAppModal()
   const itemRef = shallowRef<HTMLElement>()
 
-  /** 添加 folder image preview 支持 */
-  const folderPreview = options.cid
-    ? useFolderImagePreview({
-        cid: options.cid,
-        order: options.order ?? 'user_ptime',
-        asc: options.asc ?? 0,
-      })
-    : null
+  const imagePreview = useImagePreviewer()
 
   const isVideo = computed(() => data.value.iv === 1)
   const isFolder = computed(() => data.value.fc === 0)
@@ -100,8 +93,7 @@ export function useFileItem(options: UseFileItemOptions) {
     return openFilesItem(data.value, {
       router,
       alert: opts => modal.alert(opts),
-      folderPreview,
-      onPreview: options.onPreview,
+      onPreview: options.onPreview ?? (item => imagePreview.open([item], item)),
       onSubtitlePreview: options.onSubtitlePreview,
       onExtract: options.onExtract,
     })

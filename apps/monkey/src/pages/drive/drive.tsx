@@ -283,6 +283,8 @@ const Drive = defineComponent({
 
     const { preview } = useFilePreview({
       get listData() { return items.value },
+      get active() { return store.active },
+      createSource: item => store.createImagePreviewSource(item),
     })
     const subtitlePreview = useDriveSubtitlePreview({
       items: () => items.value,

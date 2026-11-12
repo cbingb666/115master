@@ -11,6 +11,7 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFilesWithFallback: vi.fn(),
+      getFiles: vi.fn(),
       searchFiles: vi.fn(),
       setFilesOrder: vi.fn(),
     },
@@ -766,4 +767,66 @@ describe('useDriveList', () => {
       expect.anything(),
     )
   })
+})
+
+it('preview snapshots reuse loaded infinite pages and never change the list page', async () => {
+  vi.mocked(file.getFilesWithFallback).mockImplementation(async params => filesRes(
+    Number(params.offset) === 0 ? [item('1'), item('2')] : [item('3'), item('4')],
+    6,
+  ))
+  const page = ref(1)
+  const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '42' }, page, size: ref(2), mode: 'infinite' }))!
+  await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+  await list.loadMore()
+  const preview = list.createImagePreviewSource(list.items.value[2]!)
+  expect(preview.initialPage).toBe(2)
+  await expect(preview.load(-1, new AbortController().signal)).resolves.toMatchObject({ page: 1 })
+  expect(file.getFiles).not.toHaveBeenCalled()
+  expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+  expect(page.value).toBe(1)
+  expect(list.items.value).toHaveLength(4)
+})
+
+it('deactivating the list invalidates its preview snapshot immediately', async () => {
+  vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')], 4))
+  const active = ref(true)
+  const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '42' }, page: ref(1), size: ref(2), active }))!
+  await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+  const preview = list.createImagePreviewSource(list.items.value[0]!)
+  active.value = false
+  expect(preview.signal.aborted).toBe(true)
+  await expect(preview.load(1, new AbortController().signal)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(file.getFiles).not.toHaveBeenCalled()
+})
+
+it('reuses preview counting metadata until the list is refreshed', async () => {
+  const records = ['1', '2', '3', '4'].map(id => ({ ...item(id), u: `https://example.test/${id}.jpg` }))
+  const respond = async (params: { offset: number, limit: number }) => filesRes(
+    records.slice(params.offset, params.offset + params.limit),
+    records.length,
+  )
+  vi.mocked(file.getFilesWithFallback).mockImplementation(respond)
+  vi.mocked(file.getFiles).mockImplementation(respond)
+  const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '42' }, page: ref(1), size: ref(2) }))!
+  await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+
+  const first = list.createImagePreviewSource(list.items.value[0]!)
+  await first.prepareImagePositions?.()
+  expect(first.getImagePosition?.('1')).toMatchObject({ index: 1, total: 4 })
+  expect(file.getFiles).toHaveBeenCalledTimes(1)
+  expect(list.items.value).toHaveLength(2)
+  first.dispose()
+
+  const reopened = list.createImagePreviewSource(list.items.value[0]!)
+  await reopened.prepareImagePositions?.()
+  expect(reopened.getImagePosition?.('1')).toMatchObject({ index: 1, total: 4 })
+  expect(file.getFiles).toHaveBeenCalledTimes(1)
+
+  records.push({ ...item('5'), u: 'https://example.test/5.jpg' })
+  await list.refresh()
+  expect(reopened.signal.aborted).toBe(true)
+  const refreshed = list.createImagePreviewSource(list.items.value[0]!)
+  await refreshed.prepareImagePositions?.()
+  expect(refreshed.getImagePosition?.('1')).toMatchObject({ index: 1, total: 5 })
+  expect(file.getFiles).toHaveBeenCalledTimes(2)
 })

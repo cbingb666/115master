@@ -112,8 +112,8 @@ export class FileApiClient extends BaseApiClient {
   }
 
   /** 获取文件列表 */
-  async getFiles(params: Req.GetFiles): Promise<Drive115Response<Res.Files>> {
-    return this.handle<Res.Files>(this.getFilesRaw(params))
+  async getFiles(params: Req.GetFiles, signal?: AbortSignal): Promise<Drive115Response<Res.Files>> {
+    return this.handle<Res.Files>(this.getFilesRaw(params, signal))
   }
 
   /** 获取播放列表 */

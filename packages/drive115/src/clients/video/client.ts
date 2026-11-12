@@ -14,10 +14,11 @@ import { getXUrl } from './url.ts'
  */
 export class VideoApiClient extends BaseApiClient {
   /** 获取原文件地址 (普通下载，有限制下载大小) */
-  async webApiFilesDownload(pickcode: string): Promise<DownloadResult> {
+  async webApiFilesDownload(pickcode: string, signal?: AbortSignal): Promise<DownloadResult> {
     const res = await this.handle<Res.FilesDownload>(
       this.fetchRequest.get(
         new URL(`/files/download?pickcode=${pickcode}`, URL_115.WEB_API).href,
+        { signal },
       ).then(r => r.json()),
     )
 

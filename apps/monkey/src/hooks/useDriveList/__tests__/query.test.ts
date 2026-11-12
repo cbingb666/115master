@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { drive115 } from '@/utils/drive115Instance'
 import { fetchDriveListPage } from '../query'
 
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { searchFiles: vi.fn(), getFilesWithFallback: vi.fn() } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { searchFiles: vi.fn(), getFiles: vi.fn(), getFilesWithFallback: vi.fn() } } }))
 const request = { area: 'search', cid: '0', page: 1, size: 20, search: true, keyword: 'video', tags: '', date: '', star: '', suffix: '', type: '', fc: '', nf: '', order: '', asc: 0, fcMix: 0 }
 beforeEach(() => vi.clearAllMocks())
 
@@ -34,4 +34,12 @@ it.each([
     expect(params).not.toHaveProperty('cur')
   if (area === 'all' && !star)
     expect(params).not.toHaveProperty('star')
+})
+
+it('preview requests use one cancellable endpoint without APS fallback', async () => {
+  const signal = new AbortController().signal
+  vi.mocked(drive115.file.getFiles).mockResolvedValue({ state: false, message: '请求过于频繁' } as never)
+  await expect(fetchDriveListPage({ ...request, area: 'all', search: false }, signal, { singleEndpoint: true })).rejects.toThrow('请求过于频繁')
+  expect(drive115.file.getFiles).toHaveBeenCalledExactlyOnceWith(expect.any(Object), signal)
+  expect(drive115.file.getFilesWithFallback).not.toHaveBeenCalled()
 })

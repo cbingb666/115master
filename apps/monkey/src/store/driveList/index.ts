@@ -268,6 +268,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     nav,
     selection,
     items,
+    createImagePreviewSource: list.createImagePreviewSource,
     loading,
     refreshing,
     loadingMore,

@@ -113,7 +113,11 @@ function searchParams(request: DriveListRequest): Api.FileApi.Req.GetFilesSearch
   }
 }
 
-export async function fetchDriveListPage(request: DriveListRequest, signal?: AbortSignal): Promise<DriveListPage> {
+export async function fetchDriveListPage(
+  request: DriveListRequest,
+  signal?: AbortSignal,
+  options: { singleEndpoint?: boolean } = {},
+): Promise<DriveListPage> {
   if (request.search || request.tags) {
     const issue = searchIssue({ ...request, star: request.star === '1' })
     if (issue)
@@ -121,7 +125,9 @@ export async function fetchDriveListPage(request: DriveListRequest, signal?: Abo
   }
   const response = request.search || request.tags
     ? await drive115.file.searchFiles(searchParams(request), signal)
-    : await drive115.file.getFilesWithFallback(listParams(request), signal)
+    : options.singleEndpoint
+      ? await drive115.file.getFiles(listParams(request), signal)
+      : await drive115.file.getFilesWithFallback(listParams(request), signal)
   if (!response.state)
     throw new Core.Drive115Error(messageOf(response), Core.Drive115ErrorCode.Unknown)
   return normalize(response, request)
