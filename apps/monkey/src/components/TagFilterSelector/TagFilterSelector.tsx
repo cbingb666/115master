@@ -16,6 +16,10 @@ const TagFilterSelector = defineComponent({
       type: Array as PropType<readonly string[]>,
       required: true,
     },
+    disabledReason: {
+      type: String,
+      default: '',
+    },
     onApply: {
       type: Function as PropType<(ids: string[]) => void>,
       required: true,
@@ -26,9 +30,11 @@ const TagFilterSelector = defineComponent({
     },
   },
   setup(props) {
-    const label = computed(() => props.value.length > 0
-      ? `筛选标签，已选 ${props.value.length} 个`
-      : '筛选标签，未选择')
+    const label = computed(() => props.disabledReason
+      ? `筛选标签，${props.disabledReason}`
+      : props.value.length > 0
+        ? `筛选标签，已选 ${props.value.length} 个`
+        : '筛选标签，未选择')
 
     return () => (
       <ResponsivePanel title="标签筛选">
@@ -36,11 +42,12 @@ const TagFilterSelector = defineComponent({
           target: (trigger: ResponsivePanelTrigger) => (
             <Tooltip content={label.value}>
               <Button
-                {...trigger}
+                {...{ ...trigger, onClick: () => !props.disabledReason && trigger.onClick() }}
                 aria-label={label.value}
+                aria-disabled={!!props.disabledReason}
                 variant={props.variant}
                 shape="circle"
-                class="relative"
+                class="pointer-events-auto relative"
               >
                 <Icon class="text-xl" name={I.TAG} />
                 {props.value.length > 0 && (

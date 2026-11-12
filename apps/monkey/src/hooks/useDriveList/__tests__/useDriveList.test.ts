@@ -480,6 +480,7 @@ describe('useDriveList', () => {
 
   it.each([
     { area: 'star', tags: [], star: '', patch: { m: 0 as const } },
+    { area: 'all', tags: [], star: '1', patch: { m: 0 as const } },
     { area: 'all', tags: ['a'], star: '', patch: { fl: [] } },
   ])('更新后退出当前筛选：$area / $tags', async ({ area, tags, star, patch }) => {
     const response = filesRes([{ ...item('1'), m: 1 }, item('2')])
@@ -535,16 +536,51 @@ describe('useDriveList', () => {
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
   })
 
-  it('分页末页删除后退到有效页', async () => {
+  it.each(['pagination', 'infinite'] as const)('后续页与取消星标补页保留当前目录筛选：%s', async (mode) => {
+    const records = ['1', '2', '3', '4', '5'].map(id => ({ ...item(id), m: 1 as const }))
+    vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
+      filesRes(records.slice(params.offset, Number(params.offset) + Number(params.limit)), records.length),
+    ))
+    const page = ref(1)
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '42' },
+      page,
+      size: ref(2),
+      mode,
+      filter: { star: '1', type: '4' },
+    }))!
+    await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2']))
+    if (mode === 'infinite') {
+      await list.loadMore()
+    }
+    else {
+      list.changePage(2)
+      await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['3', '4']))
+    }
+    const filters = { cid: '42', star: 1, cur: 1, type: 4, limit: 2 }
+    expect(file.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ ...filters, offset: 2 }), expect.anything())
+    const removed = list.items.value[0]!
+    records.splice(records.findIndex(record => getFilesItemId(record) === getFilesItemId(removed)), 1)
+    vi.mocked(file.getFilesWithFallback).mockClear()
+    await list.beginMutation()([{ id: getFilesItemId(removed), patch: { m: 0 } }])
+    expect(list.total.value).toBe(4)
+    expect(list.items.value.map(getFilesItemId)).toEqual(mode === 'infinite' ? ['2', '3', '4', '5'] : ['4', '5'])
+    const offsets = vi.mocked(file.getFilesWithFallback).mock.calls.map(([params]) => params.offset)
+    expect(offsets).toEqual(mode === 'infinite' ? [0, 2] : [2])
+    for (const [params] of vi.mocked(file.getFilesWithFallback).mock.calls)
+      expect(params).toMatchObject(filters)
+  })
+
+  it.each([false, true])('分页末页删除或取消星标后退到有效页：%s', async (starred) => {
     const records = [item('1'), item('2'), item('3')]
     vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
       filesRes(records.slice(params.offset, Number(params.offset) + Number(params.limit)), records.length),
     ))
     const page = ref(2)
-    const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '0' }, page, size: ref(2) }))!
+    const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '0' }, page, size: ref(2), filter: { star: starred ? '1' : '' } }))!
     await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['3']))
     records.pop()
-    await list.beginMutation()([{ id: '3', remove: true }])
+    await list.beginMutation()([{ id: '3', ...(starred ? { patch: { m: 0 as const } } : { remove: true }) }])
     expect(page.value).toBe(1)
     expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2'])
     expect(list.total.value).toBe(2)

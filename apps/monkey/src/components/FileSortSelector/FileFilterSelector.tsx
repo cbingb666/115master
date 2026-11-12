@@ -17,6 +17,10 @@ const FileFilterSelector = defineComponent({
       type: String,
       required: true,
     },
+    showStar: Boolean,
+    star: Boolean,
+    starDisabled: Boolean,
+    onStar: Function as PropType<(enabled: boolean) => void>,
     onFilter: {
       type: Function as PropType<(value: string) => void>,
       required: true,
@@ -24,11 +28,11 @@ const FileFilterSelector = defineComponent({
   },
   setup(props) {
     const current = computed(() => FILTER_OPTIONS.find(option => option.value === props.value) ?? FILTER_OPTIONS[0]!)
-    const icon = computed(() => props.value ? current.value.icon : I.FILTER)
-    const label = computed(() => `筛选文件类型，当前${current.value.name}`)
+    const icon = computed(() => props.star ? I.STAR : props.value ? current.value.icon : I.FILTER)
+    const label = computed(() => `筛选，当前${props.value ? current.value.name : '全部类型'}${props.star ? '、仅星标' : ''}`)
 
     return () => (
-      <ResponsivePanel title="文件类型筛选">
+      <ResponsivePanel title="筛选">
         {{
           target: (trigger: ResponsivePanelTrigger) => (
             <Tooltip content={label.value}>
@@ -37,6 +41,8 @@ const FileFilterSelector = defineComponent({
                 aria-label={label.value}
                 data-app-filter-icon={icon.value}
                 variant={props.variant}
+                color={props.value || props.star ? 'primary' : 'default'}
+                active={!!props.value || props.star}
                 shape="circle"
               >
                 <Icon class="text-xl" name={icon.value} />
@@ -46,6 +52,10 @@ const FileFilterSelector = defineComponent({
           default: ({ close }: ResponsivePanelActions) => (
             <FilterOptions
               value={props.value}
+              showStar={props.showStar}
+              star={props.star}
+              starDisabled={props.starDisabled}
+              onStar={props.onStar}
               onFilter={(value) => {
                 props.onFilter(value)
                 close()

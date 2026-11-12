@@ -165,12 +165,27 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   }
 
   function changeTags(ids: readonly string[]) {
+    if (query.star.value === '1' && ids.length > 0)
+      return Promise.resolve(false)
     selection.clear()
     return router.push({
       query: {
         ...router.currentRoute.value.query,
         page: undefined,
         tags: encodeTagIds(ids) || undefined,
+      },
+    })
+  }
+
+  function changeStar(enabled: boolean) {
+    if (nav.area.value !== 'all' || (enabled && tagIds.value.length > 0) || (query.star.value === '1') === enabled)
+      return Promise.resolve(false)
+    selection.clear()
+    return router.replace({
+      query: {
+        ...router.currentRoute.value.query,
+        page: undefined,
+        star: enabled ? '1' : undefined,
       },
     })
   }
@@ -220,7 +235,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   }, { flush: 'sync' })
 
   watch(
-    [query.keyword, query.tags, query.type, query.suffix, query.page, query.size, mode],
+    [query.keyword, query.tags, query.type, query.suffix, query.star, query.page, query.size, mode],
     () => {
       selection.clear()
     },
@@ -275,6 +290,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     changeSort,
     changeType,
     changeTags,
+    changeStar,
     clearFilters,
     beginMutation,
     applyMove: list.applyMove,

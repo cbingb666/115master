@@ -20,3 +20,18 @@ it.each([{ date: '2026-10' }, { tags: '123' }])('allows supported standalone fil
   vi.mocked(drive115.file.searchFiles).mockResolvedValue({ state: true, count: 0, data: [], order: 'user_otime', is_asc: 1, offset: 0 } as never)
   await expect(fetchDriveListPage({ ...request, keyword: '', ...filter })).resolves.toMatchObject({ items: [], total: 0, page: 1 })
 })
+
+it.each([
+  { area: 'all', star: '1', expected: { star: 1, cur: 1 } },
+  { area: 'star', star: '', expected: { star: 1 } },
+  { area: 'all', star: '', expected: {} },
+])('keeps directory and global starred scopes distinct: $area / $star', async ({ area, star, expected }) => {
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue({ state: true, count: 0, data: [], order: 'user_otime', is_asc: 1 } as never)
+  await fetchDriveListPage({ ...request, area, star, search: false, cid: '42', type: '4', suffix: 'mp4' })
+  const params = vi.mocked(drive115.file.getFilesWithFallback).mock.calls[0]![0]
+  expect(params).toMatchObject({ cid: '42', type: 4, suffix: 'mp4', ...expected })
+  if (area === 'star' || !star)
+    expect(params).not.toHaveProperty('cur')
+  if (area === 'all' && !star)
+    expect(params).not.toHaveProperty('star')
+})

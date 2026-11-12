@@ -68,8 +68,10 @@ export const Navigation = meta.story({
 
       drive115.file.getFilesWithFallback = fn(async (params: Parameters<typeof files>[0]): Promise<Awaited<ReturnType<typeof files>>> => {
         requests.value += 1
+        if (params.star && args.outcome === 'error' && requests.value === 1)
+          throw new Error('网络连接中断，请重试')
         const folders = params.nf === '1'
-        const count = params.cid === 'empty' || params.type === 2 ? 0 : args.total ?? (folders ? 160 : 80)
+        const count = params.cid === 'empty' || params.type === 2 || (params.star && args.outcome === 'empty') ? 0 : args.total ?? (folders ? 160 : 80)
         const offset = params.offset ?? 0
         return {
           state: true,
@@ -317,6 +319,170 @@ export const Starred = AllFiles.extend({
   args: { location: '/drive/star/0' },
 })
 
+// 定向验收文件页与筛选浮层；侧栏已有的选中文字对比度问题不属于本次改动。
+export const DirectoryFilters = Navigation.extend({
+  name: '当前目录筛选',
+  parameters: { a11y: { test: 'error', context: { exclude: ['nav[aria-label="文件导航"]'] } } },
+})
+
+export const DirectoryStarred = Navigation.extend({
+  name: '当前目录仅星标',
+  parameters: { a11y: { test: 'error', context: { exclude: ['nav[aria-label="文件导航"]'] } } },
+  args: { location: '/drive/a?star=1' },
+})
+
+export const DirectoryStarredEmpty = DirectoryStarred.extend({
+  name: '当前目录无星标',
+  args: { outcome: 'empty' },
+})
+
+export const DirectoryStarredError = DirectoryStarred.extend({
+  name: '当前目录星标加载失败',
+  args: { outcome: 'error' },
+})
+
+export const DirectoryTagged = Navigation.extend({
+  name: '标签筛选与星标互斥',
+  parameters: { a11y: { test: 'error', context: { exclude: ['nav[aria-label="文件导航"]'] } } },
+  args: { location: '/drive/a?tags=travel' },
+})
+
+async function checkStarScope(help: HTMLElement) {
+  const body = within(document.body)
+  await expect(body.queryByText('仅查看当前目录，不含子目录')).not.toBeInTheDocument()
+  if (window.innerWidth >= 640) {
+    help.focus()
+    await userEvent.keyboard('{Enter}')
+  }
+  else {
+    await userEvent.click(help)
+  }
+  const details = within(await body.findByRole('dialog', { name: '星标筛选范围' }))
+  await waitFor(() => expect(details.getByText('仅查看当前目录，不含子目录')).toBeVisible())
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(body.queryByRole('dialog', { name: '星标筛选范围' })).not.toBeInTheDocument())
+}
+
+DirectoryStarred.test('clears current directory stars from the narrow screen chip', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const body = within(document.body)
+  try {
+    await page.viewport(390, 844)
+    await canvas.findByText('A-文件-1.png')
+    await userEvent.click(canvas.getByRole('button', { name: '更多操作' }))
+    const dialog = within(await body.findByRole('dialog', { name: '更多操作' }))
+    await expect(dialog.getByRole('button', { name: '标签筛选，关闭星标筛选后可用' })).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(dialog.getByText('关闭星标筛选后可用')).toBeVisible())
+    await userEvent.click(dialog.getByRole('button', { name: '筛选，当前全部类型、仅星标' }))
+    const toggle = await dialog.findByRole('switch', { name: '仅星标' })
+    await expect(toggle).toBeChecked()
+    await waitFor(() => expect(toggle).toBeVisible())
+    await checkStarScope(dialog.getByRole('button', { name: '星标筛选范围' }))
+    await expect(toggle).toBeChecked()
+    await userEvent.click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    await waitFor(() => expect(toggle).toBeVisible())
+    await userEvent.click(toggle)
+    await waitFor(() => expect(toggle).toBeChecked())
+    await userEvent.click(dialog.getByRole('button', { name: '关闭更多操作' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
+    const clear = canvas.getByRole('button', { name: '清除星标筛选' })
+    clear.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('star='))
+    await expect(canvas.queryByRole('button', { name: '清除星标筛选' })).not.toBeInTheDocument()
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+DirectoryTagged.test('explains why stars are unavailable while filtering tags at both widths', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const body = within(document.body)
+  try {
+    await canvas.findByText('旅行照片-1.png')
+    for (const width of [1280, 390]) {
+      await page.viewport(width, 844)
+      if (width === 390)
+        await userEvent.click(canvas.getByRole('button', { name: '更多操作' }))
+      await userEvent.click(body.getByRole('button', { name: '筛选，当前全部类型' }))
+      const dialog = within(await body.findByRole('dialog', { name: width === 390 ? '更多操作' : '筛选' }))
+      await expect(await dialog.findByRole('switch', { name: '仅星标' })).toBeDisabled()
+      await waitFor(() => expect(dialog.getByText('清除标签筛选后可用')).toBeVisible())
+      await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('tags=travel')
+      if (width === 390)
+        await userEvent.click(dialog.getByRole('button', { name: '关闭更多操作' }))
+      else
+        await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(body.queryByRole('switch', { name: '仅星标' })).not.toBeInTheDocument())
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
+DirectoryStarredEmpty.test('recovers from an empty current directory star filter', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(await canvas.findByText('当前目录暂无星标文件')).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '清除星标筛选' }))
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('star=')
+})
+
+DirectoryStarredError.test('keeps current directory stars on refresh after a failed request', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(await canvas.findByText(/网络连接中断，请重试/)).toBeVisible()
+  await expect(canvas.queryByText('当前目录暂无星标文件')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '刷新' }))
+  await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
+})
+
+DirectoryFilters.test('filters current directory stars and preserves the filter through history', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const body = within(document.body)
+  await canvas.findByText('A-文件-1.png')
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前全部类型' }))
+  const panel = within(await body.findByRole('dialog', { name: '筛选' }))
+  const toggle = panel.getByRole('switch', { name: '仅星标' })
+  await waitFor(() => expect(toggle).toBeVisible())
+  toggle.focus()
+  await userEvent.keyboard(' ')
+  await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1'))
+  await expect(toggle).toBeChecked()
+  await checkStarScope(panel.getByRole('button', { name: '星标筛选范围' }))
+  await expect(toggle).toBeChecked()
+  await userEvent.click(panel.getByRole('radio', { name: '视频' }))
+  await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('type=4'))
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前视频、仅星标' }))
+  await userEvent.click(within(await body.findByRole('dialog', { name: '筛选' })).getByRole('radio', { name: '全部' }))
+  await waitFor(() => expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('type='))
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
+  await expect(canvas.getByRole('button', { name: '筛选标签，关闭星标筛选后可用' })).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.hover(canvas.getByRole('button', { name: '筛选标签，关闭星标筛选后可用' }))
+  await expect(await body.findByRole('tooltip', { name: '筛选标签，关闭星标筛选后可用' })).toBeVisible()
+  canvas.getByRole('button', { name: '筛选标签，关闭星标筛选后可用' }).focus()
+  await userEvent.keyboard('{Enter}')
+  await expect(body.queryByRole('dialog', { name: '标签筛选' })).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '进入目录 B' }))
+  await waitFor(() => expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/b'))
+  await expect(canvas.getByLabelText('当前位置')).not.toHaveTextContent('star=')
+  await userEvent.click(canvas.getByRole('button', { name: '后退一步' }))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标' })).toBeVisible())
+  await userEvent.click(canvas.getByRole('button', { name: '刷新' }))
+  await waitFor(() => expect(canvas.getByRole('button', { name: '刷新' })).toBeEnabled())
+  await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('star=1')
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前全部类型、仅星标' }))
+  await waitFor(() => expect(body.getByRole('switch', { name: '仅星标' })).toBeVisible())
+})
+
 export const Trash = AllFiles.extend({
   name: '回收站',
   args: { location: '/drive/trash' },
@@ -543,7 +709,7 @@ Search.test('keeps the layout switch beside search without duplicating it in Mor
     for (const [width, current, next] of [[320, '列表', '卡片'], [1280, '卡片', '列表']] as const) {
       await page.viewport(width, 800)
       const toggle = await canvas.findByRole('button', { name: `切换布局，当前${current}` })
-      await expect(toggle).toBeVisible()
+      await waitFor(() => expect(toggle).toBeVisible())
       await expect(toggle.getBoundingClientRect().right).toBeLessThanOrEqual(width)
       await userEvent.click(toggle)
       await expect(await canvas.findByRole('button', { name: `切换布局，当前${next}` })).toBeVisible()
@@ -1315,7 +1481,7 @@ Navigation.test('distinguishes filtered results from an empty folder and clears 
   const canvas = within(canvasElement)
   const screen = within(canvasElement.ownerDocument.body)
   await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
-  await userEvent.click(canvas.getByRole('button', { name: '筛选文件类型，当前全部' }))
+  await userEvent.click(canvas.getByRole('button', { name: '筛选，当前全部类型' }))
   await userEvent.click(await screen.findByRole('radio', { name: '图片' }))
   await expect(await canvas.findByText('没有符合条件的文件')).toBeVisible()
   await expect(canvas.queryByText('暂无文件')).not.toBeInTheDocument()
@@ -1324,7 +1490,7 @@ Navigation.test('distinguishes filtered results from an empty folder and clears 
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
   await expect(canvas.getByLabelText('当前位置')).toHaveTextContent('/drive/a')
-  await expect(canvas.getByRole('button', { name: '筛选文件类型，当前全部' })).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '筛选，当前全部类型' })).toBeVisible()
   await expect(canvas.queryByRole('button', { name: '清除筛选' })).not.toBeInTheDocument()
 
   await userEvent.click(canvas.getByRole('button', { name: '进入空目录' }))
@@ -1344,7 +1510,7 @@ Navigation.test('keeps the mobile filter chip and its clear action working', asy
     await waitFor(() => expect(canvas.getByText('A-文件-1.png')).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: '更多操作' }))
     const dialog = await screen.findByRole('dialog', { name: '更多操作' })
-    await userEvent.click(within(dialog).getByRole('button', { name: '文件类型，当前全部' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '筛选，当前全部类型' }))
     await userEvent.click(await within(dialog).findByRole('radio', { name: '图片' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '关闭更多操作' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())

@@ -150,14 +150,14 @@ it('刷新替换已选文件的数据后清除旧选择，避免操作不可见�
   expect(store.selection.values).toEqual([])
 })
 
-it.each(['type', 'suffix', 'page'] as const)('查询 %s 改变时立即清除原选择，不等待新列表返回', async (field) => {
+it.each(['type', 'suffix', 'star', 'page'] as const)('查询 %s 改变时立即清除原选择，不等待新列表返回', async (field) => {
   const { store } = await setup('/drive/42')
   store.selection.radio(store.items[0]!)
 
   if (field === 'page')
     store.changePage(2)
   else
-    store.query[field] = field === 'type' ? '2' : 'jpg'
+    store.query[field] = field === 'type' ? '2' : field === 'star' ? '1' : 'jpg'
 
   expect(store.selection.values).toEqual([])
   await nextTick()
@@ -361,4 +361,49 @@ it('命令搜索的组合筛选传到接口，翻页后仍保留', async () => {
   expect(cleared.query.star).toBe('')
   expect(cleared.query.suffix).toBe('')
   expect(store.query.date).toBe('2026-10')
+})
+
+it('仅星标开关清除选择和页码，保留类型，并在目录导航返回后恢复', async () => {
+  const { store, router, history } = await setup('/drive/42?type=4&page=3&keep=value')
+  const entry = history.current.value
+  store.selection.radio(store.items[0]!)
+  await store.changeStar(true)
+  expect(history.current.value).toBe(entry)
+  expect(store.active).toBe(true)
+  expect(store.query.star).toBe('1')
+  expect(store.selection.count).toBe(0)
+  expect(router.currentRoute.value.query).toEqual({ type: '4', star: '1', keep: 'value' })
+  const starredPath = router.currentRoute.value.fullPath
+  await router.push('/drive/99')
+  expect(router.currentRoute.value.query.star).toBeUndefined()
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(starredPath))
+  const returned = scopes[0]!.run(() => createDriveSession(history.current.value!, router))!
+  await vi.waitFor(() => expect(returned.loading).toBe(false))
+  expect(returned.query).toMatchObject({ star: '1', type: '4', page: 1 })
+  await returned.changeStar(false)
+  expect(router.currentRoute.value.query).toEqual({ type: '4', keep: 'value' })
+})
+
+it('标签与仅星标冲突时保留原筛选与选择', async () => {
+  const { store, router, history, scope } = await setup('/drive/42?tags=tag')
+  store.selection.radio(store.items[0]!)
+  await store.changeStar(true)
+  expect(router.currentRoute.value.query).toEqual({ tags: 'tag' })
+  expect(store.selection.count).toBe(1)
+  await router.push('/drive/42?star=1')
+  const current = scope.run(() => createDriveSession(history.current.value!, router))!
+  await current.changeTags(['tag'])
+  expect(router.currentRoute.value.query).toEqual({ star: '1' })
+})
+
+it('直接替换星标 URL 时复用会话并立即清除旧选择', async () => {
+  const { store, router, history } = await setup('/drive/42')
+  const entry = history.current.value
+  store.selection.radio(store.items[0]!)
+  vi.mocked(drive115.file.getFilesWithFallback).mockReturnValueOnce(new Promise(() => {}))
+  await router.replace('/drive/42?star=1')
+  expect(history.current.value).toBe(entry)
+  expect(store.query.star).toBe('1')
+  expect(store.selection.count).toBe(0)
 })
