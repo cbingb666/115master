@@ -538,6 +538,11 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           assertCurrent()
           streams.value = loadedStreams
 
+          // AVPlayer 会静默忽略无法解码的视频流，并继续播放音频，表现为进度正常但画面黑屏。
+          // 没有任何可用视频解码器时主动报错，让 sources 候选链回退到转码流。
+          if (videoStreams.value.length && !videoStreams.value.some(isSupportStream))
+            throw new Error('AVPlayer has no supported video decoder')
+
           /** 设置首选音频流 */
           const preferredAudioStream = getPreferredAudioStream(streams.value)
           if (preferredAudioStream) {

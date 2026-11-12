@@ -2,6 +2,7 @@
 
 import type { AvPlayerRuntimeInfo } from '../playerCore/avPlayerRuntimeInfo'
 import type { LocalAVPlayerOptions } from '../playerCore/libmedia'
+import type { Stream } from '../playerCore/useAvPlayerCore'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
@@ -14,6 +15,7 @@ const cores: ReturnType<typeof useAvPlayerCore>[] = []
 const load = vi.fn<() => Promise<void>>()
 const setPlaybackRate = vi.fn<(rate: number) => void>()
 const getRuntimeInfo = vi.fn<() => Promise<AvPlayerRuntimeInfo>>()
+const getStreams = vi.fn<() => Promise<Stream[]>>()
 const isMSE = vi.fn(() => false)
 const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
@@ -39,6 +41,7 @@ beforeEach(() => {
   load.mockReset()
   setPlaybackRate.mockReset()
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
+  getStreams.mockReset().mockResolvedValue([])
   isMSE.mockReset().mockReturnValue(false)
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset().mockResolvedValue(undefined)
@@ -59,13 +62,13 @@ beforeEach(() => {
       getStatus = getStatus
       isMSE = isMSE
       getRuntimeInfo = getRuntimeInfo
+      getStreams = getStreams
       constructor(options: LocalAVPlayerOptions & { container: HTMLDivElement }) {
         playerOptions = options
         options.container.append(this.canvas)
       }
 
       hasVideo = () => true
-      getStreams = async () => []
       getDuration = () => 60000n
       getStats = () => undefined
       getSelectedVideoStreamId = () => 0
@@ -208,6 +211,39 @@ it('外部播放器模块加载失败时上报错误', async () => {
   expect(core.getRenderElement()).toBeNull()
   expect(core.loadError.value).toEqual(expect.objectContaining({ message: expect.stringContaining('加载 @libmedia/avplayer 模块失败') }))
   expect(onError).toHaveBeenCalledWith([expect.objectContaining({ eventMitt }), core.loadError.value])
+})
+
+it('有视频流但没有可用解码器时上报错误，让候选链回退', async () => {
+  load.mockResolvedValue(undefined)
+  getStreams.mockResolvedValue([{ mediaType: 'Video', codecparProxy: { codecId: 0 } } as Stream])
+  const { core, container, eventMitt } = setup()
+  const onError = vi.fn()
+  eventMitt.on('error', onError)
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  playerOptions!.getWasm!('decoder', 0, 0)
+
+  await expect(
+    core.load('https://media.example.test/video.avi', undefined, false),
+  ).rejects.toThrow('AVPlayer has no supported video decoder')
+  expect(play).not.toHaveBeenCalled()
+  expect(onError).toHaveBeenCalledWith([expect.objectContaining({ eventMitt }), expect.objectContaining({ message: 'AVPlayer has no supported video decoder' })])
+})
+
+it('存在可用视频流时不受其他不支持的流影响', async () => {
+  load.mockResolvedValue(undefined)
+  getStreams.mockResolvedValue([
+    { mediaType: 'Video', codecparProxy: { codecId: 0 } } as Stream,
+    { mediaType: 'Video', codecparProxy: { codecId: 12 } } as Stream,
+  ])
+  const { core, container } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  playerOptions!.getWasm!('decoder', 0, 0)
+
+  await expect(core.load('https://media.example.test/video.avi', undefined, false)).resolves.toBeUndefined()
 })
 
 it('销毁播放器后迟到的外部解码器加载不得重新创建渲染实例', async () => {
