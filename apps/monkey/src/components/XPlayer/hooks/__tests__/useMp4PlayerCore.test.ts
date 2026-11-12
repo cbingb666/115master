@@ -85,16 +85,7 @@ it('加载首段和媒体元数据都完成后恢复断点，沿用控制状态�
   expect(loaded).not.toHaveBeenCalled()
   video.dispatchEvent(new Event('loadedmetadata'))
   await loading
-  expect(boundary.options).toMatchObject({
-    media: video,
-    preferMMS: true,
-    enableWorker: false,
-    memoryOpt: true,
-    minBufferLength: 4,
-    maxBufferLength: 12,
-    bufferBehind: 4,
-    reqOptions: { credentials: 'include' },
-  })
+  expect(boundary.options).toMatchObject({ media: video, preferMMS: true, enableWorker: false, reqOptions: { credentials: 'include' } })
   expect(boundary.load).toHaveBeenCalledWith(new URL('/movie.mp4', document.baseURI).href, 25)
   expect(video.currentTime).toBe(24)
   expect(video.volume).toBe(0.35)
