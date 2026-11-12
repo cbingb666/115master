@@ -201,7 +201,7 @@ const FileItem = defineComponent({
           pendingClick = setTimeout(() => {
             cancelPendingClick()
             props.onClick(event)
-          }, 500)
+          }, 350)
           document.addEventListener('pointerdown', cancelPendingClick, { capture: true, once: true })
         }
         return
