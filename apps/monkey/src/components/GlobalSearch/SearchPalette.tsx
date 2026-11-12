@@ -734,7 +734,7 @@ const SearchPalette = defineComponent({
             onKeydown={onKeydown}
             onUpdate:open={open => !open && search.close()}
           >
-            <div class="flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:pt-0">
+            <div class="flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:max-h-[60vh] sm:pt-0">
               <div class="shrink-0 pb-2">
                 <div class="search-palette-dialog-row group flex h-14 items-center pr-3 pl-5">
                   {renderInput()}
