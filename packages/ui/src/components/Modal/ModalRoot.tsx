@@ -110,6 +110,8 @@ export const ModalRoot = defineComponent({
     let mounted = false
     let disposed = false
     let outside = false
+    let composing = false
+    let composingKey = false
 
     function clear(complete = true) {
       if (timer !== undefined) {
@@ -367,11 +369,20 @@ export const ModalRoot = defineComponent({
     function cancel(event: Event) {
       event.preventDefault()
 
-      if (props.closeOnEscape)
+      if (props.closeOnEscape && !composing && !composingKey)
         request('escape')
     }
 
+    function captureKeydown(event: KeyboardEvent) {
+      // Keep the IME key marked through compositionend and its native cancel.
+      composingKey = composing || event.isComposing || event.keyCode === 229 || (event.repeat && composingKey)
+    }
+
     function keydown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && composingKey) {
+        event.stopPropagation()
+        return
+      }
       emit('keydown', event)
 
       if (event.key !== 'Escape')
@@ -415,6 +426,8 @@ export const ModalRoot = defineComponent({
     watch(() => props.open, (open) => {
       requested = false
       outside = false
+      composing = false
+      composingKey = false
 
       if (!mounted)
         return
@@ -471,7 +484,11 @@ export const ModalRoot = defineComponent({
           },
           'onClick': backdrop,
           'onFocusin': remember,
+          'onCompositionstartCapture': () => { composing = true },
+          'onCompositionendCapture': () => { composing = false },
+          'onKeydownCapture': captureKeydown,
           'onKeydown': keydown,
+          'onKeyupCapture': () => { composingKey = false },
         })}
       >
         {state.value !== 'closed'

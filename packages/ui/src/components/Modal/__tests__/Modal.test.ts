@@ -27,18 +27,21 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
 })
 
-async function mount() {
+async function mount(closeOnEscape = true) {
   const container = document.createElement('div')
   document.body.append(container)
   const open = ref(true)
   const close = vi.fn()
+  const keydown = vi.fn()
   const app = createApp({
     setup: () => () => h(ModalHost, null, {
       default: () => h(Modal, {
         'open': open.value,
         'label': 'Edit name',
+        closeOnEscape,
         'onUpdate:open': (value: boolean) => open.value = value,
         'onClose': close,
+        'onKeydown': keydown,
       }, { default: () => h('input', { 'aria-label': 'Name', 'value': 'Draft' }) }),
     }),
   })
@@ -46,8 +49,92 @@ async function mount() {
   app.mount(container)
   await vi.waitFor(() => expect(container.querySelector('dialog')?.open).toBe(true))
   await nextTick()
-  return { dialog: container.querySelector('dialog')!, input: container.querySelector('input')!, open, close }
+  return { dialog: container.querySelector('dialog')!, input: container.querySelector('input')!, open, close, keydown }
 }
+
+it.each(['event', 'composition', 'keyCode'] as const)('keeps IME Escape available to the input using %s state', async (source) => {
+  const modal = await mount()
+  if (source !== 'event')
+    modal.input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  if (source === 'keyCode')
+    modal.input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+
+  const escape = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+    isComposing: source === 'event',
+    keyCode: source === 'keyCode' ? 229 : 27,
+  })
+  modal.input.dispatchEvent(escape)
+  await nextTick()
+  expect(modal.open.value).toBe(true)
+  expect(modal.input.value).toBe('Draft')
+  expect(modal.close).not.toHaveBeenCalled()
+  expect(modal.keydown).not.toHaveBeenCalled()
+  expect(escape.defaultPrevented).toBe(false)
+
+  modal.input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  modal.dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  expect(modal.open.value).toBe(true)
+  modal.input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
+  modal.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(modal.open.value).toBe(false)
+  expect(modal.close).toHaveBeenCalledExactlyOnceWith('escape')
+})
+
+it('protects native cancellation through composition end even when the input stops bubbling', async () => {
+  const modal = await mount()
+  for (const type of ['compositionstart', 'compositionend', 'keydown'])
+    modal.input.addEventListener(type, event => event.stopPropagation())
+
+  modal.input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  const composingCancel = new Event('cancel', { cancelable: true })
+  modal.dialog.dispatchEvent(composingCancel)
+  expect(composingCancel.defaultPrevented).toBe(true)
+  expect(modal.open.value).toBe(true)
+
+  modal.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  modal.input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  modal.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat: true }))
+  const cancel = new Event('cancel', { cancelable: true })
+  modal.dialog.dispatchEvent(cancel)
+  await nextTick()
+  expect(cancel.defaultPrevented).toBe(true)
+  expect(modal.open.value).toBe(true)
+  expect(modal.close).not.toHaveBeenCalled()
+
+  modal.input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
+  modal.dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await nextTick()
+  expect(modal.open.value).toBe(false)
+  expect(modal.close).toHaveBeenCalledExactlyOnceWith('escape')
+})
+
+it('clears unfinished composition when reopened', async () => {
+  const modal = await mount()
+  modal.input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  modal.open.value = false
+  await vi.waitFor(() => expect(modal.dialog.open).toBe(false))
+  modal.open.value = true
+  await vi.waitFor(() => expect(modal.dialog.open).toBe(true))
+  modal.dialog.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextTick()
+  expect(modal.open.value).toBe(false)
+  expect(modal.close).toHaveBeenCalledExactlyOnceWith('escape')
+})
+
+it('preserves the disabled Escape policy after composition', async () => {
+  const modal = await mount(false)
+  modal.input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  modal.input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  modal.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  modal.dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await nextTick()
+  expect(modal.open.value).toBe(true)
+  expect(modal.close).not.toHaveBeenCalled()
+})
 
 function pointer(target: Element, type: string) {
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1 }))

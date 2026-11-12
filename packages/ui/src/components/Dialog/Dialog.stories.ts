@@ -1,4 +1,5 @@
 import type { DialogProps, DialogSize } from '@115master/ui'
+import type { CDPSession } from '@vitest/browser-playwright'
 import { Button, Dialog, DialogHeader, Input } from '@115master/ui'
 import { useArgs } from 'storybook/preview-api'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
@@ -570,6 +571,38 @@ Dismissal.test('proves Escape and backdrop close policies', async ({ canvasEleme
   await expect(reason).toHaveTextContent('none')
   await userEvent.click(canvas.getByRole('button', { name: 'Close backdrop-protected' }))
   await hidden(dialog)
+})
+
+Dismissal.test('keeps IME Escape in the dialog and closes after composition ends', async ({ canvasElement }) => {
+  const { cdp, userEvent: native } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const canvas = within(canvasElement)
+  const trigger = canvas.getByRole('button', { name: 'Open default policy' })
+  await userEvent.click(trigger)
+  const dialog = await canvas.findByRole('dialog', { name: 'Default close policy' })
+  const input = within(dialog).getByRole('textbox', { name: 'Draft name' }) as HTMLInputElement
+  const reason = canvasElement.querySelector('[data-ui-dialog-reason]')
+  await userEvent.click(input)
+  input.setSelectionRange(input.value.length, input.value.length)
+
+  try {
+    await session.send('Input.imeSetComposition', { text: '拼音', selectionStart: 2, selectionEnd: 2 })
+    await expect(input).toHaveValue('Unsaved name拼音')
+    await native.keyboard('{Escape}')
+    await expect(dialog).toHaveAttribute('open')
+    await expect(reason).toHaveTextContent('none')
+  }
+  finally {
+    // CDP supplies the IME cancellation without depending on an OS input method.
+    await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+  }
+
+  await expect(input).toHaveValue('Unsaved name')
+  await expect(input).toHaveFocus()
+  await native.keyboard('{Escape}')
+  await hidden(dialog)
+  await expect(reason).toHaveTextContent('escape')
+  await expect(trigger).toHaveFocus()
 })
 
 Dismissal.test('preserves input when a pointer gesture crosses the backdrop', async ({ canvasElement }) => {
