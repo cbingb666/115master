@@ -302,12 +302,15 @@ SearchResults.test('keeps time before right-aligned size in cards', async ({ can
       const name = canvas.getByTitle('旅行记录.mp4').closest('a')
       if (!name)
         throw new Error('Search result did not render its filename link')
+      const summary = date.parentElement
+      if (!summary)
+        throw new Error('Search result did not render its metadata summary')
       const time = date.getBoundingClientRect()
       const size = bytes.getBoundingClientRect()
       const range = document.createRange()
       range.selectNodeContents(bytes)
       await expect(date.compareDocumentPosition(bytes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      await expect(Math.abs(range.getBoundingClientRect().right - name.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
+      await expect(Math.abs(range.getBoundingClientRect().right - summary.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
       if (Math.abs(time.top - size.top) < 1) {
         await expect(size.left - time.right).toBeGreaterThanOrEqual(8)
         continue
@@ -408,7 +411,7 @@ export const MoreActions = meta.story({
     template: `
       <DndRoot>
         <div ref="container">
-          <p>点击文件打开，更多按钮显示原有文件操作。</p>
+          <p>点击文件打开，悬停条目可编辑文件名或查看更多操作。</p>
           <div role="list" aria-label="文件列表" :class="args.viewType === 'card' ? 'grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4' : ''">
             <FileItem v-for="(file, index) in files" :key="index" v-bind="itemProps(file, false)" :view-type="args.viewType" :select-mode="selectMode" :index="index" :on-rename="rename">
               <template #thumbnail="thumbnail">
@@ -520,7 +523,13 @@ async function keyboard({ canvasElement }: { canvasElement: HTMLElement }) {
   const screen = within(canvasElement.ownerDocument.body)
   const row = canvas.getAllByRole('listitem')[0]!
   const button = within(row).getByRole('button', { name: '更多操作：旅行记录.txt' })
+  const rename = within(row).getByRole('button', { name: '重命名：旅行记录.txt' })
   within(row).getByRole('link').focus()
+  await input.keyboard('{Tab}')
+  await expect(rename).toHaveFocus()
+  await waitFor(() => expect(getComputedStyle(rename).opacity).toBe('1'))
+  await input.keyboard('{Enter}')
+  await expect(canvas.getByLabelText('菜单结果')).toHaveTextContent('重命名：旅行记录.txt')
   await input.keyboard('{Tab}')
   await expect(button).toHaveFocus()
   await expect(getComputedStyle(button).opacity).toBe('1')
@@ -542,17 +551,26 @@ MoreCards.test('keeps actions visible while the menu is open and hides them afte
 MoreActions.test('opens with Enter and Space and restores focus on Escape', keyboard)
 MoreCards.test('opens with Enter and Space and restores focus on Escape', keyboard)
 
-async function renameByDoubleClick({ canvasElement }: { canvasElement: HTMLElement }) {
+async function renameByEditButton({ canvasElement }: { canvasElement: HTMLElement }) {
   const { page } = await import('vitest/browser')
   const canvas = within(canvasElement)
+  const row = canvas.getAllByRole('listitem')[0]!
   const name = canvas.getByTitle('旅行记录.txt')
+  const edit = within(row).getByRole('button', { name: '重命名：旅行记录.txt' })
   await page.elementLocator(name).dblClick()
-  await waitFor(() => expect(canvas.getByLabelText('菜单结果')).toHaveTextContent('重命名：旅行记录.txt'))
-  await expect(canvas.getByLabelText('打开文件')).toHaveTextContent('无')
-  await expect(canvas.getByLabelText('已选数量')).toHaveTextContent('0')
-  await page.elementLocator(name).click()
   await waitFor(() => expect(canvas.getByLabelText('打开文件')).toHaveTextContent('旅行记录.txt'))
+  await expect(canvas.getByLabelText('菜单结果')).toHaveTextContent('无')
+  await expect(canvas.getByLabelText('已选数量')).toHaveTextContent('0')
+  await page.elementLocator(canvas.getByLabelText('菜单结果')).hover()
+  await waitFor(() => expect(getComputedStyle(edit).opacity).toBe('0'))
+  await page.elementLocator(row).hover()
+  await waitFor(() => expect(getComputedStyle(edit).opacity).toBe('1'))
+  const nameBounds = name.getBoundingClientRect()
+  const editBounds = edit.getBoundingClientRect()
+  await expect(Math.abs((nameBounds.top + nameBounds.bottom) / 2 - (editBounds.top + editBounds.bottom) / 2)).toBeLessThanOrEqual(1)
+  await page.elementLocator(edit).click()
+  await waitFor(() => expect(canvas.getByLabelText('菜单结果')).toHaveTextContent('重命名：旅行记录.txt'))
 }
 
-MoreActions.test('双击文件名重命名，单击仍能打开', renameByDoubleClick)
-MoreCards.test('双击文件名重命名，单击仍能打开', renameByDoubleClick)
+MoreActions.test('悬停条目后通过编辑按钮重命名，双击只打开文件', renameByEditButton)
+MoreCards.test('悬停条目后通过编辑按钮重命名，双击只打开文件', renameByEditButton)

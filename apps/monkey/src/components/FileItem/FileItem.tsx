@@ -4,14 +4,13 @@ import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import { Button } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
-import { computed, defineComponent, inject, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
-import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
 import { appearance } from './appearance'
@@ -165,26 +164,11 @@ const FileItem = defineComponent({
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
     const canRename = computed(() => !!props.onRename && !props.selectMode && !props.disabled)
-    let pendingClick: ReturnType<typeof setTimeout> | undefined
-
-    function cancelPendingClick() {
-      clearTimeout(pendingClick)
-      pendingClick = undefined
-      document.removeEventListener('pointerdown', cancelPendingClick, true)
-    }
-
-    watch([canRename, () => props.data], cancelPendingClick, { flush: 'sync' })
-    onScopeDispose(cancelPendingClick)
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
         props.onVisible?.()
     }, { immediate: true })
-
-    function renameTarget(event: MouseEvent) {
-      if (canRename.value && isRenamePointer(event) && event.target instanceof Element)
-        return event.target.closest<HTMLElement>('[data-file-rename]')
-    }
 
     function handleClick(event: MouseEvent) {
       if (props.disabled) {
@@ -195,18 +179,6 @@ const FileItem = defineComponent({
         event.preventDefault()
         return
       }
-      if (event.detail > 0 && renameTarget(event)) {
-        // 给同一文件名上的第二次点击留出时间。
-        if (pendingClick === undefined) {
-          pendingClick = setTimeout(() => {
-            cancelPendingClick()
-            props.onClick(event)
-          }, 350)
-          document.addEventListener('pointerdown', cancelPendingClick, { capture: true, once: true })
-        }
-        return
-      }
-      cancelPendingClick()
       props.onClick(event)
     }
 
@@ -215,17 +187,11 @@ const FileItem = defineComponent({
       handleClick(event)
     }
 
-    async function handleDoubleClick(event: MouseEvent) {
-      const target = renameTarget(event)
-      if (!target)
-        return
-
+    async function rename(event: MouseEvent) {
       event.preventDefault()
       event.stopPropagation()
-      cancelPendingClick()
       const item = props.data
-      await playRenameRipple(target, event)
-      if (target.isConnected && canRename.value && props.data === item)
+      if (canRename.value)
         await props.onRename?.(item)
     }
 
@@ -252,7 +218,6 @@ const FileItem = defineComponent({
             title="更多"
             onClick={(event: MouseEvent) => {
               event.stopPropagation()
-              cancelPendingClick()
               const button = event.currentTarget as HTMLElement
               button.focus({ preventScroll: true })
               const bounds = button.getBoundingClientRect()
@@ -262,6 +227,41 @@ const FileItem = defineComponent({
             <Icon name={I.MORE} size="sm" aria-hidden="true" />
           </Button>
         </div>
+      )
+    }
+
+    function renameButton() {
+      return canRename.value && (
+        <Button
+          variant="ghost"
+          size="xs"
+          shape="circle"
+          class="shrink-0 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
+          aria-label={`重命名：${props.data.n}`}
+          title="重命名"
+          onClick={rename}
+        >
+          <Icon name={I.RENAME} size="xs" aria-hidden="true" />
+        </Button>
+      )
+    }
+
+    function filenameAction(content: VNodeChild) {
+      return (
+        <span class="flex w-fit max-w-full min-w-0 items-center gap-0.5">
+          <ItemAction.value
+            class={[
+              props.search && 'file-search-link',
+              'focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2',
+            ]}
+            {...actionProps.value}
+            draggable={false}
+            onClickCapture={handleActionClick}
+          >
+            {content}
+          </ItemAction.value>
+          {renameButton()}
+        </span>
       )
     }
 
@@ -346,17 +346,13 @@ const FileItem = defineComponent({
             aria-setsize={props.setsize || undefined}
             role="listitem"
             onClick={(event) => {
-              if (!props.search || event.defaultPrevented)
+              if (event.defaultPrevented)
                 return
               if (event.target instanceof Element && event.target.closest('a, button, input, label'))
                 return
               handleClick(event)
             }}
-            onContextmenu={(event) => {
-              cancelPendingClick()
-              props.onContextmenu(event)
-            }}
-            onDblclick={handleDoubleClick}
+            onContextmenu={props.onContextmenu}
           >
             {/* 复选框 */}
             <FileItemCheckbox
@@ -381,19 +377,9 @@ const FileItem = defineComponent({
                       search
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
-                      canRename={canRename.value}
                     >
                       {{
-                        name: ({ content }: { content: VNodeChild }) => (
-                          <ItemAction.value
-                            class="file-search-link focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2"
-                            {...actionProps.value}
-                            draggable={false}
-                            onClickCapture={handleActionClick}
-                          >
-                            {content}
-                          </ItemAction.value>
-                        ),
+                        name: ({ content }: { content: VNodeChild }) => filenameAction(content),
                         location: () => (
                           parent.value
                             ? (
@@ -430,7 +416,7 @@ const FileItem = defineComponent({
                   </>
                 )
               : (
-                  <ItemAction.value
+                  <div
                     class={[
                       `
             focus-visible:outline-primary
@@ -448,9 +434,6 @@ const FileItem = defineComponent({
                         : '',
                       props.selectMode && props.viewType === 'list' ? 'pl-9' : '',
                     ]}
-                    {...actionProps.value}
-                    draggable={false}
-                    onClickCapture={handleActionClick}
                   >
                     {thumbnail()}
 
@@ -461,9 +444,10 @@ const FileItem = defineComponent({
                       search={props.search}
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
-                      canRename={canRename.value}
-                    />
-                  </ItemAction.value>
+                    >
+                      {{ name: ({ content }: { content: VNodeChild }) => filenameAction(content) }}
+                    </FileItemContent>
+                  </div>
                 )}
             {more()}
           </div>

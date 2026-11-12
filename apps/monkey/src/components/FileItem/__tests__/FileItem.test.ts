@@ -2,7 +2,7 @@
 import type { Share } from '@115master/drive115'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
+import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import { router } from '@/app/router'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import FileItem from '../FileItem'
@@ -140,52 +140,36 @@ afterEach(() => {
 })
 
 describe('fileItem', () => {
-  it.each([false, true])('双击文件名重命名，单击文件名或缩略图打开文件，搜索=%s', async (search) => {
-    vi.useFakeTimers()
+  it.each([
+    ['普通列表', false, 'list'],
+    ['普通卡片', false, 'card'],
+    ['搜索列表', true, 'list'],
+    ['搜索卡片', true, 'card'],
+  ] as const)('%s 通过文件名后的按钮重命名，单击立即打开且双击不重命名', (_, search, viewType) => {
     const activate = vi.fn()
     const rename = vi.fn()
-    const root = mountItem({ search, onClick: activate, onRename: rename })
+    const root = mountItem({ search, viewType, onClick: activate, onRename: rename })
     const name = root.querySelector<HTMLElement>('[title="file-a.txt"]')!
-    const clickName = (detail: number) => name.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+    const edit = root.querySelector<HTMLButtonElement>('[aria-label="重命名：file-a.txt"]')!
 
-    clickName(1)
-    clickName(2)
+    name.closest<HTMLElement>('a, button')!.click()
+    expect(activate).toHaveBeenCalledOnce()
+    expect(rename).not.toHaveBeenCalled()
     name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))
-    await vi.runAllTimersAsync()
+    expect(rename).not.toHaveBeenCalled()
+    edit.click()
     expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fid: 'file-a' }))
-    expect(activate).not.toHaveBeenCalled()
-
-    clickName(1)
-    vi.runAllTimers()
     expect(activate).toHaveBeenCalledOnce()
     root.querySelector<HTMLElement>('#thumbnail')!.click()
     expect(activate).toHaveBeenCalledTimes(2)
   })
 
-  it('等待双击期间操作其他位置时取消打开文件', async () => {
-    vi.useFakeTimers()
-    const activate = vi.fn()
-    const root = mountItem({ onClick: activate, onRename: vi.fn() })
-    root.querySelector('[title="file-a.txt"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    await vi.runAllTimersAsync()
-    expect(activate).not.toHaveBeenCalled()
-  })
-
-  it('等待双击期间条目被替换时取消旧的打开操作', async () => {
-    vi.useFakeTimers()
-    const activate = vi.fn()
-    const options = reactive({
-      data: { fc: 1, fid: 'old', n: '旧文件.txt', pc: 'old' } as Share.Entity.FilesItem,
-      onClick: activate,
-      onRename: vi.fn(),
-    })
-    const root = mountItem(options)
-    root.querySelector('[title="旧文件.txt"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-    options.data = { ...options.data, fc: 1, fid: 'new', n: '新文件.txt', pc: 'new' }
-    await nextTick()
-    await vi.runAllTimersAsync()
-    expect(activate).not.toHaveBeenCalled()
+  it.each([
+    ['多选模式', { selectMode: true }],
+    ['禁用状态', { disabled: true }],
+  ] as const)('%s 不显示重命名按钮', (_, options) => {
+    const root = mountItem({ ...options, onRename: vi.fn() })
+    expect(root.querySelector('[aria-label="重命名：file-a.txt"]')).toBeNull()
   })
 
   it('路径选择使用可聚焦按钮，中键不会选择或留下原文件链接', () => {
