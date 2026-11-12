@@ -95,9 +95,19 @@
   }
 
   .ui-pagination__size {
-    padding-inline-start: 0.5rem;
-    font-weight: inherit;
+    /* Style the closed control while retaining the native option menu. */
+    appearance: none;
+    height: var(--ui-pagination-control-size);
+    padding-inline: 0.5rem 1.75rem;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
     outline-offset: -2px;
+  }
+
+  .ui-pagination__size option {
+    background-color: var(--color-base-100);
+    color: var(--color-base-content);
   }
 
   @media (width < 40rem) {

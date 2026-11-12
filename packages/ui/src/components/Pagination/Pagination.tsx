@@ -186,7 +186,7 @@ export const Pagination = defineComponent({
         <div
           class={[
             'ui-pagination inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
-            showPageSize && 'ui-pagination-with-size justify-center gap-1',
+            showPageSize && 'ui-pagination-with-size justify-center gap-2',
             small && 'ui-pagination-sm',
             solid && 'ui-pagination-solid',
             small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
@@ -288,22 +288,27 @@ export const Pagination = defineComponent({
             </Button>
           </div>
           {showPageSize && (
-            <div class="flex shrink-0 items-center gap-1">
+            <div class="flex shrink-0 items-center gap-2">
               <span class="ui-pagination__divider" aria-hidden="true" />
-              <select
-                class={['ui-pagination__size select select-ghost w-auto shrink-0', small ? 'select-sm' : 'select-md']}
-                aria-label={props.labels.pageSize}
-                value={props.currentPageSize}
-                onChange={(event) => {
-                  const size = Number((event.target as HTMLSelectElement).value)
-                  if (size !== props.currentPageSize && pageSizes.value.includes(size))
-                    props.onCurrentPageSizeChange?.(size)
-                }}
-              >
-                {pageSizes.value.map(size => (
-                  <option key={size} value={size}>{props.labels.pageSizeOption?.(size) ?? size}</option>
-                ))}
-              </select>
+              <div class="relative inline-flex">
+                <select
+                  class="ui-pagination__size"
+                  aria-label={props.labels.pageSize}
+                  value={props.currentPageSize}
+                  onChange={(event) => {
+                    const size = Number((event.target as HTMLSelectElement).value)
+                    if (size !== props.currentPageSize && pageSizes.value.includes(size))
+                      props.onCurrentPageSizeChange?.(size)
+                  }}
+                >
+                  {pageSizes.value.map(size => (
+                    <option key={size} value={size}>{props.labels.pageSizeOption?.(size) ?? size}</option>
+                  ))}
+                </select>
+                <span class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 -rotate-90" aria-hidden="true">
+                  {chevron()}
+                </span>
+              </div>
             </div>
           )}
         </div>
