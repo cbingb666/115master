@@ -4,6 +4,39 @@ import localforage from 'localforage'
 import { DEFAULT_STORE_NAME } from './const.ts'
 import { QuotaManager } from './quotaManager.ts'
 
+const ESTIMATE_YIELD_INTERVAL = 2000
+
+function utf8Size(value: string): number {
+  let size = 0
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    if (code < 0x80) {
+      size += 1
+    }
+    else if (code < 0x800) {
+      size += 2
+    }
+    else if (code >= 0xD800 && code <= 0xDBFF && index + 1 < value.length) {
+      const next = value.charCodeAt(index + 1)
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        size += 4
+        index += 1
+      }
+      else {
+        size += 3
+      }
+    }
+    else {
+      size += 3
+    }
+  }
+  return size
+}
+
+function yieldToMainThread(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0))
+}
+
 /**
  * 缓存核心类
  * @description 基于 localforage 的通用缓存基类，支持版本淘汰、年龄查询、大小估算与配额超限自动清理
@@ -82,7 +115,7 @@ export class CacheCore<T> {
     try {
       let size: number | undefined
       if (this.enableQuotaManagement)
-        size = this.estimateSize(value)
+        size = await this.estimateSize(value)
 
       const now = Date.now()
       const existingCache = await this.storage.getItem<CacheValue<T>>(key)
@@ -154,10 +187,14 @@ export class CacheCore<T> {
    */
   async getStats(): Promise<CacheStats> {
     const stats: CacheStats = { itemCount: 0, estimatedSize: 0 }
-    await this.storage.iterate<CacheValue<T>, void>((cache) => {
+    const keys = await this.storage.keys()
+    for (const key of keys) {
+      const cache = await this.storage.getItem<CacheValue<T>>(key)
+      if (!cache)
+        continue
       stats.itemCount += 1
-      stats.estimatedSize += this.estimateSize(cache.value) ?? 0
-    })
+      stats.estimatedSize += await this.estimateSize(cache.value) ?? 0
+    }
     return stats
   }
 
@@ -218,35 +255,53 @@ export class CacheCore<T> {
    * @param value 需要估算大小的数据
    * @returns 估算的数据大小（字节）或 undefined（如果无法估算）
    */
-  private estimateSize(value: T): number | undefined {
+  private async estimateSize(value: T): Promise<number | undefined> {
     try {
       const visited = new WeakSet<object>()
-      const estimate = (item: unknown): number => {
-        if (item instanceof Blob)
-          return item.size
-        if (item instanceof ArrayBuffer || ArrayBuffer.isView(item))
-          return item.byteLength
+      const pending: unknown[] = [value]
+      let estimatedSize = 0
+      let processed = 0
 
-        if (item !== null && typeof item === 'object') {
-          if (visited.has(item))
-            return 0
-          visited.add(item)
+      while (pending.length > 0) {
+        const item = pending.pop()
+        if (item instanceof Blob) {
+          estimatedSize += item.size
+        }
+        else if (item instanceof ArrayBuffer || ArrayBuffer.isView(item)) {
+          estimatedSize += item.byteLength
+        }
+        else if (item !== null && typeof item === 'object') {
+          if (!visited.has(item)) {
+            visited.add(item)
 
-          if ('toJSON' in item && typeof item.toJSON === 'function')
-            return estimate(item.toJSON())
-          if (Array.isArray(item))
-            return item.reduce((total, entry) => total + estimate(entry), 0)
-
-          return Object.entries(item).reduce(
-            (total, [key, entry]) => total + new Blob([key]).size + estimate(entry),
-            0,
-          )
+            if ('toJSON' in item && typeof item.toJSON === 'function') {
+              pending.push(item.toJSON())
+            }
+            else if (Array.isArray(item)) {
+              for (const entry of item)
+                pending.push(entry)
+            }
+            else {
+              for (const [key, entry] of Object.entries(item)) {
+                estimatedSize += utf8Size(key)
+                pending.push(entry)
+              }
+            }
+          }
+        }
+        else {
+          const serialized = JSON.stringify(item)
+          if (serialized !== undefined)
+            estimatedSize += utf8Size(serialized)
         }
 
-        const serialized = JSON.stringify(item)
-        return serialized === undefined ? 0 : new Blob([serialized]).size
+        processed += 1
+        if (processed >= ESTIMATE_YIELD_INTERVAL && pending.length > 0) {
+          processed = 0
+          await yieldToMainThread()
+        }
       }
-      return estimate(value)
+      return estimatedSize
     }
     catch {
       this.logger.warn('无法估算缓存项的大小')

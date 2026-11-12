@@ -11,6 +11,7 @@ const mockStorage = {
   removeItem: vi.fn(),
   clear: vi.fn(),
   iterate: vi.fn(),
+  keys: vi.fn(),
 }
 
 vi.mock('localforage', () => ({
@@ -226,7 +227,7 @@ describe('cacheCore', () => {
   describe('getStats', () => {
     it('returns zero totals for an empty store', async () => {
       const cache = createCache({ enableQuotaManagement: false })
-      mockStorage.iterate.mockImplementationOnce(() => Promise.resolve())
+      mockStorage.keys.mockResolvedValueOnce([])
 
       expect(await cache.getStats()).toEqual({ itemCount: 0, estimatedSize: 0 })
     })
@@ -238,16 +239,16 @@ describe('cacheCore', () => {
         view: new Uint16Array(4),
         data: new DataView(new ArrayBuffer(12), 2, 3),
       }
-      mockStorage.iterate.mockImplementationOnce((callback: (value: unknown) => void) => {
-        callback({ value, size: 1, createdAt: 1, updatedAt: 1 })
-        callback({ value: new Blob(['abc']), createdAt: 1, updatedAt: 1 })
-        return Promise.resolve()
-      })
+      mockStorage.keys.mockResolvedValueOnce(['first', 'second'])
+      mockStorage.getItem
+        .mockResolvedValueOnce({ value, size: 1, createdAt: 1, updatedAt: 1 })
+        .mockResolvedValueOnce({ value: new Blob(['abc']), createdAt: 1, updatedAt: 1 })
 
       const stats = await cache.getStats()
       expect(stats.itemCount).toBe(2)
       expect(stats.estimatedSize).toBe(45)
-      expect(mockStorage.getItem).not.toHaveBeenCalled()
+      expect(mockStorage.getItem).toHaveBeenNthCalledWith(1, 'first')
+      expect(mockStorage.getItem).toHaveBeenNthCalledWith(2, 'second')
       expect(mockStorage.setItem).not.toHaveBeenCalled()
     })
 
@@ -255,18 +256,45 @@ describe('cacheCore', () => {
       const cache = createCache()
       const value: { blob: Blob, self?: unknown } = { blob: new Blob(['hello']) }
       value.self = value
-      mockStorage.iterate.mockImplementationOnce((callback: (value: unknown) => void) => {
-        callback({ value, createdAt: 1, updatedAt: 1 })
-        return Promise.resolve()
-      })
+      mockStorage.keys.mockResolvedValueOnce(['circular'])
+      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
 
       expect((await cache.getStats()).estimatedSize).toBeGreaterThanOrEqual(5)
     })
 
-    it('propagates iteration failures', async () => {
+    it('skips entries removed after listing keys', async () => {
+      const cache = createCache()
+      mockStorage.keys.mockResolvedValueOnce(['removed', 'kept'])
+      mockStorage.getItem
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ value: 'value', createdAt: 1, updatedAt: 1 })
+
+      expect(await cache.getStats()).toEqual({ itemCount: 1, estimatedSize: 7 })
+    })
+
+    it('yields while estimating a large single entry', async () => {
+      const cache = createCache()
+      const value = Array.from({ length: 3000 }, (_, index) => ({
+        folder: `folder-${index}`,
+        filename: `actor-${index}.jpg`,
+        timestamp: index,
+      }))
+      mockStorage.keys.mockResolvedValueOnce(['large'])
+      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
+      let timerRan = false
+      setTimeout(() => timerRan = true, 0)
+
+      const stats = await cache.getStats()
+
+      expect(timerRan).toBe(true)
+      expect(stats.itemCount).toBe(1)
+      expect(stats.estimatedSize).toBeGreaterThan(0)
+    })
+
+    it('propagates storage failures', async () => {
       const cache = createCache()
       const error = new Error('storage unavailable')
-      mockStorage.iterate.mockRejectedValueOnce(error)
+      mockStorage.keys.mockRejectedValueOnce(error)
 
       await expect(cache.getStats()).rejects.toBe(error)
     })
