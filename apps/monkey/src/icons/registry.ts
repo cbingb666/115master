@@ -97,7 +97,7 @@ export const I = {
   WINDOW: 'ion:desktop',
   QUALITY: 'ion:disc',
   ARROW_DOWN: 'ion:arrow-down',
-  SORT: 'ion:options',
+  SORT: 'ion:swap-vertical-outline',
   FILTER: 'ion:funnel-outline',
   BACK_DIR_ARROW: 'ion:arrow-back-circle',
 
@@ -155,21 +155,12 @@ export const I = {
   STAR: 'ion:star-outline',
 
   // === 排序 ===
-  SORT_CREATED: 'custom:sort-created',
-  SORT_CREATED_ASC: 'custom:sort-created-asc',
-  SORT_CREATED_DESC: 'custom:sort-created-desc',
-  SORT_UPDATED: 'custom:sort-updated',
-  SORT_UPDATED_ASC: 'custom:sort-updated-asc',
-  SORT_UPDATED_DESC: 'custom:sort-updated-desc',
-  SORT_OPENED: 'custom:sort-opened',
-  SORT_OPENED_ASC: 'custom:sort-opened-asc',
-  SORT_OPENED_DESC: 'custom:sort-opened-desc',
-  SORT_NAME: 'custom:sort-name',
-  SORT_NAME_ASC: 'custom:sort-name-asc',
-  SORT_NAME_DESC: 'custom:sort-name-desc',
-  SORT_SIZE: 'custom:sort-size',
-  SORT_SIZE_ASC: 'custom:sort-size-asc',
-  SORT_SIZE_DESC: 'custom:sort-size-desc',
+  SORT_CREATED: 'ion:time-outline',
+  SORT_UPDATED: 'ion:create-outline',
+  SORT_OPENED: 'ion:folder-open-outline',
+  SORT_NAME: 'ion:text-outline',
+  SORT_SIZE_MIN: 'custom:sort-file-size-min',
+  SORT_SIZE_MAX: 'custom:sort-file-size-max',
 } as const
 
 export type IconValue = (typeof I)[keyof typeof I]

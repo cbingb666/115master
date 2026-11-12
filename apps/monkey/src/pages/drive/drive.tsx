@@ -491,7 +491,7 @@ const Drive = defineComponent({
               class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left"
               onClick={() => more.value = 'sort'}
             >
-              <Icon class="ui-text-muted text-lg" name={sort.value.icon} aria-hidden="true" />
+              <Icon class="ui-text-muted text-lg" name={I.SORT} aria-hidden="true" />
               <span class="flex-1 text-sm">排序</span>
               <span class="ui-text-muted text-sm">{sort.value.name}</span>
               <Icon class="ui-text-muted" name={I.RIGHT} aria-hidden="true" />
@@ -528,7 +528,7 @@ const Drive = defineComponent({
                 class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                 onClick={() => more.value = 'sort'}
               >
-                <Icon class="text-base-content/70 text-lg" name={sort.value.icon} />
+                <Icon class="text-base-content/70 text-lg" name={I.SORT} />
                 <span class="flex-1 text-sm">排序</span>
                 <span class="text-base-content/50 text-sm">{sort.value.name}</span>
                 <Icon class="text-base-content/40" name={I.RIGHT} />

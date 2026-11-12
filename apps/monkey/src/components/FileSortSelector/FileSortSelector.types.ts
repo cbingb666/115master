@@ -6,7 +6,6 @@ export interface Sort {
   order: Share.Base.Sorter['o']
   asc: Share.Base.Sorter['asc']
   typeIcon: IconValue
-  icon: IconValue
 }
 
 export interface Filter {

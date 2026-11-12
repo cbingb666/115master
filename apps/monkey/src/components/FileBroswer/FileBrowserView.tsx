@@ -453,7 +453,7 @@ const FileBrowserView = defineComponent({
                           class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                           onClick={() => page.value = 'sort'}
                         >
-                          <Icon class="text-base-content/70 text-lg" name={currentSort.value.icon} />
+                          <Icon class="text-base-content/70 text-lg" name={I.SORT} />
                           <span class="flex-1 text-sm">排序</span>
                           <span class="text-base-content/50 text-sm">{currentSort.value.name}</span>
                           <Icon class="text-base-content/40" name={I.RIGHT} />

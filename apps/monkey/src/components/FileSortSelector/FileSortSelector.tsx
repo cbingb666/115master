@@ -55,10 +55,6 @@ const FileSortSelector = defineComponent({
       return current.value.name
     })
 
-    const sortField = computed(() => {
-      return current.value?.icon ?? I.SORT
-    })
-
     return () => (
       <ResponsivePanel title="请选择排序方式">
         {{
@@ -76,7 +72,7 @@ const FileSortSelector = defineComponent({
                     props.fc_mix === 0
                     && <div class="bg-primary absolute top-0 -left-1 size-1.5 -translate-y-1/2 rounded-full" />
                   }
-                  <Icon class="text-xl" name={sortField.value} />
+                  <Icon class="text-xl" name={I.SORT} />
                 </span>
               </Button>
             </Tooltip>
