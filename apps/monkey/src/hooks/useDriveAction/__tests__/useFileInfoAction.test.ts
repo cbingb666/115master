@@ -5,15 +5,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
 import { useFileInfoAction } from '../useFileInfoAction'
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn(), getFilesVideo: vi.fn(), push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ open: vi.fn(), getFileInfo: vi.fn(), getFilesVideo: vi.fn(), getFilesImage: vi.fn(), push: vi.fn() }))
 vi.mock('@/app/modal', () => ({ useAppModal: () => ({ open: mocks.open }) }))
 vi.mock('@/app/router', () => ({ router: { push: mocks.push } }))
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: mocks.getFileInfo }, video: { getFilesVideo: mocks.getFilesVideo } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: mocks.getFileInfo }, video: { getFilesVideo: mocks.getFilesVideo }, image: { getFilesImage: mocks.getFilesImage } } }))
 
 const apps: ReturnType<typeof createApp>[] = []
 const views: HTMLDivElement[] = []
+const images: HTMLImageElement[] = []
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubGlobal('Image', class {
+    constructor() {
+      const image = document.createElement('img')
+      images.push(image)
+      return image
+    }
+  })
   mocks.open.mockImplementation((options: AppModalOpenOptions) => {
     const host = document.createElement('div')
     const app = createApp({ render: () => typeof options.content === 'function' ? options.content() : options.content })
@@ -30,6 +38,132 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   views.splice(0)
+  images.splice(0)
+  vi.unstubAllGlobals()
+})
+
+function finishImage(image: HTMLImageElement, width = 4032, height = 3024) {
+  Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } })
+  image.dispatchEvent(new Event('load'))
+}
+
+it('reads original image dimensions and preserves captured image identity', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1, pick_code: 'server-image', file_size: '1024' } })
+  mocks.getFilesImage.mockResolvedValue({ state: true, data: { source_url: 'https://example.com/original.jpg', url: 'https://example.com/preview.jpg' } })
+  const { action } = setup()
+  const target = { id: '1', n: '照片.JPG', fc: 1 as const, ico: 'JPG', pc: 'captured' }
+  action.showInfo(target)
+  target.pc = 'other'
+  await vi.waitFor(() => expect(images).toHaveLength(1))
+  expect(images[0]!.src).toBe('https://example.com/original.jpg')
+  expect(views[0]!.textContent).toContain('正在读取图片信息…')
+  finishImage(images[0]!)
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('4032 × 3024 px'))
+  expect(views[0]!.textContent).toContain('JPEG 图片')
+  expect(views[0]!.textContent).toContain('1 KB')
+  expect(mocks.getFilesImage).toHaveBeenCalledWith({ pickcode: 'server-image' }, expect.any(AbortSignal))
+})
+
+it('ignores preview-only URLs for dimensions and retries only image information', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  mocks.getFilesImage.mockResolvedValueOnce({ state: true, data: { url: 'https://example.com/thumbnail.jpg' } })
+    .mockResolvedValueOnce({ state: true, data: { origin_url: 'https://example.com/original.jpg' } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '照片.jpg', fc: 1, pc: 'image' })
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('未提供原图地址'))
+  expect(images).toHaveLength(0)
+  expect(views[0]!.querySelector('img')).toBeNull()
+  expect(views[0]!.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  views[0]!.querySelector<HTMLButtonElement>('[aria-label="重试读取图片信息"]')!.click()
+  await vi.waitFor(() => expect(images).toHaveLength(1))
+  finishImage(images[0]!)
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('4032 × 3024 px'))
+  expect(mocks.getFileInfo).toHaveBeenCalledOnce()
+  expect(mocks.getFilesImage).toHaveBeenCalledTimes(2)
+})
+
+it('falls back to the uncompressed image after a source decode failure', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  mocks.getFilesImage.mockResolvedValue({ state: true, data: { source_url: 'https://example.com/source.heic', origin_url: 'https://example.com/original.jpg' } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '照片.heic', fc: 1, pc: 'image' })
+  await vi.waitFor(() => expect(images).toHaveLength(1))
+  images[0]!.dispatchEvent(new Event('error'))
+  await vi.waitFor(() => expect(images).toHaveLength(2))
+  finishImage(images[1]!)
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('4032 × 3024 px'))
+  expect(views[0]!.querySelector('img')).toBeNull()
+})
+
+it('recognizes a thumbnail without an extension and uses the captured list pickcode', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  mocks.getFilesImage.mockResolvedValue({ state: true, data: { source_url: 'https://example.com/image' } })
+  const { action } = setup()
+  action.showItemInfo({ fid: 'image', n: '图片', fc: 1, u: 'https://example.com/thumb', pc: 'captured' } as Parameters<typeof action.showItemInfo>[0])
+  await vi.waitFor(() => expect(images).toHaveLength(1))
+  finishImage(images[0]!)
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('4032 × 3024 px'))
+  expect(mocks.getFilesImage).toHaveBeenCalledWith({ pickcode: 'captured' }, expect.any(AbortSignal))
+  expect(views[0]!.querySelector('[data-app-file-info-field="类型"]')?.textContent).toBe('图片')
+})
+
+it('does not start decoding when image metadata arrives after closing', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  let finish: (value: unknown) => void = () => {}
+  mocks.getFilesImage.mockImplementation(() => new Promise(resolve => finish = resolve))
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '照片.jpg', fc: 1, pc: 'image' })
+  await vi.waitFor(() => expect(mocks.getFilesImage).toHaveBeenCalledOnce())
+  action.closeInfo()
+  finish({ state: true, data: { source_url: 'https://example.com/original.jpg' } })
+  await Promise.resolve()
+  expect(images).toHaveLength(0)
+})
+
+it('keeps basic image attributes when the pickcode is missing', async () => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1, file_size: '1024' } })
+  const { action } = setup()
+  action.showInfo({ id: '1', n: '照片.jpg', fc: 1 })
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain('缺少图片提取码'))
+  expect(views[0]!.textContent).toContain('1 KB')
+  expect(views[0]!.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  expect(mocks.getFilesImage).not.toHaveBeenCalled()
+})
+
+it.each(['close', 'inactive', 'unmount', 'replace'] as const)('cancels image decoding and ignores late dimensions on %s', async (event) => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: 1 } })
+  mocks.getFilesImage.mockResolvedValue({ state: true, data: { source_url: 'https://example.com/original.jpg', origin_url: 'https://example.com/fallback.jpg' } })
+  const context = setup()
+  context.action.showInfo({ id: '1', n: '照片.jpg', fc: 1, pc: 'image' })
+  await vi.waitFor(() => expect(images).toHaveLength(1))
+  const signal = mocks.getFilesImage.mock.calls[0]![1] as AbortSignal
+  if (event === 'close')
+    context.action.closeInfo()
+  if (event === 'inactive')
+    context.active.value = false
+  if (event === 'unmount')
+    context.app.unmount()
+  if (event === 'replace')
+    context.action.showInfo({ id: '2', n: '其他.txt', fc: 1 })
+  expect(signal.aborted).toBe(true)
+  expect(images[0]!.getAttribute('src')).toBeNull()
+  finishImage(images[0]!)
+  await Promise.resolve()
+  expect(views[0]!.textContent).not.toContain('4032 × 3024')
+  expect(images).toHaveLength(1)
+})
+
+it.each([
+  { id: '1', n: '目录.jpg', fc: 0 as const, ico: 'jpg', u: 'https://example.com/cover.jpg' },
+  { id: '2', n: '视频.mp4', fc: 1 as const, iv: 1, u: 'https://example.com/cover.jpg' },
+  { id: '3', n: '文档.txt', fc: 1 as const },
+])('does not request image data for folders, videos or ordinary files: $n', async (item) => {
+  mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: item.fc } })
+  const { action } = setup()
+  action.showInfo(item)
+  await vi.waitFor(() => expect(views[0]!.textContent).toContain(item.fc === 0 ? '文件夹 ID' : '文件 ID'))
+  expect(mocks.getFilesImage).not.toHaveBeenCalled()
+  expect(views[0]!.textContent).not.toContain('像素尺寸')
 })
 
 function setup() {

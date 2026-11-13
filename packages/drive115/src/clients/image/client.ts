@@ -34,11 +34,11 @@ export class ImageApiClient extends BaseApiClient {
   }
 
   /** 获取图片 */
-  async getFilesImage(params: Req.GetFilesImage): Promise<Drive115Response<Res.GetFilesImage>> {
+  async getFilesImage(params: Req.GetFilesImage, signal?: AbortSignal): Promise<Drive115Response<Res.GetFilesImage>> {
     return this.handle<Res.GetFilesImage>(
       this.fetchRequest.get(
         new URL('/files/image', URL_115.WEB_API).href,
-        { params },
+        { params, signal },
       ).then(r => r.json()),
     )
   }

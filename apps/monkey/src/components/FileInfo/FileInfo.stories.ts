@@ -123,6 +123,56 @@ export const VideoFailed = Video.extend({
   }),
 })
 
+const imageData = { width: 1200, height: 900 }
+
+export const Image = meta.story({
+  name: '图片属性',
+  args: {
+    item: { id: '4', n: '山间风景.svg', fc: 1, ico: 'svg' },
+    state: { loading: false, data: { ...data, file_name: '山间风景.svg' }, image: { loading: false, data: imageData } },
+  },
+})
+
+Image.test('shows image attributes without a preview', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByText('1200 × 900 px')).toBeVisible()
+  await expect(canvas.getByText('SVG 图片')).toBeVisible()
+  await expect(canvas.queryByRole('img')).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('button', { name: '查看大图' })).not.toBeInTheDocument()
+})
+
+export const ImageLoading = Image.extend({
+  name: '读取图片属性',
+  args: { state: { loading: false, data: { ...data, file_name: '山间风景.svg' }, image: { loading: true } } },
+})
+
+export const ImageFailed = Image.extend({
+  name: '图片属性失败与重试',
+  parameters: { controls: { disable: true } },
+  args: { state: { loading: false, data: { ...data, file_name: '山间风景.svg' }, image: { loading: false, error: '无法读取原图，请重试' } } },
+  render: args => ({
+    components: { FileInfo },
+    setup() {
+      const state = reactive<FileInfoState>({ ...args.state, image: { ...args.state.image! } })
+      const retry = () => Object.assign(state.image!, { error: undefined, data: imageData })
+      return { args, state, retry }
+    },
+    template: '<div class="mx-auto max-w-3xl p-4"><FileInfo :item="args.item" :state="state" @retry-image="retry" /></div>',
+  }),
+})
+
+ImageFailed.test('recovers image details without losing basic attributes or changing panel height', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const height = canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height
+  await expect(canvas.getByText('山间风景.svg')).toBeVisible()
+  await expect(canvas.getByRole('alert')).toHaveTextContent('无法读取原图，请重试')
+  await userEvent.click(canvas.getByRole('button', { name: '重试读取图片信息' }))
+  await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
+  await expect(canvas.getByText('1200 × 900 px')).toBeVisible()
+  await expect(canvas.queryByRole('img')).not.toBeInTheDocument()
+  await expect(canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height).toBe(height)
+})
+
 VideoFailed.test('retries video attributes while preserving file details and height', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const height = canvas.getByRole('region', { name: '文件属性' }).getBoundingClientRect().height

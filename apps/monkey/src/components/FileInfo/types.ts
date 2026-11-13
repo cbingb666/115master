@@ -8,12 +8,18 @@ export interface FileInfoTarget {
   ico?: string
   iv?: number
   pc?: string
+  u?: string
 }
 
 export interface FileInfoState {
   loading: boolean
   data?: Api.FileApi.Res.FileInfoData
   error?: string
+  image?: {
+    loading: boolean
+    data?: { width?: number, height?: number }
+    error?: string
+  }
   video?: {
     loading: boolean
     data?: Pick<Api.VideoApi.Res.FilesVideo, 'play_long' | 'width' | 'height'>
