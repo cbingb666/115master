@@ -53,7 +53,6 @@ import MagnetDownload from './components/MagnetDownload'
 import MovieInfo from './components/MovieInfo/index'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
-import VideoSourceStatus from './components/VideoSourceStatus'
 import { useDataFileInfo } from './data/useDataFileInfo'
 import { useDataHistory } from './data/useDataHistory'
 import { useMark } from './data/useDataMark'
@@ -540,12 +539,9 @@ export default defineComponent({
       await DataPlaylist.execute(0, res.parent_id)
     }
 
-    let sourceActive = () => false
-
-    /** 加载视频源与缩略图，供首次进入和失败重试共用。 */
     async function loadSources(
-      pickCode = params.pickCode.value,
-      active = sourceActive,
+      pickCode: string,
+      active: () => boolean,
     ) {
       if (!pickCode || !active())
         return
@@ -711,7 +707,6 @@ export default defineComponent({
           if (!newPickCode)
             return
           let active = true
-          sourceActive = () => active
           onCleanup(() => {
             active = false
           })
@@ -926,13 +921,6 @@ export default defineComponent({
                   </Drawer>
                 ),
               }}
-            />
-            <VideoSourceStatus
-              class={['ui-z-raised absolute max-w-[calc(100%-2rem)]', DataVideoSources.list.value.length ? 'top-24 right-4 max-w-sm' : 'mx-4']}
-              errors={DataVideoSources.errors.value}
-              available={DataVideoSources.list.value.length > 0}
-              loading={DataVideoSources.loading.value}
-              onRetry={() => loadSources()}
             />
           </div>
         </div>

@@ -15,15 +15,11 @@ const logger = appLogger.sub('useDataVideoSources')
 /** 视频源 */
 export function useDataVideoSources() {
   const list = ref<VideoSource[]>([])
-  const errors = ref<string[]>([])
-  const loading = ref(false)
   let controller: AbortController | undefined
 
   const clear = () => {
     controller?.abort()
     list.value = []
-    errors.value = []
-    loading.value = false
   }
   tryOnScopeDispose(clear)
 
@@ -31,7 +27,6 @@ export function useDataVideoSources() {
     clear()
     const current = new AbortController()
     controller = current
-    loading.value = true
 
     const [download, m3u8List] = await Promise.allSettled([
       drive115.video.getFileDownloadUrl(pickCode),
@@ -71,12 +66,10 @@ export function useDataVideoSources() {
         if (current.signal.aborted)
           return
         logger.error('设置原画 Cookie 失败')
-        errors.value.push('原画授权失败，请检查浏览器和油猴版本后重试')
       }
     }
     else {
       logger.error('获取下载地址失败')
-      errors.value.push('获取原画下载地址失败')
     }
 
     if (m3u8List.status === 'fulfilled') {
@@ -94,17 +87,11 @@ export function useDataVideoSources() {
     }
     else {
       logger.error('m3u8 获取失败')
-      errors.value.push('获取视频流失败')
     }
-    if (!list.value.length && !errors.value.length)
-      errors.value.push('没有可用的视频源')
-    loading.value = false
   }
 
   return {
     list,
-    errors,
-    loading,
     fetch,
     clear,
   }

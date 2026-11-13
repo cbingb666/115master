@@ -64,7 +64,7 @@ it.each([
   { cleanup: 'clear', settle: 'reject' },
   { cleanup: 'dispose', settle: 'resolve' },
   { cleanup: 'dispose', settle: 'reject' },
-] as const)('认证等待期间 $cleanup 后，不再发布旧源或旧错误：$settle', async ({ cleanup, settle }) => {
+] as const)('认证等待期间 $cleanup 后，不再发布旧源：$settle', async ({ cleanup, settle }) => {
   const cookie = deferred<void>()
   api.cookie.mockReturnValueOnce(cookie.promise)
   api.download.mockResolvedValueOnce({ url: { url: 'https://video.example/A.mp4', auth_cookie: { name: 'auth', value: 'test', expire: 1 } } })
@@ -91,10 +91,9 @@ it.each([
   expect(sources.list.value.map(source => source.url)).toEqual(cleanup === 'clear'
     ? ['https://video.example/B.mp4', 'https://video.example/B.m3u8']
     : [])
-  expect(sources.errors.value).toEqual([])
 })
 
-it('旧视频的下载和转码请求失败不会污染当前视频的源或错误', async () => {
+it('旧视频的下载和转码请求失败不会污染当前视频的源', async () => {
   const download = deferred<never>()
   const hls = deferred<never>()
   api.download.mockReturnValueOnce(download.promise)
@@ -109,7 +108,6 @@ it('旧视频的下载和转码请求失败不会污染当前视频的源或错�
   await previous
 
   expect(sources.list.value.map(source => source.url)).toEqual(['https://video.example/B.mp4'])
-  expect(sources.errors.value).toEqual([])
 })
 
 it.each(['download', 'hls'] as const)('当前视频的 $0 请求失败时，仍保留另一种可用源', async (failed) => {
@@ -121,8 +119,5 @@ it.each(['download', 'hls'] as const)('当前视频的 $0 请求失败时，仍�
 
   expect(sources.list.value.map(source => source.url)).toEqual([
     failed === 'download' ? 'https://video.example/A.m3u8' : 'https://video.example/A.mp4',
-  ])
-  expect(sources.errors.value).toEqual([
-    failed === 'download' ? '获取原画下载地址失败' : '获取视频流失败',
   ])
 })
