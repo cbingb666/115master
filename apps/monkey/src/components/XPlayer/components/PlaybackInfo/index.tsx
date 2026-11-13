@@ -8,6 +8,19 @@ import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 import PlaybackOverview from './PlaybackOverview'
 
+/** MP4 编辑列表等元数据包含嵌套 BigInt；单项无法格式化时仍保留面板其余内容。 */
+function formatMetadataValue(value: unknown): string {
+  try {
+    if (value !== null && typeof value === 'object') {
+      return JSON.stringify(value, (_key, item: unknown) => typeof item === 'bigint' ? String(item) : item, 2) ?? ''
+    }
+    return toDisplayString(value)
+  }
+  catch {
+    return '无法显示此项'
+  }
+}
+
 export default defineComponent({
   name: 'PlaybackInfo',
   setup() {
@@ -243,10 +256,10 @@ export default defineComponent({
 
       // 元数据
       if (stream.metadata) {
-        const metadata = stream.metadata as Record<string, string>
+        const metadata = stream.metadata as Record<string, unknown>
         Object.entries(metadata).forEach(([key, value]) => {
           const labels: Record<string, string> = { title: '标题', language: '语言' }
-          properties[labels[key] ?? key] = value
+          properties[labels[key] ?? key] = formatMetadataValue(value)
         })
       }
 

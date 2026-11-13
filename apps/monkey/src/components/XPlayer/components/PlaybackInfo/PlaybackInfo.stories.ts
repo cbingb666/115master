@@ -21,7 +21,7 @@ const mp4Details: Mp4PlaybackDetails = {
   network: { bytes: 1048576, durationMs: 800, bytesPerSecond: 1310720 },
 }
 
-const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'native' | 'shortAddress' | 'loading' | 'hls' | 'waiting' | 'buffering' | 'mp4' | 'mp4Partial' | 'mp4Buffers', runtimeInfo?: AvPlayerRuntimeInfo } }>().meta({
+const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'structuredMetadata' | 'error' | 'native' | 'shortAddress' | 'loading' | 'hls' | 'waiting' | 'buffering' | 'mp4' | 'mp4Partial' | 'mp4Buffers', runtimeInfo?: AvPlayerRuntimeInfo } }>().meta({
   title: 'UI/XPlayer/PlaybackInfo',
   component: PlaybackInfo,
   tags: ['autodocs', 'test'],
@@ -35,6 +35,17 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
     setup() {
       const playbackInfo = usePlaybackInfo()
       playbackInfo.visible.value = true
+      const isMp4Source = args.scenario.startsWith('mp4') || args.scenario === 'structuredMetadata'
+      const metadata: Record<string, unknown> = { title: '主画面' }
+      if (args.scenario === 'structuredMetadata') {
+        const circular: Record<string, unknown> = {}
+        circular.self = circular
+        Object.assign(metadata, {
+          elst: [{ segmentDuration: 9007199254740993n, mediaTime: -1n, mediaRate: 1, mediaRateFraction: 0 }],
+          unreadable: circular,
+          encoder: '示例编码器',
+        })
+      }
       /** 仅提供面板读取的上下文，避免初始化播放器和访问真实媒体。 */
       const core = args.scenario === 'empty'
         ? undefined
@@ -58,7 +69,7 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
             streams: ['loading', 'error'].includes(args.scenario)
               ? []
               : [
-                  { id: 0, mediaType: 'Video', metadata: { title: '主画面' }, codecparProxy: { codecId: 27 } },
+                  { id: 0, mediaType: 'Video', metadata, codecparProxy: { codecId: 27 } },
                   { id: 1, mediaType: 'Audio', metadata: { language: 'zh' }, codecparProxy: { codecId: 86018, chLayout: { nbChannels: 2 } } },
                   { id: 2, mediaType: 'Audio', metadata: { title: '备用音轨', language: 'en' }, codecparProxy: { codecId: 86018 } },
                 ],
@@ -82,10 +93,10 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
         source: { current: ref(args.scenario === 'empty'
           ? null
           : {
-              name: args.scenario.startsWith('mp4') ? '示例视频.mp4' : '示例视频 · 长片名与多音轨测试.mkv',
+              name: isMp4Source ? '示例视频.mp4' : '示例视频 · 长片名与多音轨测试.mkv',
               type: args.scenario === 'hls' ? 'hls' : 'auto',
-              extension: args.scenario.startsWith('mp4') ? 'mp4' : args.scenario === 'hls' ? 'm3u8' : 'mkv',
-              url: args.scenario === 'shortAddress' ? 'https://example.test/v.mp4' : sourceUrl,
+              extension: isMp4Source ? 'mp4' : args.scenario === 'hls' ? 'm3u8' : 'mkv',
+              url: args.scenario === 'structuredMetadata' ? 'https://media.example.test/video.mp4' : args.scenario === 'shortAddress' ? 'https://example.test/v.mp4' : sourceUrl,
             }) },
       } as unknown as PlayerContext)
       return { playbackInfo }
@@ -97,6 +108,7 @@ const meta = preview.type<{ args: { scenario: 'empty' | 'playing' | 'error' | 'n
 export const Default = meta.story({ name: '未加载视频' })
 export const Loading = meta.story({ name: '等待视频加载', args: { scenario: 'loading' } })
 export const Playing = meta.story({ name: '多媒体流与长地址', args: { scenario: 'playing', runtimeInfo: { mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' }, audioDecoder: { backend: 'wasm', wasm: { variant: 'simd', variantSource: 'metadata', threadCount: 1 } }, videoRenderer: 'webgpu', workers: { videoDecoder: true, audioDecoder: true, videoRenderer: true } } } })
+export const StructuredMetadata = meta.story({ name: '结构化媒体元数据', args: { scenario: 'structuredMetadata' } })
 export const LoadError = meta.story({ name: '加载失败', args: { scenario: 'error' } })
 export const ShortAddress = meta.story({ name: '单行视频地址', args: { scenario: 'shortAddress' } })
 export const Hls = meta.story({ name: 'HLS 播放信息', args: { scenario: 'hls' } })
@@ -108,6 +120,25 @@ export const SoftwareDecoding = meta.story({ name: 'AVPlayer 软解', args: { sc
 export const SoftwarePreference = meta.story({ name: 'WebCodecs 软件优先', args: { scenario: 'playing', runtimeInfo: { mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-software' }, videoRenderer: 'canvas2d' } } })
 export const UnknownDecoding = meta.story({ name: 'AVPlayer 解码方式未知', args: { scenario: 'playing', runtimeInfo: { mode: 'custom', videoDecoder: { backend: 'unknown' } } } })
 export const RuntimePending = meta.story({ name: 'AVPlayer 启动中的内核信息', args: { scenario: 'waiting', runtimeInfo: { mode: 'unknown' } } })
+
+StructuredMetadata.test('keeps playback information readable with structured metadata', async ({ canvasElement }) => {
+  const page = within(document.body)
+  const dialog = await page.findByRole('dialog', { name: '播放信息' })
+  await waitFor(() => expect(dialog).toBeVisible())
+  const streams = within(within(dialog).getByRole('region', { name: '媒体流' }))
+  const editList = streams.getByText(/"segmentDuration": "9007199254740993"/)
+  await expect(editList).toBeVisible()
+  await expect(editList).toHaveTextContent('"mediaTime": "-1"')
+  await expect(streams.getByText('主画面')).toBeVisible()
+  await expect(streams.getByText('示例编码器')).toBeVisible()
+  await expect(streams.getByText('无法显示此项')).toBeVisible()
+  await expect(within(dialog).getByRole('region', { name: '内核信息' })).toBeVisible()
+
+  await userEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+  await waitFor(() => expect(page.queryByRole('dialog', { name: '播放信息' })).not.toBeInTheDocument())
+  await userEvent.click(within(canvasElement).getByRole('button', { name: '打开播放信息' }))
+  await waitFor(() => expect(page.getByRole('dialog', { name: '播放信息' })).toBeVisible())
+})
 
 RuntimePending.test('shows the raw runtime state while playback and statistics are not ready', async () => {
   const dialog = await within(document.body).findByRole('dialog', { name: '播放信息' })
