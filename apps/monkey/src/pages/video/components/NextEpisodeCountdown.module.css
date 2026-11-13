@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .ring {
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--remaining));
@@ -13,7 +15,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .ring {
     animation: none;
   }

@@ -996,58 +996,56 @@ const Drive = defineComponent({
       )
     }
 
-    function renderList(dragging: boolean) {
-      if (isSearch.value && (store.error || (!store.loading && store.total === 0))) {
-        const feedback = store.error ? errorFeedback(store.error) : undefined
-        return (
-          <div class="drive-search-recovery flex flex-1 flex-col items-center justify-center gap-4 px-(--main-content-gutter) pt-6 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pb-20">
-            {store.error
-              ? (
-                  <>
-                    <StatusFeedback
-                      status={issue.value ? 'info' : 'error'}
-                      size={short.value ? 'xs' : 'sm'}
-                      padded={false}
-                      class="max-w-lg wrap-anywhere"
-                      message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
-                    />
-                    <div class="flex flex-col items-center gap-2">
-                      <div class="flex flex-wrap justify-center gap-2">
-                        {!issue.value && <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={() => { void store.refresh() }}>重试搜索</Button>}
-                        <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
-                      </div>
-                      {!issue.value && feedback?.onDetail && <Button variant="link" size="xs" class="ui-text-muted min-h-11 font-normal sm:min-h-8" onClick={feedback.onDetail}>{feedback.detailLabel}</Button>}
+    function renderSearchRecovery() {
+      const feedback = store.error ? errorFeedback(store.error) : undefined
+      return (
+        <div class="drive-search-recovery flex flex-1 flex-col items-center justify-center gap-4 px-(--main-content-gutter) pt-6 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pb-20">
+          {store.error
+            ? (
+                <>
+                  <StatusFeedback
+                    status={issue.value ? 'info' : 'error'}
+                    size={short.value ? 'xs' : 'sm'}
+                    padded={false}
+                    class="max-w-lg wrap-anywhere"
+                    message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
+                  />
+                  <div class="flex flex-col items-center gap-2">
+                    <div class="flex flex-wrap justify-center gap-2">
+                      {!issue.value && <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={() => { void store.refresh() }}>重试搜索</Button>}
+                      <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
                     </div>
-                  </>
-                )
-              : (
-                  <Empty description="没有找到匹配的文件" size="lg" showImage={!short.value} class="max-w-lg p-0">
-                    {{
-                      icon: () => <Icon name={I.SEARCH} aria-hidden="true" />,
-                      default: () => (
-                        <div class="flex flex-col items-center gap-4">
-                          <p class="ui-text-muted text-center text-sm">{filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}</p>
-                          <div class="flex flex-wrap justify-center gap-2">
-                            <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
-                            {store.nav.cid !== '0' && (
-                              <Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
-                            )}
-                          </div>
+                    {!issue.value && feedback?.onDetail && <Button variant="link" size="xs" class="ui-text-muted min-h-11 font-normal sm:min-h-8" onClick={feedback.onDetail}>{feedback.detailLabel}</Button>}
+                  </div>
+                </>
+              )
+            : (
+                <Empty description="没有找到匹配的文件" size="lg" showImage={!short.value} class="max-w-lg p-0">
+                  {{
+                    icon: () => <Icon name={I.SEARCH} aria-hidden="true" />,
+                    default: () => (
+                      <div class="flex flex-col items-center gap-4">
+                        <p class="ui-text-muted text-center text-sm">{filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}</p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                          <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
+                          {store.nav.cid !== '0' && (
+                            <Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
+                          )}
                         </div>
-                      ),
-                    }}
-                  </Empty>
-                )}
-          </div>
-        )
-      }
+                      </div>
+                    ),
+                  }}
+                </Empty>
+              )}
+        </div>
+      )
+    }
+
+    function renderList(dragging: boolean) {
+      const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       return (
         <FileList
-          class="
-            pt-2
-            pb-20
-            data-[view-type=card]:px-(--main-content-gutter)!
-          "
+          class={searchRecovery ? 'flex min-h-0! flex-1 flex-col' : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={props.getScrollElement}
           items={items.value}
@@ -1064,6 +1062,7 @@ const Drive = defineComponent({
           onLoadMore={store.loadMore}
         >
           {{
+            feedback: isSearch.value ? renderSearchRecovery : undefined,
             ...(!isSearch.value && filtered.value && {
               emptyAction: () => <Button variant="soft" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>,
             }),

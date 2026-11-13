@@ -1,8 +1,8 @@
 import type { Ref } from 'vue'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
-import { StatusFeedback } from '@115master/ui'
+import { StatusFeedback, useReducedMotion } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
-import { refManualReset, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
+import { refManualReset, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onUnmounted, shallowRef, toValue, Transition, vShow, watch, withDirectives } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
@@ -57,7 +57,7 @@ export default defineComponent({
 
     /** 是否显示 */
     const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
-    const reducedMotion = usePreferredReducedMotion()
+    const reducedMotion = useReducedMotion()
     const { motionElement, isPresented } = usePreviewMotion()
 
     /** 当前预览是否正在加载 */
@@ -107,7 +107,7 @@ export default defineComponent({
 
       watch([boxVisible, reducedMotion], ([visible, motion]) => {
         const element = motionElement.value
-        if (!element || motion === 'reduce' || typeof element.animate !== 'function') {
+        if (!element || motion || typeof element.animate !== 'function') {
           finish()
           return
         }
@@ -319,7 +319,7 @@ export default defineComponent({
           context.clearRect(centerX - spinnerPadding, centerY - spinnerPadding, spinnerPadding * 2, spinnerPadding * 2)
         }
 
-        const angle = reducedMotion.value === 'reduce' ? 0 : (timestamp % 1000) / 1000 * Math.PI * 2
+        const angle = reducedMotion.value ? 0 : (timestamp % 1000) / 1000 * Math.PI * 2
         context.lineWidth = 2
         context.lineCap = 'round'
         context.strokeStyle = 'rgba(255, 255, 255, 0.25)'
@@ -331,7 +331,7 @@ export default defineComponent({
         context.arc(centerX, centerY, spinnerRadius, angle - Math.PI / 2, angle)
         context.stroke()
 
-        if (reducedMotion.value !== 'reduce')
+        if (!reducedMotion.value)
           animationRequestID = requestAnimationFrame(renderThumbnail)
       }
 
@@ -449,7 +449,7 @@ export default defineComponent({
       <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
         <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom">
           <div class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-            <canvas ref={thumbnailCanvas} class="h-full w-full" role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+            <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
             <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
               {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
             </Transition>

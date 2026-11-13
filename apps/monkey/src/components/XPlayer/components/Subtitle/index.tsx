@@ -17,7 +17,7 @@ export default defineComponent({
       content: [
         'pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer px-6',
         'text-center whitespace-pre-wrap text-white',
-        'transition-transform duration-200 ease-[var(--ui-ease-move)]',
+        'transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
         'rounded-xl hover:underline focus-visible:outline-2 focus-visible:outline-white',
       ],
     })

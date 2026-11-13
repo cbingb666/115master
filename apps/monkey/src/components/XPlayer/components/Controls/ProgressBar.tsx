@@ -32,7 +32,7 @@ export default defineComponent({
       },
       thumb: {
         current:
-          'absolute h-full w-full origin-left bg-white/95 transition-transform duration-100 ease-[var(--ui-ease-settle)]',
+          'absolute h-full w-full origin-left bg-white/95 transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
         dragging: 'transition-none',
         hover: 'pointer-events-none absolute h-full w-full origin-left bg-white/15',
       },

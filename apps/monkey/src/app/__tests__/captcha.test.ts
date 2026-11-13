@@ -2,6 +2,7 @@
 
 import type { DialogCloseReason, ModalHandle } from '@115master/ui'
 import type { App, Component, VNodeChild } from 'vue'
+import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
@@ -80,6 +81,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   document.body.innerHTML = ''
   popupHost = (await import('@115master/ui')).PopupHost
+  setMotionPreference('standard')
 
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () {
@@ -95,6 +97,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  setMotionPreference('system')
 })
 
 describe('captcha dialog', { timeout: 30_000 }, () => {
@@ -181,6 +184,41 @@ describe('captcha dialog', { timeout: 30_000 }, () => {
       sign: 'captcha-sign',
     })
     expect(service.handle.close).toHaveBeenCalledOnce()
+  })
+
+  it('减少动画时已选文字立即可撤回，切换偏好也不会留下不可操作状态', async () => {
+    document.body.innerHTML = '<div id="my-app"></div>'
+    const service = deferred()
+    const captcha = api()
+    mocks.open.mockReturnValue(service.handle)
+    const { showCaptcha } = await import('../captcha')
+    setMotionPreference('reduce')
+    const pending = showCaptcha(captcha)
+    const root = mount(mocks.open.mock.calls[0]?.[0].content)
+    try {
+      await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
+      select(root, [1])
+      await nextTick()
+      const remove = () => root.querySelector<HTMLButtonElement>('[aria-label="删除已选择文字 1"]')
+      expect(remove()?.getAttribute('tabindex')).not.toBe('-1')
+      remove()?.click()
+      await nextTick()
+      expect(root.querySelector('[data-captcha-selected]')).toBeNull()
+
+      setMotionPreference('standard')
+      select(root, [9])
+      await nextTick()
+      setMotionPreference('reduce')
+      await nextTick()
+      expect(remove()?.getAttribute('tabindex')).not.toBe('-1')
+      remove()?.click()
+      await nextTick()
+      expect(root.querySelector('[data-captcha-selected]')).toBeNull()
+    }
+    finally {
+      service.settle('programmatic')
+      await pending
+    }
   })
 
   it('验证失败后展示错误并自动换一组挑战', async () => {

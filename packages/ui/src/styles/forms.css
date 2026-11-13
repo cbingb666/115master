@@ -50,7 +50,7 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .select:not(.select-ghost) {
       transition: none;
     }

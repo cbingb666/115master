@@ -292,7 +292,7 @@ const UploadPanel = defineComponent({
                       : (
                           <button type="button" class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded text-left text-sm font-medium" title={group.name} aria-expanded={!!expanded.value[group.id]} aria-controls={`${id}-files-${group.id}`} aria-label={`${expanded.value[group.id] ? '收起' : '展开'} ${group.name}`} onClick={() => expanded.value[group.id] = !expanded.value[group.id]}>
                             <span class="truncate">{group.name}</span>
-                            <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
+                            <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
                           </button>
                         )}
                     {group.single && (!finished(group.items[0]) || group.items[0].uncertain) && <span class="ui-text-muted shrink-0 text-xs">{label(group.items[0])}</span>}

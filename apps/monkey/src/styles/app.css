@@ -85,6 +85,11 @@
 
 @utility app-animate-slide-in-right {
   animation: app-slide-in-right 0.3s var(--ui-ease-enter);
+
+  @variant motion-reduce {
+    animation: none;
+    transition-property: opacity, color, background-color;
+  }
 }
 
 /* 目录选择器保留主页的主区与侧栏层次，头尾渐变继承实际底色。 */

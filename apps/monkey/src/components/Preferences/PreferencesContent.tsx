@@ -17,6 +17,7 @@ import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
+import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { preferenceStyles } from './preferenceStyles'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
@@ -164,6 +165,12 @@ const PreferencesContent = defineComponent({
                       <span class={preferenceStyles.label}>主题</span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <ThemeToggle />
+                      </span>
+                    </label>
+                    <label class={preferenceStyles.row}>
+                      <span class={preferenceStyles.label}>动画</span>
+                      <span class="w-40 max-w-3/5 shrink-0">
+                        <MotionPreferenceSelect />
                       </span>
                     </label>
                   </div>

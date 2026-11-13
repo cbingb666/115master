@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 /* Loading动画关键帧定义 */
 @keyframes loading-bounce {
   0%,
@@ -15,6 +17,12 @@
 /* Loading动画基础类 */
 .loading-dot-bounce {
   animation: loading-bounce 1.4s infinite var(--ui-ease-standard) both;
+}
+
+@variant motion-reduce {
+  .loading-dot-bounce {
+    @apply ui-loading-feedback;
+  }
 }
 
 /* 延迟动画类 */

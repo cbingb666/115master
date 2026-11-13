@@ -1,6 +1,6 @@
 import type { ModalHandle } from '@115master/ui'
 import type { App, PropType } from 'vue'
-import { Button, Dialog, Image, ModalHost, PopupHost, Tooltip } from '@115master/ui'
+import { bindMotionRoot, Button, Dialog, Image, ModalHost, PopupHost, Tooltip, useReducedMotion } from '@115master/ui'
 import { LayoutGroup, motion, MotionConfig } from 'motion-v'
 import {
   createApp,
@@ -8,6 +8,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  watch,
 } from 'vue'
 import { appModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
@@ -67,6 +68,7 @@ const CaptchaChallenge = defineComponent({
   },
 
   setup(props, { emit }) {
+    const reducedMotion = useReducedMotion()
     const sign = ref('')
     const selected = ref<number[]>([])
     const flying = ref<number[]>([])
@@ -124,8 +126,8 @@ const CaptchaChallenge = defineComponent({
       }
 
       const values = [...selected.value, index]
-      flying.value = values
-      traveling.value = [...traveling.value, index]
+      flying.value = reducedMotion.value ? [] : values
+      traveling.value = reducedMotion.value ? [] : [...traveling.value, index]
       selected.value = values
       error.value = ''
     }
@@ -135,8 +137,8 @@ const CaptchaChallenge = defineComponent({
         return
       const value = selected.value[order]
       const values = selected.value.filter((_, index) => index !== order)
-      flying.value = values
-      traveling.value = traveling.value.filter(index => index !== value)
+      flying.value = reducedMotion.value ? [] : values
+      traveling.value = reducedMotion.value ? [] : traveling.value.filter(index => index !== value)
       selected.value = values
       error.value = ''
     }
@@ -196,6 +198,13 @@ const CaptchaChallenge = defineComponent({
       }
     }
 
+    watch(reducedMotion, (reduced) => {
+      if (reduced) {
+        flying.value = []
+        traveling.value = []
+      }
+    }, { flush: 'sync' })
+
     onMounted(() => void refresh())
     onBeforeUnmount(() => {
       disposed = true
@@ -204,7 +213,7 @@ const CaptchaChallenge = defineComponent({
     })
 
     return () => (
-      <MotionConfig reducedMotion="user">
+      <MotionConfig reducedMotion={reducedMotion.value ? 'always' : 'never'}>
         <LayoutGroup id={`captcha-${challengeNonce.value}`}>
           <div class="flex flex-col pb-1 select-none" data-app-captcha-challenge>
             {sign.value
@@ -273,7 +282,7 @@ const CaptchaChallenge = defineComponent({
                               )}
                               <motion.div
                                 class="relative z-10 size-full overflow-hidden"
-                                layoutId={`character-${index}`}
+                                layoutId={reducedMotion.value ? undefined : `character-${index}`}
                                 transition={selectionSpring}
                                 style={{
                                   borderRadius: 8,
@@ -335,11 +344,11 @@ const CaptchaChallenge = defineComponent({
                                   'size-full overflow-hidden transition-opacity',
                                   !moving && 'group-focus-within:opacity-15 group-hover:opacity-15',
                                 ]}
-                                layoutId={`character-${index}`}
+                                layoutId={reducedMotion.value ? undefined : `character-${index}`}
                                 transition={selectionSpring}
                                 style={{ borderRadius: 8 }}
                                 onLayoutAnimationStart={() => {
-                                  if (!flying.value.includes(index))
+                                  if (!reducedMotion.value && !flying.value.includes(index))
                                     flying.value = [...flying.value, index]
                                 }}
                                 onLayoutAnimationComplete={() => settle(index)}
@@ -494,6 +503,7 @@ function standaloneDialog(api: CaptchaApi) {
     root.dataset.theme = standaloneTheme()
     shadow.append(style, root)
     document.body.append(host)
+    const unbindMotion = bindMotionRoot(root)
 
     let app: App<Element> | undefined
     let settled = false
@@ -505,6 +515,7 @@ function standaloneDialog(api: CaptchaApi) {
       resolve(value)
       queueMicrotask(() => {
         app?.unmount()
+        unbindMotion()
         host.remove()
       })
     }

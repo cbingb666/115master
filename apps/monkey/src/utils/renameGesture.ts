@@ -1,10 +1,14 @@
+import { useReducedMotion } from '@115master/ui'
+import { watch } from 'vue'
+
 export function isRenamePointer(event: MouseEvent) {
   return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
     && (!('pointerType' in event) || event.pointerType !== 'touch')
 }
 
 export async function playRenameRipple(target: HTMLElement, event: MouseEvent) {
-  if (!target.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const reducedMotion = useReducedMotion()
+  if (!target.animate || reducedMotion.value)
     return
 
   const { left, top, width, height } = target.getBoundingClientRect()
@@ -21,7 +25,14 @@ export async function playRenameRipple(target: HTMLElement, event: MouseEvent) {
     { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.28 },
     { clipPath: `circle(${radius}px at ${x}px ${y}px)`, opacity: 0 },
   ], { duration: 280, easing })
-  animation.onfinish = animation.oncancel = () => ripple.remove()
+  const stopMotion = watch(reducedMotion, (reduced) => {
+    if (reduced && animation.playState !== 'idle')
+      animation.finish()
+  }, { flush: 'sync' })
+  animation.onfinish = animation.oncancel = () => {
+    stopMotion()
+    ripple.remove()
+  }
 
   // 打开子弹窗会隐藏目录选择器，留出时间让涟漪先显示。
   await new Promise<void>(resolve => setTimeout(resolve, 100))

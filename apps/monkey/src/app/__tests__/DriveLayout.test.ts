@@ -1137,15 +1137,15 @@ it('文件浏览器切换每页数量回到首页并保存偏好，单页仍可�
   const select = () => dialog.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')
   try {
     pagination.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!.click()
-    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 30, limit: 30 }))
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').slice(-1)[0]?.[0]).toMatchObject({ offset: 30, limit: 30 }))
     select()!.value = '50'
     select()!.dispatchEvent(new Event('change', { bubbles: true }))
-    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 0, limit: 50 }))
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').slice(-1)[0]?.[0]).toMatchObject({ offset: 0, limit: 50 }))
     await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('50'))
     await vi.waitFor(() => expect(select()?.value).toBe('50'))
     select()!.value = '30'
     select()!.dispatchEvent(new Event('change', { bubbles: true }))
-    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').at(-1)?.[0]).toMatchObject({ offset: 0, limit: 30 }))
+    await vi.waitFor(() => expect(api.getFilesWithFallback.mock.calls.filter(([params]) => params.nf === '1').slice(-1)[0]?.[0]).toMatchObject({ offset: 0, limit: 30 }))
     await vi.waitFor(() => expect(localStorage.getItem('115Master_file_page_size')).toBe('30'))
   }
   finally {

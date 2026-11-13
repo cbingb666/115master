@@ -1,4 +1,5 @@
 import type { App } from 'vue'
+import { bindMotionRoot } from '@115master/ui'
 import { defer } from 'lodash'
 import { createApp } from 'vue'
 import ExtInfo from '@/pages/home/components/ExtInfo'
@@ -14,6 +15,7 @@ export class FileItemModExtInfo extends FileItemModBase {
   readonly ENABLE_KEY_IN_USER_SETTING = 'enableFilelistPreview'
 
   private vueApp: App | null = null
+  private disposeMotion: (() => void) | undefined
 
   onLoad() {
     // 如果文件列表类型为网格，则不加载扩展信息
@@ -54,6 +56,7 @@ export class FileItemModExtInfo extends FileItemModBase {
     extInfoDom.className = 'ext-info-root'
     const appRoot = document.getElementById('my-app')
     extInfoDom.setAttribute('data-theme', appRoot?.getAttribute('data-theme') || 'dark')
+    this.disposeMotion = bindMotionRoot(extInfoDom)
     shadowRoot.appendChild(extInfoDom)
 
     /** 创建并挂载 Vue 应用 */
@@ -65,6 +68,7 @@ export class FileItemModExtInfo extends FileItemModBase {
   }
 
   onDestroy() {
+    this.disposeMotion?.()
     /** 延迟卸载 Vue，避免阻塞新的文件列表加载 */
     defer(() => {
       this.vueApp?.unmount()

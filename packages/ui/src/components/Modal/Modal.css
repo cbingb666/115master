@@ -48,7 +48,7 @@
     transition: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .ui-modal {
       --ui-modal-duration: 0ms;
     }

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './motion.css';
 @import './themes.css';
 @import './tokens.css';
 @import './forms.css';

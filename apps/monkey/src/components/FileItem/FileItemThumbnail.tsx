@@ -110,7 +110,7 @@ const FileItemThumbnail = defineComponent({
             <img
               key={props.videoCover.img}
               class={[
-                'block h-full w-full object-cover transition-[opacity,scale] duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:group-hover:scale-105 group-data-[view-type=card]:data-[portrait=true]:object-contain',
+                'block h-full w-full object-cover transition-[opacity,scale] duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:data-[portrait=true]:object-contain motion-safe:group-data-[view-type=card]:group-hover:scale-105 motion-reduce:transition-opacity',
                 imageReady.value ? 'opacity-100' : 'opacity-0',
               ]}
               src={props.videoCover.img}
@@ -157,8 +157,8 @@ const FileItemThumbnail = defineComponent({
           onRetry={retryVideoCover}
           class="
             ui-z-raised absolute top-0 right-0 flex items-center justify-center rounded-full
-            transition-transform ease-[var(--ui-ease-standard)]
-            group-data-[view-type=card]:size-7 group-data-[view-type=list]:size-5 hover:scale-105
+            transition-transform ease-[var(--ui-ease-standard)] group-data-[view-type=card]:size-7
+            group-data-[view-type=list]:size-5 motion-safe:hover:scale-105 motion-reduce:transition-none
           "
           data-video-cover-error-action=""
         />

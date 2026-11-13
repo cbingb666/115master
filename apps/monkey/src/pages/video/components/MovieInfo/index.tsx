@@ -9,10 +9,12 @@ import {
   Fragment,
   nextTick,
   ref,
+  shallowRef,
   watch,
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { clsx } from '@/utils/clsx'
+import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import CopyButton from './components/CopyButton'
 import 'photoswipe/style.css'
 
@@ -86,7 +88,8 @@ export default defineComponent({
     })
 
     const movieInfoThumb = ref<HTMLElement | null>(null)
-    const lightbox = ref<PhotoSwipeLightbox | null>(null)
+    const lightbox = shallowRef<PhotoSwipeLightbox | null>(null)
+    usePhotoSwipeMotion(lightbox)
     const activeSource = ref<'javDBState' | 'javBusState'>('javDBState')
 
     /** 默认头像（灰色的人形轮廓） */

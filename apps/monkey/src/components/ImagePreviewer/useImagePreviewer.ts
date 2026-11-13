@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { CarouselInstance, FancyboxInstance } from '@fancyapps/ui/dist/fancybox/'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
-import { PopupHost, Tooltip, useModalAdapter } from '@115master/ui'
+import { PopupHost, Tooltip, useModalAdapter, useReducedMotion } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
-import { h, onScopeDispose, render, shallowRef } from 'vue'
+import { h, onScopeDispose, render, shallowRef, watch } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 import { batchImageSlideUpdates, centerImageThumbnailSlides, optimizeImageCarousel } from './imageCarouselPerformance'
@@ -75,6 +75,7 @@ export function useImagePreviewer(options: {
   createLoader?: () => ImageLoader
 } = {}) {
   const modal = useModalAdapter()
+  const reducedMotion = useReducedMotion()
   const isOpen = shallowRef(false)
   const loading = shallowRef(false)
   let instance: FancyboxInstance | undefined
@@ -107,6 +108,7 @@ export function useImagePreviewer(options: {
     let browseDirection: -1 | 1 = 1
     let thumbnailBrowse: { carousel: CarouselInstance, direction: -1 | 1, requestedEdge?: string } | undefined
     let disposeThumbnailNavigation: (() => void) | undefined
+    let restoreThumbnailMotion: (() => void) | undefined
     let quality = '预览图'
     let originalLoading = false
     let message = ''
@@ -569,6 +571,7 @@ export function useImagePreviewer(options: {
       loader.dispose()
       restoreCarousel?.()
       disposeThumbnailNavigation?.()
+      restoreThumbnailMotion?.()
       document.removeEventListener('keydown', keydown, true)
       isOpen.value = false
       loading.value = false
@@ -581,13 +584,55 @@ export function useImagePreviewer(options: {
     }, { once: true })
     dispose = cleanup
     isOpen.value = true
+    function settleMotion() {
+      if (!api)
+        return
+      const settings = api.getOptions()
+      settings.zoomEffect = !reducedMotion.value
+      settings.showClass = reducedMotion.value ? 'f-fadeIn' : 'f-zoomInUp'
+      settings.hideClass = reducedMotion.value ? 'f-fadeOut' : 'f-zoomOutDown'
+      const container = api.getContainer()
+      container?.style.setProperty('--f-transition-duration', reducedMotion.value ? '120ms' : '')
+      if (!reducedMotion.value)
+        return
+      const carousel = api.getCarousel()
+      const thumbs = carousel?.getPlugins().Thumbs?.getCarousel()
+      if (thumbs && !thumbs.getGestures()?.isPointerDown()) {
+        thumbs.getTween()?.pause()
+        thumbs.goTo(thumbs.getPageIndex(), { transition: false, tween: false })
+      }
+      for (const element of container?.querySelectorAll<HTMLElement>('.f-zoomInUp, .f-zoomOutDown') ?? [])
+        element.getAnimations?.().forEach(animation => animation.finish())
+    }
+    function installThumbnailMotion(carousel: CarouselInstance) {
+      restoreThumbnailMotion?.()
+      const thumbs = carousel.getPlugins().Thumbs?.getCarousel()
+      if (!thumbs)
+        return
+      const original = thumbs.goTo
+      const goTo: typeof original = (index, args) => original(index, reducedMotion.value
+        ? { ...args, transition: false, tween: false }
+        : args)
+      thumbs.goTo = goTo
+      restoreThumbnailMotion = () => {
+        if (thumbs.goTo === goTo)
+          thumbs.goTo = original
+      }
+    }
+    const stopMotionWatch = watch(reducedMotion, settleMotion, { flush: 'sync' })
     Fancybox.show(slides(), {
       startIndex: index,
+      zoomEffect: !reducedMotion.value,
+      showClass: reducedMotion.value ? 'f-fadeIn' : 'f-zoomInUp',
+      hideClass: reducedMotion.value ? 'f-fadeOut' : 'f-zoomOutDown',
       // 支持数值属性插值时隔离缩略图的裁剪过渡；旧浏览器保留原生动画。
       mainClass: typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function'
         ? 'app-image-preview app-image-stable-thumbs'
         : 'app-image-preview',
-      mainStyle: { '--fancybox-backdrop-bg': 'rgba(0, 0, 0, 0.98)' },
+      mainStyle: {
+        '--fancybox-backdrop-bg': 'rgba(0, 0, 0, 0.98)',
+        ...(reducedMotion.value && { '--f-transition-duration': '120ms' }),
+      },
       Carousel: {
         infinite: false,
         transition: false,
@@ -624,10 +669,14 @@ export function useImagePreviewer(options: {
         'Carousel.initPlugins': (_api, carousel) => {
           restoreCarousel = optimizeImageCarousel(carousel)
         },
-        'Carousel.thumbs:ready': (_api, carousel) => installThumbnailNavigation(carousel),
+        'Carousel.thumbs:ready': (_api, carousel) => {
+          installThumbnailMotion(carousel)
+          installThumbnailNavigation(carousel)
+        },
         'Carousel.thumbs:destroy': () => disposeThumbnailNavigation?.(),
         'ready': (readyApi) => {
           api = readyApi
+          settleMotion()
           modal.open({ close: () => readyApi.close(), element: readyApi.getContainer() })
           installNavigation()
           const carousel = readyApi.getCarousel()
@@ -679,6 +728,7 @@ export function useImagePreviewer(options: {
         },
         'close': cleanup,
         'destroy': () => {
+          stopMotionWatch()
           cleanup()
           if (instance === api)
             instance = undefined

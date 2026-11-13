@@ -1,5 +1,7 @@
 import type { PanzoomInstance } from '@fancyapps/ui/dist/fancybox/'
 import type { OriginalImageResult } from './originalImage'
+import { useReducedMotion } from '@115master/ui'
+import { watch } from 'vue'
 import { decodePreviewImage, withImagePerformance } from './imagePerformance'
 
 function waitForReady(panzoom: PanzoomInstance, signal: AbortSignal) {
@@ -43,6 +45,7 @@ export async function transitionImage(panzoom: PanzoomInstance, src: string, sig
     return true
   }
 
+  const reducedMotion = useReducedMotion()
   const overlay = new Image()
   overlay.decoding = 'async'
   overlay.alt = ''
@@ -51,6 +54,7 @@ export async function transitionImage(panzoom: PanzoomInstance, src: string, sig
   const previousSrc = content.src
   let animation: Animation | undefined
   let cleanup = () => {}
+  let stopMotion = () => {}
   const display = async (activeSignal: AbortSignal) => {
     const abort = () => {
       animation?.cancel()
@@ -72,13 +76,16 @@ export async function transitionImage(panzoom: PanzoomInstance, src: string, sig
     await waitForReady(panzoom, activeSignal)
     activeSignal.throwIfAborted()
     viewport.append(overlay)
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const easing = getComputedStyle(viewport).getPropertyValue('--ui-ease-standard').trim() || 'ease'
     animation = overlay.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: reducedMotion ? 0 : 240,
+      duration: reducedMotion.value ? 0 : 240,
       easing,
       fill: 'forwards',
     })
+    stopMotion = watch(reducedMotion, (reduced) => {
+      if (reduced && animation && animation.playState !== 'idle')
+        animation.finish()
+    }, { flush: 'sync' })
     await animation.finished.catch((cause: unknown) => {
       activeSignal.throwIfAborted()
       throw cause
@@ -113,6 +120,7 @@ export async function transitionImage(panzoom: PanzoomInstance, src: string, sig
   }
   finally {
     cleanup()
+    stopMotion()
     animation?.cancel()
     overlay.remove()
     overlay.src = ''

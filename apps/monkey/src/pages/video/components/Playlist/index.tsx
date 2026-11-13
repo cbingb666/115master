@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button, scrollbar } from '@115master/ui'
+import { Button, scrollbar, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { I, Icon } from '@/icons'
@@ -31,6 +31,8 @@ const Playlist = defineComponent({
 
   setup(props, { emit }) {
     const content = shallowRef<HTMLElement>()
+    const reducedMotion = useReducedMotion()
+    let smoothTarget: string | undefined
     const margin = shallowRef(0)
     const items = computed(() => props.playlist.state?.data ?? [])
     const list = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
@@ -50,6 +52,15 @@ const Playlist = defineComponent({
 
     watch(content, updateMargin, { flush: 'post' })
     useResizeObserver(content, updateMargin)
+    useEventListener(content, ['scrollend', 'wheel', 'touchstart', 'pointerdown', 'keydown'], () => smoothTarget = undefined)
+    watch(reducedMotion, (reduced) => {
+      if (!reduced || smoothTarget === undefined)
+        return
+      const index = items.value.findIndex(item => item.pc === smoothTarget)
+      smoothTarget = undefined
+      if (index >= 0)
+        list.value.scrollToIndex(index, { behavior: 'auto', align: 'center' })
+    }, { flush: 'sync' })
 
     /** 点击播放 */
     function play(item: Share.Entity.FilesItem) {
@@ -65,8 +76,10 @@ const Playlist = defineComponent({
       const index = items.value.findIndex(item => item.pc === props.pickCode)
       if (index < 0 || !content.value)
         return
+      const smooth = withAnimation && !reducedMotion.value
+      smoothTarget = smooth ? props.pickCode : undefined
       list.value.scrollToIndex(index, {
-        behavior: withAnimation ? 'smooth' : 'auto',
+        behavior: smooth ? 'smooth' : 'auto',
         align: 'center',
       })
     }

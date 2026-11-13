@@ -148,7 +148,7 @@ const FileBrowserLocations = defineComponent({
                   <Icon
                     name={I.ARROW_DOWN}
                     size="xs"
-                    class={opened.value.includes(group.key) ? 'rotate-180 transition-transform' : 'transition-transform'}
+                    class={opened.value.includes(group.key) ? 'rotate-180 transition-transform motion-reduce:transition-none' : 'transition-transform motion-reduce:transition-none'}
                   />
                   {opened.value.includes(group.key)
                     ? '收起'
@@ -203,7 +203,7 @@ const FileBrowserLocations = defineComponent({
                       <Icon
                         name={I.ARROW_DOWN}
                         size="xs"
-                        class={opened.value.includes(group.key) ? 'rotate-180 transition-transform' : 'transition-transform'}
+                        class={opened.value.includes(group.key) ? 'rotate-180 transition-transform motion-reduce:transition-none' : 'transition-transform motion-reduce:transition-none'}
                       />
                       {opened.value.includes(group.key)
                         ? '收起'

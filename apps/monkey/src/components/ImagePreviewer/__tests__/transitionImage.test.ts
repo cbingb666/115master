@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { PanzoomInstance } from '@fancyapps/ui/dist/fancybox/'
+import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImagePerformanceError } from '../imagePerformance'
 import { transitionImage } from '../transitionImage'
@@ -77,7 +78,8 @@ beforeEach(() => {
     return frameId
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
+  setMotionPreference('standard')
   vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(9000)
   vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(4000)
   Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: decode })
@@ -85,16 +87,19 @@ beforeEach(() => {
     configurable: true,
     value: () => {
       let rejectAnimation: (error: Error) => void
+      let resolveAnimation: () => void
       const finished = new Promise<void>((resolve, reject) => {
         finishAnimation = resolve
+        resolveAnimation = resolve
         rejectAnimation = reject
       })
-      return { finished, cancel: () => rejectAnimation(new DOMException('cancelled', 'AbortError')) }
+      return { finished, finish: () => resolveAnimation(), cancel: () => rejectAnimation(new DOMException('cancelled', 'AbortError')) }
     },
   })
 })
 
 afterEach(() => {
+  setMotionPreference('system')
   document.body.replaceChildren()
   delete (HTMLImageElement.prototype as Partial<HTMLImageElement>).decode
   delete (Element.prototype as Partial<Element>).animate
@@ -104,6 +109,22 @@ afterEach(() => {
 })
 
 describe('原图实际解码与显示性能', () => {
+  it('原图过渡中选择减少动画时立即完成替换并保留缩放与清理', async () => {
+    const preview = setup()
+    await flush()
+    expect(preview.viewport.querySelector('.app-image-upgrade')).not.toBeNull()
+    setMotionPreference('reduce')
+    await flush()
+    await frame()
+    await frame()
+    expect(await preview.loading).toBe(true)
+    expect(preview.content.src).toContain('original.jpg')
+    expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
+    expect(preview.viewport.querySelector('.app-image-upgrade')).toBeNull()
+    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
+    expect(frames.size).toBe(0)
+  })
+
   it('解码超过旧的 1.5 秒限制但页面响应正常时仍升级，保留缩放与定位', async () => {
     let decoded!: () => void
     decode.mockImplementationOnce(() => new Promise(resolve => decoded = resolve))

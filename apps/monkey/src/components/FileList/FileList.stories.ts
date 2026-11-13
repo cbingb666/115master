@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
+import { Button, setMotionPreference } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { nextTick, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 import preview from '../../../.storybook/preview'
 import FileList from './FileList'
 
@@ -31,6 +32,101 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+export const Loading = meta.story({
+  name: '减少动画时仍保留加载循环',
+  parameters: { controls: { disable: true } },
+  render: args => ({
+    components: { Button, FileList },
+    setup() {
+      const scroll = ref<HTMLElement>()
+      const loading = ref(true)
+      setMotionPreference('reduce')
+      onBeforeUnmount(() => setMotionPreference('system'))
+      return { args, scroll, loading, setMotionPreference, getScrollElement: () => scroll.value }
+    },
+    template: `
+      <div class="space-y-4">
+        <div class="flex flex-wrap gap-2">
+          <Button @click="setMotionPreference('reduce')">减少动画</Button>
+          <Button @click="setMotionPreference('standard')">标准动画</Button>
+          <Button @click="loading = !loading">{{ loading ? '完成加载' : '重新加载' }}</Button>
+        </div>
+        <section ref="scroll" aria-label="加载中的文件列表" :aria-busy="loading" class="h-96 overflow-auto">
+          <FileList v-bind="args" :loading="loading" :get-scroll-element="getScrollElement">
+            <template #item="{ item }"><article role="listitem" :aria-label="item.n" class="flex h-16 items-center px-4">{{ item.n }}</article></template>
+          </FileList>
+        </section>
+      </div>
+    `,
+  }),
+})
+
+Loading.test('keeps loading moving and completes its sweep before disappearing in either motion mode', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const region = canvas.getByRole('region', { name: '加载中的文件列表' })
+  const indicator = () => region.querySelector<HTMLElement>('[data-ui-progress-bar]')
+  const bar = indicator()
+  if (!bar)
+    throw new Error('File list did not render its loading indicator')
+
+  async function moving(element: HTMLElement) {
+    const position = element.style.transform
+    await expect(element).toBeVisible()
+    await waitFor(() => expect(element.style.transform).not.toBe(position))
+  }
+
+  for (const name of ['减少动画', '标准动画', '减少动画']) {
+    await userEvent.click(canvas.getByRole('button', { name }))
+    await expect(indicator()).toBe(bar)
+    await expect(region).toHaveAttribute('aria-busy', 'true')
+    await moving(bar)
+  }
+
+  for (const mode of ['减少动画', '标准动画']) {
+    await userEvent.click(canvas.getByRole('button', { name: mode }))
+    const current = indicator()
+    const track = region.querySelector<HTMLElement>('[data-ui-progress]')
+    if (!current || !track)
+      throw new Error('File list did not render its loading indicator')
+    const end = track.getBoundingClientRect().right
+    const start = current.getBoundingClientRect().left
+    let furthest = start
+    let opacity = 1
+    let frame = 0
+    function sample() {
+      if (!current?.isConnected)
+        return
+      furthest = Math.max(furthest, current.getBoundingClientRect().left)
+      opacity = Math.min(opacity, Number(getComputedStyle(current).opacity))
+    }
+    function tick() {
+      sample()
+      frame = requestAnimationFrame(tick)
+    }
+    track.addEventListener('transitionend', sample, true)
+    frame = requestAnimationFrame(tick)
+    try {
+      await userEvent.click(canvas.getByRole('button', { name: '完成加载' }))
+      await expect(region).toHaveAttribute('aria-busy', 'false')
+      await expect(indicator()).toBe(current)
+      await expect(current).toBeVisible()
+      await waitFor(() => expect(indicator()).toBeNull())
+      await expect(furthest).toBeGreaterThanOrEqual(end - 1)
+      await expect(opacity).toBe(1)
+    }
+    finally {
+      cancelAnimationFrame(frame)
+      track.removeEventListener('transitionend', sample, true)
+    }
+    await userEvent.click(canvas.getByRole('button', { name: '重新加载' }))
+    await waitFor(() => expect(indicator()).not.toBeNull())
+    const restarted = indicator()
+    if (!restarted)
+      throw new Error('File list did not restart its loading indicator')
+    await moving(restarted)
+  }
+})
 
 export const Responsive = meta.story({
   name: '卡片随容器宽度排版',

@@ -51,6 +51,7 @@
 ### 动效与层叠
 
 - 动效按交互意图选择 `--ui-ease-*`，含义和示例见 [Motion Story](../../packages/ui/src/stories/Motion.stories.ts)与 `tokens.css` 注释。不在调用处硬编码 `cubic-bezier`；时长、延迟与编排留给场景，减少动态效果时保留最终状态与操作能力。
+- 动画偏好通过 UI 包根的 `setMotionPreference('system' | 'reduce' | 'standard')` 设置，显式选择优先于系统；持久化由应用负责。脚本使用 `useReducedMotion()`，样式使用统一的 `motion-reduce:` / `motion-safe:` 或 `@variant motion-reduce`，不另行读取系统偏好。独立编译的样式需引用公共样式定义；ShadowRoot 内部根使用 `bindMotionRoot(root)` 同步，并在销毁时解绑。标准模式保留原始动画形态。减少模式去除非必要位移、缩放和装饰循环。必要加载反馈必须保持可辨识；`Progress` 在加载期间保留原有循环，其他加载反馈可使用慢速动画或局部透明度脉冲。切换偏好时须安全结束过渡并保留加载状态、焦点及操作能力。
 - 层叠按组件内、页面、全局角色选择 `ui-z-*` 或对应的 `--ui-z-*`，完整角色见 [Token Story](../../packages/ui/src/stories/Token.stories.ts)。禁止用裸写 z-index 数值或 `z-50`、`z-[9999]` 绕开语义尺度。
 - 先检查 stacking context、挂载位置和现有浮层机制，再调整层级。普通 z-index 不能跨越祖先的层叠上下文，也不能盖过原生 top layer；Dialog 等已有浮层应沿用组件机制。
 

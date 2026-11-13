@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ImagePreviewPage, ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
-import { Button } from '@115master/ui'
+import { Button, setMotionPreference } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import { Utils115 } from '@/utils/utils115'
@@ -267,6 +267,51 @@ Default.test('显示原图，跳过无图片页并可向前跨页浏览', async 
   finally {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+})
+
+Default.test('打开期间切换动画偏好，仍可切图、直接缩放并关闭', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  try {
+    setMotionPreference('standard')
+    await userEvent.click(canvas.getByRole('button', { name: '打开图片预览' }))
+    const dialog = await screen.findByRole('dialog')
+    const panel = within(dialog)
+    await waitForOriginal(panel, '2/3')
+    const previous = panel.getByRole('button', { name: '上一张' })
+    await expect(Number.parseFloat(getComputedStyle(previous).transitionDuration)).toBeGreaterThan(0)
+
+    setMotionPreference('reduce')
+    await waitFor(() => expect(Number.parseFloat(getComputedStyle(previous).transitionDuration)).toBe(0))
+    await expect(panel.getByRole('status')).toHaveTextContent('2/3')
+    const image = panel.getByRole('img', { name: files[1]!.n })
+    const initial = await stableBounds(image)
+    await userEvent.click(image)
+    const zoomed = await stableBounds(image)
+    await expect(zoomed.width).toBeGreaterThan(initial.width)
+    await userEvent.keyboard('{ArrowRight}')
+    await waitForOriginal(panel, '3/3')
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitForOriginal(panel, '2/3')
+
+    setMotionPreference('standard')
+    await waitFor(() => expect(Number.parseFloat(getComputedStyle(previous).transitionDuration)).toBeGreaterThan(0))
+    await userEvent.click(panel.getByRole('button', { name: '下一张' }))
+    await waitForOriginal(panel, '3/3')
+    await expect(panel.getByRole('img', { name: files[2]!.n })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await expect(canvas.getByRole('status', { name: '预览状态' })).toHaveTextContent('预览已关闭')
+  }
+  finally {
+    try {
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+    finally {
+      setMotionPreference('system')
+    }
   }
 })
 

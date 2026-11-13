@@ -1,5 +1,8 @@
-import { Button } from '@115master/ui'
-import { ref } from 'vue'
+import type { MotionPreference } from '@115master/ui'
+import { bindMotionRoot, Button, Dialog, Progress, setMotionPreference, useReducedMotion } from '@115master/ui'
+import loadingStyles from 'daisyui/components/loading/object.js'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import preview from '../../.storybook/preview'
 
 const motions = [
@@ -46,6 +49,16 @@ const motions = [
     token: 'var(--ui-ease-linear)',
   },
 ] as const
+
+function originalLoadingMask(selector: string, mode: 'standard' | 'reduce') {
+  const rule = Object.values(loadingStyles[selector] ?? {}).find(value => value['mask-image'])
+  const mask = mode === 'standard'
+    ? rule?.['@media (prefers-reduced-motion: no-preference)']?.['mask-image']
+    : rule?.['mask-image']
+  if (!mask)
+    throw new Error(`Original daisyUI loading mask was not found for ${selector} in ${mode} mode`)
+  return decodeURIComponent(mask)
+}
 
 function fixture() {
   const active = ref(false)
@@ -279,4 +292,140 @@ export const ReducedMotion = meta.story({
       </main>
     `,
   }),
+})
+
+export const PreferenceOverride = meta.story({
+  name: '用户动画偏好',
+  render: () => ({
+    components: { Button, Dialog, Progress },
+    setup() {
+      const preference = ref<MotionPreference>('system')
+      const reduced = useReducedMotion()
+      const boundary = ref<HTMLElement>()
+      const active = ref(true)
+      const open = ref(false)
+      const phase = ref('closed')
+      let dispose: (() => void) | undefined
+      setMotionPreference('system')
+      onMounted(() => {
+        if (boundary.value)
+          dispose = bindMotionRoot(boundary.value)
+      })
+      onBeforeUnmount(() => {
+        dispose?.()
+        setMotionPreference('system')
+      })
+      function choose(value: MotionPreference) {
+        preference.value = value
+        setMotionPreference(value)
+      }
+      return { active, boundary, choose, open, phase, preference, reduced }
+    },
+    template: `
+      <main class="min-h-screen bg-base-100 p-6 text-base-content">
+        <h1 class="text-xl font-bold">用户动画偏好</h1>
+        <div class="my-4 flex flex-wrap gap-3">
+          <Button :aria-pressed="preference === 'system'" @click="choose('system')">跟随系统</Button>
+          <Button :aria-pressed="preference === 'reduce'" @click="choose('reduce')">减少动画</Button>
+          <Button :aria-pressed="preference === 'standard'" @click="choose('standard')">标准动画</Button>
+        </div>
+        <p>当前效果：<output aria-live="polite" aria-label="当前动画效果">{{ reduced ? '减少动画' : '标准动画' }}</output></p>
+        <section ref="boundary" aria-label="动画偏好作用域" class="mt-6 rounded-box bg-base-200 p-4 transition-transform duration-640 motion-reduce:duration-0">
+          <p class="transition-transform duration-640 motion-reduce:duration-0" data-ui-motion-sample>界面变化保留相同结果。</p>
+        </section>
+        <section aria-label="加载状态" :aria-busy="active" class="relative my-6 rounded-box bg-base-200 p-6">
+          <Progress :active="active" placement="container" />
+          <template v-if="active">
+            <span aria-hidden="true" class="loading loading-spinner me-3" data-ui-motion-spinner />
+            <span aria-hidden="true" class="loading loading-dots me-3" data-ui-motion-dots />
+            <span aria-hidden="true" class="loading loading-ring me-3" data-ui-motion-ring />
+            <span aria-hidden="true" class="skeleton me-3 inline-block h-4 w-20" data-ui-motion-skeleton />
+            <progress aria-label="等待进度" max="100" class="progress progress-primary my-3" />
+          </template>
+          <progress aria-label="已完成进度" value="40" max="100" class="progress progress-primary my-3" />
+          <Button @click="active = !active">{{ active ? '结束加载' : '开始加载' }}</Button>
+        </section>
+        <Button @click="open = true">打开偏好示例弹窗</Button>
+        <output aria-label="弹窗状态" class="ms-3">{{ phase }}</output>
+        <Dialog :open="open" label="偏好示例" @update:open="open = $event" @opened="phase = 'opened'" @closed="phase = 'closed'">
+          <div class="p-6"><Button @click="open = false">关闭偏好示例弹窗</Button></div>
+        </Dialog>
+      </main>
+    `,
+  }),
+})
+
+PreferenceOverride.test('applies explicit choices to CSS, loading feedback and modal focus across system preferences', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const boundary = canvas.getByRole('region', { name: '动画偏好作用域' })
+  const sample = canvasElement.querySelector<HTMLElement>('[data-ui-motion-sample]')
+  const spinner = canvasElement.querySelector<HTMLElement>('[data-ui-motion-spinner]')
+  const dots = canvasElement.querySelector<HTMLElement>('[data-ui-motion-dots]')
+  const ring = canvasElement.querySelector<HTMLElement>('[data-ui-motion-ring]')
+  const skeleton = canvasElement.querySelector<HTMLElement>('[data-ui-motion-skeleton]')
+  const progress = canvas.getByRole('progressbar', { name: '等待进度' })
+  const completedProgress = canvas.getByRole('progressbar', { name: '已完成进度' })
+  const bar = () => canvasElement.querySelector<HTMLElement>('[data-ui-progress-bar]')
+  if (!sample || !spinner || !dots || !ring || !skeleton || !bar())
+    throw new Error('Motion preference preview did not render its CSS and loading examples')
+  const loadingSamples = [
+    { element: spinner, selector: '.loading-spinner' },
+    { element: dots, selector: '.loading-dots' },
+    { element: ring, selector: '.loading-ring' },
+  ]
+
+  await userEvent.click(canvas.getByRole('button', { name: '标准动画' }))
+  for (const { element, selector } of loadingSamples)
+    await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toBe(originalLoadingMask(selector, 'standard'))
+
+  await userEvent.click(canvas.getByRole('button', { name: '减少动画' }))
+  await expect(canvas.getByLabelText('当前动画效果')).toHaveTextContent('减少动画')
+  await expect(boundary).toHaveAttribute('data-ui-motion', 'reduce')
+  await expect(getComputedStyle(boundary).transitionDuration).toBe('0s')
+  await expect(getComputedStyle(sample).transitionDuration).toBe('0s')
+  for (const { element, selector } of loadingSamples) {
+    await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toBe(originalLoadingMask(selector, 'reduce'))
+    await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toContain('animate')
+  }
+  await expect(getComputedStyle(skeleton).animationName).toBe('ui-loading-pulse')
+  await expect(getComputedStyle(progress).animationName).toBe('ui-loading-pulse')
+  await expect(progress).toBeVisible()
+  await expect(completedProgress).toHaveAttribute('value', '40')
+  await expect(getComputedStyle(completedProgress).animationName).toBe('none')
+  const reducedBar = bar()
+  if (!reducedBar)
+    throw new Error('Loading progress disappeared before the task finished')
+  await expect(getComputedStyle(reducedBar).animationName).toBe('none')
+  for (const element of [progress, skeleton])
+    await expect(element.getAnimations().some(animation => animation.playState === 'running')).toBe(true)
+  const initialReducedPosition = reducedBar.style.transform
+  await waitFor(() => expect(reducedBar.style.transform).not.toBe(initialReducedPosition))
+  await expect(bar()).toBeVisible()
+
+  const trigger = canvas.getByRole('button', { name: '打开偏好示例弹窗' })
+  await userEvent.click(trigger)
+  const dialog = await canvas.findByRole('dialog', { name: '偏好示例' })
+  await expect(canvas.getByLabelText('弹窗状态')).toHaveTextContent('opened')
+  await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好示例弹窗' }))
+  await expect(canvas.getByLabelText('弹窗状态')).toHaveTextContent('closed')
+  await expect(trigger).toHaveFocus()
+
+  await userEvent.click(canvas.getByRole('button', { name: '标准动画' }))
+  await expect(canvas.getByLabelText('当前动画效果')).toHaveTextContent('标准动画')
+  await expect(boundary).toHaveAttribute('data-ui-motion', 'standard')
+  await expect(Number.parseFloat(getComputedStyle(boundary).transitionDuration)).toBeGreaterThan(0)
+  await expect(Number.parseFloat(getComputedStyle(sample).transitionDuration)).toBeGreaterThan(0)
+  for (const { element, selector } of loadingSamples)
+    await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toBe(originalLoadingMask(selector, 'standard'))
+  await expect(getComputedStyle(skeleton).animationName).toBe('skeleton')
+  await expect(getComputedStyle(progress).animationName).toBe('progress')
+  await expect(getComputedStyle(completedProgress).animationName).toBe('none')
+  const initial = bar()?.style.transform
+  await waitFor(() => expect(bar()?.style.transform).not.toBe(initial))
+  await userEvent.click(canvas.getByRole('button', { name: '结束加载' }))
+  await waitFor(() => expect(bar()).not.toBeInTheDocument())
+  await expect(spinner).not.toBeInTheDocument()
+  await expect(dots).not.toBeInTheDocument()
+  await expect(ring).not.toBeInTheDocument()
+  await expect(progress).not.toBeInTheDocument()
 })

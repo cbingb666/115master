@@ -289,7 +289,7 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .ui-dialog {
       --ui-dialog-duration: 0ms;
     }

@@ -241,7 +241,7 @@
       var(--ui-surface-border, color-mix(in oklab, var(--color-base-content) 10%, transparent));
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .ui-navigation-stack {
       --ui-navigation-stack-page-duration: 100ms;
       --ui-navigation-stack-header-duration: 100ms;

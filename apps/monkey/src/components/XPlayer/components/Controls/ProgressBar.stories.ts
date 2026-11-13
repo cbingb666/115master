@@ -1,5 +1,6 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import type { ThumbnailFrame, ThumbnailRequest } from '../../types'
+import { setMotionPreference, useReducedMotion } from '@115master/ui'
 import { expect, fireEvent, waitFor, within } from 'storybook/test'
 import { onScopeDispose, provide, shallowRef } from 'vue'
 import preview from '../../../../../.storybook/preview'
@@ -148,7 +149,7 @@ Default.test('预览轻缓浮现，收起保留画面且重新进入能平滑反
   await waitFor(() => expect(canvas.getByText('08:00')).toBeVisible())
   await Promise.all(preview.getAnimations().map(animation => animation.finished))
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (useReducedMotion().value) {
     await expect(preview.getAnimations()).toHaveLength(0)
     await fireEvent.mouseLeave(bar)
     await expect(preview).not.toBeVisible()
@@ -203,7 +204,7 @@ Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后�
     pixels = sample()
     expect(pixels.some(value => value !== 0)).toBe(true)
   })
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (useReducedMotion().value) {
     await new Promise(requestAnimationFrame)
     await expect(sample()).toEqual(pixels!)
   }
@@ -220,4 +221,47 @@ Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后�
   }
   await fireEvent.mouseLeave(bar)
   await waitFor(() => expect(canvas.queryByRole('status', { name: '预览加载中' })).not.toBeInTheDocument())
+})
+
+Uncached.test('减少动画保留加载明暗反馈，恢复标准模式后圆环继续旋转', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  try {
+    setMotionPreference('reduce')
+    await fireEvent.mouseEnter(bar)
+    await fireEvent.mouseMove(bar, { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 })
+    const loading = await canvas.findByRole('status', { name: '预览加载中' })
+    await waitFor(() => expect(loading).toBeVisible())
+    await waitFor(() => expect(loading.getAnimations().some(animation => animation.playState === 'running')).toBe(true))
+    const feedback = loading.getAnimations()[0]!
+    if (!(feedback.effect instanceof KeyframeEffect))
+      throw new Error('Loading feedback did not expose its visible keyframes')
+    const keyframes = feedback.effect.getKeyframes()
+    await expect(keyframes.some(frame => frame.opacity !== undefined)).toBe(true)
+    await expect(keyframes.every(frame => frame.transform === undefined || frame.transform === 'none')).toBe(true)
+
+    const image = canvasElement.querySelector('canvas')!
+    const context = image.getContext('2d')!
+    const sample = () => context.getImageData(image.width / 2 - 18, image.height / 2 - 18, 36, 36).data
+    await waitFor(() => expect(sample().some(value => value !== 0)).toBe(true))
+    const stationary = sample()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await expect(sample()).toEqual(stationary)
+
+    setMotionPreference('standard')
+    await waitFor(() => expect(loading.getAnimations()).toHaveLength(0))
+    const rotating = sample()
+    await waitFor(() => expect(sample().some((value, index) => value !== rotating[index])).toBe(true))
+
+    setMotionPreference('reduce')
+    await waitFor(() => expect(loading.getAnimations().some(animation => animation.playState === 'running')).toBe(true))
+    await fireEvent.mouseLeave(bar)
+    await waitFor(() => expect(canvas.queryByRole('status', { name: '预览加载中' })).not.toBeInTheDocument())
+    await waitFor(() => expect(loading.getAnimations()).toHaveLength(0))
+  }
+  finally {
+    await fireEvent.mouseLeave(bar)
+    setMotionPreference('system')
+  }
 })

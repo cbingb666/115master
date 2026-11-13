@@ -137,7 +137,7 @@ Floating.test('preserves the current page fill during keyboard focus', async ({ 
     return
 
   const background = getComputedStyle(current).backgroundColor
-  const other = canvas.getByRole('button', { name: '1', exact: true })
+  const other = canvas.getByRole('button', { name: '1' })
   await userEvent.hover(other)
   await waitFor(() => {
     expect(getComputedStyle(other).backgroundColor).not.toBe(background)

@@ -33,6 +33,8 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
     userSettings.value.searchHistoryLimit = 10
     userSettings.value.searchHistory = []
     const savedTheme = userSettings.value.theme
+    const savedMotion = userSettings.value.motion
+    userSettings.value.motion = 'system'
     const savedPageSize = localStorage.getItem('115Master_file_page_size')
     localStorage.removeItem('115Master_file_page_size')
     const savedLoadMode = localStorage.getItem(DRIVE_LIST_MODE_KEY)
@@ -42,6 +44,7 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
       userSettings.value.searchHistoryLimit = savedSearchLimit
       userSettings.value.searchHistory = savedSearchHistory
       userSettings.value.theme = savedTheme
+      userSettings.value.motion = savedMotion
       if (savedPageSize === null)
         localStorage.removeItem('115Master_file_page_size')
       else
@@ -429,6 +432,16 @@ Default.test('keeps appearance, file loading, playback and about pages usable wi
     await expect(theme).toHaveValue('system')
     await userEvent.selectOptions(theme, 'light')
     await expect(theme).toHaveValue('light')
+
+    const motion = canvas.getByRole('combobox', { name: '动画' })
+    await contained(motion)
+    await expect(motion).toHaveValue('system')
+    await userEvent.selectOptions(motion, 'reduce')
+    await expect(motion).toHaveValue('reduce')
+    await expect(document.documentElement).toHaveAttribute('data-ui-motion', 'reduce')
+    await expect(JSON.parse(localStorage.getItem('115Master_user_settings') || '{}').motion).toBe('reduce')
+    await userEvent.selectOptions(motion, 'standard')
+    await expect(document.documentElement).toHaveAttribute('data-ui-motion', 'standard')
 
     await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
     await settledPage('偏好设置')

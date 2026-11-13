@@ -10,6 +10,7 @@ import { magnetPage, registerMagnetProtocolHandler } from './pages/magnet'
 import { videoTokenPage } from './pages/video'
 import { checkUserAgent } from './utils/checkUserAgent'
 import { debugInfo } from './utils/debugInfo'
+import { initMotionPreference } from './utils/motion'
 
 /** 设置 document.domain 以支持 115 Bridge 跨域通信 */
 /** 必须在任何代码执行之前设置 */
@@ -59,6 +60,7 @@ const routeMatch = [
 
 /** 主函数 */
 function main() {
+  initMotionPreference()
   for (const route of routeMatch) {
     if (globToRegex(route.match).test(window.location.href)) {
       route.exec()

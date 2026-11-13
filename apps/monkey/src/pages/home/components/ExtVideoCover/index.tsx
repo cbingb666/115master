@@ -1,9 +1,10 @@
 import type { PropType } from 'vue'
 import PhotoSwipeLightbox from 'photoswipe/lightbox'
-import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch, withModifiers } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch, withModifiers } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { clsx } from '@/utils/clsx'
+import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import 'photoswipe/style.css'
 
 /** 文件列表视频封面数量 */
@@ -64,7 +65,8 @@ export default defineComponent({
     /** 根元素引用 */
     const rootRef = ref<HTMLElement>()
     /** PhotoSwipe 实例 */
-    const lightbox = ref<PhotoSwipeLightbox | null>(null)
+    const lightbox = shallowRef<PhotoSwipeLightbox | null>(null)
+    usePhotoSwipeMotion(lightbox)
 
     /** 滚动目标 ref（用于 useScroll） */
     const scrollTargetRef = computed(() => props.listScrollBoxNode)

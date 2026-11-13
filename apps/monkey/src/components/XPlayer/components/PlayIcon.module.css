@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .play-icon rect {
   transition: clip-path 200ms var(--ui-ease-move);
 }
@@ -19,7 +21,7 @@
   clip-path: polygon(58.333% 20.833%, 70.833% 20.833%, 70.833% 79.167%, 58.333% 79.167%);
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .play-icon rect {
     transition: none;
   }

@@ -252,11 +252,11 @@ export const Popup = defineComponent({
           <Transition
             appear
             enterActiveClass="transition-[opacity,scale] duration-100 ease-[var(--ui-ease-enter)]"
-            enterFromClass="opacity-0 scale-95"
+            enterFromClass="opacity-0 scale-95 motion-reduce:scale-100"
             enterToClass="opacity-100 scale-100"
             leaveActiveClass="transition-[opacity,scale] duration-150 ease-[var(--ui-ease-exit)]"
             leaveFromClass="opacity-100 scale-100"
-            leaveToClass="opacity-0 scale-95"
+            leaveToClass="opacity-0 scale-95 motion-reduce:scale-100"
           >
             <div
               {...mergeProps(attrs, {

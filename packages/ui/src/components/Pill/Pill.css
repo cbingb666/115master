@@ -76,7 +76,7 @@
     background-color: color-mix(in oklab, var(--color-base-content) 30%, transparent);
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     a.ui-pill {
       transition: none;
     }

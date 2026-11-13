@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .seek-feedback {
   --seek-offset: -6px;
   --seek-content-offset: -12%;
@@ -89,7 +91,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .seek-feedback,
   .seek-feedback::before,
   .seek-arrow {

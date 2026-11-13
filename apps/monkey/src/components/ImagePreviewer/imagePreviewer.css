@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .app-image-preview {
   --f-spinner-width: 1rem;
   --f-spinner-height: 1rem;
@@ -182,7 +184,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .app-image-preview .f-carousel__toolbar,
   .app-image-preview .app-image-arrow,
   .app-image-preview .fancybox__thumbs,
@@ -290,13 +292,13 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .app-image-quality-layer {
     transition: none;
   }
 
-  .app-image-quality[data-state='loading'] .app-image-quality-layer {
-    animation: none;
+  .app-image-quality[data-state='loading'] :is(.app-image-quality-preview, .app-image-quality-sweep) {
+    @apply ui-loading-feedback;
   }
 
   .app-image-quality[data-state='loading'] .app-image-quality-sweep {

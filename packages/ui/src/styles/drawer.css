@@ -227,7 +227,7 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .ui-drawer {
       --ui-drawer-duration: 0ms;
     }

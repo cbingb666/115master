@@ -1,5 +1,5 @@
 import type { ExtractPublicPropTypes, PropType } from 'vue'
-import { defineComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 
 const props = {
   active: {
@@ -15,8 +15,8 @@ const props = {
 export type ProgressProps = ExtractPublicPropTypes<typeof props>
 
 /**
- * A decorative, indeterminate loading indicator at the viewport or positioned
- * container top. Callers remain responsible for exposing the busy state semantically.
+ * An indeterminate loading indicator that keeps moving while active, including
+ * with reduced motion. Callers expose the busy state semantically.
  */
 export const Progress = defineComponent({
   name: 'Progress',
@@ -29,6 +29,7 @@ export const Progress = defineComponent({
     const base = shallowRef(0)
     const timer = shallowRef(0)
     const show = shallowRef(props.active)
+    const finishDuration = 320
 
     function run(ts: number) {
       if (!base.value)
@@ -61,17 +62,22 @@ export const Progress = defineComponent({
       frame.value = requestAnimationFrame(run)
     }
 
+    function finish() {
+      if (props.active)
+        return
+      clearTimeout(timer.value)
+      show.value = false
+    }
+
     function leave() {
       stop()
-      if (bar.value) {
-        bar.value.style.transition = 'transform 320ms var(--ui-ease-settle), opacity 320ms var(--ui-ease-standard)'
-        bar.value.style.transform = 'translate3d(130%, 0, 0)'
-        bar.value.style.opacity = '0'
-      }
       clearTimeout(timer.value)
-      timer.value = window.setTimeout(() => {
-        show.value = false
-      }, 320)
+      if (bar.value) {
+        bar.value.getBoundingClientRect()
+        bar.value.style.transition = `transform ${finishDuration}ms var(--ui-ease-settle)`
+        bar.value.style.transform = 'translate3d(300%, 0, 0)'
+      }
+      timer.value = window.setTimeout(finish, finishDuration * 2)
     }
 
     onMounted(() => {
@@ -82,7 +88,10 @@ export const Progress = defineComponent({
     watch(() => props.active, (value) => {
       if (value) {
         show.value = true
-        start()
+        void nextTick(() => {
+          if (props.active && bar.value)
+            start()
+        })
         return
       }
       leave()
@@ -105,6 +114,10 @@ export const Progress = defineComponent({
         >
           <div
             ref={bar}
+            onTransitionend={(event) => {
+              if (event.propertyName === 'transform')
+                finish()
+            }}
             class="h-full w-1/3 rounded-full will-change-transform"
             data-ui-progress-bar=""
             style="transform: translate3d(-35%, 0, 0); background: var(--color-primary); box-shadow: 0 0 10px color-mix(in oklab, var(--color-primary) 60%, transparent);"

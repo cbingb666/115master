@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .playback {
   opacity: 0;
   transition: opacity 200ms var(--ui-ease-exit);
@@ -8,7 +10,7 @@
   transition-timing-function: var(--ui-ease-enter);
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .playback {
     transition: none;
   }

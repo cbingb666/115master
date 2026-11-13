@@ -174,7 +174,7 @@ export const Toast = defineComponent({
               cursor-pointer
               rounded-lg transition-all duration-200
               ease-[var(--ui-ease-standard)]
-              hover:scale-110 hover:bg-black/10
+              hover:bg-black/10 motion-safe:hover:scale-110
             "
             onClick={(e: Event) => {
               e.stopPropagation()

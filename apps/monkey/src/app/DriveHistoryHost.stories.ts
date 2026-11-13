@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { CDPSession } from '@vitest/browser-playwright'
-import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, DndRoot, ModalHost, PopupHost, setMotionPreference } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { computed, createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, Teleport } from 'vue'
@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import GlobalSearchDialog from '@/components/GlobalSearch/GlobalSearchDialog'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
+import { useTagStore } from '@/store/tagList'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { actressFaceCache } from '@/utils/cache/actressFaceCache'
 import { drive115 } from '@/utils/drive115Instance'
@@ -19,7 +20,7 @@ import { routes } from './routes'
 
 const portrait = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><path d="M12 30a20 20 0 0 1 40 0v26H12z" fill="#334155"/><path d="M10 64c0-22 44-22 44 0" fill="#60a5fa"/><ellipse cx="32" cy="29" rx="13" ry="17" fill="#f5d0b5"/><path d="M18 27c-1-22 30-24 29 0-12-2-18-13-18-13s-2 10-11 13" fill="#334155"/></svg>')}`
 
-const meta = preview.type<{ args: { location: string, outcome: 'results' | 'empty' | 'error' | 'loading', actress?: boolean, total?: number, fullscreen?: boolean } }>().meta({
+const meta = preview.type<{ args: { location: string, outcome: 'results' | 'empty' | 'error' | 'loading', actress?: boolean, total?: number, fullscreen?: boolean, completion?: 'error' | 'empty' } }>().meta({
   title: 'App/DriveHistoryHost',
   component: DriveHistoryHost,
   tags: ['autodocs', 'test'],
@@ -40,6 +41,25 @@ export const Navigation = meta.story({
       const failure = ref('无错误')
       const router = createRouter({ history: createMemoryHistory(), routes })
       const pinia = createPinia()
+      const pending = ref(false)
+      let complete: (() => void) | undefined
+      let reloads = 0
+      async function waitForCompletion() {
+        pending.value = true
+        await new Promise<void>((resolve) => {
+          complete = resolve
+        })
+        pending.value = false
+        if (args.completion === 'error')
+          throw new Error('模拟加载失败')
+      }
+      function reload() {
+        if (args.location === '/tags')
+          return useTagStore(pinia).load()
+        return router.push(args.location.includes('/search/')
+          ? `/drive/search/0?keyword=progress-${++reloads}`
+          : `/drive/progress-${++reloads}`)
+      }
       const route = computed(() => router.currentRoute.value.fullPath)
       const files = drive115.file.getFilesWithFallback
       const searchFiles = drive115.file.searchFiles
@@ -68,6 +88,8 @@ export const Navigation = meta.story({
 
       drive115.file.getFilesWithFallback = fn(async (params: Parameters<typeof files>[0]): Promise<Awaited<ReturnType<typeof files>>> => {
         requests.value += 1
+        if (args.completion)
+          await waitForCompletion()
         if (params.star && args.outcome === 'error' && requests.value === 1)
           throw new Error('网络连接中断，请重试')
         const folders = params.nf === '1'
@@ -157,11 +179,13 @@ export const Navigation = meta.story({
       drive115.file.getShortcuts = fn(async (): Promise<Awaited<ReturnType<typeof shortcuts>>> => ({ state: true, code: 0, message: '', data: { list: [] } }))
       drive115.file.searchFiles = fn(async (params, signal): Promise<Awaited<ReturnType<typeof searchFiles>>> => {
         requests.value += 1
+        if (args.completion)
+          await waitForCompletion()
         if (args.outcome === 'loading')
           return new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true }))
         if (args.outcome === 'error' && requests.value === 1)
           throw new Error('网络连接中断，请重试')
-        const count = args.outcome === 'empty' ? 0 : 83
+        const count = args.completion === 'empty' || args.outcome === 'empty' ? 0 : 83
         const offset = params.offset ?? 0
         return {
           state: true,
@@ -206,7 +230,11 @@ export const Navigation = meta.story({
           },
         },
       }))
-      drive115.tag.getLabels = fn(async (): Promise<Awaited<ReturnType<typeof labels>>> => ({ state: true, code: 0, message: '', data: { list: args.location.includes('/search/') ? [{ id: 'travel', name: '旅行', color: '', sort: 0 }, { id: 'coast', name: '海岸', color: '', sort: 1 }] : [] } }))
+      drive115.tag.getLabels = fn(async (): Promise<Awaited<ReturnType<typeof labels>>> => {
+        if (args.completion && args.location === '/tags')
+          await waitForCompletion()
+        return { state: true, code: 0, message: '', data: { list: args.location.includes('/search/') ? [{ id: 'travel', name: '旅行', color: '', sort: 0 }, { id: 'coast', name: '海岸', color: '', sort: 1 }] : [] } }
+      })
       drive115.file.getMoveTargets = fn(async (): Promise<Awaited<ReturnType<typeof targets>>> => ({ state: true, code: 0, message: '', data: { list: [], total: 0 } }))
       drive115.file.getFileInfo = fn(async (params): Promise<Awaited<ReturnType<typeof info>>> => ({
         state: true,
@@ -257,6 +285,7 @@ export const Navigation = meta.story({
       })
       onBeforeUnmount(() => {
         disposed = true
+        complete?.()
         if (mounted)
           app.unmount()
         disposePinia(pinia)
@@ -285,7 +314,11 @@ export const Navigation = meta.story({
         failure,
         router,
         route,
-        fullscreen: args.fullscreen || args.location.includes('/search/'),
+        completion: args.completion,
+        pending,
+        complete: () => complete?.(),
+        reload,
+        fullscreen: !args.completion && (args.fullscreen || args.location.includes('/search/')),
         scrolling: args.location === '/drive/trash',
         marker: () => router.push({ query: { ...router.currentRoute.value.query, _modal: 'history-fixture' } }),
       }
@@ -298,6 +331,10 @@ export const Navigation = meta.story({
           <button type="button" class="btn" @click="router.back()">后退一步</button>
           <button type="button" class="btn" @click="router.forward()">前进一步</button>
           <button type="button" class="btn" @click="marker">打开弹窗历史标记</button>
+          <template v-if="completion">
+            <button type="button" class="btn" :disabled="!pending" @click="complete">返回加载结果</button>
+            <button type="button" class="btn" :disabled="pending" @click="reload">重新加载</button>
+          </template>
           <span ref="actions" />
           <output aria-label="列表请求次数">列表请求 {{ requests }} 次</output>
           <output aria-label="当前位置">{{ route }}</output>
@@ -308,6 +345,79 @@ export const Navigation = meta.story({
     `,
   }),
 })
+
+export const FolderLoadingFailure = Navigation.extend({
+  name: '文件加载失败时完整收尾',
+  args: { location: '/drive/progress-start', completion: 'error' },
+})
+
+export const TagsLoadingFailure = Navigation.extend({
+  name: '标签加载失败时完整收尾',
+  args: { location: '/tags', completion: 'error' },
+})
+
+export const EmptySearchCompletion = Navigation.extend({
+  name: '搜索无结果时完整收尾',
+  args: { location: '/drive/search/0?keyword=progress-start', completion: 'empty', total: 0 },
+})
+
+async function completeLoading(canvasElement: HTMLElement, outcome: RegExp) {
+  const canvas = within(canvasElement)
+  const indicator = () => canvasElement.querySelector<HTMLElement>('[data-ui-progress-bar]')
+  try {
+    for (const mode of ['standard', 'reduce'] as const) {
+      setMotionPreference(mode)
+      await expect(document.documentElement).toHaveAttribute('data-ui-motion', mode)
+      if (mode === 'reduce')
+        await userEvent.click(canvas.getByRole('button', { name: '重新加载' }))
+      const finish = await canvas.findByRole('button', { name: '返回加载结果' })
+      await waitFor(() => expect(finish).toBeEnabled())
+      await waitFor(() => expect(indicator()).not.toBeNull())
+      const bar = indicator()!
+      await expect(bar).toBeVisible()
+      await expect(canvasElement.querySelectorAll('[data-ui-progress-bar]')).toHaveLength(1)
+      const start = bar.getBoundingClientRect().left
+      await waitFor(() => expect(bar.getBoundingClientRect().left).not.toBe(start))
+      const track = canvasElement.querySelector<HTMLElement>('[data-ui-progress]')!
+      const right = track.getBoundingClientRect().right
+      let furthest = start
+      let opacity = 1
+      let frame = 0
+      function sample() {
+        if (!bar.isConnected)
+          return
+        furthest = Math.max(furthest, bar.getBoundingClientRect().left)
+        opacity = Math.min(opacity, Number(getComputedStyle(bar).opacity))
+      }
+      function tick() {
+        sample()
+        frame = requestAnimationFrame(tick)
+      }
+      track.addEventListener('transitionend', sample, true)
+      frame = requestAnimationFrame(tick)
+      try {
+        await userEvent.click(finish)
+        await expect(indicator()).toBe(bar)
+        await waitFor(() => expect(canvas.queryAllByText(outcome).some(element => !element.closest('[aria-hidden="true"]'))).toBe(true))
+        await expect(indicator()).toBe(bar)
+        await waitFor(() => expect(indicator()).toBeNull())
+        await expect(furthest).toBeGreaterThanOrEqual(right - 1)
+        await expect(opacity).toBe(1)
+      }
+      finally {
+        cancelAnimationFrame(frame)
+        track.removeEventListener('transitionend', sample, true)
+      }
+    }
+  }
+  finally {
+    setMotionPreference('system')
+  }
+}
+
+FolderLoadingFailure.test('keeps loading moving and completes its sweep when failure feedback appears in both motion modes', async ({ canvasElement }) => completeLoading(canvasElement, /模拟加载失败/))
+TagsLoadingFailure.test('keeps loading moving and completes its sweep when failure feedback appears in both motion modes', async ({ canvasElement }) => completeLoading(canvasElement, /模拟加载失败/))
+EmptySearchCompletion.test('keeps loading moving and completes its sweep when empty search feedback appears in both motion modes', async ({ canvasElement }) => completeLoading(canvasElement, /没有找到匹配的文件/))
 
 export const AllFiles = Navigation.extend({
   name: '全部文件',
@@ -1365,7 +1475,7 @@ SearchEmpty.test('explains unmatched searches and reopens the current query for 
   await expect(canvas.queryByText('暂无文件', { exact: true })).not.toBeInTheDocument()
   await expect(canvas.getByRole('status', { name: '搜索状态' })).toHaveTextContent('0 项结果')
   await userEvent.click(canvas.getByRole('button', { name: '修改搜索条件' }))
-  await expect(await canvas.findByRole('region', { name: '搜索建议' })).toBeVisible()
+  await waitFor(() => expect(canvas.getByRole('region', { name: '搜索建议' })).toBeVisible())
   await expect(body.queryByRole('dialog', { name: '全局搜索' })).not.toBeInTheDocument()
   await expect(canvas.getByRole('combobox', { name: '搜索文件' })).toHaveValue('未命中的文件')
 })

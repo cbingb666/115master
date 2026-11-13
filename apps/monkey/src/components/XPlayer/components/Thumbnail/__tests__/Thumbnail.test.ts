@@ -2,6 +2,7 @@
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import type { ThumbnailFrame, ThumbnailRequest } from '../../../types'
+import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
@@ -12,17 +13,16 @@ const drawImage = vi.fn()
 const clearRect = vi.fn()
 const arc = vi.fn()
 let reducedMotion = false
-let motionChanged: ((event: MediaQueryListEvent) => void) | undefined
 
 beforeEach(() => {
   vi.useFakeTimers()
   reducedMotion = false
-  motionChanged = undefined
   vi.stubGlobal('matchMedia', () => ({
     get matches() { return reducedMotion },
-    addEventListener: (_event: string, listener: (event: MediaQueryListEvent) => void) => motionChanged = listener,
+    addEventListener: () => {},
     removeEventListener: () => {},
   }))
+  setMotionPreference('standard')
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, clearRect, arc, beginPath: vi.fn(), stroke: vi.fn() } as unknown as CanvasRenderingContext2D)
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 16))
   vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   app?.unmount()
+  setMotionPreference('system')
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -158,8 +159,8 @@ it.each(['leave', 'image', 'error', 'source', 'unmount'] as const)('%s 后停止
     expect(drawImage).toHaveBeenCalled()
 })
 
-it('减弱动态效果时绘制静态圆环，恢复偏好后继续旋转', async () => {
-  reducedMotion = true
+it('用户选择减少动画时绘制静态圆环，恢复标准模式后继续旋转', async () => {
+  setMotionPreference('reduce')
   const { hover } = mount(async () => undefined)
   await hover(10)
   await vi.advanceTimersByTimeAsync(16)
@@ -167,8 +168,7 @@ it('减弱动态效果时绘制静态圆环，恢复偏好后继续旋转', asyn
   const count = arc.mock.calls.length
   await vi.advanceTimersByTimeAsync(100)
   expect(arc).toHaveBeenCalledTimes(count)
-  reducedMotion = false
-  motionChanged?.({ matches: false } as MediaQueryListEvent)
+  setMotionPreference('standard')
   await nextTick()
   await vi.advanceTimersByTimeAsync(32)
   expect(arc.mock.calls.length).toBeGreaterThan(count)

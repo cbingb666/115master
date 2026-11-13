@@ -20,7 +20,7 @@ function setup(count = 1) {
     button.append(image)
     el.append(button)
     document.body.append(el)
-    return { index, el } as CarouselSlide
+    return { index, el, isVirtual: false, dim: 0, offset: 0, pos: 0 } satisfies CarouselSlide
   })
   const listeners = new Set<(carousel: CarouselInstance, slide: CarouselSlide) => void>()
   const carousel = {

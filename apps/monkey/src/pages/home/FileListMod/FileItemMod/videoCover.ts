@@ -1,4 +1,5 @@
 import type { App } from 'vue'
+import { bindMotionRoot } from '@115master/ui'
 import { createApp } from 'vue'
 import { PLUS_VERSION } from '@/constants'
 import ExtVideoCover from '@/pages/home/components/ExtVideoCover'
@@ -13,6 +14,7 @@ export class FileItemModVideoCover extends FileItemModBase {
   readonly ENABLE_KEY_IN_USER_SETTING = 'enableFilelistPreview'
 
   private vueApp: App | null = null
+  private disposeMotion: (() => void) | undefined
 
   onLoad() {
     // 如果文件列表类型为网格，则不加载
@@ -50,6 +52,7 @@ export class FileItemModVideoCover extends FileItemModBase {
     root.className = 'ext-video-cover-root'
     const appRoot = document.getElementById('my-app')
     root.setAttribute('data-theme', appRoot?.getAttribute('data-theme') || 'dark')
+    this.disposeMotion = bindMotionRoot(root)
     shadowRoot.appendChild(root)
 
     /** 创建并挂载 Vue 应用 */
@@ -64,6 +67,7 @@ export class FileItemModVideoCover extends FileItemModBase {
   }
 
   onDestroy() {
+    this.disposeMotion?.()
     this.vueApp?.unmount()
   }
 }

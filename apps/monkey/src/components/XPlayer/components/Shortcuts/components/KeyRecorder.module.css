@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 @media (hover: hover) and (pointer: fine) {
   .binding {
     padding-inline: 1.375rem;
@@ -37,7 +39,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .root,
   .label,
   .remove {

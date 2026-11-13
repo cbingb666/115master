@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .x-player-viewport-layout {
   --x-player-drawer-duration: 300ms;
   --x-player-drawer-width: min(32rem, 45vw);
@@ -38,7 +40,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .x-player-viewport-layout {
     --x-player-drawer-duration: 0ms;
   }

@@ -1,3 +1,4 @@
+import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
 import { pick } from 'lodash'
@@ -10,6 +11,7 @@ interface Settings {
   enableFilelistPreview: boolean
   /** 主题模式：跟随系统 / 浅色 / 深色 */
   theme: ThemeMode
+  motion: MotionPreference
   searchHistoryLimit: number
   searchHistory: string[]
   player: PlayerPreferences
@@ -19,6 +21,7 @@ interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   enableFilelistPreview: true,
   theme: 'system',
+  motion: 'system',
   searchHistoryLimit: 10,
   searchHistory: [],
   player: normalizePlayerPreferences(),
@@ -37,6 +40,8 @@ function normalizeSettings(value: unknown): Settings {
     settings.enableFilelistPreview = value.enableFilelistPreview
   if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
     settings.theme = value.theme
+  if ('motion' in value && (value.motion === 'system' || value.motion === 'reduce' || value.motion === 'standard'))
+    settings.motion = value.motion
   if ('searchHistoryLimit' in value)
     settings.searchHistoryLimit = normalizeHistoryLimit(value.searchHistoryLimit)
   if ('searchHistory' in value)

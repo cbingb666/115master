@@ -1,7 +1,9 @@
 @plugin "daisyui" {
   themes: false;
-  exclude: scrollbar;
+  exclude: scrollbar, loading;
 }
+
+@plugin './loading.mjs';
 
 @plugin "daisyui/theme" {
   name: 'dark';

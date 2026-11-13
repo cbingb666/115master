@@ -34,6 +34,7 @@ const FileListViewport = defineComponent({
     completion: { type: Boolean, default: true },
   },
   slots: Object as SlotsType<{
+    feedback?: () => VNodeChild
     error?: (props: { error: Error | string }) => VNodeChild
     emptyAction?: () => VNodeChild
     item: (props: { item: FileListViewportItem, index: number }) => VNodeChild
@@ -253,16 +254,19 @@ const FileListViewport = defineComponent({
 
     return () => (
       <div class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
-        {props.error
-          ? slots.error
+        <Progress active={props.loading || props.refreshing} />
+        {props.error && (slots.feedback
+          ? slots.feedback()
+          : slots.error
             ? <div class="absolute inset-0 flex items-center justify-center p-4">{slots.error({ error: props.error })}</div>
-            : <StatusFeedback class="absolute inset-0 m-auto" status="error" size="xs" padded={false} {...errorFeedback(props.error)} />
-          : <Progress active={props.loading || props.refreshing} />}
-        {!props.error && !props.loading && props.empty && (
-          <div class="absolute inset-0 flex justify-center pt-30" data-file-list-empty="">
-            <Empty description={props.emptyDescription} size="xl" v-slots={slots.emptyAction ? { default: slots.emptyAction } : undefined} />
-          </div>
-        )}
+            : <StatusFeedback class="absolute inset-0 m-auto" status="error" size="xs" padded={false} {...errorFeedback(props.error)} />)}
+        {!props.error && !props.loading && props.empty && (slots.feedback
+          ? slots.feedback()
+          : (
+              <div class="absolute inset-0 flex justify-center pt-30" data-file-list-empty="">
+                <Empty description={props.emptyDescription} size="xl" v-slots={slots.emptyAction ? { default: slots.emptyAction } : undefined} />
+              </div>
+            ))}
         {!props.error && !props.loading && !props.empty && (
           <div aria-label={props.label} class="relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
             <div ref={track} class="relative grid w-full items-stretch" style={{ columnGap: `${gap.value}px`, gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`, gridTemplateRows: tracks.value }}>

@@ -195,7 +195,7 @@
     outline: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @variant motion-reduce {
     .ui-field {
       transition: none;
     }

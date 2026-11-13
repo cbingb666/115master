@@ -233,7 +233,6 @@ const Tags = defineComponent({
       const list = store.filtered
       return (
         <div ref={listRef} class="relative flex-1 pb-20">
-          <Progress active={store.loading} />
           {!store.loading && list.length === 0 && (
             <div class="text-base-content/60 flex flex-col items-center justify-center gap-3 pt-24">
               <Icon name={I.TAG} class="text-base-content/25 text-6xl" />
@@ -262,6 +261,7 @@ const Tags = defineComponent({
     return () => (
       <Main class="relative flex min-h-screen flex-col">
         <ListHeader />
+        <Progress active={store.loading} />
         <ListArea />
         <div class="ui-z-elevated pointer-events-none fixed right-0 bottom-16 left-(--sider-width) flex items-center justify-center">
           <FloatingDock contentKey={multi.selectMode.value && store.selectedCount > 0 ? 'actions' : null}>

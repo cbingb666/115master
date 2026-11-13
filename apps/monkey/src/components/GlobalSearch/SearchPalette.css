@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .search-palette {
   --search-action-inset: 0.5rem;
 }
@@ -36,7 +38,7 @@
   opacity: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .search-palette-surface,
   .search-palette-header,
   .search-palette-expansion {

@@ -37,7 +37,7 @@
   transition: opacity 140ms var(--ui-ease-exit);
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .ui-floating-dock,
   .ui-floating-dock-enter-active,
   .ui-floating-dock-leave-active,

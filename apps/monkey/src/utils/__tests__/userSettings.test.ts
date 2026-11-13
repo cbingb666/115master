@@ -14,7 +14,7 @@ vi.mock('$', () => ({ GM_getValue: mocks.getValue, GM_setValue: mocks.setValue }
 vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
-const defaults = { theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
+const defaults = { motion: 'system', theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -178,4 +178,18 @@ it('不同页面保存播放器和其他偏好时，保留另一页面已经更�
     searchHistory: ['电影'],
     player: { volume: 35, autoPlayNext: false },
   })
+})
+
+it.each(['system', 'reduce', 'standard'] as const)('保存并恢复动画偏好 %s，同时保留其他页面设置', (motion) => {
+  const first = new UserSettings()
+  const second = new UserSettings()
+  second.value.theme = 'dark'
+  first.value.motion = motion
+
+  expect(new UserSettings().value).toMatchObject({ motion, theme: 'dark' })
+})
+
+it.each([undefined, null, true, 'invalid', {}, []].map(motion => ({ motion })))('缺失或无效动画偏好 $motion 回退到跟随系统', ({ motion }) => {
+  localStorage.setItem(storageKey, JSON.stringify({ motion }))
+  expect(new UserSettings().value.motion).toBe('system')
 })

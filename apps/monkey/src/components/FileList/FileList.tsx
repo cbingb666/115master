@@ -65,6 +65,7 @@ const FileList = defineComponent({
     },
   },
   slots: Object as SlotsType<{
+    feedback?: () => VNodeChild
     error?: (props: { error: Error | string }) => VNodeChild
     emptyAction?: () => VNodeChild
     item: (props: { item: Share.Entity.FilesItem, index: number }) => VNodeChild

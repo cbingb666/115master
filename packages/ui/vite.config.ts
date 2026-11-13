@@ -14,7 +14,7 @@ function styles(): Plugin {
       recursive: true,
       withFileTypes: true,
     }))
-    .filter(file => file.isFile() && file.name.endsWith('.css'))
+    .filter(file => file.isFile() && (file.name.endsWith('.css') || file.name === 'loading.mjs'))
     .map(file => normalizePath(relative(root, join(file.parentPath, file.name))))
     .sort()
 

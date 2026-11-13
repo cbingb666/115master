@@ -172,3 +172,5 @@ export type {
   WatermarkOffset,
   WatermarkProps,
 } from './components/Watermark/Watermark'
+export { bindMotionRoot, setMotionPreference, useReducedMotion } from './motion'
+export type { MotionPreference } from './motion'

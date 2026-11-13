@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .x-player-control-surface,
 .x-player-settings-surface {
   --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
@@ -171,7 +173,7 @@
   background-color: color-mix(in oklab, var(--color-warning) calc(var(--x-player-warning-fill) + 12%), transparent);
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .x-player-control-surface .btn,
   .x-player-settings-surface .btn {
     transition: none;

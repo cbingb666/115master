@@ -126,8 +126,8 @@ const TagPickerContent = defineComponent({
                 )
               : store.loading
                 ? (
-                    <div class="flex items-center justify-center py-10">
-                      <span class="loading loading-spinner loading-md text-base-content/40" />
+                    <div class="flex items-center justify-center py-10" role="status" aria-label="正在加载标签">
+                      <span class="loading loading-spinner loading-md text-base-content/40" aria-hidden="true" />
                     </div>
                   )
                 : store.tags.length === 0

@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 .wave {
   opacity: 0;
   transform: scale(0.75);
@@ -31,7 +33,7 @@
   stroke-dashoffset: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@variant motion-reduce {
   .wave,
   .slash {
     transition: none;

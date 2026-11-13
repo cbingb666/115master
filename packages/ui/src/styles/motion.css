@@ -1,0 +1,81 @@
+/* Explicit application choices cover the root itself and its descendants.
+   Uninitialized consumers continue to follow the operating system. */
+@custom-variant motion-reduce {
+  &:where([data-ui-motion='reduce'], [data-ui-motion='reduce'] *) {
+    @slot;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:not(:where([data-ui-motion], [data-ui-motion] *)) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant motion-safe {
+  &:where([data-ui-motion='standard'], [data-ui-motion='standard'] *) {
+    @slot;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:where([data-ui-motion], [data-ui-motion] *)) {
+      @slot;
+    }
+  }
+}
+
+@utility ui-loading-feedback {
+  /* Keep the shared keyframe name outside CSS Modules' animation-name scoping. */
+  --ui-loading-feedback-name: ui-loading-pulse;
+
+  animation: var(--ui-loading-feedback-name) 2s var(--ui-ease-standard) infinite;
+}
+
+@keyframes ui-loading-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@layer utilities {
+  :where([data-theme]) .progress:indeterminate {
+    @variant motion-safe {
+      animation: progress 5s ease-in-out infinite;
+    }
+
+    @variant motion-reduce {
+      @apply ui-loading-feedback;
+    }
+
+    @supports (-moz-appearance: none) {
+      &::-moz-progress-bar {
+        background-image: repeating-linear-gradient(90deg, currentColor -1% 10%, transparent 10% 90%);
+        background-position-x: 15%;
+        background-size: 200%;
+
+        @variant motion-safe {
+          animation: progress 5s ease-in-out infinite;
+        }
+
+        @variant motion-reduce {
+          animation: none;
+        }
+      }
+    }
+  }
+
+  :where([data-theme], [data-ui-image]) .skeleton {
+    @variant motion-safe {
+      animation: skeleton 1.8s ease-in-out infinite;
+    }
+
+    @variant motion-reduce {
+      @apply ui-loading-feedback;
+    }
+  }
+}
