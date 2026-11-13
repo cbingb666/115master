@@ -75,6 +75,10 @@ vi.mock('@/components/Uploads/UploadHost', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })
+vi.mock('@/components/OfflineTasks/OfflineTaskHost', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({ setup: () => () => h('div', { 'data-offline-task-host': '' }) }) }
+})
 vi.mock('@/utils/logger', () => ({ appLogger: { error: vi.fn() } }))
 vi.mock('vue-router', async () => {
   const { defineComponent } = await import('vue')
@@ -111,4 +115,24 @@ it('does not show the development watermark on the video page', () => {
   apps.push(app)
 
   expect(host.querySelector('[data-watermark-content]')).toBeNull()
+})
+
+it.each(['drive', 'video'])('mounts the offline task center on the %s page', (name) => {
+  mocks.route.name = name
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+
+  expect(host.querySelector('[data-offline-task-host]')).not.toBeNull()
+})
+
+it('keeps the MCP page separate from the offline task center', () => {
+  mocks.route.name = 'mcp'
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+
+  expect(host.querySelector('[data-offline-task-host]')).toBeNull()
 })

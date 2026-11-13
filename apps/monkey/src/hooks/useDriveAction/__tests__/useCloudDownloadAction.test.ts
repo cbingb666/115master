@@ -9,6 +9,7 @@ import { useCloudDownloadAction } from '../useCloudDownloadAction'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
+vi.mock('assjs', () => ({ default: class { destroy() {} } }))
 vi.mock('@/utils/drive115Instance', async () => {
   const { Crypto115, Drive115 } = await import('@115master/drive115')
   return { drive115: new Drive115({ fetchRequest: http, proApiRequest: http, crypto115: new Crypto115() }) }

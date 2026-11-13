@@ -1,0 +1,306 @@
+import type { Drive115 } from '@115master/drive115'
+import type { Ref } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+
+export interface OfflineTask {
+  hash: string
+  name: string
+  directoryId: string | null
+  size: number | null
+  percent: number | null
+  rate: number | null
+  status: number | null
+  move: number | null
+  sourceUrl: string | null
+  addTime: number | null
+  updateTime: number | null
+  peers: number | null
+  leftTime: number | null
+}
+
+export interface OfflinePage {
+  page: number
+  pageCount: number | null
+  count: number | null
+  tasks: readonly OfflineTask[]
+}
+
+export type OfflineRead
+  = | { kind: 'idle' }
+    | { kind: 'loading', requestedPage: number, previous: OfflinePage | null }
+    | { kind: 'ready', page: OfflinePage }
+    | { kind: 'error', requestedPage: number, previous: OfflinePage | null, message: string, stale: boolean }
+
+export type OfflineMutation
+  = | { kind: 'idle' }
+    | { kind: 'pending', hashes: readonly string[] }
+    | { kind: 'error', message: string, uncertain: boolean }
+
+type Client = Drive115['offline']
+
+interface OfflinePort {
+  getOfflineTaskLists: (...args: Parameters<Client['getOfflineTaskLists']>) => Promise<unknown>
+  getOfflineSpace: (...args: Parameters<Client['getOfflineSpace']>) => Promise<unknown>
+  postOfflineTaskDel: (...args: Parameters<Client['postOfflineTaskDel']>) => Promise<unknown>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function nonnegative(value: unknown): number | null {
+  const number = finite(value)
+  return number !== null && number >= 0 ? number : null
+}
+
+function integer(value: unknown): number | null {
+  const number = finite(value)
+  return number !== null && Number.isSafeInteger(number) ? number : null
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+function message(value: unknown, fallback: string): string {
+  if (value instanceof Error && value.message)
+    return value.message
+  if (isRecord(value))
+    return text(value.message) ?? fallback
+  return fallback
+}
+
+function success(value: unknown, fallback: string): Record<string, unknown> {
+  if (!isRecord(value) || value.state !== true)
+    throw new Error(message(value, fallback))
+  return value
+}
+
+function parseTask(value: unknown): OfflineTask {
+  if (!isRecord(value))
+    throw new Error('下载任务缺少有效标识，请刷新后重试')
+  const hash = text(value.info_hash)
+  if (hash === null)
+    throw new Error('下载任务缺少有效标识，请刷新后重试')
+  const progress = nonnegative(value.percentDone)
+  return {
+    hash,
+    name: text(value.name) ?? '未命名任务',
+    directoryId: text(value.file_id),
+    size: nonnegative(value.size),
+    percent: progress !== null && progress <= 100 ? progress : null,
+    rate: nonnegative(value.rateDownload),
+    status: integer(value.status),
+    move: integer(value.move),
+    sourceUrl: text(value.url),
+    addTime: finite(value.add_time),
+    updateTime: finite(value.last_update),
+    peers: nonnegative(value.peers),
+    leftTime: finite(value.left_time),
+  }
+}
+
+function parsePage(value: unknown, requestedPage: number): OfflinePage {
+  const raw = success(value, '未能加载下载任务，请重试')
+  const page = integer(raw.page)
+  if (page === null || page < 1 || page !== requestedPage || !Array.isArray(raw.tasks))
+    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+  const pages = raw.page_count === undefined || raw.page_count === null ? null : integer(raw.page_count)
+  if ((raw.page_count !== undefined && raw.page_count !== null && pages === null) || (pages !== null && pages < 0))
+    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+  const tasks = raw.tasks.map(parseTask)
+  if (new Set(tasks.map(task => task.hash)).size !== tasks.length)
+    throw new Error('下载任务标识重复，请刷新后重试')
+  if (pages === 0 && tasks.length)
+    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+  const count = integer(raw.count)
+  return {
+    page,
+    pageCount: pages === 0 && page === 1 ? 1 : pages,
+    count: count !== null && count >= 0 ? count : null,
+    tasks,
+  }
+}
+
+/** Account-scoped offline pages and explicit, file-preserving task removal. */
+export function useOfflineTasks({ account, enabled, offline }: {
+  account: Readonly<Ref<string>>
+  enabled: Readonly<Ref<boolean>>
+  offline: OfflinePort
+}) {
+  const read = shallowRef<OfflineRead>({ kind: 'idle' })
+  const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
+  const notice = shallowRef('')
+  const writing = shallowRef(false)
+  let epoch = 0
+  let request = 0
+  let disposed = false
+  let dirty = false
+  let uncertain = false
+
+  function accepted(): OfflinePage | null {
+    const state = read.value
+    return state.kind === 'ready' ? state.page : state.kind === 'idle' ? null : state.previous
+  }
+
+  function live(session: number) {
+    return !disposed && session === epoch && enabled.value && !!account.value
+  }
+
+  async function load(page: number, afterRemoval = false): Promise<boolean> {
+    if (disposed || !enabled.value || !account.value || (!afterRemoval && writing.value) || !Number.isSafeInteger(page) || page < 1)
+      return false
+    const session = epoch
+    const id = ++request
+    const previous = accepted()
+    let targetPage = page
+    read.value = { kind: 'loading', requestedPage: page, previous }
+    const current = () => live(session) && id === request
+    try {
+      let result = parsePage(await offline.getOfflineTaskLists({ page }), page)
+      if (!current())
+        return false
+      if (result.pageCount !== null && result.page > result.pageCount) {
+        if (result.tasks.length)
+          throw new Error('下载任务分页信息无法确认，请刷新后重试')
+        const lastPage = Math.max(1, result.pageCount)
+        targetPage = lastPage
+        result = parsePage(await offline.getOfflineTaskLists({ page: lastPage }), lastPage)
+        if (!current())
+          return false
+        if (result.pageCount !== null && result.page > result.pageCount)
+          throw new Error('下载任务分页信息发生变化，请刷新后重试')
+      }
+      read.value = { kind: 'ready', page: result }
+      dirty = false
+      uncertain = false
+      if (!afterRemoval)
+        notice.value = ''
+      if (mutation.value.kind === 'error')
+        mutation.value = { kind: 'idle' }
+      return true
+    }
+    catch (failure) {
+      if (current()) {
+        read.value = {
+          kind: 'error',
+          requestedPage: targetPage,
+          previous,
+          message: message(failure, '未能加载下载任务，请重试'),
+          stale: dirty,
+        }
+      }
+      return false
+    }
+  }
+
+  async function refresh() {
+    await load(accepted()?.page ?? 1)
+  }
+
+  async function goToPage(page: number) {
+    await load(page)
+  }
+
+  async function remove(snapshot: OfflinePage, hashes: readonly string[]): Promise<boolean> {
+    const readState = read.value
+    if (writing.value || uncertain || dirty || readState.kind === 'loading' || !live(epoch) || snapshot !== accepted())
+      return false
+    const selected = [...new Set(hashes)]
+    if (!selected.length || selected.some(hash => !snapshot.tasks.some(task => task.hash === hash)))
+      return false
+
+    const session = epoch
+    ++request
+    writing.value = true
+    mutation.value = { kind: 'pending', hashes: selected }
+    notice.value = ''
+    let sent = false
+    let rejected = false
+    try {
+      const signature = success(await offline.getOfflineSpace(), '未能授权移除任务，请稍后重试')
+      if (!live(session))
+        return false
+      const sign = text(signature.sign)
+      const time = integer(signature.time)
+      if (sign === null || time === null || time < 0)
+        throw new Error('未能取得有效的任务授权，请稍后重试')
+      const data: Parameters<Client['postOfflineTaskDel']>[0] = { sign, time, flag: 0 }
+      selected.forEach((hash, index) => {
+        data[`hash[${index}]`] = hash
+      })
+      sent = true
+      const result = await offline.postOfflineTaskDel(data)
+      if (!live(session))
+        return false
+      if (isRecord(result) && result.state === false) {
+        rejected = true
+        throw new Error(message(result, '移除任务失败，请稍后重试'))
+      }
+      success(result, '无法确认任务移除结果，请刷新后核对')
+      dirty = true
+      const refreshed = await load(snapshot.page, true)
+      if (!live(session))
+        return false
+      notice.value = refreshed
+        ? `已移除 ${selected.length} 条任务，已保存文件保留。`
+        : '任务已移除，但列表尚未更新。请刷新后继续操作。'
+      return true
+    }
+    catch (failure) {
+      if (live(session)) {
+        uncertain = sent && !rejected
+        mutation.value = {
+          kind: 'error',
+          uncertain,
+          message: uncertain
+            ? '移除结果尚未确认，请刷新列表核对后再操作。'
+            : message(failure, '移除任务失败，请稍后重试'),
+        }
+      }
+      return false
+    }
+    finally {
+      writing.value = false
+      if (live(session) && mutation.value.kind === 'pending')
+        mutation.value = { kind: 'idle' }
+      if (!disposed && session !== epoch && enabled.value && account.value)
+        void load(accepted()?.page ?? 1)
+    }
+  }
+
+  watch([account, enabled], ([uid, open], previous) => {
+    ++epoch
+    ++request
+    const changedAccount = !previous || uid !== previous[0]
+    if (changedAccount || !open) {
+      read.value = { kind: 'idle' }
+      mutation.value = { kind: 'idle' }
+      notice.value = ''
+      dirty = false
+      uncertain = false
+    }
+    if (uid && open && !writing.value)
+      void load(changedAccount ? 1 : accepted()?.page ?? 1)
+  }, { immediate: true, flush: 'sync' })
+
+  onScopeDispose(() => {
+    disposed = true
+    ++epoch
+    ++request
+  })
+
+  return {
+    read: computed(() => read.value),
+    mutation: computed(() => mutation.value),
+    busy: computed(() => writing.value || read.value.kind === 'loading'),
+    notice: computed(() => notice.value),
+    refresh,
+    goToPage,
+    remove,
+  }
+}

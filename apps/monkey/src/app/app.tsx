@@ -9,6 +9,7 @@ import {
   ToastContainer,
   useSponsorBoot,
 } from '@/components'
+import OfflineTaskHost from '@/components/OfflineTasks/OfflineTaskHost'
 import { PreferencesDialog } from '@/components/Preferences'
 import UploadHost from '@/components/Uploads/UploadHost'
 import { appLogger } from '@/utils/logger'
@@ -40,6 +41,7 @@ const App = defineComponent({
                 <GlobalSearchDialog />
                 <PreferencesDialog />
                 {route.name !== 'mcp' && <UploadHost />}
+                {route.name !== 'mcp' && <OfflineTaskHost />}
                 <DriveHistoryHost />
               </ToastContainer>
               {import.meta.env.DEV && route.name !== 'video' && (

@@ -43,6 +43,18 @@ it('uses upload wording when choosing an upload destination', async () => {
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })
 
+it('disposes the save-picker navigation and closes the child when its owning task is cancelled', async () => {
+  let finish!: (value: { reason: string }) => void
+  const close = vi.fn(() => finish({ reason: 'dismiss' }))
+  mocks.modal.open.mockReturnValue({ close, closed: new Promise(resolve => finish = resolve) })
+  const controller = new AbortController()
+  const result = useFileBrowserDialog().pick({ intent: 'save', initialCid: '42', signal: controller.signal })
+  controller.abort()
+  expect(mocks.dispose).toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
+  await expect(result).resolves.toBe(false)
+})
+
 it('offers a single-file picker and returns cancellation without choosing a directory', async () => {
   await expect(useFileBrowserDialog().pick({
     intent: 'file',

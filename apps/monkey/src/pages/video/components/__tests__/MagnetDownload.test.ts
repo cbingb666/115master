@@ -4,6 +4,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { offlineTasksOpen } from '@/components/OfflineTasks/runtime'
 import MagnetDownload from '../MagnetDownload'
 
 vi.hoisted(() => {
@@ -46,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
+  offlineTasksOpen.value = false
 })
 
 afterAll(() => {
@@ -131,5 +133,25 @@ it('文件信息未就绪时保留并禁用磁力下载入口', () => {
   const button = root.querySelector<HTMLButtonElement>('button[aria-label="磁力下载"]')!
   expect(button.disabled).toBe(true)
   button.click()
+  expect(document.querySelector('dialog[open]')).toBeNull()
+})
+
+it('查看下载任务保留独立入口，不创建新的下载任务', () => {
+  const root = mount()
+  const button = root.querySelector<HTMLButtonElement>('button[aria-label="下载任务"]')
+  expect(button).not.toBeNull()
+  button!.click()
+
+  expect(offlineTasksOpen.value).toBe(true)
+  expect(document.querySelector('dialog[open]')).toBeNull()
+})
+
+it('目录信息未就绪时仍可查看已有下载任务', () => {
+  const root = mount([], {})
+  const button = root.querySelector<HTMLButtonElement>('button[aria-label="下载任务"]')!
+  expect(button.disabled).toBe(false)
+  button.click()
+
+  expect(offlineTasksOpen.value).toBe(true)
   expect(document.querySelector('dialog[open]')).toBeNull()
 })

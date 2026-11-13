@@ -1,0 +1,290 @@
+import type { OfflinePage } from '../useOfflineTasks'
+import { afterEach, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref } from 'vue'
+import { useOfflineTasks } from '../useOfflineTasks'
+
+const scopes: ReturnType<typeof effectScope>[] = []
+
+afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+function task(hash = 'sample-hash', status = 1, move = 0) {
+  return {
+    info_hash: hash,
+    name: '示例任务',
+    file_id: '42',
+    size: 1024,
+    percentDone: 25,
+    rateDownload: 128,
+    status,
+    move,
+    add_time: 1700000000,
+    last_update: 1700000010,
+    left_time: -1,
+    peers: 3,
+    url: 'magnet:?xt=urn:btih:sample',
+  }
+}
+
+function page(number = 1, tasks = [task()], pages = 3) {
+  return { state: true, page: number, page_count: pages, count: 7, total: 999, tasks }
+}
+
+function setup() {
+  const account = ref('sample-account')
+  const enabled = ref(true)
+  const offline = {
+    getOfflineTaskLists: vi.fn(async (_input?: { page?: number }): Promise<unknown> => page()),
+    getOfflineSpace: vi.fn(async (): Promise<unknown> => ({ state: true, sign: 'sample-sign', time: 1700000000 })),
+    postOfflineTaskDel: vi.fn(async (_input: { [key: `hash[${number}]`]: string, sign: string, time: number, flag?: 0 | 1 }): Promise<unknown> => ({ state: true })),
+  }
+  const scope = effectScope()
+  scopes.push(scope)
+  const center = scope.run(() => useOfflineTasks({ account, enabled, offline }))
+  if (!center)
+    throw new Error('Missing effect scope')
+  return { ...center, account, enabled, offline, scope }
+}
+
+async function loaded(center: ReturnType<typeof setup>) {
+  await vi.waitFor(() => expect(center.read.value.kind).toBe('ready'))
+  const state = center.read.value
+  if (state.kind !== 'ready')
+    throw new Error('Expected a loaded page')
+  return state.page
+}
+
+function previous(center: ReturnType<typeof setup>): OfflinePage | null {
+  const state = center.read.value
+  return state.kind === 'ready' ? state.page : state.kind === 'idle' ? null : state.previous
+}
+
+it('normalizes task fields and uses count instead of undocumented total', async () => {
+  const center = setup()
+  const result = await loaded(center)
+  expect(result).toMatchObject({ page: 1, pageCount: 3, count: 7 })
+  expect(result.tasks[0]).toEqual({
+    hash: 'sample-hash',
+    name: '示例任务',
+    directoryId: '42',
+    size: 1024,
+    percent: 25,
+    rate: 128,
+    status: 1,
+    move: 0,
+    sourceUrl: 'magnet:?xt=urn:btih:sample',
+    addTime: 1700000000,
+    updateTime: 1700000010,
+    peers: 3,
+    leftTime: -1,
+  })
+})
+
+it('keeps missing optional metadata unknown and preserves unknown status values', async () => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ state: true, page: 1, tasks: [{ info_hash: 'unknown', status: 9, move: 7 }] })
+  await center.refresh()
+  const result = await loaded(center)
+  expect(result).toMatchObject({ pageCount: null, count: null })
+  expect(result.tasks[0]).toMatchObject({ hash: 'unknown', status: 9, move: 7, size: null, percent: null, directoryId: null })
+})
+
+it.each([
+  { state: true, page: 1, tasks: null },
+  { state: true, page: 1, tasks: [{}] },
+  { state: true, page: 2, tasks: [] },
+  { state: true, page: 1, page_count: 1.5, tasks: [] },
+  { state: true, page: 1, tasks: [task(), task()] },
+])('rejects malformed or mismatched pages without replacing the accepted page', async (raw) => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(raw)
+  await center.refresh()
+  expect(center.read.value.kind).toBe('error')
+  expect(previous(center)).toBe(accepted)
+})
+
+it('keeps the accepted page when the next page fails and allows retrying that target', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例请求失败'))
+  await center.goToPage(2)
+  expect(center.read.value).toMatchObject({ kind: 'error', requestedPage: 2, previous: accepted, stale: false })
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(2, [task('second')]))
+  await center.goToPage(2)
+  expect((await loaded(center)).page).toBe(2)
+})
+
+it('lets only the newest page request replace the visible page', async () => {
+  const center = setup()
+  await loaded(center)
+  const older = deferred<unknown>()
+  const newer = deferred<unknown>()
+  center.offline.getOfflineTaskLists.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+  const first = center.goToPage(2)
+  const second = center.goToPage(3)
+  newer.resolve(page(3, [task('newer')]))
+  await second
+  older.resolve(page(2, [task('older')]))
+  await first
+  expect((await loaded(center)).tasks[0]?.hash).toBe('newer')
+})
+
+it('does not accept a previous account response after A to B to A', async () => {
+  const center = setup()
+  await loaded(center)
+  const a = deferred<unknown>()
+  const b = deferred<unknown>()
+  const currentA = deferred<unknown>()
+  center.offline.getOfflineTaskLists.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise).mockReturnValueOnce(currentA.promise)
+  const oldRequest = center.refresh()
+  center.account.value = 'other-account'
+  center.account.value = 'sample-account'
+  currentA.resolve(page(1, [task('current-account')]))
+  await loaded(center)
+  b.resolve(page(1, [task('other-account')]))
+  a.resolve(page(1, [task('stale-account')]))
+  await oldRequest
+  await nextTick()
+  expect((await loaded(center)).tasks[0]?.hash).toBe('current-account')
+})
+
+it('deduplicates a captured page selection and sends only explicit hashes with flag zero', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  expect(await center.remove(accepted, ['sample-hash', 'sample-hash'])).toBe(true)
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledExactlyOnceWith({ 'sign': 'sample-sign', 'time': 1700000000, 'flag': 0, 'hash[0]': 'sample-hash' })
+})
+
+it('rejects absent hashes, empty selections and stale confirmation snapshots', async () => {
+  const center = setup()
+  const old = await loaded(center)
+  expect(await center.remove(old, [])).toBe(false)
+  expect(await center.remove(old, ['not-on-this-page'])).toBe(false)
+  await center.refresh()
+  expect(await center.remove(old, ['sample-hash'])).toBe(false)
+  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
+})
+
+it.each(['close', 'account', 'dispose'])('does not send a deletion after %s while obtaining its signature', async (change) => {
+  const center = setup()
+  const accepted = await loaded(center)
+  const signature = deferred<unknown>()
+  center.offline.getOfflineSpace.mockReturnValueOnce(signature.promise)
+  const removing = center.remove(accepted, ['sample-hash'])
+  if (change === 'close')
+    center.enabled.value = false
+  if (change === 'account')
+    center.account.value = 'other-account'
+  if (change === 'dispose')
+    center.scope.stop()
+  signature.resolve({ state: true, sign: 'sample-sign', time: 1700000000 })
+  expect(await removing).toBe(false)
+  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
+})
+
+it('prevents overlapping deletes even after close and reopen', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  const response = deferred<unknown>()
+  center.offline.postOfflineTaskDel.mockReturnValueOnce(response.promise)
+  const first = center.remove(accepted, ['sample-hash'])
+  await vi.waitFor(() => expect(center.offline.postOfflineTaskDel).toHaveBeenCalledOnce())
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  center.enabled.value = false
+  center.enabled.value = true
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  response.resolve({ state: true })
+  await first
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledOnce()
+})
+
+it('does not retry an uncertain delete until a successful refresh verifies the page', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.postOfflineTaskDel.mockRejectedValueOnce(new Error('示例连接中断'))
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: true })
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledOnce()
+  await center.refresh()
+  expect(await center.remove(await loaded(center), ['sample-hash'])).toBe(true)
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledTimes(2)
+})
+
+it('treats invalid signatures as a definite failure without sending a request', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.getOfflineSpace.mockResolvedValueOnce({ state: true, sign: '', time: 'invalid' })
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: false })
+  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
+})
+
+it('marks the accepted page stale when deletion succeeds but its reload fails', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例刷新失败'))
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(true)
+  expect(center.read.value).toMatchObject({ kind: 'error', previous: accepted, stale: true })
+  expect(previous(center)?.count).toBe(7)
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledOnce()
+})
+
+it('reloads the last valid page once after removing the previous last page', async () => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [task('last')]))
+  await center.goToPage(3)
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [], 2)).mockResolvedValueOnce(page(2, [task('remaining')], 2))
+  expect(await center.remove(accepted, ['last'])).toBe(true)
+  expect((await loaded(center)).page).toBe(2)
+  expect(center.offline.getOfflineTaskLists.mock.calls.slice(-2)).toEqual([[{ page: 3 }], [{ page: 2 }]])
+})
+
+it('invalidates pending reads before deletion so old rows cannot reappear', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  const oldRead = deferred<unknown>()
+  center.offline.getOfflineTaskLists.mockReturnValueOnce(oldRead.promise)
+  const pending = center.refresh()
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
+  oldRead.resolve(page())
+  await pending
+  const snapshot = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [], 0))
+  expect(await center.remove(snapshot, ['sample-hash'])).toBe(true)
+  expect((await loaded(center)).tasks).toEqual([])
+})
+
+it.each(['retry', 'refresh'])('recovers with %s when reloading a reduced last page first fails', async (action) => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [task('last')]))
+  await center.goToPage(3)
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [], 2)).mockRejectedValueOnce(new Error('示例回退失败'))
+  await center.remove(accepted, ['last'])
+  expect(center.read.value).toMatchObject({ kind: 'error', requestedPage: 2, stale: true })
+  if (action === 'retry') {
+    center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(2, [task('remaining')], 2))
+    await center.goToPage(2)
+  }
+  else {
+    center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [], 2)).mockResolvedValueOnce(page(2, [task('remaining')], 2))
+    await center.refresh()
+  }
+  expect((await loaded(center)).page).toBe(2)
+})

@@ -30,6 +30,7 @@ export interface FileBrowserMoveOptions {
 export interface FileBrowserSaveOptions {
   intent: 'save'
   initialCid: string
+  signal?: AbortSignal
 }
 
 export interface FileBrowserUploadOptions {
@@ -56,6 +57,9 @@ export function useFileBrowserDialog() {
   const loadMode = useDriveListMode()
 
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | Share.Entity.FileItem | false> {
+    const signal = options.intent === 'save' ? options.signal : undefined
+    if (signal?.aborted)
+      return Promise.resolve(false)
     const copy = options.intent === 'file'
       ? { title: options.title ?? '选择文件', confirm: '选择文件' }
       : options.intent === 'move'
@@ -175,7 +179,7 @@ export function useFileBrowserDialog() {
           </div>
         ),
         onConfirm: () => {
-          if (options.intent === 'file' || !valid.value) {
+          if (signal?.aborted || options.intent === 'file' || !valid.value) {
             return false
           }
           result = {
@@ -185,13 +189,22 @@ export function useFileBrowserDialog() {
         },
       })
 
+      const cancel = () => {
+        nav.dispose()
+        instance?.close()
+      }
+      signal?.addEventListener('abort', cancel, { once: true })
+      if (signal?.aborted)
+        cancel()
       void instance.closed.then((outcome) => {
+        signal?.removeEventListener('abort', cancel)
         nav.dispose()
         if (outcome.reason === 'confirm' || result)
           resolve(result)
         else
           resolve(false)
       }, (cause) => {
+        signal?.removeEventListener('abort', cancel)
         nav.dispose()
         reject(cause)
       })
