@@ -216,29 +216,37 @@ const UploadPanel = defineComponent({
           </p>
         )}
         {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
-        <div class="tabs tabs-border min-w-0 flex-nowrap overflow-x-auto" role="tablist" aria-label="任务状态">
-          {tabs.map((option, index) => (
-            <button
-              id={`${id}-${option.id}`}
-              key={option.id}
-              type="button"
-              role="tab"
-              aria-selected={tab.value === option.id}
-              aria-controls={`${id}-panel`}
-              tabindex={tab.value === option.id ? 0 : -1}
-              class={['tab flex-1 px-2 text-xs whitespace-nowrap sm:text-sm', tab.value === option.id && 'tab-active']}
-              onKeydown={event => navigate(event, index)}
-              onClick={() => {
-                tab.value = option.id
-                limit.value = 50
-                cancelling.value = null
-              }}
-            >
-              {option.label}
-              {' '}
-              {props.tasks.filter(option.match).length}
-            </button>
-          ))}
+        <div class="flex min-w-0 flex-col gap-2">
+          <h3 class="font-medium">任务列表</h3>
+          <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
+            {tabs.map((option, index) => (
+              <button
+                id={`${id}-${option.id}`}
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={tab.value === option.id}
+                aria-controls={`${id}-panel`}
+                tabindex={tab.value === option.id ? 0 : -1}
+                class={[
+                  'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
+                  tab.value === option.id
+                    ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
+                    : 'ui-text-muted hover:text-base-content',
+                ]}
+                onKeydown={event => navigate(event, index)}
+                onClick={() => {
+                  tab.value = option.id
+                  limit.value = 50
+                  cancelling.value = null
+                }}
+              >
+                {option.label}
+                {' '}
+                <span class={['badge badge-sm shrink-0 rounded-lg border-0 font-normal text-inherit tabular-nums', tab.value === option.id ? 'bg-primary/15' : 'bg-base-content/5']}>{props.tasks.filter(option.match).length}</span>
+              </button>
+            ))}
+          </div>
         </div>
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class="flex flex-col" tabindex={0}>
           <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
