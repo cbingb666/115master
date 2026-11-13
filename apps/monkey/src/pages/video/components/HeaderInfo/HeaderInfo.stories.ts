@@ -4,6 +4,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ControlHeader from '@/components/XPlayer/components/Controls/ControlHeader'
+import Controls from '@/components/XPlayer/components/Controls/index'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { usePlayerProvide } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
@@ -48,7 +49,7 @@ const meta = preview.type<{ args: { narrow: boolean, background: keyof typeof ba
 export const Bright = meta.story({
   name: '亮画面信息层级',
   render: args => ({
-    components: { BackButton, Button, ControlHeader, HeaderInfo, HeaderTags, Icon, PlayerControlSurface },
+    components: { BackButton, Button, ControlHeader, Controls, HeaderInfo, HeaderTags, Icon, PlayerControlSurface },
     setup() {
       const router = createRouter({
         history: createMemoryHistory(),
@@ -86,18 +87,20 @@ export const Bright = meta.story({
     },
     template: `
       <section ref="root" aria-label="播放器头部" :class="[args.narrow ? 'w-96' : 'w-[960px]', backgrounds[args.background]]" class="relative h-72 max-w-full overflow-hidden">
-        <ControlHeader>
-          <template #leading><BackButton cid="1" /></template>
-          <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" can-rename @rename="renamed = true" /></template>
-          <template #details><HeaderTags :file-info="args.fileInfo" :playlist="args.playlist" /></template>
-          <template #right>
-            <PlayerControlSurface>
-              <Button variant="ghost" shape="circle" aria-label="播放列表" title="播放列表">
-                <Icon :name="I.PLAYLIST" aria-hidden="true" />
-              </Button>
-            </PlayerControlSurface>
-          </template>
-        </ControlHeader>
+        <Controls>
+          <ControlHeader>
+            <template #leading><BackButton cid="1" /></template>
+            <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" can-rename @rename="renamed = true" /></template>
+            <template #details><HeaderTags :file-info="args.fileInfo" :playlist="args.playlist" /></template>
+            <template #right>
+              <PlayerControlSurface>
+                <Button variant="ghost" shape="circle" aria-label="播放列表" title="播放列表">
+                  <Icon :name="I.PLAYLIST" aria-hidden="true" />
+                </Button>
+              </PlayerControlSurface>
+            </template>
+          </ControlHeader>
+        </Controls>
         <output aria-label="重命名结果" class="absolute bottom-4 left-4 rounded bg-black/80 px-2 py-1 text-white">{{ renamed ? '已请求重命名' : '未重命名' }}</output>
       </section>
     `,

@@ -23,10 +23,6 @@ export default defineComponent({
         'relative',
         'transform-gpu',
       ],
-      backdrop: [
-        'pointer-events-none absolute inset-0 -bottom-full',
-        'bg-[linear-gradient(to_bottom,rgb(0_0_0/0.78)_0%,rgb(0_0_0/0.62)_35%,rgb(0_0_0/0.3)_65%,transparent_100%)]',
-      ],
       content: {
         root: 'relative flex items-start gap-3 px-4 py-5 sm:px-6',
         /** 辅助信息使用固定图标列，序号只参与标题行布局。 */
@@ -53,7 +49,6 @@ export default defineComponent({
           default: () => (
             (show.value && (
               <div ref={controlHeaderRef} class={styles.root}>
-                <div aria-hidden="true" class={styles.backdrop} />
                 <div
                   class={[
                     styles.content.root,

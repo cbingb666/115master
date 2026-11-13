@@ -31,6 +31,7 @@ export default defineComponent({
       timeBox: {
         container:
           'app-font-time text-center text-sm text-white select-none',
+        value: 'inline-block rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 shadow-sm',
       },
     })
 
@@ -454,7 +455,7 @@ export default defineComponent({
               {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
             </Transition>
           </div>
-          <div class={styles.timeBox.container}><span>{time.value}</span></div>
+          <div class={styles.timeBox.container}><span class={styles.timeBox.value}>{time.value}</span></div>
         </div>
       </div>
     )

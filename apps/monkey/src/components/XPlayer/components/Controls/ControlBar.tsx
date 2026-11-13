@@ -25,11 +25,6 @@ export default defineComponent({
           'ui-z-elevated pointer-events-auto relative',
           'transform-gpu',
         ],
-        bg: [
-          'absolute inset-0 top-[-300%]',
-          'bg-[linear-gradient(to_top,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.32)_22%,rgba(0,0,0,0.26)_32%,rgba(0,0,0,0.20)_42%,rgba(0,0,0,0.14)_52%,rgba(0,0,0,0.08)_62%,rgba(0,0,0,0.03)_72%,rgba(0,0,0,0)_100%)]',
-          'pointer-events-none',
-        ],
         mainContent: 'relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3',
         mainBar: 'flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap',
         mainBarLeft: 'flex items-center gap-2',
@@ -78,7 +73,6 @@ export default defineComponent({
           default: () => (
             (show.value && (
               <div ref={controlBarRef} class={styles.controlBar.main}>
-                <div class={styles.controlBar.bg} />
                 {/* 视频控制栏 */}
                 <div ref={controls.mainRef} class={styles.controlBar.mainContent}>
                   <div class={styles.controlBar.subBar}>
