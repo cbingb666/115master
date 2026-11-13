@@ -1,4 +1,4 @@
-import { normalizeSsa } from './ssa'
+import { normalizeSsaStyles } from './ssa'
 
 export interface AssSubtitleCue {
   start: number
@@ -7,11 +7,48 @@ export interface AssSubtitleCue {
   rawText: string
 }
 
+interface AssEventFormat {
+  columns: string[]
+  startIndex: number
+  endIndex: number
+  textIndex: number
+}
+
+interface AssEvent {
+  kind: 'Dialogue' | 'Comment'
+  start: number
+  end: number
+  layer: string
+  style: string
+  name: string
+  marginL: string
+  marginR: string
+  marginV: string
+  effect: string
+  rawText: string
+  wrapStyle: number
+}
+
+type AssDocumentLine
+  = | { kind: 'raw', source: string }
+    | { kind: 'events-header', source: string, ending: string }
+    | { kind: 'event', event: AssEvent, ending: string }
+
+const eventColumns = 'Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
+const defaultEventFormat: AssEventFormat = {
+  columns: eventColumns.toLowerCase().split(', '),
+  startIndex: 1,
+  endIndex: 2,
+  textIndex: 9,
+}
+
 function seconds(time: string) {
-  const match = time.trim().match(/^(\d+):(\d{2}):(\d{2})\.(\d{2,3})$/)
+  const match = time.trim().match(/^(\d+):(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?$/)
   if (!match || Number(match[2]) >= 60 || Number(match[3]) >= 60)
     return Number.NaN
-  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(`0.${match[4]}`)
+  const milliseconds = (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000
+    + Number((match[4] ?? '').padEnd(3, '0'))
+  return milliseconds / 1000
 }
 
 /** 只读取顶层覆盖标签，不让动画参数里的标签改变文本/绘图状态。 */
@@ -64,39 +101,114 @@ function plainText(raw: string, wrapStyle: number) {
   return text.replace(/\\([Nnh])/g, (_, code: string) => code === 'h' ? '\u00A0' : code === 'N' || wrap === 2 ? '\n' : ' ').trim()
 }
 
-/** 保留原事件供校验，同时提取统一样式所需正文；不将绘图或覆盖标签作为文本显示。 */
-export function parseAssSubtitle(source: string): AssSubtitleCue[] {
+function readAssDocument(source: string): AssDocumentLine[] {
   let section = ''
-  let columns: string[] = []
+  let eventFormat = defaultEventFormat
   let wrapStyle = 2
-  const cues: AssSubtitleCue[] = []
-  for (const rawLine of normalizeSsa(source).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')) {
-    const line = rawLine.trim()
+  const document: AssDocumentLine[] = []
+  for (const rawLine of normalizeSsaStyles(source).match(/[^\r\n]*(?:\r\n|\r|\n|$)/g) ?? []) {
+    const ending = rawLine.match(/(?:\r\n|\r|\n)$/)?.[0] ?? ''
+    const content = rawLine.slice(0, rawLine.length - ending.length)
+    const line = content.trim()
     if (line.startsWith('[')) {
       section = line.toLowerCase()
-      if (section === '[events]')
-        columns = []
+      if (section === '[events]') {
+        eventFormat = defaultEventFormat
+        document.push({ kind: 'events-header', source: rawLine, ending })
+      }
+      else {
+        document.push({ kind: 'raw', source: rawLine })
+      }
       continue
     }
     if (section === '[script info]' && /^WrapStyle\s*:\s*[0-3]\s*$/i.test(line))
       wrapStyle = Number(line.slice(line.indexOf(':') + 1))
-    if (section !== '[events]')
-      continue
-    if (/^Format\s*:/i.test(line)) {
-      columns = line.slice(line.indexOf(':') + 1).split(',').map(column => column.trim().toLowerCase())
+    if (section !== '[events]') {
+      document.push({ kind: 'raw', source: rawLine })
       continue
     }
-    if (!/^Dialogue\s*:/i.test(line))
+    if (/^Format\s*:/i.test(line)) {
+      const columns = line.slice(line.indexOf(':') + 1).split(',').map(column => column.trim().toLowerCase())
+      while (columns[columns.length - 1] === '')
+        columns.pop()
+      const startIndex = columns.indexOf('start')
+      const endIndex = columns.indexOf('end')
+      const textIndex = columns.indexOf('text')
+      if (startIndex >= 0 && endIndex >= 0 && textIndex >= 0 && !columns.includes('') && new Set(columns).size === columns.length) {
+        eventFormat = { columns, startIndex, endIndex, textIndex }
+      }
       continue
-    const fields = line.slice(line.indexOf(':') + 1).split(',')
-    const start = seconds(fields[columns.indexOf('start')] ?? '')
-    const end = seconds(fields[columns.indexOf('end')] ?? '')
-    const textIndex = columns.indexOf('text')
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || textIndex < 0)
+    }
+    const match = content.match(/^\s*(Dialogue|Comment)\s*:(.*)$/i)
+    if (!match) {
+      document.push({ kind: 'raw', source: rawLine })
       continue
-    const rawText = fields.slice(textIndex).join(',')
-    if (rawText.trim())
-      cues.push({ start, end, rawText, text: plainText(rawText, wrapStyle) })
+    }
+    const fields = match[2].split(',')
+    const { columns, startIndex, endIndex, textIndex } = eventFormat
+    if (fields.length < columns.length)
+      continue
+    const textEnd = fields.length - (columns.length - textIndex - 1)
+    const rawText = fields.slice(textIndex, textEnd).join(',')
+    const values = [...fields.slice(0, textIndex), rawText, ...fields.slice(textEnd)]
+    const start = seconds(values[startIndex])
+    const end = seconds(values[endIndex])
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+      continue
+    const value = (column: string, fallback = '') => values[columns.indexOf(column)]?.trim() || fallback
+    const layer = value('layer', '0')
+    document.push({
+      kind: 'event',
+      ending,
+      event: {
+        kind: match[1].toLowerCase() === 'dialogue' ? 'Dialogue' : 'Comment',
+        start,
+        end,
+        layer: /^Marked\s*=/i.test(layer) ? '0' : layer,
+        style: value('style', 'Default'),
+        name: value('name', value('actor')),
+        marginL: value('marginl', '0'),
+        marginR: value('marginr', '0'),
+        marginV: value('marginv', '0'),
+        effect: value('effect'),
+        rawText,
+        wrapStyle,
+      },
+    })
+  }
+  return document
+}
+
+/** 保留原事件供校验，同时提取统一样式所需正文；不将绘图或覆盖标签作为文本显示。 */
+export function parseAssSubtitle(source: string): AssSubtitleCue[] {
+  const cues: AssSubtitleCue[] = []
+  for (const line of readAssDocument(source)) {
+    if (line.kind !== 'event' || line.event.kind !== 'Dialogue' || !line.event.rawText.trim())
+      continue
+    const { start, end, rawText, wrapStyle } = line.event
+    cues.push({ start, end, rawText, text: plainText(rawText, wrapStyle) })
   }
   return cues
+}
+
+function formatTime(seconds: number) {
+  const milliseconds = Math.round(seconds * 1000)
+  const hours = Math.floor(milliseconds / 3600000)
+  const minutes = Math.floor(milliseconds / 60000) % 60
+  const remainder = milliseconds % 60000
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(Math.floor(remainder / 1000)).padStart(2, '0')}.${String(remainder % 1000).padStart(3, '0')}`
+}
+
+/** 规范事件并统一 LF 换行供原样渲染，保留作者样式、绘图、附件正文和事件顺序。 */
+export function normalizeAss(source: string): string {
+  return readAssDocument(source).map((line) => {
+    if (line.kind === 'raw')
+      return line.source
+    if (line.kind === 'events-header') {
+      const ending = line.ending || '\n'
+      return `${line.source}${line.ending ? '' : ending}Format: ${eventColumns}${ending}`
+    }
+    const { kind, start, end, layer, style, name, marginL, marginR, marginV, effect, rawText } = line.event
+    return `${kind}: ${[layer, formatTime(start), formatTime(end), style, name, marginL, marginR, marginV, effect, rawText].join(',')}${line.ending}`
+  }).join('').replace(/\r\n?/g, '\n')
 }

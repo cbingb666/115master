@@ -40,7 +40,12 @@ function track(format: string, text: string): SubtitleTrack {
   }
 }
 
-const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settings: boolean } }>().meta({
+const recoverableAss = ass
+  .replace('Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n', '')
+  .replace('Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,后续字幕', 'Format: End, Text, Start, Style,\nDialogue: 0:0:9,后续,字幕,0:0:6,Default')
+  .replace(/\n/g, '\r')
+
+const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settings: boolean, assSource?: string } }>().meta({
   title: 'UI/XPlayer/Subtitle',
   component: Subtitle,
   args: { initialFormat: 'ass', settings: false },
@@ -58,7 +63,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
     setup() {
       const root = shallowRef<HTMLDivElement | null>(null)
       const canvas = shallowRef<HTMLCanvasElement | null>(null)
-      const assTrack = track('ass', ass)
+      const assTrack = track('ass', args.assSource ?? ass)
       const ssaTrack = track('ssa', ssa)
       const styledSsaTrack = { ...track('ssa', styledSsa), id: 'styled-ssa' }
       const srtTrack = track('srt', '1\n00:00:01,000 --> 00:00:05,000\nSRT 字幕内容\n')
@@ -171,6 +176,17 @@ export const UnifiedStyle = meta.story({ name: '原始与统一样式', args: { 
 export const Default = meta.story({ name: 'ASS 字幕' })
 export const LegacySsa = meta.story({ name: 'SSA 字幕', args: { initialFormat: 'ssa' } })
 export const Appearance = meta.story({ name: '字幕显示调整', args: { initialFormat: 'srt' } })
+export const Recovered = meta.story({ name: '格式不规整的 ASS', args: { assSource: recoverableAss } })
+
+Recovered.test('preserves authored styling and complete dialogue after recovering event fields', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  const title = await picture.findByText('上方标题')
+  await expect(getComputedStyle(title).color).toBe('rgb(255, 255, 0)')
+  await userEvent.click(canvas.getByRole('button', { name: '跳至 7 秒' }))
+  await expect(await picture.findByText('后续,字幕')).toBeVisible()
+  await expect(picture.queryByRole('button', { name: '查看字幕时间轴' })).not.toBeInTheDocument()
+})
 
 Default.test('refreshes paused ASS dialogue immediately when subtitle time changes', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

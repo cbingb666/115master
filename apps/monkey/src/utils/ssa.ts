@@ -9,16 +9,14 @@ function colorWithAlpha(value: string | undefined, alpha: number, fallback: numb
   return `&H${alpha.toString(16).padStart(2, '0')}${rgb.toString(16).padStart(6, '0')}&`
 }
 
-/** 将 SSA V4 的旧字段适配给 ASS 渲染器；用于校验和渲染，保留原文供预览和下载。 */
-export function normalizeSsa(text: string): string {
+/** 适配 SSA V4 样式；事件字段由共享 ASS 读取器处理。 */
+export function normalizeSsaStyles(text: string): string {
   if (!/^\s*\[v4 styles\]\s*$/im.test(text) && !/^\s*ScriptType\s*:\s*v4\.00\s*$/im.test(text))
     return text
 
   let section = ''
   let styleFields = ssaStyleFields
-  let markedIndex = -1
-  const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
-  return lines.map((line) => {
+  return text.replace(/[^\r\n]+/g, (line) => {
     const trimmed = line.trim()
     if (trimmed.startsWith('[')) {
       section = trimmed.toLowerCase()
@@ -26,57 +24,41 @@ export function normalizeSsa(text: string): string {
         styleFields = ssaStyleFields
         return `[V4+ Styles]\nFormat: ${assStyleFields.join(', ')}`
       }
-      if (section === '[events]') {
-        markedIndex = 0
-        return '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'
-      }
       return line
     }
     if (section === '[script info]' && /^ScriptType\s*:/i.test(trimmed))
       return 'ScriptType: v4.00+'
+    if (section !== '[v4 styles]')
+      return line
 
-    const match = trimmed.match(/^(Format|Style|Dialogue|Comment)\s*:(.*)$/i)
+    const match = trimmed.match(/^(Format|Style)\s*:(.*)$/i)
     if (!match)
       return line
     const [, kind, content] = match
     const fields = content.trimStart().split(',')
-    if (section === '[v4 styles]') {
-      if (kind.toLowerCase() === 'format') {
-        styleFields = fields.map(field => field.trim().toLowerCase())
-        return ''
-      }
-      if (kind.toLowerCase() !== 'style')
-        return line
-      const style: Record<string, string> = Object.fromEntries(styleFields.map((field, index) => [field, fields[index]?.trim() ?? '']))
-      const alpha = Math.max(0, Math.min(255, Number.parseInt(style.alphalevel, 10) || 0))
-      // 与 libass 的 SSA 兼容语义一致：BackColour 同时决定描边和阴影，阴影透明度为 128。
-      // https://github.com/libass/libass/blob/master/libass/ass.c
-      Object.assign(style, {
-        primarycolour: colorWithAlpha(style.primarycolour, alpha, 0xFFFFFF),
-        secondarycolour: colorWithAlpha(style.secondarycolour, alpha, 0xFF),
-        outlinecolour: colorWithAlpha(style.backcolour, alpha, 0),
-        backcolour: colorWithAlpha(style.backcolour, 128, 0),
-        alignment: String(alignment[Number(style.alignment)] ?? 2),
-        underline: '0',
-        strikeout: '0',
-        scalex: '100',
-        scaley: '100',
-        spacing: '0',
-        angle: '0',
-      })
-      return `Style: ${assStyleFields.map(field => style[field.toLowerCase()]).join(',')}`
+    if (kind.toLowerCase() === 'format') {
+      styleFields = fields.map(field => field.trim().toLowerCase())
+      return ''
     }
-    if (section === '[events]') {
-      if (kind.toLowerCase() === 'format') {
-        markedIndex = fields.findIndex(field => field.trim().toLowerCase() === 'marked')
-        if (markedIndex >= 0)
-          fields[markedIndex] = 'Layer'
-      }
-      else if (markedIndex >= 0 && /^(?:dialogue|comment)$/i.test(kind)) {
-        fields[markedIndex] = '0'
-      }
-      return `${kind}: ${fields.join(',')}`
-    }
-    return line
-  }).join('\n')
+    if (kind.toLowerCase() !== 'style')
+      return line
+    const style: Record<string, string> = Object.fromEntries(styleFields.map((field, index) => [field, fields[index]?.trim() ?? '']))
+    const alpha = Math.max(0, Math.min(255, Number.parseInt(style.alphalevel, 10) || 0))
+    // 与 libass 的 SSA 兼容语义一致：BackColour 同时决定描边和阴影，阴影透明度为 128。
+    // https://github.com/libass/libass/blob/master/libass/ass.c
+    Object.assign(style, {
+      primarycolour: colorWithAlpha(style.primarycolour, alpha, 0xFFFFFF),
+      secondarycolour: colorWithAlpha(style.secondarycolour, alpha, 0xFF),
+      outlinecolour: colorWithAlpha(style.backcolour, alpha, 0),
+      backcolour: colorWithAlpha(style.backcolour, 128, 0),
+      alignment: String(alignment[Number(style.alignment)] ?? 2),
+      underline: '0',
+      strikeout: '0',
+      scalex: '100',
+      scaley: '100',
+      spacing: '0',
+      angle: '0',
+    })
+    return `Style: ${assStyleFields.map(field => style[field.toLowerCase()]).join(',')}`
+  })
 }

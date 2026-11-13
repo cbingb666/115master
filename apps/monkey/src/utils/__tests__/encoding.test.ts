@@ -1,8 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { convertToUtf8Blob } from '../encoding'
-
-vi.mock('../logger', () => ({ appLogger: { warn: vi.fn() } }))
 
 const timing = '1\r\n00:00:01,000 --> 00:00:03,000\r\n'
 const legacySamples = [
@@ -33,6 +31,14 @@ const legacySamples = [
   },
 ]
 
+function utf32Bytes(codePoints: number[], littleEndian: boolean): ArrayBuffer {
+  const buffer = new ArrayBuffer((codePoints.length + 1) * 4)
+  const view = new DataView(buffer)
+  view.setUint32(0, 0xFEFF, littleEndian)
+  codePoints.forEach((codePoint, index) => view.setUint32((index + 1) * 4, codePoint, littleEndian))
+  return buffer
+}
+
 describe('字幕编码转换', () => {
   it.each(['', 'plain ASCII\r\n', `${timing}中文、日本語、한국어、😀\r\n`])('保留 UTF-8 文本 %j', async (text) => {
     const converted = convertToUtf8Blob(new TextEncoder().encode(text).buffer)
@@ -50,6 +56,30 @@ describe('字幕编码转换', () => {
 
     const converted = convertToUtf8Blob(Uint8Array.from(bytes).buffer, 'text/plain; charset=windows-1252')
     expect(await converted.text()).toBe(text)
+  })
+
+  it.each([true, false])('按 UTF-32 BOM 解码多语言和补充平面字符，littleEndian=%s', async (littleEndian) => {
+    const bytes = utf32Bytes([0x31, 0x0A, 0x4E2D, 0x6587, 0x1F600, 0x0A, 0x05D0, 0x05D1], littleEndian)
+    const converted = convertToUtf8Blob(bytes, 'text/plain; charset=windows-1252')
+    expect(await converted.text()).toBe('1\n中文😀\nאב')
+    expect(converted.type).toBe('text/plain;charset=utf-8')
+  })
+
+  it.each([true, false])('替换 UTF-32 非法码点并保留后续文字，littleEndian=%s', async (littleEndian) => {
+    const bytes = utf32Bytes([0x41, 0xD800, 0x110000, 0x42], littleEndian)
+    expect(await convertToUtf8Blob(bytes).text()).toBe('A\uFFFD\uFFFDB')
+  })
+
+  it.each([true, false])('保留 UTF-32 合法前缀并替换残留字节，littleEndian=%s', async (littleEndian) => {
+    const prefix = new Uint8Array(utf32Bytes([0x1F600], littleEndian))
+    const bytes = new Uint8Array(prefix.length + 3)
+    bytes.set(prefix)
+    bytes.set([1, 2, 3], prefix.length)
+    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe('😀\uFFFD')
+  })
+
+  it.each([true, false])('仅含 UTF-32 BOM 时返回空文本，littleEndian=%s', async (littleEndian) => {
+    expect(await convertToUtf8Blob(utf32Bytes([], littleEndian)).text()).toBe('')
   })
 
   it.each(['utf16le', 'utf16be'])('识别无 BOM 的 %s 字幕，包括仅含 ASCII 的正文', async (encoding) => {

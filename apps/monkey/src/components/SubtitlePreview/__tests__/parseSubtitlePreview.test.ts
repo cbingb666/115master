@@ -3,6 +3,11 @@ import { assTimeline, ssaTimeline } from '../fixtures/ass'
 import { parseSubtitlePreview } from '../parseSubtitlePreview'
 
 describe('parseSubtitlePreview', () => {
+  it.each(['srt', 'vtt'])('preserves literal brackets and comparisons in %s dialogue', (format) => {
+    const timing = format === 'srt' ? '00:00:01,000 --> 00:00:02,000' : '00:00:01.000 --> 00:00:02.000'
+    expect(parseSubtitlePreview(`${timing}\n<心声> 2<3,5>1 <b>正文</b>`, format)[0]?.text).toBe('<心声> 2<3,5>1 正文')
+  })
+
   it('preserves arrow text inside SRT dialogue and keeps later cues', () => {
     const source = '1\n00:00:01,000 --> 00:00:04,000\n10:30 --> 11:00\n保留这一行\n\n2\n00:00:05,000 --> 00:00:06,000\n下一句'
     expect(parseSubtitlePreview(source, 'srt').map(cue => cue.text)).toEqual(['10:30 --> 11:00\n保留这一行', '下一句'])

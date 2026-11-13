@@ -1,5 +1,4 @@
-import jschardet from 'jschardet'
-import { appLogger } from '@/utils/logger'
+import { analyse } from 'chardet'
 
 const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true })
 const utf8LooseDecoder = new TextDecoder('utf-8', { fatal: false })
@@ -12,6 +11,21 @@ function decodeStrict(arrayBuffer: ArrayBuffer, encoding: string): string | unde
   catch {
     return undefined
   }
+}
+
+function decodeUtf32(arrayBuffer: ArrayBuffer, littleEndian: boolean): string {
+  const view = new DataView(arrayBuffer)
+  const characters: string[] = []
+  let offset = 4
+  for (; offset + 4 <= view.byteLength; offset += 4) {
+    const codePoint = view.getUint32(offset, littleEndian)
+    characters.push(codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF)
+      ? '\uFFFD'
+      : String.fromCodePoint(codePoint))
+  }
+  if (offset < view.byteLength)
+    characters.push('\uFFFD')
+  return characters.join('')
 }
 
 /** UTF-16 字幕的编号、时间与换行会在同一字节位置形成连续的 NUL 分布。 */
@@ -46,6 +60,12 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
   if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
     return new Blob([arrayBuffer], { type: UTF8_TEXT_PLAIN })
   }
+  if (bytes.length >= 4) {
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE && bytes[2] === 0 && bytes[3] === 0)
+      return new Blob([decodeUtf32(arrayBuffer, true)], { type: UTF8_TEXT_PLAIN })
+    if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0xFE && bytes[3] === 0xFF)
+      return new Blob([decodeUtf32(arrayBuffer, false)], { type: UTF8_TEXT_PLAIN })
+  }
   if (bytes.length >= 2 && ((bytes[0] === 0xFF && bytes[1] === 0xFE) || (bytes[0] === 0xFE && bytes[1] === 0xFF))) {
     const encoding = bytes[0] === 0xFF ? 'utf-16le' : 'utf-16be'
     return new Blob([new TextDecoder(encoding).decode(arrayBuffer)], { type: UTF8_TEXT_PLAIN })
@@ -75,17 +95,15 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
     // 严格解码失败是预期路径，继续进行编码检测
   }
 
-  /** TextDecoder('latin1') 实际按 Windows-1252 映射，会改写 0x80–0x9F，破坏检测输入。 */
-  const binaryString = Array.from(bytes.subarray(0, 32768), byte => String.fromCharCode(byte)).join('')
-  const result = jschardet.detect(binaryString)
-  if (result?.encoding && result?.confidence > 0.3) {
-    const encoding = result.encoding.toLowerCase()
-    if (encoding !== 'utf-8' && encoding !== 'ascii') {
-      const text = decodeStrict(arrayBuffer, encoding)
-      if (text !== undefined)
-        return new Blob([text], { type: UTF8_TEXT_PLAIN })
-      appLogger.warn(`检测编码 ${encoding} 解析失败，尝试最后兜底`)
-    }
+  for (const candidate of analyse(bytes.subarray(0, 32768))) {
+    const encoding = candidate.name.toLowerCase()
+    if (encoding === 'utf-8' || encoding === 'ascii')
+      continue
+    /** 探测器仅用 C1 字节区分希伯来编码，无 C1 的 Windows-1255 元音也会被标为 ISO-8859-8。 */
+    const text = decodeStrict(arrayBuffer, encoding)
+      ?? (encoding === 'iso-8859-8' ? decodeStrict(arrayBuffer, 'windows-1255') : undefined)
+    if (text !== undefined)
+      return new Blob([text], { type: UTF8_TEXT_PLAIN })
   }
 
   const fallbackText = utf8LooseDecoder.decode(arrayBuffer)

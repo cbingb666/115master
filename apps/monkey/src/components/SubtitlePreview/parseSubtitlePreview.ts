@@ -29,7 +29,7 @@ type VttState
 function plainText(text: string): string {
   return text
     .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^<>]*>/g, '')
+    .replace(/<\/?[a-z][\w:.-]*(?:[ \t][^<>]*)?\/?>|<(?:\d+:)?\d{2}:\d{2}\.\d{3}>|<!--[^<>]*-->/gi, '')
     .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (match: string, entity: string) => {
       if (!entity.startsWith('#')) {
         const name = entity.toLowerCase()
@@ -84,15 +84,17 @@ export function parseSubtitlePreview(text: string, format: string): SubtitlePrev
       .sort((a, b) => a.start - b.start)
       .map(cue => ({ start: timestamp(cue.start), startSeconds: cue.start, end: timestamp(cue.end), endSeconds: cue.end, text: cue.text }))
   }
-  const vtt = extension === 'srt'
-    ? subtitle.srtToVtt(normalized)
-    : extension === 'vtt' ? normalized : undefined
-
-  if (!vtt)
+  if (extension === 'srt') {
+    return subtitle.parseSrt(normalized).flatMap((cue) => {
+      const text = plainText(cue.text)
+      return text ? [{ start: timestamp(cue.start), startSeconds: cue.start, end: timestamp(cue.end), endSeconds: cue.end, text }] : []
+    })
+  }
+  if (extension !== 'vtt')
     return []
 
   const cues: SubtitlePreviewCue[] = []
-  const lines = vtt.split('\n')
+  const lines = normalized.split('\n')
   const hasHeader = /^WEBVTT(?:[ \t]|$)/.test(lines[0])
   let state: VttState = { kind: hasHeader ? 'header' : 'idle' }
   for (const line of [...lines.slice(hasHeader ? 1 : 0), '']) {
