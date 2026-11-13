@@ -28,11 +28,17 @@ const playlist = {
   },
 } as unknown as InstanceType<typeof HeaderInfo>['$props']['playlist']
 
-const meta = preview.type<{ args: { narrow: boolean } }>().meta({
+const backgrounds = {
+  bright: 'bg-linear-to-br from-red-600 via-cyan-400 to-fuchsia-600',
+  white: 'bg-white',
+  dark: 'bg-black',
+}
+
+const meta = preview.type<{ args: { narrow: boolean, background: keyof typeof backgrounds } }>().meta({
   title: 'App/VideoHeaderInfo',
   component: HeaderInfo,
   tags: ['autodocs', 'test'],
-  args: { narrow: false, fileInfo, playlist },
+  args: { narrow: false, background: 'bright', fileInfo, playlist },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '播放器头部的文件名、大小与所在目录；长名称自动省略，目录可直接打开。' } },
@@ -76,10 +82,10 @@ export const Bright = meta.story({
       // 直接构造已选择字幕的初始状态，父 Canvas 不触发交互。
       ctx.subtitles.current.value = props.subtitles.value?.[0] ?? null
       const renamed = ref(false)
-      return { args, root, I, renamed }
+      return { args, root, I, renamed, backgrounds }
     },
     template: `
-      <section ref="root" aria-label="亮画面播放器头部" :class="args.narrow ? 'w-96' : 'w-[960px]'" class="relative h-72 max-w-full overflow-hidden bg-linear-to-br from-red-600 via-cyan-400 to-fuchsia-600">
+      <section ref="root" aria-label="播放器头部" :class="[args.narrow ? 'w-96' : 'w-[960px]', backgrounds[args.background]]" class="relative h-72 max-w-full overflow-hidden">
         <ControlHeader>
           <template #leading><BackButton cid="1" /></template>
           <template #left><HeaderInfo :file-info="args.fileInfo" :playlist="args.playlist" can-rename @rename="renamed = true" /></template>
@@ -92,13 +98,23 @@ export const Bright = meta.story({
             </PlayerControlSurface>
           </template>
         </ControlHeader>
-        <output aria-label="重命名结果" class="absolute bottom-4 left-4 text-white">{{ renamed ? '已请求重命名' : '未重命名' }}</output>
+        <output aria-label="重命名结果" class="absolute bottom-4 left-4 rounded bg-black/80 px-2 py-1 text-white">{{ renamed ? '已请求重命名' : '未重命名' }}</output>
       </section>
     `,
   }),
 })
 
-export const Narrow = Bright.extend({
+export const White = Bright.extend({
+  name: '纯白画面可读性',
+  args: { background: 'white' },
+})
+
+export const Dark = Bright.extend({
+  name: '暗画面可读性',
+  args: { background: 'dark' },
+})
+
+export const Narrow = White.extend({
   name: '窄屏长文件名',
   args: {
     narrow: true,
