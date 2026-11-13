@@ -3,6 +3,7 @@ import { computed, defineComponent, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
+import controlLayerStyles from './Controls.module.css'
 import SubtitleInfo from './SubtitleInfo'
 
 export default defineComponent({
@@ -26,7 +27,10 @@ export default defineComponent({
       content: {
         root: 'relative flex items-start gap-3 px-4 py-5 sm:px-6',
         /** 辅助信息使用固定图标列，序号只参与标题行布局。 */
-        body: 'grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 bg-transparent drop-shadow-[0_1px_1px_rgb(0_0_0/0.8)] [--x-player-header-columns:subgrid] [&>*]:col-span-full',
+        body: [
+          'grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 bg-transparent [--x-player-header-columns:subgrid] [&>*]:col-span-full',
+          controlLayerStyles.headerInfo,
+        ],
       },
     })
 

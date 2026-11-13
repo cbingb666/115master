@@ -2,6 +2,7 @@ import type { SlotsType, VNodeChild } from 'vue'
 import { defineComponent, Transition } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
+import controlLayerStyles from './Controls.module.css'
 
 export default defineComponent({
   name: 'Controls',
@@ -17,7 +18,7 @@ export default defineComponent({
         'transition-all duration-500 ease-[var(--ui-ease-standard)]',
         'data-[mask="true"]:bg-black/50',
       ],
-      shade: 'absolute inset-x-0 h-[max(46%,14rem)] bg-[linear-gradient(to_bottom,rgb(0_0_0/0.78)_0%,rgb(0_0_0/0.62)_35%,rgb(0_0_0/0.3)_65%,transparent_100%)]',
+      shade: ['absolute inset-x-0', controlLayerStyles.shade],
     })
 
     const { controls, progressBar } = usePlayerContext()
