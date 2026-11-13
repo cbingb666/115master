@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { CarouselInstance, FancyboxInstance } from '@fancyapps/ui/dist/fancybox/'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
-import { useModalAdapter } from '@115master/ui'
+import { PopupHost, Tooltip, useModalAdapter } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
-import { onScopeDispose, shallowRef } from 'vue'
+import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 import { batchImageSlideUpdates, centerImageThumbnailSlides, optimizeImageCarousel } from './imageCarouselPerformance'
@@ -19,6 +19,7 @@ import './imagePreviewer.css'
 
 const previewIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4a2 2 0 0 0-2.8 0L3 21"/></svg>'
 const originalIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/></svg>'
+const warningIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.3 3.9-8.1 14a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3l-8.1-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>'
 /** 固定图层只切换状态，避免切图时重建节点或让反馈参与宽度计算。 */
 const imageStatusTemplate = `<div class="app-image-status" role="status" aria-live="polite">
   <span class="app-image-quality" data-app-image-quality data-state="preview" role="img" aria-label="预览图" title="预览图">
@@ -26,6 +27,7 @@ const imageStatusTemplate = `<div class="app-image-status" role="status" aria-li
     <span class="app-image-quality-layer app-image-quality-sweep" aria-hidden="true">${previewIcon}</span>
     <span class="app-image-quality-layer app-image-quality-original" aria-hidden="true">${originalIcon}</span>
   </span>
+  <div class="app-image-quality" data-app-image-warning hidden></div>
   <span class="app-image-name" data-app-image-name></span>
   <div class="app-image-status-primary"><span data-app-image-position></span></div>
   <span class="app-image-status-detail" data-app-image-detail></span>
@@ -108,6 +110,8 @@ export function useImagePreviewer(options: {
     let quality = '预览图'
     let originalLoading = false
     let message = ''
+    let errorMessage = ''
+    let warningMount: HTMLElement | undefined
     let rebuilding = false
     let background: Promise<void> | undefined
     let pageInsertion = Promise.resolve(0)
@@ -135,6 +139,7 @@ export function useImagePreviewer(options: {
       const qualityIcon = container.querySelector<HTMLElement>('[data-app-image-quality]')
       const detail = container.querySelector<HTMLElement>('[data-app-image-detail]')
       if (qualityIcon) {
+        qualityIcon.hidden = !!errorMessage
         const busy = originalLoading || loading.value
         const state = busy ? 'loading' : quality === '原图' ? 'original' : 'preview'
         const label = loading.value ? '正在加载相邻图片' : originalLoading ? '正在加载原图' : quality
@@ -142,6 +147,26 @@ export function useImagePreviewer(options: {
           qualityIcon.dataset.state = state
         qualityIcon.setAttribute('aria-label', label)
         qualityIcon.title = label
+      }
+      const nextWarningMount = container.querySelector<HTMLElement>('[data-app-image-warning]') ?? undefined
+      if (warningMount && warningMount !== nextWarningMount)
+        render(null, warningMount)
+      warningMount = nextWarningMount
+      if (warningMount) {
+        warningMount.hidden = !errorMessage
+        // 独立挂载的 Vue 根需要自己的 PopupHost；提示留在 Fancybox 模态框内。
+        render(errorMessage
+          ? h(PopupHost, null, {
+              default: () => h(Tooltip, { key: errorMessage, content: errorMessage, to: container }, {
+                default: () => h('button', {
+                  'type': 'button',
+                  'class': 'f-button app-image-warning-button',
+                  'aria-label': '查看图片加载错误',
+                  'innerHTML': warningIcon,
+                }),
+              }),
+            })
+          : null, warningMount)
       }
       const item = items[index]
       const filename = container.querySelector<HTMLElement>('[data-app-image-name]')
@@ -406,6 +431,7 @@ export function useImagePreviewer(options: {
       quality = '预览图'
       originalLoading = true
       message = ''
+      errorMessage = ''
       updateControls()
       try {
         prefetch()
@@ -428,14 +454,14 @@ export function useImagePreviewer(options: {
         }
         originalLoading = false
         quality = result.original ? '原图' : '预览图'
-        message = result.original ? '' : result.reason || '原图暂不可用'
+        errorMessage = result.original ? '' : result.reason || '原图暂不可用'
         updateControls()
       }
       catch (cause) {
         if (!request.signal.aborted && !session.signal.aborted) {
           originalLoading = false
           quality = '预览图'
-          message = cause instanceof ImagePerformanceError ? cause.message : '原图暂不可用'
+          errorMessage = cause instanceof ImagePerformanceError ? cause.message : '原图暂不可用'
           updateControls()
         }
       }
@@ -467,6 +493,7 @@ export function useImagePreviewer(options: {
       loading.value = true
       originalLoading = false
       message = ''
+      errorMessage = ''
       updateControls()
       try {
         // 空图片页最多自动查找三页，长目录由用户继续，避免一次点击扫完整个列表。
@@ -504,7 +531,7 @@ export function useImagePreviewer(options: {
       }
       catch {
         if (!request.signal.aborted && !session.signal.aborted)
-          message = '相邻页加载失败，请稍后点击上一张或下一张重试'
+          errorMessage = '相邻页加载失败，请稍后点击上一张或下一张重试'
       }
       finally {
         if (!session.signal.aborted && navigation === request) {
@@ -531,6 +558,8 @@ export function useImagePreviewer(options: {
       if (session.signal.aborted)
         return
       session.abort()
+      if (warningMount)
+        render(null, warningMount)
       imageRequest?.abort()
       navigation?.abort()
       buffer?.dispose()

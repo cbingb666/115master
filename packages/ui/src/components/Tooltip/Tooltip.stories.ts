@@ -352,4 +352,11 @@ Interaction.test('supports delayed pointer and keyboard-accessible disclosure', 
   await waitFor(async () => {
     await expect(canvas.queryByRole('tooltip')).not.toBeInTheDocument()
   })
+  await expect(trigger).toHaveFocus()
+  await userEvent.click(trigger)
+  await expect(canvas.getByRole('tooltip')).toBeVisible()
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  trigger.dispatchEvent(escape)
+  await expect(escape.defaultPrevented).toBe(true)
+  await waitFor(() => expect(canvas.queryByRole('tooltip')).not.toBeInTheDocument())
 })

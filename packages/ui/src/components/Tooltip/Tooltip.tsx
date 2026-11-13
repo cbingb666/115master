@@ -178,6 +178,7 @@ export const Tooltip = defineComponent({
       if (event.key !== 'Escape' || isComposing(event))
         return
       hide()
+      event.preventDefault()
       event.stopPropagation()
     }
 
@@ -227,6 +228,7 @@ export const Tooltip = defineComponent({
         onMouseleave: hideLater,
         onFocusin: show,
         onFocusout: hide,
+        onClick: show,
       }
       const first = Array.isArray(nodes) && nodes.length === 1 ? nodes[0] : undefined
       if (!first || !isVNode(first) || typeof first.type === 'symbol') {
