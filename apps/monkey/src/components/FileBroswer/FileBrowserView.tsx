@@ -538,6 +538,20 @@ const FileBrowserView = defineComponent({
             onNavigate={handleReturnTo}
             data-file-browser-path
           >
+            {!searchExpanded.value && (
+              <Tooltip content="刷新">
+                <Button
+                  aria-label="刷新"
+                  variant="ghost"
+                  shape="circle"
+                  class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content shrink-0"
+                  disabled={!props.active || explorer.loading.value || explorer.refreshing.value}
+                  onClick={() => props.active && void explorer.refresh()}
+                >
+                  <Icon class="text-lg" name={I.RESTART} aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            )}
             {isMobile.value && (
               <Tooltip content="选择位置">
                 <Button
@@ -648,21 +662,6 @@ const FileBrowserView = defineComponent({
                   >
                     取消
                   </Button>
-                )}
-
-                {!searchExpanded.value && (
-                  <Tooltip content="刷新">
-                    <Button
-                      aria-label="刷新"
-                      variant="ghost"
-                      shape="circle"
-                      class="shrink-0"
-                      disabled={!props.active || explorer.loading.value || explorer.refreshing.value}
-                      onClick={() => props.active && void explorer.refresh()}
-                    >
-                      <Icon class="text-xl" name={I.RESTART} aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
                 )}
 
                 {!searchExpanded.value && (

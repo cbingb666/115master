@@ -341,13 +341,13 @@ const TrashContent = defineComponent({
                     <Icon name={I.DELETE} size="lg" class="ui-text-muted" aria-hidden="true" />
                     <h1 class="text-sm font-medium">回收站</h1>
                   </div>
-                </HeaderStart>
-                <HeaderEnd>
                   <Tooltip content="刷新回收站">
-                    <Button variant="ghost" shape="circle" aria-label="刷新回收站" disabled={locked.value} onClick={() => load()}>
-                      <Icon name={I.RESTART} class="text-xl" aria-hidden="true" />
+                    <Button variant="ghost" shape="circle" aria-label="刷新回收站" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={locked.value} onClick={() => load()}>
+                      <Icon name={I.RESTART} class="text-lg" aria-hidden="true" />
                     </Button>
                   </Tooltip>
+                </HeaderStart>
+                <HeaderEnd>
                   <div class="hidden items-center gap-2 @[480px]:inline-flex">
                     <Tooltip content="清空回收站">
                       <Button variant="ghost" shape="circle" color="error" aria-label="清空回收站" disabled={locked.value || total.value === 0} onClick={() => confirm('clear')}>
