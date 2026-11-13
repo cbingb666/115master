@@ -236,7 +236,7 @@ const FileItem = defineComponent({
           variant="ghost"
           size="xs"
           shape="circle"
-          class="shrink-0 transition-opacity motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
+          class="shrink-0 transition-opacity group-data-[view-type=card]:-mt-0.5 group-data-[view-type=card]:self-start motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100"
           aria-label={`重命名：${props.data.n}`}
           title="重命名"
           onClick={rename}
