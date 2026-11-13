@@ -147,7 +147,7 @@ const UploadHost = defineComponent({
           </div>
         )}
         <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
-          <UploadDropzone destination={uploads.location.value.value?.label} onFiles={drop}>
+          <UploadDropzone class="flex min-h-0 flex-1 flex-col" destination={uploads.location.value.value?.label} onFiles={drop}>
             <UploadPanel
               tasks={uploads.tasks.value}
               busy={busy.value}

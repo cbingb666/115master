@@ -273,7 +273,7 @@ Transfer.test('shows failed uploads separately and returns retried files to ongo
   await userEvent.click(canvas.getByRole('tab', { name: '已失败 1' }))
   await userEvent.click(canvas.getByRole('button', { name: '展开 旅行' }))
   await expect(canvas.getByText('failed.txt', { exact: true })).toBeVisible()
-  await expect(canvas.getByText('已失败', { exact: true })).toBeVisible()
+  await expect(within(canvas.getByRole('tabpanel')).getByText('已失败', { exact: true })).toBeVisible()
   await expect(canvas.queryByRole('button', { name: '全部暂停' })).not.toBeInTheDocument()
   await expect(canvas.queryByRole('button', { name: '暂停本分类任务' })).not.toBeInTheDocument()
   await expect(canvas.queryByRole('button', { name: /继续上传/ })).not.toBeInTheDocument()

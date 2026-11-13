@@ -1,7 +1,8 @@
 import type { PropType } from 'vue'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
-import { Button, Empty, useModal } from '@115master/ui'
+import { Button, Empty, scrollbar, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
+import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { active, finished, summarize } from '@/uploads/presentation'
@@ -56,12 +57,36 @@ const UploadPanel = defineComponent({
   },
   setup(props, { emit }) {
     const modal = useModal()
+    const panel = ref<HTMLElement>()
+    const controls = ref<HTMLElement>()
+    const list = ref<HTMLElement>()
+    const independent = ref(false)
+    const container = computed(() => panel.value?.parentElement)
+    useResizeObserver([container, controls], () => {
+      const parent = container.value
+      const fixed = controls.value
+      if (!parent || !fixed || !panel.value?.closest('.app-upload-window')) {
+        independent.value = false
+        return
+      }
+      const style = getComputedStyle(parent)
+      const gap = Number.parseFloat(getComputedStyle(panel.value).rowGap)
+      const available = parent.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
+      /** Keep two touch-sized rows available; otherwise the whole panel scrolls. */
+      const minimum = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 6
+      independent.value = available >= minimum
+    })
     const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
     const destinationParts = computed(() => {
       const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
       return { current: parts[parts.length - 1] ?? '根目录', parents: parts.slice(0, -1).join(' / ') }
     })
     const tab = ref('active')
+    watch(tab, () => {
+      const target = independent.value ? list.value : panel.value?.closest('.ui-navigation-stack__content')
+      if (target)
+        target.scrollTop = 0
+    }, { flush: 'post' })
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
     watch(() => props.tasks.length, (count, previous) => {
       if (count && !previous)
@@ -180,75 +205,77 @@ const UploadPanel = defineComponent({
     }
 
     return () => (
-      <section aria-label="上传任务" class="flex flex-col gap-4">
-        <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center sm:rounded-lg">
-          <Icon name={I.FILE_UPLOAD} size="custom" class="text-primary size-8" aria-hidden="true" />
-          <p class="text-sm font-medium">拖入文件或文件夹</p>
-          <Button color="primary" variant="solid" size="sm" class="px-4 sm:rounded-lg" disabled={props.busy} onClick={() => emit('files')}>选择文件</Button>
-        </div>
-        <div role="group" aria-label="上传位置" class="flex flex-col gap-2">
-          <h3 class="font-medium">上传到</h3>
-          <button type="button" aria-label={`选择上传目录，当前：${destinationParts.value.current}`} class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" disabled={props.busy} onClick={() => emit('target')}>
-            <Icon name={I.FILE_FOLDER} size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-sm font-medium">{destinationParts.value.current}</span>
-              {destinationParts.value.parents && <span class="ui-text-muted truncate text-sm">{destinationParts.value.parents}</span>}
-            </span>
-            <Icon name={I.RIGHT} size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
-          </button>
-          {props.customTarget && (
-            <div class="border-base-content/10 flex items-center justify-between gap-2 border-t pt-2 text-xs">
-              <span class="ui-text-muted">已指定位置</span>
-              <Button class="sm:rounded-lg" variant="ghost" size="xs" disabled={props.busy} onClick={() => emit('follow')}>跟随当前目录</Button>
-            </div>
+      <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
+        <div ref={controls} class="flex shrink-0 flex-col gap-4">
+          <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center sm:rounded-lg">
+            <Icon name={I.FILE_UPLOAD} size="custom" class="text-primary size-8" aria-hidden="true" />
+            <p class="text-sm font-medium">拖入文件或文件夹</p>
+            <Button color="primary" variant="solid" size="sm" class="px-4 sm:rounded-lg" disabled={props.busy} onClick={() => emit('files')}>选择文件</Button>
+          </div>
+          <div role="group" aria-label="上传位置" class="flex flex-col gap-2">
+            <h3 class="font-medium">上传到</h3>
+            <button type="button" aria-label={`选择上传目录，当前：${destinationParts.value.current}`} class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" disabled={props.busy} onClick={() => emit('target')}>
+              <Icon name={I.FILE_FOLDER} size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-sm font-medium">{destinationParts.value.current}</span>
+                {destinationParts.value.parents && <span class="ui-text-muted truncate text-sm">{destinationParts.value.parents}</span>}
+              </span>
+              <Icon name={I.RIGHT} size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
+            </button>
+            {props.customTarget && (
+              <div class="border-base-content/10 flex items-center justify-between gap-2 border-t pt-2 text-xs">
+                <span class="ui-text-muted">已指定位置</span>
+                <Button class="sm:rounded-lg" variant="ghost" size="xs" disabled={props.busy} onClick={() => emit('follow')}>跟随当前目录</Button>
+              </div>
+            )}
+          </div>
+          {props.scanning && (
+            <p role="status" class="text-primary text-sm">
+              {`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}
+            </p>
           )}
-        </div>
-        {props.scanning && (
-          <p role="status" class="text-primary text-sm">
-            {`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}
-          </p>
-        )}
-        {props.error && (
-          <p role="alert" class="text-error text-sm break-words">
-            {props.error}
-            {' '}
-            {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
-          </p>
-        )}
-        {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
-        <div class="flex min-w-0 flex-col gap-2">
-          <h3 class="font-medium">任务列表</h3>
-          <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
-            {tabs.map((option, index) => (
-              <button
-                id={`${id}-${option.id}`}
-                key={option.id}
-                type="button"
-                role="tab"
-                aria-selected={tab.value === option.id}
-                aria-controls={`${id}-panel`}
-                tabindex={tab.value === option.id ? 0 : -1}
-                class={[
-                  'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
-                  tab.value === option.id
-                    ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
-                    : 'ui-text-muted hover:text-base-content',
-                ]}
-                onKeydown={event => navigate(event, index)}
-                onClick={() => {
-                  tab.value = option.id
-                  limit.value = 50
-                  cancelling.value = null
-                }}
-              >
-                {option.label}
-                {' '}
-                <span class={['badge badge-sm shrink-0 rounded-lg border-0 font-normal text-inherit tabular-nums', tab.value === option.id ? 'bg-primary/15' : 'bg-base-content/5']}>{props.tasks.filter(option.match).length}</span>
-              </button>
-            ))}
+          {props.error && (
+            <p role="alert" class="text-error text-sm break-words">
+              {props.error}
+              {' '}
+              {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
+            </p>
+          )}
+          {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
+          <div class="flex min-w-0 flex-col gap-2">
+            <h3 class="font-medium">任务列表</h3>
+            <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
+              {tabs.map((option, index) => (
+                <button
+                  id={`${id}-${option.id}`}
+                  key={option.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab.value === option.id}
+                  aria-controls={`${id}-panel`}
+                  tabindex={tab.value === option.id ? 0 : -1}
+                  class={[
+                    'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
+                    tab.value === option.id
+                      ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
+                      : 'ui-text-muted hover:text-base-content',
+                  ]}
+                  onKeydown={event => navigate(event, index)}
+                  onClick={() => {
+                    tab.value = option.id
+                    limit.value = 50
+                    cancelling.value = null
+                  }}
+                >
+                  {option.label}
+                  {' '}
+                  <span class={['badge badge-sm shrink-0 rounded-lg border-0 font-normal text-inherit tabular-nums', tab.value === option.id ? 'bg-primary/15' : 'bg-base-content/5']}>{props.tasks.filter(option.match).length}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class="flex flex-col" tabindex={0}>
+        <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]']} tabindex={0}>
           <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3 empty:hidden" role="group" aria-label="批量上传操作">
             {scoped.value.some(active) && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="全部暂停" onClick={() => emit('pause', undefined, undefined, scoped.value.map(task => task.id))}>暂停</Button>}
             {scoped.value.some(task => task.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="继续已暂停" onClick={() => emit('resume', undefined, undefined, scoped.value.map(task => task.id))}>继续</Button>}
@@ -256,7 +283,7 @@ const UploadPanel = defineComponent({
           </div>
           {!groups.value.length && <Empty description={`暂无${category.value.label}`} size="lg" class="py-8" />}
           {groups.value.map((group, index) => (
-            <article key={group.id} class={['-mx-[var(--upload-panel-gutter,0px)] px-[calc(var(--upload-panel-gutter,0px)+0.75rem)] py-3', index % 2 === 1 && 'bg-base-content/[0.03]']} aria-label={`上传批次 ${group.name}`}>
+            <article key={group.id} class={['mx-[calc(var(--upload-panel-gutter,0px)*-1)] px-[calc(var(--upload-panel-gutter,0px)+0.75rem)] py-3', index % 2 === 1 && 'bg-base-content/[0.03]']} aria-label={`上传批次 ${group.name}`}>
               <div class="flex items-start gap-2">
                 <div class="min-w-0 flex-1">
                   <div class="flex min-h-8 items-center gap-2">

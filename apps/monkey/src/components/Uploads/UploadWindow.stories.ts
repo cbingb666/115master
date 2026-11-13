@@ -3,6 +3,7 @@ import { Input } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
+import UploadDropzone from './UploadDropzone'
 import UploadPanel from './UploadPanel'
 import UploadWindow from './UploadWindow'
 
@@ -39,6 +40,122 @@ export const Tasks = meta.story({
     },
     template: '<button type="button" class="btn" @click="open = true">查看上传</button><UploadWindow v-model:open="open"><UploadPanel :tasks="records" @clear="status => records = records.filter(task => task.status !== status)" /></UploadWindow>',
   }),
+})
+export const Overflow = meta.story({
+  parameters: { controls: { disable: true } },
+  render: () => ({
+    components: { UploadWindow, UploadDropzone, UploadPanel },
+    setup() {
+      const open = ref(true)
+      const records = ref<UploadTask[]>((['uploading', 'completed'] as const).flatMap(status => Array.from({ length: 40 }, (_, index) => {
+        const batch = Math.floor(index / 2)
+        const file = index % 2
+        const folder = `${status === 'uploading' ? '上传' : '完成'}示例 ${String(batch + 1).padStart(2, '0')}`
+        return {
+          id: `${status}-${batch}-${file}`,
+          batch: `${status}-${batch}`,
+          name: `文件 ${file + 1}.txt`,
+          path: `${folder}/文件 ${file + 1}.txt`,
+          target: '0',
+          destination: '根目录',
+          size: 1024,
+          completed: status === 'completed' ? 1024 : 512,
+          speed: status === 'completed' ? 0 : 128,
+          directory: false,
+          status,
+        }
+      })))
+      return { open, records }
+    },
+    template: '<UploadWindow v-model:open="open"><UploadDropzone class="flex min-h-0 flex-1 flex-col" destination="根目录"><UploadPanel :tasks="records" @clear="status => records = records.filter(task => task.status !== status)" /></UploadDropzone></UploadWindow>',
+  }),
+})
+Overflow.test('keeps upload controls fixed while task batches scroll independently', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    for (const [width, height] of [[1024, 820], [390, 844]]) {
+      await page.viewport(width, height)
+      const tabs = await body.findByRole('tablist', { name: '任务状态' })
+      const list = await body.findByRole('tabpanel')
+      await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('auto'))
+      const dialog = body.getByRole('dialog')
+      await waitFor(() => expect(dialog.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running')).toHaveLength(0))
+      await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+      const fixed = [
+        body.getByRole('button', { name: '选择文件' }),
+        body.getByRole('button', { name: '选择上传目录，当前：根目录' }),
+        body.getByRole('heading', { name: '任务列表' }),
+        tabs,
+      ]
+      const tops = fixed.map(element => element.getBoundingClientRect().top)
+      const heightBefore = list.clientHeight
+      await userEvent.click(body.getByRole('button', { name: '展开 上传示例 01' }))
+      await expect(body.getByRole('button', { name: '收起 上传示例 01' })).toHaveAttribute('aria-expanded', 'true')
+      await waitFor(() => expect(list.clientHeight).toBe(heightBefore))
+      list.scrollTop = list.scrollHeight
+      await waitFor(() => expect(list.scrollTop).toBeGreaterThan(0))
+      for (const [index, element] of fixed.entries())
+        expect(Math.abs(element.getBoundingClientRect().top - tops[index])).toBeLessThanOrEqual(1)
+      for (let ancestor = list.parentElement; ancestor; ancestor = ancestor.parentElement)
+        expect(ancestor.scrollTop).toBe(0)
+      const last = body.getByRole('article', { name: '上传批次 上传示例 20' })
+      expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1)
+      await userEvent.click(body.getByRole('tab', { name: '已完成 40' }))
+      await waitFor(() => expect(list.scrollTop).toBe(0))
+      list.scrollTop = list.scrollHeight
+      const clear = body.getByRole('button', { name: '清空记录' })
+      await waitFor(() => expect(clear.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1))
+      const completed = body.getByRole('tab', { name: '已完成 40' })
+      completed.focus()
+      await userEvent.keyboard('{ArrowLeft}')
+      await expect(body.getByRole('tab', { name: '进行中 40' })).toHaveFocus()
+      await waitFor(() => expect(list.scrollTop).toBe(0))
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+Overflow.test('uses one panel scroller on short screens and keeps the last expanded batch reachable', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const body = within(canvasElement.ownerDocument.body)
+  try {
+    await page.viewport(390, 420)
+    const list = await body.findByRole('tabpanel')
+    await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('visible'))
+    const scrollParents: HTMLElement[] = []
+    for (let ancestor = list.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (['auto', 'scroll'].includes(getComputedStyle(ancestor).overflowY) && ancestor.scrollHeight > ancestor.clientHeight)
+        scrollParents.push(ancestor)
+    }
+    expect(scrollParents).toHaveLength(1)
+    const outer = scrollParents[0]
+    const dialog = body.getByRole('dialog', { name: '上传任务' })
+    const height = dialog.getBoundingClientRect().height
+    await userEvent.click(body.getByRole('tab', { name: '已完成 40' }))
+    await waitFor(() => expect(outer.scrollTop).toBe(0))
+    outer.scrollTop = outer.scrollHeight
+    const last = body.getByRole('article', { name: '上传批次 完成示例 20' })
+    await userEvent.click(within(last).getByRole('button', { name: '展开 完成示例 20' }))
+    await expect(within(last).getByText('文件 2.txt', { exact: true })).toBeVisible()
+    outer.scrollTop = outer.scrollHeight
+    const clear = body.getByRole('button', { name: '清空记录' })
+    await waitFor(() => expect(clear.getBoundingClientRect().bottom).toBeLessThanOrEqual(outer.getBoundingClientRect().bottom + 1))
+    expect(list.scrollTop).toBe(0)
+    expect(dialog.getBoundingClientRect().height).toBe(height)
+    expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
+    await page.viewport(390, 844)
+    await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('auto'))
+    await waitFor(() => expect(outer.scrollTop).toBe(0))
+    list.scrollTop = list.scrollHeight
+    await waitFor(() => expect(list.scrollTop).toBeGreaterThan(0))
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
 })
 Tasks.test('shows clear confirmation outside the suspended upload window and restores its tasks', async ({ canvasElement }) => {
   const body = within(canvasElement.ownerDocument.body)
