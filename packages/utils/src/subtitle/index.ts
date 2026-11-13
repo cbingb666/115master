@@ -3,47 +3,27 @@
  */
 export function srtToVtt(srt: string): string {
   let vtt = 'WEBVTT\n\n'
+  const timing = /^[ \t]*(\d+)(:\d{2}:\d{2})[,.](\d{3})[ \t]*-->[ \t]*(\d+)(:\d{2}:\d{2})[,.](\d{3})[ \t]*$/
 
-  const blocks = srt.replace(/\r\n/g, '\n').split(/\n\s*\n/)
+  const blocks = srt.replace(/\r\n?/g, '\n').split(/\n\s*\n/)
 
-  blocks.forEach((block) => {
-    if (!block.trim())
-      return
-
+  for (const block of blocks) {
     const lines = block.trim().split('\n')
-    if (lines.length < 2)
-      return
+    for (const [index, line] of lines.entries()) {
+      const match = line.match(timing)
+      if (!match)
+        continue
 
-    /** 部分 SRT 不带序号，需遍历查找时间码行 */
-    let timeCodeIndex = 0
-    for (let i = 0; i < lines.length; i++) {
-      if (
-        lines[i].match(
-          /^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}$/,
-        )
-      ) {
-        timeCodeIndex = i
-        break
+      const [, startHours, startClock, startMilliseconds, endHours, endClock, endMilliseconds] = match
+      const text = lines.slice(index + 1).join('\n').replace(/-->/g, '--&gt;')
+      if (text.trim()) {
+        const start = `${startHours.padStart(2, '0')}${startClock}.${startMilliseconds}`
+        const end = `${endHours.padStart(2, '0')}${endClock}.${endMilliseconds}`
+        vtt += `${start} --> ${end}\n${text}\n\n`
       }
+      break
     }
-
-    // 找不到时间码则是空块或格式损坏，跳过
-    if (
-      timeCodeIndex === 0
-      && !lines[0].match(
-        /^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}$/,
-      )
-    ) {
-      return
-    }
-
-    const vttTimecode = lines[timeCodeIndex].replace(/,/g, '.')
-    const text = lines.slice(timeCodeIndex + 1).join('\n')
-
-    if (text.trim()) {
-      vtt += `${vttTimecode}\n${text}\n\n`
-    }
-  })
+  }
 
   return vtt
 }

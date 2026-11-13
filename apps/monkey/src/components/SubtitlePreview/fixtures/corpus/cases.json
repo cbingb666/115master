@@ -1,0 +1,973 @@
+[
+  {
+    "file": "subtitleedit/test.srt",
+    "format": "srt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.srt",
+    "sha256": "a7f24bf17a3b99f9f6101b0223fa915cac138cf7b6a2288ca0aa11c37414ffbb",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test2.srt",
+    "format": "srt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test2.srt",
+    "sha256": "243d5c7a2741bc161a8db99d42d5fb335e64e410659f782dea38e561eb178562",
+    "expected": [
+      {
+        "startSeconds": 1.5,
+        "endSeconds": 3.5,
+        "text": "Second test file"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 7,
+        "text": "Another subtitle line"
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.vtt",
+    "format": "vtt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.vtt",
+    "sha256": "01ca275676ce3619db1dbf034050b6ebf8609ae42d645c4dfd99040177f81f0b",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test2.vtt",
+    "format": "vtt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test2.vtt",
+    "sha256": "67d35a0d64a0f670c3ccf5f0652a246b6dc1a20031b9fe2bd3f72ff06705c377",
+    "expected": [
+      {
+        "startSeconds": 1.5,
+        "endSeconds": 3.5,
+        "text": "Second test file"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 7,
+        "text": "Another subtitle line"
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.ass",
+    "format": "ass",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.ass",
+    "sha256": "42c18dafea95a781f458a6ac4fb17dc6d3700bbebfc7bd3aa6d7e5c8683f9e4f",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.ssa",
+    "format": "ssa",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.ssa",
+    "sha256": "94247af76488696e29c067021aa341365a82b71ab3771eb45aea9aed536598fe",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "libass/sub1.ass",
+    "format": "ass",
+    "source": "https://github.com/libass/libass/blob/21b5a54fceff49c126c201d4b51c6445287a5072/compare/test/sub1.ass",
+    "sha256": "97251429c2cb3384ed38439e85dce94859fbb2148f866224fbb2be1a8c4dc557",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 4,
+        "text": "A"
+      }
+    ]
+  },
+  {
+    "file": "libass/sub2.ass",
+    "format": "ass",
+    "source": "https://github.com/libass/libass/blob/21b5a54fceff49c126c201d4b51c6445287a5072/compare/test/sub2.ass",
+    "sha256": "87892447d044f9e84c768a4eefde6b3216466894711b42a3130925a78d07c26a",
+    "expected": [
+      {
+        "startSeconds": 150,
+        "endSeconds": 155,
+        "text": "Test_"
+      }
+    ]
+  },
+  {
+    "file": "wpt/arrows.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/arrows.vtt",
+    "sha256": "8cf28c41682efcd1470248e959c517083e4a24d2b074d89d99dbdc4a0cc209b7",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text4"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text5"
+      }
+    ]
+  },
+  {
+    "file": "wpt/comment-in-cue-text.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/comment-in-cue-text.vtt",
+    "sha256": "8ba23469de21e451275329f5d4568e10b0373230acd9776806849e7e41eb7221",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "NOTE text"
+      },
+      {
+        "startSeconds": 1,
+        "endSeconds": 2,
+        "text": "NOTE text\nNOTE text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/ids.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/ids.vtt",
+    "sha256": "af9040ec8589177021cfdba56f55d920ecb6ada1dbe2dd7ef2baa9a34b3c34a3",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text4"
+      }
+    ]
+  },
+  {
+    "file": "wpt/ids-across-style-block.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/ids-across-style-block.vtt",
+    "sha256": "1d994ad9b1e28a67a117bff7f24f810e3ab8267174b658a6bb58057bc3a35edc",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "wpt/newlines.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/newlines.vtt",
+    "sha256": "c99059ca0224d191bd1bc02cd30979b633ae6c32959c49b71b61d400297122fa",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      }
+    ]
+  },
+  {
+    "file": "wpt/stylesheets.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/stylesheets.vtt",
+    "sha256": "ff52da95521e9d348f9b13cb343fe328fe6c882af270f0a62c4b4384604c9b98",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-omitted-hours.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-omitted-hours.vtt",
+    "sha256": "5ded133d08ae7deb7dee8a502e24121c22596bf851a247d06f0ff5029d46b296",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-60.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-60.vtt",
+    "sha256": "0fb1a3b757fc1198efd2d62abb22425b049ab9999b748539251138bb6596e436",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 216001,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 216000,
+        "endSeconds": 216001,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-too-short.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-too-short.vtt",
+    "sha256": "112d1d8df5ad03ae3ed963e257264077d0db6bc1ef68aebb7067ae85c91ef3ee",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-too-long.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-too-long.vtt",
+    "sha256": "ec14d07563b60f55b4e6eed6d3875361afcf9289d22039d306bc86ad0169172d",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      }
+    ]
+  },
+  {
+    "file": "wpt/whitespace-chars.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/whitespace-chars.vtt",
+    "sha256": "288513e45488ac3081148655468a127d6b3b0c96d29d0a6ad210f8a89d1b952d",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/header-timings.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/header-timings.vtt",
+    "sha256": "120478aac00b3f183655aabdd19a4b5f5630c9f68bfd7f1a66d8f6cfc9d6412e",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_en.srt",
+    "format": "srt",
+    "source": "https://media.xiph.org/sintel/subtitles/sintel_en.srt",
+    "sha256": "4ed7e1f1bc5ff69fe33606960e4c048ba6766237bf33b132fef76e1a92cb64b2",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "This blade has a dark past."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "It has shed much innocent blood."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "You're a fool for traveling alone,\nso completely unprepared."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "You're lucky your blood's still flowing."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Thank you."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "So..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "What brings you to\nthe land of the gatekeepers?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "I'm searching for someone."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Someone very dear?\nA kindred spirit?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "A dragon."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "A dangerous quest for a lone hunter."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "I've been alone for\nas long as I can remember."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "We're almost done. Shhh..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Hey, sit still."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Good night, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Get him, Scales! Come on!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Yeah! Come on!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "I have failed."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "You've only failed to see..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "These are dragon lands, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "You are closer than you know."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_chs.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_chs.srt",
+    "sha256": "459c14dfd101dee30cb8271e2b68667c657c5dc976bba73a4259d9794efa45dd",
+    "encoding": "gbk",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "这把刀有段黑暗的过去"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "它沾染了太多无辜者的鲜血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "你竟然愚蠢到独自旅行，并且毫无准备"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你应该对自己还活着感到幸运"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "谢谢"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那么..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "你为何要来到守门人的领地？"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "我在寻找一个人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "某人，一个很亲的人吗？很好的人？"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "一只龙"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "一名孤独猎手的危险任务"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "我从记事起就是独自一人了"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "我们快好了。嘘……"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嗨，坐好"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安，史科尔斯"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "抓住它，史科尔斯！加油！"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "史科尔斯?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "好样的！加油！"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "史科尔斯！"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我已经失败了"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是没有看到……"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "这是龙的领地，辛特尔"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "比你想的还要接近"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "史科尔斯！"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "史科尔斯？"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "史科尔斯……"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_cn.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_cn.srt",
+    "sha256": "6eebcbf9a42cf4f8db0daee8dee1d2eaced18a2f74d1c33772b5ec8ac577a2d0",
+    "encoding": "utf-16le",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "这把刀有一段黑暗的历史"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "它沾满了太多无辜者的鲜血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "你毫无准备就孤身前来，真是蠢到家了"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你还活着已经算是很走运了"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "谢谢"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那么......"
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "是什么指引你来到了这片守护者之地？"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "为了找人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "那人一定很重要吧？你的真情知己？"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "她是一条龙"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "孤身一人前往寻找可是很危险的"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "这种孤独伴随我多久早已记不清了"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "就快弄好了，嘘......"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嗨，坐那别动"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安啦，小麟"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "追上它，小麟！加油哦！"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "小麟？"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "不错哦！加油！"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "小麟！"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我失败了"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是败在盲目得去寻觅"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "这里其实就是龙的国度了，辛泰奥"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "你只是没有发觉离她有多近了"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "小麟！"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "小麟？"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "小麟......"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_zh.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_zh.srt",
+    "sha256": "9f8365c9d780bd5d69c217e680ee1be60cc10b621e1f304f0716a3c215966da5",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "這把刀有著一段黑暗的過去"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "上面沾滿了太多無辜的鮮血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "毫無準備地一個人來到這裡  真是愚蠢"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你該慶幸你的心臟還在跳"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "謝謝"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那麼..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "是什麼風把你吹到這守門人之地?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "我在找人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "很親近的人?\n知心的朋友?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "是一條龍"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "對一個孤單的獵人來說  這是個危險的任務"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "從我還有印象以來\n我一直都是一個人"
+      },
+      {
+        "startSeconds": 206.25,
+        "endSeconds": 210.5,
+        "text": "嘘...  就快好了"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嘿  別亂動"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安  小鱗"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "抓住他  小鱗!  快呀!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "小鱗?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "耶!  飛呀!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "小鱗!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我沒能成功"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是沒能看見..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "這裡是龍的國度  辛特爾"
+      },
+      {
+        "startSeconds": 460.65,
+        "endSeconds": 464.0,
+        "text": "你比你認為的還接近"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "小鱗!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "小鱗?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "小鱗..."
+      }
+    ]
+  }
+]

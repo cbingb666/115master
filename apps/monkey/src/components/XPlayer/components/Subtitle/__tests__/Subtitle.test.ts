@@ -107,6 +107,31 @@ async function mount(initial: SubtitleTrack | null = null) {
   return { host, current, delay, core, logger, reportRenderError, appearance, openPreview }
 }
 
+it.each(['srt', 'vtt'])('renders decoded %s dialogue without removing literal angle brackets', async (format) => {
+  const body = '<b>A &amp; B</b><br />&lt;字幕&gt;\n2 < 3，<i>保留台词</i>'
+  const source = format === 'srt' ? srt(body) : `WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n${body}`
+  const { host } = await mount(track(source, format))
+  await vi.waitFor(() => expect(host.textContent).toBe('A & B\n<字幕>\n2 < 3，保留台词'))
+  expect(host.querySelector('b, i, br')).toBeNull()
+})
+
+it('plays CR-only SRT with timing whitespace and one-digit hours', async () => {
+  const { host } = await mount(track('1\r 0:00:01,000 --> 0:00:04,000 \r示例字幕\r'))
+  await vi.waitFor(() => expect(host.textContent).toBe('示例字幕'))
+})
+
+it('preserves arrows and following lines in visible SRT dialogue', async () => {
+  const { host } = await mount(track(srt('10:30 --> 11:00\n保留这一行')))
+  await vi.waitFor(() => expect(host.textContent).toBe('10:30 --> 11:00\n保留这一行'))
+})
+
+it('does not display a VTT cue with out-of-range minutes', async () => {
+  const { host, core } = await mount(track('WEBVTT\n\n00:70:00.000 --> 00:70:04.000\n无效时间', 'vtt'))
+  core.currentTime = 4202
+  await settle()
+  expect(host.textContent).toBe('')
+})
+
 it('opens the current timeline from visible standard subtitle text without bubbling the click', async () => {
   const subtitle = track(srt('可点击字幕'))
   const { host, core, openPreview } = await mount(subtitle)

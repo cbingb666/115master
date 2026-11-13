@@ -1,0 +1,4 @@
+*.srt -text
+*.vtt -text
+*.ass -text
+*.ssa -text

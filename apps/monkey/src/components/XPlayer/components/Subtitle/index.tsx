@@ -1,6 +1,6 @@
-import { subtitle } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
+import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
@@ -43,10 +43,6 @@ export default defineComponent({
         subtitles.reportRenderError?.(loaded.value.id, error)
     }
 
-    function timeToSeconds(time: string) {
-      return time.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0)
-    }
-
     const authoredFormat = computed(() => !!loaded.value && ['ass', 'ssa'].includes(loaded.value.format))
     const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
     const cues = computed(() => {
@@ -66,26 +62,8 @@ export default defineComponent({
         })
       }
 
-      const text = loaded.value.format === 'srt'
-        ? subtitle.srtToVtt(loaded.value.text)
-        : loaded.value.text
-
-      return text.replace(/\r\n?/g, '\n').split(/\n\s*\n/).flatMap((block) => {
-        const lines = block.trim().split('\n')
-        if (/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0]))
-          return []
-        const index = lines.findIndex(line => line.includes('-->'))
-        if (index < 0)
-          return []
-        const match = lines[index].match(/^(\S+)\s+-->\s+(\S+)/)
-        if (!match)
-          return []
-        const start = timeToSeconds(match[1])
-        const end = timeToSeconds(match[2])
-        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
-          return []
-        return [{ start, end, text: lines.slice(index + 1).join('\n') }]
-      })
+      return parseSubtitlePreview(loaded.value.text, loaded.value.format)
+        .map(cue => ({ start: cue.startSeconds, end: cue.endSeconds, text: cue.text }))
     })
 
     const currentText = computed(() => {
@@ -94,7 +72,7 @@ export default defineComponent({
         return ''
       const subtitleTime = toSubtitleMilliseconds(time - subtitles.delay.value)
       if (!authoredFormat.value)
-        return cues.value.find(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end))?.text.replace(/<[^>]*>?/g, '') ?? ''
+        return cues.value.find(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end))?.text ?? ''
       return cues.value.filter(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end)).map(cue => cue.text).join('\n')
     })
 

@@ -3,6 +3,11 @@ import { assTimeline, ssaTimeline } from '../fixtures/ass'
 import { parseSubtitlePreview } from '../parseSubtitlePreview'
 
 describe('parseSubtitlePreview', () => {
+  it('preserves arrow text inside SRT dialogue and keeps later cues', () => {
+    const source = '1\n00:00:01,000 --> 00:00:04,000\n10:30 --> 11:00\n保留这一行\n\n2\n00:00:05,000 --> 00:00:06,000\n下一句'
+    expect(parseSubtitlePreview(source, 'srt').map(cue => cue.text)).toEqual(['10:30 --> 11:00\n保留这一行', '下一句'])
+  })
+
   it('reads SRT timings and multiline text with a BOM and CRLF line endings', () => {
     const text = [
       '\uFEFF1',

@@ -20,7 +20,11 @@ const entities: Record<string, string> = {
   rlm: '\u200F',
 }
 
-const timing = /^((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})\s*-->\s*((?:\d{2,}:)?\d{2}:\d{2}\.\d{3})(?:[ \t].*)?$/
+const timing = /^[ \t\f]*((?:\d+:)?\d{2}:\d{2}\.\d{3})[ \t\f]*-->[ \t\f]*((?:\d+:)?\d{2}:\d{2}\.\d{3})(?:[ \t\f].*)?$/
+
+type VttState
+  = | { kind: 'header' | 'metadata' | 'idle' }
+    | { kind: 'cue', cue: Omit<SubtitlePreviewCue, 'text'>, lines: string[] }
 
 function plainText(text: string): string {
   return text
@@ -88,13 +92,34 @@ export function parseSubtitlePreview(text: string, format: string): SubtitlePrev
     return []
 
   const cues: SubtitlePreviewCue[] = []
-  for (const block of vtt.split(/\n[ \t]*\n/)) {
-    const lines = block.trim().split('\n')
-    if (/^(?:WEBVTT(?:[ \t]|$)|NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(lines[0]))
+  const lines = vtt.split('\n')
+  const hasHeader = /^WEBVTT(?:[ \t]|$)/.test(lines[0])
+  let state: VttState = { kind: hasHeader ? 'header' : 'idle' }
+  for (const line of [...lines.slice(hasHeader ? 1 : 0), '']) {
+    const blank = /^[ \t]*$/.test(line)
+    const arrow = line.includes('-->')
+    if (state.kind === 'cue') {
+      if (!blank && !arrow) {
+        state.lines.push(line)
+        continue
+      }
+      const text = plainText(state.lines.join('\n'))
+      if (text)
+        cues.push({ ...state.cue, text })
+      state = { kind: 'idle' }
+    }
+    if (blank) {
+      state = { kind: 'idle' }
+      continue
+    }
+    if (state.kind === 'metadata' || (state.kind === 'header' && !arrow))
       continue
 
-    const timeIndex = timing.test(lines[0]) ? 0 : 1
-    const match = lines[timeIndex]?.match(timing)
+    if (/^(?:NOTE(?:[ \t]|$)|STYLE[ \t]*$|REGION[ \t]*$)/.test(line)) {
+      state = { kind: 'metadata' }
+      continue
+    }
+    const match = line.match(timing)
     if (!match)
       continue
 
@@ -104,9 +129,7 @@ export function parseSubtitlePreview(text: string, format: string): SubtitlePrev
     if (startSeconds === undefined || endSeconds === undefined || endSeconds <= startSeconds)
       continue
 
-    const text = plainText(lines.slice(timeIndex + 1).join('\n'))
-    if (text)
-      cues.push({ start, startSeconds, end, endSeconds, text })
+    state = { kind: 'cue', cue: { start, startSeconds, end, endSeconds }, lines: [] }
   }
 
   return cues
