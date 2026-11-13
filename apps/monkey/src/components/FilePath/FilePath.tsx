@@ -185,24 +185,24 @@ export default defineComponent({
           {loading.value
             ? (
                 <span aria-hidden="true" class="min-w-0 flex-1 motion-safe:animate-pulse">
-                  <span class={['flex items-center', props.capsule ? 'h-3.5' : 'h-4']}>
-                    <span class="bg-base-content/10 h-1.5 w-full rounded-full" />
-                  </span>
                   <span class={['flex items-center', props.capsule ? 'h-4' : 'h-5']}>
                     <span class="bg-base-content/15 h-2.5 w-2/3 rounded-full" />
+                  </span>
+                  <span class={['flex items-center', props.capsule ? 'h-3.5' : 'h-4']}>
+                    <span class="bg-base-content/10 h-1.5 w-full rounded-full" />
                   </span>
                 </span>
               )
             : (
                 <span class="block min-w-0 flex-1">
+                  <span class={['block truncate text-sm font-medium', props.capsule && ancestors.value && 'leading-4']}>
+                    {current.value}
+                  </span>
                   {ancestors.value && (
                     <span class={['text-base-content/55 block truncate text-xs font-normal', props.capsule && 'leading-3.5']}>
                       {ancestors.value}
                     </span>
                   )}
-                  <span class={['block truncate text-sm font-medium', props.capsule && ancestors.value && 'leading-4']}>
-                    {current.value}
-                  </span>
                 </span>
               )}
         </>
