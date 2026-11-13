@@ -152,6 +152,26 @@ describe('useCollectionSelection', () => {
     expect(view.selected.value.size).toBe(0)
   })
 
+  it.each(['event', 'composition', 'keyCode'])('preserves selection during IME Escape using %s state', async (source) => {
+    const view = setup()
+    view.bind.set(view.items.value[0], true)
+    const input = document.createElement('input')
+    view.container().append(input)
+    input.focus()
+    await nextTick()
+    if (source !== 'event')
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    if (source === 'keyCode')
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: source === 'event', keyCode: source === 'keyCode' ? 229 : 27 })
+    input.dispatchEvent(escape)
+    expect(view.selected.value).toEqual(new Set(['a']))
+    expect(escape.defaultPrevented).toBe(false)
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(view.selected.value.size).toBe(0)
+  })
+
   it('selects the context item, preserves an existing multi-selection and reports menu position', () => {
     const view = setup()
     const [a, , c] = view.nodes()

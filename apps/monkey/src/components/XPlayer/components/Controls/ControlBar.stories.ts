@@ -1702,6 +1702,35 @@ Subtitles.test('opens timing controls at the top after leaving a scrolled subtit
 
 export const SubtitleOnlineSearch = meta.story({ name: '在线搜索字幕', args: { subtitles: true, searchSession: true } })
 
+SubtitleOnlineSearch.test('keeps online search open for IME Escape and closes after composition ends', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const panel = await openSubtitlePanel(canvasElement)
+  await userEvent.click(panel.getByRole('button', { name: '在线搜索' }))
+  const input = await panel.findByRole('textbox', { name: '字幕关键词' })
+  await userEvent.click(panel.getByRole('button', { name: '搜索' }))
+  const result = await panel.findByRole('button', { name: '使用 示例视频.简体中文' })
+  await userEvent.click(input)
+
+  for (const source of ['event', 'composition', 'keyCode']) {
+    if (source !== 'event')
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    if (source === 'keyCode')
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: source === 'event', keyCode: source === 'keyCode' ? 229 : 27 })
+    input.dispatchEvent(escape)
+    await expect(escape.defaultPrevented).toBe(false)
+    await expect(input).toBeInTheDocument()
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
+  }
+
+  await expect(input).toHaveValue('示例视频')
+  await expect(input).toHaveFocus()
+  await expect(result).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(canvas.queryByRole('complementary', { name: '字幕' })).not.toBeInTheDocument())
+})
+
 SubtitleOnlineSearch.test('clears the keyword without submitting or discarding results', async ({ canvasElement }) => {
   const panel = await openSubtitlePanel(canvasElement)
   await userEvent.click(panel.getByRole('button', { name: '在线搜索' }))

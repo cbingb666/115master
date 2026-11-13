@@ -54,6 +54,7 @@ const SubtitlePreview = defineComponent({
     const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : toSubtitleMilliseconds(props.currentTime))
     const searchOpen = shallowRef(false)
     const query = shallowRef('')
+    let composing = false
     const matchIndex = shallowRef(0)
     const matches = computed(() => {
       if (!searchOpen.value || !query.value)
@@ -252,6 +253,8 @@ const SubtitlePreview = defineComponent({
     function onPanelKeydown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.stopPropagation()
+        if (event.isComposing || composing || event.keyCode === 229)
+          return
         event.preventDefault()
         if (searchOpen.value)
           closeSearch()
@@ -416,7 +419,14 @@ const SubtitlePreview = defineComponent({
     }
 
     return () => (
-      <aside class="ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]" aria-label="字幕预览" onKeydown={onPanelKeydown} onKeyup={event => event.key === 'Escape' && event.stopPropagation()}>
+      <aside
+        class="ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
+        aria-label="字幕预览"
+        onCompositionstartCapture={() => { composing = true }}
+        onCompositionendCapture={() => { composing = false }}
+        onKeydown={onPanelKeydown}
+        onKeyup={event => event.key === 'Escape' && event.stopPropagation()}
+      >
         <SubtitlePanelHeader
           ref={header}
           title={props.canApply ? '字幕内容' : '字幕预览'}

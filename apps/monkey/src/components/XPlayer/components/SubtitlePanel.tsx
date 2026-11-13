@@ -38,6 +38,7 @@ export default defineComponent({
     const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)
     const picking = shallowRef(false)
     const pickError = shallowRef<string | null>(null)
+    let composing = false
     let importRevision = 0
     let listScrollTop = 0
     let previewReturn: { id: string, scrollTop: number } | undefined
@@ -195,9 +196,13 @@ export default defineComponent({
       <aside
         aria-label={previewVisible.value ? '字幕预览' : '字幕'}
         class="x-player-settings-surface x-player-subtitle-surface flex h-full min-h-0 w-full flex-col overflow-hidden"
+        onCompositionstartCapture={() => { composing = true }}
+        onCompositionendCapture={() => { composing = false }}
         onKeydown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation()
+            if (event.isComposing || composing || event.keyCode === 229)
+              return
             event.preventDefault()
             subtitles.closePanel()
           }

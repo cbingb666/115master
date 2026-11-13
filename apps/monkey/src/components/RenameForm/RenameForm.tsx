@@ -122,7 +122,7 @@ export default defineComponent({
       emit('submit')
     }
     function keydown(event: KeyboardEvent) {
-      if (event.isComposing || history.value.composing.value)
+      if (event.isComposing || history.value.composing.value || event.keyCode === 229)
         return
       history.value.keydown(event)
       if (event.key === 'Escape' && editor.replacing.value) {

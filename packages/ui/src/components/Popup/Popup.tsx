@@ -19,6 +19,7 @@ import {
   Transition,
   watch,
 } from 'vue'
+import { useImeComposition } from '../useImeComposition'
 import { usePopupHost } from './context'
 
 export type PopupPlacement
@@ -126,6 +127,7 @@ export const Popup = defineComponent({
   }>,
 
   setup(props, { attrs, emit, slots }) {
+    const isComposing = useImeComposition()
     const host = usePopupHost('Popup')
     const anchor = computed(() => resolve(props.anchor))
     const reference = computed<HTMLElement | VirtualElement | undefined>(() => {
@@ -168,7 +170,7 @@ export const Popup = defineComponent({
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !props.closeOnEscape || !props.open || !host.top(id))
+      if (event.key !== 'Escape' || !props.closeOnEscape || !props.open || !host.top(id) || isComposing(event))
         return
       event.preventDefault()
       event.stopPropagation()

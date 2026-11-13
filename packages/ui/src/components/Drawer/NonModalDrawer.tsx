@@ -2,6 +2,7 @@ import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { ModalInitialFocus } from '../Modal/ModalRoot'
 import { defineComponent, inject, mergeProps, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { modalHostKey } from '../Modal/context'
+import { useImeComposition } from '../useImeComposition'
 
 /** Non-blocking drawer lifecycle; outside dismissal belongs to the caller. */
 export const NonModalDrawer = defineComponent({
@@ -17,6 +18,7 @@ export const NonModalDrawer = defineComponent({
   emits: ['update:open', 'close', 'opened', 'closed'],
   slots: Object as SlotsType<{ default?: (options: { interactive: boolean }) => VNodeChild }>,
   setup(props, { attrs, emit, slots }) {
+    const isComposing = useImeComposition()
     const root = shallowRef<HTMLElement>()
     const state = shallowRef<'closed' | 'opening' | 'open' | 'closing'>('closed')
     const host = inject(modalHostKey, null)
@@ -45,7 +47,7 @@ export const NonModalDrawer = defineComponent({
         restore = event.composedPath().includes(root.value)
     }
     function keydown(event: KeyboardEvent) {
-      if (!props.open || !props.closeOnEscape || event.key !== 'Escape' || event.defaultPrevented || host?.active.value)
+      if (!props.open || !props.closeOnEscape || event.key !== 'Escape' || event.defaultPrevented || host?.active.value || isComposing(event))
         return
       restore = true
       event.preventDefault()

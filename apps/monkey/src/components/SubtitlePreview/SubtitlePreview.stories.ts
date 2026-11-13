@@ -155,6 +155,43 @@ Player.test('searches the timeline without changing playback and navigates match
   await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
 })
 
+Player.test('keeps the subtitle query during IME Escape and closes search after composition ends', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const search = await canvas.findByRole('button', { name: '搜索台词' })
+  await userEvent.click(search)
+  const input = canvas.getByRole('textbox', { name: '搜索台词' })
+  await userEvent.type(input, 'the')
+
+  for (const source of ['event', 'composition', 'keyCode']) {
+    if (source !== 'event')
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    if (source === 'keyCode')
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    const escape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+      isComposing: source === 'event',
+      keyCode: source === 'keyCode' ? 229 : 27,
+    })
+    input.dispatchEvent(escape)
+    await expect(escape.defaultPrevented).toBe(false)
+    await expect(input).toHaveValue('the')
+    await expect(input).toHaveFocus()
+    await expect(search).toHaveAttribute('aria-expanded', 'true')
+    await expect(canvas.getByRole('status', { name: '搜索匹配数' })).toHaveTextContent('1 / 2')
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }))
+  }
+
+  await userEvent.keyboard('{Escape}')
+  await expect(canvas.queryByRole('textbox', { name: '搜索台词' })).not.toBeInTheDocument()
+  await expect(search).toHaveFocus()
+  await expect(canvas.getByRole('complementary', { name: '字幕预览' })).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await expect(canvas.getByText('已关闭字幕预览')).toBeVisible()
+})
+
 Player.test('seeks to the cue start with the mouse and keyboard and highlights the current line', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const canvas = within(canvasElement)

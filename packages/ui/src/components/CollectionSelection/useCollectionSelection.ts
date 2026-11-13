@@ -1,6 +1,7 @@
 import type { ComputedRef, ShallowRef } from 'vue'
 import { useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, watch, watchEffect } from 'vue'
+import { useImeComposition } from '../useImeComposition'
 
 const ATTRIBUTE = 'data-ui-collection-selection-key'
 const EDGE = 80
@@ -80,6 +81,7 @@ function scroller(container: HTMLElement): HTMLElement | Window {
  * keyboard and marquee path writes through that same seam.
  */
 export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>): CollectionSelectionBind<T> {
+  const isComposing = useImeComposition()
   const active = computed(() => options.selection.size() > 0)
   const allSelected = computed(() => {
     const items = options.items()
@@ -444,7 +446,7 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || !options.container()?.isConnected)
+    if (event.defaultPrevented || !options.container()?.isConnected || isComposing(event))
       return
     if (event.key === 'Escape' && active.value) {
       event.preventDefault()

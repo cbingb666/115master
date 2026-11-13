@@ -21,6 +21,7 @@ import {
 } from 'vue'
 import { filled } from '../content'
 import { usePopupHost } from '../Popup/context'
+import { useImeComposition } from '../useImeComposition'
 
 export type TooltipPlacement = 'top' | 'right' | 'bottom' | 'left'
 export type TooltipTarget = HTMLElement | string
@@ -78,6 +79,7 @@ export const Tooltip = defineComponent({
   }>,
 
   setup(props, { slots }) {
+    const isComposing = useImeComposition()
     const reference = shallowRef<HTMLElement>()
     const floating = shallowRef<HTMLElement>()
     const visible = shallowRef(false)
@@ -173,7 +175,7 @@ export const Tooltip = defineComponent({
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape')
+      if (event.key !== 'Escape' || isComposing(event))
         return
       hide()
       event.stopPropagation()
