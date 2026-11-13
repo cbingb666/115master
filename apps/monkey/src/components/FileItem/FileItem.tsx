@@ -248,7 +248,7 @@ const FileItem = defineComponent({
 
     function filenameAction(content: VNodeChild) {
       return (
-        <span class="flex w-fit max-w-full min-w-0 items-center gap-0.5 group-data-[view-type=list]:gap-2">
+        <span class="flex w-fit max-w-full min-w-0 items-center gap-0.5 group-data-[view-type=card]:items-start group-data-[view-type=list]:gap-2">
           <ItemAction.value
             class={[
               props.search && 'file-search-link',

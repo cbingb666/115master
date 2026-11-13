@@ -386,6 +386,7 @@ export const MoreActions = meta.story({
         { ...data, ico: 'txt', fid: 'long', n: '旅行记录-春季山间徒步与沿途风景合集-归档记录.txt', s: 1024 ** 2, t: new Date(2020, 0, 1, 8).getTime() },
         // 通过缩略图插槽提供确定的封面错误状态，避免访问封面接口。
         { ...data, ico: 'mp4', fid: 'archive', n: '旅行资料.mp4', s: 1024 ** 3, t: new Date(2020, 0, 1, 8).getTime() },
+        { ...data, ico: 'jpg', fid: 'latin', n: 'sample.jpg', s: 1024, t: new Date(2020, 0, 1, 8).getTime() },
       ] as Share.Entity.FilesItem[]
       const selected = reactive(new Set<Share.Entity.FilesItem>())
       const container = ref<HTMLElement>()
@@ -433,6 +434,40 @@ export const MoreActions = meta.story({
 export const MoreCards = MoreActions.extend({
   name: '卡片更多操作',
   args: { viewType: 'card' },
+})
+
+MoreCards.test('centers rename actions on the first filename line at every line count', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const lineCounts = new Set<number>()
+  try {
+    for (const width of [390, 1280]) {
+      await page.viewport(width, 844)
+      for (const row of within(canvasElement).getAllByRole('listitem')) {
+        const canvas = within(row)
+        const edit = canvas.getByRole('button', { name: /^重命名：/ })
+        const name = canvas.getByTitle(edit.getAttribute('aria-label')!.slice('重命名：'.length))
+        await page.elementLocator(row).hover()
+        await waitFor(() => expect(getComputedStyle(edit).opacity).toBe('1'))
+        const text = name.parentElement!
+        const textBounds = text.getBoundingClientRect()
+        const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight)
+        const editBounds = edit.getBoundingClientRect()
+        const rowBounds = row.getBoundingClientRect()
+        lineCounts.add(Math.round(textBounds.height / lineHeight))
+        await expect(Math.abs(editBounds.top + editBounds.height / 2 - textBounds.top - lineHeight / 2)).toBeLessThan(0.75)
+        await expect(editBounds.left).toBeGreaterThanOrEqual(textBounds.right)
+        await expect(editBounds.right).toBeLessThanOrEqual(rowBounds.right)
+        await expect(editBounds.top).toBeGreaterThanOrEqual(rowBounds.top)
+        await expect(editBounds.bottom).toBeLessThanOrEqual(rowBounds.bottom)
+        await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+      }
+    }
+    await expect(lineCounts).toEqual(new Set([1, 2, 4]))
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
 })
 
 MoreCards.test('reveals a selectable checkbox on hover and keyboard focus with compact actions', async ({ canvasElement }) => {
