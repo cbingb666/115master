@@ -172,7 +172,7 @@ const PlayerPreferences = defineComponent({
                           <div class="ui-text-muted space-y-2 p-3 text-sm sm:max-w-72">
                             <p>优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
                             {preferences.value.preferredCore === PlayerCoreType.Mp4 && <p>适用于 MP4 和部分 MOV 文件</p>}
-                            {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p>目前适用于 MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。</p>}
+                            {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p>目前适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。</p>}
                           </div>
                         ),
                       }}

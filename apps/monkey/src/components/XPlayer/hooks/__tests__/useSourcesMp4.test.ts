@@ -274,13 +274,37 @@ it.each([
   ['MOV', PlayerCoreType.Native, PlayerCoreType.Native],
   ['MKV', PlayerCoreType.Native, PlayerCoreType.Native],
   ['AVI', PlayerCoreType.Mp4, PlayerCoreType.AvPlayer],
-  ['mp4', PlayerCoreType.AvPlayer, PlayerCoreType.Mp4],
+  ['mp4', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
+  ['MP4', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
+  ['mov', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
+  ['MOV', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
   ['webm', PlayerCoreType.Mp4, PlayerCoreType.Native],
   ['mkv', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
 ] as const)('首选核心按格式适用范围生效：%s / %s', async (extension, preferred, expected) => {
   const { cores } = setup([{ ...original, extension }], false, preferred)
   await loaded(cores, 1)
   expect(cores[0].type).toBe(expected)
+})
+
+it.each(['mp4', 'MOV'])('avPlayer 首选的 %s 失败后依次尝试 MP4、Native、HLS，保留进度和暂停', async (extension) => {
+  const { ctx, cores } = setup([{ ...original, extension }, hls], true, PlayerCoreType.AvPlayer)
+  await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.AvPlayer)
+  cores[0].currentTime = 37
+  cores[0].paused = true
+
+  for (let count = 2; count <= 4; count++) {
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('终止性错误')])
+    await loaded(cores, count)
+    expect(cores[count - 1].load).toHaveBeenCalledWith(count === 4 ? '/hls' : '/original', 37, false)
+  }
+  expect(cores.map(core => core.type)).toEqual([
+    PlayerCoreType.AvPlayer,
+    PlayerCoreType.Mp4,
+    PlayerCoreType.Native,
+    PlayerCoreType.Hls,
+  ])
+  expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
 })
 
 it('native 首选的 MP4 依次尝试 Native、MP4、HLS，保留进度和暂停', async () => {
