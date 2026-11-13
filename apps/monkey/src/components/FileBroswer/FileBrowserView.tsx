@@ -528,6 +528,7 @@ const FileBrowserView = defineComponent({
         >
           <FilePath
             key={menus.value}
+            capsule
             class="min-w-0 flex-1"
             variant="ghost"
             path={explorer.path.value}
@@ -537,36 +538,38 @@ const FileBrowserView = defineComponent({
             fallback={keyword.value.trim() ? '搜索结果' : currentLocation.value}
             onNavigate={handleReturnTo}
             data-file-browser-path
-          >
-            {!searchExpanded.value && (
-              <Tooltip content="刷新">
-                <Button
-                  aria-label="刷新"
-                  variant="ghost"
-                  shape="circle"
-                  class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content shrink-0"
-                  disabled={!props.active || explorer.loading.value || explorer.refreshing.value}
-                  onClick={() => props.active && void explorer.refresh()}
-                >
-                  <Icon class="text-lg" name={I.RESTART} aria-hidden="true" />
-                </Button>
-              </Tooltip>
-            )}
-            {isMobile.value && (
-              <Tooltip content="选择位置">
-                <Button
-                  aria-haspopup="dialog"
-                  aria-label="选择位置"
-                  variant="ghost"
-                  shape="circle"
-                  class="ml-auto shrink-0"
-                  onClick={openLocations}
-                >
-                  <Icon name={I.ALL_FILE} size="sm" />
-                </Button>
-              </Tooltip>
-            )}
-          </FilePath>
+            v-slots={{
+              actions: () => !searchExpanded.value && (
+                <Tooltip content="刷新">
+                  <Button
+                    aria-label="刷新"
+                    variant="ghost"
+                    size="sm"
+                    shape="circle"
+                    class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content shrink-0"
+                    disabled={!props.active || explorer.loading.value || explorer.refreshing.value}
+                    onClick={() => props.active && void explorer.refresh()}
+                  >
+                    <Icon size="sm" name={I.RESTART} aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              ),
+              default: () => isMobile.value && (
+                <Tooltip content="选择位置">
+                  <Button
+                    aria-haspopup="dialog"
+                    aria-label="选择位置"
+                    variant="ghost"
+                    shape="circle"
+                    class="ml-auto shrink-0"
+                    onClick={openLocations}
+                  >
+                    <Icon name={I.ALL_FILE} size="sm" />
+                  </Button>
+                </Tooltip>
+              ),
+            }}
+          />
         </div>
       )
     }

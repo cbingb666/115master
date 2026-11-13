@@ -9,6 +9,7 @@ import { computed, defineComponent, onBeforeUnmount, shallowRef, useId, watch } 
 import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import { FileDndTarget } from '../FileDnd'
+import LocationCapsule from '../LocationCapsule/LocationCapsule'
 import LocationIcon from '../LocationIcon/LocationIcon'
 
 /** Drive 与目录选择器共用的上级导航、当前位置和完整层级入口。 */
@@ -31,6 +32,7 @@ export default defineComponent({
     },
     parent: String,
     showParent: { type: Boolean, default: true },
+    capsule: Boolean,
     flushRoot: Boolean,
     dragging: Boolean,
     onDragMove: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
@@ -40,7 +42,10 @@ export default defineComponent({
     },
     onItemContextmenu: Function as PropType<(item: Share.Entity.PathItem, event: MouseEvent) => void>,
   },
-  slots: Object as SlotsType<{ default?: () => VNodeChild }>,
+  slots: Object as SlotsType<{
+    default?: () => VNodeChild
+    actions?: () => VNodeChild
+  }>,
   setup(props, { slots }) {
     const modal = useAppModal()
     const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
@@ -173,17 +178,17 @@ export default defineComponent({
         <>
           <span
             aria-hidden="true"
-            class={['size-6 shrink-0', loading.value && 'bg-base-content/10 rounded-md motion-safe:animate-pulse']}
+            class={['shrink-0', props.capsule ? 'size-5' : 'size-6', loading.value && 'bg-base-content/10 rounded-md motion-safe:animate-pulse']}
           >
-            {!loading.value && <LocationIcon icon={props.icon} avatar={props.avatar} size="lg" />}
+            {!loading.value && <LocationIcon icon={props.icon} avatar={props.avatar} size={props.capsule ? 'md' : 'lg'} />}
           </span>
           {loading.value
             ? (
                 <span aria-hidden="true" class="min-w-0 flex-1 motion-safe:animate-pulse">
-                  <span class="flex h-4 items-center">
+                  <span class={['flex items-center', props.capsule ? 'h-3.5' : 'h-4']}>
                     <span class="bg-base-content/10 h-1.5 w-full rounded-full" />
                   </span>
-                  <span class="flex h-5 items-center">
+                  <span class={['flex items-center', props.capsule ? 'h-4' : 'h-5']}>
                     <span class="bg-base-content/15 h-2.5 w-2/3 rounded-full" />
                   </span>
                 </span>
@@ -191,11 +196,11 @@ export default defineComponent({
             : (
                 <span class="block min-w-0 flex-1">
                   {ancestors.value && (
-                    <span class="text-base-content/55 block truncate text-xs font-normal">
+                    <span class={['text-base-content/55 block truncate text-xs font-normal', props.capsule && 'leading-3.5']}>
                       {ancestors.value}
                     </span>
                   )}
-                  <span class="block truncate text-sm font-medium">
+                  <span class={['block truncate text-sm font-medium', props.capsule && ancestors.value && 'leading-4']}>
                     {current.value}
                   </span>
                 </span>
@@ -207,7 +212,7 @@ export default defineComponent({
     function target() {
       if (props.path.length === 1) {
         return (
-          <div role="group" aria-label={`当前位置：${current.value}`} aria-current="location" class={['flex h-10 w-full min-w-0 items-center gap-2 text-left', !props.flushRoot && 'px-4']}>
+          <div role="group" aria-label={`当前位置：${current.value}`} aria-current="location" class={['flex w-full min-w-0 items-center gap-2 text-left', props.capsule ? 'h-8 pr-1.5 pl-2 pointer-coarse:pr-0' : 'h-10', !props.capsule && !props.flushRoot && 'px-4']}>
             {location()}
           </div>
         )
@@ -220,8 +225,9 @@ export default defineComponent({
           aria-label={`查看路径，当前：${current.value}`}
           aria-busy={loading.value || undefined}
           variant={props.variant}
+          size={props.capsule ? 'sm' : 'md'}
           disabled={!props.path.length}
-          class="w-full min-w-0 justify-start gap-2 rounded-full text-left"
+          class={['w-full min-w-0 justify-start gap-2 rounded-full text-left', props.capsule && 'pr-1.5 pl-2']}
           onClick={open}
         >
           {location()}
@@ -270,15 +276,8 @@ export default defineComponent({
       })
     }
 
-    return () => (
-      <div role="group" aria-label="目录导航" class="ui-z-raised relative flex min-w-0 items-center gap-2">
-        {props.showParent && (props.onDragMove && props.parent !== undefined
-          ? (
-              <FileDndTarget cid={props.parent} onDrop={(items: Share.Entity.FilesItem[]) => props.parent !== undefined && props.onDragMove?.(props.parent, items)}>
-                {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => <div ref={targetProps.ref} class="shrink-0">{back(hovering)}</div> }}
-              </FileDndTarget>
-            )
-          : back())}
+    return () => {
+      const locationTarget = (
         <div
           ref={anchor}
           class={['min-w-0 *:w-full *:max-w-full *:min-w-0', loading.value && 'w-48']}
@@ -292,22 +291,41 @@ export default defineComponent({
         >
           {target()}
         </div>
-        {slots.default?.()}
-        <Popup
-          open={expanded.value && !mobile.value}
-          anchor={anchor.value}
-          placement="bottom-start"
-          aria-label="路径"
-          class="max-h-[min(24rem,calc(100dvh-2rem))] w-max overflow-auto"
-          style={{
-            minWidth: `${size.width.value}px`,
-            maxWidth: `min(max(24rem, ${size.width.value}px), calc(100dvw - 2rem))`,
-          }}
-          onUpdate:open={value => expanded.value = value}
-        >
-          <div id={id}>{hierarchy(close)}</div>
-        </Popup>
-      </div>
-    )
+      )
+      return (
+        <div role="group" aria-label="目录导航" class="ui-z-raised relative flex min-w-0 items-center gap-2">
+          {props.showParent && (props.onDragMove && props.parent !== undefined
+            ? (
+                <FileDndTarget cid={props.parent} onDrop={(items: Share.Entity.FilesItem[]) => props.parent !== undefined && props.onDragMove?.(props.parent, items)}>
+                  {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => <div ref={targetProps.ref} class="shrink-0">{back(hovering)}</div> }}
+                </FileDndTarget>
+              )
+            : back())}
+          {props.capsule
+            ? <LocationCapsule v-slots={{ actions: slots.actions }}>{locationTarget}</LocationCapsule>
+            : (
+                <>
+                  {locationTarget}
+                  {slots.actions?.()}
+                </>
+              )}
+          {slots.default?.()}
+          <Popup
+            open={expanded.value && !mobile.value}
+            anchor={anchor.value}
+            placement="bottom-start"
+            aria-label="路径"
+            class="max-h-[min(24rem,calc(100dvh-2rem))] w-max overflow-auto"
+            style={{
+              minWidth: `${size.width.value}px`,
+              maxWidth: `min(max(24rem, ${size.width.value}px), calc(100dvw - 2rem))`,
+            }}
+            onUpdate:open={value => expanded.value = value}
+          >
+            <div id={id}>{hierarchy(close)}</div>
+          </Popup>
+        </div>
+      )
+    }
   },
 })

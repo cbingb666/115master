@@ -29,6 +29,7 @@ import {
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
+import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
@@ -791,17 +792,29 @@ const Drive = defineComponent({
       )
     }
 
-    function renderHeaderStart(dragging: boolean) {
+    function renderHeaderStart(dragging: boolean, showRefresh = false) {
+      const refresh = showRefresh
+        ? () => (
+            <Tooltip content="刷新">
+              <Button aria-label="刷新" variant="ghost" size="sm" shape="circle" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={store.loading || store.refreshing} onClick={() => void store.refresh()}>
+                <Icon size="sm" name={I.RESTART} aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          )
+        : undefined
       return (
         icon.value === I.STAR
           ? (
-              <div class="flex min-h-10 items-center gap-2">
-                <Icon name={I.STAR} size="lg" class="ui-text-muted" aria-hidden="true" />
-                <h1 class="text-sm font-medium">星标</h1>
-              </div>
+              <LocationCapsule v-slots={{ actions: refresh }}>
+                <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
+                  <Icon name={I.STAR} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                  <h1 class="truncate text-sm font-medium">星标</h1>
+                </div>
+              </LocationCapsule>
             )
           : (
               <FilePath
+                capsule
                 variant="ghost"
                 path={path.value}
                 icon={icon.value}
@@ -813,6 +826,7 @@ const Drive = defineComponent({
                 onDragMove={handleDragMove}
                 onItemContextmenu={handlePathContextmenu}
                 onNavigate={handleClickPath}
+                v-slots={{ actions: refresh }}
               />
             )
       )
@@ -843,16 +857,11 @@ const Drive = defineComponent({
         )
       }
       return (
-        <Header class="drive-header">
-          <HeaderStart>
-            {renderHeaderStart(dragging)}
-            <Tooltip content="刷新">
-              <Button aria-label="刷新" variant="ghost" shape="circle" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={store.loading || store.refreshing} onClick={() => void store.refresh()}>
-                <Icon class="text-lg" name={I.RESTART} aria-hidden="true" />
-              </Button>
-            </Tooltip>
+        <Header class={parent.value !== undefined ? 'drive-header max-[480px]:[&_[data-ui-header-content]]:flex-wrap' : 'drive-header'}>
+          <HeaderStart class={parent.value !== undefined && 'max-[480px]:basis-full'}>
+            {renderHeaderStart(dragging, true)}
           </HeaderStart>
-          <HeaderEnd>
+          <HeaderEnd class="ml-auto">
             <Tooltip content={searchTooltip.value}>
               <Button aria-label="搜索" variant="ghost" shape="circle" onClick={search.open}>
                 <Icon class="text-xl" name={I.SEARCH} />

@@ -5,6 +5,7 @@ import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileViewType from '@/components/FileViewType/FileViewType'
+import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
@@ -325,7 +326,7 @@ const TrashContent = defineComponent({
                 v-slots={{
                   start: () => (
                     <div class="flex min-h-10 items-center gap-2">
-                      <Icon name={I.DELETE} size="lg" class="ui-text-muted" aria-hidden="true" />
+                      <Icon name={I.DELETE} size="md" class="ui-text-muted" aria-hidden="true" />
                       <h1 class="text-sm font-medium">回收站</h1>
                     </div>
                   ),
@@ -337,15 +338,22 @@ const TrashContent = defineComponent({
           : (
               <Header class="drive-header">
                 <HeaderStart>
-                  <div class="flex min-h-10 items-center gap-2">
-                    <Icon name={I.DELETE} size="lg" class="ui-text-muted" aria-hidden="true" />
-                    <h1 class="text-sm font-medium">回收站</h1>
-                  </div>
-                  <Tooltip content="刷新回收站">
-                    <Button variant="ghost" shape="circle" aria-label="刷新回收站" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={locked.value} onClick={() => load()}>
-                      <Icon name={I.RESTART} class="text-lg" aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
+                  <LocationCapsule
+                    v-slots={{
+                      actions: () => (
+                        <Tooltip content="刷新回收站">
+                          <Button variant="ghost" size="sm" shape="circle" aria-label="刷新回收站" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={locked.value} onClick={() => load()}>
+                            <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+                          </Button>
+                        </Tooltip>
+                      ),
+                    }}
+                  >
+                    <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
+                      <Icon name={I.DELETE} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                      <h1 class="truncate text-sm font-medium">回收站</h1>
+                    </div>
+                  </LocationCapsule>
                 </HeaderStart>
                 <HeaderEnd>
                   <div class="hidden items-center gap-2 @[480px]:inline-flex">
