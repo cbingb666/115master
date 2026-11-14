@@ -189,7 +189,7 @@ it.each([
 
 it('缓存按像素预算淘汰旧帧，并保留最近访问的帧', async () => {
   const frames = []
-  for (let index = 0; index < 15; index++) {
+  for (let index = 0; index < 80; index++) {
     const preview = request(index * 2 + 1)
     seeks[seeks.length - 1]!.resolve({ ...result(index * 2 + 1), videoFrame: { displayWidth: 1920, displayHeight: 1080, close: vi.fn() } })
     frames.push(await preview)
@@ -199,10 +199,10 @@ it('缓存按像素预算淘汰旧帧，并保留最近访问的帧', async () =
   const bitmaps = vi.mocked(createImageBitmap).mock.results
   const live = await Promise.all(bitmaps.map(item => item.value))
   const bytes = live.filter(bitmap => !vi.mocked(bitmap.close).mock.calls.length).reduce((total, bitmap) => total + bitmap.width * bitmap.height * 4, 0)
-  expect(bytes).toBeLessThanOrEqual(32 * 1024 * 1024)
+  expect(bytes).toBeLessThanOrEqual(256 * 1024 * 1024)
   expect(frames[0]?.img.close).not.toHaveBeenCalled()
   expect(frames[1]?.img.close).toHaveBeenCalledOnce()
-  expect(frames[8]?.img.close).not.toHaveBeenCalled()
+  expect(frames.at(-1)?.img.close).not.toHaveBeenCalled()
   data.destory()
   for (const bitmap of live)
     expect(bitmap.close).toHaveBeenCalledOnce()
@@ -213,7 +213,7 @@ it('缓存淘汰不关闭仍在显示的帧，显示结束后才释放', async (
   seeks[0]!.resolve({ ...result(1), videoFrame: { displayWidth: 1920, displayHeight: 1080, close: vi.fn() } })
   const frame = await preview
   const release = frame?.retain?.()
-  for (let index = 1; index < 50; index++) {
+  for (let index = 1; index < 100; index++) {
     const next = request(index * 2 + 1)
     seeks[seeks.length - 1]!.resolve({ ...result(index * 2 + 1), videoFrame: { displayWidth: 1920, displayHeight: 1080, close: vi.fn() } })
     await next
@@ -244,7 +244,7 @@ it('后台预加载达到位图预算后停止，未缓存位置仍可按需生�
     seeks[index]!.resolve({ ...result(seeks[index]!.time), videoFrame: { displayWidth: 1920, displayHeight: 1080, close: vi.fn() } })
     await flush()
   }
-  expect(seeks).toHaveLength(9)
+  expect(seeks).toHaveLength(72)
   const target = Array.from({ length: 160 }, (_, index) => index * 2 + 1).find(time => !seeks.some(seek => seek.time === time))!
   const count = seeks.length
   const preview = request(target)
@@ -254,9 +254,9 @@ it('后台预加载达到位图预算后停止，未缓存位置仍可按需生�
 })
 
 it.each([
-  ['high', 64, 8],
-  ['medium', 32, 9],
-  ['low', 16, 18],
+  ['high', 512, 64],
+  ['medium', 256, 72],
+  ['low', 128, 145],
 ] as const)('%s 档预加载遵守 %s MiB 的预算并释放淘汰帧', async (thumbnailQuality, budgetMiB, expectedCount) => {
   preferences.value = { ...preferences.value, thumbnailQuality, autoLoadThumbnails: false }
   await flush()
@@ -268,7 +268,7 @@ it.each([
   }
   expect(seeks).toHaveLength(expectedCount)
   // 在已满缓存之外继续按需生成，验证预算不会仅在预加载阶段生效。
-  for (let index = 0; index < 25; index++) {
+  for (let index = 0; index <= expectedCount; index++) {
     const preview = request(index * 2 + 1)
     const pending = seeks[seeks.length - 1]!
     pending.resolve({ ...result(pending.time), videoFrame: { displayWidth: 3840, displayHeight: 2160, close: vi.fn() } })
