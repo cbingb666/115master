@@ -256,10 +256,10 @@ const PlayerPreferences = defineComponent({
                   />
                 </div>
                 <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>显示磁力下载</span>
+                  <span class={preferenceStyles.label}>显示离线下载入口</span>
                   <input
                     type="checkbox"
-                    aria-label="显示磁力下载"
+                    aria-label="显示离线下载入口"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.showMagnetDownload}
                     onChange={event => preferences.value.showMagnetDownload = (event.target as HTMLInputElement).checked}

@@ -1,14 +1,13 @@
 import type { UploadEntry } from '@/uploads/queue'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { useUserAqStore } from '@/store/userAq'
 import { dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
-import UploadButton from './UploadButton'
 import UploadDropzone from './UploadDropzone'
 import UploadPanel from './UploadPanel'
 import UploadWindow from './UploadWindow'
@@ -17,7 +16,6 @@ const UploadHost = defineComponent({
   name: 'UploadHost',
   setup() {
     const router = useRouter()
-    const route = useRoute()
     const browser = useFileBrowserDialog()
     const user = useUserAqStore()
     const uid = computed(() => String(user.state?.data?.uid ?? ''))
@@ -141,11 +139,6 @@ const UploadHost = defineComponent({
 
     return () => (
       <>
-        {route.name !== 'video' && !uploads.open.value && (
-          <div class="ui-z-fab app-compact:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))]">
-            <UploadButton tasks={uploads.tasks.value} scanning={uploads.scanning.value} onOpen={() => uploads.open.value = true} />
-          </div>
-        )}
         <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
           <UploadDropzone class="flex min-h-0 flex-1 flex-col" destination={uploads.location.value.value?.label} onFiles={drop}>
             <UploadPanel

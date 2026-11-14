@@ -128,7 +128,7 @@ const OfflineTaskPanel = defineComponent({
       confirming = true
       try {
         const confirmed = await modal.confirm({
-          title: batchRemoval ? '移除本页任务' : '移除下载任务',
+          title: batchRemoval ? '移除本页任务' : '移除离线下载任务',
           content: () => [
             h('p', batchRemoval ? `仅移除第 ${page.page} 页中已选定的 ${hashes.length} 条${tab.value === 'completed' ? '已转存' : '已失败'}任务，其他任务不受影响。` : `确定移除“${tasks[0].name}”吗？`),
             incomplete && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
@@ -274,11 +274,11 @@ const OfflineTaskPanel = defineComponent({
     }
 
     return () => (
-      <NavigationStack title={selected.value ? '任务详情' : '下载任务'} pageKey={selected.value?.hash ?? 'offline-tasks'} depth={selected.value ? 1 : 0} canGoBack={!!selected.value} backLabel="返回下载任务" closeLabel="收起下载任务" fill immersive class="app-offline-tasks min-h-0 flex-1" onBack={back} onDismiss={() => emit('close')}>
+      <NavigationStack title={selected.value ? '任务详情' : '离线下载任务'} pageKey={selected.value?.hash ?? 'offline-tasks'} depth={selected.value ? 1 : 0} canGoBack={!!selected.value} backLabel="返回离线下载任务" closeLabel="收起离线下载任务" fill immersive class="app-offline-tasks min-h-0 flex-1" onBack={back} onDismiss={() => emit('close')}>
         {selected.value
           ? detail(selected.value)
           : (
-              <section class="flex min-h-0 flex-col gap-4" aria-label="下载任务列表" aria-busy={props.busy}>
+              <section class="flex min-h-0 flex-col gap-4" aria-label="离线下载任务列表" aria-busy={props.busy}>
                 <div class="flex flex-wrap items-center gap-2">
                   <Button color="primary" variant="solid" size="sm" class="gap-1.5 sm:rounded-lg" disabled={props.busy} onClick={() => emit('create')}>
                     <Icon name={I.ADD_LINK} size="sm" aria-hidden="true" />
@@ -319,7 +319,7 @@ const OfflineTaskPanel = defineComponent({
                 </div>
                 {props.read.kind === 'idle' && (
                   <div class="py-8 text-center">
-                    <p class="ui-text-muted text-sm">登录后可查看下载任务</p>
+                    <p class="ui-text-muted text-sm">登录后可查看离线下载任务</p>
                     <Button variant="soft" size="sm" class="mt-3 sm:rounded-lg" onClick={() => emit('login')}>登录</Button>
                   </div>
                 )}
@@ -331,7 +331,7 @@ const OfflineTaskPanel = defineComponent({
                 )}
                 {feedback()}
                 <div ref={scroll} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['min-w-0', ...scrollbar()]}>
-                  {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.tasks.length ? '本页没有此状态的任务，可切换分类或翻页。' : snapshot.value.count === 0 ? '暂无下载任务' : '本页暂无任务'} size="lg" class="py-8" />)}
+                  {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.tasks.length ? '本页没有此状态的任务，可切换分类或翻页。' : snapshot.value.count === 0 ? '暂无离线下载任务' : '本页暂无任务'} size="lg" class="py-8" />)}
                 </div>
                 {snapshot.value && (
                   <footer class="border-base-content/10 flex flex-col gap-3 border-t pt-2">

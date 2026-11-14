@@ -4,6 +4,7 @@ import { defineComponent, onErrorCaptured } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
+import TaskEntryDock from '@/app/TaskEntryDock'
 import {
   GlobalSearchDialog,
   ToastContainer,
@@ -40,6 +41,7 @@ const App = defineComponent({
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
+                {route.name !== 'mcp' && route.name !== 'video' && <TaskEntryDock />}
                 {route.name !== 'mcp' && <UploadHost />}
                 {route.name !== 'mcp' && <OfflineTaskHost />}
                 <DriveHistoryHost />

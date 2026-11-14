@@ -168,20 +168,6 @@ const meta = preview.type<{ args: { shell: boolean, longNames: boolean } }>().me
 
 export const Default = meta.story({ name: '快捷入口排序与更多操作' })
 
-Default.test('opens the offline task center without replacing new download', async ({ canvasElement }) => {
-  const { offlineTasksOpen } = await import('@/components/OfflineTasks/runtime')
-  const canvas = within(canvasElement.ownerDocument.body)
-  offlineTasksOpen.value = false
-  try {
-    await userEvent.click(canvas.getByRole('button', { name: '下载任务' }))
-    await expect(offlineTasksOpen.value).toBe(true)
-    await expect(canvas.getByRole('button', { name: '离线下载' })).toBeVisible()
-  }
-  finally {
-    offlineTasksOpen.value = false
-  }
-})
-
 export const Shell = meta.story({ name: '完整侧栏与移动抽屉', args: { shell: true } })
 
 export const LongNames = meta.story({ name: '长目录名与拖动图标', args: { longNames: true } })

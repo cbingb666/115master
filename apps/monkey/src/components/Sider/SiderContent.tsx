@@ -12,7 +12,6 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
-import { openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { usePathNav } from '@/hooks/useDriveNav'
@@ -304,16 +303,6 @@ const SiderContent = defineComponent({
           >
             <Icon size="sm" name={I.ADD_LINK} aria-hidden="true" />
             <span>离线下载</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            class="mt-2 h-9 w-full gap-2 rounded-lg [@media(pointer:coarse)]:h-11"
-            aria-label="下载任务"
-            onClick={openOfflineTasks}
-          >
-            <Icon size="sm" name={I.LIST} aria-hidden="true" />
-            <span>下载任务</span>
           </Button>
         </div>
         <div class="border-base-content/10 mb-3 flex-none border-b pb-3">

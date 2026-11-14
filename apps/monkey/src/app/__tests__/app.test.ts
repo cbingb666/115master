@@ -71,6 +71,10 @@ vi.mock('@/components/Preferences', async () => {
   }
 })
 // This suite isolates the application shell's watermark from feature hosts.
+vi.mock('@/app/TaskEntryDock', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({ setup: () => () => h('div', { 'data-task-entry-dock': '' }) }) }
+})
 vi.mock('@/components/Uploads/UploadHost', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
@@ -125,6 +129,7 @@ it.each(['drive', 'video'])('mounts the offline task center on the %s page', (na
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).not.toBeNull()
+  expect(!!host.querySelector('[data-task-entry-dock]')).toBe(name !== 'video')
 })
 
 it('keeps the MCP page separate from the offline task center', () => {
@@ -135,4 +140,5 @@ it('keeps the MCP page separate from the offline task center', () => {
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).toBeNull()
+  expect(host.querySelector('[data-task-entry-dock]')).toBeNull()
 })

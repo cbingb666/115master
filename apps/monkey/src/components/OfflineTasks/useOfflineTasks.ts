@@ -82,10 +82,10 @@ function success(value: unknown, fallback: string): Record<string, unknown> {
 
 function parseTask(value: unknown): OfflineTask {
   if (!isRecord(value))
-    throw new Error('下载任务缺少有效标识，请刷新后重试')
+    throw new Error('离线下载任务缺少有效标识，请刷新后重试')
   const hash = text(value.info_hash)
   if (hash === null)
-    throw new Error('下载任务缺少有效标识，请刷新后重试')
+    throw new Error('离线下载任务缺少有效标识，请刷新后重试')
   const progress = nonnegative(value.percentDone)
   return {
     hash,
@@ -105,18 +105,18 @@ function parseTask(value: unknown): OfflineTask {
 }
 
 function parsePage(value: unknown, requestedPage: number): OfflinePage {
-  const raw = success(value, '未能加载下载任务，请重试')
+  const raw = success(value, '未能加载离线下载任务，请重试')
   const page = integer(raw.page)
   if (page === null || page < 1 || page !== requestedPage || !Array.isArray(raw.tasks))
-    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+    throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
   const pages = raw.page_count === undefined || raw.page_count === null ? null : integer(raw.page_count)
   if ((raw.page_count !== undefined && raw.page_count !== null && pages === null) || (pages !== null && pages < 0))
-    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+    throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
   const tasks = raw.tasks.map(parseTask)
   if (new Set(tasks.map(task => task.hash)).size !== tasks.length)
-    throw new Error('下载任务标识重复，请刷新后重试')
+    throw new Error('离线下载任务标识重复，请刷新后重试')
   if (pages === 0 && tasks.length)
-    throw new Error('下载任务分页信息无法确认，请刷新后重试')
+    throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
   const count = integer(raw.count)
   return {
     page,
@@ -166,14 +166,14 @@ export function useOfflineTasks({ account, enabled, offline }: {
         return false
       if (result.pageCount !== null && result.page > result.pageCount) {
         if (result.tasks.length)
-          throw new Error('下载任务分页信息无法确认，请刷新后重试')
+          throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
         const lastPage = Math.max(1, result.pageCount)
         targetPage = lastPage
         result = parsePage(await offline.getOfflineTaskLists({ page: lastPage }), lastPage)
         if (!current())
           return false
         if (result.pageCount !== null && result.page > result.pageCount)
-          throw new Error('下载任务分页信息发生变化，请刷新后重试')
+          throw new Error('离线下载任务分页信息发生变化，请刷新后重试')
       }
       read.value = { kind: 'ready', page: result }
       dirty = false
@@ -190,7 +190,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
           kind: 'error',
           requestedPage: targetPage,
           previous,
-          message: message(failure, '未能加载下载任务，请重试'),
+          message: message(failure, '未能加载离线下载任务，请重试'),
           stale: dirty,
         }
       }

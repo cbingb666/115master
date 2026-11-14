@@ -76,19 +76,19 @@ export default defineComponent({
         onClose={() => update(false)}
         onLogin={() => {
           update(false)
-          showLogin('请登录后查看下载任务')
+          showLogin('请登录后查看离线下载任务')
         }}
       />
     )
 
     return () => desktop.value
       ? (
-          <Drawer open={offlineTasksOpen.value} label="下载任务中心" placement="end" size="md" onUpdate:open={update}>
+          <Drawer open={offlineTasksOpen.value} label="离线下载任务中心" placement="end" size="md" onUpdate:open={update}>
             {panel()}
           </Drawer>
         )
       : (
-          <Dialog open={offlineTasksOpen.value} label="下载任务" size="lg" inset={false} onUpdate:open={update}>
+          <Dialog open={offlineTasksOpen.value} label="离线下载任务" size="lg" inset={false} onUpdate:open={update}>
             <div class="flex h-144 max-h-[calc(100dvh-1rem)] min-h-0 flex-col">
               {panel()}
             </div>
