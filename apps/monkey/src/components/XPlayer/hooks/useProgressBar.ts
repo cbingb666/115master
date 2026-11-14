@@ -58,7 +58,16 @@ export function useProgressBar(ctx: PlayerContext) {
     playback = undefined
     isSeeking.value = false
     cancelPresentation()
+    cancelPointerFrame()
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
   })
+
+  if (ctx.rootProps.onThumbnailPreview) {
+    watch(ctx.rootProps.sources, () => {
+      cancelPointerFrame()
+      ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
+    }, { flush: 'sync' })
+  }
 
   function cancelPointerFrame() {
     if (pointerFrame !== undefined)
@@ -103,6 +112,7 @@ export function useProgressBar(ctx: PlayerContext) {
   function updatePreview(position: number) {
     previewProgress.value = position * 100
     previewTime.value = position * duration.value
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'observe', time: previewTime.value, observedAt: performance.now() })
   }
 
   /** 开始拖拽 */
@@ -122,6 +132,7 @@ export function useProgressBar(ctx: PlayerContext) {
     originalProgress.value = progressValue.value
     dragProgress.value = position * 100
     previewTime.value = position * duration.value
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'observe', time: previewTime.value, observedAt: performance.now() })
     document.addEventListener('mousemove', handleGlobalMouseMove)
     document.addEventListener('mouseup', handleGlobalMouseUp)
   }
@@ -187,6 +198,7 @@ export function useProgressBar(ctx: PlayerContext) {
       // 重置预览进度和时间
       previewProgress.value = 0
       previewTime.value = 0
+      ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
     }
   }
 
@@ -252,6 +264,7 @@ export function useProgressBar(ctx: PlayerContext) {
     const position = progressBarWrapperRef.value
       ? calculatePosition(event, progressBarWrapperRef.value)
       : dragProgress.value / 100
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'observe', time: position * duration.value, observedAt: performance.now() })
     stopDragging(position)
     if (!isInProgressBar.value) {
       hidePreview()
@@ -264,6 +277,7 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   onUnmounted(() => {
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
     playback = undefined
     cancelPresentation()
     cancelPointerFrame()

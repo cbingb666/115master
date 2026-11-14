@@ -217,7 +217,7 @@ Default.test('自动播放下一集紧随自动播放，并保存开关和倒计
   const countdown = settings.getByRole('spinbutton', { name: '自动播放下一集倒计时' })
   await expect(settings.getAllByRole('checkbox').slice(0, 2)).toEqual([autoPlay, autoPlayNext])
   await expect(autoPlayNext).toBeChecked()
-  for (const name of ['自动播放', '自动播放下一集', '自动缓冲预览图']) {
+  for (const name of ['自动播放', '自动播放下一集', '全片后台预加载']) {
     const control = settings.getByRole('checkbox', { name })
     const checked = (control as HTMLInputElement).checked
     await userEvent.click(settings.getByText(name, { exact: true }))

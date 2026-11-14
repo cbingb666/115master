@@ -9,7 +9,7 @@ import type {
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { Subtitle, ThumbnailRequest } from '@/components/XPlayer/types'
+import type { Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
 import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
 import { Button, Drawer } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
@@ -478,7 +478,7 @@ export default defineComponent({
     /** 播放器列表切换 */
     const handleChangeVideo = useLockFn(changeVideo)
 
-    /** 开始自动缓冲缩略图 */
+    /** 开始全片后台预加载 */
     function handleStartAutoBuffer() {
       DataThumbnails.autoBuffer(params.pickCode.value ?? '')
     }
@@ -528,6 +528,10 @@ export default defineComponent({
         id: params.pickCode.value ?? '',
         ...o,
       })
+    }
+
+    function onThumbnailPreview(preview: ThumbnailPreview) {
+      DataThumbnails.observePreview(params.pickCode.value ?? '', preview)
     }
 
     /** 刷新当前文件信息、播放列表与路径。 */
@@ -800,6 +804,7 @@ export default defineComponent({
               hasPrevious={hasPrevious.value}
               hasNext={hasNext.value}
               onThumbnailRequest={onThumbnailRequest}
+              onThumbnailPreview={onThumbnailPreview}
               onSubtitleChange={handleSubtitleChange}
               onTimeupdate={handleTimeupdate}
               onSeeking={handleSeek}

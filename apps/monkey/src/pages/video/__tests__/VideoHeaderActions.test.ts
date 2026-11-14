@@ -164,7 +164,7 @@ vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
   return { useDataVideoSources: () => ({ list: ref([]), fetch: vi.fn(), clear: vi.fn() }) }
 })
-vi.mock('../data/useThumbnails', () => ({ useDataThumbnails: () => ({ initialize: vi.fn(), autoBuffer: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }))
+vi.mock('../data/useThumbnails', () => ({ useDataThumbnails: () => ({ initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }))
 // 文件操作用例不进入网盘字幕选择器。
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
 vi.mock('../data/useSubtitlesData', () => ({ searchOnlineSubtitles: vi.fn(), useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))

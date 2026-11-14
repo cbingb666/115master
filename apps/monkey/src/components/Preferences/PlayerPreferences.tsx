@@ -225,10 +225,10 @@ const PlayerPreferences = defineComponent({
                 </div>
 
                 <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>自动缓冲预览图</span>
+                  <span class={preferenceStyles.label}>全片后台预加载</span>
                   <input
                     type="checkbox"
-                    aria-label="自动缓冲预览图"
+                    aria-label="全片后台预加载"
                     class="toggle toggle-sm toggle-primary"
                     checked={preferences.value.autoLoadThumbnails}
                     onChange={event => preferences.value.autoLoadThumbnails = (event.target as HTMLInputElement).checked}

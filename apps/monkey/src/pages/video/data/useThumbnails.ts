@@ -1,5 +1,7 @@
+import type { PredictionRegion } from './thumbnailPrediction'
 import type {
   ThumbnailFrame,
+  ThumbnailPreview,
   ThumbnailRequest,
   VideoSource,
 } from '@/components/XPlayer/types'
@@ -12,6 +14,7 @@ import { resolveThumbnailProfile } from '@/components/XPlayer/thumbnailQuality'
 import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
+import { getPredictionRegion, nextPredictionIndex, predictPreviewTime } from './thumbnailPrediction'
 
 const BUFFER_CONCURRENCY = 4
 
@@ -115,12 +118,23 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
     return cacheBytes + reservedFrames * maxWidth * maxHeight * 4 <= budget
   }
 
+  const reserveBuffer = (reservedFrames: number, keep: (time: number) => boolean) => {
+    for (const time of cache.keys()) {
+      if (canBuffer(reservedFrames))
+        return true
+      if (!keep(time))
+        removeCache(time)
+    }
+    return canBuffer(reservedFrames)
+  }
+
   return {
     getCache,
     hasCache,
     setCache,
     releaseCache,
     canBuffer,
+    reserveBuffer,
   }
 }
 
@@ -144,18 +158,39 @@ export function useDataThumbnails(
 
   let generation = 0
   let bufferQueue: number[] = []
+  let sampleTimes: number[] = []
+  let predictionPriorities: number[] = []
+  let preview: { kind: 'idle' } | {
+    kind: 'active'
+    observation: Extract<ThumbnailPreview, { kind: 'observe' }>
+    region: PredictionRegion | undefined
+    failed: Set<number>
+  } = { kind: 'idle' }
+  const failedBackground = new Set<number>()
   let hoverTime: number | undefined
+  let hoverRevision = 0
   let detachHoverAbort: (() => void) | undefined
+  let notifyChange: () => void = () => {}
+  let schedulerChanged = new Promise<void>((resolve) => {
+    notifyChange = resolve
+  })
   const pending = new Map<number, {
     controller: AbortController
     promise: Promise<ThumbnailFrame>
-    background: boolean
+    session: number
   }>()
+
+  function wakeScheduler() {
+    notifyChange()
+    schedulerChanged = new Promise<void>((resolve) => {
+      notifyChange = resolve
+    })
+  }
 
   /** 初始化缩略图生成器 */
   const isInited = shallowRef(false)
 
-  /** 是否执行过自动缓冲 */
+  /** 是否已准备全片后台预加载队列 */
   const isAutoBufferExecuted = shallowRef(false)
 
   /** 初始的采样间隔 */
@@ -171,6 +206,7 @@ export function useDataThumbnails(
     setCache,
     releaseCache,
     canBuffer,
+    reserveBuffer,
   } = useCache(() => previewProfile.value)
 
   /** 错误 */
@@ -231,6 +267,9 @@ export function useDataThumbnails(
         clipper.hlsIo.duration,
         initialSamplingInterval.value,
       )
+      sampleTimes = [...new Set(array.intervalArray(0, clipper.hlsIo.duration, samplingInterval.value)
+        .map(time => timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)))]
+      predictionPriorities = sampleTimes.map(() => Math.random())
 
       logger.info('初始化缩略图生成器完成，信息如下:')
       console.table({
@@ -242,6 +281,9 @@ export function useDataThumbnails(
       })
 
       isInited.value = true
+      if (preview.kind === 'active')
+        updatePrediction(preview.observation)
+      pumpBuffer()
     }
     catch (error) {
       if (session !== generation) {
@@ -299,57 +341,148 @@ export function useDataThumbnails(
     }
   }
 
-  function start(time: number, background: boolean) {
-    const existing = pending.get(time)
-    if (existing)
-      return existing.promise
+  function start(time: number) {
     const controller = new AbortController()
     const session = generation
-    const task = { controller, background, promise: Promise.resolve<ThumbnailFrame>(undefined) }
+    const task = { controller, session, promise: Promise.resolve<ThumbnailFrame>(undefined) }
     pending.set(time, task)
-    task.promise = seekThumbnail(time, controller.signal).finally(() => {
-      if (pending.get(time) !== task || session !== generation)
+    task.promise = seekThumbnail(time, controller.signal).catch((error) => {
+      if (session === generation && !controller.signal.aborted && hoverTime !== time) {
+        if (preview.kind === 'active')
+          preview.failed.add(sampleTimes.indexOf(time))
+        else
+          failedBackground.add(time)
+      }
+      throw error
+    }).finally(() => {
+      if (pending.get(time) !== task)
         return
       pending.delete(time)
-      if (hoverTime === time)
+      if (session === generation && hoverTime === time && !controller.signal.aborted)
         hoverTime = undefined
+      wakeScheduler()
       pumpBuffer()
     })
     return task.promise
   }
 
-  function cancel(time: number, requeue: boolean) {
-    const task = pending.get(time)
-    if (!task)
+  function cancelOtherTasks(keep: (time: number) => boolean) {
+    for (const [time, task] of pending) {
+      if (!keep(time))
+        task.controller.abort()
+    }
+  }
+
+  function sampleIndex(time: number) {
+    const target = timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)
+    let nearest = 0
+    for (let index = 1; index < sampleTimes.length; index++) {
+      if (Math.abs(sampleTimes[index]! - target) < Math.abs(sampleTimes[nearest]! - target))
+        nearest = index
+    }
+    return nearest
+  }
+
+  function isPredictionTime(time: number) {
+    return preview.kind === 'active' && !!preview.region
+      && time >= sampleTimes[preview.region.first]! && time <= sampleTimes[preview.region.last]!
+  }
+
+  function updatePrediction(observation: Extract<ThumbnailPreview, { kind: 'observe' }>) {
+    const previous = preview.kind === 'active' ? preview.observation : undefined
+    const predictedTime = predictPreviewTime({ observation, previous, samplingInterval: samplingInterval.value, sampleCount: sampleTimes.length, duration: clipper.hlsIo.duration })
+    const region = getPredictionRegion({ count: sampleTimes.length, center: sampleIndex(predictedTime) })
+    const sameRegion = preview.kind === 'active' && preview.region?.center === region?.center
+    const failed = sameRegion && preview.kind === 'active' ? preview.failed : new Set<number>()
+    preview = { kind: 'active', observation, region, failed }
+    cancelOtherTasks(time => time === hoverTime || isPredictionTime(time))
+  }
+
+  function observePreview(id: string, observation: ThumbnailPreview) {
+    if (id !== currentId.value)
       return
-    pending.delete(time)
-    task.controller.abort()
-    if (requeue && task.background)
-      bufferQueue.push(time)
+    if (observation.kind === 'leave') {
+      preview = { kind: 'idle' }
+      cancelOtherTasks(time => time === hoverTime)
+      pumpBuffer()
+      return
+    }
+    if (!Number.isFinite(observation.time) || observation.time < 0 || !Number.isFinite(observation.observedAt))
+      return
+    if (!isInited.value) {
+      preview = { kind: 'active', observation, region: undefined, failed: new Set() }
+      return
+    }
+    updatePrediction(observation)
+    pumpBuffer()
+  }
+
+  function nextPredictionTime() {
+    if (preview.kind !== 'active' || !preview.region)
+      return
+    const covered = new Set(preview.failed)
+    for (let index = preview.region.first; index <= preview.region.last; index++) {
+      const time = sampleTimes[index]!
+      if (hasCache(time) || pending.has(time))
+        covered.add(index)
+    }
+    const index = nextPredictionIndex({ region: preview.region, covered, priorities: predictionPriorities })
+    return index === undefined ? undefined : sampleTimes[index]
   }
 
   function pumpBuffer() {
-    if (hoverTime !== undefined || !isInited.value)
+    if (!isInited.value)
       return
-    while (pending.size < BUFFER_CONCURRENCY && bufferQueue.length && canBuffer(pending.size + 1)) {
-      const time = bufferQueue.pop()!
-      if (hasCache(time) || pending.has(time))
-        continue
-      void start(time, true).catch(() => logger.warn('缩略图预加载失败'))
+    const foreground = hoverTime === undefined ? undefined : pending.get(hoverTime)
+    if (hoverTime !== undefined && (!foreground || foreground.controller.signal.aborted || foreground.session !== generation))
+      return
+    if (preview.kind === 'idle' && (hoverTime !== undefined || !preferences.value.autoLoadThumbnails))
+      return
+    while (pending.size < BUFFER_CONCURRENCY) {
+      const time = preview.kind === 'active'
+        ? nextPredictionTime()
+        : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
+      if (time === undefined)
+        return
+      const actualTime = preview.kind === 'active' ? sampleTimes[sampleIndex(preview.observation.time)] : undefined
+      const available = preview.kind === 'active'
+        ? reserveBuffer(pending.size + 1, time => time === actualTime || time === hoverTime || isPredictionTime(time))
+        : canBuffer(pending.size + 1)
+      if (!available)
+        return
+      void start(time).catch(() => logger.warn('缩略图预加载失败'))
+    }
+  }
+
+  function setForeground(time: number | undefined) {
+    detachHoverAbort?.()
+    detachHoverAbort = undefined
+    if (hoverTime !== time) {
+      const previous = hoverTime
+      hoverRevision++
+      hoverTime = time
+      if (previous !== undefined && !hasCache(previous) && !isPredictionTime(previous))
+        pending.get(previous)?.controller.abort()
+      wakeScheduler()
     }
   }
 
   function prioritize(time: number, signal?: AbortSignal) {
-    detachHoverAbort?.()
-    hoverTime = time
-    for (const key of pending.keys()) {
-      if (key !== time)
-        cancel(key, true)
+    setForeground(time)
+    if (!pending.has(time) && pending.size >= BUFFER_CONCURRENCY && ![...pending.values()].some(task => task.controller.signal.aborted)) {
+      let victim: number | undefined
+      for (const key of pending.keys()) {
+        if (victim === undefined || (isPredictionTime(victim) && !isPredictionTime(key))
+          || (isPredictionTime(victim) === isPredictionTime(key) && Math.abs(key - time) > Math.abs(victim - time))) {
+          victim = key
+        }
+      }
+      if (victim !== undefined)
+        pending.get(victim)?.controller.abort()
     }
     const abort = () => {
       if (hoverTime === time) {
-        hoverTime = undefined
-        cancel(time, true)
+        setForeground(undefined)
         pumpBuffer()
       }
     }
@@ -357,7 +490,25 @@ export function useDataThumbnails(
     detachHoverAbort = () => signal?.removeEventListener('abort', abort)
   }
 
-  /** Cache 仅查缓存；Must 在防抖结束后生成。移动时即抢占旧任务。 */
+  async function foregroundFrame(time: number, session: number, revision: number, signal?: AbortSignal): Promise<ThumbnailFrame> {
+    while (true) {
+      if (session !== generation || hoverTime !== time || revision !== hoverRevision || signal?.aborted)
+        return
+      const task = pending.get(time)
+      if (task && task.session === session && !task.controller.signal.aborted) {
+        pumpBuffer()
+        return task.promise
+      }
+      if (!task && pending.size < BUFFER_CONCURRENCY) {
+        const frame = start(time)
+        pumpBuffer()
+        return frame
+      }
+      await schedulerChanged
+    }
+  }
+
+  /** Cache 仅查缓存；Must 在防抖结束后申请前台任务。 */
   const onThumbnailRequest = async (options: Parameters<ThumbnailRequest>[0] & { id: string }): Promise<ThumbnailFrame> => {
     const { id, time, isLast, type, signal } = options
     const session = generation
@@ -369,24 +520,25 @@ export function useDataThumbnails(
       return
     if (state.value.error)
       throw state.value.error
-    const target = timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)
+    const target = sampleTimes[sampleIndex(time)]!
     const cache = getCache(target)
     if (cache) {
-      if (hoverTime !== undefined)
-        cancel(hoverTime, true)
-      detachHoverAbort?.()
-      hoverTime = undefined
+      setForeground(undefined)
       pumpBuffer()
       return cache
     }
-    prioritize(target, signal)
-    if (type === 'Cache' || !isLast)
+    if (type === 'Cache' || !isLast) {
+      if (hoverTime !== undefined && hoverTime !== target)
+        setForeground(undefined)
+      pumpBuffer()
       return
-    return start(target, false)
+    }
+    prioritize(target, signal)
+    return foregroundFrame(target, session, hoverRevision, signal)
   }
 
   const autoBuffer = async (id: string) => {
-    if (id !== currentId.value || !preferences.value.autoLoadThumbnails || isAutoBufferExecuted.value)
+    if (id !== currentId.value || isAutoBufferExecuted.value)
       return
     const session = generation
     isAutoBufferExecuted.value = true
@@ -394,10 +546,7 @@ export function useDataThumbnails(
       await initializePromise
     if (session !== generation || id !== currentId.value || !isInited.value)
       return
-    bufferQueue = chain(array.intervalArray(0, clipper.hlsIo.duration, samplingInterval.value))
-      .map(time => timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration))
-      .uniq()
-      .filter(time => !hasCache(time))
+    bufferQueue = chain(sampleTimes)
       .shuffle()
       .value()
     pumpBuffer()
@@ -415,6 +564,12 @@ export function useDataThumbnails(
     })
   }, { flush: 'sync' })
 
+  watch(() => preferences.value.autoLoadThumbnails, (enabled) => {
+    if (!enabled && preview.kind === 'idle')
+      cancelOtherTasks(time => time === hoverTime)
+    pumpBuffer()
+  }, { flush: 'sync' })
+
   function destory() {
     generation++
     lastInitialization = undefined
@@ -422,13 +577,18 @@ export function useDataThumbnails(
     detachHoverAbort?.()
     detachHoverAbort = undefined
     hoverTime = undefined
+    hoverRevision++
+    preview = { kind: 'idle' }
     bufferQueue = []
-    for (const time of pending.keys())
-      cancel(time, false)
+    sampleTimes = []
+    predictionPriorities = []
+    failedBackground.clear()
+    cancelOtherTasks(() => false)
     clipper?.destroy()
     releaseCache()
     isInited.value = false
     isAutoBufferExecuted.value = false
+    wakeScheduler()
   }
 
   tryOnUnmounted(() => {
@@ -440,6 +600,7 @@ export function useDataThumbnails(
     isAutoBufferExecuted,
     initialize,
     autoBuffer,
+    observePreview,
     onThumbnailRequest,
     destory,
   }

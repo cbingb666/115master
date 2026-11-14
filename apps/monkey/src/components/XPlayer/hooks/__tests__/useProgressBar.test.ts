@@ -22,7 +22,9 @@ function mountProgress(paused = false) {
   const pause = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const play = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const getRenderElement = vi.fn<() => HTMLCanvasElement | null>().mockReturnValue(null)
-  const ctx = { playerCore: shallowRef({ duration: 100, currentTime: 0, paused, seek, pause, play, getRenderElement }), controls: { setDragging: vi.fn(), setDisabledHideOnMouseLeave: vi.fn() } } as unknown as PlayerContext
+  const onThumbnailPreview = vi.fn()
+  const sources = shallowRef([])
+  const ctx = { rootProps: { sources, onThumbnailPreview }, playerCore: shallowRef({ duration: 100, currentTime: 0, paused, seek, pause, play, getRenderElement }), controls: { setDragging: vi.fn(), setDisabledHideOnMouseLeave: vi.fn() } } as unknown as PlayerContext
   let progress!: ReturnType<typeof useProgressBar>
   app = createApp({ setup() {
     progress = useProgressBar(ctx)
@@ -38,8 +40,63 @@ function mountProgress(paused = false) {
     for (const callback of queued)
       callback(16)
   }
-  return { progress, callbacks, rect, seek, frame, pause, play, ctx, getRenderElement }
+  return { progress, callbacks, rect, seek, frame, pause, play, ctx, getRenderElement, onThumbnailPreview, sources }
 }
+
+it('悬停和连续拖动直接发送最新光标位置，不等待图片请求', () => {
+  const { progress, frame, onThumbnailPreview } = mountProgress()
+  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  frame()
+  expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 20, observedAt: expect.any(Number) })
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
+  expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 30, observedAt: expect.any(Number) })
+  document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }))
+  frame()
+  expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 40, observedAt: expect.any(Number) })
+})
+
+it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测', async (action) => {
+  const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
+  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  frame()
+  onThumbnailPreview.mockClear()
+  if (action === 'leave')
+    progress.handleBarWrapperMouseLeave()
+  else if (action === 'source')
+    sources.value = []
+  else if (action === 'core')
+    ctx.playerCore.value = undefined
+  else
+    app.unmount()
+  await Promise.resolve()
+  expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'leave' })
+})
+
+it.each(['source', 'core'] as const)('%s 重置后旧排队位置不能重新激活预测', async (action) => {
+  const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
+  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  if (action === 'source')
+    sources.value = []
+  else
+    ctx.playerCore.value = undefined
+  await Promise.resolve()
+  onThumbnailPreview.mockClear()
+  frame()
+  expect(onThumbnailPreview).not.toHaveBeenCalled()
+})
+
+it('松手使用原始光标位置更新预测，不把实际帧时间校正作为光标移动', async () => {
+  const { progress, onThumbnailPreview, seek } = mountProgress()
+  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
+  progress.setThumbnailRef({ getCurrentFrameTime: () => 25 })
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 80 }))
+  expect(onThumbnailPreview.mock.calls.map(([preview]) => preview).filter(preview => preview.kind === 'observe').map(preview => preview.time)).toEqual([30, 80])
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(25))
+})
 
 it('松手后保持交接状态，跳转完成并经过绘制帧后再交回视频', async () => {
   const { progress, seek, frame, getRenderElement } = mountProgress()

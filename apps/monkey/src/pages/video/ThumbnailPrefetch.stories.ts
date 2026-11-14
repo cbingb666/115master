@@ -1,0 +1,166 @@
+import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import type { Subtitle, ThumbnailPreview, ThumbnailRequest, VideoSource } from '@/components/XPlayer/types'
+import { expect, fireEvent, spyOn, waitFor, within } from 'storybook/test'
+import { onScopeDispose, provide, ref, shallowRef } from 'vue'
+import ProgressBar from '@/components/XPlayer/components/Controls/ProgressBar'
+import { PlayerSymbol } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { useProgressBar } from '@/components/XPlayer/hooks/useProgressBar'
+import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
+import { normalizePlayerPreferences } from '@/utils/playerPreferences'
+import preview from '../../../.storybook/preview'
+import { useDataThumbnails } from './data/useThumbnails'
+
+const meta = preview.meta({
+  title: 'App/ThumbnailPrefetch',
+  component: ProgressBar,
+  tags: ['autodocs', 'test'],
+  parameters: {
+    controls: { disable: true },
+    docs: { description: { component: '真实进度条与区域预取调度的集成场景，仅以可控抽帧代替网络视频。' } },
+  },
+  render: () => ({
+    components: { ProgressBar },
+    setup() {
+      const started = ref(0)
+      const active = ref(0)
+      const ready = ref(false)
+      const pending = new Map<number, () => void>()
+      const random = Math.random
+      let randomRestored = false
+      const restoreRandom = () => {
+        if (randomRestored)
+          return
+        Math.random = random
+        randomRestored = true
+      }
+      const open = spyOn(M3U8ClipperNew.prototype, 'open').mockImplementation(async function (this: M3U8ClipperNew) {
+        this.hlsIo.duration = 320
+      })
+      const seek = spyOn(M3U8ClipperNew.prototype, 'seek').mockImplementation((time, _first, _interval, _logger, signal) => new Promise((resolve, reject) => {
+        started.value++
+        function remove() {
+          pending.delete(time)
+          active.value = pending.size
+          signal?.removeEventListener('abort', abort)
+        }
+        function abort() {
+          remove()
+          reject(signal?.reason)
+        }
+        pending.set(time, () => {
+          remove()
+          const image = document.createElement('canvas')
+          image.width = 320
+          image.height = 180
+          resolve({ videoFrame: new VideoFrame(image, { timestamp: time * 1e6 }), frameTime: time, seekTime: time, consumedTime: 1 })
+        })
+        active.value = pending.size
+        signal?.addEventListener('abort', abort, { once: true })
+      }))
+      const preferences = shallowRef(normalizePlayerPreferences({ autoLoadThumbnails: false, thumbnailQuality: 'low' }))
+      const data = useDataThumbnails(preferences)
+      const sources = shallowRef<VideoSource[]>([{ type: 'hls', quality: 360, url: 'https://example.test/preview.m3u8', name: '360P', extension: 'm3u8' }])
+      Math.random = () => 0.5
+      void data.initialize('preview-fixture', sources.value, 2).then(() => {
+        restoreRandom()
+        ready.value = true
+      })
+      const onThumbnailRequest: ThumbnailRequest = options => data.onThumbnailRequest({ id: 'preview-fixture', ...options })
+      const rootRef = shallowRef<HTMLElement | null>(null)
+      const context = {
+        refs: { rootRef },
+        rootProps: { sources, onThumbnailRequest, onThumbnailPreview: (preview: ThumbnailPreview) => data.observePreview('preview-fixture', preview) },
+        source: { list: sources },
+        subtitles: { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) },
+        playerCore: shallowRef({ canplay: true, currentTime: 0, duration: 320, paused: false, pause: async () => {}, play: async () => {}, seek: async () => {}, getRenderElement: () => null }),
+        controls: { setDragging: () => {}, setDisabledHideOnMouseLeave: () => {} },
+      } as unknown as PlayerContext
+      context.progressBar = useProgressBar(context)
+      provide(PlayerSymbol, context)
+      onScopeDispose(() => {
+        data.destory()
+        seek.mockRestore()
+        open.mockRestore()
+        restoreRandom()
+      })
+      return { rootRef, started, active, ready, complete: () => [...pending.values()].forEach(finish => finish()) }
+    },
+    template: `
+      <div ref="rootRef" data-app-player class="relative flex min-h-96 flex-col justify-end gap-4 p-8">
+        <div data-app-player-scrub-preview-host class="pointer-events-none absolute inset-0"></div>
+        <ProgressBar />
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <output aria-label="初始化状态">{{ ready ? '就绪' : '准备中' }}</output>
+        <output aria-label="已启动抽帧">{{ started }}</output>
+        <output aria-label="正在抽帧">{{ active }}</output>
+        <button class="btn" @click="complete">完成当前抽帧</button>
+      </div>
+    `,
+  }),
+})
+
+export const Default = meta.story({ name: '连续移动时区域预取' })
+
+Default.test('连续滑过未缓存位置时仍保留区域预取，并在完成后继续补充', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = track.getBoundingClientRect()
+  const pointer = (time: number) => ({ clientX: bounds.left + bounds.width * time / 320, clientY: bounds.top + 1 })
+  const active = canvas.getByRole('status', { name: '正在抽帧' })
+  const started = canvas.getByRole('status', { name: '已启动抽帧' })
+  await fireEvent.mouseEnter(track)
+  await fireEvent.mouseMove(track, pointer(161))
+  await waitFor(() => expect(Number(active.textContent)).toBeGreaterThan(0))
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(active).toHaveTextContent('4'))
+  for (let time = 165; time <= 177; time += 2) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        void fireEvent.mouseMove(track, pointer(time))
+        resolve()
+      })
+    })
+  }
+  await new Promise(requestAnimationFrame)
+  await expect(Number(active.textContent)).toBeGreaterThan(1)
+  const before = Number(started.textContent)
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(Number(started.textContent)).toBeGreaterThan(before))
+  await expect(Number(active.textContent)).toBeGreaterThan(1)
+  await fireEvent.mouseLeave(track)
+})
+
+Default.test('连续拖动等待前台画面时仍按最新光标补充区域预取', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = track.getBoundingClientRect()
+  const pointer = (time: number) => ({ clientX: bounds.left + bounds.width * time / 320, clientY: bounds.top + 1 })
+  const active = canvas.getByRole('status', { name: '正在抽帧' })
+  const started = canvas.getByRole('status', { name: '已启动抽帧' })
+  await fireEvent.mouseEnter(track)
+  await fireEvent.mouseMove(track, pointer(161))
+  await waitFor(() => expect(Number(active.textContent)).toBeGreaterThan(0))
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(active).toHaveTextContent('4'))
+  await fireEvent.mouseDown(track, pointer(165))
+  for (let time = 171; time <= 183; time += 2) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        void fireEvent.mouseMove(document, pointer(time))
+        resolve()
+      })
+    })
+  }
+  await new Promise(requestAnimationFrame)
+  await expect(Number(active.textContent)).toBeGreaterThan(1)
+  const before = Number(started.textContent)
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(Number(started.textContent)).toBeGreaterThan(before))
+  await expect(Number(active.textContent)).toBeGreaterThan(1)
+  await fireEvent.mouseUp(document, pointer(183))
+  await fireEvent.mouseLeave(track)
+  await waitFor(() => expect(active).toHaveTextContent('0'))
+})

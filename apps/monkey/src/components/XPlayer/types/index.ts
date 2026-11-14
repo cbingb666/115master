@@ -46,6 +46,10 @@ export type ThumbnailRequest = ({
   signal?: AbortSignal
 }) => Promise<ThumbnailFrame>
 
+export type ThumbnailPreview
+  = | { kind: 'observe', time: number, observedAt: number }
+    | { kind: 'leave' }
+
 /**
  * 视频源
  */
@@ -170,7 +174,7 @@ export interface XPlayerProps {
   subtitleAppearance?: SubtitleAppearance
   /** 上次播放时间 */
   lastTime?: number
-  /** 自动缓冲缩略图 */
+  /** 全片后台预加载 */
   autoLoadThumbnails: boolean
   /** 自动播放 */
   autoPlay: boolean
@@ -208,6 +212,7 @@ export interface XPlayerProps {
   playlistIndex?: number
   /** 缩略图请求 */
   onThumbnailRequest?: ThumbnailRequest
+  onThumbnailPreview?: (preview: ThumbnailPreview) => void
   /** 字幕改变 */
   onSubtitleChange?: (subtitle: Subtitle | null) => void
   /** 播放器可播放 */
@@ -235,7 +240,7 @@ export interface XPlayerEmit {
   'update:muted': [boolean]
   /** 播放速率 */
   'update:playbackRate': [number]
-  /** 自动缓冲缩略图 */
+  /** 全片后台预加载 */
   'update:autoLoadThumbnails': [boolean]
   /** 自动播放 */
   'update:autoPlay': [boolean]
