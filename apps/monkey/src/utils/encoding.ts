@@ -87,6 +87,15 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
       return new Blob([text], { type: UTF8_TEXT_PLAIN })
   }
 
+  const escapeCandidates = bytes.includes(0x1B) ? analyse(bytes) : undefined
+  for (const candidate of escapeCandidates ?? []) {
+    if (!candidate.name.startsWith('ISO-2022-'))
+      continue
+    const text = decodeStrict(arrayBuffer, candidate.name)
+    if (text !== undefined && /\P{ASCII}/u.test(text))
+      return new Blob([text], { type: UTF8_TEXT_PLAIN })
+  }
+
   try {
     utf8StrictDecoder.decode(arrayBuffer)
     return new Blob([arrayBuffer], { type: UTF8_TEXT_PLAIN })
@@ -95,13 +104,21 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
     // 严格解码失败是预期路径，继续进行编码检测
   }
 
-  for (const candidate of analyse(bytes.subarray(0, 32768))) {
-    const encoding = candidate.name.toLowerCase()
-    if (encoding === 'utf-8' || encoding === 'ascii')
+  const candidates = (escapeCandidates ?? analyse(bytes.subarray(0, 32768)))
+    .flatMap(({ name, confidence }) => {
+      const encoding = name.toLowerCase()
+      const candidate = { encoding, confidence, derived: false }
+      /** 探测器仅用 C1 字节区分希伯来编码，无 C1 的 Windows-1255 元音也会被标为 ISO-8859-8。 */
+      return encoding === 'iso-8859-8'
+        ? [candidate, { encoding: 'windows-1255', confidence, derived: true }]
+        : [candidate]
+    })
+    .sort((a, b) => b.confidence - a.confidence || Number(a.derived) - Number(b.derived))
+
+  for (const candidate of candidates) {
+    if (candidate.encoding === 'utf-8' || candidate.encoding === 'ascii')
       continue
-    /** 探测器仅用 C1 字节区分希伯来编码，无 C1 的 Windows-1255 元音也会被标为 ISO-8859-8。 */
-    const text = decodeStrict(arrayBuffer, encoding)
-      ?? (encoding === 'iso-8859-8' ? decodeStrict(arrayBuffer, 'windows-1255') : undefined)
+    const text = decodeStrict(arrayBuffer, candidate.encoding)
     if (text !== undefined)
       return new Blob([text], { type: UTF8_TEXT_PLAIN })
   }

@@ -52,6 +52,25 @@ describe('字幕编码转换', () => {
     expect(await decodeSubtitleText(raw)).toBe('中文')
   })
 
+  it.each([
+    `${timing}ASCII \u001B(B reset\r\n`,
+    `${timing}ASCII \u001B[31mred\u001B[0m\r\n`,
+    `${timing}中文 \u001B[31m正文\u001B[0m\r\n`,
+    `${timing}中文 \u001B(B 正文\r\n`,
+    `${timing}ASCII \u001B$X invalid escape\r\n`,
+  ])('保留带控制序列的合法 UTF-8 文本 %j', async (text) => {
+    expect(await decodeSubtitleText(new Blob([text]))).toBe(text)
+  })
+
+  it.each([32766, 32768, 32770])('识别首个 ISO-2022 转义位于字节 %s 的字幕', async (offset) => {
+    const sample = subtitleEncodingFixtures.find(sample => sample.file === 'iso2022-jp.srt')!
+    const prefix = 'A'.repeat(offset - sample.bytes.indexOf(0x1B))
+    const bytes = new Uint8Array(prefix.length + sample.bytes.length)
+    bytes.set(new TextEncoder().encode(prefix))
+    bytes.set(sample.bytes, prefix.length)
+    expect(await decodeSubtitleText(new Blob([bytes]))).toBe(prefix + sample.text)
+  })
+
   it.each(['', 'plain ASCII\r\n', `${timing}中文、日本語、한국어、😀\r\n`])('保留 UTF-8 文本 %j', async (text) => {
     const converted = convertToUtf8Blob(new TextEncoder().encode(text).buffer)
     expect(await converted.text()).toBe(text)

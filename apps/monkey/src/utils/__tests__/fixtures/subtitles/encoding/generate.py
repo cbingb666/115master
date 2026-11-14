@@ -10,6 +10,8 @@ samples = json.loads((directory / 'cases.json').read_text(encoding='utf-8'))
 mismatches = []
 
 for sample in samples:
+    if sample['contentType'] != 'text/plain':
+        parser.error(f'Automatic encoding fixture must use text/plain without charset: {sample["file"]}')
     path = directory / sample['file']
     expected = bytes.fromhex(sample.get('bom', '')) + sample['text'].encode(sample['encoding'], errors='strict')
     actual = path.read_bytes() if path.exists() else None
