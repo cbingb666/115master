@@ -2,6 +2,7 @@ import { computed, defineComponent, ref, watch } from 'vue'
 import Thumbnail from '@/components/XPlayer/components/Thumbnail/index'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
+import ThumbnailDebugRuler from './ThumbnailDebugRuler'
 
 export default defineComponent({
   name: 'ProgressBar',
@@ -35,7 +36,7 @@ export default defineComponent({
       },
     })
 
-    const { progressBar, playerCore } = usePlayerContext()
+    const { progressBar, playerCore, rootProps } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -108,6 +109,7 @@ export default defineComponent({
             />
           </div>
         </div>
+        {rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
         {/* 缩略图预览 */}
         <Thumbnail
           ref={thumbnailRef}

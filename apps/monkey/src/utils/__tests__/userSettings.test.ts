@@ -14,7 +14,7 @@ vi.mock('$', () => ({ GM_getValue: mocks.getValue, GM_setValue: mocks.setValue }
 vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
-const defaults = { motion: 'system', theme: 'system', enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
+const defaults = { motion: 'system', theme: 'system', debugMode: false, enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -27,6 +27,22 @@ afterEach(() => {
 })
 
 describe('user settings storage', () => {
+  it('调试模式默认关闭，开启后保存并恢复，其他页面写入仍保留设置', () => {
+    const home = new UserSettings()
+    const video = new UserSettings()
+    expect(home.value.debugMode).toBe(false)
+    home.value.debugMode = true
+    video.value.theme = 'dark'
+    expect(new UserSettings().value).toMatchObject({ debugMode: true, theme: 'dark' })
+    home.value.debugMode = false
+    expect(new UserSettings().value.debugMode).toBe(false)
+  })
+
+  it.each([undefined, null, 'true', 1, {}, []])('无效调试模式 %j 回退到关闭', (debugMode) => {
+    localStorage.setItem(storageKey, JSON.stringify({ debugMode }))
+    expect(new UserSettings().value.debugMode).toBe(false)
+  })
+
   it('saves changes locally and restores them without accessing userscript storage', () => {
     const settings = new UserSettings()
     settings.value.theme = 'dark'

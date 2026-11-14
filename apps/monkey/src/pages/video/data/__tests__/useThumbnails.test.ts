@@ -1,3 +1,4 @@
+import type { ShallowRef } from 'vue'
 import type { VideoSource } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -5,10 +6,10 @@ import { effectScope, shallowRef } from 'vue'
 import { normalizePlayerPreferences } from '@/utils/playerPreferences'
 import { useDataThumbnails } from '../useThumbnails'
 
-const { seeks, clipperUrls, clipperControl, pendingOpens } = vi.hoisted(() => ({ seeks: [] as { time: number, signal?: AbortSignal, resolve: (value: unknown) => void, reject: (error: unknown) => void }[], clipperUrls: [] as string[], clipperControl: { deferOpen: false, deferAbort: false }, pendingOpens: [] as (() => void)[] }))
+const { seeks, clipperUrls, clipperControl, pendingOpens } = vi.hoisted(() => ({ seeks: [] as { time: number, signal?: AbortSignal, resolve: (value: unknown) => void, reject: (error: unknown) => void }[], clipperUrls: [] as string[], clipperControl: { deferOpen: false, deferAbort: false, duration: 320 }, pendingOpens: [] as (() => void)[] }))
 vi.mock('@/utils/clipper/m3u8Clipper', () => ({
   M3U8ClipperNew: class {
-    hlsIo = { duration: 320, segments: [] }
+    hlsIo = { duration: clipperControl.duration, segments: [] }
 
     constructor(options: { url: string }) {
       clipperUrls.push(options.url)
@@ -33,6 +34,7 @@ vi.mock('@/utils/clipper/m3u8Clipper', () => ({
 }))
 let data: ReturnType<typeof useDataThumbnails>
 let preferences: ReturnType<typeof usePlayerPreferences>
+let debugEnabled: ShallowRef<boolean>
 let scope: ReturnType<typeof effectScope>
 const source = [{ type: 'hls', quality: 1, url: 'https://example.test/video.m3u8' }] as VideoSource[]
 async function flush() {
@@ -48,11 +50,13 @@ beforeEach(async () => {
   clipperUrls.length = 0
   clipperControl.deferOpen = false
   clipperControl.deferAbort = false
+  clipperControl.duration = 320
   pendingOpens.length = 0
   vi.stubGlobal('createImageBitmap', vi.fn(async (_frame: unknown, options: ImageBitmapOptions) => ({ width: options.resizeWidth!, height: options.resizeHeight!, close: vi.fn() })))
   preferences = shallowRef(normalizePlayerPreferences())
+  debugEnabled = shallowRef(false)
   scope = effectScope()
-  scope.run(() => data = useDataThumbnails(preferences))
+  scope.run(() => data = useDataThumbnails(preferences, debugEnabled))
   await data.initialize('video', source, 2)
 })
 afterEach(() => {
@@ -555,6 +559,7 @@ it.each([
 })
 
 it('缓存按像素预算淘汰旧帧，并保留最近访问的帧', async () => {
+  debugEnabled.value = true
   const frames = []
   for (let index = 0; index < 80; index++) {
     const preview = request(index * 2 + 1)
@@ -569,6 +574,8 @@ it('缓存按像素预算淘汰旧帧，并保留最近访问的帧', async () =
   expect(bytes).toBeLessThanOrEqual(256 * 1024 * 1024)
   expect(frames[0]?.img.close).not.toHaveBeenCalled()
   expect(frames[1]?.img.close).toHaveBeenCalledOnce()
+  expect(data.debug.value?.samples.find(sample => sample.time === 3)?.state).toBe('idle')
+  expect(data.debug.value?.samples.find(sample => sample.time === 159)?.state).toBe('cached')
   expect(frames[frames.length - 1]?.img.close).not.toHaveBeenCalled()
   data.destory()
   for (const bitmap of live)
@@ -661,4 +668,140 @@ it('销毁期间创建完成的位图被释放，不写回缓存', async () => {
   expect(await pending).toBeUndefined()
   expect(bitmap.close).toHaveBeenCalledOnce()
   expect(decoded.videoFrame.close).toHaveBeenCalledOnce()
+})
+
+it('调试关闭时没有快照，开启和关闭不触发抽帧并展示真实去重采样时间', () => {
+  expect(data.debug.value).toBeUndefined()
+  debugEnabled.value = true
+  expect(data.debug.value?.duration).toBe(320)
+  expect(data.debug.value?.samples.map(sample => sample.time)).toEqual(Array.from({ length: 160 }, (_, index) => index * 2 + 1))
+  expect(data.debug.value?.samples.every(sample => sample.state === 'idle')).toBe(true)
+  expect(seeks).toHaveLength(0)
+  debugEnabled.value = false
+  expect(data.debug.value).toBeUndefined()
+  expect(seeks).toHaveLength(0)
+})
+
+it('调试快照随预测、前台复用、缓存完成和区域移动更新', async () => {
+  debugEnabled.value = true
+  preferences.value = { ...preferences.value, autoLoadThumbnails: false }
+  data.observePreview('video', { kind: 'observe', time: 161, observedAt: 0 })
+  expect(data.debug.value?.prediction).toEqual({ first: 97, last: 225, center: 161 })
+  expect(data.debug.value?.samples.filter(sample => sample.state === 'prefetching')).toHaveLength(4)
+  expect(data.debug.value?.samples.filter(sample => sample.state === 'predicted')).toHaveLength(61)
+  const foreground = request(161)
+  expect(data.debug.value?.samples.find(sample => sample.time === 161)?.state).toBe('foreground')
+  seeks[0]!.resolve(result(161))
+  await foreground
+  await flush()
+  expect(data.debug.value?.samples.find(sample => sample.time === 161)?.state).toBe('cached')
+  expect(seeks.filter(seek => seek.time === 161)).toHaveLength(1)
+  data.observePreview('video', { kind: 'observe', time: 301, observedAt: 1001 })
+  await flush()
+  expect(data.debug.value?.prediction).toEqual({ first: 237, last: 319, center: 301 })
+  expect(data.debug.value?.samples.find(sample => sample.time === 161)?.state).toBe('cached')
+  data.observePreview('video', { kind: 'leave' })
+  await flush()
+  expect(data.debug.value?.prediction).toBeUndefined()
+  expect(data.debug.value?.samples.some(sample => sample.state === 'predicted')).toBe(false)
+})
+
+it('取消未结算时显示取消中，调试开关不取消任务或重建生成器', async () => {
+  debugEnabled.value = true
+  clipperControl.deferAbort = true
+  preferences.value = { ...preferences.value, autoLoadThumbnails: false }
+  data.observePreview('video', { kind: 'observe', time: 161, observedAt: 0 })
+  const active = seeks.slice()
+  debugEnabled.value = false
+  expect(data.debug.value).toBeUndefined()
+  expect(active.every(seek => !seek.signal?.aborted)).toBe(true)
+  debugEnabled.value = true
+  expect(data.debug.value?.samples.filter(sample => sample.state === 'prefetching')).toHaveLength(4)
+  expect(clipperUrls).toHaveLength(1)
+  expect(seeks).toHaveLength(4)
+  data.observePreview('video', { kind: 'leave' })
+  expect(data.debug.value?.samples.filter(sample => sample.state === 'cancelling')).toHaveLength(4)
+  for (const seek of active)
+    seek.resolve(result(seek.time))
+  await flush()
+  expect(data.debug.value?.samples.every(sample => sample.state === 'idle')).toBe(true)
+})
+
+it('真实前台失败在中途打开调试后仍可见，重试和成功会清除失败', async () => {
+  const failed = request(21)
+  const rejection = expect(failed).rejects.toThrow('模拟抽帧失败')
+  seeks[0]!.reject(new Error('模拟抽帧失败'))
+  await rejection
+  debugEnabled.value = true
+  expect(data.debug.value?.samples.find(sample => sample.time === 21)?.state).toBe('failed')
+  const retried = request(21)
+  expect(data.debug.value?.samples.find(sample => sample.time === 21)?.state).toBe('foreground')
+  seeks[1]!.resolve(result(21))
+  await retried
+  expect(data.debug.value?.samples.find(sample => sample.time === 21)?.state).toBe('cached')
+})
+
+it('换源准备期间清除旧刻度，迟到任务不污染新视频', async () => {
+  debugEnabled.value = true
+  clipperControl.deferAbort = true
+  const old = request(21)
+  expect(data.debug.value?.samples.find(sample => sample.time === 21)?.state).toBe('foreground')
+  clipperControl.deferOpen = true
+  const next = data.initialize('next-video', source, 2)
+  expect(data.debug.value).toBeUndefined()
+  seeks[0]!.resolve(result(21))
+  await old
+  pendingOpens[0]!()
+  await next
+  expect(data.debug.value?.samples.every(sample => sample.state === 'idle')).toBe(true)
+  data.destory()
+  expect(data.debug.value).toBeUndefined()
+})
+
+it.each([321, 1001, 1234.567])('时长 %s 秒采用小数间隔时仍完整生成 160 个采样中心', async (duration) => {
+  clipperControl.duration = duration
+  await data.initialize('video', source, 60)
+  debugEnabled.value = true
+  const samples = data.debug.value!.samples
+  expect(samples).toHaveLength(160)
+  for (let index = 0; index < samples.length; index++)
+    expect(samples[index]!.time).toBeCloseTo((index + 0.5) * (duration / 160), 10)
+})
+
+it.each([
+  [0.1, 1, 0.1],
+  [1, 1, 1],
+  [3, 2, 3],
+  [319, 160, 319],
+  [320, 160, 319],
+  [9601, 161, 9601],
+  [18000, 300, 17970],
+  [18001, 301, 18001],
+])('时长 %s 秒时保留最小间隔和末尾不满区间，共 %s 个采样点', async (duration, count, last) => {
+  clipperControl.duration = duration
+  await data.initialize('video', source, 60)
+  debugEnabled.value = true
+  const samples = data.debug.value!.samples
+  expect(samples).toHaveLength(count)
+  expect(new Set(samples.map(sample => sample.time)).size).toBe(count)
+  expect(samples[samples.length - 1]!.time).toBe(last)
+})
+
+it('预测任务提升为前台后失败，同一预测区域不自动重试该点，仍允许用户主动重试', async () => {
+  debugEnabled.value = true
+  preferences.value = { ...preferences.value, autoLoadThumbnails: false }
+  data.observePreview('video', { kind: 'observe', time: 161, observedAt: 0 })
+  const foreground = request(161)
+  const failed = expect(foreground).rejects.toThrow('抽帧失败')
+  seeks[0]!.reject(new Error('抽帧失败'))
+  await failed
+  await flush()
+  expect(seeks.filter(seek => seek.time === 161)).toHaveLength(1)
+  expect(data.debug.value?.samples.find(sample => sample.time === 161)?.state).toBe('failed')
+  const retry = request(161)
+  await flush()
+  const retried = seeks.slice().reverse().find(seek => seek.time === 161 && !seek.signal?.aborted)!
+  retried.resolve(result(161))
+  await retry
+  expect(data.debug.value?.samples.find(sample => sample.time === 161)?.state).toBe('cached')
 })

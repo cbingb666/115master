@@ -12,6 +12,7 @@ import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
+import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
@@ -58,6 +59,7 @@ const PreferencesContent = defineComponent({
   setup(props, { emit }) {
     const mode = useDriveListMode()
     const search = useSearchPreferences()
+    const debugMode = useDebugMode()
     const isDesktop = ref(false)
     let mql: MediaQueryList | undefined
 
@@ -274,6 +276,30 @@ const PreferencesContent = defineComponent({
 
             {display.value === 'about' && (
               <div class={preferenceStyles.page}>
+                <section aria-label="调试">
+                  <h3 class={preferenceStyles.sectionTitle}>调试</h3>
+                  <div class={preferenceStyles.group}>
+                    <div class={preferenceStyles.row}>
+                      <div class={preferenceStyles.label}>
+                        <label for="debug-mode">调试模式</label>
+                        <p id="debug-mode-description" class="ui-text-muted mt-1 text-xs">
+                          开启后在播放器进度条下方显示预览图采样状态。
+                        </p>
+                      </div>
+                      <input
+                        id="debug-mode"
+                        type="checkbox"
+                        aria-describedby="debug-mode-description"
+                        class="toggle toggle-sm shrink-0"
+                        checked={debugMode.value}
+                        onChange={(event) => {
+                          if (event.target instanceof HTMLInputElement)
+                            debugMode.value = event.target.checked
+                        }}
+                      />
+                    </div>
+                  </div>
+                </section>
                 <section aria-label="应用信息">
                   <h3 class={preferenceStyles.sectionTitle}>应用</h3>
                   <div class={preferenceStyles.group}>

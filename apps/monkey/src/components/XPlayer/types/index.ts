@@ -50,6 +50,29 @@ export type ThumbnailPreview
   = | { kind: 'observe', time: number, observedAt: number }
     | { kind: 'leave' }
 
+export type ThumbnailSampleState
+  = | 'idle'
+    | 'predicted'
+    | 'prefetching'
+    | 'background'
+    | 'foreground'
+    | 'cancelling'
+    | 'cached'
+    | 'failed'
+
+export interface ThumbnailDebugSnapshot {
+  readonly duration: number
+  readonly samples: readonly {
+    readonly time: number
+    readonly state: ThumbnailSampleState
+  }[]
+  readonly prediction: {
+    readonly first: number
+    readonly last: number
+    readonly center: number
+  } | undefined
+}
+
 /**
  * 视频源
  */
@@ -213,6 +236,7 @@ export interface XPlayerProps {
   /** 缩略图请求 */
   onThumbnailRequest?: ThumbnailRequest
   onThumbnailPreview?: (preview: ThumbnailPreview) => void
+  thumbnailDebug?: ThumbnailDebugSnapshot
   /** 字幕改变 */
   onSubtitleChange?: (subtitle: Subtitle | null) => void
   /** 播放器可播放 */

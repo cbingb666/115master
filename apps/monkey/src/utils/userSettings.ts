@@ -12,6 +12,7 @@ interface Settings {
   /** 主题模式：跟随系统 / 浅色 / 深色 */
   theme: ThemeMode
   motion: MotionPreference
+  debugMode: boolean
   searchHistoryLimit: number
   searchHistory: string[]
   player: PlayerPreferences
@@ -22,6 +23,7 @@ const DEFAULT_SETTINGS: Settings = {
   enableFilelistPreview: true,
   theme: 'system',
   motion: 'system',
+  debugMode: false,
   searchHistoryLimit: 10,
   searchHistory: [],
   player: normalizePlayerPreferences(),
@@ -42,6 +44,8 @@ function normalizeSettings(value: unknown): Settings {
     settings.theme = value.theme
   if ('motion' in value && (value.motion === 'system' || value.motion === 'reduce' || value.motion === 'standard'))
     settings.motion = value.motion
+  if ('debugMode' in value && typeof value.debugMode === 'boolean')
+    settings.debugMode = value.debugMode
   if ('searchHistoryLimit' in value)
     settings.searchHistoryLimit = normalizeHistoryLimit(value.searchHistoryLimit)
   if ('searchHistory' in value)

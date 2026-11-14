@@ -84,6 +84,7 @@ export default defineComponent({
     playlistIndex: Number,
     onThumbnailRequest: Function as PropType<XPlayerProps['onThumbnailRequest']>,
     onThumbnailPreview: Function as PropType<XPlayerProps['onThumbnailPreview']>,
+    thumbnailDebug: Object as PropType<XPlayerProps['thumbnailDebug']>,
     onSubtitleChange: Function as PropType<XPlayerProps['onSubtitleChange']>,
     onCanplay: Function as PropType<XPlayerProps['onCanplay']>,
     onTimeupdate: Function as PropType<XPlayerProps['onTimeupdate']>,

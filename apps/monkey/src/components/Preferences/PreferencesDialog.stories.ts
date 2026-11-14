@@ -28,6 +28,8 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
     },
   },
   beforeEach() {
+    const savedDebugMode = userSettings.value.debugMode
+    userSettings.value.debugMode = false
     const savedSearchLimit = userSettings.value.searchHistoryLimit
     const savedSearchHistory = userSettings.value.searchHistory
     userSettings.value.searchHistoryLimit = 10
@@ -41,6 +43,7 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
     userSettings.value.theme = 'system'
     localStorage.setItem(DRIVE_LIST_MODE_KEY, 'pagination')
     return () => {
+      userSettings.value.debugMode = savedDebugMode
       userSettings.value.searchHistoryLimit = savedSearchLimit
       userSettings.value.searchHistory = savedSearchHistory
       userSettings.value.theme = savedTheme
@@ -195,6 +198,33 @@ export const Shortcuts = Default.extend({
 export const About = Default.extend({
   name: '关于',
   args: { section: ['about'] },
+})
+
+About.test('在关于页用键盘开启调试模式，关闭后重新打开偏好设置仍保留', async ({ canvasElement }) => {
+  const body = within(canvasElement.ownerDocument.body)
+  const open = within(canvasElement).getByRole('button', { name: '打开偏好设置' })
+  await userEvent.click(open)
+  const dialog = await body.findByRole('dialog')
+  await waitFor(async () => {
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(false)
+  })
+  const canvas = within(dialog)
+  const debugMode = canvas.getByRole('checkbox', { name: '调试模式' })
+  await expect(debugMode).not.toBeChecked()
+  debugMode.focus()
+  await expect(debugMode).toHaveFocus()
+  await userEvent.keyboard('[Space]')
+  await expect(debugMode).toBeChecked()
+  await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+  await userEvent.click(open)
+  const reopened = within(await body.findByRole('dialog'))
+  await expect(reopened.getByRole('checkbox', { name: '调试模式' })).toBeChecked()
+  await userEvent.click(reopened.getByRole('checkbox', { name: '调试模式' }))
+  await expect(reopened.getByRole('checkbox', { name: '调试模式' })).not.toBeChecked()
+  await userEvent.click(reopened.getByRole('button', { name: '关闭偏好设置' }))
+  await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
 About.test('shows core versions and seven-character commit links on desktop and at 320px', async ({ canvasElement }) => {

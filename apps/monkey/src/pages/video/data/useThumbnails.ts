@@ -1,12 +1,14 @@
+import type { Ref } from 'vue'
 import type { PredictionRegion } from './thumbnailPrediction'
 import type {
+  ThumbnailDebugSnapshot,
   ThumbnailFrame,
   ThumbnailPreview,
   ThumbnailRequest,
+  ThumbnailSampleState,
   VideoSource,
 } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { array, time as timeUtil } from '@115master/utils'
 import { tryOnUnmounted, useWindowSize } from '@vueuse/core'
 import { chain } from 'lodash'
 import { computed, shallowRef, watch } from 'vue'
@@ -144,6 +146,7 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
  */
 export function useDataThumbnails(
   preferences: ReturnType<typeof usePlayerPreferences>,
+  debugEnabled?: Ref<boolean>,
 ) {
   const { width: windowWidth } = useWindowSize({ initialWidth: 1280 })
   const previewProfile = computed(() => resolveThumbnailProfile(preferences.value.thumbnailQuality, windowWidth.value))
@@ -167,6 +170,13 @@ export function useDataThumbnails(
     failed: Set<number>
   } = { kind: 'idle' }
   const failedBackground = new Set<number>()
+  const failedSamples = new Set<number>()
+  const debugRevision = shallowRef(0)
+
+  function touchDebug() {
+    if (debugEnabled?.value)
+      debugRevision.value++
+  }
   let hoverTime: number | undefined
   let hoverRevision = 0
   let detachHoverAbort: (() => void) | undefined
@@ -209,6 +219,41 @@ export function useDataThumbnails(
     reserveBuffer,
   } = useCache(() => previewProfile.value)
 
+  const debug = computed<ThumbnailDebugSnapshot | undefined>(() => {
+    if (!debugEnabled?.value || !isInited.value)
+      return
+    void debugRevision.value
+    const region = preview.kind === 'active' ? preview.region : undefined
+    return {
+      duration: clipper.hlsIo.duration,
+      samples: sampleTimes.map((time) => {
+        const task = pending.get(time)
+        let state: ThumbnailSampleState = 'idle'
+        if (hasCache(time)) {
+          state = 'cached'
+        }
+        else if (task?.session === generation) {
+          if (task.controller.signal.aborted)
+            state = 'cancelling'
+          else if (time === hoverTime)
+            state = 'foreground'
+          else
+            state = isPredictionTime(time) ? 'prefetching' : 'background'
+        }
+        else if (failedSamples.has(time)) {
+          state = 'failed'
+        }
+        else if (isPredictionTime(time)) {
+          state = 'predicted'
+        }
+        return { time, state }
+      }),
+      prediction: region
+        ? { first: sampleTimes[region.first]!, last: sampleTimes[region.last]!, center: sampleTimes[region.center]! }
+        : undefined,
+    }
+  })
+
   /** 错误 */
   const state = shallowRef<{
     error: Error | unknown | undefined
@@ -227,14 +272,18 @@ export function useDataThumbnails(
    * @description 根据视频时长和传入的间隔，动态调整采样间隔，确保生成的缩略图数量不会太少
    * @param duration 视频时长（秒）
    * @param maxSimplingInterval 最大采样间隔（秒）
-   * @returns 调整后的采样间隔（秒）
+   * @returns 采样间隔与实际采样点数量
    */
-  const calculateSamplingInterval = (
+  const calculateSamplingPlan = (
     duration: number,
     maxSimplingInterval: number,
-  ): number => {
+  ) => {
     const count = Math.max(MIN_SAMPLING_COUNT, Math.min(duration / maxSimplingInterval, MAX_SAMPLING_COUNT))
-    return Math.max(MIN_SAMPLING_INTERVAL, Math.min(duration / count, maxSimplingInterval))
+    const interval = Math.max(MIN_SAMPLING_INTERVAL, Math.min(duration / count, maxSimplingInterval))
+    const sampleCount = interval === MIN_SAMPLING_INTERVAL
+      ? Math.ceil(duration / MIN_SAMPLING_INTERVAL)
+      : interval === maxSimplingInterval ? Math.ceil(duration / maxSimplingInterval) : Math.ceil(count)
+    return { interval, count: sampleCount }
   }
 
   /**
@@ -263,12 +312,12 @@ export function useDataThumbnails(
 
       /** 动态计算采样间隔，根据视频时长调整 */
       initialSamplingInterval.value = interval ?? DEFAULT_SAMPLING_INTERVAL
-      samplingInterval.value = calculateSamplingInterval(
+      const sampling = calculateSamplingPlan(
         clipper.hlsIo.duration,
         initialSamplingInterval.value,
       )
-      sampleTimes = [...new Set(array.intervalArray(0, clipper.hlsIo.duration, samplingInterval.value)
-        .map(time => timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)))]
+      samplingInterval.value = sampling.interval
+      sampleTimes = Array.from({ length: sampling.count }, (_, index) => Math.min((index + 0.5) * sampling.interval, clipper.hlsIo.duration))
       predictionPriorities = sampleTimes.map(() => Math.random())
 
       logger.info('初始化缩略图生成器完成，信息如下:')
@@ -277,7 +326,7 @@ export function useDataThumbnails(
         'M3U8 总时长(s)': clipper.hlsIo.duration,
         '最大采样间隔(s)': initialSamplingInterval.value,
         '实际采样间隔(s)': samplingInterval.value,
-        '需要采集的缩略图数量': Math.ceil(clipper.hlsIo.duration / samplingInterval.value),
+        '需要采集的缩略图数量': sampleTimes.length,
       })
 
       isInited.value = true
@@ -345,13 +394,20 @@ export function useDataThumbnails(
     const controller = new AbortController()
     const session = generation
     const task = { controller, session, promise: Promise.resolve<ThumbnailFrame>(undefined) }
+    failedSamples.delete(time)
+    failedBackground.delete(time)
+    if (preview.kind === 'active')
+      preview.failed.delete(sampleTimes.indexOf(time))
     pending.set(time, task)
+    touchDebug()
     task.promise = seekThumbnail(time, controller.signal).catch((error) => {
-      if (session === generation && !controller.signal.aborted && hoverTime !== time) {
+      if (session === generation && !controller.signal.aborted) {
+        failedSamples.add(time)
         if (preview.kind === 'active')
           preview.failed.add(sampleTimes.indexOf(time))
         else
           failedBackground.add(time)
+        touchDebug()
       }
       throw error
     }).finally(() => {
@@ -371,16 +427,11 @@ export function useDataThumbnails(
       if (!keep(time))
         task.controller.abort()
     }
+    touchDebug()
   }
 
   function sampleIndex(time: number) {
-    const target = timeUtil.blurTime(time, samplingInterval.value, clipper.hlsIo.duration)
-    let nearest = 0
-    for (let index = 1; index < sampleTimes.length; index++) {
-      if (Math.abs(sampleTimes[index]! - target) < Math.abs(sampleTimes[nearest]! - target))
-        nearest = index
-    }
-    return nearest
+    return Math.max(0, Math.min(sampleTimes.length - 1, Math.floor(time / samplingInterval.value)))
   }
 
   function isPredictionTime(time: number) {
@@ -431,26 +482,31 @@ export function useDataThumbnails(
   }
 
   function pumpBuffer() {
-    if (!isInited.value)
-      return
-    const foreground = hoverTime === undefined ? undefined : pending.get(hoverTime)
-    if (hoverTime !== undefined && (!foreground || foreground.controller.signal.aborted || foreground.session !== generation))
-      return
-    if (preview.kind === 'idle' && (hoverTime !== undefined || !preferences.value.autoLoadThumbnails))
-      return
-    while (pending.size < BUFFER_CONCURRENCY) {
-      const time = preview.kind === 'active'
-        ? nextPredictionTime()
-        : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
-      if (time === undefined)
+    try {
+      if (!isInited.value)
         return
-      const actualTime = preview.kind === 'active' ? sampleTimes[sampleIndex(preview.observation.time)] : undefined
-      const available = preview.kind === 'active'
-        ? reserveBuffer(pending.size + 1, time => time === actualTime || time === hoverTime || isPredictionTime(time))
-        : canBuffer(pending.size + 1)
-      if (!available)
+      const foreground = hoverTime === undefined ? undefined : pending.get(hoverTime)
+      if (hoverTime !== undefined && (!foreground || foreground.controller.signal.aborted || foreground.session !== generation))
         return
-      void start(time).catch(() => logger.warn('缩略图预加载失败'))
+      if (preview.kind === 'idle' && (hoverTime !== undefined || !preferences.value.autoLoadThumbnails))
+        return
+      while (pending.size < BUFFER_CONCURRENCY) {
+        const time = preview.kind === 'active'
+          ? nextPredictionTime()
+          : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
+        if (time === undefined)
+          return
+        const actualTime = preview.kind === 'active' ? sampleTimes[sampleIndex(preview.observation.time)] : undefined
+        const available = preview.kind === 'active'
+          ? reserveBuffer(pending.size + 1, time => time === actualTime || time === hoverTime || isPredictionTime(time))
+          : canBuffer(pending.size + 1)
+        if (!available)
+          return
+        void start(time).catch(() => logger.warn('缩略图预加载失败'))
+      }
+    }
+    finally {
+      touchDebug()
     }
   }
 
@@ -463,6 +519,7 @@ export function useDataThumbnails(
       hoverTime = time
       if (previous !== undefined && !hasCache(previous) && !isPredictionTime(previous))
         pending.get(previous)?.controller.abort()
+      touchDebug()
       wakeScheduler()
     }
   }
@@ -477,8 +534,10 @@ export function useDataThumbnails(
           victim = key
         }
       }
-      if (victim !== undefined)
+      if (victim !== undefined) {
         pending.get(victim)?.controller.abort()
+        touchDebug()
+      }
     }
     const abort = () => {
       if (hoverTime === time) {
@@ -583,6 +642,7 @@ export function useDataThumbnails(
     sampleTimes = []
     predictionPriorities = []
     failedBackground.clear()
+    failedSamples.clear()
     cancelOtherTasks(() => false)
     clipper?.destroy()
     releaseCache()
@@ -596,6 +656,7 @@ export function useDataThumbnails(
   })
 
   return {
+    debug,
     isInited,
     isAutoBufferExecuted,
     initialize,

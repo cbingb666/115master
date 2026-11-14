@@ -10,15 +10,16 @@ import { normalizePlayerPreferences } from '@/utils/playerPreferences'
 import preview from '../../../.storybook/preview'
 import { useDataThumbnails } from './data/useThumbnails'
 
-const meta = preview.meta({
+const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number } }>().meta({
   title: 'App/ThumbnailPrefetch',
   component: ProgressBar,
   tags: ['autodocs', 'test'],
+  args: { debugMode: false, playbackDuration: 320 },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '真实进度条与区域预取调度的集成场景，仅以可控抽帧代替网络视频。' } },
   },
-  render: () => ({
+  render: args => ({
     components: { ProgressBar },
     setup() {
       const started = ref(0)
@@ -58,7 +59,8 @@ const meta = preview.meta({
         signal?.addEventListener('abort', abort, { once: true })
       }))
       const preferences = shallowRef(normalizePlayerPreferences({ autoLoadThumbnails: false, thumbnailQuality: 'low' }))
-      const data = useDataThumbnails(preferences)
+      const debugEnabled = shallowRef(args.debugMode)
+      const data = useDataThumbnails(preferences, debugEnabled)
       const sources = shallowRef<VideoSource[]>([{ type: 'hls', quality: 360, url: 'https://example.test/preview.m3u8', name: '360P', extension: 'm3u8' }])
       Math.random = () => 0.5
       void data.initialize('preview-fixture', sources.value, 2).then(() => {
@@ -69,10 +71,10 @@ const meta = preview.meta({
       const rootRef = shallowRef<HTMLElement | null>(null)
       const context = {
         refs: { rootRef },
-        rootProps: { sources, onThumbnailRequest, onThumbnailPreview: (preview: ThumbnailPreview) => data.observePreview('preview-fixture', preview) },
+        rootProps: { get thumbnailDebug() { return data.debug.value }, sources, onThumbnailRequest, onThumbnailPreview: (preview: ThumbnailPreview) => data.observePreview('preview-fixture', preview) },
         source: { list: sources },
         subtitles: { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) },
-        playerCore: shallowRef({ canplay: true, currentTime: 0, duration: 320, paused: false, pause: async () => {}, play: async () => {}, seek: async () => {}, getRenderElement: () => null }),
+        playerCore: shallowRef({ canplay: true, currentTime: 0, duration: args.playbackDuration, paused: false, pause: async () => {}, play: async () => {}, seek: async () => {}, getRenderElement: () => null }),
         controls: { setDragging: () => {}, setDisabledHideOnMouseLeave: () => {} },
       } as unknown as PlayerContext
       context.progressBar = useProgressBar(context)
@@ -83,7 +85,7 @@ const meta = preview.meta({
         open.mockRestore()
         restoreRandom()
       })
-      return { rootRef, started, active, ready, complete: () => [...pending.values()].forEach(finish => finish()) }
+      return { args, debugEnabled, rootRef, started, active, ready, complete: () => [...pending.values()].forEach(finish => finish()) }
     },
     template: `
       <div ref="rootRef" data-app-player class="relative flex min-h-96 flex-col justify-end gap-4 p-8">
@@ -95,6 +97,7 @@ const meta = preview.meta({
         <output aria-label="已启动抽帧">{{ started }}</output>
         <output aria-label="正在抽帧">{{ active }}</output>
         <button class="btn" @click="complete">完成当前抽帧</button>
+        <button v-if="args.debugMode" class="btn" @click="debugEnabled = !debugEnabled">{{ debugEnabled ? '关闭调试模式' : '开启调试模式' }}</button>
       </div>
     `,
   }),
@@ -163,4 +166,67 @@ Default.test('连续拖动等待前台画面时仍按最新光标补充区域预
   await fireEvent.mouseUp(document, pointer(183))
   await fireEvent.mouseLeave(track)
   await waitFor(() => expect(active).toHaveTextContent('0'))
+})
+
+export const Debug = meta.story({ name: '实时采样调试', args: { debugMode: true } })
+
+Debug.test('刻度随悬停预取和缓存更新，切换调试显示不改变在途任务', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const ruler = canvas.getByRole('group', { name: '预览图采样刻度' })
+  await expect(within(ruler).getByText('160 个采样点')).toBeVisible()
+  await expect(within(ruler).getByText('未请求 160', { exact: true })).toBeVisible()
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = track.getBoundingClientRect()
+  const pointer = (time: number) => ({ clientX: bounds.left + bounds.width * time / 320, clientY: bounds.top + 1 })
+  await fireEvent.mouseEnter(track)
+  await fireEvent.mouseMove(track, pointer(161))
+  await waitFor(() => expect(within(ruler).getByText(/预测生成 [1-4]$/, { exact: true })).toBeVisible())
+  await expect(within(ruler).getByText(/预测 97～225s/)).toBeVisible()
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(within(ruler).getByText(/已缓存 [1-9]/)).toBeVisible())
+  await waitFor(() => expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4'))
+  const started = canvas.getByRole('status', { name: '已启动抽帧' }).textContent
+  await fireEvent.click(canvas.getByRole('button', { name: '关闭调试模式' }))
+  await waitFor(() => expect(canvas.queryByRole('group', { name: '预览图采样刻度' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4')
+  await fireEvent.click(canvas.getByRole('button', { name: '开启调试模式' }))
+  await waitFor(() => expect(canvas.getByRole('group', { name: '预览图采样刻度' })).toBeVisible())
+  await expect(canvas.getByRole('status', { name: '已启动抽帧' })).toHaveTextContent(started ?? '')
+  await expect(within(canvas.getByRole('group', { name: '预览图采样刻度' })).getByText(/已缓存 [1-9]/)).toBeVisible()
+  await fireEvent.mouseDown(track, pointer(201))
+  await waitFor(() => expect(within(canvas.getByRole('group', { name: '预览图采样刻度' })).getByText(/前台生成 [1-4]$/, { exact: true })).toBeVisible())
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await fireEvent.mouseUp(document, pointer(201))
+  await fireEvent.mouseLeave(track)
+})
+
+export const DifferentDurations = Debug.extend({ name: '播放源与预览源时长不同', args: { playbackDuration: 360 } })
+
+DifferentDurations.test('采样点按播放器时间轴定位，与进度条同一时刻对齐', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const tick = canvasElement.querySelector<HTMLElement>('[data-app-thumbnail-sample="161"]')!
+  const bounds = track.getBoundingClientRect()
+  const mark = tick.getBoundingClientRect()
+  await expect(Math.abs((mark.left + mark.right) / 2 - (bounds.left + bounds.width * 161 / 360))).toBeLessThan(0.75)
+})
+
+export const ShorterPlayback = Debug.extend({ name: '预览源超过播放范围', args: { playbackDuration: 300 } })
+
+ShorterPlayback.test('超出播放范围的采样点被裁切，不堆叠到时间轴末端', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const tick = canvasElement.querySelector<HTMLElement>('[data-app-thumbnail-sample="319"]')!
+  await expect(tick.getBoundingClientRect().left).toBeGreaterThan(track.getBoundingClientRect().right)
+  const visible = await new Promise<boolean>((resolve) => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect()
+      resolve(entry!.isIntersecting)
+    })
+    observer.observe(tick)
+  })
+  await expect(visible).toBe(false)
 })

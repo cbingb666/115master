@@ -25,6 +25,7 @@ import PlayerControlSurface from '@/components/XPlayer/components/Controls/Playe
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import XPlayer from '@/components/XPlayer/XPlayer'
 import { PLUS_VERSION } from '@/constants'
+import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useDownloadAction } from '@/hooks/useDriveAction/useDownloadAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
@@ -113,7 +114,8 @@ export default defineComponent({
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
     /** 缩略图 */
-    const DataThumbnails = useDataThumbnails(preferences)
+    const debugMode = useDebugMode()
+    const DataThumbnails = useDataThumbnails(preferences, debugMode)
     /** 字幕 */
     const DataSubtitles = useDataSubtitles()
     /** 番号信息 */
@@ -805,6 +807,7 @@ export default defineComponent({
               hasNext={hasNext.value}
               onThumbnailRequest={onThumbnailRequest}
               onThumbnailPreview={onThumbnailPreview}
+              thumbnailDebug={DataThumbnails.debug.value}
               onSubtitleChange={handleSubtitleChange}
               onTimeupdate={handleTimeupdate}
               onSeeking={handleSeek}
