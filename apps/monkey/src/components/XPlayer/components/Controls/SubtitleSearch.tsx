@@ -6,6 +6,7 @@ import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import { resolveSubtitleTextIntegrity } from '@/utils/subtitleIntegrity'
 import SubtitleSourceWarning from './SubtitleSourceWarning'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
@@ -310,6 +311,7 @@ export default defineComponent({
                               label={item.label}
                               format={item.format}
                               source={item.source}
+                              textIntegrity={resolveSubtitleTextIntegrity(item, subtitles.current.value)}
                               selected={subtitles.current.value?.id === item.id}
                               previewType="search"
                               previewId={item.id}

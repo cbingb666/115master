@@ -49,7 +49,7 @@ const SubtitlePreview = defineComponent({
     const item = computed(() => props.items.find(entry => entry.id === props.previewId))
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
     const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
-    const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
+    const { text, blob, loading, error, textIntegrity, reload } = useSubtitlePreviewContent(item, () => props.load)
     const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
     const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : toSubtitleMilliseconds(props.currentTime))
     const searchOpen = shallowRef(false)
@@ -487,6 +487,12 @@ const SubtitlePreview = defineComponent({
             <Button size="sm" shape="square" variant="ghost" aria-label="下一处匹配" title="下一处匹配" disabled={!matches.value.length} onClick={() => moveMatch(1)}><Icon name={I.KEY_DOWN} size="sm" aria-hidden="true" /></Button>
             <Button size="sm" shape="square" variant="ghost" aria-label="关闭搜索" title="关闭搜索" onClick={closeSearch}><Icon name={I.CLOSE} size="sm" aria-hidden="true" /></Button>
           </div>
+        )}
+        {textIntegrity.value?.kind === 'replacement-characters' && (
+          <p role="status" class="text-base-content/80 shrink-0 px-4 pb-3 text-sm leading-5 [overflow-wrap:anywhere]">
+            <Icon name={I.TOAST_WARNING} size="sm" class="text-warning mr-1 inline-block align-text-bottom" aria-hidden="true" />
+            部分文字可能已损坏。可尝试其他版本，或下载原文件。
+          </p>
         )}
         <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-contain px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value

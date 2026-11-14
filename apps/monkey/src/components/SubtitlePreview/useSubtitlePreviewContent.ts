@@ -1,7 +1,9 @@
 import type { Ref } from 'vue'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
+import type { SubtitleTextIntegrity } from '@/components/XPlayer/types'
 import { onScopeDispose, shallowRef, watch } from 'vue'
 import { decodeSubtitleText } from '@/utils/encoding'
+import { inspectSubtitleText } from '@/utils/subtitleIntegrity'
 
 export function useSubtitlePreviewContent(
   item: Readonly<Ref<SubtitlePreviewItem | undefined>>,
@@ -11,6 +13,7 @@ export function useSubtitlePreviewContent(
   const blob = shallowRef<Blob>()
   const loading = shallowRef(false)
   const error = shallowRef<string>()
+  const textIntegrity = shallowRef<SubtitleTextIntegrity>()
   let request: AbortController | undefined
   let revision = 0
 
@@ -22,13 +25,15 @@ export function useSubtitlePreviewContent(
     text.value = ''
     blob.value = undefined
     error.value = undefined
+    textIntegrity.value = undefined
     loading.value = true
     try {
-      if (!item.value) {
+      const target = item.value
+      if (!target) {
         error.value = '未找到此字幕，请重新选择'
         return
       }
-      const raw = await load()(item.value.id, signal)
+      const raw = await load()(target.id, signal)
       if (signal.aborted)
         return
       if (raw.size > 10 * 1024 * 1024) {
@@ -41,6 +46,7 @@ export function useSubtitlePreviewContent(
         return
       text.value = content
       blob.value = raw
+      textIntegrity.value = inspectSubtitleText(content, target.format)
     }
     catch {
       if (current === revision && !signal.aborted)
@@ -58,5 +64,5 @@ export function useSubtitlePreviewContent(
     request?.abort()
   })
 
-  return { text, blob, loading, error, reload }
+  return { text, blob, loading, error, textIntegrity, reload }
 }

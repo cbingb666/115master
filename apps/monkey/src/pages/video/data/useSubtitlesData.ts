@@ -8,6 +8,7 @@ import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
+import { inspectSubtitle, preferReadableVariants } from '@/utils/subtitleIntegrity'
 
 const fetchRequest = new FetchRequest()
 
@@ -60,13 +61,13 @@ async function getFromSubtitlecat(keyword: string, signal?: AbortSignal): Promis
 
   const cached = await subtitleCache.getCache(keyword, 'zh-CN')
   if (cached) {
-    return collectSubtitles(cached.map(toSubtitle))
+    return collectSubtitles(cached.map(subtitle => inspectSubtitle(toSubtitle(subtitle))))
   }
 
   signal?.throwIfAborted()
   let downloadFailed = false
   const res = await subtitlecat.fetchSubtitle(keyword, 'zh-CN', { signal, onDownloadError: () => downloadFailed = true })
-  const result = await collectSubtitles(res.map(toSubtitle))
+  const result = await collectSubtitles(res.map(subtitle => inspectSubtitle(toSubtitle(subtitle))))
   result.failed ||= downloadFailed
 
   if (result.subtitles.length > 0 && !result.failed) {
@@ -83,7 +84,7 @@ async function getFromThunder(filename: string, signal?: AbortSignal): Promise<S
   }
   let downloadFailed = false
   const res = await thunder.fetchSubtitle(filename, { signal, onDownloadError: () => downloadFailed = true })
-  const result = await collectSubtitles(res.map(subtitle => ({
+  const result = await collectSubtitles(res.map(subtitle => inspectSubtitle({
     id: subtitle.id,
     label: string.removeFileExtension(subtitle.title),
     srclang: 'zh-CN',
@@ -120,7 +121,7 @@ export function useDataSubtitles() {
         const res = await fetchRequest.get(url.href)
         const arrayBuffer = await res.arrayBuffer()
         const blob = new Blob([arrayBuffer], { type: res.headers.get('content-type') ?? '' })
-        return {
+        return inspectSubtitle({
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,
           raw: blob,
@@ -129,7 +130,7 @@ export function useDataSubtitles() {
           srclang: subtitle.language || 'zh-CN',
           format: subtitle.type,
           kind: 'subtitles' as const,
-        } satisfies Subtitle
+        } satisfies Subtitle)
       }),
     )
   }
@@ -201,8 +202,8 @@ export function useDataSubtitles() {
       }
       if (merged.size > previous.length) {
         resultsBySource.set(source, [...merged.values()])
-        state.value = sourceNames.flatMap(name => resultsBySource.get(name) ?? [])
-          .sort((a, b) => similarity(b) - similarity(a))
+        state.value = preferReadableVariants(sourceNames.flatMap(name => resultsBySource.get(name) ?? [])
+          .sort((a, b) => similarity(b) - similarity(a)))
         isReady.value = true
       }
     }))
@@ -267,7 +268,7 @@ export async function searchOnlineSubtitles(keyword: string, signal: AbortSignal
   ])
   signal.throwIfAborted()
   return {
-    subtitles: [...new Map(results.flatMap(result => result.status === 'fulfilled' ? result.value.subtitles : []).map(item => [item.id, item])).values()],
+    subtitles: preferReadableVariants([...new Map(results.flatMap(result => result.status === 'fulfilled' ? result.value.subtitles : []).map(item => [item.id, item])).values()]),
     failedSources: sources.filter((_, index) => results[index].status === 'rejected' || (results[index].status === 'fulfilled' && results[index].value.failed)),
   }
 }

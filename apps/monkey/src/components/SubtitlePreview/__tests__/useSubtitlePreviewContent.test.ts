@@ -21,6 +21,21 @@ function setup(load: SubtitlePreviewLoader) {
 }
 
 describe('字幕预览读取', () => {
+  it('切换字幕时立即清除损坏状态，并按新正文重新检查', async () => {
+    const pending = deferred<Blob>()
+    const { content, item, scope } = setup(id => id === 'first'
+      ? Promise.resolve(new Blob(['1\n00:00:01,000 --> 00:00:04,000\n虚构�对白']))
+      : pending.promise)
+    await vi.waitFor(() => expect(content.textIntegrity.value).toEqual({ kind: 'replacement-characters', count: 1 }))
+    item.value = { id: 'second', label: '完整字幕', format: 'srt' }
+    await nextTick()
+    expect(content.textIntegrity.value).toBeUndefined()
+    pending.resolve(new Blob(['1\n00:00:01,000 --> 00:00:04,000\n完整对白']))
+    await vi.waitFor(() => expect(content.textIntegrity.value).toEqual({ kind: 'no-replacements' }))
+    expect(content.text.value).toContain('完整对白')
+    scope.stop()
+  })
+
   it('解码非 UTF-8 字幕供阅读，并保留原始下载字节', async () => {
     const bytes = new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])
     const { content, scope } = setup(async () => new Blob([bytes]))

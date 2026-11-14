@@ -5,6 +5,7 @@ import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitle
 import { EVENTS } from '@/components/XPlayer/events'
 import { parseAssSubtitle } from '@/utils/ass'
 import { decodeSubtitleText } from '@/utils/encoding'
+import { inspectSubtitleText, resolvePreferredSubtitle } from '@/utils/subtitleIntegrity'
 
 const maxLocalFileSize = 5 * 1024 * 1024
 
@@ -171,11 +172,12 @@ export function useSubtitles(ctx: PlayerContext) {
 
   /** 默认字幕 */
   const defaultSubtitle = computed(() => {
-    return (
+    const preferred = (
       list.value?.find(s => s.default)
       ?? list.value?.[0]
       ?? null
     )
+    return preferred ? resolvePreferredSubtitle(list.value, preferred) : null
   })
 
   /** 当前字幕序号 */
@@ -338,7 +340,7 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!hasCues)
         throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕', true)
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
-      const prepared = { ...subtitle, format, delay: subtitleDelay, raw }
+      const prepared = { ...subtitle, format, delay: subtitleDelay, raw, textIntegrity: inspectSubtitleText(text, format) }
       replacedImportedSubtitle = isImport ? added.value.find(item => item.id === subtitle.id) ?? null : null
       if (isImport)
         added.value = [...added.value.filter(item => item.id !== subtitle.id), prepared]
@@ -518,8 +520,10 @@ export function useSubtitles(ctx: PlayerContext) {
     if (!manuallySelected && !current.value && !pending.value) {
       const saved = items.find(item => item.default && !attemptedDefaults.has(item.id))
       if (saved) {
+        const preferred = resolvePreferredSubtitle(items, saved)
         attemptedDefaults.add(saved.id)
-        void change(saved, true)
+        attemptedDefaults.add(preferred.id)
+        void change(preferred, true)
       }
     }
   }, { immediate: true, flush: 'sync' })

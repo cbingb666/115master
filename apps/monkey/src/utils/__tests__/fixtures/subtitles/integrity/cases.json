@@ -1,0 +1,38 @@
+[
+  {
+    "id": "clean",
+    "file": "clean-gbk.ssa",
+    "encoding": "gbk",
+    "contentType": "text/plain",
+    "text": "[Script Info]\r\nTitle: 虚构纸船练习\r\nScriptType: v4.00\r\nPlayResX: 384\r\nPlayResY: 288\r\n[V4 Styles]\r\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\r\nStyle: Default,Example Sans,22,16777215,255,0,0,0,0,1,1,0,2,10,10,10,0,1\r\n[Events]\r\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\nDialogue: Marked=0,0:00:01.00,0:00:04.00,Default,,0,0,0,,纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\\NThe paper boat has left the quiet riverbank.\r\nDialogue: Marked=0,0:00:06.00,0:00:09.00,Default,,0,0,0,,下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\\NPlease wait beside the window for the next bell.\r\n",
+    "expectedDialogue": [
+      "纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\nThe paper boat has left the quiet riverbank.",
+      "下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\nPlease wait beside the window for the next bell."
+    ],
+    "firstDialogue": "纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。"
+  },
+  {
+    "id": "damaged",
+    "file": "damaged-utf8.ssa",
+    "encoding": "utf-8",
+    "contentType": "text/plain",
+    "text": "[Script Info]\r\nTitle: 虚构纸船练习\r\nScriptType: v4.00\r\nPlayResX: 384\r\nPlayResY: 288\r\n[V4 Styles]\r\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\r\nStyle: Default,Example Sans,22,16777215,255,0,0,0,0,1,1,0,2,10,10,10,0,1\r\n[Events]\r\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\nDialogue: Marked=0,0:00:01.00,0:00:04.00,Default,,0,0,0,,纸�沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\\NThe paper boat has left the quiet riverbank.\r\nDialogue: Marked=0,0:00:06.00,0:00:09.00,Default,,0,0,0,,下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\\NPlease wait beside the window for the next bell.\r\n",
+    "expectedDialogue": [
+      "纸�沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\nThe paper boat has left the quiet riverbank.",
+      "下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\nPlease wait beside the window for the next bell."
+    ],
+    "firstDialogue": "纸�沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。"
+  },
+  {
+    "id": "metadata",
+    "file": "metadata-only-utf8.ssa",
+    "encoding": "utf-8",
+    "contentType": "text/plain",
+    "text": "[Script Info]\r\nTitle: 虚构�纸船练习\r\nScriptType: v4.00\r\nPlayResX: 384\r\nPlayResY: 288\r\n[V4 Styles]\r\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\r\nStyle: Default,Example� Sans,22,16777215,255,0,0,0,0,1,1,0,2,10,10,10,0,1\r\n[Events]\r\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\r\nDialogue: Marked=0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\fnExample� Sans}纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\\NThe paper boat has left the quiet riverbank.\r\nDialogue: Marked=0,0:00:06.00,0:00:09.00,Default,,0,0,0,,下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\\NPlease wait beside the window for the next bell.\r\nComment: Marked=0,0:00:01.00,0:00:04.00,Default,,0,0,0,,这是一条不显示的虚构注释�\r\n",
+    "expectedDialogue": [
+      "纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。\nThe paper boat has left the quiet riverbank.",
+      "下一站的朋友正在岸边等候，请把准备好的纸灯放在窗边。清晨的风吹过河面，所有人都能听见远处温和的钟声。\nPlease wait beside the window for the next bell."
+    ],
+    "firstDialogue": "纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。我们逐行检查文字，确保这份虚构字幕可以清楚阅读。"
+  }
+]

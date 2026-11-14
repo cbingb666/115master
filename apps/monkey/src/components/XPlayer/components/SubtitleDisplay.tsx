@@ -1,4 +1,5 @@
 import type { PropType, SlotsType } from 'vue'
+import type { SubtitleTextIntegrity } from '../types'
 import { computed, defineComponent } from 'vue'
 import { subtitleSourceLabel } from '@/components/SubtitlePreview/subtitleSourceLabel'
 import { clsx } from '@/utils/clsx'
@@ -16,6 +17,7 @@ export default defineComponent({
     label: { type: String, required: true },
     format: String,
     source: String,
+    textIntegrity: Object as PropType<SubtitleTextIntegrity>,
     selected: Boolean,
     previewDisabled: Boolean,
     previewType: { type: String as PropType<'list' | 'search'>, required: true },
@@ -36,6 +38,7 @@ export default defineComponent({
           <div class={styles.secondLine}>
             {props.format ? <span class="badge badge-sm bg-base-content/20 text-base-content shrink-0 border-0">{props.format.toUpperCase()}</span> : null}
             {props.source ? <span class="badge badge-sm bg-base-content/20 text-base-content min-w-0 truncate border-0">{sourceLabel.value}</span> : null}
+            {props.textIntegrity?.kind === 'replacement-characters' && <span class="badge badge-sm badge-warning shrink-0 border-0">文字可能损坏</span>}
             {slots['meta-action']?.()}
           </div>
         </div>

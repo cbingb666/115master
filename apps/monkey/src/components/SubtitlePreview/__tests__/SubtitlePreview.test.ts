@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
+import { subtitleIntegrityFixtures } from '@/utils/__tests__/fixtures/subtitles/integrity'
 import SubtitlePreview from '../SubtitlePreview'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -53,6 +54,59 @@ it.each(subtitleEncodingFixtures)('原始字节回归：预览 $file 台词后�
   expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(bytes)
   expect(downloaded.type).toBe(contentType)
   await vi.runAllTimersAsync()
+})
+
+it('字幕完整性回归：损坏正文显示提示，仍可阅读、启用并下载原始字节', async () => {
+  const sample = subtitleIntegrityFixtures.find(sample => sample.id === 'damaged')!
+  const source = new Blob([sample.bytes], { type: sample.contentType })
+  const createObjectURL = vi.fn((_: Blob) => 'blob:damaged-subtitle')
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = vi.fn()
+  })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'damaged', label: '虚构纸船练习.ssa', format: 'ssa' }],
+      previewId: 'damaged',
+      canApply: true,
+      load: async () => source,
+    }),
+  })
+  app.mount(host)
+
+  await vi.waitFor(() => expect(host.textContent).toContain('部分文字可能已损坏。可尝试其他版本，或下载原文件。'))
+  expect(host.querySelector('[role="region"][aria-label="字幕正文"]')?.textContent).toContain(sample.firstDialogue)
+  const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
+  const download = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '下载')!
+  expect(apply.disabled).toBe(false)
+  expect(download.disabled).toBe(false)
+  vi.useFakeTimers()
+  download.click()
+  expect(createObjectURL).toHaveBeenCalledOnce()
+  const downloaded = createObjectURL.mock.calls[0]![0]
+  expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(sample.bytes)
+  expect(downloaded.type).toBe(sample.contentType)
+  await vi.runAllTimersAsync()
+})
+
+it('字幕完整性回归：标题、字体、覆盖标签和注释中的替代字符不误报正文损坏', async () => {
+  const sample = subtitleIntegrityFixtures.find(sample => sample.id === 'metadata')!
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'metadata', label: '虚构纸船练习.ssa', format: 'ssa' }],
+      previewId: 'metadata',
+      load: async () => new Blob([sample.bytes], { type: sample.contentType }),
+    }),
+  })
+  app.mount(host)
+
+  await vi.waitFor(() => expect(host.textContent).toContain(sample.firstDialogue))
+  expect(host.textContent).not.toContain('部分文字可能已损坏。可尝试其他版本，或下载原文件。')
 })
 
 it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {

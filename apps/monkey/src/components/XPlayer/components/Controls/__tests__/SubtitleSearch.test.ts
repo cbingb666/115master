@@ -68,6 +68,32 @@ function mount(search: NonNullable<XPlayerProps['onSubtitleSearch']>) {
   return { host, visible, ctx, button, submit }
 }
 
+it('损坏候选显示文字标识，仍允许用户明确启用', async () => {
+  const damaged: Subtitle = {
+    ...subtitle('damaged'),
+    label: '损坏示例',
+    raw: new Blob(['1\n00:00:01,000 --> 00:00:04,000\n虚构�对白']),
+    textIntegrity: { kind: 'replacement-characters', count: 1 },
+  }
+  const { host, ctx, button, submit } = mount(async () => ({ subtitles: [damaged, subtitle('clean')], failedSources: [] }))
+  await submit('虚构片名')
+  expect(host.textContent).toContain('文字可能损坏')
+  button('使用 损坏示例').click()
+  await vi.waitFor(() => expect(ctx.subtitles.current.value?.id).toBe(damaged.id))
+  expect(ctx.subtitles.current.value?.raw).toBe(damaged.raw)
+})
+
+it('远程 URL 候选启用并检查正文后显示损坏标识', async () => {
+  const remote: Subtitle = { id: 'remote', label: '远程示例', format: 'srt', srclang: 'zh', kind: 'subtitles', url: 'https://example.com/subtitle.srt' }
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('1\n00:00:01,000 --> 00:00:04,000\n虚构�对白'))
+  const { host, ctx, button, submit } = mount(async () => ({ subtitles: [remote, subtitle('other')], failedSources: [] }))
+  await submit('虚构片名')
+  expect(host.textContent).not.toContain('文字可能损坏')
+  button('使用 远程示例').click()
+  await vi.waitFor(() => expect(ctx.subtitles.current.value?.textIntegrity?.kind).toBe('replacement-characters'))
+  expect(host.textContent).toContain('文字可能损坏')
+})
+
 it('返回后保留搜索关键词、结果和滚动位置，并停止离开时仍在等待的搜索', async () => {
   let signal: AbortSignal | undefined
   const search = vi.fn<NonNullable<XPlayerProps['onSubtitleSearch']>>()
