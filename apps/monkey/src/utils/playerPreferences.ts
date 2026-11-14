@@ -1,9 +1,11 @@
 import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
+import type { ThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { isPlainObject, merge, pick } from 'lodash'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
+import { normalizeThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
 
 /** 用户播放器偏好。 */
 export interface PlayerPreferences {
@@ -18,6 +20,7 @@ export interface PlayerPreferences {
   showMagnetDownload: boolean
   showUploadTasks: boolean
   autoLoadThumbnails: boolean
+  thumbnailQuality: ThumbnailQuality
   disabledHDR: boolean
   thumbnailsSamplingInterval: number
   autoPlay: boolean
@@ -50,6 +53,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   showMagnetDownload: true,
   showUploadTasks: true,
   autoLoadThumbnails: true,
+  thumbnailQuality: 'auto',
   disabledHDR: false,
   thumbnailsSamplingInterval: 60,
   autoPlay: true,
@@ -71,6 +75,7 @@ export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
   const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
   preferences.progressBarLayout = storage.progressBarLayout === 'compact' ? 'compact' : 'separate'
+  preferences.thumbnailQuality = normalizeThumbnailQuality(storage.thumbnailQuality)
   const preferredCore = storage.preferredCore
   preferences.preferredCore = preferredCore === PlayerCoreType.Native
     || preferredCore === PlayerCoreType.Mp4 || preferredCore === PlayerCoreType.AvPlayer

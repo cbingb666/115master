@@ -4,15 +4,15 @@ import type {
   VideoSource,
 } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { array, image as imageUtil, time as timeUtil } from '@115master/utils'
-import { tryOnUnmounted } from '@vueuse/core'
+import { array, time as timeUtil } from '@115master/utils'
+import { tryOnUnmounted, useWindowSize } from '@vueuse/core'
 import { chain } from 'lodash'
-import { shallowRef } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
+import { resolveThumbnailProfile } from '@/components/XPlayer/thumbnailQuality'
 import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
-/** 缩略图生成器配置 */
-const CLIPPER_OPTIONS = { maxWidth: 320, maxHeight: 320 }
+
 const BUFFER_CONCURRENCY = 4
 
 /** 默认最大采样间隔 */
@@ -34,13 +34,23 @@ const LOGGER_NAME = 'useDataThumbnails'
 const logger = appLogger.sub(LOGGER_NAME)
 
 /** 使用缓存 */
-function useCache() {
+function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
   /** 缓存缩略图 */
-  const cache = new Map<number, ThumbnailFrame>()
+  const cache = new Map<number, { frame: NonNullable<ThumbnailFrame>, bytes: number, release: () => void }>()
+  let cacheBytes = 0
+  let releaseForeground: (() => void) | undefined
 
   /** 获取缓存 */
   const getCache = (time: number) => {
-    return cache.get(time)
+    const entry = cache.get(time)
+    if (!entry)
+      return
+    cache.delete(time)
+    cache.set(time, entry)
+    const release = entry.frame.retain?.()
+    releaseForeground?.()
+    releaseForeground = release
+    return entry.frame
   }
 
   /** 是否存在缓存 */
@@ -48,21 +58,61 @@ function useCache() {
     return cache.has(time)
   }
 
-  /** 设置缓存 */
-  const setCache = (time: number, thumbnail: ThumbnailFrame) => {
-    const cacheOld = cache.get(time)
-    if (cacheOld) {
-      cacheOld.img?.close()
+  /** 释放单个缓存；显示中的位图由最后一个使用者释放。 */
+  const removeCache = (time: number) => {
+    const entry = cache.get(time)
+    if (!entry)
+      return
+    cache.delete(time)
+    cacheBytes -= entry.bytes
+    entry.release()
+  }
+
+  const setCache = (time: number, thumbnail: NonNullable<ThumbnailFrame>) => {
+    removeCache(time)
+    let cached = true
+    let retained = 0
+    const frame = {
+      ...thumbnail,
+      retain: () => {
+        retained++
+        let released = false
+        return () => {
+          if (released)
+            return
+          released = true
+          retained--
+          if (!cached && !retained)
+            thumbnail.img.close()
+        }
+      },
     }
-    cache.set(time, thumbnail)
+    const bytes = thumbnail.img.width * thumbnail.img.height * 4
+    cache.set(time, { frame, bytes, release: () => {
+      cached = false
+      if (!retained)
+        thumbnail.img.close()
+    } })
+    cacheBytes += bytes
+    for (const key of cache.keys()) {
+      if (cacheBytes <= profile().cacheBytes)
+        break
+      removeCache(key)
+    }
+    return frame
   }
 
   /** 释放缓存 */
   const releaseCache = () => {
-    cache.forEach((thumbnail) => {
-      thumbnail?.img?.close()
-    })
-    cache.clear()
+    releaseForeground?.()
+    releaseForeground = undefined
+    for (const time of cache.keys())
+      removeCache(time)
+  }
+
+  const canBuffer = (reservedFrames: number) => {
+    const { maxWidth, maxHeight, cacheBytes: budget } = profile()
+    return cacheBytes + reservedFrames * maxWidth * maxHeight * 4 <= budget
   }
 
   return {
@@ -70,6 +120,7 @@ function useCache() {
     hasCache,
     setCache,
     releaseCache,
+    canBuffer,
   }
 }
 
@@ -80,7 +131,10 @@ function useCache() {
 export function useDataThumbnails(
   preferences: ReturnType<typeof usePlayerPreferences>,
 ) {
+  const { width: windowWidth } = useWindowSize({ initialWidth: 1280 })
+  const previewProfile = computed(() => resolveThumbnailProfile(preferences.value.thumbnailQuality, windowWidth.value))
   const currentId = shallowRef<string | undefined>(undefined)
+  let lastInitialization: Parameters<typeof initializeImpl> | undefined
 
   /** 缩略图生成器 */
   let clipper: M3U8ClipperNew
@@ -116,7 +170,8 @@ export function useDataThumbnails(
     hasCache,
     setCache,
     releaseCache,
-  } = useCache()
+    canBuffer,
+  } = useCache(() => previewProfile.value)
 
   /** 错误 */
   const state = shallowRef<{
@@ -125,17 +180,10 @@ export function useDataThumbnails(
     error: undefined,
   })
 
-  /** 找到最低画质的 HLS 源 */
-  const findLowestQualityHLS = (sources: VideoSource[]): VideoSource | null => {
-    let lowestQuality: VideoSource | null = null
-    sources.forEach((source) => {
-      if (source.type === 'hls') {
-        if (!lowestQuality || source.quality < lowestQuality.quality) {
-          lowestQuality = source
-        }
-      }
-    })
-    return lowestQuality
+  /** 优先满足预览分辨率，缺少足够画质时使用最高可用的 HLS 源。 */
+  const findPreviewHLS = (sources: VideoSource[]): VideoSource | null => {
+    const hls = sources.filter(source => source.type === 'hls').sort((a, b) => a.quality - b.quality)
+    return hls.find(source => source.quality >= previewProfile.value.maxHeight) ?? hls[hls.length - 1] ?? null
   }
 
   /**
@@ -166,7 +214,7 @@ export function useDataThumbnails(
     state.value.error = undefined
     try {
       isInited.value = false
-      const source = findLowestQualityHLS(sources)
+      const source = findPreviewHLS(sources)
       if (!source) {
         throw FRIENDLY_ERROR_MESSAGE.CANNOT_VIDEO_COVER_WITHOUT_TRANSCODING
       }
@@ -208,6 +256,7 @@ export function useDataThumbnails(
    */
   const initialize = (...args: Parameters<typeof initializeImpl>) => {
     initializePromise = initializeImpl(...args)
+    lastInitialization = args
     return initializePromise
   }
 
@@ -215,6 +264,7 @@ export function useDataThumbnails(
   async function seekThumbnail(time: number, signal: AbortSignal): Promise<ThumbnailFrame> {
     const session = generation
     const activeClipper = clipper
+    const dimensions = previewProfile.value
     const subLogger = logger.sub(`seekThumbnail ${time}s`)
     subLogger.enableSilentMode()
     let frame: VideoFrame | undefined
@@ -225,19 +275,19 @@ export function useDataThumbnails(
         return
       if (!result)
         throw new Error('no find frame')
-      const resize = imageUtil.resize(result.videoFrame.displayWidth, result.videoFrame.displayHeight, CLIPPER_OPTIONS.maxWidth, CLIPPER_OPTIONS.maxHeight)
+      const { displayWidth, displayHeight } = result.videoFrame
+      const scale = Math.min(1, dimensions.maxWidth / displayWidth, dimensions.maxHeight / displayHeight)
       const img = await createImageBitmap(result.videoFrame, {
-        resizeQuality: 'pixelated',
-        resizeWidth: resize.width,
-        resizeHeight: resize.height,
+        resizeQuality: 'high',
+        resizeWidth: Math.max(1, Math.round(displayWidth * scale)),
+        resizeHeight: Math.max(1, Math.round(displayHeight * scale)),
       })
       if (signal.aborted || session !== generation) {
         img.close()
         return
       }
-      const thumbnail = { img, seekTime: time, seekBlurTime: time, frameTime: result.frameTime, consumedTime: result.consumedTime }
-      setCache(time, thumbnail)
-      return thumbnail
+      const thumbnail = setCache(time, { img, seekTime: time, seekBlurTime: time, frameTime: result.frameTime, consumedTime: result.consumedTime })
+      return hoverTime === time ? getCache(time) : thumbnail
     }
     catch (error) {
       if (!signal.aborted && session === generation)
@@ -281,7 +331,7 @@ export function useDataThumbnails(
   function pumpBuffer() {
     if (hoverTime !== undefined || !isInited.value)
       return
-    while (pending.size < BUFFER_CONCURRENCY && bufferQueue.length) {
+    while (pending.size < BUFFER_CONCURRENCY && bufferQueue.length && canBuffer(pending.size + 1)) {
       const time = bufferQueue.pop()!
       if (hasCache(time) || pending.has(time))
         continue
@@ -336,7 +386,7 @@ export function useDataThumbnails(
   }
 
   const autoBuffer = async (id: string) => {
-    if (!preferences.value.autoLoadThumbnails || isAutoBufferExecuted.value)
+    if (id !== currentId.value || !preferences.value.autoLoadThumbnails || isAutoBufferExecuted.value)
       return
     const session = generation
     isAutoBufferExecuted.value = true
@@ -353,8 +403,21 @@ export function useDataThumbnails(
     pumpBuffer()
   }
 
+  watch(previewProfile, () => {
+    if (!lastInitialization)
+      return
+    const args = lastInitialization
+    const initialized = initialize(...args)
+    const session = generation
+    void initialized.then(() => {
+      if (session === generation)
+        return autoBuffer(args[0])
+    })
+  }, { flush: 'sync' })
+
   function destory() {
     generation++
+    lastInitialization = undefined
     currentId.value = undefined
     detachHoverAbort?.()
     detachHoverAbort = undefined

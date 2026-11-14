@@ -9,6 +9,21 @@ afterEach(() => {
   vi.resetModules()
 })
 
+it.each([undefined, 'invalid', 720, null])('未设置或无效预览画质 %j 使用自动', async (thumbnailQuality) => {
+  localStorage.setItem('115Master_user_settings', JSON.stringify({ player: { thumbnailQuality } }))
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  expect(usePlayerPreferences().value.thumbnailQuality).toBe('auto')
+})
+
+it.each(['auto', 'high', 'medium', 'low'] as const)('预览画质 %s 保存后可恢复', async (thumbnailQuality) => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  usePlayerPreferences().value.thumbnailQuality = thumbnailQuality === 'auto' ? 'low' : 'auto'
+  usePlayerPreferences().value.thumbnailQuality = thumbnailQuality
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.thumbnailQuality).toBe(thumbnailQuality)
+})
+
 it('默认使用独立进度条布局，保存紧凑布局后可恢复', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const preferences = usePlayerPreferences()

@@ -53,6 +53,7 @@ const meta = preview.meta({
           highSpeedSeekSeconds: 30,
           percentageSeek: 10,
           autoLoadThumbnails: true,
+          thumbnailQuality: 'auto',
           thumbnailsSamplingInterval: 60,
           shortcutsPreference: { actionKeyBindings: {} },
         }
@@ -105,6 +106,32 @@ Controls.test('切换进度条布局并在重新打开设置时保留', async ({
 export const Shortcuts = Default.extend({
   name: '快捷键设置',
   args: { tab: 'shortcuts' },
+})
+
+Default.test('选择预览画质并保存，重新打开设置仍保留所选四档', async ({ canvasElement }) => {
+  const trigger = within(canvasElement).getByRole('button', { name: '打开播放设置' })
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(trigger)
+  let dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+  let quality = within(dialog).getByRole('combobox', { name: '预览画质' })
+  await expect(quality).toHaveValue('auto')
+  await expect(within(quality).getAllByRole('option').map(option => option.textContent)).toEqual(['自动', '高（1080p）', '中（720p）', '低（360p）'])
+  await expect(body.queryByText('自动根据窗口大小选择画质。')).not.toBeInTheDocument()
+  await userEvent.click(within(dialog).getByRole('button', { name: '预览画质帮助' }))
+  await waitFor(() => expect(body.getByText('自动根据窗口大小选择画质。')).toBeVisible())
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(body.queryByText('自动根据窗口大小选择画质。')).not.toBeInTheDocument())
+  for (const value of ['high', 'medium', 'low', 'auto']) {
+    await userEvent.selectOptions(quality, value)
+    await expect(quality).toHaveValue(value)
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.thumbnailQuality).toBe(value))
+    await userEvent.click(within(dialog).getByRole('button', { name: '关闭偏好设置' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(trigger)
+    dialog = await body.findByRole('dialog', { name: '播放器偏好' })
+    quality = within(dialog).getByRole('combobox', { name: '预览画质' })
+    await expect(quality).toHaveValue(value)
+  }
 })
 
 Default.test('键盘选择播放核心后保存，重新打开设置仍保留选择', async ({ canvasElement }) => {

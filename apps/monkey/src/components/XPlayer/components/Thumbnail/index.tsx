@@ -80,6 +80,25 @@ export default defineComponent({
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
+    const retainedFrames = new Map<NonNullable<ThumbnailFrame>, () => void>()
+    watch([thumb.renderImage, videoImage], (frames) => {
+      const current = new Set(frames)
+      for (const frame of current) {
+        if (frame?.retain && !retainedFrames.has(frame))
+          retainedFrames.set(frame, frame.retain())
+      }
+      for (const [frame, release] of retainedFrames) {
+        if (!current.has(frame)) {
+          retainedFrames.delete(frame)
+          release()
+        }
+      }
+    }, { flush: 'sync' })
+    onUnmounted(() => {
+      for (const release of retainedFrames.values())
+        release()
+      retainedFrames.clear()
+    })
     const videoLoading = computed(() => isLoadingPreview.value)
     const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
     const videoLoadingCanvas = shallowRef<HTMLCanvasElement | null>(null)

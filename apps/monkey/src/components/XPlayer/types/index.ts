@@ -15,6 +15,8 @@ export type ThumbnailFrame
   = | {
     /** 缩略图 */
     img: ImageBitmap
+    /** 保留正在使用的位图，返回可重复调用的释放函数；未提供时由调用方管理生命周期。 */
+    retain?: () => () => void
     /** 请求时间 */
     seekTime: number
     /** 经过模糊处理的时间 */

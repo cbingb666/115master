@@ -5,6 +5,7 @@ import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/
 import { Button, Input, ResponsivePanel } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
+import { normalizeThumbnailQuality, THUMBNAIL_QUALITY_OPTIONS } from '@/components/XPlayer/thumbnailQuality'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
@@ -196,6 +197,33 @@ const PlayerPreferences = defineComponent({
             <section>
               <h3 class={preferenceStyles.sectionTitle}>预览图</h3>
               <div class={preferenceStyles.group}>
+                <div class={preferenceStyles.row}>
+                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                    <span>预览画质</span>
+                    <ResponsivePanel title="预览画质帮助" placement="bottom-start">
+                      {{
+                        target: (trigger: ResponsivePanelTrigger) => (
+                          <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
+                            <Icon name={I.QA} size="sm" aria-hidden="true" />
+                          </Button>
+                        ),
+                        default: () => <p class="ui-text-muted p-3 text-sm">自动根据窗口大小选择画质。</p>,
+                      }}
+                    </ResponsivePanel>
+                  </div>
+                  <select
+                    aria-label="预览画质"
+                    class="select select-sm w-30 shrink-0 appearance-none"
+                    value={preferences.value.thumbnailQuality}
+                    onChange={(event) => {
+                      if (event.target instanceof HTMLSelectElement)
+                        preferences.value.thumbnailQuality = normalizeThumbnailQuality(event.target.value)
+                    }}
+                  >
+                    {THUMBNAIL_QUALITY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </div>
+
                 <div class={preferenceStyles.row}>
                   <span class={preferenceStyles.label}>自动缓冲预览图</span>
                   <input
