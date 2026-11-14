@@ -40,6 +40,15 @@ it('通过当前云下载路由解析种子，避开旧路由的 undefined actio
   })
 })
 
+it.each([9, 11, 12] as const)('passes server category %s through paginated task requests', async (stat) => {
+  const { client, get } = createClient(vi.fn().mockImplementation(() => jsonResponse({ state: true, page: 2, count: 0, tasks: [] })))
+  await client.getOfflineTaskLists({ page: 2, stat })
+  expect(get).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+    params: { ac: 'task_lists', page: 2, stat },
+    credentials: 'include',
+  })
+})
+
 describe('offlineApiClient', () => {
   describe('getOfflineDownloadPath', () => {
     it('gets /offine/downpath on webapi with default limit', async () => {

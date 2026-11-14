@@ -23,6 +23,8 @@ export interface OfflineDownloadPath {
 export interface OfflineTaskLists extends OfflineSign {
   /** 页码 */
   page?: number
+  /** 服务端分类：9 失败，11 已完成，12 进行中；缺省查询全部。 */
+  stat?: 9 | 11 | 12
 }
 
 /** 添加单个离线任务 */

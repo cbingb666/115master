@@ -61,12 +61,14 @@ export default defineComponent({
     const panel = () => (
       <OfflineTaskPanel
         key={account.value}
+        category={tasks.category.value}
         read={tasks.read.value}
         mutation={tasks.mutation.value}
         busy={tasks.busy.value || creating.value}
         notice={tasks.notice.value}
         onRefresh={tasks.refresh}
         onPage={tasks.goToPage}
+        onCategory={tasks.setCategory}
         onRemove={tasks.remove}
         onCreate={create}
         onOpenDirectory={(cid) => {

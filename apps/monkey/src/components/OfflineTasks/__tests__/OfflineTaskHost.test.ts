@@ -32,12 +32,14 @@ vi.mock('vue-router', () => ({
 vi.mock('@vueuse/core', () => ({ useMediaQuery: () => desktop }))
 vi.mock('../useOfflineTasks', () => ({
   useOfflineTasks: () => ({
+    category: ref('active'),
     read,
     mutation,
     busy: ref(false),
     notice: ref(''),
     refresh,
     goToPage: vi.fn(async () => {}),
+    setCategory: vi.fn(async () => {}),
     remove: vi.fn(async () => true),
   }),
 }))

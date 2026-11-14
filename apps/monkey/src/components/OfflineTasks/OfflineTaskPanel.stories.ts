@@ -1,6 +1,6 @@
-import type { OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
+import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import { defineComponent, h, shallowRef } from 'vue'
+import { defineComponent, h, shallowRef, toRaw, watch } from 'vue'
 import preview from '../../../.storybook/preview'
 import OfflineTaskPanel from './OfflineTaskPanel'
 
@@ -22,146 +22,201 @@ function task(input: Pick<OfflineTask, 'hash' | 'name' | 'status' | 'move'> & Pa
   }
 }
 
-const page: OfflinePage = {
-  page: 1,
-  pageCount: 3,
-  count: 14,
-  tasks: [
-    task({ hash: 'sample-active', name: '山野四季.mp4', status: 1, move: 0 }),
-    task({ hash: 'sample-finding', name: '开源素材.zip', status: 4, move: 0, percent: 0, rate: 0, peers: 0 }),
-    task({ hash: 'sample-complete', name: '海岸线素材.zip', status: 2, move: 1, percent: 100, rate: 0 }),
-    task({ hash: 'sample-partial', name: '城市速写.zip', status: 2, move: 2, percent: 100, rate: 0 }),
-    task({ hash: 'sample-failed', name: '环境音.flac', status: -1, move: 0, percent: 17, rate: 0 }),
-    task({ hash: 'sample-unknown', name: '待确认任务.zip', status: 9, move: 8, percent: null, rate: null }),
-  ],
+const active = task({ hash: 'sample-active', name: '山野四季.mp4', status: 1, move: 0 })
+const finding = task({ hash: 'sample-finding', name: '开源素材.zip', status: 4, move: 0, percent: 0, rate: 0, peers: 0 })
+const activeSecond = task({ hash: 'sample-active-two', name: '第二页进行中任务.zip', status: 1, move: 0 })
+const complete = task({ hash: 'sample-complete', name: '海岸线素材.zip', status: 2, move: 1, percent: 100, rate: 0 })
+const partial = task({ hash: 'sample-partial', name: '城市速写.zip', status: 2, move: 2, percent: 100, rate: 0 })
+const completeSecond = task({ hash: 'sample-page-two', name: '第二页已保存文件.zip', status: 2, move: 1, percent: 100, rate: 0 })
+const failed = task({ hash: 'sample-failed', name: '环境音.flac', status: -1, move: 0, percent: 17, rate: 0 })
+const displayFailure = task({ hash: 'display-failure', name: '展示状态失败示例', status: 2, move: -1, displayStatus: 'failed', statusText: '示例失败说明', percent: 100, displayPercent: 99 })
+const forbidden = task({ hash: 'display-forbidden', name: '展示状态受限示例', status: -1, move: 0, displayStatus: 'forbidden', statusText: '示例受限说明', percent: 100, displayPercent: 99 })
+const unknown = task({ hash: 'sample-unknown', name: '待确认任务.zip', status: 9, move: 8, percent: null, rate: null })
+const unknownTransfer = task({ hash: 'sample-transfer-unknown', name: '转存待确认.zip', status: 2, move: 9, percent: 100, rate: 0 })
+
+const activePage: OfflinePage = { category: 'active', page: 1, pageCount: 2, count: 3, tasks: [active, finding] }
+const failedPage: OfflinePage = { category: 'failed', page: 1, pageCount: 1, count: 3, tasks: [failed, displayFailure, forbidden] }
+const categoryIds: OfflineCategory[] = ['active', 'completed', 'failed', 'all']
+const labels: Record<OfflineCategory, string> = { active: '进行中', completed: '已完成', failed: '已失败', all: '全部' }
+
+function catalog(): Record<OfflineCategory, OfflinePage[]> {
+  const responses: Record<OfflineCategory, OfflinePage[]> = {
+    active: [activePage, { category: 'active', page: 2, pageCount: 2, count: 3, tasks: [activeSecond] }],
+    completed: [
+      { category: 'completed', page: 1, pageCount: 2, count: 3, tasks: [complete, partial] },
+      { category: 'completed', page: 2, pageCount: 2, count: 3, tasks: [completeSecond] },
+    ],
+    failed: [failedPage],
+    all: [
+      { category: 'all', page: 1, pageCount: 2, count: 11, tasks: [active, finding, failed, displayFailure, forbidden, unknown] },
+      { category: 'all', page: 2, pageCount: 2, count: 11, tasks: [activeSecond, complete, partial, completeSecond, unknownTransfer] },
+    ],
+  }
+  return structuredClone(responses)
 }
 
-const secondPage: OfflinePage = {
-  page: 2,
-  pageCount: 3,
-  count: 14,
-  tasks: [
-    task({ hash: 'sample-page-two', name: '第二页已保存文件.zip', status: 2, move: 1, percent: 100, rate: 0 }),
-    task({ hash: 'sample-transfer-unknown', name: '转存待确认.zip', status: 2, move: 9, percent: 100, rate: 0 }),
-  ],
+type PanelProps = InstanceType<typeof OfflineTaskPanel>['$props']
+
+function fixture(args: PanelProps, report = false) {
+  return defineComponent({
+    setup() {
+      const responses = catalog()
+      const category = shallowRef(args.category)
+      const read = shallowRef<OfflineRead>(args.read)
+      const outcome = shallowRef('尚未操作')
+
+      function install(state: OfflineRead) {
+        const snapshot = state.kind === 'ready' ? state.page : state.kind === 'idle' ? null : state.previous
+        if (snapshot) {
+          const pages = responses[snapshot.category]
+          responses[snapshot.category] = [...pages.filter(item => item.page !== snapshot.page), structuredClone(toRaw(snapshot))].sort((a, b) => a.page - b.page)
+        }
+      }
+      install(args.read)
+      watch(() => args.read, (state) => {
+        install(state)
+        read.value = state
+      })
+      watch(() => args.category, (value) => {
+        category.value = value
+        read.value = { kind: 'ready', page: structuredClone(responses[value][0]) }
+      })
+
+      function accept(value: OfflineCategory, number: number) {
+        const response = responses[value].find(item => item.page === number)
+        if (!response)
+          throw new Error('Story 未提供此分类页')
+        category.value = value
+        read.value = { kind: 'ready', page: structuredClone(response) }
+      }
+
+      async function choose(value: OfflineCategory) {
+        await args.onCategory(value)
+        accept(value, 1)
+        outcome.value = `已加载${labels[value]}第 1 页`
+      }
+
+      async function goToPage(number: number) {
+        await args.onPage(number)
+        accept(category.value, number)
+        outcome.value = `已加载${labels[category.value]}第 ${number} 页`
+      }
+
+      async function remove(snapshot: OfflinePage, hashes: readonly string[]) {
+        if (!await args.onRemove(snapshot, hashes))
+          return false
+        for (const value of categoryIds) {
+          const removed = responses[value].flatMap(item => item.tasks).filter(item => hashes.includes(item.hash)).length
+          responses[value] = responses[value].map(item => ({
+            ...item,
+            count: item.count === null ? null : item.count - removed,
+            tasks: item.tasks.filter(task => !hashes.includes(task.hash)),
+          }))
+        }
+        accept(category.value, snapshot.page)
+        outcome.value = `已移除 ${hashes.length} 条任务，其他分页未改变`
+        return true
+      }
+
+      return () => h('div', { class: 'mx-auto flex h-[44rem] min-h-0 w-full max-w-lg flex-col' }, [
+        h(OfflineTaskPanel, {
+          ...args,
+          category: category.value,
+          read: read.value,
+          onCategory: choose,
+          onPage: goToPage,
+          onRemove: remove,
+        }),
+        report && h('output', { 'aria-label': '任务操作结果', 'class': 'ui-text-muted mt-3 block text-xs' }, outcome.value),
+      ])
+    },
+  })
 }
 
 const defaults = {
-  read: { kind: 'ready', page } satisfies OfflineRead,
+  category: 'active' satisfies OfflineCategory,
+  read: { kind: 'ready', page: activePage } satisfies OfflineRead,
   mutation: { kind: 'idle' } satisfies OfflineMutation,
   busy: false,
   notice: '',
   onRefresh: fn(async () => {}),
-  onPage: fn(async () => {}),
-  onRemove: fn(async () => true),
-}
+  onCategory: fn(async (_category: OfflineCategory) => {}),
+  onPage: fn(async (_page: number) => {}),
+  onRemove: fn(async (_snapshot: OfflinePage, _hashes: readonly string[]) => true),
+} satisfies PanelProps
 
 const meta = preview.meta({
   title: 'App/OfflineTaskPanel',
   component: OfflineTaskPanel,
   tags: ['autodocs', 'test'],
   parameters: {
-    docs: {
-      description: {
-        component: '离线下载任务中心，按当前页分类并查看下载和转存状态。分类数量只表示本页，移除操作保留网盘文件。',
-      },
-    },
+    docs: { description: { component: '离线下载任务中心。分类通过服务端查询，各自分页并显示当前分类的总数；批量移除仅作用于当前分类当前页并保留网盘文件。' } },
   },
   args: defaults,
-  render: args => defineComponent({
-    setup: () => () => h('div', { class: 'mx-auto flex h-[44rem] min-h-0 w-full max-w-lg flex-col' }, [
-      h(OfflineTaskPanel, args),
-    ]),
-  }),
+  render: args => fixture(args),
 })
 
-export const Default = meta.story({ name: '本页任务', args: defaults })
-
+export const Default = meta.story({ name: '进行中的第一页' })
 export const Loading = meta.story({
   name: '首次加载',
-  args: { ...defaults, read: { kind: 'loading', requestedPage: 1, previous: null }, busy: true },
+  args: { read: { kind: 'loading', requestedPage: 1, previous: null }, busy: true },
 })
-
 export const Empty = meta.story({
-  name: '没有任务',
-  args: { ...defaults, read: { kind: 'ready', page: { page: 1, pageCount: 1, count: 0, tasks: [] } } },
+  name: '当前分类没有任务',
+  args: { read: { kind: 'ready', page: { category: 'active', page: 1, pageCount: 1, count: 0, tasks: [] } } },
 })
-
 export const Failed = meta.story({
   name: '加载失败',
-  args: { ...defaults, read: { kind: 'error', requestedPage: 1, previous: null, message: '未能加载任务列表，请重试。', stale: false } },
+  args: { read: { kind: 'error', requestedPage: 1, previous: null, message: '未能加载任务列表，请重试。', stale: false } },
 })
-
 export const RefreshFailed = meta.story({
   name: '刷新失败时保留原页',
-  args: { ...defaults, read: { kind: 'error', requestedPage: 2, previous: page, message: '第 2 页加载失败，仍显示第 1 页。', stale: false } },
+  args: { read: { kind: 'error', requestedPage: 2, previous: activePage, message: '第 2 页加载失败，仍显示第 1 页。', stale: false } },
 })
-
 export const RemovalUncertain = meta.story({
   name: '移除结果待核对',
-  args: { ...defaults, mutation: { kind: 'error', message: '移除结果尚未确认。', uncertain: true } },
+  args: { mutation: { kind: 'error', message: '移除结果尚未确认。', uncertain: true } },
 })
-
 export const Stale = meta.story({
   name: '移除后列表尚未更新',
-  args: { ...defaults, read: { kind: 'error', requestedPage: 1, previous: page, message: '移除已完成，但任务列表刷新失败。', stale: true } },
+  args: { read: { kind: 'error', requestedPage: 1, previous: activePage, message: '移除已完成，但任务列表刷新失败。', stale: true } },
 })
-
 export const Unknown = meta.story({
-  name: '未知状态',
-  args: { ...defaults, read: { kind: 'ready', page: secondPage } },
-})
-
-export const DisplayStatus = meta.story({
-  name: '接口展示状态与原始阶段不同',
+  name: '全部内的未知状态',
   args: {
-    ...defaults,
-    read: {
-      kind: 'ready',
-      page: {
-        page: 1,
-        pageCount: 1,
-        count: 4,
-        tasks: [
-          task({ hash: 'display-failure', name: '展示状态失败示例', status: 2, move: -1, displayStatus: 'failed', statusText: '示例失败说明', percent: 100, displayPercent: 99 }),
-          task({ hash: 'display-forbidden', name: '展示状态受限示例', status: -1, move: 0, displayStatus: 'forbidden', statusText: '示例受限说明', percent: 100, displayPercent: 99 }),
-          task({ hash: 'display-finished', name: '已转存示例', status: 2, move: 1, displayStatus: 'finished', percent: 100, displayPercent: 100 }),
-          task({ hash: 'display-unknown', name: '新展示状态示例', status: 2, move: 1, displayStatus: 'new-status', percent: 100 }),
-        ],
-      },
-    },
+    category: 'all',
+    read: { kind: 'ready', page: { category: 'all', page: 1, pageCount: 1, count: 2, tasks: [unknown, unknownTransfer] } },
   },
 })
+export const DisplayStatus = meta.story({
+  name: '接口展示状态与原始阶段不同',
+  args: { category: 'failed', read: { kind: 'ready', page: failedPage } },
+})
 
-DisplayStatus.test('以接口展示状态分类，展示失败说明并保留行操作和原始进度', async ({ canvasElement }) => {
+DisplayStatus.test('失败分类展示接口说明和原始进度，并保留原始完成阶段的失败行操作', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('tab', { name: /^已失败\s*2/ }))
-  const failed = within(canvas.getByRole('article', { name: '展示状态失败示例' }))
-  await expect(failed.getByText('示例失败说明')).toBeVisible()
-  await expect(failed.queryByText('下载已完成')).not.toBeInTheDocument()
-  await expect(failed.getByRole('button', { name: /^移除$/ })).toBeEnabled()
-  await userEvent.click(failed.getByRole('button', { name: '查看详情' }))
+  await expect(canvas.getByRole('tab', { name: /^已失败\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  const failure = within(canvas.getByRole('article', { name: '展示状态失败示例' }))
+  await expect(failure.getByText('示例失败说明')).toBeVisible()
+  await expect(failure.queryByText('下载已完成')).not.toBeInTheDocument()
+  await expect(failure.getByRole('button', { name: /^移除$/ })).toBeEnabled()
+  await userEvent.click(failure.getByRole('button', { name: '查看详情' }))
   await waitFor(() => expect(canvas.getByText('99%', { exact: true })).toBeVisible())
   await userEvent.click(canvas.getByText('技术信息', { exact: true }))
   await expect(canvas.getByText('percentDone', { exact: true })).toBeVisible()
   await expect(canvas.getByText('100', { exact: true })).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '返回离线下载任务' }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
-  await userEvent.click(canvas.getByRole('tab', { name: /^已完成\s*1/ }))
-  await expect(canvas.getByText('已转存示例')).toBeVisible()
-  await expect(canvas.queryByText('展示状态失败示例')).not.toBeInTheDocument()
-  await expect(canvas.queryByText('新展示状态示例')).not.toBeInTheDocument()
-  await userEvent.click(canvas.getByRole('tab', { name: /^待确认\s*1/ }))
-  await expect(canvas.getByText('新展示状态示例')).toBeVisible()
+  await expect(canvas.getByText('展示状态受限示例')).toBeVisible()
 })
 
 export const LongContent = meta.story({
   name: '长名称与缺失字段',
   args: {
-    ...defaults,
     read: {
       kind: 'ready',
       page: {
+        category: 'active',
         page: 1,
         pageCount: null,
         count: null,
@@ -183,14 +238,13 @@ export const LongContent = meta.story({
     },
   },
 })
-
 export const Overflow = meta.story({
   name: '长列表的详情返回',
   args: {
-    ...defaults,
     read: {
       kind: 'ready',
       page: {
+        category: 'active',
         page: 1,
         pageCount: 1,
         count: 20,
@@ -199,7 +253,6 @@ export const Overflow = meta.story({
     },
   },
 })
-
 Overflow.test('starts details at the top and restores the list scroll and focus on back', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const scroller = canvas.getByRole('tabpanel').closest<HTMLElement>('.ui-navigation-stack__content')
@@ -218,63 +271,37 @@ Overflow.test('starts details at the top and restores the list scroll and focus 
 })
 
 export const Behavior = meta.story({
-  name: '分页与移除交互',
+  name: '服务端分类分页与移除交互',
   parameters: { controls: { disable: true } },
-  render: () => defineComponent({
-    setup() {
-      const read = shallowRef<OfflineRead>({ kind: 'ready', page: structuredClone(page) })
-      const outcome = shallowRef('尚未操作')
-
-      async function goToPage(number: number) {
-        read.value = { kind: 'ready', page: structuredClone(number === 2 ? secondPage : page) }
-        outcome.value = `已加载第 ${number} 页`
-      }
-
-      async function remove(snapshot: OfflinePage, hashes: readonly string[]) {
-        read.value = {
-          kind: 'ready',
-          page: {
-            ...snapshot,
-            count: snapshot.count === null ? null : snapshot.count - hashes.length,
-            tasks: snapshot.tasks.filter(item => !hashes.includes(item.hash)),
-          },
-        }
-        outcome.value = `已移除 ${hashes.length} 条任务，其他分页未改变`
-        return true
-      }
-
-      return () => h('div', { class: 'mx-auto flex h-[44rem] min-h-0 w-full max-w-lg flex-col' }, [
-        h(OfflineTaskPanel, {
-          read: read.value,
-          mutation: { kind: 'idle' },
-          busy: false,
-          notice: '',
-          onRefresh: async () => { outcome.value = '已刷新本页' },
-          onPage: goToPage,
-          onRemove: remove,
-        }),
-        h('output', { 'aria-label': '任务操作结果', 'class': 'ui-text-muted mt-3 block text-xs' }, outcome.value),
-      ])
-    },
-  }),
+  render: args => fixture(args, true),
 })
 
-Behavior.test('keeps page-local counts and allows paging through an empty category', async ({ canvasElement }) => {
+Behavior.test('分类查询能获取混合当前页之外的已完成任务，并显示分类总数', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByRole('tab', { name: /^进行中\s*2/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*2/ })).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^已失败\s*1/ })).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^待确认\s*1/ })).toBeVisible()
-  await expect(canvas.getByText('任务总数 14 条')).toBeVisible()
+  await userEvent.click(canvas.getByRole('tab', { name: /^全部/ }))
+  await expect(canvas.queryByText('海岸线素材.zip')).not.toBeInTheDocument()
+  await expect(canvas.getByRole('tab', { name: /^全部\s*11/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已完成' })).toBeVisible()
+  await userEvent.click(canvas.getByRole('tab', { name: '已完成' }))
+  await expect(canvas.getByText('海岸线素材.zip')).toBeVisible()
+  await expect(canvas.getByText('城市速写.zip')).toBeVisible()
+  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getAllByRole('article')).toHaveLength(2)
+  await expect(canvas.getByRole('tab', { name: '已失败' })).toBeVisible()
+  await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已加载已完成第 1 页')
   await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
-  await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已加载第 2 页')
-  await expect(canvas.getByRole('tab', { name: /^进行中\s*0/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(canvas.getByText('本页没有此状态的任务，可切换分类或翻页。')).toBeVisible()
-  await expect(canvas.getByText('任务总数 14 条')).toBeVisible()
-  await expect(canvas.getByRole('button', { name: '下一页' })).toBeEnabled()
-  await expect(canvas.queryByText('山野四季.mp4')).not.toBeInTheDocument()
-  await userEvent.click(canvas.getByRole('button', { name: '上一页' }))
-  await expect(canvas.getByText('山野四季.mp4')).toBeVisible()
+  await expect(canvas.getByText('第二页已保存文件.zip')).toBeVisible()
+  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+})
+
+Behavior.test('分类切换回到该分类第一页，页码和结果不沿用上一分类', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
+  await expect(canvas.getByText('第二页进行中任务.zip')).toBeVisible()
+  await userEvent.click(canvas.getByRole('tab', { name: /^已完成/ }))
+  await expect(canvas.getByText('海岸线素材.zip')).toBeVisible()
+  await expect(canvas.queryByText('第二页已保存文件.zip')).not.toBeInTheDocument()
+  await expect(canvas.getByRole('button', { name: '上一页' })).toBeDisabled()
 })
 
 Behavior.test('returns from task details to the same category and page', async ({ canvasElement }) => {
@@ -282,25 +309,26 @@ Behavior.test('returns from task details to the same category and page', async (
   await userEvent.click(canvas.getByRole('tab', { name: /^已完成/ }))
   await expect(canvas.getByText('城市速写.zip')).toBeVisible()
   await expect(canvas.getByText('部分转存')).toBeVisible()
-  await userEvent.click(canvas.getByRole('button', { name: /查看详情.*城市速写|城市速写.*查看详情|^城市速写.zip$/ }))
+  await userEvent.click(canvas.getByRole('button', { name: /^城市速写.zip$/ }))
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
   await userEvent.click(canvas.getByText('技术信息', { exact: true }))
   await expect(canvas.getByText('sample-partial', { exact: true })).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: /返回.*离线下载任务/ }))
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*2/ })).toHaveAttribute('aria-selected', 'true')
-  await waitFor(() => expect(canvas.getByRole('button', { name: '城市速写.zip' })).toBeVisible())
+  await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('button', { name: /^城市速写.zip$/ })).toBeVisible()
 })
 
-Behavior.test('moves between categories with the keyboard', async ({ canvasElement }) => {
+Behavior.test('moves between server categories with the keyboard', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const active = canvas.getByRole('tab', { name: /^进行中/ })
   active.focus()
   await userEvent.keyboard('{ArrowRight}')
   const completed = canvas.getByRole('tab', { name: /^已完成/ })
   await expect(completed).toHaveFocus()
-  await expect(completed).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(completed).toHaveAttribute('aria-selected', 'true'))
   await userEvent.keyboard('{End}')
-  await expect(canvas.getByRole('tab', { name: /^待确认/ })).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: /^全部/ })).toHaveFocus()
   await userEvent.keyboard('{Home}')
   await expect(active).toHaveFocus()
 })
@@ -314,12 +342,12 @@ Behavior.test('returns to the list after removing the task shown in details', as
   const dialog = within(await body.findByRole('dialog', { name: '移除离线下载任务' }))
   await waitFor(() => expect(dialog.getByRole('button', { name: '确认移除' })).toBeVisible())
   await userEvent.click(dialog.getByRole('button', { name: '确认移除' }))
-  await waitFor(() => expect(canvas.getByRole('heading', { name: '离线下载任务', level: 2 })).toBeVisible())
+  await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
   await expect(canvas.queryByRole('button', { name: '山野四季.mp4' })).not.toBeInTheDocument()
   await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已移除 1 条任务')
 })
 
-Behavior.test('removes only this page transferred tasks after confirmation', async ({ canvasElement }) => {
+Behavior.test('removes only transferred tasks on the current category page after confirmation', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const body = within(canvasElement.ownerDocument.body)
   await userEvent.click(canvas.getByRole('tab', { name: /^已完成/ }))
@@ -328,7 +356,7 @@ Behavior.test('removes only this page transferred tasks after confirmation', asy
   await waitFor(() => expect(confirmation.getByText(/文件.*保留|保留.*文件/)).toBeVisible())
   await userEvent.click(confirmation.getByRole('button', { name: '取消' }))
   await waitFor(() => expect(body.queryByRole('dialog')).not.toBeInTheDocument())
-  await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('尚未操作')
+  await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已加载已完成第 1 页')
   await expect(canvas.getByText('海岸线素材.zip')).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '移除本页已转存任务' }))
   const confirmed = within(await body.findByRole('dialog'))
@@ -336,12 +364,15 @@ Behavior.test('removes only this page transferred tasks after confirmation', asy
   await waitFor(() => expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已移除 1 条任务，其他分页未改变'))
   await expect(canvas.queryByText('海岸线素材.zip')).not.toBeInTheDocument()
   await expect(canvas.getByText('城市速写.zip')).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*1/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: /^已完成\s*2/ })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
+  await expect(canvas.getByText('第二页已保存文件.zip')).toBeVisible()
 })
 
-Unknown.test('keeps unknown transfer codes separate from finished tasks', async ({ canvasElement }) => {
+Unknown.test('keeps unknown states visible in the all category without a completed cleanup action', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('tab', { name: /^待确认\s*1/ }))
+  await expect(canvas.getByRole('tab', { name: /^全部\s*2/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByText('待确认任务.zip')).toBeVisible()
   await expect(canvas.getByText('转存待确认.zip')).toBeVisible()
   await expect(canvas.queryByRole('button', { name: '移除本页已转存任务' })).not.toBeInTheDocument()
 })
@@ -375,9 +406,9 @@ LongContent.test('keeps long names and missing metadata usable on a narrow scree
   try {
     await browser.viewport(360, 800)
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('tab', { name: /^进行中\s*1/ })).toBeVisible()
+    await expect(canvas.getByRole('tab', { name: /^进行中/ })).toBeVisible()
     await expect(canvas.getByRole('button', { name: /查看详情/ })).toBeVisible()
-    await expect(canvas.getByText('任务总数暂不可用')).toBeVisible()
+    await expect(canvas.getByText(/总数暂不可用/)).toBeVisible()
     await expect(canvas.getByRole('button', { name: '下一页' })).toBeDisabled()
     expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   }

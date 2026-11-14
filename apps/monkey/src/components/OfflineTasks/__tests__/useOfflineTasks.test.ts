@@ -43,7 +43,7 @@ function setup() {
   const account = ref('sample-account')
   const enabled = ref(true)
   const offline = {
-    getOfflineTaskLists: vi.fn(async (_input?: { page?: number }): Promise<unknown> => page()),
+    getOfflineTaskLists: vi.fn(async (_input?: { page?: number, stat?: 9 | 11 | 12 }): Promise<unknown> => page()),
     getOfflineSpace: vi.fn(async (): Promise<unknown> => ({ state: true, sign: 'sample-sign', time: 1700000000 })),
     postOfflineTaskDel: vi.fn(async (_input: { [key: `hash[${number}]`]: string, sign: string, time: number, flag?: 0 | 1 }): Promise<unknown> => ({ state: true })),
   }
@@ -90,6 +90,81 @@ it('normalizes task fields and uses count instead of undocumented total', async 
     peers: 3,
     leftTime: -1,
   })
+})
+
+it('queries completed tasks globally from page one instead of filtering the current mixed page', async () => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(5, [task('recent-failure', -1)], 9))
+  await center.goToPage(5)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(1, [task('older-completed', 2, 1)], 2), count: 3 })
+  await center.setCategory('completed')
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 1, stat: 11 })
+  expect(center.category.value).toBe('completed')
+  expect(await loaded(center)).toMatchObject({ category: 'completed', page: 1, pageCount: 2, count: 3 })
+  expect((await loaded(center)).tasks[0]?.hash).toBe('older-completed')
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(2, [task('next-completed', 2, 1)], 2), count: 3 })
+  await center.goToPage(2)
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 2, stat: 11 })
+})
+
+it('discards a late result from an earlier category and clears rows while switching', async () => {
+  const center = setup()
+  await loaded(center)
+  const completed = deferred<unknown>()
+  const failed = deferred<unknown>()
+  center.offline.getOfflineTaskLists.mockReturnValueOnce(completed.promise).mockReturnValueOnce(failed.promise)
+  const old = center.setCategory('completed')
+  expect(previous(center)).toBeNull()
+  const current = center.setCategory('failed')
+  failed.resolve(page(1, [task('current-failed', -1)]))
+  await current
+  completed.resolve(page(1, [task('late-completed', 2, 1)]))
+  await old
+  expect(center.category.value).toBe('failed')
+  expect((await loaded(center)).tasks[0]?.hash).toBe('current-failed')
+})
+
+it('retries a failed category query without showing rows or counts from the previous category', async () => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例分类请求失败'))
+  await center.setCategory('completed')
+  expect(center.read.value).toMatchObject({ kind: 'error', previous: null, requestedPage: 1 })
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [task('completed-after-retry', 2, 1)]))
+  await center.refresh()
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 1, stat: 11 })
+  expect((await loaded(center)).category).toBe('completed')
+})
+
+it('rejects removal consent from another category snapshot', async () => {
+  const center = setup()
+  const old = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [task('completed', 2, 1)]))
+  await center.setCategory('completed')
+  expect(await center.remove(old, ['sample-hash'])).toBe(false)
+  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
+})
+
+it('does not switch categories while an acknowledged removal is pending', async () => {
+  const center = setup()
+  const snapshot = await loaded(center)
+  const deletion = deferred<unknown>()
+  center.offline.postOfflineTaskDel.mockReturnValueOnce(deletion.promise)
+  const removing = center.remove(snapshot, ['sample-hash'])
+  await vi.waitFor(() => expect(center.offline.postOfflineTaskDel).toHaveBeenCalledOnce())
+  await center.setCategory('completed')
+  expect(center.category.value).toBe('active')
+  deletion.resolve({ state: true })
+  await removing
+})
+
+it('queries the unfiltered list only for all tasks', async () => {
+  const center = setup()
+  await loaded(center)
+  await center.setCategory('all')
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 1 })
+  expect((await loaded(center)).category).toBe('all')
 })
 
 it('preserves display status, server explanation and display progress independently from raw progress', async () => {
@@ -287,7 +362,7 @@ it('reloads the last valid page once after removing the previous last page', asy
   center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, [], 2)).mockResolvedValueOnce(page(2, [task('remaining')], 2))
   expect(await center.remove(accepted, ['last'])).toBe(true)
   expect((await loaded(center)).page).toBe(2)
-  expect(center.offline.getOfflineTaskLists.mock.calls.slice(-2)).toEqual([[{ page: 3 }], [{ page: 2 }]])
+  expect(center.offline.getOfflineTaskLists.mock.calls.slice(-2)).toEqual([[{ page: 3, stat: 12 }], [{ page: 2, stat: 12 }]])
 })
 
 it('invalidates pending reads before deletion so old rows cannot reappear', async () => {

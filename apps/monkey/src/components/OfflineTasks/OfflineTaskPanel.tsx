@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import type { OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
+import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import { Button, Empty, NavigationStack, Progress, scrollbar, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
@@ -9,11 +9,10 @@ const categories = [
   { id: 'active', label: '进行中' },
   { id: 'completed', label: '已完成' },
   { id: 'failed', label: '已失败' },
-  { id: 'unknown', label: '待确认' },
-] as const
-type Category = typeof categories[number]['id']
+  { id: 'all', label: '全部' },
+] as const satisfies readonly { id: OfflineCategory, label: string }[]
 
-function category(task: OfflineTask): Category {
+function category(task: OfflineTask): 'active' | 'completed' | 'failed' | 'unknown' {
   if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden')
     return 'failed'
   if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
@@ -49,12 +48,14 @@ function transfer(task: OfflineTask) {
 const OfflineTaskPanel = defineComponent({
   name: 'OfflineTaskPanel',
   props: {
+    category: { type: String as PropType<OfflineCategory>, required: true },
     read: { type: Object as PropType<OfflineRead>, required: true },
     mutation: { type: Object as PropType<OfflineMutation>, required: true },
     busy: { type: Boolean, default: false },
     notice: { type: String, default: '' },
     onRefresh: { type: Function as PropType<() => Promise<void>>, required: true },
     onPage: { type: Function as PropType<(page: number) => Promise<void>>, required: true },
+    onCategory: { type: Function as PropType<(category: OfflineCategory) => Promise<void>>, required: true },
     onRemove: { type: Function as PropType<(snapshot: OfflinePage, hashes: readonly string[]) => Promise<boolean>>, required: true },
   },
   emits: {
@@ -65,7 +66,7 @@ const OfflineTaskPanel = defineComponent({
   },
   setup(props, { emit }) {
     const modal = useModal()
-    const tab = ref<Category>('active')
+    const tab = computed(() => props.category)
     const selected = ref<OfflineTask | null>(null)
     const scroll = ref<HTMLElement>()
     const id = useId()
@@ -74,14 +75,14 @@ const OfflineTaskPanel = defineComponent({
     let restoring = false
     let confirming = false
     const snapshot = computed(() => props.read.kind === 'ready' ? props.read.page : props.read.kind === 'loading' || props.read.kind === 'error' ? props.read.previous : null)
-    const items = computed(() => snapshot.value?.tasks.filter(task => category(task) === tab.value) ?? [])
+    const items = computed(() => snapshot.value?.tasks ?? [])
     const stale = computed(() => props.read.kind === 'error' && props.read.stale)
     const blocked = computed(() => props.busy || stale.value || (props.mutation.kind === 'error' && props.mutation.uncertain))
-    const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? task.status === 2 && task.move === 1 : tab.value === 'failed'))
+    const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' && task.status === 2 && task.move === 1 : tab.value === 'failed' && category(task) === 'failed'))
     const size = (value: number | null) => value === null ? '大小未知' : value === 0 ? '0 B' : format.fileSize(value)
     const rate = (value: number | null) => value === null ? '速度暂不可用' : `${value === 0 ? '0 B' : format.fileSize(value)}/s`
 
-    watch(() => snapshot.value?.page, () => {
+    watch([() => snapshot.value?.category, () => snapshot.value?.page], () => {
       position = 0
       const target = scroll.value?.closest<HTMLElement>('.ui-navigation-stack__content')
       if (target)
@@ -137,7 +138,7 @@ const OfflineTaskPanel = defineComponent({
         const confirmed = await modal.confirm({
           title: batchRemoval ? '移除本页任务' : '移除离线下载任务',
           content: () => [
-            h('p', batchRemoval ? `仅移除第 ${page.page} 页中已选定的 ${hashes.length} 条${tab.value === 'completed' ? '已转存' : '已失败'}任务，其他任务不受影响。` : `确定移除“${tasks[0].name}”吗？`),
+            h('p', batchRemoval ? `仅移除${page.category === 'completed' ? '已完成' : '已失败'}分类第 ${page.page} 页中已选定的 ${hashes.length} 条${page.category === 'completed' ? '已转存' : '已失败'}任务，其他任务不受影响。` : `确定移除“${tasks[0].name}”吗？`),
             incomplete && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
             h('p', { class: 'ui-text-muted mt-2 text-sm' }, '已保存到网盘的文件会保留。'),
           ],
@@ -162,7 +163,9 @@ const OfflineTaskPanel = defineComponent({
       if (target === undefined)
         return
       event.preventDefault()
-      tab.value = categories[target].id
+      if (props.mutation.kind === 'pending')
+        return
+      void props.onCategory(categories[target].id)
       position = 0
       ;(event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
     }
@@ -304,7 +307,6 @@ const OfflineTaskPanel = defineComponent({
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <h3 class="font-medium">任务列表</h3>
-                  <span class="ui-text-muted text-xs">分类仅筛选当前页</span>
                 </div>
                 <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-2 rounded-xl sm:grid-cols-4" role="tablist" aria-label="任务状态">
                   {categories.map((option, index) => (
@@ -315,10 +317,11 @@ const OfflineTaskPanel = defineComponent({
                       role="tab"
                       aria-selected={tab.value === option.id}
                       aria-controls={`${id}-panel`}
+                      disabled={props.mutation.kind === 'pending'}
                       class={['tab min-w-0 gap-1 rounded-lg px-1 text-xs sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 text-primary font-medium' : 'ui-text-muted hover:text-base-content']}
                       onKeydown={event => navigate(event, index)}
                       onClick={() => {
-                        tab.value = option.id
+                        void props.onCategory(option.id)
                         position = 0
                         const target = scroll.value?.closest<HTMLElement>('.ui-navigation-stack__content')
                         if (target)
@@ -326,7 +329,7 @@ const OfflineTaskPanel = defineComponent({
                       }}
                     >
                       {option.label}
-                      <span class={['badge badge-sm rounded-lg border-0 font-normal text-inherit tabular-nums', tab.value === option.id ? 'bg-primary/15' : 'bg-base-content/5']}>{snapshot.value ? snapshot.value.tasks.filter(task => category(task) === option.id).length : '—'}</span>
+                      {tab.value === option.id && <span class="badge badge-sm bg-primary/15 rounded-lg border-0 font-normal text-inherit tabular-nums">{snapshot.value?.count ?? '—'}</span>}
                     </button>
                   ))}
                 </div>
@@ -344,13 +347,13 @@ const OfflineTaskPanel = defineComponent({
                 )}
                 {feedback()}
                 <div ref={scroll} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['min-w-0', ...scrollbar()]}>
-                  {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.tasks.length ? '本页没有此状态的任务，可切换分类或翻页。' : snapshot.value.count === 0 ? '暂无离线下载任务' : '本页暂无任务'} size="lg" class="py-8" />)}
+                  {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.count === 0 ? tab.value === 'all' ? '暂无离线下载任务' : `暂无${categories.find(option => option.id === tab.value)?.label}任务` : '本页暂无任务'} size="lg" class="py-8" />)}
                 </div>
                 {snapshot.value && (
                   <footer class="border-base-content/10 flex flex-col gap-3 border-t pt-2">
                     <div class="ui-text-muted flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span>{`本页 ${snapshot.value.tasks.length} 条 · 当前分类 ${items.value.length} 条`}</span>
-                      <span>{snapshot.value.count === null ? '任务总数暂不可用' : `任务总数 ${snapshot.value.count} 条`}</span>
+                      <span>{`本页 ${snapshot.value.tasks.length} 条`}</span>
+                      <span>{snapshot.value.count === null ? '分类总数暂不可用' : `${categories.find(option => option.id === tab.value)?.label}共 ${snapshot.value.count} 条`}</span>
                     </div>
                     <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
                       <Button variant="ghost" size="sm" class="sm:rounded-lg" disabled={props.busy || snapshot.value.page <= 1} onClick={() => snapshot.value && props.onPage(snapshot.value.page - 1)}>上一页</Button>

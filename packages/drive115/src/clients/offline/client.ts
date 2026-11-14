@@ -57,7 +57,7 @@ export class OfflineApiClient extends BaseApiClient {
   }
 
   /** 获取当前云下载任务列表（用于核对不确定的提交结果）。 */
-  async getOfflineTaskLists(data: Pick<Req.OfflineTaskLists, 'page'> = {}): Promise<Drive115Response<Res.OfflineTaskLists>> {
+  async getOfflineTaskLists(data: Pick<Req.OfflineTaskLists, 'page' | 'stat'> = {}): Promise<Drive115Response<Res.OfflineTaskLists>> {
     return this.handle<Res.OfflineTaskLists>(
       this.fetchRequest.get(
         new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,

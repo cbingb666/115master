@@ -21,7 +21,12 @@ export interface OfflineTask {
   leftTime: number | null
 }
 
+export type OfflineCategory = 'active' | 'completed' | 'failed' | 'all'
+
+const filters = { active: 12, completed: 11, failed: 9 } as const
+
 export interface OfflinePage {
+  category: OfflineCategory
   page: number
   pageCount: number | null
   count: number | null
@@ -114,7 +119,7 @@ function parseTask(value: unknown): OfflineTask {
   }
 }
 
-function parsePage(value: unknown, requestedPage: number): OfflinePage {
+function parsePage(value: unknown, requestedPage: number, category: OfflineCategory): OfflinePage {
   const raw = success(value, '未能加载离线下载任务，请重试')
   const page = integer(raw.page)
   if (page === null || page < 1 || page !== requestedPage || !Array.isArray(raw.tasks))
@@ -131,6 +136,7 @@ function parsePage(value: unknown, requestedPage: number): OfflinePage {
   if (!tasks.length && count !== null && count > 0 && (pages === null || page <= Math.max(1, pages)))
     throw new Error(`第 ${page} 页未返回任务，与接口分页信息不一致。请刷新后重试。`)
   return {
+    category,
     page,
     pageCount: pages === 0 && page === 1 ? 1 : pages,
     count: count !== null && count >= 0 ? count : null,
@@ -148,6 +154,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
   const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
   const notice = shallowRef('')
   const writing = shallowRef(false)
+  const category = shallowRef<OfflineCategory>('active')
   let epoch = 0
   let request = 0
   let disposed = false
@@ -168,12 +175,15 @@ export function useOfflineTasks({ account, enabled, offline }: {
       return false
     const session = epoch
     const id = ++request
-    const previous = accepted()
+    const selection = category.value
+    const acceptedPage = accepted()
+    const previous = acceptedPage?.category === selection ? acceptedPage : null
     let targetPage = page
     read.value = { kind: 'loading', requestedPage: page, previous }
-    const current = () => live(session) && id === request
+    const current = () => live(session) && id === request && category.value === selection
+    const query = (page: number) => selection === 'all' ? { page } : { page, stat: filters[selection] }
     try {
-      let result = parsePage(await offline.getOfflineTaskLists({ page }), page)
+      let result = parsePage(await offline.getOfflineTaskLists(query(page)), page, selection)
       if (!current())
         return false
       if (result.pageCount !== null && result.page > result.pageCount) {
@@ -181,7 +191,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
           throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
         const lastPage = Math.max(1, result.pageCount)
         targetPage = lastPage
-        result = parsePage(await offline.getOfflineTaskLists({ page: lastPage }), lastPage)
+        result = parsePage(await offline.getOfflineTaskLists(query(lastPage)), lastPage, selection)
         if (!current())
           return false
         if (result.pageCount !== null && result.page > result.pageCount)
@@ -218,9 +228,19 @@ export function useOfflineTasks({ account, enabled, offline }: {
     await load(page)
   }
 
+  async function setCategory(selection: OfflineCategory) {
+    if (writing.value || disposed || selection === category.value)
+      return
+    category.value = selection
+    ++request
+    read.value = { kind: 'idle' }
+    notice.value = ''
+    await load(1)
+  }
+
   async function remove(snapshot: OfflinePage, hashes: readonly string[]): Promise<boolean> {
     const readState = read.value
-    if (writing.value || uncertain || dirty || readState.kind === 'loading' || !live(epoch) || snapshot !== accepted())
+    if (writing.value || uncertain || dirty || readState.kind === 'loading' || !live(epoch) || snapshot !== accepted() || snapshot.category !== category.value)
       return false
     const selected = [...new Set(hashes)]
     if (!selected.length || selected.some(hash => !snapshot.tasks.some(task => task.hash === hash)))
@@ -290,6 +310,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     const changedAccount = !previous || uid !== previous[0]
     if (changedAccount || !open) {
+      category.value = 'active'
       read.value = { kind: 'idle' }
       mutation.value = { kind: 'idle' }
       notice.value = ''
@@ -311,8 +332,10 @@ export function useOfflineTasks({ account, enabled, offline }: {
     mutation: computed(() => mutation.value),
     busy: computed(() => writing.value || read.value.kind === 'loading'),
     notice: computed(() => notice.value),
+    category: computed(() => category.value),
     refresh,
     goToPage,
+    setCategory,
     remove,
   }
 }
