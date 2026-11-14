@@ -1,21 +1,3 @@
-.shade {
-  height: min(50%, 16rem);
-  background-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 0.62) 0%,
-    rgb(0 0 0 / 0.59) 10%,
-    rgb(0 0 0 / 0.508) 20%,
-    rgb(0 0 0 / 0.395) 30%,
-    rgb(0 0 0 / 0.279) 40%,
-    rgb(0 0 0 / 0.178) 50%,
-    rgb(0 0 0 / 0.102) 60%,
-    rgb(0 0 0 / 0.054) 70%,
-    rgb(0 0 0 / 0.019) 80%,
-    rgb(0 0 0 / 0.003) 90%,
-    rgb(0 0 0 / 0) 100%
-  );
-}
-
 .headerInfo {
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
 }

@@ -1,8 +1,7 @@
 import type { SlotsType, VNodeChild } from 'vue'
-import { defineComponent, Transition } from 'vue'
+import { defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { clsx } from '@/utils/clsx'
-import controlLayerStyles from './Controls.module.css'
 
 export default defineComponent({
   name: 'Controls',
@@ -18,26 +17,12 @@ export default defineComponent({
         'transition-all duration-500 ease-[var(--ui-ease-standard)]',
         'data-[mask="true"]:bg-black/50',
       ],
-      shade: ['absolute inset-x-0', controlLayerStyles.shade],
     })
 
-    const { controls, progressBar } = usePlayerContext()
+    const { progressBar } = usePlayerContext()
 
     return () => (
       <div class={styles.root} data-mask={progressBar.isLongPressDragging.value}>
-        <Transition
-          enterActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-enter)]"
-          leaveActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-exit)]"
-          enterFromClass="opacity-0"
-          leaveToClass="opacity-0"
-        >
-          {controls.visible.value && (
-            <div aria-hidden="true" class="pointer-events-none absolute inset-0" data-app-player-control-backdrop="">
-              <div class={[styles.shade, 'top-0']} />
-              <div class={[styles.shade, 'bottom-0 rotate-180']} />
-            </div>
-          )}
-        </Transition>
         {slots.default?.()}
       </div>
     )
