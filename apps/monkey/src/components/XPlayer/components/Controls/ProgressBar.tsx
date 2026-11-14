@@ -12,29 +12,26 @@ export default defineComponent({
       progressBar: {
         root: [
           'relative',
-          'group',
           'hidden',
           'data-[canplay=true]:block',
         ],
-        wrapper: 'relative cursor-pointer py-4',
+        wrapper: 'relative flex h-10 cursor-pointer items-center',
         track:
           [
-            'h-2',
+            'h-2 w-full',
             'relative',
-            'transition-[height]',
-            'duration-100',
-            'ease-[var(--ui-ease-linear)]',
             'rounded-full',
             'overflow-hidden',
-            'bg-white/25',
-            'shadow-[0_0_1px_rgba(0,0,0,0.1),0_0_32px_rgba(0,0,0,0.1)]',
+            'bg-[rgb(40_40_46_/0.65)]',
+            'backdrop-blur-md',
+            'shadow-[0_1px_3px_rgb(0_0_0_/0.24)]',
           ],
       },
       thumb: {
         current:
-          'absolute h-full w-full origin-left bg-white/95 transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
+          'absolute h-full w-full origin-left rounded-full bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
         dragging: 'transition-none',
-        hover: 'pointer-events-none absolute h-full w-full origin-left bg-white/15',
+        hover: 'pointer-events-none absolute h-full w-full origin-left rounded-full bg-white/25',
       },
     })
 

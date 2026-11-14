@@ -8,11 +8,18 @@ import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { useProgressBar } from '../../hooks/useProgressBar'
 import ProgressBar from './ProgressBar'
 
-const meta = preview.type<{ args: { uncached: boolean } }>().meta({
+const backgrounds = {
+  dark: 'bg-black',
+  bright: 'bg-white',
+  colorful: 'bg-[linear-gradient(110deg,#facc15,#22d3ee,#f43f5e,#4338ca)]',
+  contrast: 'bg-[repeating-linear-gradient(110deg,#fff_0px,#fff_20px,#171717_20px,#171717_40px)]',
+}
+
+const meta = preview.type<{ args: { uncached: boolean, background: keyof typeof backgrounds } }>().meta({
   title: 'UI/XPlayer/ProgressBar',
   component: ProgressBar,
   tags: ['autodocs', 'test'],
-  args: { uncached: false },
+  args: { uncached: false, background: 'dark' },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '播放进度条：悬停查看预览画面，拖动后跳转到预览位置。缩略图与加载圆环共用画布，仅在预览加载期间持续绘制动画。' } },
@@ -59,18 +66,24 @@ const meta = preview.type<{ args: { uncached: boolean } }>().meta({
         for (const bitmap of bitmaps.values())
           void bitmap.then(image => image.close())
       })
-      return { seekTime, rootRef }
+      return { args, backgrounds, seekTime, rootRef }
     },
     template: `
-      <div ref="rootRef" data-app-player class="flex min-h-96 flex-col justify-end rounded-3xl bg-neutral p-8">
+      <div ref="rootRef" data-app-player class="flex min-h-96 flex-col justify-end rounded-3xl p-8" :class="backgrounds[args.background]">
         <ProgressBar />
-        <output aria-label="播放位置" class="text-white">{{ seekTime }}</output>
+        <output aria-label="播放位置" class="self-start rounded bg-black/70 px-2 text-white">{{ seekTime }}</output>
       </div>
     `,
   }),
 })
 
 export const Default = meta.story({ name: '悬停与拖动预览' })
+
+export const BrightBackground = meta.story({ name: '高亮画面', args: { background: 'bright' } })
+
+export const ColorfulBackground = meta.story({ name: '鲜艳画面', args: { background: 'colorful' } })
+
+export const ContrastBackground = meta.story({ name: '明暗交错画面', args: { background: 'contrast' } })
 
 Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
