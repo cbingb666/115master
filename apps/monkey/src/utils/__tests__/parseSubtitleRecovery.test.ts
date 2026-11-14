@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import cases from '../fixtures/corpus/recovery.json'
-import { parseSubtitlePreview } from '../parseSubtitlePreview'
+import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
+import cases from './fixtures/subtitles/recovery.json'
 
 describe('recoverable subtitle syntax from upstream tests', () => {
   it.each(cases)('recovers timings and dialogue for $name', ({ text, format, expected }) => {

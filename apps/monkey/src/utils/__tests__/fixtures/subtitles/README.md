@@ -1,6 +1,6 @@
 # 公开字幕回归样本
 
-`cases.json` 固定上游提交、来源路径、SHA256、预期时间和纯文本。样本保留原始字节，包括 BOM、CR 和 CRLF。运行 `pnpm --filter @115master/monkey test src/components/SubtitlePreview/__tests__/parseSubtitleCorpus.test.ts`。
+`cases.json` 固定上游提交、来源路径、SHA256、预期时间和纯文本。样本保留原始字节，包括 BOM、CR 和 CRLF。运行 `pnpm --filter @115master/monkey test src/utils/__tests__/parseSubtitleCorpus.test.ts`。
 
 WPT 样本依据固定提交中同目录相邻 HTML 的断言和原始字幕人工核对。ids 与 ids-across-style-block 的 HTML 只断言数量和 ID，正文和时间按字幕原文核对。预览会去掉正文首尾空白，因此 whitespace-chars 的期望正文也去掉首尾空白。stylesheets 的 HTML 没有 cue 断言，该文件的两条正文按文件内容人工核对。SubtitleEdit 和 libass 的短样本按文件中的 Dialogue 或时间区间人工核对。未用解析器输出生成期望。
 
