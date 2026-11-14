@@ -56,7 +56,13 @@ export default defineComponent({
     /** 画布 */
     const thumbnailCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const videoCanvas = shallowRef<HTMLCanvasElement | null>(null)
+    const motionElement = shallowRef<HTMLElement | null>(null)
     const videoPreviewHost = computed(() => refs.rootRef.value?.querySelector<HTMLElement>('[data-app-player-scrub-preview-host]'))
+    const captionOnly = computed<boolean>((previous) => {
+      if (!props.visible)
+        return previous ?? false
+      return progressBar.isDragging.value || progressBar.isSeeking.value
+    })
 
     /** 容器 */
     const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
@@ -66,9 +72,9 @@ export default defineComponent({
 
     /** 是否显示 */
     const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
-    const hoverImageVisible = computed(() => boxVisible.value && !progressBar.isDragging.value && !progressBar.isSeeking.value)
+    const hoverImageVisible = computed(() => boxVisible.value && !captionOnly.value)
     const reducedMotion = useReducedMotion()
-    const { motionElement, isPresented } = usePreviewMotion()
+    const { isPresented } = usePreviewMotion()
 
     /** 当前预览是否正在加载 */
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
@@ -143,7 +149,6 @@ export default defineComponent({
 
     /** 只动画透明度和变换，快速进出时直接反转当前进度。 */
     function usePreviewMotion() {
-      const motionElement = shallowRef<HTMLElement | null>(null)
       const isPresented = shallowRef(false)
       const duration = 180
       let animation: Animation | undefined
@@ -182,7 +187,7 @@ export default defineComponent({
       }, { flush: 'post', immediate: true })
 
       onUnmounted(() => animation?.cancel())
-      return { motionElement, isPresented }
+      return { isPresented }
     }
 
     /**
@@ -229,6 +234,8 @@ export default defineComponent({
       const edgeGap = 12
       const borderWidth = 4
       const bounds = shallowRef<{ left: number, width: number }>()
+      const measuredPreviewWidth = shallowRef(0)
+      let measurementFrame: number | undefined
       const viewport = computed(() => progressBar.progressBarWrapperRef.value?.closest<HTMLElement>('[data-app-player-viewport]') ?? refs.rootRef.value)
 
       /** 仅在显示或容器尺寸变化时读取布局，鼠标移动只使用缓存的边界。 */
@@ -252,10 +259,24 @@ export default defineComponent({
           left: (playerRect.left - trackRect.left) / scale,
           width: playerRect.width / scale,
         }
+        measuredPreviewWidth.value = motionElement.value?.offsetWidth ?? 0
       }
 
-      useResizeObserver([viewport, progressBar.progressBarWrapperRef], updateBounds, { box: 'border-box' })
-      watch(() => [props.visible, props.progressBarWidth], updateBounds, { flush: 'post', immediate: true })
+      function scheduleMeasurement() {
+        if (measurementFrame !== undefined)
+          return
+        measurementFrame = requestAnimationFrame(() => {
+          measurementFrame = undefined
+          updateBounds()
+        })
+      }
+
+      useResizeObserver([viewport, progressBar.progressBarWrapperRef, motionElement], scheduleMeasurement, { box: 'border-box' })
+      watch(() => [props.visible, props.progressBarWidth, captionOnly.value], updateBounds, { flush: 'post', immediate: true })
+      onUnmounted(() => {
+        if (measurementFrame !== undefined)
+          cancelAnimationFrame(measurementFrame)
+      })
 
       const thumbnailContainerSize = computed(() => {
         const width = bounds.value
@@ -271,11 +292,13 @@ export default defineComponent({
         if (!bounds.value)
           return undefined
 
-        /** 包含边框，保证居中和两侧留白以实际可见宽度为准。 */
-        const thumbnailWidth = thumbnailContainerSize.value.outerWidth
-        const offset = props.progressBarWidth * props.position / 100 - thumbnailWidth / 2
+        /** 悬停按缩略图含边框宽度限位，拖拽按实际标签宽度限位。 */
+        const previewWidth = captionOnly.value
+          ? measuredPreviewWidth.value || thumbnailContainerSize.value.outerWidth
+          : thumbnailContainerSize.value.outerWidth
+        const offset = props.progressBarWidth * props.position / 100 - previewWidth / 2
         const min = bounds.value.left + edgeGap
-        const max = Math.max(min, bounds.value.left + bounds.value.width - edgeGap - thumbnailWidth)
+        const max = Math.max(min, bounds.value.left + bounds.value.width - edgeGap - previewWidth)
         return number.boundary(offset, min, max)
       })
       return {
@@ -557,7 +580,7 @@ export default defineComponent({
           </Teleport>
         )}
         <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
-          <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: `${thumbnailContainerSize.value.outerWidth}px` }}>
+          <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
             <div v-show={hoverImageVisible.value} class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
               <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
               <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">

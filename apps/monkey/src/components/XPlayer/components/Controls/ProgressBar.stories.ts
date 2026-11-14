@@ -191,6 +191,48 @@ Default.test('缩略图以播放器为边界保留间隔，窄屏和尺寸变化
   }
 })
 
+Default.test('拖拽时间标签按实际宽度跟随鼠标，两端保留播放器边距', async ({ canvasElement }) => {
+  const player = canvasElement.querySelector<HTMLElement>('[data-app-player]')!
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const caption = canvasElement.querySelector<HTMLElement>('[data-app-player-preview-caption]')!
+  const bounds = bar.getBoundingClientRect()
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 })
+  try {
+    await waitFor(() => expect(caption).toBeVisible())
+    for (const width of [640, 240, 800]) {
+      player.style.width = `${width}px`
+      await waitFor(() => expect(player.getBoundingClientRect().width).toBeCloseTo(width, 0))
+      for (const ratio of [0, 0.5, 1]) {
+        const track = bar.getBoundingClientRect()
+        await fireEvent.mouseMove(document, { clientX: track.left + track.width * ratio, clientY: track.top + 1 })
+        await waitFor(() => {
+          const root = player.getBoundingClientRect()
+          const label = caption.getBoundingClientRect()
+          expect(label.left).toBeGreaterThanOrEqual(root.left + 11.5)
+          expect(label.right).toBeLessThanOrEqual(root.right - 11.5)
+          if (ratio === 0)
+            expect(label.left - root.left).toBeCloseTo(12, 0)
+          else if (ratio === 1)
+            expect(root.right - label.right).toBeCloseTo(12, 0)
+          else
+            expect(label.left + label.width / 2).toBeCloseTo(track.left + track.width / 2, 0)
+        })
+      }
+    }
+    await fireEvent.mouseLeave(bar)
+    const label = caption.getBoundingClientRect()
+    await fireEvent.mouseUp(document, { clientX: bar.getBoundingClientRect().right })
+    const closing = caption.getBoundingClientRect()
+    await expect(closing.left + closing.width / 2).toBeCloseTo(label.left + label.width / 2, 0)
+    await waitFor(() => expect(caption).not.toBeVisible())
+  }
+  finally {
+    await fireEvent.mouseUp(document)
+    await fireEvent.mouseLeave(bar)
+  }
+})
+
 Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐藏', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const bar = canvasElement.querySelector('[data-app-player-progress-track]')!
@@ -471,6 +513,20 @@ SubtitleCaption.test('字幕与时间同框同字号，窄屏和长文本保持�
     await expect(text).toBeVisible()
     await expect(text.scrollWidth).toBeGreaterThan(text.clientWidth)
     await expect(time.scrollWidth).toBe(time.clientWidth)
+    await waitFor(() => {
+      expect(caption.getBoundingClientRect().left).toBeGreaterThanOrEqual(player.getBoundingClientRect().left + 11.5)
+      expect(caption.getBoundingClientRect().right).toBeLessThanOrEqual(player.getBoundingClientRect().right - 11.5)
+    })
+    const longWidth = caption.getBoundingClientRect().width
+    await fireEvent.mouseMove(document, { clientX: bounds.left + bounds.width * 0.625, clientY: bounds.top + 1 })
+    await waitFor(() => expect(canvas.queryByText(args.subtitle.replace(/\s+/g, ' '))).not.toBeInTheDocument())
+    await waitFor(() => expect(caption.getBoundingClientRect().width).toBeLessThan(longWidth))
+    await fireEvent.mouseMove(document, { clientX: bounds.left + bounds.width * 0.525, clientY: bounds.top + 1 })
+    await waitFor(() => expect(canvas.getByText(args.subtitle.replace(/\s+/g, ' '))).toBeVisible())
+    await waitFor(() => {
+      expect(caption.getBoundingClientRect().left).toBeGreaterThanOrEqual(player.getBoundingClientRect().left + 11.5)
+      expect(caption.getBoundingClientRect().right).toBeLessThanOrEqual(player.getBoundingClientRect().right - 11.5)
+    })
     await fireEvent.mouseUp(document, { clientX: bounds.left + bounds.width * 0.525, clientY: bounds.top + 1 })
     await waitFor(() => expect(preview.querySelector('canvas')).toBeVisible())
   }
