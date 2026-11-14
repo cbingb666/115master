@@ -17,7 +17,7 @@ export default defineComponent({
   }>,
 
   setup(_props, { slots }) {
-    const { controls } = usePlayerContext()
+    const { controls, progressBar } = usePlayerContext()
 
     const styles = clsx({
       root: [
@@ -52,7 +52,7 @@ export default defineComponent({
         v-slots={{
           default: () => (
             (show.value && (
-              <div ref={controlHeaderRef} class={styles.root}>
+              <div ref={controlHeaderRef} class={[styles.root, { hidden: progressBar.isDragging.value || progressBar.isSeeking.value }]}>
                 <div
                   class={[
                     styles.content.root,

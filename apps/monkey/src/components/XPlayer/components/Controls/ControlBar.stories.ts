@@ -188,6 +188,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         togglePlay: () => { core.paused = !core.paused },
         seek: async (time: number) => { core.currentTime = time },
         pause: async () => { core.paused = true },
+        getRenderElement: () => null,
         init: async () => {},
         load: async () => {},
         destroy: async () => {},
@@ -238,6 +239,33 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
 })
 
 export const Default = meta.story({ name: '固定布局' })
+
+Default.test('拖拽预览时隐藏整个播放器头部，松手后恢复', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const headerItems = [
+    canvas.getByRole('button', { name: '返回' }),
+    canvas.getByText('示例视频.MP4'),
+    canvas.getByRole('group', { name: '文件标签' }),
+    canvas.getByText('播放器'),
+  ]
+  for (const item of headerItems)
+    await expect(item).toBeVisible()
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer)
+  try {
+    for (const item of headerItems)
+      await expect(item).not.toBeVisible()
+    await expect(canvas.getByRole('button', { name: '播放/暂停Space' })).toBeVisible()
+  }
+  finally {
+    await fireEvent.mouseUp(document, pointer)
+  }
+  for (const item of headerItems)
+    await waitFor(() => expect(item).toBeVisible())
+})
 
 Default.test('进度条布局实时切换并保留窄屏自适应', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
