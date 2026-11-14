@@ -69,29 +69,59 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   return { props, host, hover, sources, subtitles, isDragging, isSeeking }
 }
 
-it('连续拖动时完成正在生成的画面，再处理最新位置并保留上一帧', async () => {
-  const pending = new Map<number, (value: ThumbnailFrame) => void>()
-  const request = vi.fn<ThumbnailRequest>(async ({ time, type }) => type === 'Cache' ? undefined : new Promise(resolve => pending.set(time, resolve)))
+it('连续拖动时立即申请最新位置，旧请求迟到的画面和错误不能覆盖最新预览', async () => {
+  const pending = new Map<number, { signal?: AbortSignal, resolve: (value: ThumbnailFrame) => void, reject: (error: Error) => void }>()
+  const request = vi.fn<ThumbnailRequest>(async ({ time, type, signal }) => type === 'Cache' ? undefined : new Promise((resolve, reject) => pending.set(time, { signal, resolve, reject })))
   const { hover, host, isDragging } = mount(request)
   isDragging.value = true
   await hover(10)
   await hover(20)
   await hover(30)
-  expect(pending.has(10)).toBe(true)
-  expect(pending.has(20)).toBe(false)
-  pending.get(10)!(frame(10))
+  expect([...pending.keys()]).toEqual([10, 20, 30])
+  expect(pending.get(10)!.signal?.aborted).toBe(true)
+  expect(pending.get(20)!.signal?.aborted).toBe(true)
+  expect(pending.get(30)!.signal?.aborted).toBe(false)
+  const latest = frame(30)
+  pending.get(30)!.resolve(latest)
   await vi.advanceTimersByTimeAsync(16)
   const canvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')
   expect(canvas?.getAttribute('aria-label')).toBe('拖动预览')
-  expect(pending.has(30)).toBe(true)
+  expect(drawImage).toHaveBeenCalledWith(latest.img, 0, 0, 320, 180)
+  const old = frame(10)
+  pending.get(10)!.resolve(old)
+  pending.get(20)!.reject(new Error('旧位置预览失败'))
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.textContent).toContain('00:30')
+  expect(host.textContent).not.toContain('旧位置预览失败')
+  expect(drawImage.mock.calls.some(([img]) => img === old.img)).toBe(false)
   await hover(40)
   await vi.advanceTimersByTimeAsync(16)
   expect(host.querySelector('[data-app-player-scrub-preview] canvas')).toBe(canvas)
   expect(canvas?.getAttribute('aria-label')).toBe('拖动预览')
-  pending.get(30)!(frame(30))
-  await vi.advanceTimersByTimeAsync(16)
   expect(pending.has(40)).toBe(true)
-  expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 320 }), 0, 0, 320, 180)
+})
+
+it('拖动命中最新位置缓存时不等待旧生成任务，也不再次申请生成', async () => {
+  let resolveOld!: (value: ThumbnailFrame) => void
+  const cached = frame(20)
+  const request = vi.fn<ThumbnailRequest>(async ({ time, type }) => {
+    if (time === 20 && type === 'Cache')
+      return cached
+    if (type === 'Must')
+      return new Promise(resolve => resolveOld = resolve)
+  })
+  const { hover, host, isDragging } = mount(request)
+  isDragging.value = true
+  await hover(10)
+  const signal = request.mock.calls.find(([options]) => options.type === 'Must')![0].signal
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(signal?.aborted).toBe(true)
+  expect(drawImage).toHaveBeenCalledWith(cached.img, 0, 0, 320, 180)
+  expect(request.mock.calls.filter(([options]) => options.type === 'Must')).toHaveLength(1)
+  resolveOld(frame(10))
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.textContent).toContain('00:20')
 })
 
 it('松手离开进度条后保留最后预览，视频画面交接完成才移除', async () => {

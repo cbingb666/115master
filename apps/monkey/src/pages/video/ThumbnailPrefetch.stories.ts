@@ -10,11 +10,11 @@ import { normalizePlayerPreferences } from '@/utils/playerPreferences'
 import preview from '../../../.storybook/preview'
 import { useDataThumbnails } from './data/useThumbnails'
 
-const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number } }>().meta({
+const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number, deferAbort: boolean } }>().meta({
   title: 'App/ThumbnailPrefetch',
   component: ProgressBar,
   tags: ['autodocs', 'test'],
-  args: { debugMode: false, playbackDuration: 320 },
+  args: { debugMode: false, playbackDuration: 320, deferAbort: false },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '真实进度条与区域预取调度的集成场景，仅以可控抽帧代替网络视频。' } },
@@ -24,8 +24,10 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
     setup() {
       const started = ref(0)
       const active = ref(0)
+      const peakActive = ref(0)
       const ready = ref(false)
       const pending = new Map<number, () => void>()
+      let firstTime: number | undefined
       const random = Math.random
       let randomRestored = false
       const restoreRandom = () => {
@@ -38,6 +40,7 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
         this.hlsIo.duration = 320
       })
       const seek = spyOn(M3U8ClipperNew.prototype, 'seek').mockImplementation((time, _first, _interval, _logger, signal) => new Promise((resolve, reject) => {
+        firstTime ??= time
         started.value++
         function remove() {
           pending.delete(time)
@@ -45,6 +48,8 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
           signal?.removeEventListener('abort', abort)
         }
         function abort() {
+          if (args.deferAbort)
+            return
           remove()
           reject(signal?.reason)
         }
@@ -56,6 +61,7 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
           resolve({ videoFrame: new VideoFrame(image, { timestamp: time * 1e6 }), frameTime: time, seekTime: time, consumedTime: 1 })
         })
         active.value = pending.size
+        peakActive.value = Math.max(peakActive.value, active.value)
         signal?.addEventListener('abort', abort, { once: true })
       }))
       const preferences = shallowRef(normalizePlayerPreferences({ autoLoadThumbnails: false, thumbnailQuality: 'low' }))
@@ -85,7 +91,14 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
         open.mockRestore()
         restoreRandom()
       })
-      return { args, debugEnabled, rootRef, started, active, ready, complete: () => [...pending.values()].forEach(finish => finish()) }
+      const completeForeground = () => {
+        const sample = data.debug.value?.samples.find(sample => sample.state === 'foreground')
+        if (sample)
+          pending.get(sample.time)?.()
+      }
+      const completeBackground = () => [...pending].find(([time]) => time !== firstTime)?.[1]()
+      const completeFirst = () => firstTime === undefined ? undefined : pending.get(firstTime)?.()
+      return { args, debugEnabled, rootRef, started, active, peakActive, ready, completeForeground, completeBackground, completeFirst, complete: () => [...pending.values()].forEach(finish => finish()) }
     },
     template: `
       <div ref="rootRef" data-app-player class="relative flex min-h-96 flex-col justify-end gap-4 p-8">
@@ -98,6 +111,12 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
         <output aria-label="正在抽帧">{{ active }}</output>
         <button class="btn" @click="complete">完成当前抽帧</button>
         <button v-if="args.debugMode" class="btn" @click="debugEnabled = !debugEnabled">{{ debugEnabled ? '关闭调试模式' : '开启调试模式' }}</button>
+        <template v-if="args.deferAbort">
+          <output aria-label="最高抽帧并发">{{ peakActive }}</output>
+          <button class="btn" @click="completeBackground">完成一张后台抽帧</button>
+          <button class="btn" @click="completeForeground">完成前台抽帧</button>
+          <button class="btn" @click="completeFirst">完成首个抽帧</button>
+        </template>
       </div>
     `,
   }),
@@ -229,4 +248,40 @@ ShorterPlayback.test('超出播放范围的采样点被裁切，不堆叠到时�
     observer.observe(tick)
   })
   await expect(visible).toBe(false)
+})
+
+export const LatestDrag = Debug.extend({ name: '旧任务未结算时优先预览最新位置', args: { deferAbort: true } })
+
+LatestDrag.test('旧位置仍未完成时生成最新预览，同采样点复用且并发不超过四路', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '初始化状态' })).toHaveTextContent('就绪'))
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = track.getBoundingClientRect()
+  const pointer = (time: number) => ({ clientX: bounds.left + bounds.width * time / 320, clientY: bounds.top + 1 })
+  await fireEvent.mouseEnter(track)
+  await fireEvent.mouseDown(track, pointer(161))
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'foreground'))
+  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4')
+  await fireEvent.mouseMove(document, pointer(241))
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'cancelling'))
+  await fireEvent.click(canvas.getByRole('button', { name: '完成一张后台抽帧' }))
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="241"]')).toHaveAttribute('data-state', 'foreground'))
+  await expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'cancelling')
+  const started = canvas.getByRole('status', { name: '已启动抽帧' }).textContent
+  await fireEvent.mouseMove(document, pointer(241.2))
+  await new Promise(requestAnimationFrame)
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="241"]')).toHaveAttribute('data-state', 'foreground'))
+  await expect(canvas.getByRole('status', { name: '已启动抽帧' })).toHaveTextContent(started ?? '')
+  await fireEvent.click(canvas.getByRole('button', { name: '完成前台抽帧' }))
+  await waitFor(() => expect(canvas.getByRole('img', { name: '拖动预览' })).toBeVisible())
+  const caption = canvasElement.querySelector('[data-app-player-preview-caption]')!
+  await waitFor(() => expect(caption).toHaveTextContent('04:01'))
+  await fireEvent.click(canvas.getByRole('button', { name: '完成首个抽帧' }))
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'idle'))
+  await expect(caption).toHaveTextContent('04:01')
+  await expect(canvas.getByRole('status', { name: '最高抽帧并发' })).toHaveTextContent('4')
+  await fireEvent.mouseUp(document, pointer(241.2))
+  await fireEvent.mouseLeave(track)
+  await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
+  await waitFor(() => expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('0'))
 })

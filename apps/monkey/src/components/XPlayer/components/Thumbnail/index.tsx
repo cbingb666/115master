@@ -459,8 +459,6 @@ export default defineComponent({
       let lastTimer: number | undefined
       let controller: AbortController | undefined
       let revision = 0
-      let pendingDragTime: number | undefined
-      let dragTask: Promise<void> | undefined
 
       function clearTimer() {
         if (lastTimer !== undefined)
@@ -473,29 +471,6 @@ export default defineComponent({
         clearTimer()
         controller?.abort()
         controller = undefined
-        pendingDragTime = undefined
-        dragTask = undefined
-      }
-
-      /** 拖动期间逐张生成，完成后立即处理最新位置，避免移动不断取消生成。 */
-      function updateDraggingThumbnail(time: number) {
-        pendingDragTime = time
-        if (dragTask)
-          return
-        const requestRevision = revision
-        const task = (async () => {
-          while (pendingDragTime !== undefined) {
-            if (requestRevision !== revision)
-              break
-            const time = pendingDragTime
-            pendingDragTime = undefined
-            await updateThumbnail(time, true, requestRevision)
-          }
-        })().finally(() => {
-          if (dragTask === task)
-            dragTask = undefined
-        })
-        dragTask = task
       }
 
       async function updateThumbnail(hoverTime: number, isLast: boolean, requestRevision: number) {
@@ -539,7 +514,7 @@ export default defineComponent({
         () => [props.visible, props.time, progressBar.isDragging.value] as const,
         ([, , dragging], previous) => {
           clearTimer()
-          if (dragging !== previous?.[2])
+          if (dragging || dragging !== previous?.[2])
             cancelUpdate()
           if (!dragging)
             revision++
@@ -556,7 +531,7 @@ export default defineComponent({
           if (dragging) {
             if (thumb.renderImage.value && thumb.renderTime.value === hoverTime)
               return
-            updateDraggingThumbnail(hoverTime)
+            void updateThumbnail(hoverTime, true, requestRevision)
             return
           }
           lastTimer = window.setTimeout(() => {
