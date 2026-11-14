@@ -64,7 +64,13 @@ export interface OfflineTask {
   percentDone: number
   /** 下载速率（B/s） */
   rateDownload: number
-  /** 转存状态：0 未转存，1 已转存，2 部分转存 */
+  /** 接口展示状态；可能与原始下载阶段 status 不同。 */
+  display_status?: string
+  /** 接口提供的状态说明 */
+  status_text?: string
+  /** 接口展示进度；不代表已转存。 */
+  display_percent?: number
+  /** 转存标记：0 未转存，1 已转存，2 部分转存；其他值保留原值。 */
   move: number
   /** 状态：-1 失败，1 下载中，2 已完成，4 资源寻找中 */
   status: number
@@ -82,6 +88,7 @@ export type OfflineTaskLists = ApiResponseBase<{
   page: number
   /** 每页条数 */
   page_row: number
+  page_size?: number
   total: number
   tasks: OfflineTask[]
 }>

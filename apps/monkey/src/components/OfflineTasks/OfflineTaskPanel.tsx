@@ -14,6 +14,10 @@ const categories = [
 type Category = typeof categories[number]['id']
 
 function category(task: OfflineTask): Category {
+  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden')
+    return 'failed'
+  if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
+    return 'unknown'
   if (task.status === 1 || task.status === 4)
     return 'active'
   if (task.status === -1)
@@ -24,12 +28,15 @@ function category(task: OfflineTask): Category {
 }
 
 function label(task: OfflineTask) {
+  const state = category(task)
+  if (state === 'failed')
+    return '已失败'
+  if (state === 'unknown')
+    return '状态待确认'
   if (task.status === 1)
     return '下载中'
   if (task.status === 4)
     return '寻找资源'
-  if (task.status === -1)
-    return '已失败'
   if (task.status === 2)
     return '下载已完成'
   return '状态待确认'
@@ -184,16 +191,20 @@ const OfflineTaskPanel = defineComponent({
     function detail(task: OfflineTask) {
       const directory = task.directoryId
       const fields = [
-        ['下载状态', label(task)],
+        ['任务状态', label(task)],
+        ['状态说明', task.statusText ?? '未提供'],
         ['转存状态', transfer(task)],
-        ['完成进度', task.percent === null ? '暂不可用' : `${task.percent}%`],
+        ['完成进度', (task.displayPercent ?? task.percent) === null ? '暂不可用' : `${task.displayPercent ?? task.percent}%`],
         ['下载速度', rate(task.rate)],
         ['大小', size(task.size)],
         ['目录 ID', task.directoryId ?? '未提供'],
       ]
-      const raw: [string, number | null][] = [
+      const raw: [string, string | number | null][] = [
         ['status', task.status],
         ['move', task.move],
+        ['display_status', task.displayStatus],
+        ['percentDone', task.percent],
+        ['display_percent', task.displayPercent],
         ['size', task.size],
         ['add_time', task.addTime],
         ['last_update', task.updateTime],
@@ -240,6 +251,8 @@ const OfflineTaskPanel = defineComponent({
 
     function row(task: OfflineTask, index: number) {
       const directory = task.directoryId
+      const state = category(task)
+      const progress = task.displayPercent ?? task.percent
       return (
         <article key={task.hash} class={['mx-[-1.25rem] px-8 py-3', index % 2 === 1 && 'bg-base-content/[0.03]']} aria-label={task.name}>
           <div class="flex items-start gap-3">
@@ -252,18 +265,18 @@ const OfflineTaskPanel = defineComponent({
             </div>
             <span class="ui-text-muted flex min-h-8 shrink-0 items-center text-right text-xs tabular-nums">{size(task.size)}</span>
           </div>
-          {task.status === 1 && task.percent !== null && <progress class="progress progress-primary mt-2 w-full" aria-label={`${task.name} 下载进度`} value={task.percent} max={100} />}
-          {task.status === 1 && (
+          {state === 'active' && task.status === 1 && progress !== null && <progress class="progress progress-primary mt-2 w-full" aria-label={`${task.name} 下载进度`} value={progress} max={100} />}
+          {state === 'active' && task.status === 1 && (
             <div class="ui-text-muted mt-1 flex flex-wrap justify-between gap-2 text-xs tabular-nums">
-              <span>{task.percent === null ? '进度暂不可用' : `${task.percent}%`}</span>
+              <span>{progress === null ? '进度暂不可用' : `${progress}%`}</span>
               <span>{rate(task.rate)}</span>
             </div>
           )}
-          {task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
-          {task.status === 2 && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
-          {task.status === -1 && <p class="text-error mt-1 text-xs">下载未完成，未提供失败原因。</p>}
-          {category(task) === 'unknown' && <p class="ui-text-muted mt-1 text-xs">状态含义待确认，可在详情中查看原始值。</p>}
-          {task.status !== 2 && (
+          {state === 'active' && task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
+          {state === 'completed' && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
+          {state === 'failed' && <p class="text-error mt-1 text-xs break-all">{task.statusText ?? '未提供失败原因。'}</p>}
+          {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">状态含义待确认，可在详情中查看原始值。</p>}
+          {state !== 'completed' && (
             <div class="mt-2 flex flex-wrap gap-2">
               <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={() => details(task)}>查看详情</Button>
               <Button variant="ghost" color="error" size="sm" class="sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除</Button>

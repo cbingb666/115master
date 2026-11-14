@@ -81,12 +81,48 @@ it('normalizes task fields and uses count instead of undocumented total', async 
     rate: 128,
     status: 1,
     move: 0,
+    displayStatus: null,
+    statusText: null,
+    displayPercent: null,
     sourceUrl: 'magnet:?xt=urn:btih:sample',
     addTime: 1700000000,
     updateTime: 1700000010,
     peers: 3,
     leftTime: -1,
   })
+})
+
+it('preserves display status, server explanation and display progress independently from raw progress', async () => {
+  const center = setup()
+  await loaded(center)
+  const sample = {
+    ...task('display-example', 2, -1),
+    percentDone: 100,
+    display_status: 'failed',
+    status_text: '示例失败说明',
+    display_percent: 99,
+  }
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [sample]))
+  await center.refresh()
+  expect((await loaded(center)).tasks[0]).toMatchObject({
+    status: 2,
+    move: -1,
+    percent: 100,
+    displayStatus: 'failed',
+    statusText: '示例失败说明',
+    displayPercent: 99,
+  })
+})
+
+it('keeps the accepted page when a reported nonempty last page returns no tasks', async () => {
+  const center = setup()
+  const accepted = await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(3, []))
+  await center.goToPage(3)
+  expect(center.read.value).toMatchObject({ kind: 'error', requestedPage: 3, previous: accepted })
+  if (center.read.value.kind === 'error')
+    expect(center.read.value.message).toContain('分页')
+  expect(previous(center)).toBe(accepted)
 })
 
 it('keeps missing optional metadata unknown and preserves unknown status values', async () => {
@@ -264,7 +300,7 @@ it('invalidates pending reads before deletion so old rows cannot reappear', asyn
   oldRead.resolve(page())
   await pending
   const snapshot = await loaded(center)
-  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [], 0))
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(1, [], 0), count: 0 })
   expect(await center.remove(snapshot, ['sample-hash'])).toBe(true)
   expect((await loaded(center)).tasks).toEqual([])
 })

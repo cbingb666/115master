@@ -6,6 +6,9 @@ import OfflineTaskPanel from './OfflineTaskPanel'
 
 function task(input: Pick<OfflineTask, 'hash' | 'name' | 'status' | 'move'> & Partial<OfflineTask>): OfflineTask {
   return {
+    displayStatus: null,
+    statusText: null,
+    displayPercent: null,
     directoryId: '42',
     size: 1073741824,
     percent: 38,
@@ -107,6 +110,49 @@ export const Stale = meta.story({
 export const Unknown = meta.story({
   name: '未知状态',
   args: { ...defaults, read: { kind: 'ready', page: secondPage } },
+})
+
+export const DisplayStatus = meta.story({
+  name: '接口展示状态与原始阶段不同',
+  args: {
+    ...defaults,
+    read: {
+      kind: 'ready',
+      page: {
+        page: 1,
+        pageCount: 1,
+        count: 4,
+        tasks: [
+          task({ hash: 'display-failure', name: '展示状态失败示例', status: 2, move: -1, displayStatus: 'failed', statusText: '示例失败说明', percent: 100, displayPercent: 99 }),
+          task({ hash: 'display-forbidden', name: '展示状态受限示例', status: -1, move: 0, displayStatus: 'forbidden', statusText: '示例受限说明', percent: 100, displayPercent: 99 }),
+          task({ hash: 'display-finished', name: '已转存示例', status: 2, move: 1, displayStatus: 'finished', percent: 100, displayPercent: 100 }),
+          task({ hash: 'display-unknown', name: '新展示状态示例', status: 2, move: 1, displayStatus: 'new-status', percent: 100 }),
+        ],
+      },
+    },
+  },
+})
+
+DisplayStatus.test('以接口展示状态分类，展示失败说明并保留行操作和原始进度', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('tab', { name: /^已失败\s*2/ }))
+  const failed = within(canvas.getByRole('article', { name: '展示状态失败示例' }))
+  await expect(failed.getByText('示例失败说明')).toBeVisible()
+  await expect(failed.queryByText('下载已完成')).not.toBeInTheDocument()
+  await expect(failed.getByRole('button', { name: /^移除$/ })).toBeEnabled()
+  await userEvent.click(failed.getByRole('button', { name: '查看详情' }))
+  await waitFor(() => expect(canvas.getByText('99%', { exact: true })).toBeVisible())
+  await userEvent.click(canvas.getByText('技术信息', { exact: true }))
+  await expect(canvas.getByText('percentDone', { exact: true })).toBeVisible()
+  await expect(canvas.getByText('100', { exact: true })).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '返回离线下载任务' }))
+  await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
+  await userEvent.click(canvas.getByRole('tab', { name: /^已完成\s*1/ }))
+  await expect(canvas.getByText('已转存示例')).toBeVisible()
+  await expect(canvas.queryByText('展示状态失败示例')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('新展示状态示例')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('tab', { name: /^待确认\s*1/ }))
+  await expect(canvas.getByText('新展示状态示例')).toBeVisible()
 })
 
 export const LongContent = meta.story({

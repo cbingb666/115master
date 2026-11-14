@@ -11,6 +11,9 @@ export interface OfflineTask {
   rate: number | null
   status: number | null
   move: number | null
+  displayStatus: string | null
+  statusText: string | null
+  displayPercent: number | null
   sourceUrl: string | null
   addTime: number | null
   updateTime: number | null
@@ -62,6 +65,11 @@ function integer(value: unknown): number | null {
   return number !== null && Number.isSafeInteger(number) ? number : null
 }
 
+function percentage(value: unknown): number | null {
+  const number = nonnegative(value)
+  return number !== null && number <= 100 ? number : null
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
@@ -86,16 +94,18 @@ function parseTask(value: unknown): OfflineTask {
   const hash = text(value.info_hash)
   if (hash === null)
     throw new Error('离线下载任务缺少有效标识，请刷新后重试')
-  const progress = nonnegative(value.percentDone)
   return {
     hash,
     name: text(value.name) ?? '未命名任务',
     directoryId: text(value.file_id),
     size: nonnegative(value.size),
-    percent: progress !== null && progress <= 100 ? progress : null,
+    percent: percentage(value.percentDone),
     rate: nonnegative(value.rateDownload),
     status: integer(value.status),
     move: integer(value.move),
+    displayStatus: text(value.display_status),
+    statusText: text(value.status_text),
+    displayPercent: percentage(value.display_percent),
     sourceUrl: text(value.url),
     addTime: finite(value.add_time),
     updateTime: finite(value.last_update),
@@ -118,6 +128,8 @@ function parsePage(value: unknown, requestedPage: number): OfflinePage {
   if (pages === 0 && tasks.length)
     throw new Error('离线下载任务分页信息无法确认，请刷新后重试')
   const count = integer(raw.count)
+  if (!tasks.length && count !== null && count > 0 && (pages === null || page <= Math.max(1, pages)))
+    throw new Error(`第 ${page} 页未返回任务，与接口分页信息不一致。请刷新后重试。`)
   return {
     page,
     pageCount: pages === 0 && page === 1 ? 1 : pages,
