@@ -140,6 +140,8 @@ const defaults = {
   busy: false,
   notice: '',
   onRefresh: fn(async () => {}),
+  onCreate: fn(),
+  onClose: fn(),
   onCategory: fn(async (_category: OfflineCategory) => {}),
   onPage: fn(async (_page: number) => {}),
   onRemove: fn(async (_snapshot: OfflinePage, _hashes: readonly string[]) => true),
@@ -157,6 +159,27 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({ name: '进行中的第一页' })
+
+Default.test('标题与新建、刷新和关闭操作位于同一行，标题靠左', async ({ canvasElement, args }) => {
+  const canvas = within(canvasElement)
+  const header = within(canvas.getByRole('banner'))
+  const title = header.getByRole('heading', { name: '离线下载任务', level: 2 })
+  const create = header.getByRole('button', { name: '新建下载' })
+  const refresh = header.getByRole('button', { name: '刷新' })
+  const close = header.getByRole('button', { name: '收起离线下载任务' })
+  const bounds = [title, create, refresh, close].map(item => item.getBoundingClientRect())
+  for (let index = 1; index < bounds.length; index++) {
+    await expect(bounds[index - 1].right).toBeLessThanOrEqual(bounds[index].left)
+    await expect(Math.abs((bounds[index].top + bounds[index].bottom) / 2 - (bounds[0].top + bounds[0].bottom) / 2)).toBeLessThan(2)
+  }
+  await expect(canvas.queryByRole('heading', { name: '任务列表' })).not.toBeInTheDocument()
+  await userEvent.click(create)
+  await expect(args.onCreate).toHaveBeenCalledOnce()
+  await userEvent.click(refresh)
+  await expect(args.onRefresh).toHaveBeenCalledOnce()
+  await userEvent.click(close)
+  await expect(args.onClose).toHaveBeenCalledOnce()
+})
 export const Loading = meta.story({
   name: '首次加载',
   args: { read: { kind: 'loading', requestedPage: 1, previous: null }, busy: true },
@@ -312,7 +335,7 @@ Behavior.test('returns from task details to the same category and page', async (
   await userEvent.click(canvas.getByRole('button', { name: /^城市速写.zip$/ }))
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
   await userEvent.click(canvas.getByText('技术信息', { exact: true }))
-  await expect(canvas.getByText('sample-partial', { exact: true })).toBeVisible()
+  await waitFor(() => expect(canvas.getByText('sample-partial', { exact: true })).toBeVisible())
   await userEvent.click(canvas.getByRole('button', { name: /返回.*离线下载任务/ }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
