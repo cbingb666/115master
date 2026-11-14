@@ -9,6 +9,7 @@ import type {
   VideoSource,
 } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import type { FrameData } from '@/utils/clipper/DecoderFlow'
 import { tryOnUnmounted, useWindowSize } from '@vueuse/core'
 import { chain } from 'lodash'
 import { computed, shallowRef, watch } from 'vue'
@@ -18,7 +19,8 @@ import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
 import { getPredictionRegion, nextPredictionIndex, predictPreviewTime } from './thumbnailPrediction'
 
-const BUFFER_CONCURRENCY = 4
+const BUFFER_CONCURRENCY = 3
+const MAX_BATCH_SAMPLES = 4
 
 /** 默认最大采样间隔 */
 const DEFAULT_SAMPLING_INTERVAL = 30
@@ -73,7 +75,7 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
     entry.release()
   }
 
-  const setCache = (time: number, thumbnail: NonNullable<ThumbnailFrame>) => {
+  const setCache = (time: number, thumbnail: NonNullable<ThumbnailFrame>, reservedBytes: number) => {
     removeCache(time)
     let cached = true
     let retained = 0
@@ -100,7 +102,7 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
     } })
     cacheBytes += bytes
     for (const key of cache.keys()) {
-      if (cacheBytes <= profile().cacheBytes)
+      if (cacheBytes + reservedBytes <= profile().cacheBytes)
         break
       removeCache(key)
     }
@@ -115,19 +117,18 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
       removeCache(time)
   }
 
-  const canBuffer = (reservedFrames: number) => {
-    const { maxWidth, maxHeight, cacheBytes: budget } = profile()
-    return cacheBytes + reservedFrames * maxWidth * maxHeight * 4 <= budget
+  const canBuffer = (reservedBytes: number) => {
+    return cacheBytes + reservedBytes <= profile().cacheBytes
   }
 
-  const reserveBuffer = (reservedFrames: number, keep: (time: number) => boolean) => {
+  const reserveBuffer = (reservedBytes: number, keep: (time: number) => boolean) => {
     for (const time of cache.keys()) {
-      if (canBuffer(reservedFrames))
+      if (canBuffer(reservedBytes))
         return true
       if (!keep(time))
         removeCache(time)
     }
-    return canBuffer(reservedFrames)
+    return canBuffer(reservedBytes)
   }
 
   return {
@@ -179,7 +180,9 @@ export function useDataThumbnails(
   }
   let hoverTime: number | undefined
   let hoverRevision = 0
-  let detachHoverAbort: (() => void) | undefined
+  const consumers = new Map<symbol, number>()
+  const foregroundWaiters = new Set<() => void>()
+  const jobs = new Set<{ kind: 'foreground' | 'background' }>()
   let notifyChange: () => void = () => {}
   let schedulerChanged = new Promise<void>((resolve) => {
     notifyChange = resolve
@@ -188,6 +191,8 @@ export function useDataThumbnails(
     controller: AbortController
     promise: Promise<ThumbnailFrame>
     session: number
+    kind: 'foreground' | 'background'
+    reservedBytes: number
   }>()
 
   function wakeScheduler() {
@@ -195,6 +200,8 @@ export function useDataThumbnails(
     schedulerChanged = new Promise<void>((resolve) => {
       notifyChange = resolve
     })
+    for (const check of foregroundWaiters)
+      check()
   }
 
   /** 初始化缩略图生成器 */
@@ -351,18 +358,25 @@ export function useDataThumbnails(
     return initializePromise
   }
 
-  /** 每个采样点共享生成结果；取消和切换源后不允许迟到结果写回缓存。 */
-  async function seekThumbnail(time: number, signal: AbortSignal): Promise<ThumbnailFrame> {
-    const session = generation
-    const activeClipper = clipper
-    const dimensions = previewProfile.value
-    const subLogger = logger.sub(`seekThumbnail ${time}s`)
-    subLogger.enableSilentMode()
+  function reservedBytes() {
+    let bytes = 0
+    for (const task of pending.values())
+      bytes += task.reservedBytes
+    return bytes
+  }
+
+  async function createThumbnail(
+    time: number,
+    resultPromise: Promise<FrameData | undefined>,
+    task: { controller: AbortController, session: number, reservedBytes: number },
+    dimensions: ReturnType<typeof resolveThumbnailProfile>,
+  ): Promise<ThumbnailFrame> {
+    const signal = task.controller.signal
     let frame: VideoFrame | undefined
     try {
-      const result = await activeClipper.seek(time, false, samplingInterval.value, subLogger, signal)
+      const result = await resultPromise
       frame = result?.videoFrame
-      if (signal.aborted || session !== generation)
+      if (signal.aborted || task.session !== generation)
         return
       if (!result)
         throw new Error('no find frame')
@@ -373,53 +387,75 @@ export function useDataThumbnails(
         resizeWidth: Math.max(1, Math.round(displayWidth * scale)),
         resizeHeight: Math.max(1, Math.round(displayHeight * scale)),
       })
-      if (signal.aborted || session !== generation) {
+      if (signal.aborted || task.session !== generation) {
         img.close()
         return
       }
-      const thumbnail = setCache(time, { img, seekTime: time, seekBlurTime: time, frameTime: result.frameTime, consumedTime: result.consumedTime })
+      task.reservedBytes = 0
+      const thumbnail = setCache(time, { img, seekTime: time, seekBlurTime: time, frameTime: result.frameTime, consumedTime: result.consumedTime }, reservedBytes())
       return hoverTime === time ? getCache(time) : thumbnail
     }
     catch (error) {
-      if (!signal.aborted && session === generation)
+      if (!signal.aborted && task.session === generation)
         throw error
     }
     finally {
       frame?.close()
-      subLogger.clearLogs()
     }
   }
 
-  function start(time: number) {
-    const controller = new AbortController()
-    const session = generation
-    const task = { controller, session, promise: Promise.resolve<ThumbnailFrame>(undefined) }
-    failedSamples.delete(time)
-    failedBackground.delete(time)
-    if (preview.kind === 'active')
-      preview.failed.delete(sampleTimes.indexOf(time))
-    pending.set(time, task)
-    touchDebug()
-    task.promise = seekThumbnail(time, controller.signal).catch((error) => {
-      if (session === generation && !controller.signal.aborted) {
-        failedSamples.add(time)
-        if (preview.kind === 'active')
-          preview.failed.add(sampleTimes.indexOf(time))
-        else
-          failedBackground.add(time)
+  function startBatch(times: number[], kind: 'foreground' | 'background') {
+    const dimensions = previewProfile.value
+    const tasks = times.map(time => ({
+      time,
+      controller: new AbortController(),
+      session: generation,
+      kind,
+      reservedBytes: dimensions.maxWidth * dimensions.maxHeight * 4,
+      promise: Promise.resolve<ThumbnailFrame>(undefined),
+    }))
+    const subLogger = logger.sub(`sample ${times.join(',')}s`)
+    subLogger.enableSilentMode()
+    const batch = clipper.seekBatch({
+      requests: tasks.map(task => ({ time: task.time, signal: task.controller.signal })),
+      firstFramePriority: false,
+      samplingInterval: samplingInterval.value,
+      logger: subLogger,
+    })
+    const job = { kind }
+    jobs.add(job)
+    for (const [index, task] of tasks.entries()) {
+      const { time, session, controller } = task
+      failedSamples.delete(time)
+      failedBackground.delete(time)
+      if (preview.kind === 'active')
+        preview.failed.delete(sampleTimes.indexOf(time))
+      pending.set(time, task)
+      task.promise = createThumbnail(time, batch.frames[index]!.result, task, dimensions).catch((error) => {
+        if (session === generation && !controller.signal.aborted) {
+          failedSamples.add(time)
+          if (preview.kind === 'active')
+            preview.failed.add(sampleTimes.indexOf(time))
+          else
+            failedBackground.add(time)
+        }
+        throw error
+      }).finally(() => {
+        if (pending.get(time) === task)
+          pending.delete(time)
         touchDebug()
-      }
-      throw error
-    }).finally(() => {
-      if (pending.get(time) !== task)
-        return
-      pending.delete(time)
-      if (session === generation && hoverTime === time && !controller.signal.aborted)
-        hoverTime = undefined
+        wakeScheduler()
+        pumpBuffer()
+      })
+      void task.promise.catch(() => logger.warn('缩略图采样失败'))
+    }
+    void batch.finished.then(() => {
+      jobs.delete(job)
+      subLogger.clearLogs()
       wakeScheduler()
       pumpBuffer()
     })
-    return task.promise
+    touchDebug()
   }
 
   function cancelOtherTasks(keep: (time: number) => boolean) {
@@ -481,6 +517,12 @@ export function useDataThumbnails(
     return index === undefined ? undefined : sampleTimes[index]
   }
 
+  function hasPrefetchDemand(time: number) {
+    return preview.kind === 'active'
+      ? isPredictionTime(time)
+      : preferences.value.autoLoadThumbnails && bufferQueue.includes(time)
+  }
+
   function pumpBuffer() {
     try {
       if (!isInited.value)
@@ -490,19 +532,39 @@ export function useDataThumbnails(
         return
       if (preview.kind === 'idle' && (hoverTime !== undefined || !preferences.value.autoLoadThumbnails))
         return
-      while (pending.size < BUFFER_CONCURRENCY) {
+      while ([...jobs].filter(job => job.kind === 'background').length < BUFFER_CONCURRENCY) {
         const time = preview.kind === 'active'
           ? nextPredictionTime()
           : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
         if (time === undefined)
           return
+        const dimensions = previewProfile.value
+        const frameBytes = dimensions.maxWidth * dimensions.maxHeight * 4
         const actualTime = preview.kind === 'active' ? sampleTimes[sampleIndex(preview.observation.time)] : undefined
-        const available = preview.kind === 'active'
-          ? reserveBuffer(pending.size + 1, time => time === actualTime || time === hoverTime || isPredictionTime(time))
-          : canBuffer(pending.size + 1)
-        if (!available)
+        const available = (count: number) => {
+          const bytes = reservedBytes() + (count + 1) * frameBytes
+          return preview.kind === 'active'
+            ? reserveBuffer(bytes, time => time === actualTime || time === hoverTime || isPredictionTime(time))
+            : canBuffer(bytes)
+        }
+        if (!available(1))
           return
-        void start(time).catch(() => logger.warn('缩略图预加载失败'))
+        const segment = clipper.hlsIo.readSegment(time)
+        const times = [time]
+        for (const candidate of sampleTimes) {
+          if (times.length >= MAX_BATCH_SAMPLES)
+            break
+          if (candidate === time || hasCache(candidate) || pending.has(candidate) || !hasPrefetchDemand(candidate)
+            || failedBackground.has(candidate) || (preview.kind === 'active' && preview.failed.has(sampleIndex(candidate)))) {
+            continue
+          }
+          if (clipper.hlsIo.readSegment(candidate) !== segment)
+            continue
+          if (!available(times.length + 1))
+            break
+          times.push(candidate)
+        }
+        startBatch(times.sort((a, b) => a - b), 'background')
       }
     }
     finally {
@@ -511,57 +573,57 @@ export function useDataThumbnails(
   }
 
   function setForeground(time: number | undefined) {
-    detachHoverAbort?.()
-    detachHoverAbort = undefined
-    if (hoverTime !== time) {
-      const previous = hoverTime
-      hoverRevision++
-      hoverTime = time
-      if (previous !== undefined && !hasCache(previous) && !isPredictionTime(previous))
-        pending.get(previous)?.controller.abort()
-      touchDebug()
-      wakeScheduler()
-    }
-  }
-
-  function prioritize(time: number, signal?: AbortSignal) {
-    setForeground(time)
-    if (!pending.has(time) && pending.size >= BUFFER_CONCURRENCY && ![...pending.values()].some(task => task.controller.signal.aborted)) {
-      let victim: number | undefined
-      for (const key of pending.keys()) {
-        if (victim === undefined || (isPredictionTime(victim) && !isPredictionTime(key))
-          || (isPredictionTime(victim) === isPredictionTime(key) && Math.abs(key - time) > Math.abs(victim - time))) {
-          victim = key
-        }
-      }
-      if (victim !== undefined) {
-        pending.get(victim)?.controller.abort()
-        touchDebug()
+    if (hoverTime === time)
+      return
+    const previous = hoverTime
+    hoverRevision++
+    hoverTime = time
+    for (const [target, task] of pending) {
+      if ((target === previous && !hasPrefetchDemand(target))
+        || (time !== undefined && target !== time && task.kind === 'foreground')) {
+        task.controller.abort()
       }
     }
-    const abort = () => {
-      if (hoverTime === time) {
-        setForeground(undefined)
-        pumpBuffer()
-      }
-    }
-    signal?.addEventListener('abort', abort, { once: true })
-    detachHoverAbort = () => signal?.removeEventListener('abort', abort)
+    touchDebug()
+    wakeScheduler()
   }
 
   async function foregroundFrame(time: number, session: number, revision: number, signal?: AbortSignal): Promise<ThumbnailFrame> {
-    while (true) {
-      if (session !== generation || hoverTime !== time || revision !== hoverRevision || signal?.aborted)
-        return
+    const isCurrent = () => session === generation && hoverTime === time && revision === hoverRevision && !signal?.aborted
+    while (isCurrent()) {
+      const cached = getCache(time)
+      if (cached)
+        return cached
       const task = pending.get(time)
       if (task && task.session === session && !task.controller.signal.aborted) {
         pumpBuffer()
-        return task.promise
+        return new Promise<ThumbnailFrame>((resolve, reject) => {
+          const changed = () => {
+            if (!isCurrent()) {
+              foregroundWaiters.delete(changed)
+              resolve(undefined)
+            }
+          }
+          foregroundWaiters.add(changed)
+          void task.promise.then((frame) => {
+            foregroundWaiters.delete(changed)
+            resolve(isCurrent() ? frame : undefined)
+          }, (error) => {
+            foregroundWaiters.delete(changed)
+            if (isCurrent())
+              reject(error)
+            else
+              resolve(undefined)
+          })
+          changed()
+        })
       }
-      if (!task && pending.size < BUFFER_CONCURRENCY) {
-        const frame = start(time)
-        pumpBuffer()
-        return frame
+      if (!task && ![...jobs].some(job => job.kind === 'foreground')) {
+        const { maxWidth, maxHeight } = previewProfile.value
+        if (reserveBuffer(reservedBytes() + maxWidth * maxHeight * 4, () => false)) {
+          startBatch([time], 'foreground')
+          continue
+        }
       }
       await schedulerChanged
     }
@@ -582,7 +644,8 @@ export function useDataThumbnails(
     const target = sampleTimes[sampleIndex(time)]!
     const cache = getCache(target)
     if (cache) {
-      setForeground(undefined)
+      if (hoverTime !== target)
+        setForeground(undefined)
       pumpBuffer()
       return cache
     }
@@ -592,8 +655,24 @@ export function useDataThumbnails(
       pumpBuffer()
       return
     }
-    prioritize(target, signal)
-    return foregroundFrame(target, session, hoverRevision, signal)
+    setForeground(target)
+    const consumer = Symbol('thumbnail-consumer')
+    consumers.set(consumer, target)
+    const abort = () => {
+      consumers.delete(consumer)
+      if (hoverTime === target && ![...consumers.values()].includes(target))
+        setForeground(undefined)
+      wakeScheduler()
+      pumpBuffer()
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      return await foregroundFrame(target, session, hoverRevision, signal)
+    }
+    finally {
+      signal?.removeEventListener('abort', abort)
+      abort()
+    }
   }
 
   const autoBuffer = async (id: string) => {
@@ -633,8 +712,7 @@ export function useDataThumbnails(
     generation++
     lastInitialization = undefined
     currentId.value = undefined
-    detachHoverAbort?.()
-    detachHoverAbort = undefined
+    consumers.clear()
     hoverTime = undefined
     hoverRevision++
     preview = { kind: 'idle' }

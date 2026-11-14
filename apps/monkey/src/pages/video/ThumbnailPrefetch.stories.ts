@@ -1,5 +1,6 @@
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { Subtitle, ThumbnailPreview, ThumbnailRequest, VideoSource } from '@/components/XPlayer/types'
+import type { FrameData } from '@/utils/clipper/DecoderFlow'
 import { expect, fireEvent, spyOn, waitFor, within } from 'storybook/test'
 import { onScopeDispose, provide, ref, shallowRef } from 'vue'
 import ProgressBar from '@/components/XPlayer/components/Controls/ProgressBar'
@@ -27,6 +28,7 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
       const peakActive = ref(0)
       const ready = ref(false)
       const pending = new Map<number, () => void>()
+      const jobs = new Set<symbol>()
       let firstTime: number | undefined
       const random = Math.random
       let randomRestored = false
@@ -38,32 +40,53 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
       }
       const open = spyOn(M3U8ClipperNew.prototype, 'open').mockImplementation(async function (this: M3U8ClipperNew) {
         this.hlsIo.duration = 320
+        this.hlsIo.segments = Array.from({ length: 160 }, (_, index) => ({
+          timestamp: index * 2,
+          endTime: (index + 1) * 2,
+          duration: 2,
+          url: `https://example.test/${index}.ts`,
+          uri: `${index}.ts`,
+          timeline: 0,
+        }))
       })
-      const seek = spyOn(M3U8ClipperNew.prototype, 'seek').mockImplementation((time, _first, _interval, _logger, signal) => new Promise((resolve, reject) => {
-        firstTime ??= time
+      const seek = spyOn(M3U8ClipperNew.prototype, 'seekBatch').mockImplementation(({ requests }) => {
+        const job = Symbol('decode-job')
+        jobs.add(job)
         started.value++
-        function remove() {
-          pending.delete(time)
-          active.value = pending.size
-          signal?.removeEventListener('abort', abort)
-        }
-        function abort() {
-          if (args.deferAbort)
-            return
-          remove()
-          reject(signal?.reason)
-        }
-        pending.set(time, () => {
-          remove()
-          const image = document.createElement('canvas')
-          image.width = 320
-          image.height = 180
-          resolve({ videoFrame: new VideoFrame(image, { timestamp: time * 1e6 }), frameTime: time, seekTime: time, consumedTime: 1 })
-        })
-        active.value = pending.size
+        active.value = jobs.size
         peakActive.value = Math.max(peakActive.value, active.value)
-        signal?.addEventListener('abort', abort, { once: true })
-      }))
+        const frames = requests.map(({ time, signal }) => {
+          const result = new Promise<FrameData | undefined>((resolve, reject) => {
+            firstTime ??= time
+            function remove() {
+              pending.delete(time)
+              signal?.removeEventListener('abort', abort)
+            }
+            function abort() {
+              if (args.deferAbort)
+                return
+              remove()
+              reject(signal?.reason)
+            }
+            pending.set(time, () => {
+              remove()
+              const image = document.createElement('canvas')
+              image.width = 320
+              image.height = 180
+              resolve({ videoFrame: new VideoFrame(image, { timestamp: time * 1e6 }), frameTime: time, seekTime: time, consumedTime: 1 })
+            })
+            signal?.addEventListener('abort', abort, { once: true })
+            if (signal?.aborted)
+              abort()
+          })
+          return { time, result }
+        })
+        const finished = Promise.allSettled(frames.map(frame => frame.result)).then(() => {
+          jobs.delete(job)
+          active.value = jobs.size
+        })
+        return { frames, finished }
+      })
       const preferences = shallowRef(normalizePlayerPreferences({ autoLoadThumbnails: false, thumbnailQuality: 'low' }))
       const debugEnabled = shallowRef(args.debugMode)
       const data = useDataThumbnails(preferences, debugEnabled)
@@ -136,7 +159,7 @@ Default.test('连续滑过未缓存位置时仍保留区域预取，并在完成
   await fireEvent.mouseMove(track, pointer(161))
   await waitFor(() => expect(Number(active.textContent)).toBeGreaterThan(0))
   await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
-  await waitFor(() => expect(active).toHaveTextContent('4'))
+  await waitFor(() => expect(active).toHaveTextContent('3'))
   for (let time = 165; time <= 177; time += 2) {
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
@@ -166,7 +189,7 @@ Default.test('连续拖动等待前台画面时仍按最新光标补充区域预
   await fireEvent.mouseMove(track, pointer(161))
   await waitFor(() => expect(Number(active.textContent)).toBeGreaterThan(0))
   await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
-  await waitFor(() => expect(active).toHaveTextContent('4'))
+  await waitFor(() => expect(active).toHaveTextContent('3'))
   await fireEvent.mouseDown(track, pointer(165))
   for (let time = 171; time <= 183; time += 2) {
     await new Promise<void>((resolve) => {
@@ -204,11 +227,11 @@ Debug.test('刻度随悬停预取和缓存更新，切换调试显示不改变�
   await expect(within(ruler).getByText(/预测 97～225s/)).toBeVisible()
   await fireEvent.click(canvas.getByRole('button', { name: '完成当前抽帧' }))
   await waitFor(() => expect(within(ruler).getByText(/已缓存 [1-9]/)).toBeVisible())
-  await waitFor(() => expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4'))
+  await waitFor(() => expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('3'))
   const started = canvas.getByRole('status', { name: '已启动抽帧' }).textContent
   await fireEvent.click(canvas.getByRole('button', { name: '关闭调试模式' }))
   await waitFor(() => expect(canvas.queryByRole('group', { name: '预览图采样刻度' })).not.toBeInTheDocument())
-  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4')
+  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('3')
   await fireEvent.click(canvas.getByRole('button', { name: '开启调试模式' }))
   await waitFor(() => expect(canvas.getByRole('group', { name: '预览图采样刻度' })).toBeVisible())
   await expect(canvas.getByRole('status', { name: '已启动抽帧' })).toHaveTextContent(started ?? '')
@@ -261,11 +284,11 @@ LatestDrag.test('旧位置仍未完成时生成最新预览，同采样点复用
   await fireEvent.mouseEnter(track)
   await fireEvent.mouseDown(track, pointer(161))
   await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'foreground'))
-  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4')
+  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('3')
   await fireEvent.mouseMove(document, pointer(241))
   await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'cancelling'))
-  await fireEvent.click(canvas.getByRole('button', { name: '完成一张后台抽帧' }))
   await waitFor(() => expect(canvasElement.querySelector('[data-app-thumbnail-sample="241"]')).toHaveAttribute('data-state', 'foreground'))
+  await expect(canvas.getByRole('status', { name: '正在抽帧' })).toHaveTextContent('4')
   await expect(canvasElement.querySelector('[data-app-thumbnail-sample="161"]')).toHaveAttribute('data-state', 'cancelling')
   const started = canvas.getByRole('status', { name: '已启动抽帧' }).textContent
   await fireEvent.mouseMove(document, pointer(241.2))

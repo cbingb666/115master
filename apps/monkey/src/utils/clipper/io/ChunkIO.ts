@@ -48,7 +48,7 @@ export class ChunkReader {
     this.stoped = true
   }
 
-  async _read(start: number, end: number) {
+  async _read(start: number, end?: number) {
     const res = await this.io.fetchBufferRange(this.url, start, end, this.signal)
     return res
   }
@@ -61,23 +61,23 @@ export class ChunkReader {
     this.count++
     const start = this.offset
     const end = this.limit === 0 ? undefined : this.offset + this.limit - 1
-    const res = await this._read(start, end ?? start)
-    const contentLength = parseInt(res.headers.get('content-length') ?? '0')
-
-    if (res.status === 206) {
-      this.offset += this.limit
-
-      if (contentLength < this.limit) {
-        this.doned = true
-      }
-      return res.arrayBuffer()
-    }
+    const res = await this._read(start, end)
 
     if (res.status === 416) {
       this.doned = true
+      await res.body?.cancel()
       return undefined
     }
-
-    return res.arrayBuffer()
+    if (!res.ok || (res.status === 200 && start !== 0)) {
+      await res.body?.cancel()
+      throw new Error(`视频分片读取失败（HTTP ${res.status}）`)
+    }
+    const bytes = await res.arrayBuffer()
+    this.offset += bytes.byteLength
+    const range = res.headers.get('content-range')?.match(/^bytes\s+\d+-\d+\/(\d+)$/i)
+    const total = range?.[1] === undefined ? undefined : Number(range[1])
+    this.doned = res.status === 200 || this.limit === 0
+      || (total === undefined ? bytes.byteLength < this.limit : this.offset >= total)
+    return bytes
   }
 }

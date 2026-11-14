@@ -1,63 +1,80 @@
-import type { FrameData } from './DecoderFlow'
+import type { FrameData, FrameRequest, FrameTicket } from './DecoderFlow'
 import type { Logger } from '@/utils/logger'
 import { appLogger } from '@/utils/logger'
 import { DecoderFlow } from './DecoderFlow'
 import { HlsIO } from './io/HlsIO'
 
-/** 超时时间 */
+export type { FrameRequest, FrameTicket } from './DecoderFlow'
+
 const TIMEOUT_MS = 5000
 
-/**
- * M3U8 视频剪辑器构造选项
- */
 interface M3U8ClipperOptions {
-  /** m3u8 url */
   url: string
-  /** 请求头 */
   headers?: Record<string, string>
-  /** 请求选项 */
   fetchOptions?: RequestInit
 }
 
-/**
- * M3U8 视频剪辑器
- */
+export interface FrameBatch {
+  readonly frames: readonly FrameTicket[]
+  /** 仅表示资源清理完成，各采样点的错误由 result 传播。 */
+  readonly finished: Promise<void>
+}
+
+interface SeekBatchOptions {
+  requests: readonly FrameRequest[]
+  firstFramePriority?: boolean
+  samplingInterval?: number
+  logger?: Logger
+}
+
 export class M3U8ClipperNew {
-  hlsIo: HlsIO
+  hlsIo = new HlsIO()
   protected logger = appLogger.sub('M3U8ClipperNew')
-  private controllers = new Set<AbortController>()
+  private flows = new Set<DecoderFlow>()
+
   constructor(private options: M3U8ClipperOptions) {
-    this.hlsIo = new HlsIO()
     this.logger.enableSilentMode()
   }
 
-  /**
-   * 销毁
-   */
   destroy() {
-    for (const controller of this.controllers)
-      controller.abort()
-    this.controllers.clear()
+    for (const flow of this.flows)
+      flow.destroy()
+    this.flows.clear()
     this.hlsIo.destroy()
   }
 
-  /**
-   * 打开
-   * @description 打开 m3u8 文件
-   */
   async open(signal?: AbortSignal): Promise<void> {
     await this.hlsIo.open(this.options, signal)
   }
 
-  /**
-   * 跳转
-   * @description 跳转到分片截取 VideoFrame
-   * @param time 时间/秒
-   * @param firstFramePriority 首帧优先
-   * @param samplingInterval 采样间隔(秒)，采样间隔如果大于 segment.duration, 则自动开启 firstFramePriority
-   * @param logger 日志
-   * @returns 视频帧
-   */
+  /** 固定同分片目标集合，一次解码逐点交付，各点分别拥有返回帧。 */
+  seekBatch({ requests, firstFramePriority = true, samplingInterval = 1, logger = this.logger }: SeekBatchOptions): FrameBatch {
+    if (!requests.length)
+      return { frames: [], finished: Promise.resolve() }
+    const segments = requests.map(({ time }) => {
+      if (!Number.isFinite(time))
+        throw new TypeError('Invalid time')
+      return this.hlsIo.readSegment(time)
+    })
+    const segment = segments[0]
+    if (!segment || segments.some(candidate => candidate !== segment))
+      throw new RangeError('Batch samples must belong to one segment')
+    const flow = new DecoderFlow({
+      requests,
+      baseTime: segment.timestamp,
+      segmentUrl: segment.url,
+      firstFramePriority: firstFramePriority || samplingInterval > segment.duration,
+      io: this.hlsIo,
+      logger,
+    })
+    this.flows.add(flow)
+    const finished = flow.run(TIMEOUT_MS).catch(error => flow.destroy(error)).finally(() => {
+      this.flows.delete(flow)
+      logger.clearLogs()
+    })
+    return { frames: flow.frames, finished }
+  }
+
   async seek(
     time: number,
     firstFramePriority = true,
@@ -65,71 +82,12 @@ export class M3U8ClipperNew {
     logger?: Logger,
     signal?: AbortSignal,
   ): Promise<FrameData | undefined> {
-    logger = logger ?? this.logger.sub(`seek ${time}s`)
-    const segment = this.hlsIo.readSegment(time)
-    if (samplingInterval > segment.duration) {
-      logger.warn(`samplingInterval ${samplingInterval}s is greater than segment.duration ${segment.duration}s, auto enable firstFramePriority`)
-      firstFramePriority = true
-    }
-    const targetTime = time
-
+    const batch = this.seekBatch({ requests: [{ time, signal }], firstFramePriority, samplingInterval, logger })
     try {
-      const frameData = await this._seekWithSegment(segment, targetTime, firstFramePriority, logger, signal)
-      if (frameData) {
-        logger.debug('seek success')
-        return frameData
-      }
-      return undefined
-    }
-    catch (error) {
-      logger.error('seek error')
-      throw error
+      return await batch.frames[0]?.result
     }
     finally {
-      logger.clearLogs()
-    }
-  }
-
-  /**
-   * 使用指定片段进行跳转
-   * @param segment 片段
-   * @param targetTime 目标时间
-   * @param firstFramePriority 首帧优先
-   * @param logger 日志
-   * @returns 视频帧
-   */
-  private async _seekWithSegment(
-    segment: ReturnType<typeof this.hlsIo.readSegment>,
-    targetTime: number,
-    firstFramePriority: boolean,
-    logger: Logger,
-    signal?: AbortSignal,
-  ): Promise<FrameData | undefined> {
-    signal?.throwIfAborted()
-    const controller = new AbortController()
-    this.controllers.add(controller)
-    const abort = () => controller.abort()
-    signal?.addEventListener('abort', abort, { once: true })
-    const decoderFlow = new DecoderFlow({
-      targetTime,
-      baseTime: segment.timestamp,
-      segmentUrl: segment.url,
-      firstFramePriority,
-      io: this.hlsIo,
-      logger,
-      signal: controller.signal,
-    })
-
-    try {
-      decoderFlow.initialize()
-      const frameData = await decoderFlow.waitForFrame(TIMEOUT_MS)
-      return frameData
-    }
-    finally {
-      signal?.removeEventListener('abort', abort)
-      controller.abort()
-      this.controllers.delete(controller)
-      decoderFlow.destroy()
+      await batch.finished
     }
   }
 }
