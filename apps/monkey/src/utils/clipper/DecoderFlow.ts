@@ -25,7 +25,7 @@ export interface FrameTicket {
 
 type DecoderInput
   = | { kind: 'config', codec: string }
-    | { kind: 'chunk', chunk: EncodedVideoChunk }
+    | { kind: 'chunk', chunk: EncodedVideoChunk, pts: number }
 
 interface PendingFrame {
   time: number
@@ -53,6 +53,7 @@ export class DecoderFlow {
   private reader: ChunkReader | undefined
   private sampleQueue: DecoderInput[] = []
   private configuredCodec: string | undefined
+  private keyFrameRequired = true
   private firstPts: number | undefined
   private stopped = false
   private startedAt = 0
@@ -112,6 +113,7 @@ export class DecoderFlow {
               try {
                 decoder.configure({ codec: input.codec })
                 this.configuredCodec = input.codec
+                this.keyFrameRequired = true
               }
               catch (error) {
                 throw new DecoderFlowError.DecoderConfiguration(input.codec, error)
@@ -119,7 +121,11 @@ export class DecoderFlow {
             }
           }
           else if (input) {
+            if (decoder.state !== 'configured' || (this.keyFrameRequired && input.chunk.type !== 'key'))
+              continue
+            this.firstPts ??= input.pts
             decoder.decode(input.chunk)
+            this.keyFrameRequired = false
           }
         }
         if (this.stopped)
@@ -200,9 +206,9 @@ export class DecoderFlow {
   private enqueue({ avcFrame, rawData }: AvcFrameData) {
     if (this.stopped || avcFrame.pts === undefined || !avcFrame.duration)
       return
-    this.firstPts ??= avcFrame.pts
     this.sampleQueue.push({
       kind: 'chunk',
+      pts: avcFrame.pts,
       chunk: new EncodedVideoChunk({
         type: avcFrame.keyframe ? 'key' : 'delta',
         timestamp: timebaseConvert(avcFrame.pts, secTimebase, microsecTimebase),

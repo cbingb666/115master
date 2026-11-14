@@ -15,6 +15,7 @@ const control = vi.hoisted(() => ({
   configBeforePts: [] as number[],
   keyframePts: [10],
   repeatedCodec: 'avc1.42E01E',
+  configureAtStart: true,
 }))
 vi.mock('../demuxerTsNew', () => ({
   DemuxerTsNew: class {
@@ -24,7 +25,7 @@ vi.mock('../demuxerTsNew', () => ({
     }
 
     push(_bytes: ArrayBuffer, options?: { done: boolean }) {
-      if (!this.configured) {
+      if (!this.configured && control.configureAtStart) {
         this.options.onConfig({ codec: 'avc1.42E01E', width: 320, height: 180 })
         this.configured = true
       }
@@ -55,6 +56,7 @@ beforeEach(() => {
   control.configBeforePts = []
   control.keyframePts = [10]
   control.repeatedCodec = 'avc1.42E01E'
+  control.configureAtStart = true
   vi.stubGlobal('EncodedVideoChunk', class {
     timestamp: number
     type: EncodedVideoChunkType
@@ -93,6 +95,8 @@ beforeEach(() => {
     }
 
     decode(chunk: EncodedVideoChunk) {
+      if (this.state !== 'configured')
+        throw new DOMException('Decoder is not configured', 'InvalidStateError')
       if (this.keyRequired && chunk.type !== 'key')
         throw new DOMException('A key frame is required', 'DataError')
       this.keyRequired = false
@@ -238,4 +242,28 @@ it.each(['avc1.42E01E', 'avc1.640028'])('分片配置 %s 按样本顺序生效�
   await batch.finished
   expect(results).toEqual([1, 3, 5])
   expect(control.decodeTimes).toEqual([10, 11, 12, 13, 15].map(time => time * 1e6))
+})
+
+it.each([false, true])('前导增量帧在首个关键帧前跳过，初始配置 %s 时正确校准采样时间', async (configureAtStart) => {
+  control.configureAtStart = configureAtStart
+  control.configBeforePts = configureAtStart ? [] : [12]
+  control.keyframePts = [12]
+  control.chunks = [[10, 11, 12, 13, 15]]
+  const batch = clipper().seekBatch({ requests: [1, 3].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual([1, 3])
+  expect(control.decodeTimes).toEqual([12, 13, 15].map(time => time * 1e6))
+  for (const result of results)
+    result?.videoFrame.close()
+})
+
+it.each([false, true])('分片结束仍无关键帧时返回空，初始配置 %s 不提交不可解码帧', async (configureAtStart) => {
+  control.configureAtStart = configureAtStart
+  control.keyframePts = []
+  control.chunks = [[10, 11, 13]]
+  const batch = clipper().seekBatch({ requests: [1, 3].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  expect(await Promise.all(batch.frames.map(ticket => ticket.result))).toEqual([undefined, undefined])
+  await batch.finished
+  expect(control.decodeTimes).toEqual([])
 })
