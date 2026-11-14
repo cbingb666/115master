@@ -421,6 +421,21 @@ Default.test('resets color adjustments and HDR together', async ({ canvasElement
   await expect(hdr).not.toBeChecked()
 })
 
+Default.test('keeps volume collapsed when hovering just above the button', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const trigger = canvas.getByRole('button', { name: /^静音/ })
+  const bounds = trigger.getBoundingClientRect()
+  const target = document.elementFromPoint(bounds.right - 2, bounds.top - 8)
+  if (!target)
+    throw new Error('The area above the volume button must be within the viewport')
+
+  const user = userEvent.setup({ delay: 200 })
+  await user.hover(target)
+  await expect(canvas.queryByRole('slider', { name: '音量' })).not.toBeInTheDocument()
+  await user.hover(trigger)
+  await expect(await canvas.findByRole('slider', { name: '音量' })).toBeVisible()
+})
+
 Default.test('expands the volume capsule upward without moving the timeline', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   /** 同一指针从按钮进入滑杆，即使动作之间有延迟也不应离开整个胶囊。 */

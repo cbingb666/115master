@@ -60,7 +60,7 @@ const ExpandableControlGroup = defineComponent({
         aria-label={props.label}
         class="ui-z-raised relative h-[calc(2.75rem+2*var(--border))] w-[calc(3rem+2*var(--border))] shrink-0"
       >
-        <div class="absolute bottom-0 left-0 w-full">
+        <div class="absolute bottom-0 left-0 flex w-full">
           <PlayerControlSurface class="w-full flex-col">
             <div class="order-2 shrink-0">{slots.default?.()}</div>
             <div
