@@ -57,7 +57,7 @@ export function useDriveSubtitlePreview(options: {
       throw new Error(`字幕加载失败（${response.status}），请重试`)
     const bytes = await response.arrayBuffer()
     signal.throwIfAborted()
-    return new Blob([bytes])
+    return new Blob([bytes], { type: response.headers.get('content-type') ?? '' })
   }
 
   watch(() => toValue(options.active), (active) => {

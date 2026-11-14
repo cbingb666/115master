@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import { onScopeDispose, shallowRef, watch } from 'vue'
-import { convertToUtf8Blob } from '@/utils/encoding'
+import { decodeSubtitleText } from '@/utils/encoding'
 
 export function useSubtitlePreviewContent(
   item: Readonly<Ref<SubtitlePreviewItem | undefined>>,
@@ -36,12 +36,11 @@ export function useSubtitlePreviewContent(
         error.value = '字幕文件超过 10 MB，请下载后查看'
         return
       }
-      const decoded = convertToUtf8Blob(await raw.arrayBuffer())
-      const content = (await decoded.text()).replace(/^\uFEFF/, '')
+      const content = (await decodeSubtitleText(raw)).replace(/^\uFEFF/, '')
       if (current !== revision || signal.aborted)
         return
       text.value = content
-      blob.value = decoded
+      blob.value = raw
     }
     catch {
       if (current === revision && !signal.aborted)

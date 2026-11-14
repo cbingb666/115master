@@ -4,7 +4,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { parseAssSubtitle } from '@/utils/ass'
-import { convertToUtf8Blob } from '@/utils/encoding'
+import { decodeSubtitleText } from '@/utils/encoding'
 
 const maxLocalFileSize = 5 * 1024 * 1024
 
@@ -316,11 +316,8 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
         throw new SubtitleSelectionError('暂不支持这份字幕的格式，请选择其他字幕', true)
       let raw = subtitle.raw
-      if (raw && isImport) {
-        if (raw.size > maxLocalFileSize)
-          throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
-        raw = convertToUtf8Blob(await raw.arrayBuffer(), raw.type)
-      }
+      if (raw && isImport && raw.size > maxLocalFileSize)
+        throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
       if (!raw && subtitle.url) {
         const response = await fetch(subtitle.url, { signal: controller.signal })
         if (!response.ok)
@@ -328,18 +325,20 @@ export function useSubtitles(ctx: PlayerContext) {
         const content = await response.arrayBuffer()
         if (isImport && content.byteLength > maxLocalFileSize)
           throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
-        raw = convertToUtf8Blob(content, response.headers.get('content-type') ?? '')
+        raw = new Blob([content], { type: response.headers.get('content-type') ?? '' })
       }
-      const text = await raw?.text()
+      if (!raw)
+        throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕', true)
+      const text = await decodeSubtitleText(raw)
       if (controller.signal.aborted)
         return false
-      if (!text?.trim())
+      if (!text.trim())
         throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕', true)
       const hasCues = ['ass', 'ssa'].includes(format) ? parseAssSubtitle(text).length > 0 : parseSubtitlePreview(text, format).length > 0
       if (!hasCues)
         throw new SubtitleSelectionError('这份字幕没有可显示的内容，请选择其他字幕', true)
       const subtitleDelay = delays.value.get(subtitle.id) ?? normalizeDelay(subtitle.delay)
-      const prepared = { ...subtitle, format, delay: subtitleDelay, raw: new Blob([text], { type: 'text/plain;charset=utf-8' }) }
+      const prepared = { ...subtitle, format, delay: subtitleDelay, raw }
       replacedImportedSubtitle = isImport ? added.value.find(item => item.id === subtitle.id) ?? null : null
       if (isImport)
         added.value = [...added.value.filter(item => item.id !== subtitle.id), prepared]
@@ -398,8 +397,8 @@ export function useSubtitles(ctx: PlayerContext) {
         return false
       if (content.byteLength > maxLocalFileSize)
         throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
-      const raw = convertToUtf8Blob(content, file.type)
-      const text = await raw.text()
+      const raw = new Blob([content], { type: file.type })
+      const text = await decodeSubtitleText(raw)
       if (controller.signal.aborted)
         return false
       /** 内容参与身份判断，同名文件更新后不会误用旧字幕。 */

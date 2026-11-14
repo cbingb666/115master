@@ -1,6 +1,8 @@
 import type { Share } from '@115master/drive115'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
+import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { useSubtitleImport } from '../useSubtitleImport'
 
 const boundary = vi.hoisted(() => ({ pick: vi.fn(), resolve: vi.fn(), request: vi.fn() }))
@@ -36,6 +38,17 @@ beforeEach(() => {
 
 afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
 
+it.each(subtitleEncodingFixtures)('原始字节回归：从网盘导入 $encoding 字幕保留字节和字符集', async ({ bytes, contentType }) => {
+  boundary.request.mockImplementationOnce(async () => new Response(new Blob([bytes], { type: contentType })))
+  const { importer } = setup()
+
+  const result = await importer.pick()
+
+  expect(result).not.toBeNull()
+  expect(new Uint8Array(await result!.raw!.arrayBuffer())).toEqual(bytes)
+  expect(result!.raw!.type).toBe(contentType)
+})
+
 it('从当前视频目录选择单个字幕，并按文件标识返回稳定且独立的字幕 ID', async () => {
   const { importer, initialCid } = setup()
   initialCid.value = '99'
@@ -61,14 +74,16 @@ it('取消选择不请求文件，也不返回待添加的字幕', async () => {
   expect(boundary.request).not.toHaveBeenCalled()
 })
 
-it('下载后按原始字节识别编码，返回 UTF-8 字幕', async () => {
-  boundary.request.mockImplementationOnce(async () => new Response(new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])))
+it('下载后保留 UTF-16 原始字节，交给显示入口解码', async () => {
+  const bytes = new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])
+  boundary.request.mockImplementationOnce(async () => new Response(bytes))
   const { importer } = setup()
 
   const result = await importer.pick()
 
-  expect(await result?.raw?.text()).toBe('中文')
-  expect(result?.raw?.type).toBe('text/plain;charset=utf-8')
+  expect(new Uint8Array(await result!.raw!.arrayBuffer())).toEqual(bytes)
+  expect(result!.raw!.type).toBe('')
+  expect(await decodeSubtitleText(result!.raw!)).toBe('中文')
 })
 
 it.each(['txt', 'mp4'])('拒绝不支持的 %s 文件，不开始下载', async (format) => {

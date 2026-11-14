@@ -4,6 +4,7 @@ import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import type { SubtitleAppearance, Subtitle as SubtitleTrack } from '../../../types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
+import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
 import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import Subtitle from '../index'
@@ -55,7 +56,9 @@ function track(text: string | Promise<string>, format = 'srt'): SubtitleTrack {
     srclang: 'zh-CN',
     kind: 'subtitles',
     format,
-    raw: Object.assign(new Blob(), { text: () => Promise.resolve(text) }),
+    raw: typeof text === 'string'
+      ? new Blob([text])
+      : Object.assign(new Blob(), { arrayBuffer: async () => new TextEncoder().encode(await text).buffer }),
   }
 }
 
@@ -106,6 +109,21 @@ async function mount(initial: SubtitleTrack | null = null) {
   await settle()
   return { host, current, delay, core, logger, reportRenderError, appearance, openPreview }
 }
+
+it.each(subtitleEncodingFixtures)('原始字节回归：播放 $encoding 原始 Blob 的正确台词', async ({ bytes, contentType, dialogue }) => {
+  const source = new Blob([bytes], { type: contentType })
+  const { host, reportRenderError } = await mount({
+    id: 'encoded',
+    label: 'sample.srt',
+    srclang: 'zh',
+    kind: 'subtitles',
+    format: 'srt',
+    raw: source,
+  })
+  await vi.waitFor(() => expect(host.textContent).toBe(dialogue))
+  expect(reportRenderError).not.toHaveBeenCalled()
+  expect(new Uint8Array(await source.arrayBuffer())).toEqual(bytes)
+})
 
 it.each(['srt', 'vtt'])('renders decoded %s dialogue without removing literal angle brackets', async (format) => {
   const body = '<b>A &amp; B</b><br />&lt;字幕&gt;\n2 < 3，<i>保留台词</i>'
@@ -370,7 +388,7 @@ it('reports unsupported formats and URL failures to subtitle selection', async (
 it.each(['ass', 'ssa'])('switches %s between original and unified styles without changing playback or raw source', async (format) => {
   const text = `[Script Info]\nScriptType: ${format === 'ssa' ? 'v4.00' : 'v4.00+'}\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\b1}第一句\nDialogue: 1,0:00:01.00,0:00:04.00,Default,,0,0,0,,第一句\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,<另一句>\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\p1}m 0 0 l 10 10`
   const { host, appearance, current, core, delay } = await mount(track(text, format))
-  expect(host.textContent).toContain('[Events]')
+  await vi.waitFor(() => expect(host.textContent).toContain('[Events]'))
   expect(host.querySelector('button[aria-label="查看字幕时间轴"]')).toBeNull()
   appearance.unifiedStyle = true
   await nextTick()

@@ -84,7 +84,7 @@ export interface SubtitleBase {
   id: string
   /** 字幕网络地址或 BlobUrl */
   url?: string
-  /** 字幕原始文本 */
+  /** 字幕原始字节及 MIME 类型，解码后的正文不覆盖此 Blob。 */
   raw?: Blob
   /** 字幕格式 */
   format: 'srt' | 'vtt' | 'ass' | 'ssa' | string

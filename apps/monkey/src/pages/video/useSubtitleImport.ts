@@ -3,7 +3,6 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { Subtitle } from '@/components/XPlayer/types'
 import { onScopeDispose, shallowRef, toValue } from 'vue'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
-import { convertToUtf8Blob } from '@/utils/encoding'
 import { getFilesItemId, getSubtitleFileFormat } from '@/utils/filesItem'
 import { useDriveSubtitlePreview } from '../drive/useSubtitlePreview'
 
@@ -43,7 +42,6 @@ export function useSubtitleImport(options: { initialCid?: MaybeRefOrGetter<strin
       const raw = await preview.load(getFilesItemId(file), current.signal)
       if (raw.size > maxFileSize)
         throw new Error('字幕文件不能超过 5 MiB，请选择较小的文件')
-      const bytes = await raw.arrayBuffer()
       current.signal.throwIfAborted()
       return {
         id: `drive-subtitle:${file.fid}`,
@@ -52,7 +50,7 @@ export function useSubtitleImport(options: { initialCid?: MaybeRefOrGetter<strin
         source: '网盘字幕',
         srclang: 'und',
         kind: 'subtitles',
-        raw: convertToUtf8Blob(bytes, raw.type),
+        raw,
       }
     }
     catch (error) {

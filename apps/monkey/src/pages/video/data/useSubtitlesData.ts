@@ -7,7 +7,6 @@ import { shallowRef } from 'vue'
 import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
-import { convertToUtf8Blob } from '@/utils/encoding'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 
 const fetchRequest = new FetchRequest()
@@ -34,7 +33,7 @@ interface SubtitleQuery {
   keyword: string
 }
 
-async function collectSubtitles(requests: Promise<Subtitle>[]): Promise<SourceResult> {
+async function collectSubtitles(requests: (Subtitle | Promise<Subtitle>)[]): Promise<SourceResult> {
   const results = await Promise.allSettled(requests)
   return {
     subtitles: results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []),
@@ -42,13 +41,13 @@ async function collectSubtitles(requests: Promise<Subtitle>[]): Promise<SourceRe
   }
 }
 
-async function toSubtitle(subtitle: ProcessedSubtitle): Promise<Subtitle> {
+function toSubtitle(subtitle: ProcessedSubtitle): Subtitle {
   return {
     id: subtitle.id,
     label: subtitle.title,
     srclang: subtitle.targetLanguage,
     source: 'Subtitle Cat',
-    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
+    raw: subtitle.raw,
     format: subtitle.format,
     kind: 'subtitles' as const,
   }
@@ -84,12 +83,12 @@ async function getFromThunder(filename: string, signal?: AbortSignal): Promise<S
   }
   let downloadFailed = false
   const res = await thunder.fetchSubtitle(filename, { signal, onDownloadError: () => downloadFailed = true })
-  const result = await collectSubtitles(res.map(async subtitle => ({
+  const result = await collectSubtitles(res.map(subtitle => ({
     id: subtitle.id,
     label: string.removeFileExtension(subtitle.title),
     srclang: 'zh-CN',
     source: 'Thunder',
-    raw: convertToUtf8Blob(await subtitle.raw.arrayBuffer(), subtitle.raw.type),
+    raw: subtitle.raw,
     format: subtitle.format,
     kind: 'subtitles' as const,
   } satisfies Subtitle)))
@@ -120,7 +119,7 @@ export function useDataSubtitles() {
         const isUpload = !!subtitle.file_id
         const res = await fetchRequest.get(url.href)
         const arrayBuffer = await res.arrayBuffer()
-        const blob = convertToUtf8Blob(arrayBuffer, res.headers.get('content-type') ?? '')
+        const blob = new Blob([arrayBuffer], { type: res.headers.get('content-type') ?? '' })
         return {
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,

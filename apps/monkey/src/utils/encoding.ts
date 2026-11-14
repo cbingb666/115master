@@ -109,3 +109,7 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
   const fallbackText = utf8LooseDecoder.decode(arrayBuffer)
   return new Blob([fallbackText], { type: UTF8_TEXT_PLAIN })
 }
+
+export async function decodeSubtitleText(raw: Blob): Promise<string> {
+  return convertToUtf8Blob(await raw.arrayBuffer(), raw.type).text()
+}

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
 
 const mocks = vi.hoisted(() => ({
   movies: vi.fn(),
@@ -64,6 +65,26 @@ beforeEach(() => {
   mocks.get.mockImplementation(async () => new Response('subtitle'))
 })
 
+it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留 $encoding 字节和字符集', async ({ bytes, contentType }) => {
+  const raw = new Blob([bytes], { type: contentType })
+  mocks.cat.mockResolvedValue([{ id: 'cat', title: 'sample', raw, format: 'srt' }])
+  mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'sample', raw, format: 'srt' }])
+  mocks.movies.mockResolvedValue({
+    data: { list: [{ sid: 'built-in', title: 'sample', type: 'srt', url: 'https://example.com/subtitle' }] },
+  })
+  mocks.get.mockImplementation(async () => new Response(raw))
+  const subtitles = useDataSubtitles()
+
+  await subtitles.execute(0, 'sample-pickcode', 'sample', 'sample')
+
+  expect(subtitles.error.value).toBeUndefined()
+  expect(subtitles.state.value).toHaveLength(3)
+  for (const subtitle of subtitles.state.value) {
+    expect(new Uint8Array(await subtitle.raw!.arrayBuffer())).toEqual(bytes)
+    expect(subtitle.raw!.type).toBe(contentType)
+  }
+})
+
 describe('合并后保留 main 的字幕行为', () => {
   it('内嵌字幕优先，并使用上传文件 ID 匹配字幕偏好', async () => {
     mocks.movies.mockResolvedValue({
@@ -96,7 +117,7 @@ describe('合并后保留 main 的字幕行为', () => {
     expect(subtitles.state.value.find(item => item.id === 'other')).not.toHaveProperty('delay', -1.5)
   })
 
-  it('将三个来源的 UTF-16 字幕转换为 UTF-8', async () => {
+  it('三个来源保留 UTF-16 字幕的原始字节', async () => {
     const raw = new Blob([new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])])
     mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt' }])
     mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'movie', raw, format: 'srt' }])
@@ -110,11 +131,13 @@ describe('合并后保留 main 的字幕行为', () => {
 
     expect(subtitles.error.value).toBeUndefined()
     expect(subtitles.state.value).toHaveLength(3)
-    expect(await Promise.all(subtitles.state.value.map(item => item.raw?.text())))
-      .toEqual(['中文', '中文', '中文'])
+    for (const subtitle of subtitles.state.value) {
+      expect(new Uint8Array(await subtitle.raw!.arrayBuffer())).toEqual(new Uint8Array(await raw.arrayBuffer()))
+      expect(subtitle.raw!.type).toBe(raw.type)
+    }
   })
 
-  it('使用三个来源返回的字符集声明解码短字幕', async () => {
+  it('三个来源保留短字幕字节及字符集声明', async () => {
     const raw = new Blob([new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])], { type: 'text/plain; charset=big5' })
     mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt' }])
     mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'movie', raw, format: 'srt' }])
@@ -128,8 +151,10 @@ describe('合并后保留 main 的字幕行为', () => {
 
     expect(subtitles.error.value).toBeUndefined()
     expect(subtitles.state.value).toHaveLength(3)
-    expect(await Promise.all(subtitles.state.value.map(item => item.raw?.text())))
-      .toEqual(['中文', '中文', '中文'])
+    for (const subtitle of subtitles.state.value) {
+      expect(new Uint8Array(await subtitle.raw!.arrayBuffer())).toEqual(new Uint8Array(await raw.arrayBuffer()))
+      expect(subtitle.raw!.type).toBe(raw.type)
+    }
   })
 })
 

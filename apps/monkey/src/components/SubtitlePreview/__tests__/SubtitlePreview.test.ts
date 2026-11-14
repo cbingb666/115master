@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
+import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
 import SubtitlePreview from '../SubtitlePreview'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -22,6 +23,36 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
+})
+
+it.each(subtitleEncodingFixtures)('原始字节回归：预览 $encoding 台词后下载原始字幕', async ({ bytes, contentType, dialogue }) => {
+  const source = new Blob([bytes], { type: contentType })
+  const createObjectURL = vi.fn((_: Blob) => 'blob:original-subtitle')
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = vi.fn()
+  })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'original', label: 'sample.srt', format: 'srt' }],
+      previewId: 'original',
+      load: async () => source,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.textContent).toContain(dialogue))
+  const download = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '下载')!
+  expect(download.disabled).toBe(false)
+  vi.useFakeTimers()
+  download.click()
+  expect(createObjectURL).toHaveBeenCalledOnce()
+  const downloaded = createObjectURL.mock.calls[0]![0]
+  expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(bytes)
+  expect(downloaded.type).toBe(contentType)
+  await vi.runAllTimersAsync()
 })
 
 it('高亮播放时间内的台词，包含起点、排除终点，并支持重叠、空白和未提供进度', async () => {
@@ -395,13 +426,14 @@ it.each([
     downloads.push({ filename: this.download, href: this.href })
   })
   const content = '1\n00:00:01,000 --> 00:00:03,000\n下载的字幕正文'
+  const source = new Blob([content])
   const host = document.createElement('div')
   document.body.append(host)
   app = createApp({
     render: () => h(SubtitlePreview, {
       items: [{ id: 'download', label, format }],
       previewId: 'download',
-      load: async () => new Blob([content]),
+      load: async () => source,
     }),
   })
   app.mount(host)
@@ -415,7 +447,7 @@ it.each([
   expect(downloads).toEqual([{ filename, href: 'blob:subtitle-download' }])
   expect(createObjectURL).toHaveBeenCalledOnce()
   const downloadedBlob = createObjectURL.mock.calls[0]![0]
-  expect(downloadedBlob.type).toBe('text/plain;charset=utf-8')
+  expect(downloadedBlob.type).toBe(source.type)
   expect(await downloadedBlob.text()).toBe(content)
   expect(document.querySelector('a[download]')).toBeNull()
   expect(revokeObjectURL).not.toHaveBeenCalled()

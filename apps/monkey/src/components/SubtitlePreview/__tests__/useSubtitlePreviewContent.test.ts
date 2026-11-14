@@ -21,10 +21,11 @@ function setup(load: SubtitlePreviewLoader) {
 }
 
 describe('字幕预览读取', () => {
-  it('将非 UTF-8 字幕解码为可阅读和下载的文本', async () => {
-    const { content, scope } = setup(async () => new Blob([new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])]))
+  it('解码非 UTF-8 字幕供阅读，并保留原始下载字节', async () => {
+    const bytes = new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])
+    const { content, scope } = setup(async () => new Blob([bytes]))
     await vi.waitFor(() => expect(content.text.value).toBe('中文'))
-    expect(await content.blob.value?.text()).toBe('中文')
+    expect(new Uint8Array(await content.blob.value!.arrayBuffer())).toEqual(bytes)
     expect(content.loading.value).toBe(false)
     scope.stop()
   })

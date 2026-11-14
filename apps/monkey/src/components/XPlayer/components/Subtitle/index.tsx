@@ -6,7 +6,7 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
 import { parseAssSubtitle } from '@/utils/ass'
 import { clsx } from '@/utils/clsx'
-import { convertToUtf8Blob } from '@/utils/encoding'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
 import AssSubtitle from './AssSubtitle'
 import SubtitleText from './SubtitleText'
@@ -94,9 +94,9 @@ export default defineComponent({
           const response = await fetch(current.url, { signal: controller.signal })
           if (!response.ok)
             throw new Error(`字幕下载失败: HTTP ${response.status}`)
-          raw = convertToUtf8Blob(await response.arrayBuffer(), response.headers.get('content-type') ?? '')
+          raw = new Blob([await response.arrayBuffer()], { type: response.headers.get('content-type') ?? '' })
         }
-        const text = await raw?.text()
+        const text = raw ? await decodeSubtitleText(raw) : undefined
         if (!controller.signal.aborted && text)
           loaded.value = { id: current.id, format, text }
       }

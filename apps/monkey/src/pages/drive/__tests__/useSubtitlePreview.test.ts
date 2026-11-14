@@ -69,6 +69,17 @@ it('按当前字幕提取码取得内容，透传取消信号并保留原始字�
   expect(await raw.text()).toContain('你好')
 })
 
+it('保留短字幕的原始字节和响应字符集声明', async () => {
+  const bytes = new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])
+  boundary.request.mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'text/plain; charset=big5' } }))
+  const { preview } = setup()
+
+  const raw = await preview.load('1', new AbortController().signal)
+
+  expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
+  expect(raw.type).toBe('text/plain; charset=big5')
+})
+
 it('关闭请求后不再开始读取直链，失败可重试', async () => {
   const { preview } = setup()
   const controller = new AbortController()

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { assTimeline, ssaTimeline } from '@/components/SubtitlePreview/fixtures/ass'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
+import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { ssa } from '../../components/Subtitle/fixtures/ssa'
 import { EventMitt, EVENTS } from '../../events'
 import { PlayerCoreType } from '../playerCore/types'
@@ -19,7 +21,9 @@ afterEach(() => {
 })
 
 function raw(text: string | Promise<string>) {
-  return Object.assign(new Blob(), { text: () => Promise.resolve(text) })
+  return typeof text === 'string'
+    ? new Blob([text])
+    : Object.assign(new Blob(), { arrayBuffer: async () => new TextEncoder().encode(await text).buffer })
 }
 
 const chinese: Subtitle = { id: 'zh', label: '中文', format: 'srt', srclang: 'zh', kind: 'subtitles', default: true, raw: raw('1\n00:00:01,000 --> 00:00:10,000\n你好') }
@@ -75,6 +79,35 @@ async function preview(paused = false) {
   state.subtitles.openPreview(english)
   return state
 }
+
+it.each(subtitleEncodingFixtures)('原始字节回归：直接选择 $encoding 来源字幕后保留预览和下载字节', async ({ bytes, contentType }) => {
+  const { subtitles, list } = await preview()
+  const source = new Blob([bytes], { type: contentType })
+  const subtitle: Subtitle = { id: 'encoded', label: 'sample.srt', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: source }
+  list.value = [...list.value, subtitle]
+  const before = await subtitles.loadPreview(subtitle.id, new AbortController().signal)
+  expect(new Uint8Array(await before.arrayBuffer())).toEqual(bytes)
+
+  expect(await subtitles.change(subtitle)).toBe(true)
+  const selected = subtitles.current.value?.raw
+  expect(selected).toBeDefined()
+  expect(new Uint8Array(await selected!.arrayBuffer())).toEqual(bytes)
+  expect(selected!.type).toBe(contentType)
+  const after = await subtitles.loadPreview(subtitle.id, new AbortController().signal)
+  expect(new Uint8Array(await after.arrayBuffer())).toEqual(bytes)
+})
+
+it.each(subtitleEncodingFixtures)('本地导入 $encoding 字幕后，播放与预览保留原始文件字节', async ({ bytes, contentType, file, dialogue }) => {
+  const { subtitles } = await preview()
+  expect(await subtitles.addLocalFile(new File([bytes], file, { type: contentType }))).toBe(true)
+
+  const selected = subtitles.current.value!
+  expect(new Uint8Array(await selected.raw!.arrayBuffer())).toEqual(bytes)
+  expect(selected.raw!.type).toBe(contentType)
+  expect(await decodeSubtitleText(selected.raw!)).toContain(dialogue)
+  const downloaded = await subtitles.loadPreview(selected.id, new AbortController().signal)
+  expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(bytes)
+})
 
 describe('字幕侧栏', () => {
   it('没有字幕也能从入口打开列表，关闭侧栏后可以再次打开', () => {
@@ -971,7 +1004,8 @@ describe('手动添加字幕', () => {
     const bytes = new Uint8Array([...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:04,000\n'), 0xA4, 0xA4, 0xA4, 0xE5])
     const file = new File([bytes], '繁体.srt', { type: 'text/plain; charset=big5' })
     expect(await subtitles.addLocalFile(file)).toBe(true)
-    expect(await subtitles.current.value?.raw?.text()).toContain('中文')
+    expect(new Uint8Array(await subtitles.current.value!.raw!.arrayBuffer())).toEqual(bytes)
+    expect(await decodeSubtitleText(subtitles.current.value!.raw!)).toContain('中文')
   })
 
   it('导入过程中保留旧字幕，随后选择其他字幕会取消本次导入', async () => {

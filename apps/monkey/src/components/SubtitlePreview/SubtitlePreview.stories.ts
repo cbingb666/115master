@@ -1,5 +1,7 @@
-import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, spyOn, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
+import encodingCases from '@/utils/__tests__/fixtures/subtitles/encoding/cases.json'
+import gbkFixtureUrl from '@/utils/__tests__/fixtures/subtitles/encoding/gbk.srt?url'
 import preview from '../../../.storybook/preview'
 import { assTimeline, ssaTimeline } from './fixtures/ass'
 import SubtitlePreview from './SubtitlePreview'
@@ -16,7 +18,7 @@ const text: Record<string, string> = {
   ssa: ssaTimeline,
   zh: '1\n00:01:08,500 --> 00:01:11,200\n你还记得第一次来这里的时候吗？\n\n2\n00:01:12,040 --> 00:01:14,600\n那天的风也像今天一样。',
   dual: '1\n00:01:08,500 --> 00:01:11,200\n你还记得第一次来这里的时候吗？\nDo you remember the first time we came here?\n\n2\n00:01:12,040 --> 00:01:14,600\n那天的风也像今天一样。\nThe wind was just like this.',
-  other: '[Script Info]\nTitle: 海边来信\n\n[Events]\nDialogue: 0,0:01:08.50,0:01:11.20,Default,,0,0,0,,你还记得第一次来这里的时候吗？',
+  other: '[Script Info]\nTitle: 海边来信\n\n[Events]\nDialogue: 0,unknown,0:01:11.20,Default,,0,0,0,,你还记得第一次来这里的时候吗？',
 }
 
 const longTranscript = Array.from({ length: 1000 }, (_, index) => {
@@ -26,7 +28,7 @@ const longTranscript = Array.from({ length: 1000 }, (_, index) => {
   return `${index + 1}\n${hour}:${minute}:00,000 --> ${hour}:${minute}:01,000\n第 ${index + 1} 句台词${extra}`
 }).join('\n\n')
 
-const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' } }>().meta({
+const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' | 'gbk' } }>().meta({
   title: 'App/SubtitlePreview',
   component: SubtitlePreview,
   args: { items, previewId: 'dual', canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, fixture: 'ready', load: async (id: string) => new Blob([text[id]]) },
@@ -53,6 +55,8 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'lon
       const load = async (id: string) => {
         if (args.fixture === 'failed' && attempts++ === 0)
           throw new Error('网络不可用')
+        if (args.fixture === 'gbk')
+          return (await fetch(gbkFixtureUrl)).blob()
         return new Blob([args.fixture === 'empty' ? '' : args.fixture === 'long' && id === 'zh' ? longTranscript : text[id]])
       }
       const seek = (seconds: number) => {
@@ -469,6 +473,30 @@ LocateCurrent.test('renders only nearby cues, reaches the end and keeps keyboard
 })
 
 export const OtherFormat = meta.story({ name: '无法解析的原文', args: { previewId: 'other' } })
+
+export const LegacyEncoding = meta.story({ name: 'GBK 原始字幕', args: { fixture: 'gbk', previewId: 'zh' } })
+
+LegacyEncoding.test('decodes legacy dialogue and downloads the original bytes', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const sample = encodingCases.find(sample => sample.encoding === 'gbk')!
+  await expect(await canvas.findByText(sample.dialogue)).toBeVisible()
+  const source = await (await fetch(gbkFixtureUrl)).arrayBuffer()
+  const createObjectURL = spyOn(URL, 'createObjectURL')
+  const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  try {
+    await userEvent.click(canvas.getByRole('button', { name: '下载' }))
+    await expect(createObjectURL).toHaveBeenCalledOnce()
+    const downloaded = createObjectURL.mock.calls[0]![0]
+    await expect(downloaded).toBeInstanceOf(Blob)
+    if (!(downloaded instanceof Blob))
+      throw new Error('字幕下载未使用文件 Blob')
+    await expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(new Uint8Array(source))
+  }
+  finally {
+    createObjectURL.mockRestore()
+    click.mockRestore()
+  }
+})
 
 OtherFormat.test('shows unrecognized timing as inert original text', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

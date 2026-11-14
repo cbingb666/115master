@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { describe, expect, it } from 'vitest'
-import { convertToUtf8Blob } from '../encoding'
+import { convertToUtf8Blob, decodeSubtitleText } from '../encoding'
+import { subtitleEncodingFixtures } from './fixtures/subtitles/encoding'
 
 const timing = '1\r\n00:00:01,000 --> 00:00:03,000\r\n'
 const legacySamples = [
@@ -40,6 +41,17 @@ function utf32Bytes(codePoints: number[], littleEndian: boolean): ArrayBuffer {
 }
 
 describe('字幕编码转换', () => {
+  it.each(subtitleEncodingFixtures)('读取 $encoding 原始字幕全文，保留源字节和换行', async ({ bytes, contentType, text }) => {
+    const raw = new Blob([bytes], { type: contentType })
+    expect(await decodeSubtitleText(raw)).toBe(text)
+    expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
+  })
+
+  it('按 Blob 的字符集声明解码短文本', async () => {
+    const raw = new Blob([new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])], { type: 'text/plain; charset=big5' })
+    expect(await decodeSubtitleText(raw)).toBe('中文')
+  })
+
   it.each(['', 'plain ASCII\r\n', `${timing}中文、日本語、한국어、😀\r\n`])('保留 UTF-8 文本 %j', async (text) => {
     const converted = convertToUtf8Blob(new TextEncoder().encode(text).buffer)
     expect(await converted.text()).toBe(text)
