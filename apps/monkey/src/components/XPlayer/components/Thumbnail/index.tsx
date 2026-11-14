@@ -563,7 +563,7 @@ export default defineComponent({
       <>
         {videoPreviewHost.value && videoPreviewVisible.value && (
           <Teleport to={videoPreviewHost.value}>
-            <div data-app-player-scrub-preview="" class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div data-app-player-scrub-preview="" class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60">
               <canvas
                 ref={videoCanvas}
                 class={videoImage.value ? 'h-full w-full object-contain' : 'motion-reduce:ui-loading-feedback max-w-full'}
