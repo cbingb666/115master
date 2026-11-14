@@ -3,7 +3,7 @@ import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback, useReducedMotion } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
 import { refManualReset, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, onUnmounted, shallowRef, toValue, Transition, vShow, watch, withDirectives } from 'vue'
+import { computed, defineComponent, onUnmounted, shallowRef, Teleport, toValue, Transition, vShow, watch, withDirectives } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
 import { clsx } from '@/utils/clsx'
@@ -49,6 +49,8 @@ export default defineComponent({
 
     /** 画布 */
     const thumbnailCanvas = shallowRef<HTMLCanvasElement | null>(null)
+    const videoCanvas = shallowRef<HTMLCanvasElement | null>(null)
+    const videoPreviewHost = computed(() => refs.rootRef.value?.querySelector<HTMLElement>('[data-app-player-scrub-preview-host]'))
 
     /** 容器 */
     const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
@@ -63,14 +65,31 @@ export default defineComponent({
 
     /** 当前预览是否正在加载 */
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
+    const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
+    const videoImage = shallowRef<ThumbnailFrame>()
+    const videoLoading = computed(() => isLoadingPreview.value)
+    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
+    const videoLoadingCanvas = shallowRef<HTMLCanvasElement | null>(null)
+    const loadingOverImage = computed(() => videoPreviewVisible.value && videoLoading.value && !!videoImage.value)
+    const emptyImage = computed<ThumbnailFrame>(() => undefined)
+    watch([progressBar.isDragging, progressBar.isSeeking, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
+      if (progressBar.isSeeking.value)
+        return
+      if (!progressBar.isDragging.value || thumb.error.value || (!thumb.loading.value && !thumb.renderImage.value))
+        videoImage.value = undefined
+      else if (thumb.renderImage.value)
+        videoImage.value = thumb.renderImage.value
+    })
 
     /** 渲染缩略图 */
     useRenderThumbnail(
       thumbnailCanvas,
-      thumb,
-      DEFAULT_WIDTH,
-      DEFAULT_HEIGHT,
+      boxVisible,
+      currentImage,
+      isLoadingPreview,
     )
+    useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading)
+    useRenderThumbnail(videoLoadingCanvas, loadingOverImage, emptyImage, videoLoading)
 
     /** 处理缩略图更新 */
     const { cancelUpdate } = useThumbnailUpdate(thumb)
@@ -239,9 +258,9 @@ export default defineComponent({
     /** 渲染缩略图 */
     function useRenderThumbnail(
       thumbnailCanvas: Ref<HTMLCanvasElement | null>,
-      thumb: ReturnType<typeof useThumb>,
-      width: number,
-      height: number,
+      visible: Ref<boolean>,
+      image: Ref<ThumbnailFrame>,
+      loading: Ref<boolean>,
     ) {
       /** 动画请求 ID */
       let animationRequestID: number | null = null
@@ -249,8 +268,6 @@ export default defineComponent({
       let renderedImage: ImageBitmap | undefined
       const spinnerRadius = 15
       const spinnerPadding = spinnerRadius + 2
-      const centerX = width / 2
-      const centerY = height / 2
 
       /** canvas 上下文 */
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
@@ -263,8 +280,9 @@ export default defineComponent({
       }
 
       function clearCanvas() {
-        if (renderedKind !== 'empty')
-          ctx.value?.clearRect(0, 0, width, height)
+        const canvas = thumbnailCanvas.value
+        if (renderedKind !== 'empty' && canvas)
+          ctx.value?.clearRect(0, 0, canvas.width, canvas.height)
         renderedKind = 'empty'
         renderedImage = undefined
       }
@@ -273,14 +291,15 @@ export default defineComponent({
       function renderThumbnail(timestamp: number) {
         animationRequestID = null
         const context = ctx.value
-        if (!context || !boxVisible.value)
+        if (!context || !visible.value || !thumbnailCanvas.value)
           return
+        const { width, height } = thumbnailCanvas.value
+        const centerX = width / 2
+        const centerY = height / 2
 
-        const renderImage = toValue(thumb.renderImage)
-        const renderTime = toValue(thumb.renderTime)
-        const lastHoverTime = toValue(thumb.lastHoverTime)
+        const renderImage = toValue(image)
 
-        if (renderImage && renderTime === lastHoverTime && !thumb.error.value) {
+        if (renderImage) {
           if (renderedKind === 'image' && renderedImage === renderImage.img)
             return
           context.clearRect(0, 0, width, height)
@@ -306,7 +325,7 @@ export default defineComponent({
           return
         }
 
-        if (!isLoadingPreview.value) {
+        if (!loading.value) {
           clearCanvas()
           return
         }
@@ -337,7 +356,7 @@ export default defineComponent({
       }
 
       function scheduleRender() {
-        if (!boxVisible.value || !ctx.value) {
+        if (!visible.value || !ctx.value) {
           stopRendering()
           // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
           return
@@ -346,9 +365,14 @@ export default defineComponent({
           animationRequestID = requestAnimationFrame(renderThumbnail)
       }
 
+      watch(thumbnailCanvas, () => {
+        renderedKind = 'empty'
+        renderedImage = undefined
+      }, { flush: 'sync' })
+
       /** 缩略图和加载动画共用一个帧回调，状态变化时复用已排队的绘制。 */
       watch(
-        [() => thumbnailCanvas.value, boxVisible, () => thumb.renderImage.value, () => thumb.error.value, isLoadingPreview, reducedMotion],
+        [thumbnailCanvas, visible, image, loading, reducedMotion],
         scheduleRender,
         { flush: 'post', immediate: true },
       )
@@ -364,6 +388,8 @@ export default defineComponent({
       let lastTimer: number | undefined
       let controller: AbortController | undefined
       let revision = 0
+      let pendingDragTime: number | undefined
+      let dragTask: Promise<void> | undefined
 
       function clearTimer() {
         if (lastTimer !== undefined)
@@ -376,6 +402,29 @@ export default defineComponent({
         clearTimer()
         controller?.abort()
         controller = undefined
+        pendingDragTime = undefined
+        dragTask = undefined
+      }
+
+      /** 拖动期间逐张生成，完成后立即处理最新位置，避免移动不断取消生成。 */
+      function updateDraggingThumbnail(time: number) {
+        pendingDragTime = time
+        if (dragTask)
+          return
+        const requestRevision = revision
+        const task = (async () => {
+          while (pendingDragTime !== undefined) {
+            if (requestRevision !== revision)
+              break
+            const time = pendingDragTime
+            pendingDragTime = undefined
+            await updateThumbnail(time, true, requestRevision)
+          }
+        })().finally(() => {
+          if (dragTask === task)
+            dragTask = undefined
+        })
+        dragTask = task
       }
 
       async function updateThumbnail(hoverTime: number, isLast: boolean, requestRevision: number) {
@@ -398,9 +447,11 @@ export default defineComponent({
           if (!isLast)
             return
           const newImage = await onThumbnailRequest?.({ type: 'Must', time: hoverTime, isLast, signal })
-          if (!isCurrent() || !newImage)
+          if (!isCurrent())
             return
           thumb.loading.reset()
+          if (!newImage)
+            return
           thumb.renderImage.value = newImage
           thumb.renderTime.value = hoverTime
           thumb.error.reset()
@@ -414,10 +465,13 @@ export default defineComponent({
       }
 
       watch(
-        () => [props.visible, props.time],
-        () => {
+        () => [props.visible, props.time, progressBar.isDragging.value] as const,
+        ([, , dragging], previous) => {
           clearTimer()
-          revision++
+          if (dragging !== previous?.[2])
+            cancelUpdate()
+          if (!dragging)
+            revision++
           if (!onThumbnailRequest || !props.visible || props.time < 0) {
             cancelUpdate()
             thumb.reset()
@@ -428,6 +482,12 @@ export default defineComponent({
           const requestRevision = revision
           thumb.lastHoverTime.value = hoverTime
           thumb.error.reset()
+          if (dragging) {
+            if (thumb.renderImage.value && thumb.renderTime.value === hoverTime)
+              return
+            updateDraggingThumbnail(hoverTime)
+            return
+          }
           lastTimer = window.setTimeout(() => {
             lastTimer = undefined
             void updateThumbnail(hoverTime, true, requestRevision)
@@ -441,23 +501,44 @@ export default defineComponent({
     watch(source.list, () => {
       cancelUpdate()
       thumb.reset()
+      videoImage.value = undefined
     })
     onUnmounted(cancelUpdate)
 
     /** 暴露方法供父组件调用 */
     expose({ getCurrentFrameTime })
     return () => (
-      <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
-        <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom">
-          <div class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-            <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
-            <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
-              {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
-            </Transition>
+      <>
+        {videoPreviewHost.value && videoPreviewVisible.value && (
+          <Teleport to={videoPreviewHost.value}>
+            <div data-app-player-scrub-preview="" class={['pointer-events-none absolute inset-0 flex items-center justify-center', videoImage.value && 'bg-black']}>
+              <canvas
+                ref={videoCanvas}
+                class={videoImage.value ? 'h-full w-full object-contain' : 'motion-reduce:ui-loading-feedback max-w-full'}
+                style={!videoImage.value ? { width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` } : undefined}
+                width={videoImage.value?.img.width ?? DEFAULT_WIDTH}
+                height={videoImage.value?.img.height ?? DEFAULT_HEIGHT}
+                role={videoImage.value ? 'img' : 'status'}
+                aria-label={videoImage.value ? '拖动预览' : '预览加载中'}
+              />
+              {loadingOverImage.value && (
+                <canvas ref={videoLoadingCanvas} class="motion-reduce:ui-loading-feedback absolute max-w-full" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} role="status" aria-label="预览加载中" />
+              )}
+            </div>
+          </Teleport>
+        )}
+        <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
+          <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom">
+            <div class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
+              <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+              <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
+                {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
+              </Transition>
+            </div>
+            <div class={styles.timeBox.container}><span class={styles.timeBox.value}>{time.value}</span></div>
           </div>
-          <div class={styles.timeBox.container}><span class={styles.timeBox.value}>{time.value}</span></div>
         </div>
-      </div>
+      </>
     )
   },
 })

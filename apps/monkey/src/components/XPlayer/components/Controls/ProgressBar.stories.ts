@@ -6,6 +6,7 @@ import { onScopeDispose, provide, shallowRef } from 'vue'
 import preview from '../../../../../.storybook/preview'
 import { PlayerSymbol } from '../../hooks/usePlayerProvide'
 import { useProgressBar } from '../../hooks/useProgressBar'
+import PlayAnimation from '../PlayAnimation'
 import ProgressBar from './ProgressBar'
 
 const backgrounds = {
@@ -15,22 +16,32 @@ const backgrounds = {
   contrast: 'bg-[repeating-linear-gradient(110deg,#fff_0px,#fff_20px,#171717_20px,#171717_40px)]',
 }
 
-const meta = preview.type<{ args: { uncached: boolean, background: keyof typeof backgrounds } }>().meta({
+const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, deferredSeek: boolean, generateWhileDragging: boolean, background: keyof typeof backgrounds } }>().meta({
   title: 'UI/XPlayer/ProgressBar',
   component: ProgressBar,
   tags: ['autodocs', 'test'],
-  args: { uncached: false, background: 'dark' },
+  args: { uncached: false, unavailable: false, deferredSeek: false, generateWhileDragging: false, background: 'dark' },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '播放进度条：悬停查看预览画面，拖动后跳转到预览位置。缩略图与加载圆环共用画布，仅在预览加载期间持续绘制动画。' } },
   },
   render: args => ({
-    components: { ProgressBar },
+    components: { ProgressBar, PlayAnimation },
     setup() {
       const bitmaps = new Map<number, Promise<ImageBitmap>>()
       const seekTime = shallowRef(90)
+      const paused = shallowRef(false)
+      const finishSeek = shallowRef<(() => void) | null>(null)
       const rootRef = shallowRef<HTMLElement | null>(null)
+      const renderElement = document.createElement('canvas')
       const onThumbnailRequest: ThumbnailRequest = async ({ time, type }) => {
+        if (args.generateWhileDragging) {
+          if (type === 'Cache')
+            return undefined
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        }
+        if (args.unavailable)
+          return undefined
         if (args.uncached) {
           if (type === 'Cache')
             return undefined
@@ -57,7 +68,21 @@ const meta = preview.type<{ args: { uncached: boolean, background: keyof typeof 
         refs: { rootRef },
         rootProps: { onThumbnailRequest },
         source: { list: shallowRef([]) },
-        playerCore: shallowRef({ canplay: true, currentTime: 90, duration: 600, seek: (time: number) => seekTime.value = time }),
+        playerCore: shallowRef({
+          canplay: true,
+          currentTime: 90,
+          duration: 600,
+          get paused() { return paused.value },
+          pause: async () => { paused.value = true },
+          play: async () => { paused.value = false },
+          seek: async (time: number) => {
+            if (args.deferredSeek)
+              await new Promise<void>(resolve => finishSeek.value = resolve)
+            seekTime.value = time
+            finishSeek.value = null
+          },
+          getRenderElement: () => args.deferredSeek ? renderElement : null,
+        }),
         controls: { setDragging: () => {}, setDisabledHideOnMouseLeave: () => {} },
       } as unknown as PlayerContext
       context.progressBar = useProgressBar(context)
@@ -66,18 +91,47 @@ const meta = preview.type<{ args: { uncached: boolean, background: keyof typeof 
         for (const bitmap of bitmaps.values())
           void bitmap.then(image => image.close())
       })
-      return { args, backgrounds, seekTime, rootRef }
+      return { args, backgrounds, seekTime, rootRef, paused, finishSeek }
     },
     template: `
-      <div ref="rootRef" data-app-player class="flex min-h-96 flex-col justify-end rounded-3xl p-8" :class="backgrounds[args.background]">
-        <ProgressBar />
-        <output aria-label="播放位置" class="self-start rounded bg-black/70 px-2 text-white">{{ seekTime }}</output>
+      <div ref="rootRef" data-app-player class="relative flex aspect-video min-h-96 flex-col justify-end rounded-3xl p-8" :class="backgrounds[args.background]">
+        <PlayAnimation />
+        <div data-app-player-scrub-preview-host class="pointer-events-none absolute inset-0"></div>
+        <div class="relative">
+          <ProgressBar />
+          <output aria-label="播放位置" class="self-start rounded bg-black/70 px-2 text-white">{{ seekTime }}</output>
+          <output aria-label="媒体状态" class="rounded bg-black/70 px-2 text-white">{{ paused ? '暂停' : '播放' }}</output>
+        </div>
       </div>
+      <button v-if="finishSeek" class="btn btn-primary" @click="finishSeek()">完成跳转</button>
     `,
   }),
 })
 
 export const Default = meta.story({ name: '悬停与拖动预览' })
+
+export const ContinuousDrag = meta.story({ name: '连续拖动生成预览', args: { generateWhileDragging: true } })
+
+ContinuousDrag.test('按住并移动时持续生成新画面，等待期间保留上一帧', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = (ratio: number) => ({ clientX: Math.ceil(bounds.left + bounds.width * ratio), clientY: bounds.top + 1 })
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer(0.2))
+  const image = await canvas.findByRole('img', { name: '拖动预览' })
+  if (!(image instanceof HTMLCanvasElement))
+    throw new Error('视频区域预览缺少画布')
+  const context = image.getContext('2d')!
+  for (const [ratio, color] of [[0.2, [22, 78, 99, 255]], [0.25, [113, 63, 18, 255]], [0.3, [22, 78, 99, 255]]] as const) {
+    await fireEvent.mouseMove(document, pointer(ratio))
+    await expect(image).toBeVisible()
+    await waitFor(() => expect([...context.getImageData(5, 5, 1, 1).data]).toEqual(color))
+    await expect(canvasElement.querySelector('[data-app-player-playback]')).not.toBeInTheDocument()
+  }
+  await fireEvent.mouseUp(document, pointer(0.3))
+  await waitFor(() => expect(canvas.queryByRole('img', { name: '拖动预览' })).not.toBeInTheDocument())
+})
 
 export const BrightBackground = meta.story({ name: '高亮画面', args: { background: 'bright' } })
 
@@ -99,7 +153,7 @@ Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ 
     await expect(bar.contains(target)).toBe(true)
     await fireEvent.mouseDown(target!, pointer)
     await fireEvent.mouseUp(document, pointer)
-    await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent(String(Math.floor(600 * ratio / 30) * 30))
+    await waitFor(() => expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent(String(Math.floor(600 * ratio / 30) * 30)))
   }
 
   await fireEvent.mouseLeave(bar)
@@ -146,9 +200,57 @@ Default.test('滑动时显示对应预览，松开鼠标后跳转，离开后隐
   await waitFor(() => expect(canvas.getByText('05:00')).toBeVisible())
   await fireEvent.mouseDown(bar, pointer)
   await fireEvent.mouseUp(document, pointer)
-  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
+  await waitFor(() => expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300'))
   await fireEvent.mouseLeave(bar)
   await waitFor(() => expect(canvas.getByText('05:00')).not.toBeVisible())
+})
+
+Default.test('按住时暂停并在视频区域显示相同预览，松开后恢复播放', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const player = canvasElement.querySelector<HTMLElement>('[data-app-player]')!
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseMove(bar, pointer)
+  await waitFor(() => expect(canvas.getByText('05:00')).toBeVisible())
+  await waitFor(() => expect(canvas.queryByRole('img', { name: '拖动预览' })).not.toBeInTheDocument())
+  await fireEvent.mouseDown(bar, pointer)
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停')
+  const image = await canvas.findByRole('img', { name: '拖动预览' })
+  await expect(image).toBeVisible()
+  const preview = canvasElement.querySelector<HTMLElement>('[data-app-player-scrub-preview]')!
+  await expect(preview.getBoundingClientRect().toJSON()).toEqual(player.getBoundingClientRect().toJSON())
+  await expect(bar.contains(document.elementFromPoint(pointer.clientX, pointer.clientY))).toBe(true)
+  await fireEvent.mouseLeave(bar)
+  await expect(image).toBeVisible()
+  await fireEvent.mouseUp(document, pointer)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放'))
+  await waitFor(() => expect(canvas.queryByRole('img', { name: '拖动预览' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
+})
+
+export const SeekTransition = meta.story({ name: '松手后等待画面交接', args: { deferredSeek: true } })
+
+SeekTransition.test('跳转等待期间保留最后预览，不闪现暂停图标，完成后再交回视频', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer)
+  const image = await canvas.findByRole('img', { name: '拖动预览' })
+  await waitFor(() => expect(image).toBeVisible())
+  await fireEvent.mouseLeave(bar)
+  await fireEvent.mouseUp(document, pointer)
+  const finish = await canvas.findByRole('button', { name: '完成跳转' })
+  await expect(image).toBeVisible()
+  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('90')
+  await expect(canvasElement.querySelector('[data-app-player-playback]')).not.toBeInTheDocument()
+  await fireEvent.click(finish)
+  await waitFor(() => expect(canvas.queryByRole('img', { name: '拖动预览' })).not.toBeInTheDocument())
+  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
+  await expect(canvasElement.querySelector('[data-app-player-playback]')).toHaveAttribute('data-paused', 'false')
 })
 
 Default.test('预览轻缓浮现，收起保留画面且重新进入能平滑反转', async ({ canvasElement }) => {
@@ -199,6 +301,44 @@ Default.test('预览轻缓浮现，收起保留画面且重新进入能平滑反
 })
 
 export const Uncached = meta.story({ name: '未缓存位置的加载反馈', args: { uncached: true } })
+
+Uncached.test('按住时视频区域与进度条显示相同加载圆环，松开移除视频预览', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer)
+  await waitFor(() => expect(canvas.getAllByRole('status', { name: '预览加载中' })).toHaveLength(2))
+  const loadings = canvas.getAllByRole('status', { name: '预览加载中' })
+  for (const loading of loadings) {
+    await waitFor(() => {
+      expect(loading).toBeVisible()
+      const rect = loading.getBoundingClientRect()
+      expect(rect.width).toBeCloseTo(250, 0)
+      expect(rect.height).toBeCloseTo(250 * 9 / 16, 0)
+    })
+  }
+  await fireEvent.mouseUp(document, pointer)
+  await waitFor(() => expect(canvas.getAllByRole('status', { name: '预览加载中' })).toHaveLength(1))
+})
+
+export const Unavailable = meta.story({ name: '无法获取缩略图', args: { unavailable: true, background: 'colorful' } })
+
+Unavailable.test('无法获取缩略图时保留视频区域，松开仍跳转并恢复播放', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + 1 }
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer)
+  await expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('暂停')
+  await waitFor(() => expect(canvas.queryAllByRole('status', { name: '预览加载中' })).toHaveLength(0))
+  await expect(canvasElement.querySelector('[data-app-player-scrub-preview]')).not.toBeInTheDocument()
+  await fireEvent.mouseUp(document, pointer)
+  await waitFor(() => expect(canvas.getByRole('status', { name: '媒体状态' })).toHaveTextContent('播放'))
+  await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('300')
+})
 
 Uncached.test('未缓存时连续滑动保留加载反馈，离开进度条后关闭', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

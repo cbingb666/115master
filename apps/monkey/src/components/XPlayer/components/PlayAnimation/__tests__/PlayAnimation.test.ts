@@ -17,16 +17,33 @@ async function mount(canplay = false, paused = true) {
   const host = document.createElement('div')
   const core = reactive({ canplay, paused })
   const player = shallowRef<PlayerContext['playerCore']['value']>(core as unknown as NonNullable<PlayerContext['playerCore']['value']>)
+  const progressBar = { isDragging: shallowRef(false), isSeeking: shallowRef(false) }
   app = createApp({
     setup() {
-      provide(PlayerSymbol, { playerCore: player } as PlayerContext)
+      provide(PlayerSymbol, { playerCore: player, progressBar } as unknown as PlayerContext)
       return () => h(PlayAnimation)
     },
   })
   app.mount(host)
   await nextTick()
-  return { host, core, player }
+  return { host, core, player, progressBar }
 }
+
+it('拖动及松手交接时不显示暂停图标，恢复播放后不闪现', async () => {
+  const { host, core, progressBar } = await mount(true, false)
+  progressBar.isDragging.value = true
+  core.paused = true
+  await nextTick()
+  expect(host.querySelector('svg')).toBeNull()
+  progressBar.isSeeking.value = true
+  progressBar.isDragging.value = false
+  await nextTick()
+  expect(host.querySelector('svg')).toBeNull()
+  core.paused = false
+  progressBar.isSeeking.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-playback]')?.getAttribute('data-paused')).toBe('false')
+})
 
 function status(host: HTMLElement) {
   const element = host.querySelector('[role="status"]')

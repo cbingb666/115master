@@ -10,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-function mountProgress() {
+function mountProgress(paused = false) {
   const callbacks = new Map<number, FrameRequestCallback>()
   let id = 0
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -18,8 +18,11 @@ function mountProgress() {
     return id
   })
   vi.stubGlobal('cancelAnimationFrame', (key: number) => callbacks.delete(key))
-  const seek = vi.fn()
-  const ctx = { playerCore: shallowRef({ duration: 100, currentTime: 0, seek }), controls: { setDragging: vi.fn(), setDisabledHideOnMouseLeave: vi.fn() } } as unknown as PlayerContext
+  const seek = vi.fn<(time: number) => Promise<void>>().mockResolvedValue(undefined)
+  const pause = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const play = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const getRenderElement = vi.fn<() => HTMLCanvasElement | null>().mockReturnValue(null)
+  const ctx = { playerCore: shallowRef({ duration: 100, currentTime: 0, paused, seek, pause, play, getRenderElement }), controls: { setDragging: vi.fn(), setDisabledHideOnMouseLeave: vi.fn() } } as unknown as PlayerContext
   let progress!: ReturnType<typeof useProgressBar>
   app = createApp({ setup() {
     progress = useProgressBar(ctx)
@@ -35,10 +38,119 @@ function mountProgress() {
     for (const callback of queued)
       callback(16)
   }
-  return { progress, callbacks, rect, seek, frame }
+  return { progress, callbacks, rect, seek, frame, pause, play, ctx, getRenderElement }
 }
 
-it('拖动事件按帧合并，松开后不再执行排队更新', () => {
+it('松手后保持交接状态，跳转完成并经过绘制帧后再交回视频', async () => {
+  const { progress, seek, frame, getRenderElement } = mountProgress()
+  getRenderElement.mockReturnValue(document.createElement('canvas'))
+  let finishSeek!: () => void
+  seek.mockReturnValueOnce(new Promise(resolve => finishSeek = resolve))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  expect(progress.isDragging.value).toBe(false)
+  expect(progress.isSeeking.value).toBe(true)
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledOnce())
+  frame()
+  expect(progress.isSeeking.value).toBe(true)
+  finishSeek()
+  await vi.waitFor(() => expect(getRenderElement).toHaveBeenCalledOnce())
+  frame()
+  expect(progress.isSeeking.value).toBe(true)
+  frame()
+  await vi.waitFor(() => expect(progress.isSeeking.value).toBe(false))
+})
+
+it.each([false, true])('按下立即暂停，松开恢复原播放状态（原暂停：%s）', async (paused) => {
+  const { progress, pause, play, seek } = mountProgress(paused)
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  expect(pause).toHaveBeenCalledOnce()
+  expect(seek).not.toHaveBeenCalled()
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50 }))
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(50))
+  expect(play).toHaveBeenCalledTimes(paused ? 0 : 1)
+})
+
+it('非左键按下不触发拖动或暂停', () => {
+  const { progress, pause } = mountProgress()
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { button: 2, clientX: 10 }))
+  expect(progress.isDragging.value).toBe(false)
+  expect(pause).not.toHaveBeenCalled()
+})
+
+it('快速松开时等待暂停完成再跳转和恢复播放', async () => {
+  const { progress, pause, seek, play } = mountProgress()
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  progress.handleBarWrapperMouseLeave()
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  expect(progress.isDragging.value).toBe(false)
+  expect(seek).not.toHaveBeenCalled()
+  expect(play).not.toHaveBeenCalled()
+  finishPause()
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
+  expect(seek).toHaveBeenCalledWith(60)
+})
+
+it('连续两次快速拖动等待先前暂停结束，只提交最后一次位置', async () => {
+  const { progress, pause, seek, play } = mountProgress()
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 30 }))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 40 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(seek).not.toHaveBeenCalled()
+  finishPause()
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
+  expect(seek).toHaveBeenCalledExactlyOnceWith(60)
+})
+
+it('跳转失败后仍恢复拖动前的播放状态', async () => {
+  const { progress, seek, play } = mountProgress()
+  seek.mockRejectedValueOnce(new Error('跳转失败'))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
+})
+
+it('松开时立即提交恢复意图，跳转完成后不覆盖用户后续的暂停', async () => {
+  const { progress, seek, play, pause } = mountProgress()
+  let finishSeek!: () => void
+  seek.mockReturnValueOnce(new Promise(resolve => finishSeek = resolve))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledOnce())
+  expect(play).toHaveBeenCalledOnce()
+  await pause()
+  play.mockClear()
+  finishSeek()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(play).not.toHaveBeenCalled()
+})
+
+it.each(['unmount', 'core'] as const)('暂停尚未完成时 %s 不再提交旧拖动', async (action) => {
+  const { progress, pause, seek, play, ctx } = mountProgress()
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  if (action === 'unmount')
+    app.unmount()
+  else
+    ctx.playerCore.value = undefined
+  finishPause()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(seek).not.toHaveBeenCalled()
+  expect(play).not.toHaveBeenCalled()
+})
+
+it('拖动事件按帧合并，松开后不再执行排队更新', async () => {
   const { progress, callbacks, rect, seek, frame } = mountProgress()
   progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
   rect.mockClear()
@@ -51,7 +163,7 @@ it('拖动事件按帧合并，松开后不再执行排队更新', () => {
   expect(rect).toHaveBeenCalledOnce()
   document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }))
   document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50 }))
-  expect(seek).toHaveBeenCalledWith(50)
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(50))
   expect(callbacks.size).toBe(0)
 })
 

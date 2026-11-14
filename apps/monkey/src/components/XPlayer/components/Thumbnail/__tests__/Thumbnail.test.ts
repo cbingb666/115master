@@ -42,17 +42,22 @@ function frame(time: number): NonNullable<ThumbnailFrame> {
   return { img: { width: 320, height: 180 } as ImageBitmap, seekTime: time, seekBlurTime: time, frameTime: time, consumedTime: 0 }
 }
 
-function mount(onThumbnailRequest: ThumbnailRequest) {
+function mount(onThumbnailRequest?: ThumbnailRequest) {
   const props = reactive({ visible: false, position: 0, time: 0, progressBarWidth: 1000 })
   const sources = shallowRef([])
+  const isDragging = shallowRef(false)
+  const isSeeking = shallowRef(false)
   const host = document.createElement('div')
   document.body.append(host)
+  const previewHost = document.createElement('div')
+  previewHost.dataset.appPlayerScrubPreviewHost = ''
+  host.append(previewHost)
   const track = document.createElement('div')
   host.append(track)
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
   app = createApp({ render: () => h(Thumbnail, props) })
-  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track) }, rootProps: { onThumbnailRequest }, source: { list: sources } } as unknown as PlayerContext)
+  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, source: { list: sources } } as unknown as PlayerContext)
   app.mount(track)
   async function hover(time: number) {
     Object.assign(props, { visible: true, position: time, time })
@@ -60,8 +65,86 @@ function mount(onThumbnailRequest: ThumbnailRequest) {
     await Promise.resolve()
     await nextTick()
   }
-  return { props, host, hover, sources }
+  return { props, host, hover, sources, isDragging, isSeeking }
 }
+
+it('连续拖动时完成正在生成的画面，再处理最新位置并保留上一帧', async () => {
+  const pending = new Map<number, (value: ThumbnailFrame) => void>()
+  const request = vi.fn<ThumbnailRequest>(async ({ time, type }) => type === 'Cache' ? undefined : new Promise(resolve => pending.set(time, resolve)))
+  const { hover, host, isDragging } = mount(request)
+  isDragging.value = true
+  await hover(10)
+  await hover(20)
+  await hover(30)
+  expect(pending.has(10)).toBe(true)
+  expect(pending.has(20)).toBe(false)
+  pending.get(10)!(frame(10))
+  await vi.advanceTimersByTimeAsync(16)
+  const canvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')
+  expect(canvas?.getAttribute('aria-label')).toBe('拖动预览')
+  expect(pending.has(30)).toBe(true)
+  await hover(40)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).toBe(canvas)
+  expect(canvas?.getAttribute('aria-label')).toBe('拖动预览')
+  pending.get(30)!(frame(30))
+  await vi.advanceTimersByTimeAsync(16)
+  expect(pending.has(40)).toBe(true)
+  expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 320 }), 0, 0, 320, 180)
+})
+
+it('松手离开进度条后保留最后预览，视频画面交接完成才移除', async () => {
+  const { hover, host, isDragging, isSeeking, props } = mount(async () => frame(10))
+  isDragging.value = true
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  isSeeking.value = true
+  isDragging.value = false
+  props.visible = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).not.toBeNull()
+  isSeeking.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+})
+
+it('按住进度条时在视频区域共用预览画面，松开立即移除', async () => {
+  const request = vi.fn<ThumbnailRequest>().mockResolvedValue(frame(10))
+  const { hover, host, isDragging } = mount(request)
+  await hover(10)
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  isDragging.value = true
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).not.toBeNull()
+  expect(request).toHaveBeenCalledTimes(1)
+  isDragging.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+})
+
+it.each(['empty', 'error'] as const)('视频预览与进度条同时加载，获取结果为 %s 时退回播放器', async (result) => {
+  let finish!: () => void
+  const request: ThumbnailRequest = async ({ type }) => type === 'Cache'
+    ? undefined
+    : new Promise((resolve, reject) => { finish = () => result === 'error' ? reject(new Error('预览不可用')) : resolve(undefined) })
+  const { hover, host, isDragging } = mount(request)
+  isDragging.value = true
+  await hover(10)
+  expect(host.querySelector('[data-app-player-scrub-preview] [aria-label="预览加载中"]')).not.toBeNull()
+  finish()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+})
+
+it('没有缩略图来源时保留播放器，不显示视频预览或加载反馈', async () => {
+  const { hover, host, isDragging } = mount()
+  isDragging.value = true
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(host.querySelector('[aria-label="预览加载中"]')).toBeNull()
+})
 
 it('连续移动到未缓存位置时保持同一加载反馈，命中缓存后立即结束反馈', async () => {
   let resolveCache!: (value: ThumbnailFrame) => void
@@ -161,7 +244,7 @@ it.each(['leave', 'image', 'error', 'source', 'unmount'] as const)('%s 后停止
 
 it('用户选择减少动画时绘制静态圆环，恢复标准模式后继续旋转', async () => {
   setMotionPreference('reduce')
-  const { hover } = mount(async () => undefined)
+  const { hover } = mount(async ({ type }) => type === 'Cache' ? undefined : new Promise(() => {}))
   await hover(10)
   await vi.advanceTimersByTimeAsync(16)
   expect(arc).toHaveBeenCalled()

@@ -5,14 +5,14 @@ import styles from './style.module.css'
 
 export default defineComponent({
   setup() {
-    const { playerCore } = usePlayerContext()
+    const { playerCore, progressBar } = usePlayerContext()
     const ready = computed(() => !!playerCore.value?.canplay)
     const paused = computed(() => playerCore.value?.paused ?? true)
     const label = computed(() => ready.value ? paused.value ? '已暂停' : '正在播放' : '')
     return () => (
       <div data-app-player-play-animation="" class="pointer-events-none absolute inset-0 m-auto size-20">
         <span class="sr-only" role="status" aria-label="播放状态" aria-atomic="true">{label.value}</span>
-        {ready.value && (
+        {ready.value && !progressBar.isDragging.value && !progressBar.isSeeking.value && (
           <div data-app-player-playback="" class={[styles.playback, 'flex size-full items-center justify-center rounded-full bg-black/30 text-white drop-shadow-xs/60']} data-paused={paused.value} aria-hidden="true">
             <PlayIcon paused={paused.value} class="size-[61.8%]" />
           </div>

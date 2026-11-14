@@ -241,6 +241,7 @@ export default defineComponent({
 
           {!slots.overlay && <PlayAnimation />}
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
+          <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
           <HUD />
 

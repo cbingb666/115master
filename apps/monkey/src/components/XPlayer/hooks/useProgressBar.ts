@@ -1,6 +1,7 @@
 import type { PlayerContext } from './usePlayerProvide'
 import { useElementSize } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
+import { xPlayerLogger } from '../utils/logger'
 
 /**
  * 进度条
@@ -10,6 +11,8 @@ export function useProgressBar(ctx: PlayerContext) {
   const LONG_PRESS_THRESHOLD = 300
   /** 是否拖拽中 */
   const isDragging = shallowRef(false)
+  /** 松手后等待跳转和画面交接 */
+  const isSeeking = shallowRef(false)
   /** 是否长按拖拽中 */
   const isLongPressDragging = shallowRef(false)
   /** 是否在进度条内 */
@@ -30,6 +33,36 @@ export function useProgressBar(ctx: PlayerContext) {
   const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null } | null>(null)
   let pointerFrame: number | undefined
   let pointerEvent: MouseEvent | undefined
+  let playback: { core: NonNullable<PlayerContext['playerCore']['value']>, resume: boolean, paused: Promise<void> } | undefined
+  let presentation: { frame: number, resolve: () => void } | undefined
+
+  function cancelPresentation() {
+    if (!presentation)
+      return
+    cancelAnimationFrame(presentation.frame)
+    presentation.resolve()
+    presentation = undefined
+  }
+
+  function waitForPresentation() {
+    return new Promise<void>((resolve) => {
+      const pending = { frame: 0, resolve }
+      pending.frame = requestAnimationFrame(() => {
+        pending.frame = requestAnimationFrame(() => {
+          if (presentation === pending)
+            presentation = undefined
+          resolve()
+        })
+      })
+      presentation = pending
+    })
+  }
+
+  watch(ctx.playerCore, () => {
+    playback = undefined
+    isSeeking.value = false
+    cancelPresentation()
+  })
 
   function cancelPointerFrame() {
     if (pointerFrame !== undefined)
@@ -99,6 +132,14 @@ export function useProgressBar(ctx: PlayerContext) {
   /** 开始拖拽 */
   function startDragging(position: number) {
     cancelPointerFrame()
+    cancelPresentation()
+    isSeeking.value = false
+    const core = ctx.playerCore.value
+    const resume = core && (playback?.core === core ? playback.resume : !core.paused)
+    const previousPause = playback?.core === core ? playback?.paused : undefined
+    playback = core
+      ? { core, resume: !!resume, paused: Promise.all([previousPause, core.pause()]).then(() => {}, error => xPlayerLogger.warn('拖动时暂停失败', error)) }
+      : undefined
     ctx.controls.setDragging(true)
     ctx.controls.setDisabledHideOnMouseLeave(true)
     isDragging.value = true
@@ -123,13 +164,39 @@ export function useProgressBar(ctx: PlayerContext) {
       /** 优先使用缩略图的时间（如果存在且可见） */
       const thumbnailFrameTime = thumbnailRef.value?.getCurrentFrameTime?.()
       const finalTime = thumbnailFrameTime ?? (position * duration.value)
-      ctx.playerCore.value?.seek(finalTime)
+      const session = playback
+      if (session) {
+        isSeeking.value = true
+        void commitSeek(session, finalTime)
+      }
       previewProgress.value = position * 100
       previewTime.value = finalTime
     }
     isDragging.value = false
     ctx.controls.setDragging(false)
     ctx.controls.setDisabledHideOnMouseLeave(false)
+  }
+
+  async function commitSeek(session: NonNullable<typeof playback>, time: number) {
+    try {
+      await session.paused
+      if (playback !== session || ctx.playerCore.value !== session.core)
+        return
+      const seek = session.core.seek(time)
+      const resume = session.resume ? session.core.play() : undefined
+      await Promise.all([seek, resume])
+      if (playback === session && ctx.playerCore.value === session.core && session.core.getRenderElement())
+        await waitForPresentation()
+    }
+    catch (error) {
+      xPlayerLogger.warn('拖动跳转失败', error)
+    }
+    finally {
+      if (playback === session) {
+        playback = undefined
+        isSeeking.value = false
+      }
+    }
   }
 
   /** 显示预览 */
@@ -149,7 +216,7 @@ export function useProgressBar(ctx: PlayerContext) {
 
   /** BarWrapper 鼠标按下 */
   function handleBarWrapperMouseDown(event: MouseEvent) {
-    if (!progressBarWrapperRef.value)
+    if (event.button !== 0 || isDragging.value || !progressBarWrapperRef.value)
       return
     const position = calculatePosition(event, progressBarWrapperRef.value)
     startDragging(position)
@@ -206,9 +273,9 @@ export function useProgressBar(ctx: PlayerContext) {
     cancelPointerFrame()
     document.removeEventListener('mousemove', handleGlobalMouseMove)
     document.removeEventListener('mouseup', handleGlobalMouseUp)
-    if (!progressBarWrapperRef.value)
-      return
-    const position = calculatePosition(event, progressBarWrapperRef.value)
+    const position = progressBarWrapperRef.value
+      ? calculatePosition(event, progressBarWrapperRef.value)
+      : dragProgress.value / 100
     stopDragging(position)
     if (!isInProgressBar.value) {
       hidePreview()
@@ -221,6 +288,8 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   onUnmounted(() => {
+    playback = undefined
+    cancelPresentation()
     cancelPointerFrame()
     if (longPressTimer)
       clearTimeout(longPressTimer)
@@ -231,6 +300,7 @@ export function useProgressBar(ctx: PlayerContext) {
   return {
     // 状态
     isDragging,
+    isSeeking,
     isLongPressDragging,
     isInProgressBar,
     isHovering,
