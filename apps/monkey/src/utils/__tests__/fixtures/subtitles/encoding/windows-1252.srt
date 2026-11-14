@@ -1,0 +1,7 @@
+1
+00:00:01,000 --> 00:00:04,000
+Voici des sous-titres fictifs : « Le café coûte 3 € », dit la petite horloge.
+
+2
+00:00:06,000 --> 00:00:09,000
+Un bateau de papier avance près de la rivière, puis la cloche annonce le départ à huit heures.

@@ -41,7 +41,7 @@ function utf32Bytes(codePoints: number[], littleEndian: boolean): ArrayBuffer {
 }
 
 describe('字幕编码转换', () => {
-  it.each(subtitleEncodingFixtures)('读取 $encoding 原始字幕全文，保留源字节和换行', async ({ bytes, contentType, text }) => {
+  it.each(subtitleEncodingFixtures)('读取 $file 原始字幕全文，保留源字节和换行', async ({ bytes, contentType, text }) => {
     const raw = new Blob([bytes], { type: contentType })
     expect(await decodeSubtitleText(raw)).toBe(text)
     expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)

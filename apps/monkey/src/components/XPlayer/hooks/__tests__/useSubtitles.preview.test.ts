@@ -80,7 +80,7 @@ async function preview(paused = false) {
   return state
 }
 
-it.each(subtitleEncodingFixtures)('原始字节回归：直接选择 $encoding 来源字幕后保留预览和下载字节', async ({ bytes, contentType }) => {
+it.each(subtitleEncodingFixtures)('原始字节回归：直接选择 $file 来源字幕后保留预览和下载字节', async ({ bytes, contentType }) => {
   const { subtitles, list } = await preview()
   const source = new Blob([bytes], { type: contentType })
   const subtitle: Subtitle = { id: 'encoded', label: 'sample.srt', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: source }
@@ -97,7 +97,7 @@ it.each(subtitleEncodingFixtures)('原始字节回归：直接选择 $encoding �
   expect(new Uint8Array(await after.arrayBuffer())).toEqual(bytes)
 })
 
-it.each(subtitleEncodingFixtures)('本地导入 $encoding 字幕后，播放与预览保留原始文件字节', async ({ bytes, contentType, file, dialogue }) => {
+it.each(subtitleEncodingFixtures)('本地导入 $file 字幕后，播放与预览保留原始文件字节', async ({ bytes, contentType, file, dialogue }) => {
   const { subtitles } = await preview()
   expect(await subtitles.addLocalFile(new File([bytes], file, { type: contentType }))).toBe(true)
 

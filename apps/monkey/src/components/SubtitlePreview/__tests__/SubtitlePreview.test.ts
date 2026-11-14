@@ -25,7 +25,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
 })
 
-it.each(subtitleEncodingFixtures)('原始字节回归：预览 $encoding 台词后下载原始字幕', async ({ bytes, contentType, dialogue }) => {
+it.each(subtitleEncodingFixtures)('原始字节回归：预览 $file 台词后下载原始字幕', async ({ bytes, contentType, dialogue }) => {
   const source = new Blob([bytes], { type: contentType })
   const createObjectURL = vi.fn((_: Blob) => 'blob:original-subtitle')
   vi.stubGlobal('URL', class extends URL {

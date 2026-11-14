@@ -1,0 +1,7 @@
+1
+00:00:01,000 --> 00:00:04,000
+Bunlar kurmaca altyazılardır, her satırı açıkça okuyor ve satır sonlarını koruyoruz.
+
+2
+00:00:06,000 --> 00:00:09,000
+Kâğıttan yapılmış küçük tekne sessiz nehirde ilerlerken kıyıdaki çan hareket saatini bildiriyor.

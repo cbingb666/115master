@@ -1,20 +1,27 @@
 # 字幕原始字节回归样本
 
-这两份 SRT 使用完全虚构的台词和时间，按项目 MIT 许可提供。它们不复制用户附件中的正文、文件名、署名或时间轴。
+这些 SRT 使用完全虚构的台词和时间，按项目 MIT 许可提供。它们不复制用户附件中的正文、文件名、署名或时间轴。
 
-- `gbk.srt` 使用无 BOM 的 GBK 和 CRLF，响应类型为 `text/plain`，检验自动识别。
-- `big5.srt` 使用无 BOM 的 Big5 和 CRLF，响应类型包含 `charset=big5`，检验字符集声明在加载与解码之间保留。
+`cases.json` 保存独立编写的 Unicode 正文、第一条台词、Python 编码名称、响应 MIME 类型及可选的十六进制 BOM。`generate.py` 使用 Python 标准编码器严格生成文件，不调用产品解码器，也不替换无法编码的字符。既有 `gbk.srt` 和 `big5.srt` 保持原始字节不变。
 
-`cases.json` 保存独立编写的 Unicode 正文及第一条台词。下载结果须与 `.srt` 文件逐字节一致，预览与播放须显示对应台词。这些样本复现的是下载转码及播放漏解码的路径，不声称还原用户附件损坏前的字节。
+| 样本                                                  | 验证路径                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| ASCII、UTF-8 无 BOM                                   | 保留无需转码的正文与原始字节                                       |
+| UTF-8 BOM                                             | 依据 BOM 读取正文，下载保留 BOM                                    |
+| UTF-16LE、UTF-16BE，各有 BOM 和无 BOM                 | BOM 识别及无 BOM 字节分布识别，保留大小端原文件                    |
+| UTF-32LE、UTF-32BE BOM                                | BOM 识别及补充平面字符解码                                         |
+| GBK、GB18030                                          | 自动识别中文，GB18030 包含需要四字节表示的表情                     |
+| Shift-JIS、EUC-JP、EUC-KR                             | 自动识别日语和韩语                                                 |
+| Big5、ISO-2022-JP、Windows-1251、KOI8-R               | 按响应声明读取繁体中文、日语和俄语                                 |
+| Windows-1252、Windows-1250、ISO-8859-2                | 按响应声明读取法语、波兰语，包含欧元及带音调字母                   |
+| Windows-1253、Windows-1254                            | 按响应声明读取希腊语和土耳其语                                     |
+| Windows-1255、Windows-1256、Windows-874、Windows-1258 | 按响应声明读取希伯来语、阿拉伯语、泰语和越南语，保留元音及组合符号 |
 
-从本目录运行以下命令可重新生成两个字幕文件。
+所有样本使用 CRLF，Unicode 样本同时包含多种文字和表情。下载结果须与 `.srt` 文件逐字节一致，预览与播放须显示对应台词。声明字符集的样本只证明该声明在加载与解码之间得到保留，不表示同一份短文本可以无声明地可靠识别。自动识别样本也不构成对任意文本的编码正确率承诺。这些样本不声称还原用户附件损坏前的字节。
+
+在本目录运行以下命令可重新生成文件，或只读检查现有文件与清单是否一致。
 
 ```bash
-python3 - <<'PY'
-import json
-from pathlib import Path
-
-for sample in json.loads(Path('cases.json').read_text()):
-    Path(sample['file']).write_bytes(sample['text'].encode(sample['encoding']))
-PY
+python3 generate.py
+python3 generate.py --check
 ```

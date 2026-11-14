@@ -65,7 +65,7 @@ beforeEach(() => {
   mocks.get.mockImplementation(async () => new Response('subtitle'))
 })
 
-it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留 $encoding 字节和字符集', async ({ bytes, contentType }) => {
+it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留 $file 字节和字符集', async ({ bytes, contentType }) => {
   const raw = new Blob([bytes], { type: contentType })
   mocks.cat.mockResolvedValue([{ id: 'cat', title: 'sample', raw, format: 'srt' }])
   mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'sample', raw, format: 'srt' }])

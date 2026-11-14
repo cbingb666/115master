@@ -38,7 +38,7 @@ beforeEach(() => {
 
 afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
 
-it.each(subtitleEncodingFixtures)('原始字节回归：从网盘导入 $encoding 字幕保留字节和字符集', async ({ bytes, contentType }) => {
+it.each(subtitleEncodingFixtures)('原始字节回归：从网盘导入 $file 字幕保留字节和字符集', async ({ bytes, contentType }) => {
   boundary.request.mockImplementationOnce(async () => new Response(new Blob([bytes], { type: contentType })))
   const { importer } = setup()
 

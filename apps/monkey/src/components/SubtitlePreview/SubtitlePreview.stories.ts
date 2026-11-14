@@ -2,6 +2,7 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from 'storybook/
 import { ref, watch } from 'vue'
 import encodingCases from '@/utils/__tests__/fixtures/subtitles/encoding/cases.json'
 import gbkFixtureUrl from '@/utils/__tests__/fixtures/subtitles/encoding/gbk.srt?url'
+import { decodeSubtitleText } from '@/utils/encoding'
 import preview from '../../../.storybook/preview'
 import { assTimeline, ssaTimeline } from './fixtures/ass'
 import SubtitlePreview from './SubtitlePreview'
@@ -495,6 +496,16 @@ LegacyEncoding.test('decodes legacy dialogue and downloads the original bytes', 
   finally {
     createObjectURL.mockRestore()
     click.mockRestore()
+  }
+})
+
+LegacyEncoding.test('decodes the complete encoding fixture matrix in the browser', async () => {
+  for (const sample of encodingCases) {
+    const url = new URL(`../../utils/__tests__/fixtures/subtitles/encoding/${sample.file}`, import.meta.url)
+    const response = await fetch(url)
+    await expect(response.ok, sample.file).toBe(true)
+    const raw = new Blob([await response.arrayBuffer()], { type: sample.contentType })
+    await expect(await decodeSubtitleText(raw), sample.file).toBe(sample.text)
   }
 })
 

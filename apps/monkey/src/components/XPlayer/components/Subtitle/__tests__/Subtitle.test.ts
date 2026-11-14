@@ -110,7 +110,7 @@ async function mount(initial: SubtitleTrack | null = null) {
   return { host, current, delay, core, logger, reportRenderError, appearance, openPreview }
 }
 
-it.each(subtitleEncodingFixtures)('原始字节回归：播放 $encoding 原始 Blob 的正确台词', async ({ bytes, contentType, dialogue }) => {
+it.each(subtitleEncodingFixtures)('原始字节回归：播放 $file 原始 Blob 的正确台词', async ({ bytes, contentType, dialogue }) => {
   const source = new Blob([bytes], { type: contentType })
   const { host, reportRenderError } = await mount({
     id: 'encoded',
