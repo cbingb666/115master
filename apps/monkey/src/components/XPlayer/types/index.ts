@@ -78,10 +78,6 @@ export interface VideoSource {
   }
 }
 
-export type SubtitleTextIntegrity
-  = | { kind: 'no-replacements' }
-    | { kind: 'replacement-characters', count: number }
-
 /** 字幕 Base */
 export interface SubtitleBase {
   /** 字幕 id */
@@ -106,8 +102,6 @@ export interface SubtitleBase {
   sourceIcon?: string
   /** 字幕延后秒数；负值为提前 */
   delay?: number
-  /** 有效台词中的替代字符检查结果；缺省表示尚未检查。 */
-  textIntegrity?: SubtitleTextIntegrity
 }
 
 /** 字幕 */

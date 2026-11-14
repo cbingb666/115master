@@ -1,6 +1,5 @@
 import type { Subtitle, XPlayerProps } from '../types'
 import { onScopeDispose, shallowRef } from 'vue'
-import { preferReadableVariants } from '@/utils/subtitleIntegrity'
 
 /** 搜索现场属于当前视频，离开页面只停止请求，不清除已获得的结果。 */
 export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearch'], initialKeyword = '') {
@@ -54,7 +53,7 @@ export function useSubtitleSearch(getSearch: () => XPlayerProps['onSubtitleSearc
       const result = await search(query, controller.signal)
       if (controller.signal.aborted)
         return
-      results.value = preferReadableVariants([...new Map([...results.value, ...result.subtitles].map(item => [item.id, item])).values()])
+      results.value = [...new Map([...results.value, ...result.subtitles].map(item => [item.id, item])).values()]
       failedSources.value = result.failedSources
     }
     catch {

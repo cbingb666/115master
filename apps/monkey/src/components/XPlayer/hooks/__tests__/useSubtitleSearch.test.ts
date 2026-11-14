@@ -39,19 +39,6 @@ it('retry keeps available results when a source becomes unavailable', async () =
   expect(state.results.value.map(item => item.id)).toEqual(['available'])
   expect(state.failedSources.value).toHaveLength(2)
 })
-it('retry prioritizes a newly available complete copy without discarding the original result', async () => {
-  const damaged: Subtitle = { ...subtitle('damaged'), label: '虚构纸船.srt', raw: new Blob(['1\n00:00:01,000 --> 00:00:04,000\n纸�']), textIntegrity: { kind: 'replacement-characters', count: 1 } }
-  const clean: Subtitle = { ...subtitle('clean'), label: '虚构纸船.srt', raw: new Blob(['1\n00:00:01,000 --> 00:00:04,000\n纸船']), textIntegrity: { kind: 'no-replacements' } }
-  const search = vi.fn<NonNullable<XPlayerProps['onSubtitleSearch']>>()
-    .mockResolvedValueOnce({ subtitles: [damaged], failedSources: ['迅雷'] })
-    .mockResolvedValueOnce({ subtitles: [clean, damaged], failedSources: [] })
-  const { state } = setup(search)
-  await state.run()
-  expect(state.results.value).toEqual([damaged])
-  await state.run()
-  expect(state.results.value).toEqual([clean, damaged])
-  expect(state.results.value[1]).toBe(damaged)
-})
 it('leaving the search aborts requests and suppresses late failures', async () => {
   let fail!: (reason: Error) => void
   const search = vi.fn<NonNullable<XPlayerProps['onSubtitleSearch']>>(() => new Promise((_, reject) => fail = reject))

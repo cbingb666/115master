@@ -7,7 +7,6 @@ import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { assTimeline, ssaTimeline } from '@/components/SubtitlePreview/fixtures/ass'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
-import { subtitleIntegrityFixtures } from '@/utils/__tests__/fixtures/subtitles/integrity'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { ssa } from '../../components/Subtitle/fixtures/ssa'
 import { EventMitt, EVENTS } from '../../events'
@@ -80,58 +79,6 @@ async function preview(paused = false) {
   state.subtitles.openPreview(english)
   return state
 }
-
-function integrityTrack(damaged: boolean): Subtitle {
-  const sample = subtitleIntegrityFixtures.find(sample => sample.id === (damaged ? 'damaged' : 'clean'))!
-  return {
-    id: sample.id,
-    label: '虚构纸船练习.ssa',
-    format: 'ssa',
-    srclang: 'zh-CN',
-    kind: 'subtitles',
-    raw: new Blob([sample.bytes], { type: sample.contentType }),
-    textIntegrity: damaged ? { kind: 'replacement-characters', count: 1 } : { kind: 'no-replacements' },
-  }
-}
-
-it('损坏历史首选自动使用正常同名版本，不继承损坏版本偏移', async () => {
-  const { subtitles, list } = setup()
-  const damaged = { ...integrityTrack(true), default: true, delay: 1.5 }
-  const clean = { ...integrityTrack(false), delay: -2 }
-  list.value = [damaged, clean]
-
-  await vi.waitFor(() => expect(subtitles.current.value?.id).toBe(clean.id))
-  expect(subtitles.delay.value).toBe(-2)
-  expect(subtitles.current.value?.raw).toBe(clean.raw)
-})
-
-it('明确选择损坏字幕后保留用户选择，并记录正文状态和原文件', async () => {
-  const { subtitles, list } = setup()
-  const damaged = integrityTrack(true)
-  const clean = integrityTrack(false)
-  list.value = [damaged, clean]
-  expect(await subtitles.change(damaged)).toBe(true)
-  expect(subtitles.current.value?.textIntegrity).toEqual({ kind: 'replacement-characters', count: 1 })
-  expect(subtitles.current.value?.raw).toBe(damaged.raw)
-
-  list.value = [clean, damaged, { ...english, id: 'late' }]
-  await nextTick()
-  expect(subtitles.current.value?.id).toBe(damaged.id)
-  expect(subtitles.current.value?.raw).toBe(damaged.raw)
-})
-
-it('只有损坏首选时仍可启用，正常副本迟到不会替换当前播放', async () => {
-  const { subtitles, list } = setup()
-  const damaged = { ...integrityTrack(true), default: true }
-  list.value = [damaged]
-  await vi.waitFor(() => expect(subtitles.current.value?.id).toBe(damaged.id))
-  const selected = subtitles.current.value
-
-  list.value = [integrityTrack(false), damaged]
-  await nextTick()
-  expect(subtitles.current.value).toBe(selected)
-  expect(subtitles.current.value?.raw).toBe(damaged.raw)
-})
 
 it.each(subtitleEncodingFixtures)('原始字节回归：直接选择 $file 来源字幕后保留预览和下载字节', async ({ bytes, contentType }) => {
   const { subtitles, list } = await preview()

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
-import { subtitleIntegrityFixtures } from '@/utils/__tests__/fixtures/subtitles/integrity'
 
 const mocks = vi.hoisted(() => ({
   movies: vi.fn(),
@@ -55,7 +54,7 @@ function deferred<T>() {
 }
 
 function subtitle(id: string) {
-  return { id, title: 'movie', raw: new Blob(['subtitle']), format: 'srt', targetLanguage: 'zh-CN' }
+  return { id, title: 'movie', raw: new Blob(['subtitle']), format: 'srt' }
 }
 
 beforeEach(() => {
@@ -68,7 +67,7 @@ beforeEach(() => {
 
 it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留 $file 字节和字符集', async ({ bytes, contentType }) => {
   const raw = new Blob([bytes], { type: contentType })
-  mocks.cat.mockResolvedValue([{ id: 'cat', title: 'sample', raw, format: 'srt', targetLanguage: 'zh-CN' }])
+  mocks.cat.mockResolvedValue([{ id: 'cat', title: 'sample', raw, format: 'srt' }])
   mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'sample', raw, format: 'srt' }])
   mocks.movies.mockResolvedValue({
     data: { list: [{ sid: 'built-in', title: 'sample', type: 'srt', url: 'https://example.com/subtitle' }] },
@@ -84,44 +83,6 @@ it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留
     expect(new Uint8Array(await subtitle.raw!.arrayBuffer())).toEqual(bytes)
     expect(subtitle.raw!.type).toBe(contentType)
   }
-})
-
-it.each(['automatic', 'online'])('字幕完整性回归：%s 查找优先正常同名版本，仍保留损坏原文件', async (mode) => {
-  const clean = subtitleIntegrityFixtures.find(sample => sample.id === 'clean')!
-  const damaged = subtitleIntegrityFixtures.find(sample => sample.id === 'damaged')!
-  mocks.thunder.mockResolvedValue([damaged, clean].map(sample => ({
-    id: sample.id,
-    title: '虚构纸船练习.ssa',
-    format: 'ssa',
-    raw: new Blob([sample.bytes], { type: sample.contentType }),
-  })))
-
-  const automatic = useDataSubtitles()
-  const result = mode === 'automatic'
-    ? await automatic.execute(0, 'fictional-video', '虚构纸船练习', '')
-    : (await searchOnlineSubtitles('虚构纸船练习', new AbortController().signal)).subtitles
-
-  expect(result.map(item => item.id)).toEqual(['clean', 'damaged'])
-  expect(new Uint8Array(await result[0]!.raw!.arrayBuffer())).toEqual(clean.bytes)
-  expect(new Uint8Array(await result[1]!.raw!.arrayBuffer())).toEqual(damaged.bytes)
-})
-
-it('字幕完整性回归：只有损坏正文时仍返回候选，不冒充来源请求失败', async () => {
-  const damaged = subtitleIntegrityFixtures.find(sample => sample.id === 'damaged')!
-  mocks.thunder.mockResolvedValue([{
-    id: damaged.id,
-    title: '虚构纸船练习.ssa',
-    format: 'ssa',
-    raw: new Blob([damaged.bytes], { type: damaged.contentType }),
-  }])
-  const subtitles = useDataSubtitles()
-
-  await subtitles.execute(0, 'fictional-video', '虚构纸船练习', '')
-
-  expect(subtitles.state.value.map(item => item.id)).toEqual(['damaged'])
-  expect(subtitles.failedSources.value).toEqual([])
-  expect(subtitles.error.value).toBeUndefined()
-  expect(new Uint8Array(await subtitles.state.value[0]!.raw!.arrayBuffer())).toEqual(damaged.bytes)
 })
 
 describe('合并后保留 main 的字幕行为', () => {
@@ -158,7 +119,7 @@ describe('合并后保留 main 的字幕行为', () => {
 
   it('三个来源保留 UTF-16 字幕的原始字节', async () => {
     const raw = new Blob([new Uint8Array([0xFF, 0xFE, 0x2D, 0x4E, 0x87, 0x65])])
-    mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt', targetLanguage: 'zh-CN' }])
+    mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt' }])
     mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'movie', raw, format: 'srt' }])
     mocks.movies.mockResolvedValue({
       data: { list: [{ sid: 'built-in', title: 'movie', type: 'srt', url: 'https://example.com/subtitle' }] },
@@ -178,7 +139,7 @@ describe('合并后保留 main 的字幕行为', () => {
 
   it('三个来源保留短字幕字节及字符集声明', async () => {
     const raw = new Blob([new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])], { type: 'text/plain; charset=big5' })
-    mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt', targetLanguage: 'zh-CN' }])
+    mocks.cat.mockResolvedValue([{ id: 'cat', title: 'movie', raw, format: 'srt' }])
     mocks.thunder.mockResolvedValue([{ id: 'thunder', title: 'movie', raw, format: 'srt' }])
     mocks.movies.mockResolvedValue({
       data: { list: [{ sid: 'built-in', title: 'movie', type: 'srt', url: 'https://example.com/subtitle' }] },

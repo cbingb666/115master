@@ -27,7 +27,7 @@ afterEach(() => {
 
 it('文件行通过查看台词进入预览，不切换正在使用的字幕', async () => {
   const playing: Subtitle = { id: 'zh', label: '简体中文', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: new Blob(['中文字幕']) }
-  const previewed: Subtitle = { id: 'en', label: 'English', format: 'srt', srclang: 'en', kind: 'subtitles', raw: new Blob(['1\n00:00:01,000 --> 00:00:04,000\nEnglish � subtitles']), textIntegrity: { kind: 'replacement-characters', count: 1 } }
+  const previewed: Subtitle = { id: 'en', label: 'English', format: 'srt', srclang: 'en', kind: 'subtitles', raw: new Blob(['English subtitles']) }
   const current = ref(playing)
   const change = vi.fn()
   const preview = vi.fn()
@@ -59,7 +59,6 @@ it('文件行通过查看台词进入预览，不切换正在使用的字幕', a
   expect(view!.textContent?.trim()).toBe('English')
   expect(view!.title).toBe('English')
   expect(view!.disabled).toBe(false)
-  expect(host.textContent).toContain('文字可能损坏')
   expect(host.querySelector('button[aria-label^="下载 "]')).toBeNull()
   view!.click()
 

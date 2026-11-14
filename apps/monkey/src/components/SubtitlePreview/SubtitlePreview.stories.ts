@@ -2,9 +2,6 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from 'storybook/
 import { ref, watch } from 'vue'
 import encodingCases from '@/utils/__tests__/fixtures/subtitles/encoding/cases.json'
 import gbkFixtureUrl from '@/utils/__tests__/fixtures/subtitles/encoding/gbk.srt?url'
-import integrityCases from '@/utils/__tests__/fixtures/subtitles/integrity/cases.json'
-import damagedFixtureUrl from '@/utils/__tests__/fixtures/subtitles/integrity/damaged-utf8.ssa?url'
-import metadataFixtureUrl from '@/utils/__tests__/fixtures/subtitles/integrity/metadata-only-utf8.ssa?url'
 import { decodeSubtitleText } from '@/utils/encoding'
 import preview from '../../../.storybook/preview'
 import { assTimeline, ssaTimeline } from './fixtures/ass'
@@ -32,7 +29,7 @@ const longTranscript = Array.from({ length: 1000 }, (_, index) => {
   return `${index + 1}\n${hour}:${minute}:00,000 --> ${hour}:${minute}:01,000\n第 ${index + 1} 句台词${extra}`
 }).join('\n\n')
 
-const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' | 'gbk' | 'damaged' | 'metadata' } }>().meta({
+const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'long' | 'gbk' } }>().meta({
   title: 'App/SubtitlePreview',
   component: SubtitlePreview,
   args: { items, previewId: 'dual', canApply: false, canSeek: false, canReturn: false, seekDisabled: false, applyPending: false, fixture: 'ready', load: async (id: string) => new Blob([text[id]]) },
@@ -61,8 +58,6 @@ const meta = preview.type<{ args: { fixture: 'ready' | 'failed' | 'empty' | 'lon
           throw new Error('网络不可用')
         if (args.fixture === 'gbk')
           return (await fetch(gbkFixtureUrl)).blob()
-        if (args.fixture === 'damaged' || args.fixture === 'metadata')
-          return (await fetch(args.fixture === 'damaged' ? damagedFixtureUrl : metadataFixtureUrl)).blob()
         return new Blob([args.fixture === 'empty' ? '' : args.fixture === 'long' && id === 'zh' ? longTranscript : text[id]])
       }
       const seek = (seconds: number) => {
@@ -481,62 +476,6 @@ LocateCurrent.test('renders only nearby cues, reaches the end and keeps keyboard
 export const OtherFormat = meta.story({ name: '无法解析的原文', args: { previewId: 'other' } })
 
 export const LegacyEncoding = meta.story({ name: 'GBK 原始字幕', args: { fixture: 'gbk', previewId: 'zh' } })
-
-export const DamagedText = meta.story({
-  name: '正文部分损坏',
-  parameters: { controls: { disable: true } },
-  args: {
-    fixture: 'damaged',
-    items: [{ id: 'damaged', label: '虚构纸船练习.ssa', format: 'ssa', source: 'Thunder' }],
-    previewId: 'damaged',
-    canApply: true,
-  },
-})
-
-export const MetadataOnly = meta.story({
-  name: '正文完整的异常元数据',
-  parameters: { controls: { disable: true } },
-  args: {
-    fixture: 'metadata',
-    items: [{ id: 'metadata', label: '虚构纸船练习.ssa', format: 'ssa', source: 'Thunder' }],
-    previewId: 'metadata',
-  },
-})
-
-DamagedText.test('warns about damaged dialogue while allowing reading, use and original download', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const sample = integrityCases.find(sample => sample.id === 'damaged')!
-  const warning = await canvas.findByText('部分文字可能已损坏。可尝试其他版本，或下载原文件。')
-  await expect(warning).toHaveAttribute('role', 'status')
-  await expect(canvas.getByRole('region', { name: '字幕正文' })).toHaveTextContent(sample.firstDialogue)
-  const apply = canvas.getByRole('button', { name: '使用此字幕' })
-  await expect(apply).toBeEnabled()
-
-  const source = await (await fetch(damagedFixtureUrl)).arrayBuffer()
-  const createObjectURL = spyOn(URL, 'createObjectURL')
-  const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-  try {
-    await userEvent.click(canvas.getByRole('button', { name: '下载' }))
-    await expect(createObjectURL).toHaveBeenCalledOnce()
-    const downloaded = createObjectURL.mock.calls[0]![0]
-    if (!(downloaded instanceof Blob))
-      throw new Error('字幕下载未使用文件 Blob')
-    await expect(new Uint8Array(await downloaded.arrayBuffer())).toEqual(new Uint8Array(source))
-  }
-  finally {
-    createObjectURL.mockRestore()
-    click.mockRestore()
-  }
-  await userEvent.click(apply)
-  await expect(canvas.getByLabelText('当前字幕')).toHaveTextContent('damaged')
-})
-
-MetadataOnly.test('keeps complete dialogue free of warnings about damaged metadata', async ({ canvasElement }) => {
-  const canvas = within(canvasElement)
-  const sample = integrityCases.find(sample => sample.id === 'metadata')!
-  await waitFor(() => expect(canvas.getByRole('region', { name: '字幕正文' })).toHaveTextContent(sample.firstDialogue))
-  await expect(canvas.queryByText('部分文字可能已损坏。可尝试其他版本，或下载原文件。')).not.toBeInTheDocument()
-})
 
 LegacyEncoding.test('decodes legacy dialogue and downloads the original bytes', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
