@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
-import type { ThumbnailFrame, ThumbnailRequest } from '../../../types'
+import type { Subtitle, ThumbnailFrame, ThumbnailRequest } from '../../../types'
 import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
@@ -47,6 +47,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   const sources = shallowRef([])
   const isDragging = shallowRef(false)
   const isSeeking = shallowRef(false)
+  const subtitles = { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) }
   const host = document.createElement('div')
   document.body.append(host)
   const previewHost = document.createElement('div')
@@ -57,7 +58,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
   app = createApp({ render: () => h(Thumbnail, props) })
-  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, source: { list: sources } } as unknown as PlayerContext)
+  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, subtitles, source: { list: sources } } as unknown as PlayerContext)
   app.mount(track)
   async function hover(time: number) {
     Object.assign(props, { visible: true, position: time, time })
@@ -65,7 +66,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
     await Promise.resolve()
     await nextTick()
   }
-  return { props, host, hover, sources, isDragging, isSeeking }
+  return { props, host, hover, sources, subtitles, isDragging, isSeeking }
 }
 
 it('连续拖动时完成正在生成的画面，再处理最新位置并保留上一帧', async () => {
@@ -330,4 +331,46 @@ it('重新显示同一缓存画面时复用画布，不重复绘制', async () =
   await hover(20)
   await vi.advanceTimersByTimeAsync(300)
   expect(drawImage).toHaveBeenCalledOnce()
+})
+
+function subtitleRaw(text: string) {
+  return Object.assign(new Blob(), { arrayBuffer: async () => new TextEncoder().encode(text).buffer })
+}
+
+it('时间框字幕跟随实际预览帧与偏移，合并多行并在关闭字幕后清空', async () => {
+  const { hover, host, subtitles, props } = mount(async () => frame(20))
+  subtitles.current.value = { id: 'sample', label: '示例', kind: 'subtitles', srclang: 'zh', format: 'srt', raw: subtitleRaw('1\n00:00:18,000 --> 00:00:20,000\n<b>第一行</b>\n第二行') }
+  subtitles.delay.value = 1
+  await hover(23)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.textContent).toContain('00:20')
+  expect(host.textContent).toContain('第一行 第二行')
+  subtitles.delay.value = 0
+  await nextTick()
+  expect(host.textContent).not.toContain('第一行')
+  subtitles.delay.value = 2
+  await nextTick()
+  expect(host.textContent).toContain('第一行 第二行')
+  Object.assign(props, { visible: false, time: 0 })
+  await nextTick()
+  expect(host.textContent).toContain('第一行 第二行')
+  subtitles.current.value = null
+  await nextTick()
+  expect(host.textContent).not.toContain('第一行')
+})
+
+it('切换字幕后迟到的旧解码结果不能覆盖新字幕', async () => {
+  let resolveOld!: (value: ArrayBuffer) => void
+  const { hover, host, subtitles } = mount(async () => undefined)
+  const track: Subtitle = { id: 'old', label: '示例', kind: 'subtitles', srclang: 'zh', format: 'vtt', raw: Object.assign(new Blob(), { arrayBuffer: () => new Promise<ArrayBuffer>(resolve => resolveOld = resolve) }) }
+  subtitles.current.value = track
+  await hover(20)
+  subtitles.current.value = { ...track, id: 'new', raw: subtitleRaw('WEBVTT\n\n00:00:19.000 --> 00:00:21.000\n新字幕') }
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.textContent).toContain('新字幕')
+  resolveOld(new TextEncoder().encode('WEBVTT\n\n00:00:19.000 --> 00:00:21.000\n旧字幕').buffer)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(host.textContent).toContain('新字幕')
+  expect(host.textContent).not.toContain('旧字幕')
 })

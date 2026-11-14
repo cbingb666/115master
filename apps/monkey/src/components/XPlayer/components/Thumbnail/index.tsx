@@ -1,13 +1,17 @@
 import type { Ref } from 'vue'
+import type { SubtitlePreviewCue } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback, useReducedMotion } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
 import { refManualReset, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onUnmounted, shallowRef, Teleport, toValue, Transition, vShow, watch, withDirectives } from 'vue'
+import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
 import { clsx } from '@/utils/clsx'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { formatError } from '@/utils/errorFeedback'
+import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
 
 export default defineComponent({
   props: {
@@ -30,8 +34,10 @@ export default defineComponent({
       },
       timeBox: {
         container:
-          'app-font-time text-center text-sm text-white select-none',
-        value: 'inline-block rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 shadow-sm',
+          'flex w-full justify-center text-sm text-white select-none',
+        value: 'inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 whitespace-nowrap shadow-sm',
+        time: 'app-font-time shrink-0',
+        subtitle: 'min-w-0 truncate',
       },
     })
 
@@ -42,7 +48,7 @@ export default defineComponent({
     const DEFAULT_HEIGHT = ratioHeight(DEFAULT_WIDTH, 16, 9)
 
     /** context */
-    const { rootProps, source, refs, progressBar } = usePlayerContext()
+    const { rootProps, source, refs, progressBar, subtitles } = usePlayerContext()
 
     /** 绘制缩略图请求 */
     const { onThumbnailRequest } = rootProps
@@ -60,6 +66,7 @@ export default defineComponent({
 
     /** 是否显示 */
     const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
+    const hoverImageVisible = computed(() => boxVisible.value && !progressBar.isDragging.value && !progressBar.isSeeking.value)
     const reducedMotion = useReducedMotion()
     const { motionElement, isPresented } = usePreviewMotion()
 
@@ -84,7 +91,7 @@ export default defineComponent({
     /** 渲染缩略图 */
     useRenderThumbnail(
       thumbnailCanvas,
-      boxVisible,
+      hoverImageVisible,
       currentImage,
       isLoadingPreview,
     )
@@ -94,14 +101,36 @@ export default defineComponent({
     /** 处理缩略图更新 */
     const { cancelUpdate } = useThumbnailUpdate(thumb)
 
-    /** 时间 */
-    const time = computed<string>((previous) => {
+    /** 时间与字幕共用实际预览帧的时钟，收起期间保留最后内容。 */
+    const previewTime = computed<number>((previous) => {
       if (!props.visible)
-        return previous ?? formatTime(props.time)
-      if (thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value) {
-        return formatTime(thumb.renderImage.value.frameTime)
+        return previous ?? props.time
+      if (thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value)
+        return thumb.renderImage.value.frameTime
+      return props.time
+    })
+    const time = computed(() => formatTime(previewTime.value))
+    const subtitleCues = shallowRef<SubtitlePreviewCue[]>([])
+    watch(() => subtitles.current.value, async (current, _, onCleanup) => {
+      subtitleCues.value = []
+      if (!current?.raw)
+        return
+      let cancelled = false
+      onCleanup(() => cancelled = true)
+      try {
+        const text = await decodeSubtitleText(current.raw)
+        if (!cancelled)
+          subtitleCues.value = parseSubtitlePreview(text, current.format)
       }
-      return formatTime(props.time)
+      catch {
+        // 预览只补充字幕文本，读取失败时继续显示时间。
+      }
+    }, { immediate: true })
+    const subtitleText = computed(() => {
+      const subtitleTime = toSubtitleMilliseconds(previewTime.value - subtitles.delay.value)
+      const matches = subtitleCues.value.filter(cue => toSubtitleMilliseconds(cue.startSeconds) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.endSeconds))
+      const authoredFormat = ['ass', 'ssa'].includes(subtitles.current.value?.format.trim().toLowerCase() ?? '')
+      return (authoredFormat ? matches : matches.slice(0, 1)).map(cue => cue.text).join(' ').replace(/\s+/g, ' ').trim()
     })
 
     /** 获取当前缩略图的时间（如果存在且可见） */
@@ -232,7 +261,7 @@ export default defineComponent({
         const width = bounds.value
           ? Math.min(DEFAULT_WIDTH, Math.max(0, bounds.value.width - edgeGap * 2 - borderWidth * 2))
           : DEFAULT_WIDTH
-        return { width, height: ratioHeight(width, 16, 9) }
+        return { width, height: ratioHeight(width, 16, 9), outerWidth: width + borderWidth * 2 }
       })
 
       const previewTransform = computed<number | undefined>((previous) => {
@@ -243,7 +272,7 @@ export default defineComponent({
           return undefined
 
         /** 包含边框，保证居中和两侧留白以实际可见宽度为准。 */
-        const thumbnailWidth = thumbnailContainerSize.value.width + borderWidth * 2
+        const thumbnailWidth = thumbnailContainerSize.value.outerWidth
         const offset = props.progressBarWidth * props.position / 100 - thumbnailWidth / 2
         const min = bounds.value.left + edgeGap
         const max = Math.max(min, bounds.value.left + bounds.value.width - edgeGap - thumbnailWidth)
@@ -511,7 +540,7 @@ export default defineComponent({
       <>
         {videoPreviewHost.value && videoPreviewVisible.value && (
           <Teleport to={videoPreviewHost.value}>
-            <div data-app-player-scrub-preview="" class={['pointer-events-none absolute inset-0 flex items-center justify-center', videoImage.value && 'bg-black']}>
+            <div data-app-player-scrub-preview="" class="pointer-events-none absolute inset-0 flex items-center justify-center">
               <canvas
                 ref={videoCanvas}
                 class={videoImage.value ? 'h-full w-full object-contain' : 'motion-reduce:ui-loading-feedback max-w-full'}
@@ -528,14 +557,19 @@ export default defineComponent({
           </Teleport>
         )}
         <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
-          <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom">
-            <div class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
+          <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: `${thumbnailContainerSize.value.outerWidth}px` }}>
+            <div v-show={hoverImageVisible.value} class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
               <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
               <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
                 {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
               </Transition>
             </div>
-            <div class={styles.timeBox.container}><span class={styles.timeBox.value}>{time.value}</span></div>
+            <div class={styles.timeBox.container}>
+              <div class={styles.timeBox.value} data-app-player-preview-caption="">
+                <span class={styles.timeBox.time}>{time.value}</span>
+                {subtitleText.value && <span class={styles.timeBox.subtitle}>{subtitleText.value}</span>}
+              </div>
+            </div>
           </div>
         </div>
       </>

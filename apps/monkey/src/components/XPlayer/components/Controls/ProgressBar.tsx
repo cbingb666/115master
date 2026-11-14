@@ -55,7 +55,6 @@ export default defineComponent({
       previewTime,
       previewProgress,
       isPreviewVisible,
-      isLongPressDragging,
       handleBarWrapperMouseDown,
       handleBarWrapperMouseEnter,
       handleBarWrapperMouseMove,
@@ -71,7 +70,6 @@ export default defineComponent({
     return () => (
       <div
         class={styles.progressBar.root}
-        data-long-press={isLongPressDragging.value}
         data-dragging={isDragging.value}
         data-canplay={canplay.value}
       >

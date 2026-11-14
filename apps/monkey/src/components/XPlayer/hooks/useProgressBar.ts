@@ -7,14 +7,10 @@ import { xPlayerLogger } from '../utils/logger'
  * 进度条
  */
 export function useProgressBar(ctx: PlayerContext) {
-  /** 长按阈值 */
-  const LONG_PRESS_THRESHOLD = 300
   /** 是否拖拽中 */
   const isDragging = shallowRef(false)
   /** 松手后等待跳转和画面交接 */
   const isSeeking = shallowRef(false)
-  /** 是否长按拖拽中 */
-  const isLongPressDragging = shallowRef(false)
   /** 是否在进度条内 */
   const isInProgressBar = shallowRef(false)
   /** 拖拽进度 */
@@ -71,8 +67,6 @@ export function useProgressBar(ctx: PlayerContext) {
     pointerEvent = undefined
   }
 
-  /** 长按计时器 */
-  let longPressTimer: ReturnType<typeof setTimeout> | null = null
   /** 进度条宽度 - 使用 useElementSize */
   const { width: progressBarWidth } = useElementSize(progressBarWrapperRef)
   /** 是否悬停 */
@@ -85,24 +79,6 @@ export function useProgressBar(ctx: PlayerContext) {
   })
   /** 视频时长 */
   const duration = computed(() => ctx.playerCore.value?.duration ?? 0)
-
-  // 监听拖拽状态变化
-  watch(isDragging, (newValue, oldValue) => {
-    if (newValue && !oldValue) {
-      // 开始拖拽时启动长按计时器
-      longPressTimer = setTimeout(() => {
-        isLongPressDragging.value = true
-      }, LONG_PRESS_THRESHOLD)
-    }
-    else if (!newValue && oldValue) {
-      // 结束拖拽时清除计时器和长按状态
-      if (longPressTimer) {
-        clearTimeout(longPressTimer)
-        longPressTimer = null
-      }
-      isLongPressDragging.value = false
-    }
-  })
 
   /** 等待拖拽结束 */
   function waitDragEnd(): Promise<boolean> {
@@ -291,8 +267,6 @@ export function useProgressBar(ctx: PlayerContext) {
     playback = undefined
     cancelPresentation()
     cancelPointerFrame()
-    if (longPressTimer)
-      clearTimeout(longPressTimer)
     document.removeEventListener('mousemove', handleGlobalMouseMove)
     document.removeEventListener('mouseup', handleGlobalMouseUp)
   })
@@ -301,7 +275,6 @@ export function useProgressBar(ctx: PlayerContext) {
     // 状态
     isDragging,
     isSeeking,
-    isLongPressDragging,
     isInProgressBar,
     isHovering,
     dragProgress,
