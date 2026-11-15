@@ -109,11 +109,11 @@ export default defineComponent({
                     </div>
                     <div class={styles.controlBar.mainBarRight}>
                       <PlayerControlSurface>
-                        <MoreButton />
-                      </PlayerControlSurface>
-                      <PlayerControlSurface>
                         {/* 画质控制 */}
                         <QualityButton />
+                      </PlayerControlSurface>
+                      <PlayerControlSurface>
+                        <MoreButton />
                       </PlayerControlSurface>
                       <PlayerControlSurface>
                         {/* 画中画 */}
