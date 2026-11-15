@@ -67,7 +67,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
       const ssaTrack = track('ssa', ssa)
       const styledSsaTrack = { ...track('ssa', styledSsa), id: 'styled-ssa' }
       const srtTrack = track('srt', '1\n00:00:01,000 --> 00:00:05,000\nSRT 字幕内容\n')
-      const multilineTrack = { ...track('srt', '1\n00:00:01,000 --> 00:00:05,000\n穿过风雨，依然向前。\nThrough the storm, we carry on.\n'), id: 'multiline' }
+      const multilineTrack = { ...track('srt', '1\n00:00:01,000 --> 00:00:05,000\n穿过风雨，依然向前。\nThrough the storm, we carry on, following the light until we reach home.\n'), id: 'multiline' }
       const vttTrack = track('vtt', 'WEBVTT\n\n00:00:01.000 --> 00:00:05.000\nVTT 字幕内容\n')
       const fontTrack = {
         ...track('ass', ass
@@ -436,14 +436,27 @@ Appearance.test('renders comic outlines without shadows while preserving bilingu
   const picture = within(canvas.getByRole('group', { name: '视频画面' }))
   await userEvent.selectOptions(canvas.getByRole('combobox', { name: '描边风格' }), 'comic')
   await userEvent.click(canvas.getByRole('button', { name: '双语多行字幕' }))
-  const text = await picture.findByText('穿过风雨，依然向前。 Through the storm, we carry on.')
+  const text = await picture.findByText('穿过风雨，依然向前。 Through the storm, we carry on, following the light until we reach home.')
+  function expectAlignedOutline() {
+    const outline = text.querySelector('[aria-hidden="true"]')
+    if (!outline)
+      throw new Error('漫画字幕缺少外描边')
+    const foreground = text.getBoundingClientRect()
+    const background = outline.getBoundingClientRect()
+    for (const edge of ['left', 'top', 'width', 'height'] as const)
+      expect(background[edge]).toBeCloseTo(foreground[edge], 1)
+  }
+  expectAlignedOutline()
   await expect(getComputedStyle(text).textShadow).toBe('none')
   await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeGreaterThan(0)
   const initialStroke = Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)
   await userEvent.click(canvas.getByRole('button', { name: '大号字幕' }))
   await waitFor(() => expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBeCloseTo(initialStroke * 1.4, 1))
+  expectAlignedOutline()
+  await expect(text.getBoundingClientRect().height).toBeGreaterThan(Number.parseFloat(getComputedStyle(text).lineHeight) * 2)
   await userEvent.click(canvas.getByRole('button', { name: '切换画面尺寸' }))
   await expect(text).toBeVisible()
+  await waitFor(expectAlignedOutline)
   await expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(canvas.getByRole('group', { name: '视频画面' }).getBoundingClientRect().width)
   await userEvent.click(canvas.getByRole('button', { name: '底色' }))
   await expect(Number.parseFloat(getComputedStyle(text).webkitTextStrokeWidth)).toBe(0)

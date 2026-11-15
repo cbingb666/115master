@@ -127,7 +127,7 @@ export default defineComponent({
                   onKeydown={event => event.stopPropagation()}
                   onKeyup={event => event.stopPropagation()}
                 >
-                  <SubtitleText text={currentText.value} appearance={appearance.value} class="inline-block rounded-lg px-[0.3em] py-[0.05em]" />
+                  <SubtitleText text={currentText.value} appearance={appearance.value} class="relative inline-block rounded-lg px-[0.3em] py-[0.05em]" />
                 </button>
               )
             : null}
