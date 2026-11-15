@@ -45,7 +45,7 @@ function mountProgress(paused = false) {
 
 it('悬停和连续拖动直接发送最新光标位置，不等待图片请求', () => {
   const { progress, frame, onThumbnailPreview } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
   frame()
   expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 20, observedAt: expect.any(Number) })
@@ -58,7 +58,7 @@ it('悬停和连续拖动直接发送最新光标位置，不等待图片请求'
 
 it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测', async (action) => {
   const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
   frame()
   onThumbnailPreview.mockClear()
@@ -76,7 +76,7 @@ it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测'
 
 it.each(['source', 'core'] as const)('%s 重置后旧排队位置不能重新激活预测', async (action) => {
   const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
   if (action === 'source')
     sources.value = []
@@ -90,7 +90,8 @@ it.each(['source', 'core'] as const)('%s 重置后旧排队位置不能重新激
 
 it('松手使用原始光标位置更新预测，不把实际帧时间校正作为光标移动', async () => {
   const { progress, onThumbnailPreview, seek } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
+  onThumbnailPreview.mockClear()
   progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
   progress.setThumbnailRef({ getCurrentFrameTime: () => 25 })
   document.dispatchEvent(new MouseEvent('mouseup', { clientX: 80 }))
@@ -228,7 +229,7 @@ it('拖动事件按帧合并，松开后不再执行排队更新', async () => {
 
 it('悬停移动按帧使用最新位置，停下后仍显示最后一个事件的位置', () => {
   const { progress, callbacks, rect, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   rect.mockClear()
   for (let x = 20; x <= 30; x++)
     progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: x }))
@@ -243,7 +244,7 @@ it('悬停移动按帧使用最新位置，停下后仍显示最后一个事件�
 
 it.each(['leave', 'unmount'] as const)('%s 取消悬停的待绘制更新', (action) => {
   const { progress, callbacks, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 30 }))
   expect(callbacks.size).toBe(1)
   if (action === 'leave')
@@ -257,7 +258,7 @@ it.each(['leave', 'unmount'] as const)('%s 取消悬停的待绘制更新', (act
 
 it('悬停切换到拖动时取消旧位置，离开进度条后仍跟随拖动', () => {
   const { progress, callbacks, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
   progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
   progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
   expect(callbacks.size).toBe(0)

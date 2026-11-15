@@ -220,6 +220,30 @@ export const ColorfulBackground = meta.story({ name: '鲜艳画面', args: { bac
 
 export const ContrastBackground = meta.story({ name: '明暗交错画面', args: { background: 'contrast' } })
 
+Default.test('进入播放器时鼠标已在进度条上，无需移动即可在鼠标位置显示对应预览', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const thumbnail = canvasElement.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = { clientX: bounds.left + bounds.width / 2, clientY: bounds.top + bounds.height / 2 }
+
+  try {
+    await fireEvent.mouseEnter(bar, pointer)
+    await waitFor(() => expect(thumbnail).toBeVisible())
+    await Promise.all(thumbnail.getAnimations().map(animation => animation.finished))
+    await waitFor(() => {
+      const preview = thumbnail.getBoundingClientRect()
+      expect(preview.left + preview.width / 2).toBeCloseTo(pointer.clientX, 0)
+      expect(canvas.getByText('05:00')).toBeVisible()
+      expect(thumbnail.querySelector('canvas')).toBeVisible()
+    })
+    await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('90')
+  }
+  finally {
+    await fireEvent.mouseLeave(bar)
+  }
+})
+
 Default.test('预览出现后进度条上边缘仍可悬停和点击', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const bar = canvasElement.querySelector('[data-app-player-progress-track]')!

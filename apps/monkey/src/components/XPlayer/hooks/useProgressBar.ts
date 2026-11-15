@@ -213,8 +213,10 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   /** BarWrapper 鼠标进入 */
-  function handleBarWrapperMouseEnter() {
+  function handleBarWrapperMouseEnter(event: MouseEvent) {
     isInProgressBar.value = true
+    if (!isDragging.value && progressBarWrapperRef.value)
+      updatePreview(calculatePosition(event, progressBarWrapperRef.value))
     if (!isPreviewVisible.value) {
       showPreview()
     }
