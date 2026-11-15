@@ -16,6 +16,7 @@ const control = vi.hoisted(() => ({
   keyframePts: [10],
   repeatedCodec: 'avc1.42E01E',
   configureAtStart: true,
+  durations: new Map<number, AVCFrame['duration']>(),
 }))
 vi.mock('../demuxerTsNew', () => ({
   DemuxerTsNew: class {
@@ -32,7 +33,8 @@ vi.mock('../demuxerTsNew', () => ({
       for (const pts of control.chunks.shift() ?? []) {
         if (control.configBeforePts.includes(pts))
           this.options.onConfig({ codec: control.repeatedCodec, width: 320, height: 180 })
-        const avcFrame: AVCFrame = Object.assign([], { pts, duration: 1, keyframe: control.keyframePts.includes(pts) })
+        const duration = control.durations.has(pts) ? control.durations.get(pts) : 1
+        const avcFrame: AVCFrame = Object.assign([], { pts, duration, keyframe: control.keyframePts.includes(pts) })
         this.options.onAvcFrameData({ avcFrame, rawData: new Uint8Array([pts]) })
       }
       if (options?.done)
@@ -57,11 +59,12 @@ beforeEach(() => {
   control.keyframePts = [10]
   control.repeatedCodec = 'avc1.42E01E'
   control.configureAtStart = true
+  control.durations.clear()
   vi.stubGlobal('EncodedVideoChunk', class {
     timestamp: number
     type: EncodedVideoChunkType
     constructor(options: EncodedVideoChunkInit) {
-      this.timestamp = options.timestamp
+      this.timestamp = Math.trunc(options.timestamp)
       this.type = options.type
     }
   })
@@ -109,7 +112,7 @@ beforeEach(() => {
 
     async flush() {
       control.flushSizes.push(control.decodeTimes.length)
-      for (const chunk of this.delayed)
+      for (const chunk of this.delayed.sort((a, b) => a.timestamp - b.timestamp))
         this.options.output(frame(chunk.timestamp))
     }
 
@@ -127,9 +130,9 @@ afterEach(() => {
 function frame(timestamp: number) {
   return new VideoFrame(new Uint8Array(4), { timestamp, format: 'RGBA', codedWidth: 1, codedHeight: 1 })
 }
-function clipper() {
+function clipper(baseTime = 0) {
   const result = new M3U8ClipperNew({ url: 'https://example.test/video.m3u8' })
-  result.hlsIo.segments = [{ timestamp: 0, endTime: 6, duration: 6, url: 'https://example.test/0.ts', uri: '0.ts', timeline: 0 }]
+  result.hlsIo.segments = [{ timestamp: baseTime, endTime: baseTime + 6, duration: 6, url: 'https://example.test/0.ts', uri: '0.ts', timeline: 0 }]
   return result
 }
 
@@ -146,6 +149,33 @@ it('同分片多个时间点共享一次读取和解码，分别返回匹配帧'
   for (const result of results)
     result?.videoFrame.close()
   expect(control.closedTimes).toHaveLength(7)
+})
+
+it.each([0, 100.25])('非整数微秒 PTS 在分片起点 %s 返回准确的零点和整秒帧时间', async (baseTime) => {
+  const pts = [129000, 219000, 309000].map(ticks => ticks / 90000)
+  control.chunks = [pts]
+  control.keyframePts = [pts[0]!]
+  const times = [baseTime, baseTime + 1, baseTime + 2]
+  const batch = clipper(baseTime).seekBatch({ requests: times.map(time => ({ time })), firstFramePriority: false })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual(times)
+  expect(results.map(result => result?.seekTime)).toEqual(times)
+  for (const result of results)
+    result?.videoFrame.close()
+})
+
+it('零时长前导帧的非整数微秒 PTS 仍保持首个关键帧的真实时间偏移', async () => {
+  const pts = [129000, 219000, 309000].map(ticks => ticks / 90000)
+  control.chunks = [pts]
+  control.keyframePts = [pts[1]!]
+  control.durations.set(pts[0]!, 0)
+  const batch = clipper(100.25).seekBatch({ requests: [{ time: 101.25 }, { time: 102.25 }], firstFramePriority: false })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual([101.25, 102.25])
+  for (const result of results)
+    result?.videoFrame.close()
 })
 
 it('先匹配的点在剩余分片读取完成前交付', async () => {
@@ -244,16 +274,62 @@ it.each(['avc1.42E01E', 'avc1.640028'])('分片配置 %s 按样本顺序生效�
   expect(control.decodeTimes).toEqual([10, 11, 12, 13, 15].map(time => time * 1e6))
 })
 
-it.each([false, true])('前导增量帧在首个关键帧前跳过，初始配置 %s 时正确校准采样时间', async (configureAtStart) => {
+it.each([false, true])('跳过前导帧保留原时间轴，初始配置 %s 时画面与时间对应', async (configureAtStart) => {
   control.configureAtStart = configureAtStart
   control.configBeforePts = configureAtStart ? [] : [12]
   control.keyframePts = [12]
   control.chunks = [[10, 11, 12, 13, 15]]
-  const batch = clipper().seekBatch({ requests: [1, 3].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const batch = clipper(100).seekBatch({ requests: [101, 103, 105].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
   const results = await Promise.all(batch.frames.map(ticket => ticket.result))
   await batch.finished
-  expect(results.map(result => result?.frameTime)).toEqual([1, 3])
+  expect(results.map(result => result?.frameTime)).toEqual([102, 103, 105])
+  expect(results.map(result => result?.videoFrame.timestamp)).toEqual([12, 13, 15].map(time => time * 1e6))
+  expect(results.map(result => result?.seekTime)).toEqual([101, 103, 105])
   expect(control.decodeTimes).toEqual([12, 13, 15].map(time => time * 1e6))
+  for (const result of results)
+    result?.videoFrame.close()
+})
+
+it('前导帧和解码后的帧发生重排时仍按原展示时间定位', async () => {
+  control.configureAtStart = false
+  control.configBeforePts = [12]
+  control.keyframePts = [12]
+  control.chunks = [[11], [10, 12, 15, 13, 14]]
+  control.delayUntilFlush = true
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(new Uint8Array(188 * 1024 * 2), { status: 206 }))
+    .mockResolvedValueOnce(new Response(new Uint8Array([1]), { status: 206 })))
+  const batch = clipper(100).seekBatch({ requests: [101, 103, 105].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual([102, 103, 105])
+  expect(results.map(result => result?.videoFrame.timestamp)).toEqual([12, 13, 15].map(time => time * 1e6))
+  expect(control.decodeTimes).toEqual([12, 15, 13, 14].map(time => time * 1e6))
+  for (const result of results)
+    result?.videoFrame.close()
+})
+
+it('首帧优先保留关键帧在原时间轴上的实际位置', async () => {
+  control.configureAtStart = false
+  control.configBeforePts = [12]
+  control.keyframePts = [12]
+  control.chunks = [[10, 11, 12, 13, 15]]
+  const result = await clipper(100).seek(101, true, 2)
+  expect(result?.frameTime).toBe(102)
+  expect(result?.videoFrame.timestamp).toBe(12 * 1e6)
+  result?.videoFrame.close()
+})
+
+it('前导帧的零时间戳仍作为原时间轴起点保留', async () => {
+  control.configureAtStart = false
+  control.configBeforePts = [1]
+  control.keyframePts = [1]
+  control.chunks = [[0, 1, 2, 3]]
+  const batch = clipper(100).seekBatch({ requests: [101, 103].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual([101, 103])
+  expect(results.map(result => result?.videoFrame.timestamp)).toEqual([1, 3].map(time => time * 1e6))
   for (const result of results)
     result?.videoFrame.close()
 })
@@ -266,4 +342,21 @@ it.each([false, true])('分片结束仍无关键帧时返回空，初始配置 %
   expect(await Promise.all(batch.frames.map(ticket => ticket.result))).toEqual([undefined, undefined])
   await batch.finished
   expect(control.decodeTimes).toEqual([])
+})
+
+it.each([0, undefined])('前导帧时长为 %s 时仍保留零时间戳锚点，不提交该帧解码', async (duration) => {
+  control.configureAtStart = false
+  control.configBeforePts = [2]
+  control.keyframePts = [2]
+  control.chunks = [[0, 2, 3, 5]]
+  control.durations.set(0, duration)
+  const batch = clipper(100).seekBatch({ requests: [101, 103, 105].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const results = await Promise.all(batch.frames.map(ticket => ticket.result))
+  await batch.finished
+  expect(results.map(result => result?.frameTime)).toEqual([102, 103, 105])
+  expect(results.map(result => result?.videoFrame.timestamp)).toEqual([2, 3, 5].map(time => time * 1e6))
+  expect(results.map(result => result?.seekTime)).toEqual([101, 103, 105])
+  expect(control.decodeTimes).toEqual([2, 3, 5].map(time => time * 1e6))
+  for (const result of results)
+    result?.videoFrame.close()
 })

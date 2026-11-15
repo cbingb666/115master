@@ -1,4 +1,4 @@
-import type { AVCFrame } from '@cbingbing/demuxer'
+import type { AVCFrame, GOPVector } from '@cbingbing/demuxer'
 import {
   Events,
   getAVCConfig,
@@ -52,6 +52,7 @@ export class DemuxerTsNew {
    * 解复用完成回调
    */
   private _emitDone: DemuxerTsOptions['onDone']
+  private deliveredFrames = new WeakSet<AVCFrame>()
   /**
    * 构造函数
    * @param options 解复用器选项
@@ -69,6 +70,12 @@ export class DemuxerTsNew {
       'frame',
       this._onDemuxFrame.bind(this),
     )
+    this.demux.elementaryStream_.avcStream.on('data', (groups: GOPVector) => {
+      for (const group of groups) {
+        for (const frame of group)
+          this._onDemuxFrame(frame)
+      }
+    })
     this._sendAvcFrameData = options.onAvcFrameData
     this._sendConfig = options.onConfig
     this._emitDone = options.onDone.bind(this)
@@ -81,6 +88,10 @@ export class DemuxerTsNew {
   push(bytes: ArrayBuffer, options?: { done: boolean }) {
     if (!this.demux) {
       throw new Error('解复用器未初始化')
+    }
+    if (!bytes.byteLength && options?.done) {
+      this.demux.flush(this.demux)
+      return
     }
     this.demux.push(new Uint8Array(bytes), {
       ...(options || {}),
@@ -100,11 +111,14 @@ export class DemuxerTsNew {
    * @param avcFrame 解复用帧
    */
   private _onDemuxFrame(avcFrame: AVCFrame) {
+    if (this.deliveredFrames.has(avcFrame))
+      return
     /** 创建帧数据 */
     const frameData = this._createFrameData(avcFrame)
 
     // 发送帧数据
     if (frameData) {
+      this.deliveredFrames.add(avcFrame)
       this._sendVideoFrame(avcFrame, frameData)
     }
   }

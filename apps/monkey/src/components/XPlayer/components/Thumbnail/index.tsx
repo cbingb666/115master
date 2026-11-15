@@ -80,6 +80,7 @@ export default defineComponent({
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
+    const previewFrame = computed(() => progressBar.isSeeking.value ? videoImage.value : currentImage.value)
     const retainedFrames = new Map<NonNullable<ThumbnailFrame>, () => void>()
     watch([thumb.renderImage, videoImage], (frames) => {
       const current = new Set(frames)
@@ -99,7 +100,7 @@ export default defineComponent({
         release()
       retainedFrames.clear()
     })
-    const videoLoading = computed(() => isLoadingPreview.value)
+    const videoLoading = computed(() => (progressBar.isSeeking.value && !!videoImage.value) || isLoadingPreview.value)
     const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
     const videoLoadingCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const loadingOverImage = computed(() => videoPreviewVisible.value && videoLoading.value && !!videoImage.value)
@@ -128,11 +129,11 @@ export default defineComponent({
 
     /** 时间与字幕共用实际预览帧的时钟，收起期间保留最后内容。 */
     const previewTime = computed<number>((previous) => {
+      if (progressBar.isSeeking.value && previewFrame.value)
+        return previewFrame.value.frameTime
       if (!props.visible)
         return previous ?? props.time
-      if (thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value)
-        return thumb.renderImage.value.frameTime
-      return props.time
+      return previewFrame.value?.frameTime ?? props.time
     })
     const time = computed(() => formatTime(previewTime.value))
     const subtitleCues = shallowRef<SubtitlePreviewCue[]>([])
@@ -160,10 +161,7 @@ export default defineComponent({
 
     /** 获取当前缩略图的时间（如果存在且可见） */
     function getCurrentFrameTime(): number | null {
-      if (boxVisible.value && thumb.renderTime.value === thumb.lastHoverTime.value && thumb.renderImage.value) {
-        return thumb.renderImage.value.frameTime
-      }
-      return null
+      return boxVisible.value ? previewFrame.value?.frameTime ?? null : null
     }
 
     /** 只动画透明度和变换，快速进出时直接反转当前进度。 */

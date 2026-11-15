@@ -139,6 +139,67 @@ it('松手离开进度条后保留最后预览，视频画面交接完成才移�
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
 })
 
+it.each(['image', 'empty', 'error'] as const)('松手交接期间迟到的 %s 结果不改变保留画面的时间、字幕和加载反馈', async (result) => {
+  const retained = frame(10)
+  const latest = frame(20)
+  let finish!: () => void
+  const request: ThumbnailRequest = async ({ time, type }) => {
+    if (time === 10)
+      return retained
+    if (type === 'Cache')
+      return undefined
+    return new Promise((resolve, reject) => {
+      finish = () => result === 'error' ? reject(new Error('预览不可用')) : resolve(result === 'image' ? latest : undefined)
+    })
+  }
+  const { hover, host, subtitles, isDragging, isSeeking } = mount(request)
+  subtitles.current.value = { id: 'sample', label: '示例', kind: 'subtitles', srclang: 'zh', format: 'srt', raw: subtitleRaw('1\n00:00:08,000 --> 00:00:09,000\n保留画面字幕\n\n2\n00:00:18,000 --> 00:00:19,000\n新画面字幕') }
+  subtitles.delay.value = 2
+  isDragging.value = true
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
+  expect(host.textContent).toContain('保留画面字幕')
+  await hover(20)
+  isSeeking.value = true
+  isDragging.value = false
+  await vi.advanceTimersByTimeAsync(60)
+  finish()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
+  expect(host.querySelector('[data-app-player-scrub-preview] [aria-label="拖动预览"]')).not.toBeNull()
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
+  expect(host.textContent).toContain('保留画面字幕')
+  expect(host.textContent).not.toContain('新画面字幕')
+  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
+  isSeeking.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  if (result === 'image') {
+    expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:20')
+    expect(host.textContent).toContain('新画面字幕')
+  }
+})
+
+it.each(['image', 'empty', 'error'] as const)('没有保留图时，交接期间的 %s 结果不会留下空白加载画布', async (result) => {
+  let finish!: () => void
+  const request: ThumbnailRequest = async ({ type }) => type === 'Cache'
+    ? undefined
+    : new Promise((resolve, reject) => {
+        finish = () => result === 'error' ? reject(new Error('预览不可用')) : resolve(result === 'image' ? frame(20) : undefined)
+      })
+  const { hover, host, isDragging, isSeeking } = mount(request)
+  isDragging.value = true
+  await hover(20)
+  isSeeking.value = true
+  isDragging.value = false
+  await vi.advanceTimersByTimeAsync(60)
+  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
+  finish()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+})
+
 it('按住进度条时在视频区域共用预览画面，松开立即移除', async () => {
   const request = vi.fn<ThumbnailRequest>().mockResolvedValue(frame(10))
   const { hover, host, isDragging } = mount(request)

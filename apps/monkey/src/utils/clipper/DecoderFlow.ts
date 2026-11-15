@@ -25,7 +25,11 @@ export interface FrameTicket {
 
 type DecoderInput
   = | { kind: 'config', codec: string }
-    | { kind: 'chunk', chunk: EncodedVideoChunk, pts: number }
+    | { kind: 'chunk', chunk: EncodedVideoChunk }
+
+type TimelineOrigin
+  = | { kind: 'collecting', timestamp: number | undefined }
+    | { kind: 'fixed', timestamp: number }
 
 interface PendingFrame {
   time: number
@@ -54,7 +58,7 @@ export class DecoderFlow {
   private sampleQueue: DecoderInput[] = []
   private configuredCodec: string | undefined
   private keyFrameRequired = true
-  private firstPts: number | undefined
+  private timelineOrigin: TimelineOrigin = { kind: 'collecting', timestamp: undefined }
   private stopped = false
   private startedAt = 0
   private notify: () => void
@@ -123,7 +127,8 @@ export class DecoderFlow {
           else if (input) {
             if (decoder.state !== 'configured' || (this.keyFrameRequired && input.chunk.type !== 'key'))
               continue
-            this.firstPts ??= input.pts
+            if (this.timelineOrigin.kind === 'collecting')
+              this.timelineOrigin = { kind: 'fixed', timestamp: this.timelineOrigin.timestamp ?? input.chunk.timestamp }
             decoder.decode(input.chunk)
             this.keyFrameRequired = false
           }
@@ -204,14 +209,18 @@ export class DecoderFlow {
   }
 
   private enqueue({ avcFrame, rawData }: AvcFrameData) {
-    if (this.stopped || avcFrame.pts === undefined || !avcFrame.duration)
+    if (this.stopped || avcFrame.pts === undefined)
+      return
+    const timestamp = Math.round(timebaseConvert(avcFrame.pts, secTimebase, microsecTimebase))
+    if (this.timelineOrigin.kind === 'collecting')
+      this.timelineOrigin.timestamp = Math.min(this.timelineOrigin.timestamp ?? timestamp, timestamp)
+    if (!avcFrame.duration)
       return
     this.sampleQueue.push({
       kind: 'chunk',
-      pts: avcFrame.pts,
       chunk: new EncodedVideoChunk({
         type: avcFrame.keyframe ? 'key' : 'delta',
-        timestamp: timebaseConvert(avcFrame.pts, secTimebase, microsecTimebase),
+        timestamp,
         data: rawData,
       }),
     })
@@ -219,9 +228,9 @@ export class DecoderFlow {
 
   private processFrame(frame: VideoFrame) {
     try {
-      if (this.stopped)
+      if (this.stopped || this.timelineOrigin.kind !== 'fixed')
         return
-      const frameTime = this.options.baseTime + timebaseConvert(frame.timestamp, microsecTimebase, secTimebase) - (this.firstPts ?? 0)
+      const frameTime = this.options.baseTime + timebaseConvert(frame.timestamp - this.timelineOrigin.timestamp, microsecTimebase, secTimebase)
       for (const request of this.pending) {
         if (this.options.firstFramePriority || Math.ceil(frameTime) >= request.time) {
           const result: FrameData = { videoFrame: frame.clone(), frameTime, seekTime: request.time, consumedTime: Date.now() - this.startedAt }
