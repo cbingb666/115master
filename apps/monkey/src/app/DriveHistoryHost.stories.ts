@@ -74,6 +74,18 @@ export const Navigation = meta.story({
       const labels = drive115.tag.getLabels
       const targets = drive115.file.getMoveTargets
       const info = drive115.file.getFileInfo
+      const top = drive115.file.topFiles
+      const star = drive115.file.starFiles
+      let pinned = 1
+      let starred: 0 | 1 = 1
+      drive115.file.topFiles = fn(async (params): Promise<Awaited<ReturnType<typeof top>>> => {
+        pinned = params.top
+        return { state: true, code: 0, message: '' }
+      })
+      drive115.file.starFiles = fn(async (params): Promise<Awaited<ReturnType<typeof star>>> => {
+        starred = params.star === '1' ? 1 : 0
+        return { state: true, code: 0, message: '' }
+      })
       const avatars = actressFaceCache.getActressData
       const actresses = actressFaceDB.findActress
       // 头像库使用确定的数据库快照，目录场景不访问远程数据库或发送宿主通知。
@@ -112,7 +124,7 @@ export const Navigation = meta.story({
               ? `${String(params.cid).toUpperCase()}-目录-${offset + index + 1}`
               : `${String(params.cid).toUpperCase()}-文件-${offset + index + 1}.png`,
             ns: '',
-            m: params.star ? 1 : 0,
+            m: folders && params.cid === 'a' && offset + index === 159 ? starred : params.star ? 1 : 0,
             ico: folders ? 'folder' : 'png',
             pc: `${params.cid}-${offset + index}`,
             s: 1024,
@@ -123,13 +135,13 @@ export const Navigation = meta.story({
             sha: '',
             iv: 0,
             pid: String(params.cid),
-            is_top: 0,
+            is_top: folders && params.cid === 'a' && offset + index === 159 ? pinned : 0,
             u: !folders && params.cid === 'b' && index === 0
               ? 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="160" height="120"%3E%3Crect width="160" height="120" fill="%233b82f6"/%3E%3C/svg%3E'
               : '',
             score: 0,
           })),
-          path: folders
+          path: folders || args.location === '/drive/b'
             ? ['0', 'a', ...(params.cid === 'b' ? ['b'] : [])].map((cid, index): Share.Entity.PathItem => ({
                 cid,
                 name: cid === '0' ? '根目录' : `目录 ${cid.toUpperCase()}`,
@@ -303,6 +315,8 @@ export const Navigation = meta.story({
         drive115.tag.getLabels = labels
         drive115.file.getMoveTargets = targets
         drive115.file.getFileInfo = info
+        drive115.file.topFiles = top
+        drive115.file.starFiles = star
         actressFaceCache.getActressData = avatars
         actressFaceDB.findActress = actresses
         preferences.forEach(({ key, value }) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value))
@@ -344,6 +358,43 @@ export const Navigation = meta.story({
       </div>
     `,
   }),
+})
+
+export const PathMenu = Navigation.extend({
+  name: '路径菜单状态',
+  args: { location: '/drive/b' },
+})
+
+PathMenu.test('路径右键显示真实状态，操作后从当前位置和下拉层级重开均更新', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const page = within(canvasElement.ownerDocument.body)
+  const trigger = await canvas.findByRole('button', { name: '查看路径，当前：目录 B' })
+  async function open(hierarchy: boolean) {
+    await waitFor(() => expect(page.queryByRole('menu', { name: '文件操作' })).not.toBeInTheDocument())
+    let target = trigger
+    if (hierarchy) {
+      await userEvent.click(trigger)
+      const navigation = await page.findByRole('navigation', { name: '目录层级' })
+      target = within(navigation).getByText('目录 B')
+    }
+    const bounds = target.getBoundingClientRect()
+    await userEvent.pointer({ target, keys: '[MouseRight]', coords: { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 } })
+    const menu = await page.findByRole('menu', { name: '文件操作' })
+    await waitFor(() => expect(menu).toBeVisible())
+    return within(menu)
+  }
+  for (const hierarchy of [false, true]) {
+    let menu = await open(hierarchy)
+    await userEvent.click(await menu.findByRole('menuitem', { name: hierarchy ? '置顶' : '取消置顶' }))
+    menu = await open(hierarchy)
+    await expect(await menu.findByRole('menuitem', { name: hierarchy ? '取消置顶' : '置顶' })).toBeVisible()
+    await userEvent.click(await menu.findByRole('menuitem', { name: hierarchy ? '星标' : '取消星标' }))
+    menu = await open(hierarchy)
+    await expect(await menu.findByRole('menuitem', { name: hierarchy ? '取消星标' : '星标' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(page.queryByRole('menu', { name: '文件操作' })).not.toBeInTheDocument())
+  }
+  await expect(canvas.getByLabelText('场景错误')).toHaveTextContent('无错误')
 })
 
 export const FolderLoadingFailure = Navigation.extend({

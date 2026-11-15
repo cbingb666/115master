@@ -49,39 +49,9 @@ import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
 import { useDrivePageActions } from './useDrivePageActions'
+import { usePathMenu } from './usePathMenu'
 import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
-
-interface PathMenu {
-  item: Share.Entity.FolderItem
-  parent: string
-  previous?: string
-  x: number
-  y: number
-}
-
-function folder(path: Share.Entity.PathItem, parent: string): Share.Entity.FolderItem {
-  return {
-    cid: path.cid,
-    current_time: 0,
-    fc: 0,
-    ico: '',
-    is_top: 0,
-    iv: 0,
-    m: 0,
-    n: path.name,
-    ns: path.name,
-    pc: '',
-    pid: parent,
-    play_long: 0,
-    s: 0,
-    score: 0,
-    sha: '',
-    t: 0,
-    tu: 0,
-    u: '',
-  }
-}
 
 const Drive = defineComponent({
   name: 'Drive',
@@ -242,9 +212,9 @@ const Drive = defineComponent({
     })
     const action = useDriveAction()
     const actions = useDrivePageActions(store, action, shortcuts)
-    const pathMenu = shallowRef<PathMenu>()
+    const { menu: pathMenu, open: openPathMenu, close: closePathMenu } = usePathMenu({ active: () => store.active, route: () => store.route.fullPath })
     const pathActions = useDrivePageActions(store, action, shortcuts, {
-      values: () => pathMenu.value ? [pathMenu.value.item] : [],
+      values: () => pathMenu.value?.status === 'ready' ? [pathMenu.value.item] : [],
       parent: () => pathMenu.value?.parent ?? '0',
       previous: () => pathMenu.value?.previous,
       afterRemove: cid => router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } }),
@@ -253,10 +223,18 @@ const Drive = defineComponent({
       get: () => pathMenu.value !== undefined,
       set: (open) => {
         if (!open)
-          pathMenu.value = undefined
+          closePathMenu()
       },
     })
     const pathMenuPosition = computed(() => pathMenu.value ?? { x: 0, y: 0 })
+    const pathMenuGroups = computed<ActionMenuGroup[]>(() => pathMenu.value?.status === 'ready'
+      ? pathActions.groups
+      : [[{
+          id: 'path-status',
+          label: pathMenu.value?.status === 'error' ? '读取失败，请重新右键重试' : '正在读取文件夹信息…',
+          disabled: true,
+          onSelect: () => {},
+        }]])
 
     function handleClickPath(cid: string) {
       if (isSearch.value)
@@ -267,18 +245,18 @@ const Drive = defineComponent({
     function handlePathContextmenu(item: Share.Entity.PathItem, event: MouseEvent) {
       const index = path.value.findIndex(path => path.cid === item.cid)
       if (index <= 0) {
-        pathMenu.value = undefined
+        closePathMenu()
         return
       }
       event.preventDefault()
       const parent = path.value[index - 1]?.cid ?? item.pid
-      pathMenu.value = {
-        item: folder(item, parent),
+      void openPathMenu({
+        cid: item.cid,
         parent,
         previous: path.value[index - 2]?.cid,
         x: event.clientX,
         y: event.clientY,
-      }
+      })
     }
 
     const mainRef = ref<{ el: HTMLElement | undefined } | null>(null)
@@ -352,7 +330,7 @@ const Drive = defineComponent({
       }
       event.preventDefault()
       contextmenuShow.value = false
-      pathMenu.value = undefined
+      closePathMenu()
       blankMenu.value = { x: event.clientX, y: event.clientY }
     }
 
@@ -363,7 +341,7 @@ const Drive = defineComponent({
       if (active)
         return
       contextmenuShow.value = false
-      pathMenu.value = undefined
+      closePathMenu()
       blankMenu.value = undefined
       moreOpen.value = false
       clearTimeout(refresh)
@@ -1150,7 +1128,7 @@ const Drive = defineComponent({
 
     // cid 变化时退出选择模式（清空选中 + 复位 Shift 锚点）
     watch(() => store.nav.cid, () => {
-      pathMenu.value = undefined
+      closePathMenu()
       exitSelectMode()
     })
 
@@ -1172,7 +1150,7 @@ const Drive = defineComponent({
               {renderMoreDialog()}
               <ActionMenu
                 aria-label="文件操作"
-                groups={pathActions.groups}
+                groups={pathMenuGroups.value}
                 open={pathMenuShow.value}
                 position={pathMenuPosition.value}
                 onUpdate:open={open => pathMenuShow.value = open}

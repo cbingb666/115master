@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   addLabels: vi.fn(),
   getRbList: vi.fn(),
   getFilesIndexInfo: vi.fn(),
+  topFiles: vi.fn(),
+  starFiles: vi.fn(),
   getFilesWithFallback: vi.fn(),
   getFiles: vi.fn(),
   account: vi.fn(),
@@ -1219,8 +1221,10 @@ it.each(['文件列表', '目录路径'])('从%s移动时默认打开当前目�
   api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
   api.getFilesWithFallback.mockImplementation(async params => ({
     state: true,
-    data: params.nf === '1' ? [] : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
-    count: params.nf === '1' ? 0 : 1,
+    data: params.nf === '1'
+      ? params.cid === '0' ? [{ fc: 0, cid: '42', pid: '0', n: '当前目录', m: 0, is_top: 0 }] : []
+      : [{ fc: 1, fid: 'file', cid: '42', n: '待移动.txt', ico: 'txt', s: 1, t: 0 }],
+    count: params.nf === '1' && params.cid !== '0' ? 0 : 1,
     path: params.cid === '0' ? [{ cid: '0', name: '根目录' }] : [{ cid: '0', name: '根目录' }, { cid: '42', name: '当前目录' }],
   }))
   const root = await mount('/drive/42')
@@ -1247,4 +1251,58 @@ it.each(['文件列表', '目录路径'])('从%s移动时默认打开当前目�
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
     await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false))
   }
+})
+
+it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置顶和星标操作后重开菜单更新状态', async (entry) => {
+  const folder = { fc: 0, cid: entry === '当前位置' ? '84' : '42', pid: entry === '当前位置' ? '42' : '0', n: entry === '当前位置' ? '当前目录' : '上级目录', m: 1, is_top: 1, s: 0, t: 0, fl: [{ id: '7', name: '待整理', color: '#FF0000', sort: '1', create_time: 0, update_time: 0 }] }
+  api.getFilesWithFallback.mockImplementation(async params => ({
+    state: true,
+    data: params.cid === '84' ? [] : [{ ...folder }],
+    count: params.cid === '84' ? 0 : 1,
+    path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '上级目录' }, { cid: '84', name: '当前目录' }],
+  }))
+  api.topFiles.mockImplementation(async ({ top }) => {
+    folder.is_top = top
+    return { state: true }
+  })
+  api.starFiles.mockImplementation(async ({ star }) => {
+    folder.m = Number(star)
+    return { state: true }
+  })
+  const root = await mount('/drive/84')
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="查看路径，当前：当前目录"]')).not.toBeNull())
+  async function openMenu() {
+    const trigger = root.querySelector<HTMLButtonElement>('[aria-label="查看路径，当前：当前目录"]')!
+    if (entry === '当前位置')
+      return contextmenu(trigger, '文件操作')
+    trigger.click()
+    await vi.waitFor(() => expect(document.querySelector('nav[aria-label="目录层级"]')).not.toBeNull())
+    const target = [...document.querySelectorAll('nav[aria-label="目录层级"] li')].find(item => item.textContent === '上级目录')!
+    return contextmenu(target, '文件操作')
+  }
+  for (const enabled of [true, false]) {
+    let menu = await openMenu()
+    await vi.waitFor(() => {
+      expect(menu.querySelector('[data-ui-action-menu-item="top"]')?.textContent).toBe(enabled ? '取消置顶' : '置顶')
+      expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '取消星标' : '星标')
+    })
+    menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="top"]')!.click()
+    await vi.waitFor(() => expect(api.topFiles).toHaveBeenLastCalledWith({ file_id: folder.cid, top: enabled ? 0 : 1 }))
+    menu = await openMenu()
+    await vi.waitFor(() => expect(menu.querySelector('[data-ui-action-menu-item="top"]')?.textContent).toBe(enabled ? '置顶' : '取消置顶'))
+    menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="star"]')!.click()
+    await vi.waitFor(() => expect(api.starFiles).toHaveBeenLastCalledWith({ file_id: [folder.cid], star: enabled ? '0' : '1' }))
+    menu = await openMenu()
+    await vi.waitFor(() => expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '星标' : '取消星标'))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).toBeNull())
+  }
+  const menu = await openMenu()
+  await vi.waitFor(() => expect(menu.querySelector('[data-ui-action-menu-item="tag"]')).not.toBeNull())
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="tag"]')!.click()
+  await vi.waitFor(() => {
+    const checkbox = document.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')
+    expect(checkbox?.checked).toBe(true)
+    expect(checkbox?.closest('label')?.textContent).toContain('待整理')
+  })
 })
