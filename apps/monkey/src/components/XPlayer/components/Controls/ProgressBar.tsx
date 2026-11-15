@@ -52,6 +52,7 @@ export default defineComponent({
       progressBarWidth,
       progressValue,
       isDragging,
+      isSeeking,
       dragProgress,
       previewTime,
       previewProgress,
@@ -62,6 +63,9 @@ export default defineComponent({
       handleBarWrapperMouseLeave,
       setThumbnailRef,
     } = progressBar
+
+    const isPositionPending = computed(() => isDragging.value || isSeeking.value)
+    const displayedProgress = computed(() => isPositionPending.value ? dragProgress.value : progressValue.value)
 
     /** 将 thumbnailRef 传递给 hook */
     watch(thumbnailRef, (newRef) => {
@@ -86,24 +90,17 @@ export default defineComponent({
         >
           {/* 进度条内容器 */}
           <div class={[styles.progressBar.track]}>
-            {/* 原始播放进度（拖拽时保持显示） */}
+            {/* 拖动与跳转期间保持目标进度，交接后跟随播放位置。 */}
             <div
-              class={styles.thumb.current}
+              data-app-player-progress-value=""
+              class={[styles.thumb.current, isPositionPending.value && styles.thumb.dragging]}
               style={{
-                transform: `scaleX(${progressValue.value / 100})`,
-                opacity: isDragging.value ? 0 : 1,
+                transform: `scaleX(${displayedProgress.value / 100})`,
               }}
             />
-            {/* 拖拽时的实时进度 */}
-            {isDragging.value && (
-              <div
-                class={[styles.thumb.current, styles.thumb.dragging]}
-                style={{ transform: `scaleX(${dragProgress.value / 100})` }}
-              />
-            )}
             {/* 预览进度 */}
             <div
-              v-show={isPreviewVisible.value && !isDragging.value}
+              v-show={isPreviewVisible.value && !isPositionPending.value}
               class={styles.thumb.hover}
               style={{ transform: `scaleX(${previewProgress.value / 100})` }}
             />

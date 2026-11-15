@@ -91,7 +91,7 @@ const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, def
         subtitles: { current: shallowRef<Subtitle | null>(args.subtitle ? { id: 'sample', label: '示例字幕', kind: 'subtitles', srclang: 'zh', format: 'srt', raw: new Blob([`1\n00:05:00,000 --> 00:05:30,000\n${args.subtitle}`]) } : null), delay: shallowRef(0) },
         playerCore: shallowRef({
           canplay: true,
-          currentTime: 90,
+          get currentTime() { return seekTime.value },
           duration: 600,
           get paused() { return paused.value },
           pause: async () => { paused.value = true },
@@ -362,6 +362,31 @@ Default.test('按住时暂停并只在视频区域显示预览，松开后恢复
 })
 
 export const SeekTransition = meta.story({ name: '松手后等待画面交接', args: { deferredSeek: true } })
+
+SeekTransition.test('松手后进度停在实际预览帧，前后跳转与悬停移动都不会先跳回旧位置', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const value = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-value]')!
+  const progress = () => value.getBoundingClientRect().width / bounds.width
+  for (const [ratio, target, caption] of [[0.82, 0.8, '08:00'], [0.22, 0.2, '02:00']] as const) {
+    const pointer = { clientX: bounds.left + bounds.width * ratio, clientY: bounds.top + 1 }
+    await fireEvent.mouseEnter(bar)
+    await fireEvent.mouseDown(bar, pointer)
+    await waitFor(() => expect(canvas.getByText(caption)).toBeVisible())
+    await fireEvent.mouseUp(document, pointer)
+    const finish = await canvas.findByRole('button', { name: '完成跳转' })
+    await expect(progress()).toBeCloseTo(target, 2)
+    await fireEvent.mouseMove(bar, { clientX: bounds.right - 1, clientY: bounds.top + 1 })
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    await expect(progress()).toBeCloseTo(target, 2)
+    await fireEvent.mouseLeave(bar)
+    await expect(progress()).toBeCloseTo(target, 2)
+    await fireEvent.click(finish)
+    await waitFor(() => expect(canvasElement.querySelector('[data-app-player-scrub-preview]')).not.toBeInTheDocument())
+    await expect(progress()).toBeCloseTo(target, 2)
+  }
+})
 
 SeekTransition.test('跳转等待期间在最后预览帧上叠加加载提示，完成后交回视频', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

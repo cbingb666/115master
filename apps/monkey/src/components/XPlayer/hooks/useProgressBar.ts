@@ -152,6 +152,7 @@ export function useProgressBar(ctx: PlayerContext) {
       /** 优先使用缩略图的时间（如果存在且可见） */
       const thumbnailFrameTime = thumbnailRef.value?.getCurrentFrameTime?.()
       const finalTime = thumbnailFrameTime ?? (position * duration.value)
+      dragProgress.value = duration.value > 0 ? finalTime / duration.value * 100 : 0
       const session = playback
       if (session) {
         isSeeking.value = true
