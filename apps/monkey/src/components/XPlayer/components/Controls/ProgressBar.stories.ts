@@ -17,11 +17,11 @@ const backgrounds = {
   contrast: 'bg-[repeating-linear-gradient(110deg,#fff_0px,#fff_20px,#171717_20px,#171717_40px)]',
 }
 
-const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, deferredSeek: boolean, generateWhileDragging: boolean, buffering: boolean, background: keyof typeof backgrounds, subtitle: string } }>().meta({
+const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, deferredSeek: boolean, deferredThumbnail: boolean, generateWhileDragging: boolean, buffering: boolean, background: keyof typeof backgrounds, subtitle: string } }>().meta({
   title: 'UI/XPlayer/ProgressBar',
   component: ProgressBar,
   tags: ['autodocs', 'test'],
-  args: { uncached: false, unavailable: false, deferredSeek: false, generateWhileDragging: false, buffering: false, background: 'dark', subtitle: '' },
+  args: { uncached: false, unavailable: false, deferredSeek: false, deferredThumbnail: false, generateWhileDragging: false, buffering: false, background: 'dark', subtitle: '' },
   parameters: {
     controls: { disable: true },
     docs: { description: { component: '播放进度条：悬停查看预览画面，拖动后跳转到预览位置。加载期间显示黑幕与三个点，预览完成后显示画面。' } },
@@ -33,9 +33,28 @@ const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, def
       const seekTime = shallowRef(90)
       const paused = shallowRef(false)
       const finishSeek = shallowRef<(() => void) | null>(null)
+      const finishThumbnail = shallowRef<(() => void) | null>(null)
       const rootRef = shallowRef<HTMLElement | null>(null)
       const renderElement = document.createElement('canvas')
-      const onThumbnailRequest: ThumbnailRequest = async ({ time, type }) => {
+      const onThumbnailRequest: ThumbnailRequest = async ({ time, type, signal }) => {
+        if (args.deferredThumbnail) {
+          if (type === 'Cache')
+            return undefined
+          await new Promise<void>((resolve) => {
+            const finish = () => {
+              signal?.removeEventListener('abort', finish)
+              if (finishThumbnail.value === finish)
+                finishThumbnail.value = null
+              resolve()
+            }
+            finishThumbnail.value = finish
+            signal?.addEventListener('abort', finish, { once: true })
+            if (signal?.aborted)
+              finish()
+          })
+          if (signal?.aborted)
+            return undefined
+        }
         if (args.generateWhileDragging) {
           if (type === 'Cache')
             return undefined
@@ -90,10 +109,11 @@ const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, def
       context.progressBar = useProgressBar(context)
       provide(PlayerSymbol, context)
       onScopeDispose(() => {
+        finishThumbnail.value?.()
         for (const bitmap of bitmaps.values())
           void bitmap.then(image => image.close())
       })
-      return { args, backgrounds, seekTime, rootRef, paused, finishSeek, videoPreviewVisible: context.progressBar.isVideoPreviewVisible }
+      return { args, backgrounds, seekTime, rootRef, paused, finishSeek, finishThumbnail, videoPreviewVisible: context.progressBar.isVideoPreviewVisible }
     },
     template: `
       <div ref="rootRef" data-app-player class="relative flex aspect-video min-h-96 flex-col justify-end rounded-3xl p-8" :class="backgrounds[args.background]">
@@ -107,6 +127,7 @@ const meta = preview.type<{ args: { uncached: boolean, unavailable: boolean, def
         </div>
       </div>
       <button v-if="finishSeek" class="btn btn-primary" @click="finishSeek()">完成跳转</button>
+      <button v-if="finishThumbnail" class="btn" @click="finishThumbnail()">完成预览生成</button>
     `,
   }),
 })
@@ -134,6 +155,63 @@ ContinuousDrag.test('按住并移动时持续生成新画面', async ({ canvasEl
   }
   await fireEvent.mouseUp(document, pointer(0.3))
   await waitFor(() => expect(canvas.queryByRole('img', { name: '拖动预览' })).not.toBeInTheDocument())
+})
+
+export const RetainedPreview = meta.story({ name: '等待新图时显示黑幕', args: { deferredThumbnail: true, buffering: true, subtitle: '当前画面字幕' } })
+
+RetainedPreview.test('等待新图时只显示黑幕与三个点，新图到达后同步时间和字幕', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const bounds = bar.getBoundingClientRect()
+  const pointer = (ratio: number) => ({ clientX: Math.ceil(bounds.left + bounds.width * ratio), clientY: bounds.top + 1 })
+  const caption = canvasElement.querySelector<HTMLElement>('[data-app-player-preview-caption]')!
+  let observer: MutationObserver | undefined
+  const mismatchedTimes: string[] = []
+  await fireEvent.mouseEnter(bar)
+  await fireEvent.mouseDown(bar, pointer(0.5))
+  try {
+    await fireEvent.click(await canvas.findByRole('button', { name: '完成预览生成' }))
+    const image = await canvas.findByRole('img', { name: '拖动预览' })
+    if (!(image instanceof HTMLCanvasElement))
+      throw new Error('视频区域预览缺少画布')
+    const context = image.getContext('2d')!
+    await waitFor(() => expect([...context.getImageData(5, 5, 1, 1).data]).toEqual([22, 78, 99, 255]))
+    await expect(caption).toHaveTextContent('05:00')
+    await waitFor(() => expect(caption).toHaveTextContent('当前画面字幕'))
+    observer = new MutationObserver(() => {
+      if (caption.textContent?.startsWith('07:30') && context.getImageData(5, 5, 1, 1).data[0] !== 113)
+        mismatchedTimes.push(caption.textContent)
+    })
+    observer.observe(caption, { childList: true, characterData: true, subtree: true })
+
+    await fireEvent.mouseMove(document, pointer(0.75))
+    const finish = await canvas.findByRole('button', { name: '完成预览生成' })
+    await expect(image).not.toBeVisible()
+    const preview = canvasElement.querySelector<HTMLElement>('[data-app-player-scrub-preview]')!
+    await expect(getComputedStyle(preview).backgroundColor).toBe('rgb(0, 0, 0)')
+    await expect(caption).toHaveTextContent('05:00')
+    await expect(caption).toHaveTextContent('当前画面字幕')
+    await expect(canvas.getByRole('status', { name: '预览加载中' })).toBeVisible()
+    await expect(canvas.getByRole('status', { name: '预览加载中' }).querySelectorAll('span')).toHaveLength(3)
+    await expect(canvas.queryByRole('status', { name: '正在缓冲' })).not.toBeInTheDocument()
+
+    await fireEvent.click(finish)
+    await waitFor(() => expect([...context.getImageData(5, 5, 1, 1).data]).toEqual([113, 63, 18, 255]))
+    await expect(caption).toHaveTextContent('07:30')
+    await expect(caption).not.toHaveTextContent('当前画面字幕')
+    await expect(mismatchedTimes).toEqual([])
+
+    await fireEvent.mouseMove(document, pointer(0.9))
+    await canvas.findByRole('button', { name: '完成预览生成' })
+    await expect(caption).toHaveTextContent('07:30')
+    await fireEvent.mouseUp(document, pointer(0.9))
+    await waitFor(() => expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('450'))
+  }
+  finally {
+    observer?.disconnect()
+    await fireEvent.mouseUp(document)
+    await fireEvent.mouseLeave(bar)
+  }
 })
 
 export const BrightBackground = meta.story({ name: '高亮画面', args: { background: 'bright' } })
@@ -294,6 +372,9 @@ SeekTransition.test('跳转等待期间显示黑幕与三个点，完成后交�
   await fireEvent.mouseDown(bar, pointer)
   const image = await canvas.findByRole('img', { name: '拖动预览' })
   await waitFor(() => expect(image).toBeVisible())
+  if (!(image instanceof HTMLCanvasElement))
+    throw new Error('视频区域预览缺少画布')
+  await waitFor(() => expect([...image.getContext('2d')!.getImageData(5, 5, 1, 1).data]).toEqual([22, 78, 99, 255]))
   await fireEvent.mouseUp(document, pointer)
   const finish = await canvas.findByRole('button', { name: '完成跳转' })
   await expect(image).not.toBeVisible()

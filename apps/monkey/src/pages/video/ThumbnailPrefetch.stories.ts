@@ -47,6 +47,7 @@ const meta = preview.type<{ args: { debugMode: boolean, playbackDuration: number
           url: `https://example.test/${index}.ts`,
           uri: `${index}.ts`,
           timeline: 0,
+          presentationTimeline: { time: 0, originTimestamp: 0 },
         }))
       })
       const seek = spyOn(M3U8ClipperNew.prototype, 'seekBatch').mockImplementation(({ requests }) => {

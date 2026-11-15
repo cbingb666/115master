@@ -2,6 +2,7 @@ import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { shallowRef } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
+import { toNativeSeekTime } from './nativeSeekTime'
 import { PlayerCoreType } from './types'
 import { useCatchVideoFramedDropped, useCatchVideoTrackLoss } from './useCatchVideo'
 import { usePlayerCoreState } from './usePlayerCoreState'
@@ -162,7 +163,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
         state.videoWidth.value = videoElement.videoWidth
         state.videoHeight.value = videoElement.videoHeight
         if (lastTime !== undefined || state.currentTime.value > 0) {
-          videoElement.currentTime = lastTime ?? state.currentTime.value
+          videoElement.currentTime = toNativeSeekTime(lastTime ?? state.currentTime.value, videoElement.duration)
           state.currentTime.value = videoElement.currentTime
         }
         resolve()
@@ -302,8 +303,8 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
     seek: async (time) => {
       return new Promise<void>((resolve) => {
         const videoElement = getVideoElementRef()
-        videoElement.currentTime = time
-        state.currentTime.value = time
+        videoElement.currentTime = toNativeSeekTime(time, videoElement.duration)
+        state.currentTime.value = videoElement.currentTime
         if (videoElement.src) {
           on('seeked', () => {
             resolve()

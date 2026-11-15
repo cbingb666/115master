@@ -15,6 +15,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
+import { millisecondsToSeconds, secondsToMilliseconds } from '@/utils/timebase'
 import { readAvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
 import { AVPLAYER_VERSION, getAvPlayerModuleUrl, getLocalDecoder } from './libmedia'
 import { PlayerCoreType } from './types'
@@ -487,7 +488,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
             return
           if (seekBatch)
             return
-          state.currentTime.value = Number(pts) / 1000
+          state.currentTime.value = millisecondsToSeconds(Number(pts))
           ctx.eventMitt.emit(EVENTS.TIMEUPDATE, ctx)
         })
         player.on(AVPlayerEvents.ERROR, (error) => {
@@ -600,7 +601,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       assertCurrent()
       cancelLoad = undefined
       // 获取视频时长
-      state.duration.value = Number(player.getDuration()) / 1000
+      state.duration.value = millisecondsToSeconds(Number(player.getDuration()))
       /** 获取容器尺寸 */
       const { width, height } = useElementSize(containerRef.value)
       /** 防抖调整容器尺寸 */
@@ -688,7 +689,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     seek: async (time) => {
       const player = checkPlayer()
-      const timestamp = BigInt(Math.floor(time * 1000))
+      const timestamp = BigInt(secondsToMilliseconds(time, 'floor'))
       cancelResumeSeek()
       lastTime.value = null
       return new Promise<void>((resolve, reject) => {

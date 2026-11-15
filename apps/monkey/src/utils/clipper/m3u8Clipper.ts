@@ -62,6 +62,7 @@ export class M3U8ClipperNew {
     const flow = new DecoderFlow({
       requests,
       baseTime: segment.timestamp,
+      timeline: segment.presentationTimeline,
       segmentUrl: segment.url,
       firstFramePriority: firstFramePriority || samplingInterval > segment.duration,
       io: this.hlsIo,

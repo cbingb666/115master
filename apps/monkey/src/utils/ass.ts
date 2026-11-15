@@ -1,4 +1,5 @@
 import { normalizeSsaStyles } from './ssa'
+import { millisecondsToSeconds, secondsToMilliseconds } from './timebase'
 
 export interface AssSubtitleCue {
   start: number
@@ -46,9 +47,9 @@ function seconds(time: string) {
   const match = time.trim().match(/^(\d+):(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?$/)
   if (!match || Number(match[2]) >= 60 || Number(match[3]) >= 60)
     return Number.NaN
-  const milliseconds = (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000
+  const milliseconds = secondsToMilliseconds(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]), 'none')
     + Number((match[4] ?? '').padEnd(3, '0'))
-  return milliseconds / 1000
+  return millisecondsToSeconds(milliseconds)
 }
 
 /** 只读取顶层覆盖标签，不让动画参数里的标签改变文本/绘图状态。 */
@@ -192,11 +193,11 @@ export function parseAssSubtitle(source: string): AssSubtitleCue[] {
 }
 
 function formatTime(seconds: number) {
-  const milliseconds = Math.round(seconds * 1000)
+  const milliseconds = secondsToMilliseconds(seconds)
   const hours = Math.floor(milliseconds / 3600000)
   const minutes = Math.floor(milliseconds / 60000) % 60
   const remainder = milliseconds % 60000
-  return `${hours}:${String(minutes).padStart(2, '0')}:${String(Math.floor(remainder / 1000)).padStart(2, '0')}.${String(remainder % 1000).padStart(3, '0')}`
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(Math.floor(millisecondsToSeconds(remainder))).padStart(2, '0')}.${String(remainder % 1000).padStart(3, '0')}`
 }
 
 /** 规范事件并统一 LF 换行供原样渲染，保留作者样式、绘图、附件正文和事件顺序。 */

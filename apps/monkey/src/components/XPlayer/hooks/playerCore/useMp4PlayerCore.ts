@@ -2,6 +2,7 @@ import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import MP4Plugin from 'xgplayer-mp4'
 import { EVENTS } from '@/components/XPlayer/events'
+import { toNativeSeekTime } from './nativeSeekTime'
 import { PlayerCoreType } from './types'
 import { useMp4PlaybackDetails } from './useMp4PlaybackDetails'
 import { useNativePlayerCore } from './useNativePlayerCore'
@@ -119,9 +120,10 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
         native.duration.value = video.duration
         native.videoWidth.value = video.videoWidth
         native.videoHeight.value = video.videoHeight
-        if (video.currentTime !== restoredTime)
-          video.currentTime = restoredTime
-        native.currentTime.value = restoredTime
+        const target = toNativeSeekTime(restoredTime, video.duration)
+        if (video.currentTime !== target)
+          video.currentTime = target
+        native.currentTime.value = video.currentTime
         native.setPlaybackRate(native.playbackRate.value)
         native.loaded.value = true
         if (autoPlay) {
@@ -146,11 +148,12 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
       if (destroyed)
         return
       const video = getVideo()
-      if (video.currentTime === time && !video.seeking)
+      const target = toNativeSeekTime(time, video.duration)
+      if (video.currentTime === target && !video.seeking)
         return
       const seeking = waitFor('seeked')
-      video.currentTime = time
-      native.currentTime.value = time
+      video.currentTime = target
+      native.currentTime.value = video.currentTime
       try {
         await seeking
       }

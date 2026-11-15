@@ -87,7 +87,8 @@ it('加载首段和媒体元数据都完成后恢复断点，沿用控制状态�
   await loading
   expect(boundary.options).toMatchObject({ media: video, preferMMS: true, enableWorker: false, reqOptions: { credentials: 'include' } })
   expect(boundary.load).toHaveBeenCalledWith(new URL('/movie.mp4', document.baseURI).href, 25)
-  expect(video.currentTime).toBe(24)
+  expect(video.currentTime).toBeGreaterThanOrEqual(24)
+  expect(video.currentTime - 24).toBeLessThan(0.000003)
   expect(video.volume).toBe(0.35)
   expect(video.muted).toBe(true)
   expect(video.playbackRate).toBe(1.5)
@@ -114,6 +115,23 @@ it('暂停加载不修改自动播放偏好，元数据先到也等待首段完�
   expect(video.play).not.toHaveBeenCalled()
   expect(core.autoPlay.value).toBe(true)
   expect(video.autoplay).toBe(false)
+})
+
+it('原文件恢复非整数帧断点时沿用原生跳转的微秒保护', async () => {
+  const { core, video } = await setup()
+  let position = 0
+  Object.defineProperty(video, 'currentTime', {
+    configurable: true,
+    get: () => position,
+    set: (value: number) => { position = Math.trunc(value * 1e6) / 1e6 },
+  })
+  boundary.load.mockResolvedValueOnce(2.033333)
+  const loading = core.load('/movie.mp4', 2.033333, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(video.currentTime).toBeGreaterThanOrEqual(61 / 30)
+  expect(video.currentTime - 61 / 30).toBeLessThan(0.000003)
+  expect(core.currentTime.value).toBe(video.currentTime)
 })
 
 it('不支持 MSE 时初始化失败且不留下 video', async () => {
@@ -194,12 +212,29 @@ it('seek 支持相同位置且在销毁时结束未完成的跳转', async () =>
   const { core, video } = await setup()
   await core.seek(0)
   const seeking = core.seek(40)
-  expect(video.currentTime).toBe(40)
+  expect(video.currentTime).toBeGreaterThanOrEqual(40)
+  expect(video.currentTime - 40).toBeLessThan(0.000003)
   video.dispatchEvent(new Event('seeked'))
   await seeking
   const pending = expect(core.seek(60)).resolves.toBeUndefined()
   await core.destroy()
   await pending
+})
+
+it('原文件跳转保留预览帧边界，并使用浏览器实际接受的时间更新状态', async () => {
+  const { core, video } = await setup()
+  let position = 0
+  Object.defineProperty(video, 'currentTime', {
+    configurable: true,
+    get: () => position,
+    set: (value: number) => { position = Math.trunc(value * 1e6) / 1e6 },
+  })
+  const seeking = core.seek(2.033333)
+  video.dispatchEvent(new Event('seeked'))
+  await seeking
+  expect(video.currentTime).toBeGreaterThanOrEqual(61 / 30)
+  expect(video.currentTime - 61 / 30).toBeLessThan(0.000003)
+  expect(core.currentTime.value).toBe(video.currentTime)
 })
 
 it('从零开始加载时不重复设置 currentTime，避免重复首段请求', async () => {

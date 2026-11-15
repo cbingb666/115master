@@ -7,7 +7,7 @@ import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppear
 import { parseAssSubtitle } from '@/utils/ass'
 import { clsx } from '@/utils/clsx'
 import { decodeSubtitleText } from '@/utils/encoding'
-import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
+import { secondsToMilliseconds } from '@/utils/timebase'
 import AssSubtitle from './AssSubtitle'
 import SubtitleText from './SubtitleText'
 
@@ -70,10 +70,10 @@ export default defineComponent({
       const time = playerCore.value?.currentTime
       if (time === undefined)
         return ''
-      const subtitleTime = toSubtitleMilliseconds(time - subtitles.delay.value)
+      const subtitleTime = secondsToMilliseconds(time - subtitles.delay.value)
       if (!authoredFormat.value)
-        return cues.value.find(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end))?.text ?? ''
-      return cues.value.filter(cue => toSubtitleMilliseconds(cue.start) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.end)).map(cue => cue.text).join('\n')
+        return cues.value.find(cue => secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.end))?.text ?? ''
+      return cues.value.filter(cue => secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.end)).map(cue => cue.text).join('\n')
     })
 
     watch(() => subtitles.current.value, async (current, _, onCleanup) => {

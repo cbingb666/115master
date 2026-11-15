@@ -1,5 +1,9 @@
 import type { Segment as M3U8Segment } from 'm3u8-parser'
+import type { PresentationTimeline } from '../presentationTimeline'
 import { Parser } from 'm3u8-parser'
+import { microsecondsToSeconds, roundTimestamp, secondsToMicroseconds } from '@/utils/timebase'
+import { DemuxerTsNew } from '../demuxerTsNew'
+import { unwrapTimestamp } from '../presentationTimeline'
 import { FetchIO } from './FetchIO'
 
 /**
@@ -24,7 +28,10 @@ export type Segment = M3U8Segment & {
   timestamp: number
   /** 分段结束时间 */
   endTime: number
+  presentationTimeline: PresentationTimeline
 }
+
+type UncalibratedSegment = Omit<Segment, 'presentationTimeline'>
 
 /**
  * HlsIO 类 - 负责从URL获取指定范围的视频数据
@@ -71,8 +78,12 @@ export class HlsIO extends FetchIO {
    * @returns 读取到的分片
    */
   readSegment(time: number): Segment {
+    const timestamp = secondsToMicroseconds(time)
+    const last = this.segments[this.segments.length - 1]
+    if (last && timestamp === secondsToMicroseconds(last.endTime))
+      return last
     const index = this.segments.findIndex(
-      i => i.timestamp <= time && time <= i.endTime,
+      i => secondsToMicroseconds(i.timestamp) <= timestamp && timestamp < secondsToMicroseconds(i.endTime),
     )
     if (index === -1) {
       throw new Error('时间超出范围')
@@ -116,18 +127,82 @@ export class HlsIO extends FetchIO {
     parser.end()
     if (!parser.manifest.segments.length)
       throw new Error('未获取到可用的视频播放源')
-    let start = 0
-    this.segments = parser.manifest.segments.map((segment) => {
-      const timestamp = start
-      start += segment.duration
+    let endMicroseconds = 0
+    let fractionalMicroseconds = 0
+    const uncalibratedSegments = parser.manifest.segments.map((segment) => {
+      const startMicroseconds = endMicroseconds
+      const exactDuration = secondsToMicroseconds(segment.duration, 'none') + fractionalMicroseconds
+      const durationMicroseconds = roundTimestamp(exactDuration)
+      fractionalMicroseconds = exactDuration - durationMicroseconds
+      endMicroseconds += durationMicroseconds
       return {
         ...segment,
-        duration: segment.duration,
-        timestamp,
-        endTime: timestamp + segment.duration,
+        duration: microsecondsToSeconds(durationMicroseconds),
+        timestamp: microsecondsToSeconds(startMicroseconds),
+        endTime: microsecondsToSeconds(endMicroseconds),
         url: new URL(segment.uri, this.info?.url).href,
       }
     })
-    this.duration = start
+    const timelines = new Map<number, PresentationTimeline>()
+    const segments: Segment[] = []
+    for (const segment of uncalibratedSegments) {
+      const sequence = segment.timeline ?? 0
+      let presentationTimeline = timelines.get(sequence)
+      if (!presentationTimeline) {
+        presentationTimeline = await this.readPresentationTimeline(segment)
+        timelines.set(sequence, presentationTimeline)
+      }
+      segments.push({ ...segment, presentationTimeline })
+    }
+    this.controller.signal.throwIfAborted()
+    this.segments = segments
+    this.duration = microsecondsToSeconds(endMicroseconds)
+  }
+
+  private async readPresentationTimeline(segment: UncalibratedSegment): Promise<PresentationTimeline> {
+    const controller = new AbortController()
+    const abort = () => controller.abort(this.controller.signal.reason)
+    this.controller.signal.addEventListener('abort', abort, { once: true })
+    if (this.controller.signal.aborted)
+      abort()
+    const timer = setTimeout(() => controller.abort(new DOMException('视频时间轴校准超时', 'TimeoutError')), 5000)
+    const interrupted = new Promise<never>((_resolve, reject) => {
+      controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+      if (controller.signal.aborted)
+        reject(controller.signal.reason)
+    })
+    void interrupted.catch(() => {})
+    let firstTimestamp: number | undefined
+    let originTimestamp: number | undefined
+    let demuxer: DemuxerTsNew | undefined
+    try {
+      controller.signal.throwIfAborted()
+      demuxer = new DemuxerTsNew({
+        onConfig: () => {},
+        onDone: () => {},
+        onAvcFrameData: ({ avcFrame }) => {
+          if (avcFrame.pts === undefined || !Number.isFinite(avcFrame.pts))
+            return
+          const timestamp = secondsToMicroseconds(avcFrame.pts)
+          firstTimestamp ??= timestamp
+          const unwrapped = unwrapTimestamp(timestamp, firstTimestamp)
+          originTimestamp = Math.min(originTimestamp ?? unwrapped, unwrapped)
+        },
+      })
+      const reader = this.createChunkReader(segment.url, 0, undefined, controller.signal)
+      while (!reader.isDoned) {
+        const bytes = await Promise.race([reader.next(), interrupted])
+        controller.signal.throwIfAborted()
+        demuxer.push(bytes ?? new ArrayBuffer(0), reader.isDoned ? { done: true } : undefined)
+      }
+      if (originTimestamp === undefined)
+        throw new Error('视频分片缺少有效时间戳')
+      return { time: segment.timestamp, originTimestamp }
+    }
+    finally {
+      clearTimeout(timer)
+      this.controller.signal.removeEventListener('abort', abort)
+      demuxer?.destroy()
+    }
   }
 }

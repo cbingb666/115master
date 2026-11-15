@@ -70,6 +70,52 @@ async function setup(totalVideoFrames: number) {
   return { core, video, errors, quality }
 }
 
+it.each([
+  [24, 1],
+  [25, 1],
+  [30, 1],
+  [30000, 1001],
+  [60, 1],
+])('原生跳转保留 %s/%s fps 帧边界，微秒转换不落到目标帧之前', async (numerator, denominator) => {
+  const { core, video } = await setup(1)
+  let position = 0
+  Object.defineProperties(video, {
+    duration: { configurable: true, value: 100_000 },
+    currentTime: {
+      configurable: true,
+      get: () => position,
+      set: (value: number) => { position = Math.trunc(value * 1e6) / 1e6 },
+    },
+  })
+  for (const frame of [61, 1, 1799, 1_000_001, 61]) {
+    const actualFrameTime = frame * denominator / numerator
+    const previewTime = Math.round(actualFrameTime * 1e6) / 1e6
+    await core.seek(previewTime)
+    expect(video.currentTime).toBeGreaterThanOrEqual(actualFrameTime)
+    expect(video.currentTime - actualFrameTime).toBeLessThan(0.000003)
+    expect(core.currentTime.value).toBe(video.currentTime)
+  }
+})
+
+it('原生跳转的微秒保护不越过零点或已知视频终点', async () => {
+  const { core, video } = await setup(1)
+  Object.defineProperty(video, 'duration', { configurable: true, value: 3 })
+  await core.seek(0)
+  expect(video.currentTime).toBe(0)
+  await core.seek(3)
+  expect(video.currentTime).toBe(3)
+  await core.seek(2.999999)
+  expect(video.currentTime).toBeLessThanOrEqual(3)
+})
+
+it('尚无有效时长时仍可跳转到指定位置', async () => {
+  const { core, video } = await setup(1)
+  Object.defineProperty(video, 'duration', { configurable: true, value: Number.NaN })
+  await core.seek(2.033333)
+  expect(video.currentTime).toBeGreaterThanOrEqual(61 / 30)
+  expect(core.currentTime.value).toBe(video.currentTime)
+})
+
 it('原生内核销毁后不再检查旧视频或发出迟到的轨道丢失错误', async () => {
   const { core, video, errors, quality } = await setup(0)
   video.dispatchEvent(new Event('playing'))
@@ -117,11 +163,31 @@ it('回退加载同步恢复断点并保持暂停，不修改自动播放偏好'
   const loading = core.load('/fallback.mp4', 42, false)
   video.dispatchEvent(new Event('loadedmetadata'))
   await loading
-  expect(video.currentTime).toBe(42)
-  expect(core.currentTime.value).toBe(42)
+  expect(video.currentTime).toBeGreaterThanOrEqual(42)
+  expect(video.currentTime - 42).toBeLessThan(0.000003)
+  expect(core.currentTime.value).toBe(video.currentTime)
   expect(core.autoPlay.value).toBe(true)
   expect(video.autoplay).toBe(false)
   expect(play).not.toHaveBeenCalled()
+})
+
+it('恢复断点位于帧边界时，原生加载不会把画面退回前一帧', async () => {
+  const { core, video } = await setup(1)
+  let position = 0
+  Object.defineProperties(video, {
+    duration: { configurable: true, value: 3 },
+    currentTime: {
+      configurable: true,
+      get: () => position,
+      set: (value: number) => { position = Math.trunc(value * 1e6) / 1e6 },
+    },
+  })
+  const loading = core.load('/fallback.mp4', 2.033333, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+  expect(video.currentTime).toBeGreaterThanOrEqual(61 / 30)
+  expect(video.currentTime - 61 / 30).toBeLessThan(0.000003)
+  expect(core.currentTime.value).toBe(video.currentTime)
 })
 
 it('重新加载与销毁取消待完成加载，旧监听不会恢复断点', async () => {
@@ -132,7 +198,8 @@ it('重新加载与销毁取消待完成加载，旧监听不会恢复断点', a
   await firstResult
   video.dispatchEvent(new Event('loadedmetadata'))
   await second
-  expect(video.currentTime).toBe(24)
+  expect(video.currentTime).toBeGreaterThanOrEqual(24)
+  expect(video.currentTime - 24).toBeLessThan(0.000003)
   const pending = core.load('/third.mp4', 36, false)
   const pendingResult = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   await core.destroy()

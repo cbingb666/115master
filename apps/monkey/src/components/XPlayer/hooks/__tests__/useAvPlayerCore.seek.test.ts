@@ -93,6 +93,12 @@ it('从暂停或结尾跳转后保持暂停，即使解码器自行开始播放'
   expect(boundary.engine.pause).toHaveBeenCalledOnce()
 })
 
+it('小数秒跳转保持毫秒向下取整，不能使用字幕的四舍五入规则', async () => {
+  const core = await setup()
+  await core.seek(1.2349)
+  expect(boundary.engine.seek).toHaveBeenCalledExactlyOnceWith(1234n)
+})
+
 it.each([false, true])('跳转等待期间遵循用户最新的暂停意图：%s', async (paused) => {
   const core = await setup()
   const finish = pendingSeek()

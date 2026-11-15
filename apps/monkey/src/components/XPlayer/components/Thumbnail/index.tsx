@@ -12,7 +12,7 @@ import { formatTime } from '@/components/XPlayer/utils/time'
 import { clsx } from '@/utils/clsx'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { formatError } from '@/utils/errorFeedback'
-import { toSubtitleMilliseconds } from '@/utils/subtitleTime'
+import { secondsToMilliseconds } from '@/utils/timebase'
 
 export default defineComponent({
   props: {
@@ -81,9 +81,28 @@ export default defineComponent({
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
-    const previewFrame = computed(() => progressBar.isSeeking.value ? videoImage.value : currentImage.value)
+    const videoLoading = computed(() => (progressBar.isSeeking.value && !!videoImage.value) || isLoadingPreview.value)
+    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
+    /** 渲染缩略图 */
+    const hoverFrame = useRenderThumbnail(
+      thumbnailCanvas,
+      hoverImageVisible,
+      currentImage,
+      isLoadingPreview,
+    )
+    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading)
+    const dragStartFrame = shallowRef<ThumbnailFrame>()
+    const previewFrame = computed(() => progressBar.isDragging.value || progressBar.isSeeking.value ? videoFrame.value ?? dragStartFrame.value : hoverFrame.value)
+    watch(progressBar.isDragging, (dragging) => {
+      if (dragging)
+        dragStartFrame.value = videoFrame.value ?? hoverFrame.value
+    }, { flush: 'sync' })
+    watch([videoFrame, progressBar.isDragging, progressBar.isSeeking], ([frame, dragging, seeking]) => {
+      if (frame || (!dragging && !seeking))
+        dragStartFrame.value = undefined
+    }, { flush: 'sync' })
     const retainedFrames = new Map<NonNullable<ThumbnailFrame>, () => void>()
-    watch([thumb.renderImage, videoImage], (frames) => {
+    watch([thumb.renderImage, videoImage, hoverFrame, videoFrame, dragStartFrame], (frames) => {
       const current = new Set(frames)
       for (const frame of current) {
         if (frame?.retain && !retainedFrames.has(frame))
@@ -101,25 +120,16 @@ export default defineComponent({
         release()
       retainedFrames.clear()
     })
-    const videoLoading = computed(() => (progressBar.isSeeking.value && !!videoImage.value) || isLoadingPreview.value)
-    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
     watch([progressBar.isDragging, progressBar.isSeeking, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
-      if (progressBar.isSeeking.value)
+      if (progressBar.isSeeking.value) {
+        videoImage.value = previewFrame.value
         return
+      }
       if (!progressBar.isDragging.value || thumb.error.value || (!thumb.loading.value && !thumb.renderImage.value))
         videoImage.value = undefined
       else if (thumb.renderImage.value)
         videoImage.value = thumb.renderImage.value
     })
-
-    /** 渲染缩略图 */
-    useRenderThumbnail(
-      thumbnailCanvas,
-      hoverImageVisible,
-      currentImage,
-      isLoadingPreview,
-    )
-    useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading)
 
     /** 处理缩略图更新 */
     const { cancelUpdate } = useThumbnailUpdate(thumb)
@@ -150,8 +160,8 @@ export default defineComponent({
       }
     }, { immediate: true })
     const subtitleText = computed(() => {
-      const subtitleTime = toSubtitleMilliseconds(previewTime.value - subtitles.delay.value)
-      const matches = subtitleCues.value.filter(cue => toSubtitleMilliseconds(cue.startSeconds) <= subtitleTime && subtitleTime < toSubtitleMilliseconds(cue.endSeconds))
+      const subtitleTime = secondsToMilliseconds(previewTime.value - subtitles.delay.value)
+      const matches = subtitleCues.value.filter(cue => secondsToMilliseconds(cue.startSeconds) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.endSeconds))
       const authoredFormat = ['ass', 'ssa'].includes(subtitles.current.value?.format.trim().toLowerCase() ?? '')
       return (authoredFormat ? matches : matches.slice(0, 1)).map(cue => cue.text).join(' ').replace(/\s+/g, ' ').trim()
     })
@@ -328,6 +338,7 @@ export default defineComponent({
       image: Ref<ThumbnailFrame>,
       loading: Ref<boolean>,
     ) {
+      const presentedFrame = shallowRef<ThumbnailFrame>()
       /** 动画请求 ID */
       let animationRequestID: number | null = null
       let renderedKind: 'empty' | 'image' = 'empty'
@@ -343,12 +354,14 @@ export default defineComponent({
         }
       }
 
-      function clearCanvas() {
+      function clearCanvas(preserveFrame = false) {
         const canvas = thumbnailCanvas.value
         if (renderedKind !== 'empty' && canvas)
           ctx.value?.clearRect(0, 0, canvas.width, canvas.height)
         renderedKind = 'empty'
         renderedImage = undefined
+        if (!preserveFrame)
+          presentedFrame.value = undefined
       }
 
       /** 渲染缩略图 */
@@ -359,15 +372,17 @@ export default defineComponent({
           return
         const { width, height } = thumbnailCanvas.value
         if (loading.value) {
-          clearCanvas()
+          clearCanvas(true)
           return
         }
 
         const renderImage = image.value
 
         if (renderImage) {
-          if (renderedKind === 'image' && renderedImage === renderImage.img)
+          if (renderedKind === 'image' && renderedImage === renderImage.img) {
+            presentedFrame.value = renderImage
             return
+          }
           context.clearRect(0, 0, width, height)
           const imgWidth = renderImage.img.width
           const imgHeight = renderImage.img.height
@@ -388,6 +403,7 @@ export default defineComponent({
           )
           renderedKind = 'image'
           renderedImage = renderImage.img
+          presentedFrame.value = renderImage
           return
         }
 
@@ -397,6 +413,7 @@ export default defineComponent({
       function scheduleRender() {
         if (!visible.value || !ctx.value) {
           stopRendering()
+          presentedFrame.value = undefined
           // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
           return
         }
@@ -407,6 +424,7 @@ export default defineComponent({
       watch(thumbnailCanvas, () => {
         renderedKind = 'empty'
         renderedImage = undefined
+        presentedFrame.value = undefined
       }, { flush: 'sync' })
 
       /** 仅在图片或显示状态变化时绘制，加载动画由共享组件负责。 */
@@ -417,6 +435,7 @@ export default defineComponent({
       )
 
       onUnmounted(stopRendering)
+      return presentedFrame
     }
 
     /** 处理缩略图更新 */
@@ -516,6 +535,7 @@ export default defineComponent({
       cancelUpdate()
       thumb.reset()
       videoImage.value = undefined
+      dragStartFrame.value = undefined
     })
     onUnmounted(cancelUpdate)
 

@@ -47,6 +47,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   const isDragging = shallowRef(false)
   const isSeeking = shallowRef(false)
   const subtitles = { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) }
+  const thumbnail = shallowRef<{ getCurrentFrameTime: () => number | null }>()
   const host = document.createElement('div')
   document.body.append(host)
   const previewHost = document.createElement('div')
@@ -56,7 +57,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   host.append(track)
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
-  app = createApp({ render: () => h(Thumbnail, props) })
+  app = createApp({ render: () => h(Thumbnail, { ...props, ref: thumbnail }) })
   app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, subtitles, source: { list: sources } } as unknown as PlayerContext)
   app.mount(track)
   async function hover(time: number) {
@@ -65,8 +66,113 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
     await Promise.resolve()
     await nextTick()
   }
-  return { props, host, hover, sources, subtitles, isDragging, isSeeking }
+  return { props, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail }
 }
+
+it.each([false, true])('新图尚未绘制时，画面时间与松手目标仍保留已绘制帧（拖动：%s）', async (dragging) => {
+  const release = vi.fn()
+  const retained = { ...frame(10), retain: vi.fn(() => release) }
+  const latest = frame(20)
+  const { hover, host, isDragging, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  isDragging.value = dragging
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  drawImage.mockClear()
+
+  await hover(20)
+  expect(drawImage).not.toHaveBeenCalled()
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+  expect(release).not.toHaveBeenCalled()
+
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage.mock.calls[drawImage.mock.calls.length - 1]?.[0]).toBe(latest.img)
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:20')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(20)
+  expect(release).toHaveBeenCalledOnce()
+})
+
+it('已显示悬停图后按下并立即松手，沿用用户已见的帧时间与画面', async () => {
+  const retained = frame(9.9)
+  const latest = frame(19.9)
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+
+  isDragging.value = true
+  await hover(20)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+  drawImage.mockClear()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:09')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+})
+
+it('新图绘制前松手交接时保留已显示的画面，不显示尚未绘制的新图', async () => {
+  const retained = frame(10)
+  const latest = frame(20)
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  isDragging.value = true
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  await hover(20)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+  drawImage.mockClear()
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+})
+
+it('拖动加载新位置时显示黑幕和唯一加载动画，保留时间、字幕和松手目标', async () => {
+  const retained = frame(10.1)
+  const latest = frame(19.9)
+  let resolveLatest!: (value: ThumbnailFrame) => void
+  const request: ThumbnailRequest = async ({ time, type }) => {
+    if (time === 10)
+      return retained
+    if (type === 'Cache')
+      return undefined
+    return new Promise(resolve => resolveLatest = resolve)
+  }
+  const { hover, host, subtitles, isDragging, thumbnail } = mount(request)
+  subtitles.current.value = { id: 'sample', label: '示例', kind: 'subtitles', srclang: 'zh', format: 'srt', raw: subtitleRaw('1\n00:00:10,000 --> 00:00:11,000\n保留画面字幕\n\n2\n00:00:19,000 --> 00:00:20,000\n新画面字幕') }
+  isDragging.value = true
+  await hover(10)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
+
+  drawImage.mockClear()
+  await hover(20)
+  await vi.advanceTimersByTimeAsync(16)
+  const preview = host.querySelector('[data-app-player-scrub-preview]')!
+  expect(preview.querySelector('canvas')?.style.display).toBe('none')
+  const loading = host.querySelectorAll('[role="status"]:not([aria-hidden="true"])')
+  expect(loading).toHaveLength(1)
+  expect(loading[0]?.getAttribute('aria-label')).toBe('预览加载中')
+  expect(drawImage).not.toHaveBeenCalled()
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
+  expect(host.textContent).toContain('保留画面字幕')
+  expect(host.textContent).not.toContain('新画面字幕')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10.1)
+
+  resolveLatest(latest)
+  await vi.advanceTimersByTimeAsync(16)
+  expect(drawImage).toHaveBeenCalledWith(latest.img, 0, 0, 320, 180)
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:19')
+  expect(host.textContent).toContain('新画面字幕')
+  expect(host.textContent).not.toContain('保留画面字幕')
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(19.9)
+})
 
 it('连续拖动时立即申请最新位置，旧请求迟到的画面和错误不能覆盖最新预览', async () => {
   const pending = new Map<number, { signal?: AbortSignal, resolve: (value: ThumbnailFrame) => void, reject: (error: Error) => void }>()
@@ -409,7 +515,7 @@ it('时间框字幕跟随实际预览帧与偏移，合并多行并在关闭字�
   subtitles.current.value = { id: 'sample', label: '示例', kind: 'subtitles', srclang: 'zh', format: 'srt', raw: subtitleRaw('1\n00:00:18,000 --> 00:00:20,000\n<b>第一行</b>\n第二行') }
   subtitles.delay.value = 1
   await hover(23)
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.advanceTimersByTimeAsync(16)
   expect(host.textContent).toContain('00:20')
   expect(host.textContent).toContain('第一行 第二行')
   subtitles.delay.value = 0

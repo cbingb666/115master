@@ -130,11 +130,49 @@ afterEach(() => {
 function frame(timestamp: number) {
   return new VideoFrame(new Uint8Array(4), { timestamp, format: 'RGBA', codedWidth: 1, codedHeight: 1 })
 }
-function clipper(baseTime = 0) {
+function clipper(baseTime = 0, originTimestamp = 10 * 1e6) {
   const result = new M3U8ClipperNew({ url: 'https://example.test/video.m3u8' })
-  result.hlsIo.segments = [{ timestamp: baseTime, endTime: baseTime + 6, duration: 6, url: 'https://example.test/0.ts', uri: '0.ts', timeline: 0 }]
+  result.hlsIo.segments = [{ timestamp: baseTime, endTime: baseTime + 6, duration: 6, url: 'https://example.test/0.ts', uri: '0.ts', timeline: 0, presentationTimeline: { time: baseTime, originTimestamp } }]
+  result.hlsIo.duration = baseTime + 6
   return result
 }
+
+it('中途分片沿用首分片的展示时间轴，保留与 EXTINF 边界的 100ms 偏移', async () => {
+  const source = clipper()
+  source.hlsIo.segments = [{ timestamp: 2300, endTime: 2306, duration: 6, url: 'https://example.test/middle.ts', uri: 'middle.ts', timeline: 0, presentationTimeline: { time: 0, originTimestamp: 10 * 1e6 } }]
+  control.chunks = [[2309.9, 2310.1, 2311]]
+  control.keyframePts = [2309.9]
+  const result = await source.seek(2300.1, true, 1)
+  expect(result?.frameTime).toBe(2299.9)
+  expect(result?.videoFrame.timestamp).toBe(2309.9 * 1e6)
+  result?.videoFrame.close()
+})
+
+it('精确选帧不将目标前一秒内的旧画面提前交付', async () => {
+  control.chunks = [[10, 10.1, 10.2, 11]]
+  const result = await clipper().seek(0.2, false, 1)
+  expect(result?.frameTime).toBe(0.2)
+  expect(result?.videoFrame.timestamp).toBe(10.2 * 1e6)
+  result?.videoFrame.close()
+})
+
+it('时间戳回绕后的分片继续使用同一展示时间轴', async () => {
+  const period = 2 ** 33 / 90000
+  const source = clipper()
+  source.hlsIo.segments = [{ timestamp: 2, endTime: 8, duration: 6, url: 'https://example.test/wrap.ts', uri: 'wrap.ts', timeline: 0, presentationTimeline: { time: 0, originTimestamp: Math.round((period - 1) * 1e6) } }]
+  control.chunks = [[1, 1.2, 2]]
+  control.keyframePts = [1]
+  const result = await source.seek(2, false, 1)
+  expect(result?.frameTime).toBe(2)
+  result?.videoFrame.close()
+})
+
+it('discontinuity 累计时间的浮点误差不会将整秒帧标到前一秒', async () => {
+  const groupStart = Array.from({ length: 10 }).reduce<number>(total => total + 0.1, 0)
+  const result = await clipper(groupStart).seek(groupStart, true, 1)
+  expect(result?.frameTime).toBe(1)
+  result?.videoFrame.close()
+})
 
 it('同分片多个时间点共享一次读取和解码，分别返回匹配帧', async () => {
   const batch = clipper().seekBatch({ requests: [1, 3, 5].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
@@ -156,7 +194,7 @@ it.each([0, 100.25])('非整数微秒 PTS 在分片起点 %s 返回准确的零�
   control.chunks = [pts]
   control.keyframePts = [pts[0]!]
   const times = [baseTime, baseTime + 1, baseTime + 2]
-  const batch = clipper(baseTime).seekBatch({ requests: times.map(time => ({ time })), firstFramePriority: false })
+  const batch = clipper(baseTime, Math.round(pts[0]! * 1e6)).seekBatch({ requests: times.map(time => ({ time })), firstFramePriority: false })
   const results = await Promise.all(batch.frames.map(ticket => ticket.result))
   await batch.finished
   expect(results.map(result => result?.frameTime)).toEqual(times)
@@ -170,7 +208,7 @@ it('零时长前导帧的非整数微秒 PTS 仍保持首个关键帧的真实�
   control.chunks = [pts]
   control.keyframePts = [pts[1]!]
   control.durations.set(pts[0]!, 0)
-  const batch = clipper(100.25).seekBatch({ requests: [{ time: 101.25 }, { time: 102.25 }], firstFramePriority: false })
+  const batch = clipper(100.25, Math.round(pts[0]! * 1e6)).seekBatch({ requests: [{ time: 101.25 }, { time: 102.25 }], firstFramePriority: false })
   const results = await Promise.all(batch.frames.map(ticket => ticket.result))
   await batch.finished
   expect(results.map(result => result?.frameTime)).toEqual([101.25, 102.25])
@@ -325,7 +363,7 @@ it('前导帧的零时间戳仍作为原时间轴起点保留', async () => {
   control.configBeforePts = [1]
   control.keyframePts = [1]
   control.chunks = [[0, 1, 2, 3]]
-  const batch = clipper(100).seekBatch({ requests: [101, 103].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const batch = clipper(100, 0).seekBatch({ requests: [101, 103].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
   const results = await Promise.all(batch.frames.map(ticket => ticket.result))
   await batch.finished
   expect(results.map(result => result?.frameTime)).toEqual([101, 103])
@@ -350,7 +388,7 @@ it.each([0, undefined])('前导帧时长为 %s 时仍保留零时间戳锚点，
   control.keyframePts = [2]
   control.chunks = [[0, 2, 3, 5]]
   control.durations.set(0, duration)
-  const batch = clipper(100).seekBatch({ requests: [101, 103, 105].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
+  const batch = clipper(100, 0).seekBatch({ requests: [101, 103, 105].map(time => ({ time })), firstFramePriority: false, samplingInterval: 2 })
   const results = await Promise.all(batch.frames.map(ticket => ticket.result))
   await batch.finished
   expect(results.map(result => result?.frameTime)).toEqual([102, 103, 105])
