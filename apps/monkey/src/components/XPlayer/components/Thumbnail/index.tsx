@@ -23,7 +23,7 @@ export default defineComponent({
   },
   setup(props, { expose }) {
     const styles = clsx({
-      root: 'pointer-events-none absolute top-2 left-0',
+      root: 'pointer-events-none absolute -top-2 left-0',
       image: {
         root: [
           'relative mb-2 flex items-center justify-center overflow-hidden rounded-2xl',

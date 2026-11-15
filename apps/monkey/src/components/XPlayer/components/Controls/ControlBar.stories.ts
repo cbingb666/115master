@@ -292,6 +292,58 @@ Default.test('进度条布局实时切换并保留窄屏自适应', async ({ can
   }
 })
 
+Default.test('进度预览在两端悬停和拖拽时不遮挡控制栏', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const preferences = usePlayerPreferences()
+  const saved = preferences.value.progressBarLayout
+  const track = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  const thumbnail = canvasElement.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+  const caption = canvasElement.querySelector<HTMLElement>('[data-app-player-preview-caption]')!
+  const play = within(canvasElement).getByRole('button', { name: '播放/暂停Space' })
+  const time = within(canvasElement).getByText('14:34 / 01:41:27')
+  const fullscreen = within(canvasElement).getByRole('button', { name: /全屏/ })
+  try {
+    for (const [width, layout] of [[1200, 'compact'], [1200, 'separate'], [390, 'compact']] as const) {
+      await page.viewport(width, 844)
+      preferences.value.progressBarLayout = layout
+      await waitFor(() => {
+        if (width === 1200 && layout === 'compact')
+          expect(Math.abs(track.getBoundingClientRect().top - play.getBoundingClientRect().top)).toBeLessThan(4)
+        else
+          expect(track.getBoundingClientRect().bottom).toBeLessThanOrEqual(play.getBoundingClientRect().top)
+      })
+      const bounds = track.getBoundingClientRect()
+      for (const clientX of [bounds.left + 2, bounds.right - 2]) {
+        const pointer = { clientX, clientY: bounds.top + bounds.height / 2 }
+        await fireEvent.mouseEnter(track, pointer)
+        await fireEvent.mouseMove(track, pointer)
+        await waitFor(() => expect(thumbnail).toBeVisible())
+        await Promise.allSettled(thumbnail.getAnimations().map(animation => animation.finished))
+        for (const dragging of [false, true]) {
+          if (dragging)
+            await fireEvent.mouseDown(track, pointer)
+          await waitFor(() => {
+            const preview = caption.getBoundingClientRect()
+            for (const control of [play, time, fullscreen]) {
+              if (control.getBoundingClientRect().height > 0)
+                expect(preview.bottom).toBeLessThanOrEqual(control.getBoundingClientRect().top)
+            }
+          })
+        }
+        await fireEvent.mouseUp(document, pointer)
+        await fireEvent.mouseLeave(track)
+      }
+    }
+  }
+  finally {
+    await fireEvent.mouseUp(document)
+    await fireEvent.mouseLeave(track)
+    preferences.value.progressBarLayout = saved
+    await page.viewport(original.width, original.height)
+  }
+})
+
 Default.test('keeps paused feedback visible and fades it during playback', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const trigger = canvas.getByRole('button', { name: '播放/暂停Space' })
