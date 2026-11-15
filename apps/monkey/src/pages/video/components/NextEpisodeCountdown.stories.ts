@@ -26,12 +26,13 @@ Default.test('倒计时圆环连续变化且取消操作可见', async ({ canvas
 
 export const Autofocus = meta.story({ args: { autofocus: true } })
 
-Autofocus.test('自动聚焦取消按钮，键盘操作后保留焦点提示', async ({ canvasElement }) => {
+Autofocus.test('自动聚焦下一集按钮，键盘操作后保留焦点提示', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const cancel = canvas.getByRole('button', { name: '取消' })
-  await expect(cancel).toHaveFocus()
-  await userEvent.tab()
+  const next = canvas.getByRole('button', { name: '下一集' })
+  await expect(next).toHaveFocus()
   await userEvent.tab({ shift: true })
-  await expect(cancel).toHaveFocus()
-  await expect(getComputedStyle(cancel).outlineStyle).not.toBe('none')
+  await expect(canvas.getByRole('button', { name: '取消' })).toHaveFocus()
+  await userEvent.tab()
+  await expect(next).toHaveFocus()
+  await expect(getComputedStyle(next).outlineStyle).not.toBe('none')
 })

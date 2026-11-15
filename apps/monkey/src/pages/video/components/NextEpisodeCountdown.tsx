@@ -13,13 +13,14 @@ export default defineComponent({
   emits: ['cancel', 'next'],
   setup(props, { emit }) {
     const content = ref<HTMLDivElement>()
+    const nextButton = ref<InstanceType<typeof Button>>()
     let previousFocus: HTMLElement | null = null
 
     onMounted(() => {
       if (!props.autofocus)
         return
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      content.value?.querySelector('button')?.focus({ preventScroll: true })
+      nextButton.value?.$el.focus({ preventScroll: true })
     })
 
     onBeforeUnmount(() => {
@@ -81,7 +82,7 @@ export default defineComponent({
             >
               {' 取消 '}
             </Button>
-            <Button color="primary" variant="solid" class="min-w-28 rounded-full" onClick={() => emit('next')}>{' 下一集 '}</Button>
+            <Button ref={nextButton} color="primary" variant="solid" class="min-w-28 rounded-full" onClick={() => emit('next')}>{' 下一集 '}</Button>
           </div>
         </div>
       </div>
