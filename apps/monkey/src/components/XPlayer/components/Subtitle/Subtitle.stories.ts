@@ -87,6 +87,8 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
         set: value => appearance.backgroundTransparency = 100 - value,
       })
       const safeAreaBottom = ref('0px')
+      const isDragging = ref(false)
+      const isSeeking = ref(false)
       const narrow = ref(false)
       const core = reactive({
         currentTime: 2,
@@ -108,6 +110,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
         },
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom },
+        progressBar: { isDragging, isSeeking },
         eventMitt,
         logger: console,
       } as unknown as PlayerContext
@@ -117,7 +120,7 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
         eventMitt.emit(EVENTS.SEEKING, ctx)
         eventMitt.emit(EVENTS.SEEKED, ctx)
       }
-      return { SUBTITLE_OUTLINE_STYLES, args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, ssaTrack, styledSsaTrack, srtTrack, vttTrack, multilineTrack, fontTrack, motionTrack, narrow, core, seek }
+      return { SUBTITLE_OUTLINE_STYLES, args, root, canvas, current, delay, appearance, backgroundOpacity, safeAreaBottom, assTrack, ssaTrack, styledSsaTrack, srtTrack, vttTrack, multilineTrack, fontTrack, motionTrack, narrow, core, seek, isDragging, isSeeking }
     },
     template: `
       <div class="space-y-4">
@@ -146,6 +149,9 @@ const meta = preview.type<{ args: { initialFormat: 'ass' | 'srt' | 'ssa', settin
           <Button @click="narrow = !narrow">切换画面尺寸</Button>
           <Button @click="core.paused = !core.paused">{{ core.paused ? '播放' : '暂停' }}</Button>
           <Button @click="core.playbackRate = 2">两倍速</Button>
+          <Button @click="isDragging = true">开始拖拽预览</Button>
+          <Button @click="isSeeking = true; isDragging = false">松手等待跳转</Button>
+          <Button @click="isSeeking = false">完成跳转</Button>
         </div>
         <div class="flex flex-wrap gap-2" role="group" aria-label="字幕时间">
           <Button @click="delay -= 0.5">提前 0.5 秒</Button>
@@ -177,6 +183,27 @@ export const Default = meta.story({ name: 'ASS 字幕' })
 export const LegacySsa = meta.story({ name: 'SSA 字幕', args: { initialFormat: 'ssa' } })
 export const Appearance = meta.story({ name: '字幕显示调整', args: { initialFormat: 'srt' } })
 export const Recovered = meta.story({ name: '格式不规整的 ASS', args: { assSource: recoverableAss } })
+
+async function checkScrubVisibility(canvasElement: HTMLElement, dialogue: string) {
+  const canvas = within(canvasElement)
+  const picture = within(canvas.getByRole('group', { name: '视频画面' }))
+  const text = await picture.findByText(dialogue)
+  await expect(text).toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '开始拖拽预览' }))
+  await expect(text).not.toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '松手等待跳转' }))
+  await expect(text).not.toBeVisible()
+  await userEvent.click(canvas.getByRole('button', { name: '完成跳转' }))
+  await waitFor(() => expect(picture.getByText(dialogue)).toBeVisible())
+}
+
+Default.test('拖拽与松手交接期间隐藏原样式字幕，交接完成后恢复', async ({ canvasElement }) => {
+  await checkScrubVisibility(canvasElement, '上方标题')
+})
+
+Appearance.test('拖拽与松手交接期间隐藏文本字幕，交接完成后恢复', async ({ canvasElement }) => {
+  await checkScrubVisibility(canvasElement, 'SRT 字幕内容')
+})
 
 Recovered.test('preserves authored styling and complete dialogue after recovering event fields', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

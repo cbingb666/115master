@@ -22,7 +22,7 @@ export default defineComponent({
       ],
     })
 
-    const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt } = usePlayerContext()
+    const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt, progressBar } = usePlayerContext()
     const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
     const playerElementBounding = useElementBounding(refs.playerElementRef)
     const appearance = computed(() => (rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle) ? (rootProps.subtitleAppearance ?? DEFAULT_SUBTITLE_APPEARANCE) : DEFAULT_SUBTITLE_APPEARANCE)
@@ -108,7 +108,7 @@ export default defineComponent({
       }
     }, { immediate: true })
     return () => (
-      <div class="pointer-events-none absolute inset-0">
+      <div v-show={!progressBar.isDragging.value && !progressBar.isSeeking.value} class="pointer-events-none absolute inset-0">
         {loaded.value && usesOriginalStyle.value
           ? <AssSubtitle content={loaded.value.text} onError={reportAssError} />
           : currentText.value

@@ -78,6 +78,7 @@ async function mount(initial: SubtitleTrack | null = null) {
   const current = shallowRef<SubtitleTrack | null>(initial)
   const delay = shallowRef(0)
   const appearance = reactive<SubtitleAppearance>({ size: 100, position: 48, style: 'outline', unifiedStyle: false })
+  const progressBar = { isDragging: shallowRef(false), isSeeking: shallowRef(false) }
   const core = reactive({
     currentTime: 2,
     paused: true,
@@ -98,6 +99,7 @@ async function mount(initial: SubtitleTrack | null = null) {
         rootProps: { subtitleAppearance: appearance },
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom: shallowRef('0px') },
+        progressBar,
         eventMitt: new EventMitt(),
         logger,
       } as unknown as PlayerContext
@@ -107,8 +109,31 @@ async function mount(initial: SubtitleTrack | null = null) {
   })
   app.mount(host)
   await settle()
-  return { host, current, delay, core, logger, reportRenderError, appearance, openPreview }
+  return { host, current, delay, core, logger, reportRenderError, appearance, openPreview, progressBar }
 }
+
+it('拖拽及松手交接期间隐藏主字幕，交接完成后恢复', async () => {
+  const { host, progressBar } = await mount(track(srt('主字幕')))
+  await vi.waitFor(() => expect(host.textContent).toBe('主字幕'))
+  const layer = host.firstElementChild
+  expect(layer).toBeInstanceOf(HTMLElement)
+  if (!(layer instanceof HTMLElement))
+    throw new TypeError('主字幕层未挂载')
+  const content = host.textContent
+  expect(content).not.toBe('')
+  expect(layer.style.display).not.toBe('none')
+  progressBar.isDragging.value = true
+  await nextTick()
+  expect(layer.style.display).toBe('none')
+  progressBar.isSeeking.value = true
+  progressBar.isDragging.value = false
+  await nextTick()
+  expect(layer.style.display).toBe('none')
+  progressBar.isSeeking.value = false
+  await nextTick()
+  expect(layer.style.display).not.toBe('none')
+  expect(host.textContent).toBe(content)
+})
 
 it.each(subtitleEncodingFixtures)('原始字节回归：播放 $file 原始 Blob 的正确台词', async ({ bytes, contentType, dialogue }) => {
   const source = new Blob([bytes], { type: contentType })
