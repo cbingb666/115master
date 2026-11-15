@@ -30,9 +30,9 @@ export default defineComponent({
       },
       thumb: {
         current:
-          'absolute h-full w-full origin-left rounded-full bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
+          'absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
         dragging: 'transition-none',
-        hover: 'pointer-events-none absolute h-full w-full origin-left rounded-full bg-white/25',
+        hover: 'pointer-events-none absolute h-full w-full origin-left bg-white/25',
       },
     })
 
