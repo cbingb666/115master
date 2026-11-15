@@ -81,7 +81,7 @@ export default defineComponent({
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
-    const videoLoading = computed(() => (progressBar.isSeeking.value && !!videoImage.value) || isLoadingPreview.value)
+    const videoLoading = computed(() => isLoadingPreview.value && !(progressBar.isSeeking.value && videoImage.value))
     const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
     /** 渲染缩略图 */
     const hoverFrame = useRenderThumbnail(
@@ -555,7 +555,7 @@ export default defineComponent({
                 role="img"
                 aria-label="拖动预览"
               />
-              {videoLoading.value && <Loading label="预览加载中" showBandwidth={false} />}
+              {(videoLoading.value || progressBar.isSeeking.value) && <Loading label="预览加载中" showBandwidth={false} />}
             </div>
           </Teleport>
         )}

@@ -363,7 +363,7 @@ Default.test('按住时暂停并只在视频区域显示预览，松开后恢复
 
 export const SeekTransition = meta.story({ name: '松手后等待画面交接', args: { deferredSeek: true } })
 
-SeekTransition.test('跳转等待期间显示黑幕与三个点，完成后交回视频', async ({ canvasElement }) => {
+SeekTransition.test('跳转等待期间在最后预览帧上叠加加载提示，完成后交回视频', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const bar = canvasElement.querySelector<HTMLElement>('[data-app-player-progress-track]')!
   const bounds = bar.getBoundingClientRect()
@@ -377,9 +377,11 @@ SeekTransition.test('跳转等待期间显示黑幕与三个点，完成后交�
   await waitFor(() => expect([...image.getContext('2d')!.getImageData(5, 5, 1, 1).data]).toEqual([22, 78, 99, 255]))
   await fireEvent.mouseUp(document, pointer)
   const finish = await canvas.findByRole('button', { name: '完成跳转' })
-  await expect(image).not.toBeVisible()
-  await expect(canvas.getByRole('status', { name: '预览加载中' })).toBeVisible()
-  await expect(getComputedStyle(canvasElement.querySelector('[data-app-player-scrub-preview]')!).backgroundColor).toBe('rgb(0, 0, 0)')
+  await expect(image).toBeVisible()
+  const loading = canvas.getAllByRole('status', { name: '预览加载中' })
+  await expect(loading).toHaveLength(1)
+  await expect(loading[0]).toBeVisible()
+  await expect([...image.getContext('2d')!.getImageData(5, 5, 1, 1).data]).toEqual([22, 78, 99, 255])
   await expect(canvasElement.querySelector('[data-app-player-thumbnail] canvas')).not.toBeVisible()
   await waitFor(() => expect(canvas.getByText('05:00')).toBeVisible())
   await expect(canvas.getByRole('status', { name: '播放位置' })).toHaveTextContent('90')

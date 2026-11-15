@@ -229,22 +229,31 @@ it('拖动命中最新位置缓存时不等待旧生成任务，也不再次申�
   expect(host.textContent).toContain('00:20')
 })
 
-it('松手离开进度条后保留最后预览，视频画面交接完成才移除', async () => {
+it('松手离开进度条后在最后预览上叠加加载提示，视频画面交接完成才移除', async () => {
   const { hover, host, isDragging, isSeeking, props } = mount(async () => frame(10))
   isDragging.value = true
   await hover(10)
   await vi.advanceTimersByTimeAsync(16)
+  const canvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')!
+  clearRect.mockClear()
+  drawImage.mockClear()
   isSeeking.value = true
   isDragging.value = false
   props.visible = false
   await nextTick()
-  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).not.toBeNull()
+  expect(canvas.style.display).not.toBe('none')
+  const loading = host.querySelectorAll('[data-app-player-scrub-preview] [role="status"]')
+  expect(loading).toHaveLength(1)
+  expect(loading[0]?.getAttribute('aria-label')).toBe('预览加载中')
+  await vi.advanceTimersByTimeAsync(32)
+  expect(clearRect).not.toHaveBeenCalled()
+  expect(drawImage).not.toHaveBeenCalled()
   isSeeking.value = false
   await nextTick()
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
 })
 
-it.each(['image', 'empty', 'error'] as const)('松手交接期间迟到的 %s 结果不改变保留画面的时间、字幕和加载反馈', async (result) => {
+it.each(['image', 'empty', 'error'] as const)('松手交接期间持续显示保留画面，迟到的 %s 结果不改变时间和字幕', async (result) => {
   const retained = frame(10)
   const latest = frame(20)
   let finish!: () => void
@@ -269,6 +278,8 @@ it.each(['image', 'empty', 'error'] as const)('松手交接期间迟到的 %s �
   isSeeking.value = true
   isDragging.value = false
   await vi.advanceTimersByTimeAsync(60)
+  expect(host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')?.style.display).not.toBe('none')
+  expect(drawImage.mock.calls[drawImage.mock.calls.length - 1]?.[0]).toBe(retained.img)
   finish()
   await vi.advanceTimersByTimeAsync(16)
   expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
@@ -276,7 +287,8 @@ it.each(['image', 'empty', 'error'] as const)('松手交接期间迟到的 %s �
   expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
   expect(host.textContent).toContain('保留画面字幕')
   expect(host.textContent).not.toContain('新画面字幕')
-  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
+  expect(host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')?.style.display).not.toBe('none')
+  expect(host.querySelectorAll('[data-app-player-scrub-preview] [role="status"]')).toHaveLength(1)
   isSeeking.value = false
   await nextTick()
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
