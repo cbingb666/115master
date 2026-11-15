@@ -1,6 +1,7 @@
 import type { VideoSource } from '@/components/XPlayer/types'
 import { Button, Popup } from '@115master/ui'
 import { computed, defineComponent, shallowRef, useId } from 'vue'
+import UltraWordmark from '@/assets/ultra-wordmark.svg?component'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { controlStyles } from '@/components/XPlayer/styles/common'
 import './PlayerControlSurface.css'
@@ -40,6 +41,17 @@ export default defineComponent({
       return typeof quality === 'number' ? `${quality}P` : quality
     }
 
+    function renderQualityLabel(quality: string | undefined) {
+      return quality === 'Ultra'
+        ? (
+            <>
+              <UltraWordmark class="h-4 w-11 shrink-0" aria-hidden="true" focusable="false" />
+              <span class="sr-only">Ultra</span>
+            </>
+          )
+        : <span class="min-w-0 truncate">{quality}</span>
+    }
+
     async function handleQualityChange(sourceValue: VideoSource) {
       menuVisible.value = false
       await source.changeQuality(sourceValue)
@@ -58,7 +70,7 @@ export default defineComponent({
           aria-controls={id}
           onClick={toggleMenu}
         >
-          <span class="min-w-0 truncate">{currentQuality.value}</span>
+          {renderQualityLabel(currentQuality.value)}
         </Button>
         <Popup
           {...{ id, role: 'menu' }}
@@ -82,7 +94,7 @@ export default defineComponent({
                   aria-checked={item.quality === source.current.value?.quality}
                   onClick={() => handleQualityChange(item)}
                 >
-                  {getDisplayQuality(item)}
+                  {renderQualityLabel(getDisplayQuality(item))}
                 </Button>
               </li>
             ))}
