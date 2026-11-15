@@ -3,6 +3,7 @@ import type { useDataFileInfo } from '@/pages/video/data/useDataFileInfo'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
 import { format } from '@115master/utils'
 import { computed, defineComponent, toDisplayString } from 'vue'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 import { clsx } from '@/utils/clsx'
 import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
@@ -39,7 +40,7 @@ export default defineComponent({
       fileInfo: {
         container: 'col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-0.5',
         title: 'col-span-full flex min-w-0 items-center gap-2',
-        name: 'min-w-0 truncate text-base leading-7 font-semibold text-white sm:text-lg',
+        name: 'flex min-w-0 text-base leading-7 font-semibold text-white sm:text-lg',
         position: 'ui-text-muted bg-base-300 inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap tabular-nums',
         size: 'ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap',
         path: {
@@ -119,13 +120,13 @@ export default defineComponent({
               <div class="flex min-w-0 items-baseline gap-2">
                 <h2
                   data-app-video-title=""
+                  aria-label={name.value}
                   class={[styles.fileInfo.name, props.canRename && 'relative cursor-pointer select-none']}
                   title={name.value}
                   onDblclick={rename}
                 >
-                  {name.value}
+                  <FileName name={name.value} />
                 </h2>
-                <span aria-hidden="true" class="ui-text-muted shrink-0 text-xs">·</span>
                 <span class={styles.fileInfo.size}>{format.fileSize(Number(props.fileInfo.state?.file_size))}</span>
               </div>
             </div>
@@ -148,10 +149,10 @@ export default defineComponent({
                         {path.value.map(item => (
                           <li
                             key={item.cid}
-                            class="min-w-0 before:shrink-0"
+                            class="max-w-fit min-w-0 flex-1 before:shrink-0"
                           >
                             <a href={`#/drive/${item.cid}`} title={item.name} class="min-w-0">
-                              <span class="truncate">{item.name}</span>
+                              <FileName name={item.name} directory />
                             </a>
                           </li>
                         ))}

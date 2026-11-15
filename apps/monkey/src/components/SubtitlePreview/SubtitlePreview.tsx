@@ -7,6 +7,7 @@ import type { Handle as SubtitlePanelHeaderHandle } from '@/components/SubtitleP
 import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import FileName from '@/components/FileName'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
 import { I, Icon } from '@/icons'
 import { secondsToMilliseconds } from '@/utils/timebase'
@@ -439,7 +440,7 @@ const SubtitlePreview = defineComponent({
         />
         {item.value && (
           <div class="shrink-0 space-y-2 px-4 py-3">
-            <h3 class="line-clamp-2 text-base leading-6 font-medium [overflow-wrap:anywhere]" title={item.value.label}>{item.value.label}</h3>
+            <h3 class="min-w-0 text-base leading-6 font-medium" aria-label={item.value.label} title={item.value.label}><FileName name={item.value.label} lines={2} /></h3>
             <div class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 flex-wrap gap-2">
                 {item.value.format && <span class="badge badge-sm bg-base-content/20 text-base-content max-w-16 shrink-0 truncate border-0" title={item.value.format.toUpperCase()}>{item.value.format.toUpperCase()}</span>}

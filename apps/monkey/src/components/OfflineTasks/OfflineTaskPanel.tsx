@@ -3,6 +3,7 @@ import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, Offlin
 import { Button, Empty, NavigationStack, Progress, scrollbar, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 
 const categories = [
@@ -261,7 +262,7 @@ const OfflineTaskPanel = defineComponent({
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
-                <button type="button" data-app-offline-detail={task.hash} class="hover:text-primary focus-visible:outline-primary line-clamp-2 min-w-0 text-left text-sm font-medium break-all" onClick={() => details(task)}>{task.name}</button>
+                <button type="button" data-app-offline-detail={task.hash} class="hover:text-primary focus-visible:outline-primary min-w-0 text-left text-sm font-medium" aria-label={task.name} onClick={() => details(task)}><FileName name={task.name} lines={2} /></button>
                 <span class="ui-text-muted text-xs">{label(task)}</span>
               </div>
               {directory && <button type="button" class="ui-text-muted hover:text-primary text-left text-xs break-all" onClick={() => emit('openDirectory', directory)}>{`目录 ID ${directory}`}</button>}

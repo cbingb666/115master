@@ -4,6 +4,7 @@ import { Button, Empty, scrollbar, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 import { active, finished, summarize } from '@/uploads/presentation'
 
@@ -105,6 +106,7 @@ const UploadPanel = defineComponent({
         items,
         createdAt: items[0].createdAt,
         single: items.length === 1 && !items[0].directory,
+        sourceNames: names,
         name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`,
         target: items[0].target,
         destination: items[0].destination || (items[0].target === '0' ? '根目录' : '原上传目录（点击查看）'),
@@ -217,8 +219,8 @@ const UploadPanel = defineComponent({
             <button type="button" aria-label={`选择上传目录，当前：${destinationParts.value.current}`} class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" disabled={props.busy} onClick={() => emit('target')}>
               <Icon name={I.FILE_FOLDER} size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
               <span class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate text-sm font-medium">{destinationParts.value.current}</span>
-                {destinationParts.value.parents && <span class="ui-text-muted truncate text-sm">{destinationParts.value.parents}</span>}
+                <FileName class="text-sm font-medium" name={destinationParts.value.current} directory />
+                {destinationParts.value.parents && <FileName class="ui-text-muted text-sm" name={destinationParts.value.parents} directory />}
               </span>
               <Icon name={I.RIGHT} size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
             </button>
@@ -288,17 +290,19 @@ const UploadPanel = defineComponent({
                 <div class="min-w-0 flex-1">
                   <div class="flex min-h-8 items-center gap-2">
                     {group.single
-                      ? <p class="min-w-0 flex-1 truncate text-sm font-medium" title={group.items[0].name}>{group.items[0].name}</p>
+                      ? <FileName class="flex-1 text-sm font-medium" name={group.items[0].name} />
                       : (
                           <button type="button" class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded text-left text-sm font-medium" title={group.name} aria-expanded={!!expanded.value[group.id]} aria-controls={`${id}-files-${group.id}`} aria-label={`${expanded.value[group.id] ? '收起' : '展开'} ${group.name}`} onClick={() => expanded.value[group.id] = !expanded.value[group.id]}>
-                            <span class="truncate">{group.name}</span>
+                            {group.sourceNames.length === 1
+                              ? <FileName name={group.name} directory />
+                              : <span class="truncate">{group.name}</span>}
                             <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
                           </button>
                         )}
                     {group.single && (!finished(group.items[0]) || group.items[0].uncertain) && <span class="ui-text-muted shrink-0 text-xs">{label(group.items[0])}</span>}
                   </div>
                   <div class="ui-text-muted flex items-center gap-1.5 text-xs">
-                    <button type="button" class="hover:text-primary min-w-0 truncate text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>{group.destination.split(' / ').join('/')}</button>
+                    <button type="button" class="hover:text-primary min-w-0 text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}><FileName name={group.destination.split(' / ').join('/')} directory /></button>
                     {group.single && group.items[0].instant && group.items[0].status === 'completed' && !group.items[0].uncertain && (
                       <>
                         <span aria-hidden="true">·</span>

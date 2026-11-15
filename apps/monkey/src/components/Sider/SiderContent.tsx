@@ -11,6 +11,7 @@ import { computed, defineComponent, onBeforeMount, onBeforeUnmount, ref, useId }
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
+import FileName from '@/components/FileName'
 import { Menu } from '@/components/Menu'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -406,7 +407,7 @@ const SiderContent = defineComponent({
                                             onKeydown={event => reorder(item.id, event)}
                                           >
                                             <LocationIcon class="app-sider-shortcut-icon" avatar={avatars.value[item.name.trim()]} />
-                                            <span class="min-w-0 flex-1 truncate">{item.name}</span>
+                                            <FileName class="flex-1" name={item.name} directory title={false} />
                                           </RouterLink>
                                           {more(item.name, shortcutContext.value?.id === item.id, event => openShortcutMenu(item.id, item.name, event))}
                                         </div>
@@ -420,7 +421,7 @@ const SiderContent = defineComponent({
                                     >
                                       <span class="flex h-full items-center gap-2.5 pr-10 pl-3">
                                         <LocationIcon avatar={avatars.value[item.name.trim()]} />
-                                        <span class="min-w-0 truncate">{item.name}</span>
+                                        <FileName name={item.name} directory />
                                       </span>
                                     </div>
                                   ),

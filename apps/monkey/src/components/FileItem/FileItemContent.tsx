@@ -1,10 +1,12 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
+import type { FileNamePart } from '@/components/FileName'
 import { format } from '@115master/utils'
 import { escapeRegExp } from 'lodash'
 import { computed, defineComponent, inject } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
+import FileName from '@/components/FileName'
 import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
@@ -84,9 +86,6 @@ const FileItemContent = defineComponent({
     )
     const isTop = computed(() => props.data.is_top === 1)
     const created = computed(() => format.dateTime(props.data.t))
-    const extension = computed(() => props.search && props.data.fc === 1 && props.data.n.lastIndexOf('.') > 0
-      ? props.data.n.slice(props.data.n.lastIndexOf('.'))
-      : '')
 
     function tags() {
       return (
@@ -144,10 +143,14 @@ const FileItemContent = defineComponent({
 
     function filename() {
       return (
-        <span class="file-search-name text-base-content flex min-w-0 items-center text-sm font-medium" title={props.data.n}>
-          <span class="min-w-0 truncate">{highlight(portion(name.value, 0, props.data.n.length - extension.value.length))}</span>
-          {extension.value && <span class="max-w-[40%] shrink-0 truncate">{highlight(portion(name.value, props.data.n.length - extension.value.length, Number.POSITIVE_INFINITY))}</span>}
-        </span>
+        <FileName
+          name={props.data.n || name.value.map(part => part.text).join('')}
+          directory={props.data.fc !== 1}
+          lines={!props.search && props.viewType === 'card' ? 4 : 1}
+          class={['text-base-content text-sm', props.search ? 'file-search-name font-medium' : props.viewType === 'card' && 'font-medium']}
+        >
+          {({ start, end }: FileNamePart) => highlight(portion(name.value, start, end))}
+        </FileName>
       )
     }
 
@@ -222,17 +225,7 @@ const FileItemContent = defineComponent({
             "
               >
                 {/* 文件名 */}
-                {slots.name?.({
-                  content: (
-                    <span class="text-base-content block min-w-0 wrap-anywhere group-data-[view-type=card]:line-clamp-4 group-data-[view-type=card]:text-sm group-data-[view-type=card]:font-medium group-data-[view-type=list]:shrink group-data-[view-type=list]:truncate group-data-[view-type=list]:text-sm">
-                      <span title={props.data.n || name.value.map(part => part.text).join('')}>{highlight(name.value)}</span>
-                    </span>
-                  ),
-                }) ?? (
-                  <span class="text-base-content block min-w-0 wrap-anywhere group-data-[view-type=card]:line-clamp-4 group-data-[view-type=card]:text-sm group-data-[view-type=card]:font-medium group-data-[view-type=list]:shrink group-data-[view-type=list]:truncate group-data-[view-type=list]:text-sm">
-                    <span title={props.data.n || name.value.map(part => part.text).join('')}>{highlight(name.value)}</span>
-                  </span>
-                )}
+                {slots.name?.({ content: filename() }) ?? filename()}
               </span>
 
               {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && (

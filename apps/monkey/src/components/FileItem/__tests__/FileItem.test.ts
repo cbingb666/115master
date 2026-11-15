@@ -394,7 +394,7 @@ describe('fileItem', () => {
       keyword: '  [test.0]+  ',
     })
 
-    expect([...root.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['[Test.0]+', '[test.0]+'])
+    expect([...root.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('[Test.0]+[test.0]+')
   })
 
   it('忽略服务端高亮样式，按当前搜索词渲染纯文本文件名', () => {
@@ -405,7 +405,7 @@ describe('fileItem', () => {
     })
 
     expect([...root.querySelectorAll('[title]')].find(node => node.getAttribute('title') === name)?.textContent).toBe(name)
-    expect(root.querySelector('mark')?.textContent).toBe('Test-1')
+    expect([...root.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('Test-1')
     expect(root.querySelector('font')).toBeNull()
   })
 

@@ -5,6 +5,7 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, ref, useId } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance } from '@/components/FileItem/appearance'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 
 const TorrentDownload = defineComponent({
@@ -62,9 +63,9 @@ const TorrentDownload = defineComponent({
               <span class="text-primary/80 flex size-10 shrink-0 items-center justify-center" aria-hidden="true">
                 <Icon name={props.state.filename ? I.DOCUMENT : I.FILE_UPLOAD} class="size-10 drop-shadow-md" size="custom" />
               </span>
-              <span class="min-w-0 flex-1 truncate text-sm font-medium" title={props.state.filename} aria-live="polite">
-                {props.state.filename || '选择 .torrent 文件'}
-              </span>
+              {props.state.filename
+                ? <FileName class="flex-1 text-sm font-medium" name={props.state.filename} aria-live="polite" />
+                : <span class="min-w-0 flex-1 text-sm font-medium" aria-live="polite">选择 .torrent 文件</span>}
               {props.state.filename && <span class="size-8 shrink-0" aria-hidden="true" />}
               <Icon class="text-base-content/40 shrink-0" name={I.RIGHT} size="sm" />
             </button>
@@ -92,7 +93,7 @@ const TorrentDownload = defineComponent({
                   <input type="checkbox" class="checkbox checkbox-sm checked:bg-primary checked:text-primary-content checked:border-primary shrink-0" aria-label={`下载 ${file.path}`} checked={props.state.selected.includes(index)} disabled={props.disabled || props.state.phase === 'submitting'} onChange={() => toggle(index)} />
                   <span class="pointer-events-none size-10 shrink-0" aria-hidden="true"><FileIcon data={file.icon} fill /></span>
                   <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
-                    <span class="min-w-0 flex-1 truncate text-sm" title={file.path}>{file.path}</span>
+                    <FileName class="flex-1 text-sm" name={file.path} />
                     <span class="text-base-content/60 shrink-0 text-xs tabular-nums sm:text-sm">{format.fileSize(file.size)}</span>
                   </span>
                 </label>

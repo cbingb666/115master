@@ -88,7 +88,7 @@ export const Transfer = meta.story({
 Transfer.test('pauses a file and requests source permission without selecting files', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await expect(canvas.getByRole('button', { name: '选择上传目录，当前：新目录' })).toHaveTextContent('新目录根目录')
-  await expect(canvas.getByText('根目录/旅行')).toBeVisible()
+  await expect(canvas.getByRole('button', { name: '根目录/旅行' })).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '展开 旅行' }))
   await userEvent.click(canvas.getByRole('button', { name: '暂停 video.mp4' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已暂停')
@@ -245,7 +245,7 @@ Timing.test('separates completed and cancelled uploads with keyboard navigation'
   canvas.getByRole('tab', { name: '已取消 0' }).focus()
   await userEvent.keyboard('{ArrowRight}')
   await expect(canvas.getByRole('tab', { name: '进行中 1' })).toHaveFocus()
-  await expect(canvas.getByText('video.mp4', { exact: true })).toBeVisible()
+  await expect(canvas.getByTitle('video.mp4', { exact: true })).toBeVisible()
 })
 
 export const Verifying = meta.story({

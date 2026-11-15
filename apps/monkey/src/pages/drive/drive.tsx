@@ -28,6 +28,7 @@ import {
   useFileSelection,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import FileName from '@/components/FileName'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -736,13 +737,13 @@ const Drive = defineComponent({
                 onClick={() => editSearch('@scope:')}
               >
                 <Icon name={store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
-                <span class="truncate">
+                <span class="flex min-w-0 items-center">
                   {store.nav.cid === '0'
                     ? '全部文件'
                     : (
                         <>
-                          {directory.value}
-                          <span class="hidden @[880px]:inline">及子目录</span>
+                          <FileName name={directory.value} directory title={false} />
+                          <span class="hidden shrink-0 @[880px]:inline">及子目录</span>
                         </>
                       )}
                 </span>

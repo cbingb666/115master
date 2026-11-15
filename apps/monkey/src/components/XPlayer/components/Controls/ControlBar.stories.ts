@@ -1435,7 +1435,7 @@ Subtitles.test('keeps subtitle information in the header clear of expanded volum
   await Promise.allSettled(canvasElement.getAnimations({ subtree: true }).map(animation => animation.finished))
   const bounds = slider.getBoundingClientRect()
   const info = details.getBoundingClientRect()
-  const title = canvas.getByText('示例视频.MP4', { exact: true }).getBoundingClientRect()
+  const title = canvas.getByRole('heading', { name: '示例视频.MP4' }).getBoundingClientRect()
   const tags = canvas.getByRole('link', { name: '筛选标签：精选' }).getBoundingClientRect()
   const subtitle = canvas.getByRole('group', { name: '当前字幕' }).getBoundingClientRect()
   const size = canvas.getByText('6.16 GB', { exact: true }).getBoundingClientRect()
@@ -1460,7 +1460,7 @@ Subtitles.test('keeps subtitle information in the header clear of expanded volum
   await expect(caption.left).toBeCloseTo(directory.left, 0)
   await expect(path.left).toBeLessThan(title.left)
   await expect(tags.left).toBeCloseTo(path.left, 0)
-  await expect(within(details).getByText('简体中文', { exact: true }).getBoundingClientRect().left).toBeCloseTo(path.left, 0)
+  await expect(within(details).getByTitle('简体中文').getBoundingClientRect().left).toBeCloseTo(path.left, 0)
   await expect(within(details).queryByText('No.1 · SRT · 本地')).not.toBeInTheDocument()
   await expect(info.bottom).toBeLessThan(bounds.top)
 

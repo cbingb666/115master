@@ -4,6 +4,7 @@ import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource
 import { PopupHost, Tooltip, useModalAdapter, useReducedMotion } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
 import { h, onScopeDispose, render, shallowRef, watch } from 'vue'
+import { splitFileName } from '@/utils/fileName'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 import { batchImageSlideUpdates, centerImageThumbnailSlides, optimizeImageCarousel } from './imageCarouselPerformance'
@@ -173,8 +174,17 @@ export function useImagePreviewer(options: {
       const item = items[index]
       const filename = container.querySelector<HTMLElement>('[data-app-image-name]')
       if (filename) {
-        filename.textContent = item?.n ?? ''
-        filename.title = item?.n ?? ''
+        const name = item?.n ?? ''
+        const parts = splitFileName(name)
+        const start = filename.ownerDocument.createElement('span')
+        start.className = 'app-image-name-start'
+        start.textContent = parts.start
+        const end = filename.ownerDocument.createElement('span')
+        end.className = 'app-image-name-end'
+        end.textContent = parts.end
+        filename.replaceChildren(start, end)
+        filename.title = name
+        filename.setAttribute('aria-label', name)
       }
       if (position) {
         const count = item && source?.getImagePosition?.(getFilesItemId(item))

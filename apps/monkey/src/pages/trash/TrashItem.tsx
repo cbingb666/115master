@@ -4,6 +4,7 @@ import { format } from '@115master/utils'
 import dayjs from 'dayjs'
 import { defineComponent } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
+import FileName from '@/components/FileName'
 
 export default defineComponent({
   name: 'TrashItem',
@@ -75,8 +76,11 @@ export default defineComponent({
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-1 group-data-[view-type=card]:w-full group-data-[view-type=card]:p-3 @[560px]:group-data-[view-type=list]:flex-row @[560px]:group-data-[view-type=list]:items-center @[560px]:group-data-[view-type=list]:gap-4">
             <span class="min-w-0 flex-1">
-              <span class="block text-sm group-data-[view-type=card]:line-clamp-4 group-data-[view-type=card]:font-medium group-data-[view-type=card]:wrap-anywhere group-data-[view-type=list]:truncate" title={props.item.file_name}>{props.item.file_name}</span>
-              <span class="text-base-content/50 block truncate text-xs" title={props.item.parent_name || '根目录'}>{`原位置：${props.item.parent_name || '根目录'}`}</span>
+              <FileName name={props.item.file_name} directory={props.item.type === '2'} lines={props.view === 'card' ? 4 : 1} class="text-sm group-data-[view-type=card]:font-medium" />
+              <span class="text-base-content/50 flex min-w-0 text-xs">
+                <span class="shrink-0">原位置：</span>
+                <FileName name={props.item.parent_name || '根目录'} directory />
+              </span>
             </span>
             <span class="text-base-content/50 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs group-data-[view-type=card]:flex-col group-data-[view-type=card]:items-start">
               {props.item.status === '-1' && <span class="text-primary">还原中</span>}

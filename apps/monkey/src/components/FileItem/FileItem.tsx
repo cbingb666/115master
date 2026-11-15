@@ -7,6 +7,7 @@ import { unrefElement } from '@vueuse/core'
 import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
+import FileName from '@/components/FileName'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
@@ -406,10 +407,10 @@ const FileItem = defineComponent({
                                       }}
                                     />
                                   )}
-                                  <span class="min-w-0 truncate">{props.viewType === 'card' ? props.location?.name || location.value : location.value}</span>
+                                  <FileName name={props.viewType === 'card' ? props.location?.name || location.value : location.value} directory title={false} />
                                 </Button>
                               )
-                            : <span class="file-search-location ui-text-muted min-w-0 truncate text-xs">{location.value}</span>
+                            : <FileName class="file-search-location ui-text-muted text-xs" name={location.value} directory />
                         ),
                       }}
                     </FileItemContent>

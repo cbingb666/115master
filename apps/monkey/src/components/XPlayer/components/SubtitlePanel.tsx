@@ -4,6 +4,7 @@ import type { SubtitlePreviewHandle } from '@/components/SubtitlePreview/Subtitl
 import type { Subtitle } from '@/components/XPlayer/types'
 import { Button, NavigationStack, Progress } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
+import FileName from '@/components/FileName'
 import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
@@ -252,12 +253,12 @@ export default defineComponent({
                     {subtitles.loadError.value && !subtitles.importError.value && !(page.value === 'list' && subtitles.failedSubtitle.value && subtitles.unavailableReason(subtitles.failedSubtitle.value))
                       ? (
                           <div role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
-                            <p class="line-clamp-2" title={subtitles.failedSubtitle.value?.label}>{subtitles.failedSubtitle.value?.label}</p>
+                            <p title={subtitles.failedSubtitle.value?.label}><FileName name={subtitles.failedSubtitle.value?.label ?? ''} lines={2} /></p>
                             <p>{subtitles.loadError.value}</p>
                             {subtitles.current.value
                               ? (
-                                  <p class="ui-text-muted line-clamp-2 text-xs" title={`仍在使用 ${subtitles.current.value.label}`}>
-                                    {`仍在使用 ${subtitles.current.value.label}`}
+                                  <p class="ui-text-muted text-xs" title={`仍在使用 ${subtitles.current.value.label}`}>
+                                    <FileName name={`仍在使用 ${subtitles.current.value.label}`} lines={2} />
                                   </p>
                                 )
                               : null}

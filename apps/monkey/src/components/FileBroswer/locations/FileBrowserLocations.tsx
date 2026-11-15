@@ -1,6 +1,7 @@
 import type { ExtractPublicPropTypes, PropType } from 'vue'
 import type { LocationGroup, LocationItem } from './locationCatalog'
 import { computed, defineComponent, ref } from 'vue'
+import FileName from '@/components/FileName'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
 import { I, Icon } from '@/icons'
 
@@ -78,7 +79,7 @@ const FileBrowserLocations = defineComponent({
           >
             {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
             {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} />}
-            <span class="min-w-0 truncate">{value.label}</span>
+            <FileName name={value.label} directory title={false} />
           </button>
         </li>
       )
@@ -100,7 +101,7 @@ const FileBrowserLocations = defineComponent({
         >
           {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
           {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} size="sm" />}
-          <span class="max-w-28 truncate">{value.label}</span>
+          <FileName class="max-w-28" name={value.label} directory title={false} />
         </button>
       )
     }

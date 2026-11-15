@@ -68,13 +68,22 @@
 .app-image-name {
   grid-column: 2;
   grid-row: 1;
-  display: block;
-  overflow: hidden;
+  display: flex;
   min-width: 0;
   max-width: min(24rem, 40vw);
+  font-weight: 500;
+}
+
+.app-image-name-start {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
+}
+
+.app-image-name-end {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .app-image-status-primary {

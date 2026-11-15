@@ -8,6 +8,7 @@ import { useElementSize, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref, Transition, useModel, watch } from 'vue'
 import { appearance } from '@/components/FileItem/appearance'
 import FileListViewport from '@/components/FileList/FileListViewport'
+import FileName from '@/components/FileName'
 import FilePath from '@/components/FilePath/FilePath'
 import FileViewType from '@/components/FileViewType/FileViewType'
 import { extractKey } from '@/hooks/useExtraction'
@@ -161,7 +162,11 @@ const ExtractContent = defineComponent({
           <DialogHeader class="-mx-4 sm:-mx-6">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6">
               <h2 class="col-span-2 flex h-15 min-w-0 items-center truncate text-lg font-semibold">解压缩</h2>
-              {ready.value && <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} icon={props.state.path.length ? I.FILE_FOLDER : I.FILE_ARCHIVE} onNavigate={navigate} />}
+              {ready.value && (
+                <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} icon={props.state.path.length ? I.FILE_FOLDER : I.FILE_ARCHIVE} onNavigate={navigate}>
+                  {{ current: (name: string) => <FileName name={name} directory={props.state.path.length > 0} /> }}
+                </FilePath>
+              )}
               {ready.value && (
                 <div role="group" aria-label="压缩包工具" class="col-start-2 row-start-2 flex items-center gap-2 pb-3">
                   {selection.active.value && (
@@ -281,7 +286,7 @@ const ExtractContent = defineComponent({
                           {String(itemIcon).startsWith('https://') ? <img src={String(itemIcon)} draggable={false} alt="" class={['object-contain drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} /> : <Icon name={(file.file_category === 0 ? I.FILE_FOLDER : I.FILE_IMAGE)} size="custom" class={['text-primary/80 drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} />}
                         </span>
                         <span class={['flex min-w-0 flex-1 gap-2', view.value === 'card' ? 'w-full flex-col p-3' : 'flex-col justify-center gap-0.5 sm:flex-row sm:items-center sm:gap-4']}>
-                          <span class={['min-w-0 flex-1 text-sm', view.value === 'card' ? 'line-clamp-4 font-medium wrap-anywhere' : 'truncate']}>{file.file_name}</span>
+                          <FileName name={file.file_name} directory={file.file_category === 0} lines={view.value === 'card' ? 4 : 1} class={['min-w-0 flex-1 text-sm', view.value === 'card' && 'font-medium']} />
                           <span class={['text-base-content/70 shrink-0 text-xs', view.value === 'list' ? 'sm:w-20 sm:text-right' : '']}>{file.file_category === 0 ? '文件夹' : format.fileSize(file.size)}</span>
                         </span>
                       </a>

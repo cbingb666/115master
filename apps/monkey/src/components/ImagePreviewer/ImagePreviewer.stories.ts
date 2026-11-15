@@ -439,7 +439,7 @@ async function verifyOriginalTransition(canvasElement: HTMLElement, zoomed: bool
     const qualityIcon = panel.getByRole('img', { name: '正在加载原图' })
     await waitFor(() => expect(qualityIcon).toBeVisible())
     const status = panel.getByRole('status')
-    const filename = within(status).getByText(files[1]!.n, { exact: true })
+    const filename = within(status).getByTitle(files[1]!.n, { exact: true })
     const iconBefore = qualityIcon.getBoundingClientRect()
     const statusBefore = status.getBoundingClientRect()
     const filenameBefore = filename.getBoundingClientRect()

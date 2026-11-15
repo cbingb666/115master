@@ -18,7 +18,7 @@ const meta = preview.meta({
   render: args => ({
     components: { FileItemContent },
     setup: () => ({ args }),
-    template: '<div class="group flex w-64 flex-col" data-view-type="card"><FileItemContent v-bind="args" /></div>',
+    template: '<div class="group flex w-64 flex-col" data-view-type="card"><FileItemContent v-bind="args" view-type="card" /></div>',
   }),
   parameters: {
     docs: { description: { component: '文件条目的名称、状态和标签。卡片中的标签紧随状态，间距不随文件名行数变化。' } },
@@ -54,7 +54,7 @@ export const SearchHighlights = meta.story({
         <section aria-label="搜索结果卡片" class="grid grid-cols-3 gap-4">
           <h2 class="col-span-3 text-sm font-medium">卡片</h2>
           <div v-for="file in files" :key="file.fid" class="group flex min-w-0 flex-col rounded-box bg-base-200 p-3" data-view-type="card">
-            <FileItemContent :data="file" :path-select="false" />
+            <FileItemContent :data="file" :path-select="false" view-type="card" />
           </div>
         </section>
       </div>
@@ -64,9 +64,9 @@ export const SearchHighlights = meta.story({
 
 SearchHighlights.test('keeps search matches readable and aligned with the filename', async ({ canvasElement }) => {
   const marks = within(canvasElement).getAllByRole('mark')
-  await expect(marks).toHaveLength(8)
+  const names = within(canvasElement).getAllByLabelText(/Test-0.*\.mp4/)
+  await expect(names.map(name => Array.from(name.querySelectorAll('mark'), mark => mark.textContent).join(''))).toEqual(['Test-0', 'Test-0', 'Test-0Test-0', 'Test-0', 'Test-0', 'Test-0Test-0'])
   for (const mark of marks) {
-    await expect(mark).toHaveTextContent('Test-0')
     const style = getComputedStyle(mark)
     const name = getComputedStyle(mark.parentElement!)
     await expect(style.color).not.toBe(name.color)
@@ -96,7 +96,7 @@ export const SearchMatches = meta.story({
           <h2 class="mb-4">{{ view === 'list' ? '列表搜索结果' : '卡片搜索结果' }} · 搜索：Test-0</h2>
           <div :class="view === 'card' ? 'grid grid-cols-2 gap-4' : 'grid gap-4'">
             <div v-for="file in files" :key="file.fid" class="group min-w-0" :data-view-type="view">
-              <FileItemContent :data="file" keyword="Test-0" :path-select="false" />
+              <FileItemContent :data="file" keyword="Test-0" :path-select="false" :view-type="view" />
             </div>
           </div>
         </section>
@@ -121,7 +121,7 @@ SearchMatches.test('shows readable search matches with consistent typography', a
       await expect(style.fontSize).toBe(text.fontSize)
       await expect(style.lineHeight).toBe(text.lineHeight)
       await expect(style.fontStyle).toBe('normal')
-      await expect(mark.parentElement).toHaveAttribute('title', mark.parentElement!.textContent!)
+      await expect(mark.closest('[title]')).toHaveAttribute('title', mark.closest('[title]')!.textContent!)
     }
   }
 })
@@ -137,7 +137,7 @@ export const FilenameLengths = meta.story({
     template: `
       <div class="grid w-[34rem] grid-cols-2 gap-8" role="list" aria-label="文件卡片">
         <div v-for="file in files" :key="file.fid" class="group flex min-w-0 flex-col" data-view-type="card" role="listitem">
-          <FileItemContent :data="file" :path-select="false" />
+          <FileItemContent :data="file" :path-select="false" view-type="card" />
         </div>
       </div>
     `,

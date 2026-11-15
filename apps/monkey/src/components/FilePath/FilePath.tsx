@@ -7,6 +7,7 @@ import { Button, Popup, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useElementSize, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 import { FileDndTarget } from '../FileDnd'
 import LocationCapsule from '../LocationCapsule/LocationCapsule'
@@ -44,6 +45,7 @@ export default defineComponent({
   },
   slots: Object as SlotsType<{
     default?: () => VNodeChild
+    current?: (name: string) => VNodeChild
     actions?: () => VNodeChild
   }>,
   setup(props, { slots }) {
@@ -195,13 +197,11 @@ export default defineComponent({
               )
             : (
                 <span class="block min-w-0 flex-1">
-                  <span class={['block truncate text-sm font-medium', props.capsule && ancestors.value && 'leading-4']}>
-                    {current.value}
+                  <span class={['block min-w-0 text-sm font-medium', props.capsule && ancestors.value && 'leading-4']}>
+                    {slots.current?.(current.value) ?? <FileName name={current.value} directory />}
                   </span>
                   {ancestors.value && (
-                    <span class={['text-base-content/55 block truncate text-xs font-normal', props.capsule && 'leading-3.5']}>
-                      {ancestors.value}
-                    </span>
+                    <FileName class={['text-base-content/55 text-xs font-normal', props.capsule && 'leading-3.5']} name={ancestors.value} directory />
                   )}
                 </span>
               )}

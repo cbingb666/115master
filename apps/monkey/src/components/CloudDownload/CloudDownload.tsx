@@ -5,6 +5,7 @@ import { Button, scrollbar, Textarea } from '@115master/ui'
 import { useAsyncState } from '@vueuse/core'
 import { computed, defineComponent, ref, useId, useTemplateRef, watch } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
+import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { isDownloadLink } from '@/utils/downloadLink'
@@ -202,10 +203,8 @@ const CloudDownload = defineComponent({
               )}
             </div>
             <div class="flex min-w-0 flex-1 flex-col">
-              <span class="text-sm font-medium">{pathParts.value.lastPath?.name}</span>
-              <span class="ui-text-muted truncate text-sm">
-                {pathParts.value.restPath.map((p, i) => i === 0 ? [p.name] : [' / ', p.name])}
-              </span>
+              <FileName class="text-sm font-medium" name={pathParts.value.lastPath?.name ?? ''} directory />
+              <FileName class="ui-text-muted text-sm" name={pathParts.value.restPath.map(p => p.name).join(' / ')} directory />
             </div>
             <Icon
               class="text-base-content/40 shrink-0"

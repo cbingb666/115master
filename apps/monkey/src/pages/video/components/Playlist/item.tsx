@@ -3,6 +3,7 @@ import type { PropType } from 'vue'
 import { format } from '@115master/utils'
 import { computed, defineComponent, shallowRef, withModifiers } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import FileName from '@/components/FileName'
 import { formatTime } from '@/components/XPlayer/utils/time'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { I, Icon } from '@/icons'
@@ -110,15 +111,14 @@ const PlaylistItem = defineComponent({
             </div>
           )}
         </div>
-        <div class="flex flex-col justify-between gap-1 px-4">
+        <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 px-4">
           <div
             class={[
-              'text-base-content/90 line-clamp-3 text-sm leading-5 font-medium break-all',
+              'text-base-content/90 min-w-0 text-sm leading-5 font-medium',
               props.active && 'text-primary',
             ]}
-            title={props.item.n}
           >
-            {props.item.n}
+            <FileName name={props.item.n} lines={3} />
           </div>
           <div class="text-base-content/30 app-font-file-size text-xs font-medium tracking-tight">
             {format.fileSize(Number(props.item.s))}

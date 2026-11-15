@@ -108,7 +108,7 @@ describe('fileItemContent search names', () => {
   it('keeps multiple matches and nested text while dropping unrelated HTML and attributes', () => {
     const name = mount('Test-0 & Test-0.mp4', '<em onclick="alert(1)"><b>Test-0</b></em> &amp; <em>Test-0</em>.mp4<img src="invalid" onerror="alert(1)">')
     expect(name.textContent).toBe('Test-0 & Test-0.mp4')
-    expect([...name.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['Test-0', 'Test-0'])
+    expect([...name.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('Test-0Test-0')
     expect(name.querySelector('img, [onclick], [onerror]')).toBeNull()
   })
 
@@ -116,6 +116,6 @@ describe('fileItemContent search names', () => {
     const name = mount('<Test-0> & notes.mp4')
     expect(name.textContent).toBe('<Test-0> & notes.mp4')
     expect(name.title).toBe('<Test-0> & notes.mp4')
-    expect(name.children).toHaveLength(0)
+    expect(name.querySelector('test-0, img, script, mark')).toBeNull()
   })
 })
