@@ -752,29 +752,32 @@ const Drive = defineComponent({
               {conditions.value.length > 0 && (
                 <div role="group" aria-label="已应用筛选" class={[...scrollbar('xs'), 'drive-search-chips order-last flex w-full min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap @[880px]:order-none @[880px]:w-auto @[880px]:flex-1']}>
                   {conditions.value.map(item => (
-                    <span key={item.key} class="inline-flex shrink-0 items-center rounded-lg">
+                    <span key={item.key} class="group/filter relative inline-flex shrink-0 py-1 pr-3 max-sm:pr-8 pointer-coarse:pr-8">
                       <Button
                         aria-label={`编辑${item.label}`}
                         title={item.label}
                         variant="ghost"
                         size="sm"
-                        class="h-11 max-w-48 min-w-0 gap-1.5 rounded-l-lg rounded-r-none px-2 text-xs font-normal sm:h-8"
+                        class="h-11 max-w-48 min-w-0 gap-1.5 px-2 text-xs font-normal sm:h-8"
                         onClick={() => editSearch(item.command)}
                       >
                         <Icon name={item.icon} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
                         <span class="truncate">{item.text}</span>
                       </Button>
-                      <Button
-                        aria-label={`移除${item.label}`}
-                        title={`移除${item.label}`}
-                        variant="ghost"
-                        size="sm"
-                        shape="square"
-                        class="size-11 rounded-l-none rounded-r-lg sm:size-8"
-                        onClick={() => clearSearch(item.key)}
-                      >
-                        <Icon name={I.CLOSE} size="xs" class="ui-text-muted" aria-hidden="true" />
-                      </Button>
+                      <Tooltip content={`移除${item.label}`}>
+                        <Button
+                          aria-label={`移除${item.label}`}
+                          variant="ghost"
+                          size="xs"
+                          shape="circle"
+                          class="ui-text-muted pointer-events-none absolute top-0 right-0 size-5 min-h-5 opacity-0 shadow-none group-focus-within/filter:pointer-events-auto group-focus-within/filter:opacity-100 group-hover/filter:pointer-events-auto group-hover/filter:opacity-100 max-sm:size-11 pointer-coarse:pointer-events-auto pointer-coarse:size-11 pointer-coarse:opacity-100"
+                          onClick={() => clearSearch(item.key)}
+                        >
+                          <span class="bg-base-200 absolute top-0 right-0 flex size-5 items-center justify-center rounded-full">
+                            <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                          </span>
+                        </Button>
+                      </Tooltip>
                     </span>
                   ))}
                   <Button variant="ghost" size="sm" class="ui-text-muted min-h-11 shrink-0 gap-1.5 px-2 text-xs font-normal sm:min-h-8" onClick={() => clearSearch()}>
