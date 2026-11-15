@@ -137,7 +137,7 @@ const OfflineTaskPanel = defineComponent({
       confirming = true
       try {
         const confirmed = await modal.confirm({
-          title: batchRemoval ? '移除本页任务' : '移除离线下载任务',
+          title: batchRemoval ? '移除本页任务' : '移除离线任务',
           content: () => [
             h('p', batchRemoval ? `仅移除${page.category === 'completed' ? '已完成' : '已失败'}分类第 ${page.page} 页中已选定的 ${hashes.length} 条${page.category === 'completed' ? '已转存' : '已失败'}任务，其他任务不受影响。` : `确定移除“${tasks[0].name}”吗？`),
             incomplete && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
@@ -294,11 +294,11 @@ const OfflineTaskPanel = defineComponent({
       <div class="app-offline-tasks flex min-h-0 flex-1 flex-col">
         <header class="flex flex-none items-center gap-2 px-5 pt-3 pb-1">
           {selected.value && (
-            <Button variant="ghost" shape="circle" size="md" class="-ml-2" aria-label="返回离线下载任务" onClick={back}>
+            <Button variant="ghost" shape="circle" size="md" class="-ml-2" aria-label="返回离线任务" onClick={back}>
               <Icon name={I.LEFT} size="sm" aria-hidden="true" />
             </Button>
           )}
-          <h2 class="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg">{selected.value ? '任务详情' : '离线下载任务'}</h2>
+          <h2 class="min-w-0 flex-1 truncate text-base font-semibold sm:text-lg">{selected.value ? '任务详情' : '离线任务'}</h2>
           <div class="ml-auto flex shrink-0 items-center gap-1">
             {!selected.value && (
               <>
@@ -315,16 +315,16 @@ const OfflineTaskPanel = defineComponent({
                 </Button>
               </>
             )}
-            <Button variant="ghost" shape="circle" size="md" aria-label="收起离线下载任务" onClick={() => emit('close')}>
+            <Button variant="ghost" shape="circle" size="md" aria-label="收起离线任务" onClick={() => emit('close')}>
               <Icon name={I.CLOSE} size="md" aria-hidden="true" />
             </Button>
           </div>
         </header>
-        <NavigationStack title={selected.value ? '任务详情' : '离线下载任务'} pageKey={selected.value?.hash ?? 'offline-tasks'} depth={selected.value ? 1 : 0} canGoBack={!!selected.value} backLabel="返回离线下载任务" closeLabel="收起离线下载任务" showHeader={false} fill class="min-h-0 flex-1" onBack={back} onDismiss={() => emit('close')}>
+        <NavigationStack title={selected.value ? '任务详情' : '离线任务'} pageKey={selected.value?.hash ?? 'offline-tasks'} depth={selected.value ? 1 : 0} canGoBack={!!selected.value} backLabel="返回离线任务" closeLabel="收起离线任务" showHeader={false} fill class="min-h-0 flex-1" onBack={back} onDismiss={() => emit('close')}>
           {selected.value
             ? detail(selected.value)
             : (
-                <section class="flex min-h-0 flex-col gap-4" aria-label="离线下载任务列表" aria-busy={props.busy}>
+                <section class="flex min-h-0 flex-col gap-4" aria-label="离线任务列表" aria-busy={props.busy}>
                   <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-2 rounded-xl sm:grid-cols-4" role="tablist" aria-label="任务状态">
                     {categories.map((option, index) => (
                       <button
@@ -352,7 +352,7 @@ const OfflineTaskPanel = defineComponent({
                   </div>
                   {props.read.kind === 'idle' && (
                     <div class="py-8 text-center">
-                      <p class="ui-text-muted text-sm">登录后可查看离线下载任务</p>
+                      <p class="ui-text-muted text-sm">登录后可查看离线任务</p>
                       <Button variant="soft" size="sm" class="mt-3 sm:rounded-lg" onClick={() => emit('login')}>登录</Button>
                     </div>
                   )}
@@ -364,7 +364,7 @@ const OfflineTaskPanel = defineComponent({
                   )}
                   {feedback()}
                   <div ref={scroll} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['min-w-0', ...scrollbar()]}>
-                    {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.count === 0 ? tab.value === 'all' ? '暂无离线下载任务' : `暂无${categories.find(option => option.id === tab.value)?.label}任务` : '本页暂无任务'} size="lg" class="py-8" />)}
+                    {snapshot.value && (items.value.length ? items.value.map(row) : <Empty description={snapshot.value.count === 0 ? tab.value === 'all' ? '暂无离线任务' : `暂无${categories.find(option => option.id === tab.value)?.label}任务` : '本页暂无任务'} size="lg" class="py-8" />)}
                   </div>
                   {snapshot.value && (
                     <footer class="border-base-content/10 flex flex-col gap-3 border-t pt-2">

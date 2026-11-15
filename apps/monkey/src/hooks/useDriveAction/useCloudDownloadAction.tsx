@@ -44,7 +44,7 @@ export function useCloudDownloadAction() {
     }
   }
 
-  /** 提交离线下载任务 */
+  /** 提交离线任务 */
   async function submit(urls: string[], pid: string) {
     return drive115.offline.postOfflineAddUrls({
       ...Object.assign({}, ...urls.map((url, index) => ({ [`url[${index}]`]: url }))),
@@ -58,7 +58,7 @@ export function useCloudDownloadAction() {
       return {
         close: false,
         completed: false,
-        message: res.message || '添加离线下载任务失败',
+        message: res.message || '添加离线任务失败',
         urls: [] as string[],
       }
     }
@@ -67,12 +67,12 @@ export function useCloudDownloadAction() {
     const total = res.result.length
 
     if (success === total) {
-      toast.success(`成功添加 ${success} 个离线下载任务`)
+      toast.success(`成功添加 ${success} 个离线任务`)
       return { close: true, completed: true, message: '', urls: [] as string[] }
     }
 
     if (success > 0) {
-      toast.success(`成功添加 ${success}/${total} 个离线下载任务`)
+      toast.success(`成功添加 ${success}/${total} 个离线任务`)
       const failed = res.result.filter(r => !r.state)
       return {
         close: false,
@@ -226,7 +226,7 @@ export function useCloudDownloadAction() {
                 return false
               completed = true
               torrent.select()
-              toast.success('成功添加 1 个离线下载任务')
+              toast.success('成功添加 1 个离线任务')
               void quota.execute()
             }
             if (parsed.length > 0) {
@@ -251,7 +251,7 @@ export function useCloudDownloadAction() {
             const result = Core.toDrive115Error(failure)
             error.value = failure instanceof SyntaxError || result.cause instanceof SyntaxError
               ? '服务器返回了无法识别的响应，请稍后重试'
-              : `添加离线下载任务失败: ${result.message}`
+              : `添加离线任务失败: ${result.message}`
             return false
           }
           finally {

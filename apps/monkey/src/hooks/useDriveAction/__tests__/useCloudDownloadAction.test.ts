@@ -122,7 +122,7 @@ it('上传种子后选择原清单中的文件并下载到指定目录', async (
     savepath: '测试影片',
     wp_path_id: '42',
   })
-  expect(document.body.textContent).toContain('成功添加 1 个离线下载任务')
+  expect(document.body.textContent).toContain('成功添加 1 个离线任务')
 })
 
 it.each(['取消', '换文件'])('%s后不继续解析旧上传结果', async (action) => {
@@ -321,7 +321,7 @@ it('旧签名及提交路由返回 undefined action 时，仍通过当前云下�
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
-  expect(document.body.textContent).toContain('成功添加 1 个离线下载任务')
+  expect(document.body.textContent).toContain('成功添加 1 个离线任务')
   expect(http.post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
     data: {
       'url[0]': 'magnet:?xt=urn:btih:existing&dn=测试文件',
@@ -390,7 +390,7 @@ it('链接请求异常时在原离线下载弹窗内提示错误', async () => {
   textarea.value = 'https://example.com/interrupted'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线下载任务失败: 网络连接中断'))
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线任务失败: 网络连接中断'))
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
 })
 

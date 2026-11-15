@@ -12,7 +12,7 @@ vi.mock('@/components/Uploads/UploadButton', async () => {
 })
 vi.mock('@/components/OfflineTasks/OfflineTaskButton', async () => {
   const { defineComponent, h } = await import('vue')
-  return { default: defineComponent({ emits: ['open'], setup: (_, { emit }) => () => h('button', { 'aria-label': '打开离线下载任务', 'onClick': () => emit('open') }) }) }
+  return { default: defineComponent({ emits: ['open'], setup: (_, { emit }) => () => h('button', { 'aria-label': '打开离线任务', 'onClick': () => emit('open') }) }) }
 })
 const { default: TaskEntryDock } = await import('../TaskEntryDock')
 let app: ReturnType<typeof createApp>
@@ -30,11 +30,11 @@ afterEach(() => {
   offlineTasksOpen.value = false
 })
 
-it.each(['打开离线下载任务', '打开上传任务'])('点击%s打开对应窗口，收起后恢复两个入口', async (name) => {
+it.each(['打开离线任务', '打开上传任务'])('点击%s打开对应窗口，收起后恢复两个入口', async (name) => {
   const button = root.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
   expect(root.querySelectorAll('button')).toHaveLength(2)
   button?.click()
-  expect(offlineTasksOpen.value).toBe(name === '打开离线下载任务')
+  expect(offlineTasksOpen.value).toBe(name === '打开离线任务')
   expect(uploadOpen.value).toBe(name === '打开上传任务')
   await nextTick()
   expect(root.querySelectorAll('button')).toHaveLength(0)

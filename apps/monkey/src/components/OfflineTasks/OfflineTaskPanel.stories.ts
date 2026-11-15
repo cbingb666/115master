@@ -152,7 +152,7 @@ const meta = preview.meta({
   component: OfflineTaskPanel,
   tags: ['autodocs', 'test'],
   parameters: {
-    docs: { description: { component: '离线下载任务中心。分类通过服务端查询，各自分页并显示当前分类的总数；批量移除仅作用于当前分类当前页并保留网盘文件。' } },
+    docs: { description: { component: '离线任务中心。分类通过服务端查询，各自分页并显示当前分类的总数；批量移除仅作用于当前分类当前页并保留网盘文件。' } },
   },
   args: defaults,
   render: args => fixture(args),
@@ -163,10 +163,10 @@ export const Default = meta.story({ name: '进行中的第一页' })
 Default.test('标题与新建、刷新和关闭操作位于同一行，标题靠左', async ({ canvasElement, args }) => {
   const canvas = within(canvasElement)
   const header = within(canvas.getByRole('banner'))
-  const title = header.getByRole('heading', { name: '离线下载任务', level: 2 })
+  const title = header.getByRole('heading', { name: '离线任务', level: 2 })
   const create = header.getByRole('button', { name: '新建下载' })
   const refresh = header.getByRole('button', { name: '刷新' })
-  const close = header.getByRole('button', { name: '收起离线下载任务' })
+  const close = header.getByRole('button', { name: '收起离线任务' })
   const bounds = [title, create, refresh, close].map(item => item.getBoundingClientRect())
   for (let index = 1; index < bounds.length; index++) {
     await expect(bounds[index - 1].right).toBeLessThanOrEqual(bounds[index].left)
@@ -228,7 +228,7 @@ DisplayStatus.test('失败分类展示接口说明和原始进度，并保留原
   await userEvent.click(canvas.getByText('技术信息', { exact: true }))
   await expect(canvas.getByText('percentDone', { exact: true })).toBeVisible()
   await expect(canvas.getByText('100', { exact: true })).toBeVisible()
-  await userEvent.click(canvas.getByRole('button', { name: '返回离线下载任务' }))
+  await userEvent.click(canvas.getByRole('button', { name: '返回离线任务' }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
   await expect(canvas.getByText('展示状态受限示例')).toBeVisible()
 })
@@ -288,7 +288,7 @@ Overflow.test('starts details at the top and restores the list scroll and focus 
   await userEvent.click(last)
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
   await waitFor(() => expect(scroller.scrollTop).toBe(0))
-  await userEvent.click(canvas.getByRole('button', { name: '返回离线下载任务' }))
+  await userEvent.click(canvas.getByRole('button', { name: '返回离线任务' }))
   await waitFor(() => expect(canvas.getByRole('button', { name: '滚动示例19.zip' })).toHaveFocus())
   await waitFor(() => expect(Math.abs(scroller.scrollTop - position)).toBeLessThan(2))
 })
@@ -336,7 +336,7 @@ Behavior.test('returns from task details to the same category and page', async (
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
   await userEvent.click(canvas.getByText('技术信息', { exact: true }))
   await waitFor(() => expect(canvas.getByText('sample-partial', { exact: true })).toBeVisible())
-  await userEvent.click(canvas.getByRole('button', { name: /返回.*离线下载任务/ }))
+  await userEvent.click(canvas.getByRole('button', { name: /返回.*离线任务/ }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
   await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByRole('button', { name: /^城市速写.zip$/ })).toBeVisible()
@@ -362,7 +362,7 @@ Behavior.test('returns to the list after removing the task shown in details', as
   await userEvent.click(canvas.getByRole('button', { name: '山野四季.mp4' }))
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
   await userEvent.click(canvas.getByRole('button', { name: '移除任务' }))
-  const dialog = within(await body.findByRole('dialog', { name: '移除离线下载任务' }))
+  const dialog = within(await body.findByRole('dialog', { name: '移除离线任务' }))
   await waitFor(() => expect(dialog.getByRole('button', { name: '确认移除' })).toBeVisible())
   await userEvent.click(dialog.getByRole('button', { name: '确认移除' }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())

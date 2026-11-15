@@ -29,7 +29,7 @@ const meta = preview.meta({
     template: `<div class="min-h-80 p-6">
       <TaskEntryDock />
       <div v-if="offlineTasksOpen || uploadOpen" role="status" class="flex items-center gap-3">
-        {{ offlineTasksOpen ? '离线下载任务已打开' : '上传任务已打开' }}
+        {{ offlineTasksOpen ? '离线任务已打开' : '上传任务已打开' }}
         <button type="button" class="btn btn-sm" @click="offlineTasksOpen = false; uploadOpen = false">收起任务窗口</button>
       </div>
     </div>`,
@@ -39,7 +39,7 @@ export const Default = meta.story({})
 
 Default.test('两个入口不重叠，打开及收起任务窗口后恢复入口', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const offline = canvas.getByRole('button', { name: '打开离线下载任务' })
+  const offline = canvas.getByRole('button', { name: '打开离线任务' })
   const upload = canvas.getByRole('button', { name: '打开上传任务' })
   const first = offline.getBoundingClientRect()
   const second = upload.getBoundingClientRect()
@@ -48,10 +48,10 @@ Default.test('两个入口不重叠，打开及收起任务窗口后恢复入口
   const clearance = window.innerWidth < 640 ? 72 : 16
   await expect(window.innerHeight - second.bottom).toBeGreaterThanOrEqual(clearance)
   await userEvent.click(offline)
-  await expect(canvas.getByRole('status')).toHaveTextContent('离线下载任务已打开')
+  await expect(canvas.getByRole('status')).toHaveTextContent('离线任务已打开')
   await expect(canvas.queryByRole('button', { name: '打开上传任务' })).not.toBeInTheDocument()
   await userEvent.click(canvas.getByRole('button', { name: '收起任务窗口' }))
-  await waitFor(() => expect(canvas.getByRole('button', { name: '打开离线下载任务' })).toBeVisible())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '打开离线任务' })).toBeVisible())
   await userEvent.click(canvas.getByRole('button', { name: '打开上传任务' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('上传任务已打开')
 })

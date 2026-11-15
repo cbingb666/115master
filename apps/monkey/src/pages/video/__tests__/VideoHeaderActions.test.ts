@@ -72,7 +72,7 @@ vi.mock('@/components/OfflineTasks/OfflineTaskButton', async () => {
   return {
     default: defineComponent({
       emits: ['open'],
-      setup: (_, { emit }) => () => h('button', { 'aria-label': '打开离线下载任务', 'onClick': () => emit('open') }),
+      setup: (_, { emit }) => () => h('button', { 'aria-label': '打开离线任务', 'onClick': () => emit('open') }),
     }),
   }
 })
@@ -228,7 +228,7 @@ it.each([
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
     '搜索',
     '磁力下载',
-    '打开离线下载任务',
+    '打开离线任务',
     '打开上传任务',
     '星标',
     '打标签',
@@ -290,7 +290,7 @@ it('关闭文件操作时保留其他顶部控件及完整右键文件操作', a
   expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
     '搜索',
     '磁力下载',
-    '打开离线下载任务',
+    '打开离线任务',
     '打开上传任务',
     'IINA 播放',
     '播放列表',
@@ -346,7 +346,7 @@ it.each([
   root.innerHTML = await render()
 
   expect(!!root.querySelector('button[aria-label="磁力下载"]')).toBe(magnet)
-  expect(!!root.querySelector('button[aria-label="打开离线下载任务"]')).toBe(magnet)
+  expect(!!root.querySelector('button[aria-label="打开离线任务"]')).toBe(magnet)
   expect(!!root.querySelector('button[aria-label="打开上传任务"]')).toBe(uploads)
   expect(root.querySelector('button[aria-label="播放列表"]')).not.toBeNull()
   expect(root.querySelector('button[aria-label="文件信息"]')).not.toBeNull()
@@ -397,7 +397,7 @@ it.each([false, true])('双击播放器标题重命名，仅更新当前文件�
   }
 })
 
-it('目录尚未就绪时仍可从独立入口打开离线下载任务', async () => {
+it('目录尚未就绪时仍可从独立入口打开离线任务', async () => {
   const { offlineTasksOpen } = await import('@/components/OfflineTasks/runtime')
   state.file = false
   state.playlist = false
@@ -408,7 +408,7 @@ it('目录尚未就绪时仍可从独立入口打开离线下载任务', async (
   const app = createApp({ render: renderPage() })
   app.mount(root)
   try {
-    const button = root.querySelector<HTMLButtonElement>('button[aria-label="打开离线下载任务"]')
+    const button = root.querySelector<HTMLButtonElement>('button[aria-label="打开离线任务"]')
     expect(button).not.toBeNull()
     expect(button?.disabled).toBe(false)
     button?.click()
