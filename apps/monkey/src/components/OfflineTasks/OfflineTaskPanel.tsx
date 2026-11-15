@@ -346,7 +346,7 @@ const OfflineTaskPanel = defineComponent({
                         }}
                       >
                         {option.label}
-                        {tab.value === option.id && <span class="badge badge-sm bg-primary/15 rounded-lg border-0 font-normal text-inherit tabular-nums">{snapshot.value?.count ?? '—'}</span>}
+                        {tab.value === option.id && snapshot.value && snapshot.value.count !== null && <span class="shrink-0 text-xs font-normal tabular-nums">{snapshot.value.count}</span>}
                       </button>
                     ))}
                   </div>

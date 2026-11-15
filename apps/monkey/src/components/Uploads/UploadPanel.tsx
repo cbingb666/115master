@@ -271,7 +271,7 @@ const UploadPanel = defineComponent({
                 >
                   {option.label}
                   {' '}
-                  <span class={['badge badge-sm shrink-0 rounded-lg border-0 font-normal text-inherit tabular-nums', tab.value === option.id ? 'bg-primary/15' : 'bg-base-content/5']}>{props.tasks.filter(option.match).length}</span>
+                  <span class="shrink-0 text-xs font-normal tabular-nums">{props.tasks.filter(option.match).length}</span>
                 </button>
               ))}
             </div>
