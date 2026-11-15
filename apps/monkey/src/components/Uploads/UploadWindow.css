@@ -1,3 +1,16 @@
+.app-upload-window > .ui-navigation-stack__header {
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  padding-inline-start: max(var(--upload-panel-gutter), env(safe-area-inset-left));
+}
+
+.app-upload-window > .ui-navigation-stack__header > .ui-navigation-stack__leading {
+  display: none;
+}
+
+.app-upload-window > .ui-navigation-stack__header .ui-navigation-stack__title {
+  text-align: start;
+}
+
 /* Uploads provide their own scroll boundary; other NavigationStack slots keep the default. */
 .app-upload-window:has([data-app-upload-panel]) > .ui-navigation-stack__content {
   overflow-y: hidden;
