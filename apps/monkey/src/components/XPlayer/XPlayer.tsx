@@ -223,7 +223,7 @@ export default defineComponent({
         )
       }
 
-      return playerCore.value?.isLoading ? <Loading /> : null
+      return playerCore.value?.isLoading && !ctx.progressBar.isVideoPreviewVisible.value ? <Loading /> : null
     }
 
     function renderViewport() {

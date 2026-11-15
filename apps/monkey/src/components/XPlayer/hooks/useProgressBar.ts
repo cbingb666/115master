@@ -26,7 +26,8 @@ export function useProgressBar(ctx: PlayerContext) {
   /** 进度条容器 */
   const progressBarWrapperRef = shallowRef<HTMLElement | null>(null)
   /** 缩略图组件引用 */
-  const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null } | null>(null)
+  const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null, videoPreviewVisible?: boolean } | null>(null)
+  const isVideoPreviewVisible = computed(() => thumbnailRef.value?.videoPreviewVisible ?? false)
   let pointerFrame: number | undefined
   let pointerEvent: MouseEvent | undefined
   let playback: { core: NonNullable<PlayerContext['playerCore']['value']>, resume: boolean, paused: Promise<void> } | undefined
@@ -272,7 +273,7 @@ export function useProgressBar(ctx: PlayerContext) {
   }
 
   /** 设置缩略图组件引用 */
-  function setThumbnailRef(ref: { getCurrentFrameTime?: () => number | null } | null) {
+  function setThumbnailRef(ref: typeof thumbnailRef.value) {
     thumbnailRef.value = ref
   }
 
@@ -296,6 +297,7 @@ export function useProgressBar(ctx: PlayerContext) {
     previewTime,
     previewProgress,
     isPreviewVisible,
+    isVideoPreviewVisible,
     progressBarWrapperRef,
     progressBarWidth,
     progressValue,

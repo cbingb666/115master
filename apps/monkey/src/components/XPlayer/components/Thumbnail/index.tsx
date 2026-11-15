@@ -4,8 +4,9 @@ import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback, useReducedMotion } from '@115master/ui'
 import { image as imageUtil, number } from '@115master/utils'
 import { refManualReset, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, onUnmounted, shallowRef, Teleport, toValue, Transition, vShow, watch, withDirectives } from 'vue'
+import { computed, defineComponent, onUnmounted, shallowRef, Teleport, Transition, vShow, watch, withDirectives } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
+import Loading from '@/components/XPlayer/components/Loading'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
 import { clsx } from '@/utils/clsx'
@@ -102,9 +103,6 @@ export default defineComponent({
     })
     const videoLoading = computed(() => (progressBar.isSeeking.value && !!videoImage.value) || isLoadingPreview.value)
     const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
-    const videoLoadingCanvas = shallowRef<HTMLCanvasElement | null>(null)
-    const loadingOverImage = computed(() => videoPreviewVisible.value && videoLoading.value && !!videoImage.value)
-    const emptyImage = computed<ThumbnailFrame>(() => undefined)
     watch([progressBar.isDragging, progressBar.isSeeking, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
       if (progressBar.isSeeking.value)
         return
@@ -122,7 +120,6 @@ export default defineComponent({
       isLoadingPreview,
     )
     useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading)
-    useRenderThumbnail(videoLoadingCanvas, loadingOverImage, emptyImage, videoLoading)
 
     /** 处理缩略图更新 */
     const { cancelUpdate } = useThumbnailUpdate(thumb)
@@ -333,10 +330,8 @@ export default defineComponent({
     ) {
       /** 动画请求 ID */
       let animationRequestID: number | null = null
-      let renderedKind: 'empty' | 'image' | 'loading' = 'empty'
+      let renderedKind: 'empty' | 'image' = 'empty'
       let renderedImage: ImageBitmap | undefined
-      const spinnerRadius = 15
-      const spinnerPadding = spinnerRadius + 2
 
       /** canvas 上下文 */
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
@@ -357,16 +352,18 @@ export default defineComponent({
       }
 
       /** 渲染缩略图 */
-      function renderThumbnail(timestamp: number) {
+      function renderThumbnail() {
         animationRequestID = null
         const context = ctx.value
         if (!context || !visible.value || !thumbnailCanvas.value)
           return
         const { width, height } = thumbnailCanvas.value
-        const centerX = width / 2
-        const centerY = height / 2
+        if (loading.value) {
+          clearCanvas()
+          return
+        }
 
-        const renderImage = toValue(image)
+        const renderImage = image.value
 
         if (renderImage) {
           if (renderedKind === 'image' && renderedImage === renderImage.img)
@@ -394,34 +391,7 @@ export default defineComponent({
           return
         }
 
-        if (!loading.value) {
-          clearCanvas()
-          return
-        }
-
-        if (renderedKind !== 'loading') {
-          context.clearRect(0, 0, width, height)
-          renderedKind = 'loading'
-          renderedImage = undefined
-        }
-        else {
-          context.clearRect(centerX - spinnerPadding, centerY - spinnerPadding, spinnerPadding * 2, spinnerPadding * 2)
-        }
-
-        const angle = reducedMotion.value ? 0 : (timestamp % 1000) / 1000 * Math.PI * 2
-        context.lineWidth = 2
-        context.lineCap = 'round'
-        context.strokeStyle = 'rgba(255, 255, 255, 0.25)'
-        context.beginPath()
-        context.arc(centerX, centerY, spinnerRadius, 0, Math.PI * 2)
-        context.stroke()
-        context.strokeStyle = 'rgba(255, 255, 255, 0.9)'
-        context.beginPath()
-        context.arc(centerX, centerY, spinnerRadius, angle - Math.PI / 2, angle)
-        context.stroke()
-
-        if (!reducedMotion.value)
-          animationRequestID = requestAnimationFrame(renderThumbnail)
+        clearCanvas()
       }
 
       function scheduleRender() {
@@ -439,9 +409,9 @@ export default defineComponent({
         renderedImage = undefined
       }, { flush: 'sync' })
 
-      /** 缩略图和加载动画共用一个帧回调，状态变化时复用已排队的绘制。 */
+      /** 仅在图片或显示状态变化时绘制，加载动画由共享组件负责。 */
       watch(
-        [thumbnailCanvas, visible, image, loading, reducedMotion],
+        [thumbnailCanvas, visible, image, loading],
         scheduleRender,
         { flush: 'post', immediate: true },
       )
@@ -550,31 +520,30 @@ export default defineComponent({
     onUnmounted(cancelUpdate)
 
     /** 暴露方法供父组件调用 */
-    expose({ getCurrentFrameTime })
+    expose({ getCurrentFrameTime, videoPreviewVisible })
     return () => (
       <>
         {videoPreviewHost.value && videoPreviewVisible.value && (
           <Teleport to={videoPreviewHost.value}>
-            <div data-app-player-scrub-preview="" class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/60">
+            <div data-app-player-scrub-preview="" class={['pointer-events-none absolute inset-0 flex items-center justify-center', videoLoading.value ? 'bg-black' : 'bg-black/60']}>
               <canvas
                 ref={videoCanvas}
-                class={videoImage.value ? 'h-full w-full object-contain' : 'motion-reduce:ui-loading-feedback max-w-full'}
-                style={!videoImage.value ? { width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` } : undefined}
+                v-show={!videoLoading.value}
+                class="h-full w-full object-contain"
                 width={videoImage.value?.img.width ?? DEFAULT_WIDTH}
                 height={videoImage.value?.img.height ?? DEFAULT_HEIGHT}
-                role={videoImage.value ? 'img' : 'status'}
-                aria-label={videoImage.value ? '拖动预览' : '预览加载中'}
+                role="img"
+                aria-label="拖动预览"
               />
-              {loadingOverImage.value && (
-                <canvas ref={videoLoadingCanvas} class="motion-reduce:ui-loading-feedback absolute max-w-full" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} role="status" aria-label="预览加载中" />
-              )}
+              {videoLoading.value && <Loading label="预览加载中" showBandwidth={false} />}
             </div>
           </Teleport>
         )}
         <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
           <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
             <div v-show={hoverImageVisible.value} class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-              <canvas ref={thumbnailCanvas} class={['h-full w-full', isLoadingPreview.value && 'motion-reduce:ui-loading-feedback']} role={isLoadingPreview.value ? 'status' : undefined} aria-label={isLoadingPreview.value ? '预览加载中' : undefined} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+              <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+              {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
               <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
                 {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
               </Transition>

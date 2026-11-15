@@ -11,7 +11,6 @@ import Thumbnail from '../index'
 let app: ReturnType<typeof createApp> | undefined
 const drawImage = vi.fn()
 const clearRect = vi.fn()
-const arc = vi.fn()
 let reducedMotion = false
 
 beforeEach(() => {
@@ -23,7 +22,7 @@ beforeEach(() => {
     removeEventListener: () => {},
   }))
   setMotionPreference('standard')
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, clearRect, arc, beginPath: vi.fn(), stroke: vi.fn() } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage, clearRect } as unknown as CanvasRenderingContext2D)
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 16))
   vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
 })
@@ -283,30 +282,24 @@ it('缩略图生成完成后关闭加载指示', async () => {
   expect(host.querySelector('[role="status"]')).toBeNull()
 })
 
-it('在现有缩略图画布中持续绘制加载圆环，后续帧只清理圆环所在区域', async () => {
-  const { hover, host } = mount(async () => undefined)
+it('悬停加载使用三个点，等待期间不绘制预览帧', async () => {
+  const { hover, host } = mount(async ({ type }) => type === 'Cache' ? undefined : new Promise(() => {}))
   await hover(10)
   await vi.advanceTimersByTimeAsync(16)
-  expect(host.querySelectorAll('canvas')).toHaveLength(1)
-  expect(arc).toHaveBeenCalled()
-  const firstAngle = arc.mock.calls[arc.mock.calls.length - 1]![3]
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(1)
+  expect(host.querySelector('[aria-label="预览加载中"]')?.querySelectorAll('span')).toHaveLength(3)
+  expect(host.querySelector('canvas')?.style.display).toBe('none')
   clearRect.mockClear()
-  arc.mockClear()
-  await vi.advanceTimersByTimeAsync(32)
-  expect(arc).toHaveBeenCalled()
-  expect(arc.mock.calls[arc.mock.calls.length - 1]![3]).not.toBe(firstAngle)
-  const canvas = host.querySelector('canvas')!
-  for (const [, , width, height] of clearRect.mock.calls)
-    expect(width * height).toBeLessThan(canvas.width * canvas.height)
+  await vi.advanceTimersByTimeAsync(100)
   expect(drawImage).not.toHaveBeenCalled()
+  expect(clearRect).not.toHaveBeenCalled()
 })
 
-it.each(['leave', 'image', 'error', 'source', 'unmount'] as const)('%s 后停止圆环绘制', async (action) => {
+it.each(['leave', 'image', 'error', 'source', 'unmount'] as const)('%s 后移除预览加载提示', async (action) => {
   const request = vi.fn<ThumbnailRequest>().mockResolvedValue(undefined)
-  const { hover, props, sources } = mount(request)
+  const { hover, host, props, sources } = mount(request)
   await hover(10)
-  await vi.advanceTimersByTimeAsync(32)
-  expect(arc).toHaveBeenCalled()
+  expect(host.querySelector('[aria-label="预览加载中"]')).not.toBeNull()
   if (action === 'leave') {
     props.visible = false
   }
@@ -327,26 +320,9 @@ it.each(['leave', 'image', 'error', 'source', 'unmount'] as const)('%s 后停止
   }
   await nextTick()
   await vi.advanceTimersByTimeAsync(32)
-  const count = arc.mock.calls.length
-  await vi.advanceTimersByTimeAsync(100)
-  expect(arc).toHaveBeenCalledTimes(count)
+  expect(host.querySelector('[aria-label="预览加载中"]')).toBeNull()
   if (action === 'image')
     expect(drawImage).toHaveBeenCalled()
-})
-
-it('用户选择减少动画时绘制静态圆环，恢复标准模式后继续旋转', async () => {
-  setMotionPreference('reduce')
-  const { hover } = mount(async ({ type }) => type === 'Cache' ? undefined : new Promise(() => {}))
-  await hover(10)
-  await vi.advanceTimersByTimeAsync(16)
-  expect(arc).toHaveBeenCalled()
-  const count = arc.mock.calls.length
-  await vi.advanceTimersByTimeAsync(100)
-  expect(arc).toHaveBeenCalledTimes(count)
-  setMotionPreference('standard')
-  await nextTick()
-  await vi.advanceTimersByTimeAsync(32)
-  expect(arc.mock.calls.length).toBeGreaterThan(count)
 })
 
 it('往返移动后只为最后一次停留生成预览', async () => {
