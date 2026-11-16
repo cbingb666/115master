@@ -647,7 +647,6 @@ export const LoginView = defineComponent({
                   <Button block size="lg" color="primary" type="submit" loading={busy.value}>登录</Button>
                   <div class="text-base-content/50 flex justify-center gap-3 text-xs">
                     <a class="link-hover" href="https://aq.115.com/?action=forgot" target="_blank">忘记密码</a>
-                    <span>·</span>
                     <a class="link-hover" href="https://115.com/#register=1" target="_blank">注册账号</a>
                   </div>
                 </form>
