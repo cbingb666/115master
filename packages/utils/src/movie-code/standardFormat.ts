@@ -1,3 +1,4 @@
+import { isResolutionMetadata } from './mediaMetadata.ts'
 import { getSeries, reservedSeriesPrefixes } from './seriesDictionary.ts'
 import { isWesternSceneMarker } from './westernScene.ts'
 
@@ -61,6 +62,7 @@ function* findCandidates(filename: string): Generator<Candidate> {
 function isRejectedCandidate(candidate: Candidate): boolean {
   const { prefix, serial, style, matchedText, rest } = candidate
   return excludedPrefixes.has(prefix)
+    || isResolutionMetadata(candidate)
     || cameraFileNumberPattern.test(matchedText)
     || isWesternSceneMarker(prefix, serial, style === 'compact')
     || (style === 'compact' && forumFooterPattern.test(rest))
