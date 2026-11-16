@@ -1,0 +1,35 @@
+name: 影片代码提取错误
+description: 反馈文件或文件夹名称中的影片代码提取结果有误。
+title: '[影片代码提取错误]'
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!TIP]
+        > 前两个字段由脚本自动填入，使用 UTF-8 Base64 编码；解码后分别为原始文件名和实际提取结果。未提取到代码时，编码内容为“未识别”。
+        > Base64 不是加密，公开 issue 中的字段值可以还原。提交前请检查内容是否适合公开。
+  - type: textarea
+    id: filename-base64
+    attributes:
+      label: 文件名（Base64）
+      description: 保留脚本自动填写的编码值，文件夹使用文件夹名称。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: movie-code-base64
+    attributes:
+      label: 实际提取结果（Base64）
+      description: 保留脚本自动填写的编码值。
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: expected-code
+    attributes:
+      label: 预期影片代码
+      description: 填写正确的影片代码；该名称不应提取代码时填写“不应识别”。
+      placeholder: IPX-853 或 不应识别
+    validations:
+      required: true

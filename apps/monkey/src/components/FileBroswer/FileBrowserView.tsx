@@ -23,6 +23,7 @@ import { useActivePreference } from '@/hooks/useActivePreference'
 import { useActressAvatar, useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useFileFeedbackAction } from '@/hooks/useDriveAction/useFileFeedbackAction'
 import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
@@ -141,6 +142,7 @@ const FileBrowserView = defineComponent({
     const { newFolder, renameItem } = useFileAction()
     const { deleteBatch } = useDeleteAction()
     const { showItemInfo } = useFileInfoAction(() => props.active)
+    const { showFeedback } = useFileFeedbackAction(() => props.active)
     const contextmenuShow = shallowRef(false)
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
@@ -198,6 +200,15 @@ const FileBrowserView = defineComponent({
           onSelect: () => {
             if (props.active && contextmenuItem.value)
               showItemInfo(contextmenuItem.value)
+          },
+        },
+        {
+          id: 'feedback',
+          label: '反馈错误',
+          leading: actionIcon(I.FEEDBACK),
+          onSelect: () => {
+            if (props.active && contextmenuItem.value)
+              showFeedback(contextmenuItem.value.n)
           },
         },
       ],

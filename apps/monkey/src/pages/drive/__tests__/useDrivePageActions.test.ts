@@ -51,6 +51,7 @@ function setup() {
     cloudDownload: vi.fn(() => Promise.resolve(true)),
     downloadBatch: vi.fn(),
     showItemInfo: vi.fn(),
+    showFeedback: vi.fn(),
     tagBatch: vi.fn(() => Promise.resolve()),
     setShortcut: vi.fn(() => Promise.resolve(true)),
   }
@@ -67,6 +68,26 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
+  it.each([1, 0] as const)('为单选文件或文件夹提供反馈菜单，传递当前名称：fc=%s', (fc) => {
+    const { actions, mocks, selected } = setup()
+    selected[0] = item({ fc, fid: 'file', cid: 'folder', n: '示例 IPX-853' })
+    const feedback = actions.menuGroups.flat().find(item => item.id === 'feedback')
+    expect(feedback).toBeDefined()
+    expect(toValue(feedback!.visible)).toBe(true)
+    feedback!.onSelect()
+    expect(mocks.showFeedback).toHaveBeenCalledExactlyOnceWith('示例 IPX-853')
+    expect(actions.groups.flat().some(item => item.id === 'feedback')).toBe(false)
+  })
+
+  it.each([0, 2])('零选或多选不显示反馈，也不打开弹窗：%s', (count) => {
+    const { actions, mocks, selected } = setup()
+    selected.splice(0, selected.length, ...Array.from({ length: count }, () => item()))
+    const feedback = actions.menuGroups.flat().find(item => item.id === 'feedback')!
+    expect(toValue(feedback.visible)).toBe(false)
+    feedback.onSelect()
+    expect(mocks.showFeedback).not.toHaveBeenCalled()
+  })
+
   it('聚合列表单选时从右键菜单打开文件或文件夹的所在目录', async () => {
     const { actions, selected, store } = setup()
     store.nav.area = 'search'

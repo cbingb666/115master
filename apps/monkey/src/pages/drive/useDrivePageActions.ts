@@ -232,12 +232,12 @@ export function useDrivePageActions(
     },
   } satisfies Record<string, ActionMenuItem>
 
-  const groups: ActionMenuGroup[] = [
+  const commonGroups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
     [atoms.extract, atoms.move, atoms.improve, atoms.rename],
     [atoms.download, atoms.info],
-    [atoms.delete],
   ]
+  const groups: ActionMenuGroup[] = [...commonGroups, [atoms.delete]]
 
   const menuGroups: ActionMenuGroup[] = [
     [{
@@ -253,7 +253,18 @@ export function useDrivePageActions(
           void router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
       },
     }],
-    ...groups,
+    ...commonGroups,
+    [{
+      id: 'feedback',
+      label: '反馈错误',
+      leading: actionIcon(I.FEEDBACK),
+      visible: computed(() => values.value.length === 1 && getFilesItemId(values.value[0]!) !== '0'),
+      onSelect: () => {
+        if (values.value.length === 1)
+          action.showFeedback(values.value[0]!.n)
+      },
+    }],
+    [atoms.delete],
   ]
 
   return {

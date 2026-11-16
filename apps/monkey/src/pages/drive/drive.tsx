@@ -228,7 +228,7 @@ const Drive = defineComponent({
     })
     const pathMenuPosition = computed(() => pathMenu.value ?? { x: 0, y: 0 })
     const pathMenuGroups = computed<ActionMenuGroup[]>(() => pathMenu.value?.status === 'ready'
-      ? pathActions.groups
+      ? pathActions.menuGroups
       : [[{
           id: 'path-status',
           label: pathMenu.value?.status === 'error' ? '读取失败，请重新右键重试' : '正在读取文件夹信息…',

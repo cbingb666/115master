@@ -3,6 +3,7 @@ import { useDeleteAction } from './useDeleteAction'
 import { useDownloadAction } from './useDownloadAction'
 import { useExtractAction } from './useExtractAction'
 import { useFileAction } from './useFileAction'
+import { useFileFeedbackAction } from './useFileFeedbackAction'
 import { useFileInfoAction } from './useFileInfoAction'
 import { useMoveAction } from './useMoveAction'
 import { useShortcutAction } from './useShortcutAction'
@@ -19,6 +20,7 @@ export function useDriveAction() {
   const { setShortcut } = useShortcutAction()
   const { extract } = useExtractAction()
   const { showItemInfo } = useFileInfoAction()
+  const { showFeedback } = useFileFeedbackAction()
 
   return {
     topBatch,
@@ -36,5 +38,6 @@ export function useDriveAction() {
     setShortcut,
     extract,
     showItemInfo,
+    showFeedback,
   }
 }
