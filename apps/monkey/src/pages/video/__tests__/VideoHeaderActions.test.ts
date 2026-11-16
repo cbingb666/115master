@@ -250,7 +250,7 @@ it.each([
   { file: true, showFileActions: true, disabled: false },
   { file: false, showFileActions: false, disabled: true },
   { file: true, showFileActions: false, disabled: false },
-])('播放器右键菜单的下载入口按文件信息就绪状态启用：$file', async (phase) => {
+])('播放器右键菜单的下载和反馈错误入口按文件信息就绪状态启用：$file', async (phase) => {
   state.file = phase.file
   state.showFileActions = phase.showFileActions
   state.playlist = false
@@ -270,10 +270,12 @@ it.each([
     await vi.waitFor(() => {
       const menu = document.querySelector('[role="menu"][aria-label="播放器操作"]')
       expect(menu).not.toBeNull()
-      const download = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
-        .find(item => item.textContent?.trim() === '下载')
-      expect(download).toBeDefined()
-      expect(download!.disabled).toBe(phase.disabled)
+      for (const label of ['下载', '反馈错误']) {
+        const action = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+          .find(item => item.textContent?.trim() === label)
+        expect(action).toBeDefined()
+        expect(action!.disabled).toBe(phase.disabled)
+      }
     })
   }
   finally {
@@ -296,16 +298,12 @@ it('关闭文件操作时保留其他顶部控件及完整右键文件操作', a
     '播放列表',
   ])
   const groups = state.contextMenuGroups!({} as PlayerContext)
-  expect(groups.flat().map(action => action.label)).toEqual([
-    '置顶',
-    '星标',
-    '打标签',
-    '移动',
-    '提到上级',
-    '重命名',
-    '下载',
-    '文件信息',
-    '删除',
+  expect(groups.map(group => group.map(action => action.label))).toEqual([
+    ['置顶', '星标', '打标签'],
+    ['移动', '提到上级', '重命名'],
+    ['下载', '文件信息'],
+    ['反馈错误'],
+    ['删除'],
   ])
 })
 

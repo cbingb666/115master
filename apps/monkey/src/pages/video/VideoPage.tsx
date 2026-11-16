@@ -29,6 +29,7 @@ import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useDownloadAction } from '@/hooks/useDriveAction/useDownloadAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useFileFeedbackAction } from '@/hooks/useDriveAction/useFileFeedbackAction'
 import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useMoveAction } from '@/hooks/useDriveAction/useMoveAction'
 import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
@@ -105,6 +106,7 @@ export default defineComponent({
     /** 文件基础操作 */
     const fileAction = useFileAction()
     const { showInfo } = useFileInfoAction()
+    const { showFeedback } = useFileFeedbackAction()
     const { downloadBatch } = useDownloadAction()
     /** 移动操作 */
     const moveAction = useMoveAction()
@@ -370,7 +372,7 @@ export default defineComponent({
     ))
 
     function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
-      return FileActionGroups.value.map(group => group.map(action => ({
+      const groups: ActionMenuGroup[] = FileActionGroups.value.map(group => group.map(action => ({
         id: action.id,
         label: action.label,
         disabled: action.disabled,
@@ -378,6 +380,18 @@ export default defineComponent({
         tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
         onSelect: () => action.onAction(ctx),
       })))
+      const deleteGroupIndex = groups.findIndex(group => group.some(action => action.id === 'delete'))
+      groups.splice(deleteGroupIndex, 0, [{
+        id: 'feedback',
+        label: '反馈错误',
+        disabled: !fileReady.value,
+        leading: actionIcon(I.FEEDBACK),
+        onSelect: () => {
+          if (fileReady.value)
+            showFeedback(DataFileInfo.state.file_name)
+        },
+      }])
+      return groups
     }
 
     /** 动作映射 */
