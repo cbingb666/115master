@@ -988,13 +988,13 @@ it('手机端清除文件类型筛选后，删除只作用于重新选择的当�
 
   const menu = await contextmenu(current().querySelector('[role="listitem"]')!, '文件操作')
   menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="delete"]')!.click()
-  await vi.waitFor(() => expect(document.body.textContent).toContain('确定删除吗？'))
-  const dialog = [...document.querySelectorAll('dialog')].find(item => item.textContent?.includes('确定删除吗？'))!
-  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('确定删除所选的 1 项吗？'))
+  const dialog = [...document.querySelectorAll('dialog')].find(item => item.textContent?.includes('确定删除所选的 1 项吗？'))!
+  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '删除')!.click()
 
   await vi.waitFor(() => expect(api.deleteFiles).toHaveBeenCalledWith({ 'pid': '42', 'fid[0]': 'image-new' }))
   expect(api.deleteFiles).not.toHaveBeenCalledWith(expect.objectContaining({ 'fid[0]': 'video-old' }))
-  await vi.waitFor(() => expect(document.body.textContent).not.toContain('确定删除吗？'))
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain('确定删除所选的 1 项吗？'))
 })
 
 it.each(['card', 'list'])('%s 更多按钮打开文件菜单，保持路由与多选，关闭后仍能右键打开', async (view) => {

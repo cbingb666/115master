@@ -3,7 +3,7 @@ import { LoginView } from '@115master/login-ui'
 import { useTitle } from '@vueuse/core'
 import { defineComponent, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DEFAULT_LOGIN_REASON, resolveLoginRedirect } from '@/app/login'
+import { resolveLoginRedirect } from '@/app/login'
 import logo from '@/assets/logo.svg?url'
 import { drive115 } from '@/utils/drive115Instance'
 
@@ -53,12 +53,12 @@ export default defineComponent({
       return (
         <LoginView
           auth={drive115.auth}
-          reason={reason || DEFAULT_LOGIN_REASON}
+          reason={reason || ''}
           logo={logo}
           goto={window.location.href}
           onSuccess={finish}
           createBinding={createBinding}
-          successMessage="认证完成，正在重新加载 MasterApp…"
+          successMessage="正在进入…"
         />
       )
     }

@@ -176,7 +176,7 @@ const UploadPanel = defineComponent({
 
     function label(task: UploadTask) {
       if (task.uncertain)
-        return task.status === 'cancelled' ? '已结束追踪' : '登记结果待核对'
+        return task.status === 'cancelled' ? '已停止核对' : '上传结果待确认'
       return task.instant && task.status === 'completed' ? '已完成 · 秒传' : labels[task.status]
     }
 
@@ -196,7 +196,7 @@ const UploadPanel = defineComponent({
 
     function remedy(task: UploadTask) {
       if (task.uncertain)
-        return '登记结果尚未确认，可稍后核对，或结束追踪。'
+        return '暂时无法确认文件是否已保存到网盘，请核对结果。'
       if (task.remedy === 'restart')
         return '上传会话已失效，请重新上传。'
       if (task.remedy === 'relogin')
@@ -406,12 +406,12 @@ const UploadPanel = defineComponent({
                           {!task.uncertain && <Button class="sm:rounded-lg" variant="ghost" color="error" size="sm" disabled={props.busy} aria-label={`取消 ${task.name}`} onClick={() => task.directory ? ask(group.id, task.id) : emit('cancel', task.id)}>取消</Button>}
                         </div>
                       )}
-                      {task.uncertain && !active(task) && !finished(task) && <Button class="sm:rounded-lg" variant="ghost" size="sm" disabled={props.busy} onClick={() => decide(task.id, 'forget')}>结束追踪</Button>}
+                      {task.uncertain && !active(task) && !finished(task) && <Button class="sm:rounded-lg" variant="ghost" size="sm" disabled={props.busy} onClick={() => decide(task.id, 'forget')}>不再核对</Button>}
                       {decision.value?.id === task.id && (
-                        <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="登记结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-                          <p>网盘中可能已有文件。重新上传可能产生重复文件；结束追踪不会删除网盘文件。</p>
+                        <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
+                          <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
                           <div class="mt-2 flex gap-2">
-                            <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(task.id)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认结束追踪'}</Button>
+                            <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(task.id)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
                             <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
                           </div>
                         </div>

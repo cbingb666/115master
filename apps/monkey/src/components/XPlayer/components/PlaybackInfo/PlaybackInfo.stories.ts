@@ -231,7 +231,6 @@ Default.test('explains why playback information is unavailable', async () => {
   await waitFor(() => expect(dialog).toBeVisible())
   const canvas = within(dialog)
   await expect(canvas.getByRole('status')).toHaveTextContent('还没有打开视频')
-  await expect(canvas.getByText('打开视频后，可以在这里查看播放信息。')).toBeVisible()
   await expect(canvas.queryByRole('region', { name: '媒体概览' })).not.toBeInTheDocument()
   await expect(canvas.queryByText('未知')).not.toBeInTheDocument()
   await expect(canvas.queryByText('未初始化')).not.toBeInTheDocument()

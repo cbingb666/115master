@@ -1,8 +1,6 @@
 import type { LocationQueryValue } from 'vue-router'
 import { router } from '@/app/router'
 
-export const DEFAULT_LOGIN_REASON = '登录 115 后即可继续使用 MasterApp。'
-
 let navigating = false
 
 /** 只允许站内绝对路径作为登录后的回跳地址。 */

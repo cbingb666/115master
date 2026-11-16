@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { auth: mocks.auth } }))
 vi.mock('@/app/login', () => ({
-  DEFAULT_LOGIN_REASON: '登录 115 后即可继续使用 MasterApp。',
   resolveLoginRedirect: () => '/',
 }))
 

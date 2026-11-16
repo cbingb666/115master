@@ -262,9 +262,9 @@ export class UploadQueue {
   async forget(id: string) {
     const task = this.records.find(task => task.id === id)
     if (!task?.uncertain || !['failed', 'paused', 'needs-file', 'needs-permission'].includes(task.status))
-      throw new Error('此任务无需结束追踪')
+      throw new Error('此任务无需停止核对')
     task.status = 'cancelled'
-    task.error = '已结束追踪，网盘中可能已有文件。'
+    task.error = '已停止核对，网盘中可能已有文件。'
     this.sources.delete(id)
     await this.save()
   }
@@ -275,7 +275,7 @@ export class UploadQueue {
       throw new Error('此任务不能重新上传')
     if (task.uncertain) {
       if (!acknowledged)
-        throw new Error('登记结果未确认，请确认可能产生重复文件后重新上传')
+        throw new Error('上传结果未确认，重新上传可能产生重复文件，请先确认')
       const result = task.session && await DriveApi.UploadApi.MultipartUpload.confirm(task.session, this.dependencies.client)
       if (result) {
         task.status = 'completed'
@@ -481,7 +481,7 @@ export class UploadQueue {
             continue
           }
           if (task.uncertain)
-            throw new Error('暂未找到网盘登记结果，可稍后核对，或结束追踪。重新上传可能产生重复文件。')
+            throw new Error('暂时无法确认文件是否已保存到网盘，可稍后核对结果。重新上传可能产生重复文件。')
         }
         const cid = parent?.remoteId ?? task.target
         if (!task.prepared) {

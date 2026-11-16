@@ -99,7 +99,7 @@ export default defineComponent({
 
       const details = state.value
       if (!details)
-        return <Empty class="mx-auto my-20" description="暂无影片信息，可能番号无法识别" size="2xl" />
+        return <Empty class="mx-auto my-20" description="未找到影片信息" size="2xl" />
 
       return (
         <Fragment key="details">

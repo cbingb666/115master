@@ -318,12 +318,12 @@ export const Unconfirmed = meta.story({
       const restart = (_id: string, acknowledged: boolean) => action.value = acknowledged ? '已确认重新上传' : '缺少确认'
       return { records, action, restart }
     },
-    template: '<UploadPanel :tasks="records" @restart="restart" @forget="action = \'已结束追踪\'" @retry="action = \'已核对结果\'" /><output>{{ action }}</output>',
+    template: '<UploadPanel :tasks="records" @restart="restart" @forget="action = \'已停止核对\'" @retry="action = \'已核对结果\'" /><output>{{ action }}</output>',
   }),
 })
 Unconfirmed.test('requires acknowledgement before restarting an unconfirmed upload', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByText('登记结果待核对', { exact: true })).toBeVisible()
+  await expect(canvas.getByText('上传结果待确认', { exact: true })).toBeVisible()
   await userEvent.click(canvas.getByRole('button', { name: '核对结果' }))
   await expect(canvas.getByRole('status')).toHaveTextContent('已核对结果')
   await userEvent.click(canvas.getByRole('button', { name: '重新上传' }))
@@ -334,9 +334,9 @@ Unconfirmed.test('requires acknowledgement before restarting an unconfirmed uplo
 })
 Unconfirmed.test('allows explicitly ending tracking without claiming the remote file was deleted', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('button', { name: '结束追踪' }))
+  await userEvent.click(canvas.getByRole('button', { name: '不再核对' }))
   await expect(canvas.getByText(/不会删除网盘文件/)).toBeVisible()
   await expect(canvas.getByRole('status')).toHaveTextContent('尚未操作')
-  await userEvent.click(canvas.getByRole('button', { name: '确认结束追踪' }))
-  await expect(canvas.getByRole('status')).toHaveTextContent('已结束追踪')
+  await userEvent.click(canvas.getByRole('button', { name: '确认不再核对' }))
+  await expect(canvas.getByRole('status')).toHaveTextContent('已停止核对')
 })

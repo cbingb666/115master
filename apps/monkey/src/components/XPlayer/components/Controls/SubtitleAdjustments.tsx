@@ -181,7 +181,7 @@ export default defineComponent({
           <div class="flex items-center gap-3 py-3">
             <div class="min-w-0 flex-1 space-y-1">
               <label for={`${id}-unified`} class={[styles.appearanceLabel, 'cursor-pointer']}>统一样式</label>
-              <p id={`${id}-unified-help`} class="ui-text-muted text-xs leading-5">{(appearance.value.unifiedStyle ?? defaultAppearance.unifiedStyle) ? '所有字幕使用下方设置，不保留原始排版和特效。' : '开启后，为所有字幕应用统一的外观设置。'}</p>
+              <p id={`${id}-unified-help`} class="ui-text-muted text-xs leading-5">使用下方外观设置，不保留字幕原有的排版和特效。</p>
             </div>
             <input
               id={`${id}-unified`}

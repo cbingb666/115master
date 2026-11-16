@@ -34,7 +34,7 @@ const loginProps = {
   logo: String,
   goto: String,
   verificationOnly: Boolean,
-  successMessage: { type: String, default: '认证已完成。' },
+  successMessage: { type: String, default: '' },
   onVerified: Function as PropType<(result: Api.AuthApi.Res.ApiResult) => void | Promise<void>>,
   onSuccess: { type: Function as PropType<(outcome: LoginOutcome) => void | Promise<void>>, required: true },
   createBinding: Function as PropType<(outcome: BindMobileOutcome, retry: () => void) => LoginBinding>,
@@ -829,8 +829,7 @@ export const LoginView = defineComponent({
       return (
         <div class="flex flex-col items-center gap-4 py-8 text-center">
           <div class="bg-success/15 text-success grid size-16 place-items-center rounded-full text-3xl">✓</div>
-          <p class="text-base-content font-medium">认证已完成</p>
-          {error.value ? <Alert /> : <p class="text-base-content/60 text-sm">{notice.value}</p>}
+          {error.value ? <Alert /> : notice.value && <p class="text-base-content/60 text-sm">{notice.value}</p>}
           {finishing.value && <span class="loading loading-spinner loading-md text-primary" />}
           {error.value && completed && (
             <Button color="primary" onClick={() => completed && finish(completed)}>重试</Button>
@@ -849,12 +848,11 @@ export const LoginView = defineComponent({
             {props.logo && <img class="size-11 rounded-xl" src={props.logo} alt="" />}
             <div>
               <p class="text-base-content font-semibold">115Master</p>
-              {!props.verificationOnly && <p class="text-base-content/45 text-xs">凭据只用于本次 115 官方登录请求</p>}
             </div>
           </div>
           <div class="mb-5">
             <h1 class="text-lg font-semibold" data-title>{title.value}</h1>
-            {(step.value === 'main' || (props.verificationOnly && step.value === 'captcha')) && (
+            {props.reason && (step.value === 'main' || (props.verificationOnly && step.value === 'captcha')) && (
               <p class="text-base-content/60 mt-1 text-sm">{props.reason}</p>
             )}
           </div>

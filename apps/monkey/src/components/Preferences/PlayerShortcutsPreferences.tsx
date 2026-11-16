@@ -108,8 +108,7 @@ export default defineComponent({
           return
         }
         void modal.alert({
-          title: '快捷键导入成功',
-          content: '已导入快捷键配置。',
+          title: '快捷键已导入',
         })
       }
       reader.readAsText(file)

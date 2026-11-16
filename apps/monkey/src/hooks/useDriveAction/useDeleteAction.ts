@@ -8,17 +8,18 @@ export function useDeleteAction() {
   const modal = useAppModal()
 
   /** 删除确认 */
-  async function deleteConfirm() {
+  async function deleteConfirm(count: number) {
     return modal.confirm({
-      title: '提示',
-      content: '确定删除吗？',
+      title: '删除文件',
+      content: `确定删除所选的 ${count} 项吗？`,
+      confirmText: '删除',
       confirmColor: 'error',
     })
   }
 
   /** 删除批量 */
   async function deleteBatch(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
-    const confirm = await deleteConfirm()
+    const confirm = await deleteConfirm(items.length)
     if (!confirm) {
       return Promise.resolve(false)
     }
@@ -36,7 +37,7 @@ export function useDeleteAction() {
     }
     else {
       await modal.alert({
-        title: '提示',
+        title: '删除失败',
         content: res.message,
       })
     }

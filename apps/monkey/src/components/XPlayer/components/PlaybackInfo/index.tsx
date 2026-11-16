@@ -334,7 +334,6 @@ export default defineComponent({
         return {
           kind: 'empty',
           title: '还没有打开视频',
-          description: '打开视频后，可以在这里查看播放信息。',
         }
       }
       const core = playerCore.value
@@ -342,7 +341,6 @@ export default defineComponent({
         return {
           kind: 'loading',
           title: '正在加载视频',
-          description: '加载完成后，播放信息会显示在这里。',
         }
       }
       return undefined
@@ -410,7 +408,7 @@ export default defineComponent({
                       )}
               </svg>
               <h3 class="text-base-content m-0 text-base font-semibold">{feedback.title}</h3>
-              <p class="text-base-content/70 mt-2 mb-0 max-w-xs text-sm leading-relaxed">{feedback.description}</p>
+              {feedback.description && <p class="text-base-content/70 mt-2 mb-0 max-w-xs text-sm leading-relaxed">{feedback.description}</p>}
             </div>
             {feedback.kind === 'error'
               ? (

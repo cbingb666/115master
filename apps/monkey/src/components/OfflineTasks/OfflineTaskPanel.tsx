@@ -279,7 +279,7 @@ const OfflineTaskPanel = defineComponent({
           {state === 'active' && task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
           {state === 'completed' && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
           {state === 'failed' && <p class="text-error mt-1 text-xs break-all">{task.statusText ?? '未提供失败原因。'}</p>}
-          {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">状态含义待确认，可在详情中查看原始值。</p>}
+          {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">暂时无法识别任务状态。</p>}
           {state !== 'completed' && (
             <div class="mt-2 flex flex-wrap gap-2">
               <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={() => details(task)}>查看详情</Button>

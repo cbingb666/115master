@@ -168,7 +168,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     if (cachedBytes + bytes > limit) {
       if (result.original)
         URL.revokeObjectURL(result.src)
-      return fallback(item, '原图预加载预算不足')
+      return fallback(item, '为限制内存占用，暂用预览图')
     }
     cache.set(key, { result, expires: Date.now() + CACHE_TTL, bytes })
     cachedBytes += bytes
@@ -186,7 +186,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     if (!Number.isFinite(size) || size <= 0 || size > MAX_BYTES)
       return preview('原图较大')
     if (!hasBudget(key, request.estimatedBytes, size))
-      return preview('原图预加载预算不足', false)
+      return preview('为限制内存占用，暂用预览图', false)
     if (!item.pc || paused || Date.now() < pausedUntil)
       return preview('原图请求已暂停')
     let download
@@ -205,7 +205,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     }
     signal.throwIfAborted()
     if (!hasBudget(key, request.estimatedBytes, size))
-      return preview('原图预加载预算不足', false)
+      return preview('为限制内存占用，暂用预览图', false)
     let src: string | undefined
     try {
       const href = new URL(download.url.url)
@@ -240,7 +240,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
       if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_PIXELS)
         return preview('原图尺寸超出安全范围')
       if (!hasBudget(key, bytes.byteLength, size))
-        return preview('原图预加载预算不足', false)
+        return preview('为限制内存占用，暂用预览图', false)
       src = URL.createObjectURL(new Blob([bytes], { type: metadata.mime }))
       return { result: { src, original: true }, bytes: bytes.byteLength, cacheable: true }
     }
