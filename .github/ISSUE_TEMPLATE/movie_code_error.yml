@@ -7,8 +7,7 @@ body:
     attributes:
       value: |
         > [!TIP]
-        > 前两个字段由脚本自动填入，使用 UTF-8 Base64 编码；解码后分别为原始文件名和实际提取结果。未提取到代码时，编码内容为“未识别”。
-        > Base64 不是加密，公开 issue 中的字段值可以还原。提交前请检查内容是否适合公开。
+        > 文件名和提取结果已自动转为 UTF-8 Base64，编码可还原，提交前请确认内容可公开。
   - type: textarea
     id: filename-base64
     attributes:
@@ -28,8 +27,8 @@ body:
   - type: input
     id: expected-code
     attributes:
-      label: 预期影片代码
-      description: 填写正确的影片代码；该名称不应提取代码时填写“不应识别”。
-      placeholder: IPX-853 或 不应识别
+      label: 预期影片代码（Base64）
+      description: 填写正确的影片代码，采用 Base64 格式；[去转换 Base64](https://devtool.tech/base64)
+      placeholder: 5aaC77yaQkJJLTE0Mg==
     validations:
       required: true
