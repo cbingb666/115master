@@ -1,6 +1,6 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
-import { defineComponent, onErrorCaptured } from 'vue'
+import { computed, defineComponent, onErrorCaptured } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
@@ -26,6 +26,7 @@ const App = defineComponent({
   name: 'App',
   setup() {
     const route = useRoute()
+    const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp')
 
     onErrorCaptured(() => {
       appLogger.error('Vue error captured')
@@ -41,9 +42,9 @@ const App = defineComponent({
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
-                {route.name !== 'mcp' && route.name !== 'video' && <TaskEntryDock />}
-                {route.name !== 'mcp' && <UploadHost />}
-                {route.name !== 'mcp' && <OfflineTaskHost />}
+                {showTasks.value && route.name !== 'video' && <TaskEntryDock />}
+                {showTasks.value && <UploadHost />}
+                {showTasks.value && <OfflineTaskHost />}
                 <DriveHistoryHost />
               </ToastContainer>
               {import.meta.env.DEV && route.name !== 'video' && (

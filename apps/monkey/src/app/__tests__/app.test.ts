@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { createApp, nextTick, reactive } from 'vue'
 
 const mocks = vi.hoisted(() => ({
   route: { name: 'drive' },
 }))
+mocks.route = reactive(mocks.route)
 
 vi.mock('vite-plugin-monkey/dist/client', () => ({
   GM_info: {
@@ -76,8 +77,8 @@ vi.mock('@/app/TaskEntryDock', async () => {
   return { default: defineComponent({ setup: () => () => h('div', { 'data-task-entry-dock': '' }) }) }
 })
 vi.mock('@/components/Uploads/UploadHost', async () => {
-  const { defineComponent } = await import('vue')
-  return { default: defineComponent({ setup: () => () => null }) }
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({ setup: () => () => h('div', { 'data-upload-host': '' }) }) }
 })
 vi.mock('@/components/OfflineTasks/OfflineTaskHost', async () => {
   const { defineComponent, h } = await import('vue')
@@ -129,16 +130,36 @@ it.each(['drive', 'video'])('mounts the offline task center on the %s page', (na
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).not.toBeNull()
+  expect(host.querySelector('[data-upload-host]')).not.toBeNull()
   expect(!!host.querySelector('[data-task-entry-dock]')).toBe(name !== 'video')
 })
 
-it('keeps the MCP page separate from the offline task center', () => {
-  mocks.route.name = 'mcp'
+it.each(['mcp', 'login'])('does not show task entries or task windows on the %s page', (name) => {
+  mocks.route.name = name
   const host = document.createElement('div')
   const app = createApp(App)
   app.mount(host)
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).toBeNull()
+  expect(host.querySelector('[data-upload-host]')).toBeNull()
   expect(host.querySelector('[data-task-entry-dock]')).toBeNull()
+})
+
+it('hides task entries and windows when returning to login and restores them after login', async () => {
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+
+  const tasks = () => host.querySelectorAll('[data-task-entry-dock], [data-upload-host], [data-offline-task-host]')
+  expect(tasks()).toHaveLength(3)
+
+  mocks.route.name = 'login'
+  await nextTick()
+  expect(tasks()).toHaveLength(0)
+
+  mocks.route.name = 'drive'
+  await nextTick()
+  expect(tasks()).toHaveLength(3)
 })
