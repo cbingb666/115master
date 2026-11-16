@@ -19,15 +19,16 @@ export function useFileFeedbackAction(active: MaybeRefOrGetter<boolean> = true) 
       return
     closeFeedback()
     const handle = modal.open({
-      title: '反馈错误',
+      label: '反馈错误',
       size: 'md',
       history: true,
       immersive: false,
+      inset: false,
       showConfirm: false,
       showCancel: false,
       confirmOnEnter: false,
       closeOnBackdrop: true,
-      content: () => <FileFeedback filename={filename} onSelect={() => handle.close()} />,
+      content: () => <FileFeedback filename={filename} onSelect={() => handle.close()} onClose={() => handle.close()} />,
     })
     current = handle
     void handle.closed.then(() => {

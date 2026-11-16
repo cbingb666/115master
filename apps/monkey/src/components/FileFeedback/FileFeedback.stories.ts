@@ -21,8 +21,8 @@ const meta = preview.meta({
     },
     template: `
       <Button @click="open = true">反馈错误</Button>
-      <Dialog :open="open" title="反馈错误" size="md" :immersive="false" close-on-backdrop @update:open="open = $event">
-        <FileFeedback v-bind="args" @select="open = false" />
+      <Dialog :open="open" label="反馈错误" size="md" :immersive="false" :inset="false" close-on-backdrop @update:open="open = $event">
+        <FileFeedback v-bind="args" @select="open = false" @close="open = false" />
       </Dialog>
     `,
   }),
@@ -41,6 +41,7 @@ Default.test('一级仅展示影片代码选项，选择后关闭弹窗并保留
   await expect(links).toHaveLength(1)
   const option = within(dialog).getByRole('link', { name: '影片代码提取错误' })
   await expect(option).toHaveAttribute('target', '_blank')
+  await expect(option).toHaveAccessibleDescription('在 GitHub 新标签页打开')
   const url = new URL(option.getAttribute('href')!)
   await expect(url.origin).toBe('https://github.com')
   await expect(url.searchParams.get('template')).toBe('movie_code_error.yml')
@@ -52,6 +53,10 @@ Default.test('一级仅展示影片代码选项，选择后关闭弹窗并保留
   await userEvent.keyboard('{Enter}')
   await waitFor(() => expect(screen.queryByRole('dialog', { name: '反馈错误' })).not.toBeInTheDocument())
   await waitFor(() => expect(trigger).toHaveFocus())
+  await userEvent.click(trigger)
+  const reopened = await screen.findByRole('dialog', { name: '反馈错误' })
+  await userEvent.click(within(reopened).getByRole('button', { name: '关闭反馈' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '反馈错误' })).not.toBeInTheDocument())
 })
 
 LongName.test('窄屏完整展示长名称，Escape 关闭反馈弹窗', async ({ canvasElement }) => {
