@@ -29,6 +29,10 @@ it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the bu
     expect(frequency.structuredContent).toMatchObject({ result: { business: { phase: 'normal', active: 0, intervalMs: 1500, writeIntervalMs: 3000 }, auth: { intervalMs: 2000 } } })
     const status = await client.callTool({ name: 'auth_status', arguments: {} })
     expect(status.structuredContent).toMatchObject({ result: { authenticated: false, requestControl: { business: { phase: 'normal' } } } })
+    const unspecified = await client.callTool({ name: 'auth_login', arguments: {} })
+    expect(unspecified.isError).toBe(true)
+    expect(unspecified).not.toHaveProperty('structuredContent.result')
+    expect(tools.find(tool => tool.name === 'auth_login')?.inputSchema.required).toContain('method')
     const login = await client.callTool({ name: 'auth_login', arguments: { method: 'page' } })
     const result = (login.structuredContent as Record<string, unknown>)?.result as { url: string }
     expect(result.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#/)

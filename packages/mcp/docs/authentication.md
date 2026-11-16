@@ -1,5 +1,11 @@
 # 登录与凭据管理
 
+## 在 MCP 客户端选择登录方式
+
+助手每次发起登录前，都必须先询问本次使用独立登录页（`page`），还是从已安装 115Master 的浏览器导入登录态（`bridge`）。等待用户明确选择后，助手才能调用 `auth_login` 并提供浏览器链接。登录失效后重新登录也需要再次询问，不能自动沿用上次选择。
+
+`auth_login` 的 `method` 参数为必填项，无默认值。CLI 的 `login` 命令仍默认使用 `page`。
+
 ## 独立登录页
 
 运行 `115master-mcp login --method page`，或者在 MCP 客户端调用 `auth_login`，参数为 `{"method":"page"}`。
@@ -71,7 +77,7 @@ MCP 客户端也无需追加网络参数，调用 `auth_login`，参数 `{"metho
 - `auth_status` / `115master-mcp status`：检查保存的会话，返回登录状态，不返回 Cookie。
 - `auth_verify`：遇到 `action: "verify"` 时打开已有会话的点选验证码页。完成后先核对原操作结果，再决定是否重试。
 - `auth_logout` / `115master-mcp logout`：清除 MCP 本机凭据，不调用 115 远程退出，不影响浏览器登录。
-- `action: "relogin"`：重新调用 `auth_login`。
+- `action: "relogin"`：再次询问用户本次登录方式，明确选择后调用 `auth_login`。
 
 CLI 的 `status` 默认以可读格式显示登录状态、账号 ID、在线验证结果及数据目录。未登录时提供两种登录命令；无法连接 115 或读取凭据时显示“无法确认”，不将网络错误当作退出，也不清除凭据。
 

@@ -54,7 +54,7 @@ export function createApplication(options: ServerOptions) {
 
   function createServer() {
     const server = new McpServer({ name: '115master-mcp', version: '0.1.0' }, {
-      instructions: '115 网盘工具。先调用 auth_status 检查登录；需要登录时调用 auth_login 并让用户打开返回的浏览器链接。不要向用户索取 Cookie 或密码。上传前由用户通过 --upload-root 配置本地目录。保存到 MCP 主机使用 files_download_to，须配置 --download-root；用 downloads_status 等待 completed 且 verified=true 后才报告完成。下载链接仅限 MCP 主机访问。遵守 retryAfterSeconds / resumeAt，冷却期间使用 request_status 查询本地状态，不要通过切换工具或重新登录绕过暂停。写操作失败时先核对结果，避免自动重复执行。分页按 pagination.next 按需继续，hasMore=null 或 truncated=true 不代表已获取全部数据。',
+      instructions: '115 网盘工具。先调用 auth_status 检查登录。每次发起登录（包括登录失效后重新登录）前，必须先询问用户本次选择独立登录页（page）还是从已安装 115Master 的浏览器导入登录态（bridge），等待用户明确选择后才调用 auth_login，并让用户打开返回的浏览器链接。不得自行选择或沿用上次的登录方式。不要向用户索取 Cookie 或密码。上传前由用户通过 --upload-root 配置本地目录。保存到 MCP 主机使用 files_download_to，须配置 --download-root；用 downloads_status 等待 completed 且 verified=true 后才报告完成。下载链接仅限 MCP 主机访问。遵守 retryAfterSeconds / resumeAt，冷却期间使用 request_status 查询本地状态，不要通过切换工具或重新登录绕过暂停。写操作失败时先核对结果，避免自动重复执行。分页按 pagination.next 按需继续，hasMore=null 或 truncated=true 不代表已获取全部数据。',
     })
     for (const tool of tools) {
       if (options.readOnly && !tool.readOnly)
@@ -130,8 +130,8 @@ export function createApplication(options: ServerOptions) {
       })
     }
     server.registerTool('auth_login', {
-      description: '发起登录；page 使用本机独立登录页，bridge 从已安装 115Master 的浏览器导入登录态，默认自动选择局域网地址和端口，可在同一局域网的另一台设备打开。无可用局域网地址时使用本机回环地址。请用户打开返回的链接。',
-      inputSchema: z.object({ method: z.enum(['page', 'bridge']).default('page') }).strict(),
+      description: '发起登录。每次调用前（包括重新登录）必须询问并等待用户明确选择本次登录方式，不得自行选择或沿用上次选择。page 使用本机独立登录页；bridge 从已安装 115Master 的浏览器导入登录态，默认自动选择局域网地址和端口，可在同一局域网的另一台设备打开。无可用局域网地址时使用本机回环地址。请用户打开返回的链接。',
+      inputSchema: z.object({ method: z.enum(['page', 'bridge']).describe('用户本次明确选择的登录方式；每次登录前均须询问，无默认值。') }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }, async ({ method }) => {
       try {
