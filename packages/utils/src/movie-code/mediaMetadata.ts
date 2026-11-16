@@ -30,6 +30,13 @@ export function cleanFilename(filename: string): string | null {
   return result
 }
 
+/** 画质标签后的宽高参数不是影片代码，单独的数字候选不受影响。 */
+export function isResolutionMetadata({ prefix, serial, rest }: { prefix: string, serial: string, rest: string }): boolean {
+  return metadataCategories.quality.includes(prefix.toLowerCase())
+    && /^\d{3,4}$/.test(serial)
+    && /^[-_\s]+\d{3,4}(?![a-z\d])/i.test(rest)
+}
+
 const leadingTagPattern = /^(?:[\s@]+|\[([^\]]*)\]|【([^】]*)】)/
 
 /** 只跳过不含编号的标签与词典中明确的媒体标签，保留前置番号。 */

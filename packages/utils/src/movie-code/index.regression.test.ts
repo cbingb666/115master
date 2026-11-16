@@ -151,6 +151,21 @@ describe('欧美发行格式与番号的区分', () => {
   })
 })
 
+describe('画质标签与分辨率', () => {
+  it.each([
+    { scenario: '画质后的宽高和帧率不作为番号', filename: 'sample-hd_1920_1080_30fps.mp4', expected: null },
+    { scenario: '大写画质标签与连字符宽高', filename: 'sample-FHD-1920-1080.mp4', expected: null },
+    { scenario: '紧凑画质标签与宽高', filename: 'sample-uhd3840_2160.mp4', expected: null },
+    { scenario: '空格分隔的画质标签与宽高', filename: 'sample HD 1920 1080.mp4', expected: null },
+    { scenario: '跳过媒体参数继续寻找真实番号', filename: 'hd_1920_1080_30fps_ABP-123.mp4', expected: 'ABP-123' },
+    { scenario: '未知系列后的数字不按宽高过滤', filename: 'ABCDE_1920_1080.mp4', expected: 'ABCDE-1920' },
+    { scenario: '没有后续高度的候选保持既有识别', filename: 'HD-1920.mp4', expected: 'HD-1920' },
+    { scenario: '高度后的字母不是尺寸参数', filename: 'HD_1920_1080title.mp4', expected: 'HD-1920' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
 describe('相机和录制名称', () => {
   it.each(['IMG_', 'DSC_', 'DSCN', 'DSCF', 'MVI_'])('%s 相机编号不作为番号', (prefix) => {
     expect(getAvNumber(`site99.la@${prefix}4847.JPG`)).toBeNull()
