@@ -1,7 +1,8 @@
 name: 影片代码提取错误
 description: 反馈文件或文件夹名称中的影片代码提取结果有误。
-title: '[影片代码提取错误]'
-labels: [bug]
+title: 影片代码提取错误
+labels: ['bug:movie-code']
+type: Bug
 body:
   - type: markdown
     attributes:

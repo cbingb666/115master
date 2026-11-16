@@ -29,7 +29,9 @@ describe('影片代码提取错误反馈链接', () => {
         expect(template).toContain(`id: ${key}`)
     }
     expect(template).toContain('id: expected-code')
-    expect(template).toMatch(/title:\s*["']?\[影片代码提取错误\]/)
+    expect(template).toMatch(/^title: 影片代码提取错误$/m)
+    expect(template).toContain('bug:movie-code')
+    expect(template).toMatch(/^type: Bug$/m)
     expect(template).toContain('UTF-8 Base64')
     expect(template).toContain('编码可还原')
     expect(template).toContain('内容可公开')
