@@ -1,6 +1,6 @@
 import type { PlayerContext } from './usePlayerProvide'
 import { useActiveElement, useDebounceFn, useElementHover, useEventListener, useThrottleFn } from '@vueuse/core'
-import { computed, onUnmounted, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, shallowReactive, shallowRef, watch } from 'vue'
 
 /** 延迟隐藏控制栏时间 */
 const DELAY_HIDE_CONTROLS_TIME = 1000
@@ -32,6 +32,13 @@ export function useControls(ctx: PlayerContext) {
 
   /** 控制栏是否显示 */
   const visible = shallowRef(true)
+  const layerVisible = shallowReactive({ header: false, bar: false })
+  /** 头部和底部控制栏均完成退场。 */
+  const fullyHidden = computed(() => !visible.value && !layerVisible.header && !layerVisible.bar)
+
+  function setLayerVisible(layer: 'header' | 'bar', value: boolean) {
+    layerVisible[layer] = value
+  }
 
   /** 是否正在拖拽进度条 */
   const isDragging = shallowRef(false)
@@ -210,6 +217,8 @@ export function useControls(ctx: PlayerContext) {
 
   return {
     visible,
+    fullyHidden,
+    setLayerVisible,
     mainRef,
     active,
     keyboard,

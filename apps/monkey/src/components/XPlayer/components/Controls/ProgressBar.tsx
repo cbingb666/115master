@@ -5,8 +5,11 @@ import ThumbnailDebugRuler from './ThumbnailDebugRuler'
 
 export default defineComponent({
   name: 'ProgressBar',
+  props: {
+    immersive: Boolean,
+  },
 
-  setup() {
+  setup(props) {
     const { progressBar, playerCore, rootProps } = usePlayerContext()
 
     /** 缩略图组件引用 */
@@ -40,27 +43,31 @@ export default defineComponent({
 
     /** 将 thumbnailRef 传递给 hook */
     watch(thumbnailRef, (newRef) => {
-      setThumbnailRef(newRef)
+      if (!props.immersive)
+        setThumbnailRef(newRef)
     }, { immediate: true })
 
     return () => (
       <div
-        class="relative hidden data-[canplay=true]:block"
+        class={['hidden data-[canplay=true]:block', props.immersive ? 'ui-z-elevated pointer-events-none absolute inset-x-0 bottom-0' : 'relative']}
+        aria-hidden={props.immersive || undefined}
         data-dragging={isDragging.value}
         data-canplay={canplay.value}
       >
         {/* 进度条外容器 */}
         <div
-          ref={progressBarWrapperRef}
+          ref={props.immersive ? undefined : progressBarWrapperRef}
           data-app-player-progress-track=""
-          class="relative flex h-10 cursor-pointer items-center"
-          onMousedown={handleBarWrapperMouseDown}
-          onMouseenter={handleBarWrapperMouseEnter}
-          onMousemove={handleBarWrapperMouseMove}
-          onMouseleave={handleBarWrapperMouseLeave}
+          class={['relative flex items-center', props.immersive ? 'h-1' : 'h-10 cursor-pointer']}
+          {...(!props.immersive && {
+            onMousedown: handleBarWrapperMouseDown,
+            onMouseenter: handleBarWrapperMouseEnter,
+            onMousemove: handleBarWrapperMouseMove,
+            onMouseleave: handleBarWrapperMouseLeave,
+          })}
         >
           {/* 进度条内容器 */}
-          <div class="relative h-2 w-full overflow-hidden rounded-full bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md">
+          <div class={['relative w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md', props.immersive ? 'h-1 rounded-none' : 'h-2 rounded-full']}>
             {/* 拖动与跳转期间保持目标进度，交接后跟随播放位置。 */}
             <div
               data-app-player-progress-value=""
@@ -71,21 +78,23 @@ export default defineComponent({
             />
             {/* 预览进度 */}
             <div
-              v-show={isPreviewVisible.value && !isPositionPending.value}
+              v-show={!props.immersive && isPreviewVisible.value && !isPositionPending.value}
               class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
               style={{ transform: `scaleX(${previewProgress.value / 100})` }}
             />
           </div>
         </div>
-        {rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
+        {!props.immersive && rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
         {/* 缩略图预览 */}
-        <Thumbnail
-          ref={thumbnailRef}
-          visible={isPreviewVisible.value || isDragging.value}
-          position={isDragging.value ? dragProgress.value : previewProgress.value}
-          time={previewTime.value}
-          progressBarWidth={progressBarWidth.value}
-        />
+        {!props.immersive && (
+          <Thumbnail
+            ref={thumbnailRef}
+            visible={isPreviewVisible.value || isDragging.value}
+            position={isDragging.value ? dragProgress.value : previewProgress.value}
+            time={previewTime.value}
+            progressBarWidth={progressBarWidth.value}
+          />
+        )}
       </div>
     )
   },

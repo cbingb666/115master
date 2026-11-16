@@ -1,5 +1,5 @@
 import type { SlotsType, VNodeChild } from 'vue'
-import { computed, defineComponent, shallowRef, Transition } from 'vue'
+import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import controlLayerStyles from './Controls.module.css'
@@ -26,9 +26,13 @@ export default defineComponent({
     const show = computed(() => {
       return controls.visible.value
     })
+    onMounted(() => controls.setLayerVisible('header', show.value))
+    onUnmounted(() => controls.setLayerVisible('header', false))
 
     return () => (
       <Transition
+        onBeforeEnter={() => controls.setLayerVisible('header', true)}
+        onAfterLeave={() => controls.setLayerVisible('header', false)}
         enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
         leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
         enterFromClass="opacity-0"

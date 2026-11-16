@@ -9,6 +9,7 @@ import BackButton from '@/pages/video/components/BackButton'
 import HeaderTags from '@/pages/video/components/HeaderInfo/HeaderTags'
 import HeaderInfo from '@/pages/video/components/HeaderInfo/index'
 import preview from '../../../../../.storybook/preview'
+import { EVENTS } from '../../events'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { usePlayerProvide } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '../../subtitleAppearance'
@@ -18,6 +19,7 @@ import Subtitle from '../Subtitle/index'
 import ControlBar from './ControlBar'
 import ControlHeader from './ControlHeader'
 import ControlMask from './ControlMask'
+import ImmersiveProgressBar from './ImmersiveProgressBar'
 import Controls from './index'
 
 const onlineSubtitleTitles = [
@@ -29,11 +31,11 @@ const onlineSubtitleTitles = [
   '山海之间.S01E02.English.SDH',
 ]
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean, playlistDrawer: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean, playlistDrawer: boolean, immersive: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false, playlistDrawer: false },
+  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false, playlistDrawer: false, immersive: false },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -43,7 +45,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     },
   },
   render: args => ({
-    components: { BackButton, Drawer, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle },
+    components: { BackButton, Drawer, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle, ImmersiveProgressBar },
     setup() {
       const modal = useModal()
       const router = createRouter({
@@ -186,7 +188,12 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         setPlaybackRate: (value: number) => { props.playbackRate = value },
         toggleMute: () => { core.muted = !core.muted },
         togglePlay: () => { core.paused = !core.paused },
-        seek: async (time: number) => { core.currentTime = time },
+        seek: async (time: number) => {
+          ctx.eventMitt.emit(EVENTS.SEEKING, ctx)
+          core.currentTime = time
+        },
+        skip: (value: number, isPercent = false) => core.seek(Math.min(core.duration, Math.max(0, isPercent ? value * core.duration : core.currentTime + value))),
+        play: async () => { core.paused = false },
         pause: async () => { core.paused = true },
         getRenderElement: () => null,
         init: async () => {},
@@ -194,6 +201,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         destroy: async () => {},
       })
       ctx.playerCore.value = core as unknown as NonNullable<PlayerContext['playerCore']['value']>
+      ctx.controls.visible.value = !args.immersive
       ctx.driver.switchDriver = async () => {}
       function active(value: boolean) {
         ctx.popupActive.value = value
@@ -218,6 +226,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
               <Subtitle />
               <ControlBar />
             </Controls>
+            <ImmersiveProgressBar />
             <template #drawer>
               <Drawer v-if="args.playlistDrawer" v-model:open="props.showPlaylist" :modal="false" label="播放列表" class="x-player-side-drawer">
                 <button @click="props.showPlaylist = false">关闭播放列表</button>
@@ -229,6 +238,11 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         <output aria-label="偏好入口" class="sr-only">{{ openedPreferences }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
         <output aria-label="字幕显示偏好" class="sr-only">字体大小 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
+        <div v-if="args.immersive" class="flex gap-2 p-4">
+          <button class="btn" @click="ctx.controls.visible.value = !ctx.controls.visible.value">{{ ctx.controls.visible.value ? '隐藏控制层' : '显示控制层' }}</button>
+          <button class="btn" @click="core.seek(core.duration / 2)">跳转到中间</button>
+          <span class="self-center text-neutral-content">方向键跳转，长按右方向键倍速播放</span>
+        </div>
         <div v-if="args.searchSession" class="flex flex-wrap gap-2 p-4">
           <button class="btn btn-sm" @click="ctx.rootProps.sources.value = []">重新获取视频源</button>
           <button class="btn btn-sm" @click="ctx.rootProps.subtitleSearchKey = 'next'; ctx.rootProps.subtitleSearchKeyword = '下一集'; ctx.rootProps.sources.value = []">切换视频</button>
@@ -239,6 +253,93 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
 })
 
 export const Default = meta.story({ name: '固定布局' })
+
+export const Immersive = meta.story({ name: '沉浸式进度提示', args: { immersive: true } })
+
+Immersive.test('沉浸式提示覆盖键盘跳转、长按倍速和通用 seek，控制层出现时隐藏', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const hint = () => canvasElement.querySelector<HTMLElement>('[data-app-player-immersive-progress]')
+  await expect(hint()).not.toBeVisible()
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', '5']) {
+    await fireEvent.keyDown(window, { key })
+    await waitFor(() => expect(hint()).toBeVisible())
+    await fireEvent.keyUp(window, { key })
+  }
+  await fireEvent.keyDown(window, { key: 'ArrowRight', repeat: true })
+  await waitFor(() => expect(canvas.getByLabelText('设置状态')).toHaveTextContent('倍速 15'))
+  await expect(hint()).toBeVisible()
+  await fireEvent.keyUp(window, { key: 'ArrowRight' })
+  await waitFor(() => expect(canvas.getByLabelText('设置状态')).toHaveTextContent('倍速 1'))
+  await fireEvent.click(canvas.getByRole('button', { name: '显示控制层' }))
+  await waitFor(() => expect(hint()).not.toBeVisible())
+  await waitFor(() => expect(canvas.getByRole('button', { name: '播放/暂停Space' })).toBeVisible())
+  await fireEvent.click(canvas.getByRole('button', { name: '隐藏控制层' }))
+  await waitFor(() => expect(canvasElement.querySelector('[data-app-player-progress]')).not.toBeInTheDocument())
+  await fireEvent.click(canvas.getByRole('button', { name: '跳转到中间' }))
+  await waitFor(() => expect(hint()).toBeVisible())
+  await waitFor(() => expect(hint()).not.toBeVisible(), { timeout: 2000 })
+})
+
+Immersive.test('沉浸式提示贴合可视区域底边并复用原进度条外观', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    for (const width of [1200, 390]) {
+      await page.viewport(width, 844)
+      await fireEvent.click(canvas.getByRole('button', { name: '跳转到中间' }))
+      const hint = canvasElement.querySelector<HTMLElement>('[data-app-player-immersive-progress]')!
+      await waitFor(() => expect(hint).toBeVisible())
+      const viewport = canvasElement.querySelector<HTMLElement>('[data-app-player-viewport]')!
+      const bounds = viewport.getBoundingClientRect()
+      await waitFor(() => expect(hint.getBoundingClientRect().bottom).toBeCloseTo(bounds.bottom, 1))
+      const bar = hint.getBoundingClientRect()
+      await expect(bar.left).toBeCloseTo(bounds.left, 0)
+      await expect(bar.right).toBeCloseTo(bounds.right, 0)
+      await expect(bar.bottom).toBeCloseTo(bounds.bottom, 0)
+      await expect(bar.height).toBe(4)
+      await expect(getComputedStyle(hint).pointerEvents).toBe('none')
+      const fill = hint.querySelector<HTMLElement>('[data-app-player-progress-value]')!
+      await waitFor(() => expect(fill.getBoundingClientRect().width).toBeCloseTo(bar.width / 2, 0))
+      const properties = ['backgroundColor', 'boxShadow', 'backdropFilter'] as const
+      const trackStyle = getComputedStyle(fill.parentElement!)
+      await expect(trackStyle.borderRadius).toBe('0px')
+      const appearance = properties.map(property => [property, trackStyle[property]] as const)
+      await fireEvent.click(canvas.getByRole('button', { name: '显示控制层' }))
+      const normalFill = canvasElement.querySelector<HTMLElement>('[data-app-player-progress] [data-app-player-progress-value]')!
+      const normalStyle = getComputedStyle(normalFill.parentElement!)
+      await expect(Number.parseFloat(normalStyle.height)).toBe(bar.height * 2)
+      for (const [property, value] of appearance)
+        await expect(value).toBe(normalStyle[property])
+      await fireEvent.click(canvas.getByRole('button', { name: '隐藏控制层' }))
+      await waitFor(() => expect(canvasElement.querySelector('[data-app-player-progress]')).not.toBeInTheDocument())
+    }
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
+})
+
+Immersive.test('沉浸式提示只接受控制层完全退场后的新操作', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const hint = canvasElement.querySelector<HTMLElement>('[data-app-player-immersive-progress]')!
+  const seek = canvas.getByRole('button', { name: '跳转到中间' })
+  await fireEvent.click(canvas.getByRole('button', { name: '显示控制层' }))
+  const progress = canvasElement.querySelector('[data-app-player-progress]')!
+  await waitFor(() => expect(canvas.getByRole('button', { name: '播放/暂停Space' })).toBeVisible())
+  await fireEvent.click(seek)
+  await expect(hint).not.toBeVisible()
+  await fireEvent.click(canvas.getByRole('button', { name: '隐藏控制层' }))
+  await expect(progress).toBeInTheDocument()
+  await fireEvent.click(seek)
+  await fireEvent.keyDown(window, { key: 'ArrowUp' })
+  await fireEvent.keyUp(window, { key: 'ArrowUp' })
+  await expect(hint).not.toBeVisible()
+  await waitFor(() => expect(progress).not.toBeInTheDocument())
+  await expect(hint).not.toBeVisible()
+  await fireEvent.click(seek)
+  await waitFor(() => expect(hint).toBeVisible())
+})
 
 Default.test('拖拽预览时隐藏整个播放器头部，松手后恢复', async ({ canvasElement }) => {
   const canvas = within(canvasElement)

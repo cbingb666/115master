@@ -7,6 +7,7 @@ import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
+import ImmersiveProgressBar from './components/Controls/ImmersiveProgressBar'
 import Controls from './components/Controls/index'
 import SourceWarning from './components/Controls/SourceWarning'
 import HUD from './components/HUD/HUD'
@@ -234,6 +235,7 @@ export default defineComponent({
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
+          <ImmersiveProgressBar />
           <HUD />
 
           {slots.overlay?.()}

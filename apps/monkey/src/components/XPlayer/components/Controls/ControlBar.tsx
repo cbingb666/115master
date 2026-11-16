@@ -1,4 +1,4 @@
-import { computed, defineComponent, shallowRef, Transition } from 'vue'
+import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
@@ -32,6 +32,8 @@ export default defineComponent({
     const show = computed(() => {
       return controls.visible.value
     })
+    onMounted(() => controls.setLayerVisible('bar', show.value))
+    onUnmounted(() => controls.setLayerVisible('bar', false))
 
     /** 播放上一集 */
     function handlePlayPrevious() {
@@ -45,6 +47,8 @@ export default defineComponent({
 
     return () => (
       <Transition
+        onBeforeEnter={() => controls.setLayerVisible('bar', true)}
+        onAfterLeave={() => controls.setLayerVisible('bar', false)}
         enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
         leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
         enterFromClass="opacity-0"
