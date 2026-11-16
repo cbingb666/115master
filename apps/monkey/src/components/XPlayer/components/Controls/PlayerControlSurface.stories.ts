@@ -1,7 +1,6 @@
 import { Button } from '@115master/ui'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import preview from '../../../../../.storybook/preview'
 import PlayIcon from '../PlayIcon'
@@ -25,38 +24,38 @@ export const PlayerControls = meta.story({
   name: '播放器控制栏',
   render: () => ({
     components: { Button, Icon, PlayIcon, PlayerControlSurface },
-    setup: () => ({ I, controlStyles, action: ref('未操作') }),
+    setup: () => ({ I, action: ref('未操作') }),
     template: `
       <div class="flex min-h-72 items-end gap-4 rounded-3xl bg-neutral p-8">
         <PlayerControlSurface data-app-player-surface="episodes">
           <Button variant="ghost" shape="circle" disabled aria-label="上一集" @click="action = '上一集'">
-            <Icon :name="I.PREV" :class="controlStyles.btn.icon" />
+            <Icon :name="I.PREV" class="size-7" />
           </Button>
           <Button variant="ghost" shape="circle" aria-label="暂停" @click="action = '暂停'">
-            <PlayIcon :paused="false" :class="controlStyles.btn.icon" />
+            <PlayIcon :paused="false" class="size-7" />
           </Button>
           <Button variant="ghost" shape="circle" aria-label="下一集" @click="action = '下一集'">
-            <Icon :name="I.NEXT" :class="controlStyles.btn.icon" />
+            <Icon :name="I.NEXT" class="size-7" />
           </Button>
         </PlayerControlSurface>
         <PlayerControlSurface data-app-player-surface="volume">
           <Button data-app-player-control="volume" variant="ghost" shape="circle" aria-label="音量">
-            <Icon :name="I.VOLUME_UP" :class="controlStyles.btn.icon" />
+            <Icon :name="I.VOLUME_UP" class="size-7" />
           </Button>
           <input aria-label="音量" type="range" class="range app-range-2xs range-primary mx-2 w-24" value="60">
         </PlayerControlSurface>
         <PlayerControlSurface data-app-player-surface="audio-track">
           <Button variant="ghost" shape="circle" disabled aria-label="音轨">
-            <Icon :name="I.AUDIO_TRACK" :class="controlStyles.btn.icon" />
+            <Icon :name="I.AUDIO_TRACK" class="size-7" />
           </Button>
         </PlayerControlSurface>
         <PlayerControlSurface data-app-player-surface="playlist">
           <Button variant="ghost" shape="circle" aria-label="播放列表" @click="action = '播放列表'">
-            <Icon :name="I.PLAYLIST" :class="controlStyles.btn.icon" />
+            <Icon :name="I.PLAYLIST" class="size-7" />
           </Button>
         </PlayerControlSurface>
         <PlayerControlSurface data-app-player-surface="quality">
-          <Button variant="ghost" size="sm" :class="controlStyles.btnText.root" @click="action = '画质'">画质</Button>
+          <Button variant="ghost" size="sm" class="rounded-full text-base font-semibold no-underline hover:no-underline!" @click="action = '画质'">画质</Button>
         </PlayerControlSurface>
         <output class="text-neutral-content" aria-label="最近操作">{{ action }}</output>
       </div>

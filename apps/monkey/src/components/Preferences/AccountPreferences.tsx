@@ -7,7 +7,6 @@ import { I, Icon } from '@/icons'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
-import { preferenceStyles } from './preferenceStyles'
 
 const AccountPreferences = defineComponent({
   name: 'AccountPreferences',
@@ -54,10 +53,10 @@ const AccountPreferences = defineComponent({
 
       if (!data) {
         return (
-          <div class={preferenceStyles.page}>
+          <div class="flex flex-col gap-7">
             <section>
-              <h3 class={preferenceStyles.sectionTitle}>账号信息</h3>
-              <div class={preferenceStyles.group}>
+              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">账号信息</h3>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                 <div class="flex min-h-40 flex-col items-center justify-center gap-3 py-5 text-center">
                   {user.isLoading
                     ? (
@@ -96,11 +95,11 @@ const AccountPreferences = defineComponent({
         && [capacity.all_total, capacity.all_use, capacity.all_remain].every(item => item && isNonNegativeNumber(item.size))
 
       return (
-        <div class={[preferenceStyles.page, 'min-h-full']} data-account-preferences>
+        <div class="flex min-h-full flex-col gap-7" data-account-preferences>
           <section>
-            <h3 class={preferenceStyles.sectionTitle}>账号信息</h3>
-            <dl class={preferenceStyles.group}>
-              <div class={preferenceStyles.row}>
+            <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">账号信息</h3>
+            <dl class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+              <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
                 <dt class="sr-only">账号</dt>
                 <dd class="flex min-w-0 items-center gap-3">
                   <Image
@@ -117,17 +116,17 @@ const AccountPreferences = defineComponent({
                   <p class="text-base-content min-w-0 truncate text-sm">{displayName || '115 用户'}</p>
                 </dd>
               </div>
-              <div class={preferenceStyles.row}>
-                <dt class={preferenceStyles.label}>UID</dt>
+              <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                <dt class="text-base-content min-w-0 flex-1 text-sm">UID</dt>
                 <dd class="text-base-content min-w-0 truncate text-right text-sm tabular-nums">{uid}</dd>
               </div>
-              <div class={preferenceStyles.row}>
-                <dt class={preferenceStyles.label}>会员状态</dt>
+              <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                <dt class="text-base-content min-w-0 flex-1 text-sm">会员状态</dt>
                 <dd class="text-base-content min-w-0 text-right text-sm">{membership}</dd>
               </div>
               {vip?.is_vip && !vip.is_forever && vip.expire_str && (
-                <div class={preferenceStyles.row}>
-                  <dt class={preferenceStyles.label}>会员到期</dt>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <dt class="text-base-content min-w-0 flex-1 text-sm">会员到期</dt>
                   <dd class="text-base-content min-w-0 truncate text-right text-sm tabular-nums">{vip.expire_str}</dd>
                 </div>
               )}
@@ -135,8 +134,8 @@ const AccountPreferences = defineComponent({
           </section>
 
           <section aria-label="网盘容量">
-            <h3 class={preferenceStyles.sectionTitle}>网盘容量</h3>
-            <div class={preferenceStyles.group}>
+            <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">网盘容量</h3>
+            <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
               {capacityReady && capacity
                 ? (
                     <div class="py-3">
@@ -160,7 +159,7 @@ const AccountPreferences = defineComponent({
                     </div>
                   )
                 : (
-                    <div class={preferenceStyles.row}>
+                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
                       <span class="ui-text-muted text-sm" role="status">{space.isLoading ? '加载中…' : '暂不可用'}</span>
                       {!space.isLoading && (
                         <Button size="sm" variant="ghost" class="sm:rounded-lg" aria-label="重新加载网盘容量" onClick={() => space.execute()}>

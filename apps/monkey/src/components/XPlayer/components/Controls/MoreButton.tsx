@@ -4,7 +4,6 @@ import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, useId, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import { canSwitchAudioTrack } from './audioTrack'
 import AudioTrackSettings from './AudioTrackSettings'
@@ -199,7 +198,7 @@ export default defineComponent({
           >
             <Icon
               name={I.MORE}
-              class={controlStyles.btn.icon}
+              class="size-7"
               aria-hidden="true"
             />
           </Button>

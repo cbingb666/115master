@@ -4,7 +4,6 @@ import { Button } from '@115master/ui'
 import { computed, defineComponent, Fragment } from 'vue'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { Icon } from '@/icons'
-import { clsx } from '@/utils/clsx'
 
 export default defineComponent({
   name: 'FileActionMenu',
@@ -17,15 +16,9 @@ export default defineComponent({
       .map(group => group.filter(action => action.id !== 'top'))
       .filter(group => group.length > 0))
 
-    const styles = clsx({
-      root: 'flex items-center',
-      item: 'flex items-center',
-      icon: 'size-7',
-    })
-
     return () => (
       <PlayerControlSurface>
-        <ul class={styles.root}>
+        <ul class="flex items-center">
           {groups.value.map((group, index) => (
             <Fragment key={group.map(action => action.id).join(':')}>
               {index > 0
@@ -36,7 +29,7 @@ export default defineComponent({
               {group.map(action => (
                 <li
                   key={action.id}
-                  class={styles.item}
+                  class="flex items-center"
                   title={action.disabled ? action.disabledReason : undefined}
                 >
                   <Button
@@ -48,7 +41,7 @@ export default defineComponent({
                     disabled={action.disabled}
                     onClick={() => action.onAction(props.ctx)}
                   >
-                    <Icon name={action.icon} class={[styles.icon, !action.disabled && action.iconColor]} />
+                    <Icon name={action.icon} class={['size-7', !action.disabled && action.iconColor]} />
                   </Button>
                 </li>
               ))}

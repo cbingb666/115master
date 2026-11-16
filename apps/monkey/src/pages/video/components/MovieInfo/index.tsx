@@ -13,7 +13,6 @@ import {
   watch,
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
-import { clsx } from '@/utils/clsx'
 import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import CopyButton from './components/CopyButton'
 import 'photoswipe/style.css'
@@ -24,69 +23,6 @@ export default defineComponent({
     movieInfos: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
   setup(props) {
-    const styles = clsx({
-      // 容器样式
-      container: {
-        main: 'relative flex flex-col',
-        content: 'flex flex-col gap-8',
-      },
-      // Tab 样式
-      tabs: {
-        container: 'tabs tabs-border absolute top-0 right-0',
-        item: 'tab',
-        active: 'tab-active',
-      },
-      // Skeleton
-      skeleton: {
-        title: 'skeleton h-14 w-4/5',
-        avatar: 'skeleton h-15 w-15 shrink-0 rounded-full',
-        name: 'skeleton h-4 w-20',
-        contentLine: 'skeleton h-4 w-xs',
-      },
-      // 状态样式
-      states: {
-        error: 'mx-auto my-20',
-        empty: 'mx-auto my-20',
-      },
-      // 头部样式
-      header: {
-        container: 'mb-6',
-        title: 'text-base-content pr-36 text-xl font-bold break-words break-all',
-        titleText: '',
-      },
-      // 演员
-      actors: {
-        container: 'flex flex-wrap gap-2',
-        item: 'relative w-fit',
-        content: 'flex w-full items-center gap-3 no-underline',
-        avatarWrapper: 'avatar relative',
-        avatarContainer: 'w-18 rounded-full',
-        avatarImage: 'rounded-full',
-        name: 'text-base-content pr-2 text-base',
-        sexBadge: {
-          base: 'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
-          female: 'bg-secondary/80',
-          male: 'bg-primary/80',
-        },
-      },
-      // 内容样式
-      content: {
-        container: 'flex flex-col gap-3',
-        item: 'flex gap-2 text-sm',
-        label: 'text-base-content/50 min-w-10',
-        value: 'flex flex-wrap items-center gap-2',
-        link: 'link',
-        badge: 'badge badge-neutral rounded-full',
-      },
-      // 缩略图样式
-      thumbnails: {
-        container:
-          'grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9',
-        item: 'aspect-square overflow-hidden hover:opacity-80',
-        image: 'size-full object-cover',
-      },
-    })
-
     const movieInfoThumb = ref<HTMLElement | null>(null)
     const lightbox = shallowRef<PhotoSwipeLightbox | null>(null)
     usePhotoSwipeMotion(lightbox)
@@ -126,7 +62,7 @@ export default defineComponent({
       if (error.value) {
         return (
           <ErrorStatusFeedback
-            class={styles.states.error}
+            class="mx-auto my-20"
             error={error.value}
             title="影片信息错误"
             detailLabel="查看影片信息错误"
@@ -137,23 +73,23 @@ export default defineComponent({
       if (isLoading.value) {
         return (
           <Fragment key="loading">
-            <div class={styles.header.container}>
-              <div class={styles.header.title}>
-                <div class={styles.skeleton.title} />
+            <div class="mb-6">
+              <div class="text-base-content pr-36 text-xl font-bold break-words break-all">
+                <div class="skeleton h-14 w-4/5" />
               </div>
             </div>
-            <div class={styles.actors.container}>
-              <div class={styles.actors.item}>
-                <div class={styles.actors.content}>
-                  <div class={styles.skeleton.avatar} />
-                  <div class={styles.skeleton.name} />
+            <div class="flex flex-wrap gap-2">
+              <div class="relative w-fit">
+                <div class="flex w-full items-center gap-3 no-underline">
+                  <div class="skeleton h-15 w-15 shrink-0 rounded-full" />
+                  <div class="skeleton h-4 w-20" />
                 </div>
               </div>
             </div>
-            <div class={styles.content.container}>
+            <div class="flex flex-col gap-3">
               {Array.from({ length: 7 }, (_, i) => (
-                <div key={i} class={styles.content.item}>
-                  <div class={styles.skeleton.contentLine} />
+                <div key={i} class="flex gap-2 text-sm">
+                  <div class="skeleton h-4 w-xs" />
                 </div>
               ))}
             </div>
@@ -163,44 +99,44 @@ export default defineComponent({
 
       const details = state.value
       if (!details)
-        return <Empty class={styles.states.empty} description="暂无影片信息，可能番号无法识别" size="2xl" />
+        return <Empty class="mx-auto my-20" description="暂无影片信息，可能番号无法识别" size="2xl" />
 
       return (
         <Fragment key="details">
           {/* header */}
           <div
             key={activeSource.value}
-            class={styles.header.container}
+            class="mb-6"
           >
             {/* 标题 */}
-            <div class={styles.header.title}>
-              <span class={styles.header.titleText}>{details.title}</span>
+            <div class="text-base-content pr-36 text-xl font-bold break-words break-all">
+              <span>{details.title}</span>
             </div>
           </div>
           {/* 演员列表 */}
-          <div class={styles.actors.container}>
+          <div class="flex flex-wrap gap-2">
             {details.actors?.map(actor => (
               <div
                 key={actor.name}
-                class={styles.actors.item}
+                class="relative w-fit"
               >
                 {actor.url
                   ? (
                       <a
-                        class={styles.actors.content}
+                        class="flex w-full items-center gap-3 no-underline"
                         href={actor.url}
                         target="_blank"
                       >
-                        <div class={styles.actors.avatarWrapper}>
-                          <div class={styles.actors.avatarContainer}>
+                        <div class="avatar relative">
+                          <div class="w-18 rounded-full">
                             <Image src={actor.face || DEFAULT_AVATAR} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (
                                 <span
                                   class={[
-                                    styles.actors.sexBadge.base,
-                                    actor.sex === 1 ? styles.actors.sexBadge.female : styles.actors.sexBadge.male,
+                                    'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
+                                    actor.sex === 1 ? 'bg-secondary/80' : 'bg-primary/80',
                                   ]}
                                 >
                                   {actor.sex === 1 ? '♀' : '♂'}
@@ -208,21 +144,21 @@ export default defineComponent({
                               )
                             : null}
                         </div>
-                        <span class={styles.actors.name}>{actor.name}</span>
+                        <span class="text-base-content pr-2 text-base">{actor.name}</span>
                       </a>
                     )
                   : (
-                      <div class={styles.actors.content}>
-                        <div class={styles.actors.avatarWrapper}>
-                          <div class={styles.actors.avatarContainer}>
+                      <div class="flex w-full items-center gap-3 no-underline">
+                        <div class="avatar relative">
+                          <div class="w-18 rounded-full">
                             <Image src={actor.face || DEFAULT_AVATAR} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (
                                 <span
                                   class={[
-                                    styles.actors.sexBadge.base,
-                                    actor.sex === 1 ? styles.actors.sexBadge.female : styles.actors.sexBadge.male,
+                                    'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
+                                    actor.sex === 1 ? 'bg-secondary/80' : 'bg-primary/80',
                                   ]}
                                 >
                                   {actor.sex === 1 ? '♀' : '♂'}
@@ -230,21 +166,21 @@ export default defineComponent({
                               )
                             : null}
                         </div>
-                        <span class={styles.actors.name}>{actor.name}</span>
+                        <span class="text-base-content pr-2 text-base">{actor.name}</span>
                       </div>
                     )}
               </div>
             ))}
           </div>
           {/* content */}
-          <div class={styles.content.container}>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 番号 '}</span>
-              <span class={styles.content.value}>
+          <div class="flex flex-col gap-3">
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 番号 '}</span>
+              <span class="flex flex-wrap items-center gap-2">
                 <a
                   href={details.detailUrl}
                   target="_blank"
-                  class={styles.content.link}
+                  class="link"
                 >
                   {details.avNumber ?? '-'}
                 </a>
@@ -255,78 +191,78 @@ export default defineComponent({
                   : null}
               </span>
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 日期 '}</span>
-              <span class={styles.content.value}>{format.date(details.date) ?? '-'}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 日期 '}</span>
+              <span class="flex flex-wrap items-center gap-2">{format.date(details.date) ?? '-'}</span>
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 时长 '}</span>
-              <span class={styles.content.value}>{format.duration(details.duration) ?? '-'}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 时长 '}</span>
+              <span class="flex flex-wrap items-center gap-2">{format.duration(details.duration) ?? '-'}</span>
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 导演 '}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 导演 '}</span>
               {!details.director
                 ? (
-                    <span key={0} class={styles.content.value}>-</span>
+                    <span key={0} class="flex flex-wrap items-center gap-2">-</span>
                   )
                 : (
                     <span
                       key={1}
-                      class={styles.content.value}
+                      class="flex flex-wrap items-center gap-2"
                     >
                       {details.director.map(director => (
-                        <a key={director.name} href={director.url} target="_blank" class={styles.content.link}>{director.name}</a>
+                        <a key={director.name} href={director.url} target="_blank" class="link">{director.name}</a>
                       ))}
                     </span>
                   )}
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 片商 '}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 片商 '}</span>
               {!details.studio
                 ? (
-                    <span key={2} class={styles.content.value}>-</span>
+                    <span key={2} class="flex flex-wrap items-center gap-2">-</span>
                   )
                 : (
                     <span
                       key={3}
-                      class={styles.content.value}
+                      class="flex flex-wrap items-center gap-2"
                     >
                       {details.studio.map(studio => (
-                        <a key={studio.name} href={studio.url} target="_blank" class={styles.content.link}>{studio.name}</a>
+                        <a key={studio.name} href={studio.url} target="_blank" class="link">{studio.name}</a>
                       ))}
                     </span>
                   )}
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 系列 '}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 系列 '}</span>
               {!details.series
                 ? (
-                    <span key={4} class={styles.content.value}>-</span>
+                    <span key={4} class="flex flex-wrap items-center gap-2">-</span>
                   )
                 : (
                     <span
                       key={5}
-                      class={styles.content.value}
+                      class="flex flex-wrap items-center gap-2"
                     >
                       {details.series.map(serie => (
-                        <a key={serie.name} href={serie.url} target="_blank" class={styles.content.badge}>{serie.name}</a>
+                        <a key={serie.name} href={serie.url} target="_blank" class="badge badge-neutral rounded-full">{serie.name}</a>
                       ))}
                     </span>
                   )}
             </div>
-            <div class={styles.content.item}>
-              <span class={styles.content.label}>{' 类别 '}</span>
+            <div class="flex gap-2 text-sm">
+              <span class="text-base-content/50 min-w-10">{' 类别 '}</span>
               {!details.category
                 ? (
-                    <span key={6} class={styles.content.value}>-</span>
+                    <span key={6} class="flex flex-wrap items-center gap-2">-</span>
                   )
                 : (
                     <span
                       key={7}
-                      class={styles.content.value}
+                      class="flex flex-wrap items-center gap-2"
                     >
                       {details.category.map(category => (
-                        <a key={category.name} href={category.url} target="_blank" class={styles.content.badge}>{category.name}</a>
+                        <a key={category.name} href={category.url} target="_blank" class="badge badge-neutral rounded-full">{category.name}</a>
                       ))}
                     </span>
                   )}
@@ -335,12 +271,12 @@ export default defineComponent({
           {/* 缩略图 */}
           <div
             ref={movieInfoThumb}
-            class={styles.thumbnails.container}
+            class="grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9"
           >
             {details.preview?.map(item => (
               <a
                 key={item.thumbnail}
-                class={styles.thumbnails.item}
+                class="aspect-square overflow-hidden hover:opacity-80"
                 href={item.raw}
                 target="_blank"
               >
@@ -353,14 +289,14 @@ export default defineComponent({
     }
 
     return () => (
-      <div class={styles.container.main}>
-        <div class={styles.container.content}>
+      <div class="relative flex flex-col">
+        <div class="flex flex-col gap-8">
           {/* 源切换 Tab */}
-          <div class={styles.tabs.container}>
+          <div class="tabs tabs-border absolute top-0 right-0">
             <a
               class={[
-                styles.tabs.item,
-                activeSource.value === 'javDBState' ? styles.tabs.active : '',
+                'tab',
+                activeSource.value === 'javDBState' ? 'tab-active' : '',
               ]}
               onClick={() => activeSource.value = 'javDBState'}
             >
@@ -368,8 +304,8 @@ export default defineComponent({
             </a>
             <a
               class={[
-                styles.tabs.item,
-                activeSource.value === 'javBusState' ? styles.tabs.active : '',
+                'tab',
+                activeSource.value === 'javBusState' ? 'tab-active' : '',
               ]}
               onClick={() => activeSource.value = 'javBusState'}
             >

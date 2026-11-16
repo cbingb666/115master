@@ -11,7 +11,6 @@ import { I, Icon } from '@/icons'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
 import { usePreferencesDialog } from './dialog'
 import PlayerShortcutsPreferences from './PlayerShortcutsPreferences'
-import { preferenceStyles } from './preferenceStyles'
 
 export function usePlayerPreferencesDialog() {
   const open = usePreferencesDialog()
@@ -58,12 +57,12 @@ const PlayerPreferences = defineComponent({
     return () => (
       <div class="app-player-preferences flex min-h-0 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
+          <div class="app-field-soft flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
             <section>
-              <h3 class={preferenceStyles.sectionTitle}>控制</h3>
-              <div class={preferenceStyles.group}>
-                <div class={preferenceStyles.row}>
-                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">控制</h3>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
                     <span>自动播放</span>
                     <ResponsivePanel title="自动播放帮助" placement="bottom-start">
                       {{
@@ -98,8 +97,8 @@ const PlayerPreferences = defineComponent({
                 </div>
 
                 <div>
-                  <div class={preferenceStyles.row}>
-                    <span class={preferenceStyles.label}>自动播放下一集</span>
+                  <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                    <span class="text-base-content min-w-0 flex-1 text-sm">自动播放下一集</span>
                     <input
                       type="checkbox"
                       aria-label="自动播放下一集"
@@ -108,8 +107,8 @@ const PlayerPreferences = defineComponent({
                       onChange={event => preferences.value.autoPlayNext = (event.target as HTMLInputElement).checked}
                     />
                   </div>
-                  <label class={preferenceStyles.row}>
-                    <span class={[preferenceStyles.label, 'pl-4']}>倒计时</span>
+                  <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                    <span class="text-base-content min-w-0 flex-1 pl-4 text-sm">倒计时</span>
                     <Input
                       size="sm"
                       class="w-30 shrink-0 text-right tabular-nums"
@@ -136,8 +135,8 @@ const PlayerPreferences = defineComponent({
                 </div>
 
                 {NUMBERS.map(setting => (
-                  <label key={setting.key} class={preferenceStyles.row}>
-                    <span class={preferenceStyles.label}>{setting.label}</span>
+                  <label key={setting.key} class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                    <span class="text-base-content min-w-0 flex-1 text-sm">{setting.label}</span>
                     <Input
                       size="sm"
                       class="w-30 shrink-0 text-right tabular-nums"
@@ -157,10 +156,10 @@ const PlayerPreferences = defineComponent({
             </section>
 
             <section>
-              <h3 class={preferenceStyles.sectionTitle}>播放核心</h3>
-              <div class={preferenceStyles.group}>
-                <div class={preferenceStyles.row}>
-                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">播放核心</h3>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
                     <span>首选播放核心</span>
                     <ResponsivePanel title="播放核心帮助" placement="bottom-start">
                       {{
@@ -195,10 +194,10 @@ const PlayerPreferences = defineComponent({
             </section>
 
             <section>
-              <h3 class={preferenceStyles.sectionTitle}>预览图</h3>
-              <div class={preferenceStyles.group}>
-                <div class={preferenceStyles.row}>
-                  <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">预览图</h3>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
                     <span>预览画质</span>
                     <ResponsivePanel title="预览画质帮助" placement="bottom-start">
                       {{
@@ -224,8 +223,8 @@ const PlayerPreferences = defineComponent({
                   </select>
                 </div>
 
-                <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>全片后台预加载</span>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">全片后台预加载</span>
                   <input
                     type="checkbox"
                     aria-label="全片后台预加载"
@@ -235,8 +234,8 @@ const PlayerPreferences = defineComponent({
                   />
                 </div>
 
-                <label class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>最大采样间隔</span>
+                <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">最大采样间隔</span>
                   <select
                     aria-label="最大采样间隔"
                     class="select select-sm w-30 shrink-0 appearance-none text-right tabular-nums"
@@ -258,11 +257,11 @@ const PlayerPreferences = defineComponent({
         )}
 
         {props.tab === 'controls' && (
-          <div class={[preferenceStyles.page, 'app-field-soft sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]']}>
+          <div class="app-field-soft flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
             <section aria-label="控制栏">
-              <div class={preferenceStyles.group}>
-                <label class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>进度条布局</span>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">进度条布局</span>
                   <select
                     aria-label="进度条布局"
                     class="select select-sm w-30 shrink-0 appearance-none"
@@ -273,8 +272,8 @@ const PlayerPreferences = defineComponent({
                     <option value="compact">紧凑</option>
                   </select>
                 </label>
-                <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>显示搜索</span>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">显示搜索</span>
                   <input
                     type="checkbox"
                     aria-label="显示搜索"
@@ -283,8 +282,8 @@ const PlayerPreferences = defineComponent({
                     onChange={event => preferences.value.showSearch = (event.target as HTMLInputElement).checked}
                   />
                 </div>
-                <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>显示离线下载入口</span>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">显示离线下载入口</span>
                   <input
                     type="checkbox"
                     aria-label="显示离线下载入口"
@@ -293,8 +292,8 @@ const PlayerPreferences = defineComponent({
                     onChange={event => preferences.value.showMagnetDownload = (event.target as HTMLInputElement).checked}
                   />
                 </div>
-                <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>显示上传任务</span>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">显示上传任务</span>
                   <input
                     type="checkbox"
                     aria-label="显示上传任务"
@@ -303,8 +302,8 @@ const PlayerPreferences = defineComponent({
                     onChange={event => preferences.value.showUploadTasks = (event.target as HTMLInputElement).checked}
                   />
                 </div>
-                <div class={preferenceStyles.row}>
-                  <span class={preferenceStyles.label}>显示文件操作</span>
+                <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                  <span class="text-base-content min-w-0 flex-1 text-sm">显示文件操作</span>
                   <input
                     type="checkbox"
                     aria-label="显示文件操作"

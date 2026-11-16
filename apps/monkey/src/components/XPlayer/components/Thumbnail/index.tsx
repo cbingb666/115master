@@ -9,7 +9,6 @@ import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitle
 import Loading from '@/components/XPlayer/components/Loading'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { formatTime } from '@/components/XPlayer/utils/time'
-import { clsx } from '@/utils/clsx'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { formatError } from '@/utils/errorFeedback'
 import { secondsToMilliseconds } from '@/utils/timebase'
@@ -22,26 +21,6 @@ export default defineComponent({
     progressBarWidth: { type: Number, required: true },
   },
   setup(props, { expose }) {
-    const styles = clsx({
-      root: 'pointer-events-none absolute -top-2 left-0',
-      image: {
-        root: [
-          'relative mb-2 flex items-center justify-center overflow-hidden rounded-2xl',
-          'bg-black',
-          'box-content',
-          'border-4 border-white',
-        ],
-        error: 'absolute inset-0 flex items-center justify-center',
-      },
-      timeBox: {
-        container:
-          'flex w-full justify-center text-sm text-white select-none',
-        value: 'inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 whitespace-nowrap shadow-sm',
-        time: 'app-font-time shrink-0',
-        subtitle: 'min-w-0 truncate',
-      },
-    })
-
     /** 默认宽度 */
     const DEFAULT_WIDTH = 250
 
@@ -559,19 +538,19 @@ export default defineComponent({
             </div>
           </Teleport>
         )}
-        <div class={styles.root} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
+        <div class="pointer-events-none absolute -top-2 left-0" aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
           <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
-            <div v-show={hoverImageVisible.value} class={styles.image.root} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
+            <div v-show={hoverImageVisible.value} class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
               <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
               {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
               <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
-                {withDirectives(<div class={styles.image.error}><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
+                {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" message={formatError(thumb.error.value)} size="xs" padded={false} /></div>, [[vShow, thumb.error.value]])}
               </Transition>
             </div>
-            <div class={styles.timeBox.container}>
-              <div class={styles.timeBox.value} data-app-player-preview-caption="">
-                <span class={styles.timeBox.time}>{time.value}</span>
-                {subtitleText.value && <span class={styles.timeBox.subtitle}>{subtitleText.value}</span>}
+            <div class="flex w-full justify-center text-sm text-white select-none">
+              <div class="inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 whitespace-nowrap shadow-sm" data-app-player-preview-caption="">
+                <span class="app-font-time shrink-0">{time.value}</span>
+                {subtitleText.value && <span class="min-w-0 truncate">{subtitleText.value}</span>}
               </div>
             </div>
           </div>

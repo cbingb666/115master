@@ -2,7 +2,6 @@ import { Button, Tooltip } from '@115master/ui'
 import { useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, shallowRef } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import ExpandableControlGroup from './ExpandableControlGroup'
 import VolumeIcon from './VolumeIcon'
 
@@ -78,7 +77,7 @@ export default defineComponent({
                 onClick={toggle}
               >
                 <VolumeIcon
-                  class={controlStyles.btn.icon}
+                  class="size-7"
                   volume={playerCore.value?.volume ?? 0}
                   muted={!!playerCore.value?.muted || !!playerCore.value?.isSuspended}
                 />

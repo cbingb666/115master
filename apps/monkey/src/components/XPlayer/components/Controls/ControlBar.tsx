@@ -2,7 +2,6 @@ import { computed, defineComponent, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { clsx } from '@/utils/clsx'
 import EpisodeButton from './EpisodeButton'
 import FullscreenButton from './FullscreenButton'
 import MoreButton from './MoreButton'
@@ -18,25 +17,6 @@ export default defineComponent({
   name: 'ControlBar',
 
   setup() {
-    /** 样式抽象 */
-    const styles = clsx({
-      controlBar: {
-        main: [
-          'ui-z-elevated pointer-events-auto relative',
-          'transform-gpu',
-        ],
-        mainContent: 'relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3',
-        mainBar: 'flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap',
-        mainBarLeft: 'flex items-center gap-2',
-        mainBarCenter: 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0',
-        mainBarCenterSeparate: 'order-first w-full flex-none px-0',
-        mainBarRight: 'flex items-center gap-2',
-        subBar: 'flex items-center justify-between',
-        subBarLeft: 'flex items-center gap-2',
-        subBarRight: 'flex items-center gap-2',
-      },
-    })
-
     /** 视频播放器上下文 */
     const ctx = usePlayerContext()
 
@@ -72,15 +52,15 @@ export default defineComponent({
         v-slots={{
           default: () => (
             (show.value && (
-              <div ref={controlBarRef} class={styles.controlBar.main}>
+              <div ref={controlBarRef} class="ui-z-elevated pointer-events-auto relative transform-gpu">
                 {/* 视频控制栏 */}
-                <div ref={controls.mainRef} class={styles.controlBar.mainContent}>
-                  <div class={styles.controlBar.subBar}>
-                    <div class={styles.controlBar.subBarLeft} />
-                    <div class={styles.controlBar.subBarRight} />
+                <div ref={controls.mainRef} class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2" />
+                    <div class="flex items-center gap-2" />
                   </div>
-                  <div class={[styles.controlBar.mainBar, preferences.value.progressBarLayout === 'separate' && 'flex-wrap']}>
-                    <div class={styles.controlBar.mainBarLeft}>
+                  <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', preferences.value.progressBarLayout === 'separate' && 'flex-wrap']}>
+                    <div class="flex items-center gap-2">
                       <PlayerControlSurface>
                         {/* 上一集按钮 */}
                         <EpisodeButton
@@ -103,11 +83,11 @@ export default defineComponent({
                         <TimeDisplay />
                       </PlayerControlSurface>
                     </div>
-                    <div class={preferences.value.progressBarLayout === 'separate' ? styles.controlBar.mainBarCenterSeparate : styles.controlBar.mainBarCenter}>
+                    <div class={preferences.value.progressBarLayout === 'separate' ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
                       {/* 进度条 */}
                       <ProgressBar data-app-player-progress="" />
                     </div>
-                    <div class={styles.controlBar.mainBarRight}>
+                    <div class="flex items-center gap-2">
                       <PlayerControlSurface>
                         {/* 画质控制 */}
                         <QualityButton />

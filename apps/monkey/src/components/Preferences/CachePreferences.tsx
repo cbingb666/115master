@@ -4,7 +4,6 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { CACHE_GROUP_INFO, clearAllCacheGroups, clearCacheGroup, getAllCacheGroupStats, getCacheGroupStats } from '@/utils/cache/cacheManagement'
-import { preferenceStyles } from './preferenceStyles'
 
 const groups = (Object.keys(CACHE_GROUP_INFO) as CacheGroupId[]).map(id => ({ id, ...CACHE_GROUP_INFO[id] }))
 type GroupId = CacheGroupId
@@ -149,12 +148,12 @@ const CachePreferences = defineComponent({
       statsController?.abort()
     })
     return () => (
-      <div class={preferenceStyles.page} data-cache-preferences>
+      <div class="flex flex-col gap-7" data-cache-preferences>
         <section aria-label="缓存概览">
-          <h3 class={preferenceStyles.sectionTitle}>缓存概览</h3>
-          <div class={preferenceStyles.group}>
-            <div class={[preferenceStyles.row, 'flex-wrap']}>
-              <div class={preferenceStyles.label}>
+          <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">缓存概览</h3>
+          <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+            <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+              <div class="text-base-content min-w-0 flex-1 text-sm">
                 <div>
                   估算总大小
                   {incomplete.value && !loading.value ? '（部分）' : ''}
@@ -170,13 +169,13 @@ const CachePreferences = defineComponent({
           {feedback.value && <p role={failed.value ? 'alert' : 'status'} class={[failed.value ? 'text-error' : 'ui-text-muted', 'mt-2 px-3 text-sm']}>{feedback.value}</p>}
         </section>
         <section aria-label="缓存分类">
-          <h3 class={preferenceStyles.sectionTitle}>缓存分类</h3>
-          <div class={preferenceStyles.group}>
+          <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">缓存分类</h3>
+          <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
             {groups.map((group) => {
               const state = states.value[group.id]
               return (
-                <div key={group.id} class={[preferenceStyles.row, 'flex-wrap']}>
-                  <div class={preferenceStyles.label}>
+                <div key={group.id} class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+                  <div class="text-base-content min-w-0 flex-1 text-sm">
                     <div>{group.label}</div>
                     <div class="ui-text-muted mt-1 text-xs">{group.description}</div>
                     {loading.value

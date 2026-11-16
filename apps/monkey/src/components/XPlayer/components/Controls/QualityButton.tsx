@@ -3,15 +3,12 @@ import { Button, Popup } from '@115master/ui'
 import { computed, defineComponent, shallowRef, useId } from 'vue'
 import UltraWordmark from '@/assets/ultra-wordmark.svg?component'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import './PlayerControlSurface.css'
 
 export default defineComponent({
   name: 'QualityButton',
 
   setup() {
-    const styles = controlStyles
-
     const { source, shortcuts } = usePlayerContext()
     const menuVisible = shallowRef(false)
     const buttonRef = shallowRef<HTMLElement>()
@@ -63,7 +60,7 @@ export default defineComponent({
           ref={buttonRef}
           variant="ghost"
           size="sm"
-          class={[styles.btnText.root, 'w-20 shrink-0 px-2']}
+          class="w-20 shrink-0 rounded-full px-2 text-base font-semibold no-underline hover:no-underline!"
           title={qualityTip.value}
           aria-haspopup="menu"
           aria-expanded={menuVisible.value}

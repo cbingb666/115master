@@ -15,7 +15,6 @@ import {
   isSameKeyBindings,
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
 import { I, Icon } from '@/icons'
-import { clsx } from '@/utils/clsx'
 import KeyRecorder from './KeyRecorder'
 
 export default defineComponent({
@@ -34,15 +33,6 @@ export default defineComponent({
   },
 
   setup(props, { emit }) {
-    const styles = clsx({
-      row: 'relative grid gap-x-4 gap-y-2 py-2.5',
-      standardRow: 'min-h-13 grid-cols-1 items-center sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2.5fr)]',
-      controls: 'flex min-h-8 min-w-0 flex-wrap items-center justify-end gap-1.5 [@media(pointer:coarse)]:min-h-11',
-      bindings: 'flex min-w-0 flex-wrap items-center justify-end gap-1',
-      slotBindings: 'grid min-h-79 w-full grid-cols-2 gap-x-2 gap-y-3 py-1 [--key-recorder-min-width:0rem] sm:min-h-31 sm:grid-cols-5 [@media(pointer:coarse)]:min-h-94 [@media(pointer:coarse)]:grid-cols-2',
-      slot: 'flex min-w-0 flex-col items-center gap-1',
-    })
-
     const conflictId = useId()
     const editingBinding = shallowRef<number | 'add' | null>(null)
     const hasSlots = computed(() => Boolean(props.action.bindingSlots?.length))
@@ -179,20 +169,20 @@ export default defineComponent({
         role="group"
         aria-label={`${props.action.name}快捷键`}
         aria-describedby={conflictMessage.value ? conflictId : undefined}
-        class={[styles.row, hasSlots.value ? 'grid-cols-1' : styles.standardRow]}
+        class={['relative grid gap-x-4 gap-y-2 py-2.5', hasSlots.value ? 'grid-cols-1' : 'min-h-13 grid-cols-1 items-center sm:grid-cols-[minmax(6rem,1fr)_minmax(0,2.5fr)]']}
       >
         <span class={['min-w-0 text-sm', hasSlots.value && 'pr-8']}>{props.action.name}</span>
-        <div class={[styles.controls, hasSlots.value && 'w-full']}>
+        <div class={['flex min-h-8 min-w-0 flex-wrap items-center justify-end gap-1.5 [@media(pointer:coarse)]:min-h-11', hasSlots.value && 'w-full']}>
           <div
             v-show={editingBinding.value !== 'add'}
-            class={[hasSlots.value ? styles.slotBindings : styles.bindings, editingBinding.value !== null && 'w-full']}
+            class={[hasSlots.value ? 'grid min-h-79 w-full grid-cols-2 gap-x-2 gap-y-3 py-1 [--key-recorder-min-width:0rem] sm:min-h-31 sm:grid-cols-5 [@media(pointer:coarse)]:min-h-94 [@media(pointer:coarse)]:grid-cols-2' : 'flex min-w-0 flex-wrap items-center justify-end gap-1', editingBinding.value !== null && 'w-full']}
           >
             {bindings.value.map((binding, index) => (
               <div
                 v-show={editingBinding.value === null || editingBinding.value === index}
                 key={index}
                 class={[
-                  hasSlots.value ? styles.slot : 'contents',
+                  hasSlots.value ? 'flex min-w-0 flex-col items-center gap-1' : 'contents',
                   hasSlots.value && editingBinding.value === index && 'col-span-full self-center',
                 ]}
               >

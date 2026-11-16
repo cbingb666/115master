@@ -2,7 +2,6 @@ import { Button } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
 import { useCopy } from '@/pages/video/components/MovieInfo/hooks/useCopy'
-import { clsx } from '@/utils/clsx'
 
 export default defineComponent({
   name: 'CopyButton',
@@ -18,19 +17,13 @@ export default defineComponent({
       await copyText(props.text)
     }
 
-    /** 样式常量定义 */
-    const styles = clsx({
-      button: 'transition-colors duration-200 ease-[var(--ui-ease-standard)]',
-      text: 'text-xs whitespace-nowrap',
-    })
-
     return () => (
       <Button
         color={isCopied.value ? 'primary' : 'neutral'}
         variant="ghost"
         size="xs"
         shape="circle"
-        class={styles.button}
+        class="transition-colors duration-200 ease-[var(--ui-ease-standard)]"
         onClick={handleCopy}
       >
         <Icon name={I.COPY} class="size-4" />

@@ -1,7 +1,6 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import { Button } from '@115master/ui'
 import { defineComponent } from 'vue'
-import { preferenceStyles } from '@/components/Preferences/preferenceStyles'
 import { I, Icon } from '@/icons'
 
 export default defineComponent({
@@ -43,7 +42,7 @@ export default defineComponent({
             />
           </Button>
         </div>
-        <div class={preferenceStyles.group}>{slots.default?.()}</div>
+        <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">{slots.default?.()}</div>
       </section>
     )
   },

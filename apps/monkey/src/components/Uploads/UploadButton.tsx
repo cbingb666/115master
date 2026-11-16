@@ -3,7 +3,6 @@ import type { UploadTask } from '@/uploads/queue'
 import { Button, Pill, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import { current, finished, summarize } from '@/uploads/presentation'
 
@@ -37,7 +36,7 @@ export default defineComponent({
       const button = (
         <Tooltip content={summary.value} placement={props.player ? 'bottom' : 'left'}>
           <Button variant="ghost" size={props.player ? 'md' : 'lg'} shape="circle" class="relative" aria-label="打开上传任务" onClick={() => emit('open')}>
-            <Icon name={I.FILE_UPLOAD} class={props.player ? controlStyles.btn.icon : 'text-xl'} aria-hidden="true" />
+            <Icon name={I.FILE_UPLOAD} class={props.player ? 'size-7' : 'text-xl'} aria-hidden="true" />
             {(count.value > 0 || !!props.scanning) && (
               <span
                 aria-hidden="true"

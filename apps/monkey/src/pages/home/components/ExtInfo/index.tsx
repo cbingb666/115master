@@ -2,58 +2,10 @@ import { Empty, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, ref, watch } from 'vue'
-import { clsx } from '@/utils/clsx'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
 import { MissAV } from '@/utils/jav/missAV'
-
-/** 样式常量定义 */
-const styles = clsx({
-  // 容器样式
-  container: {
-    main: 'h-24 w-full px-20',
-    content: 'group relative flex h-full items-center gap-1',
-  },
-  // 状态样式
-  states: {
-    error: 'flex flex-1 items-center justify-center',
-    empty: 'flex flex-1 items-center justify-center',
-  },
-  // 封面样式
-  cover: {
-    container: 'flex h-24 w-36 items-center justify-center',
-    link: 'block h-full w-full',
-  },
-  // 主要内容样式
-  main: {
-    container: 'flex flex-1 flex-col gap-2',
-  },
-  // 标题样式
-  title: {
-    container: 'text-md text-base-content/70 ml-2',
-    link: 'hover:text-primary line-clamp-1 transition-colors ease-[var(--ui-ease-standard)] hover:underline',
-  },
-  // 内容样式
-  content: {
-    container: 'ml-2 flex flex-1 items-start gap-5',
-    group: 'flex min-w-32 flex-col gap-0.5',
-  },
-  // 项目样式
-  item: {
-    container: 'flex items-start gap-2 text-xs',
-    label: 'text-base-content/70 h-5 w-8 shrink-0',
-    value: 'text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2',
-    link: 'hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline',
-    badge: 'bg-base-200 hover:bg-base-200 rounded px-1 py-[1px] text-xs',
-  },
-  // 次要信息样式
-  secondary: 'opacity-60',
-  // 元信息样式
-  meta: {
-    avNumber: 'text-base-content/40 absolute right-4 bottom-2 text-xs',
-  },
-})
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -121,7 +73,7 @@ export default defineComponent({
     function renderContent() {
       if (extInfo.error.value) {
         return (
-          <div class={styles.states.error}>
+          <div class="flex flex-1 items-center justify-center">
             <StatusFeedback status="error" size="xs" padded={false} {...errorFeedback(extInfo.error.value)} />
           </div>
         )
@@ -134,7 +86,7 @@ export default defineComponent({
       const info = extInfo.state.value
       if (!info) {
         return (
-          <div class={styles.states.empty}>
+          <div class="flex flex-1 items-center justify-center">
             <Empty description={`未找到番号 [${props.avNumber}] 信息`} size="sm" />
           </div>
         )
@@ -142,8 +94,8 @@ export default defineComponent({
 
       return (
         <>
-          <div class={styles.cover.container}>
-            <a href="javascript:void(0)" {...{ alt: info.title }} class={styles.cover.link}>
+          <div class="flex h-24 w-36 items-center justify-center">
+            <a href="javascript:void(0)" {...{ alt: info.title }} class="block h-full w-full">
               <Image
                 src={info.cover?.url ?? ''}
                 alt={info.title ?? ''}
@@ -153,31 +105,31 @@ export default defineComponent({
             </a>
           </div>
 
-          <div class={styles.main.container}>
-            <div class={styles.title.container}>
+          <div class="flex flex-1 flex-col gap-2">
+            <div class="text-md text-base-content/70 ml-2">
               <a
                 href={info.detailUrl}
                 target="_blank"
                 title={info.title}
                 {...{ alt: info.title }}
-                class={styles.title.link}
+                class="hover:text-primary line-clamp-1 transition-colors ease-[var(--ui-ease-standard)] hover:underline"
               >
                 {`${info.source} ${info.title ?? ''}`}
               </a>
             </div>
 
-            <div class={styles.content.container}>
-              <div class={styles.content.group}>
-                <div class={styles.item.container}>
-                  <span class={styles.item.label}>番号</span>
-                  <span class={styles.item.value}>
+            <div class="ml-2 flex flex-1 items-start gap-5">
+              <div class="flex min-w-32 flex-col gap-0.5">
+                <div class="flex items-start gap-2 text-xs">
+                  <span class="text-base-content/70 h-5 w-8 shrink-0">番号</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
                     {info.avNumber
                       ? (
                           <a
                             href={info.detailUrl}
                             target="_blank"
                             {...{ alt: info.title }}
-                            class={styles.item.link}
+                            class="hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline"
                           >
                             {info.avNumber}
                           </a>
@@ -186,28 +138,28 @@ export default defineComponent({
                   </span>
                 </div>
 
-                <div class={[styles.item.container, styles.secondary]}>
-                  <span class={styles.item.label}>日期</span>
-                  <span class={styles.item.value}>{info.date ? format.date(info.date) : '-'}</span>
+                <div class="flex items-start gap-2 text-xs opacity-60">
+                  <span class="text-base-content/70 h-5 w-8 shrink-0">日期</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{info.date ? format.date(info.date) : '-'}</span>
                 </div>
 
-                <div class={[styles.item.container, styles.secondary]}>
-                  <span class={styles.item.label}>时长</span>
-                  <span class={styles.item.value}>{info.duration ? format.duration(info.duration) : '-'}</span>
+                <div class="flex items-start gap-2 text-xs opacity-60">
+                  <span class="text-base-content/70 h-5 w-8 shrink-0">时长</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{info.duration ? format.duration(info.duration) : '-'}</span>
                 </div>
               </div>
 
-              <div class={styles.content.group}>
-                <div class={styles.item.container}>
-                  <span class={styles.item.label}>演员</span>
-                  <span class={styles.item.value}>
+              <div class="flex min-w-32 flex-col gap-0.5">
+                <div class="flex items-start gap-2 text-xs">
+                  <span class="text-base-content/70 h-5 w-8 shrink-0">演员</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
                     {info.actors?.map(actor => (
                       <a
                         key={actor.url}
                         href={actor.url}
                         target="_blank"
                         {...{ alt: actor.name }}
-                        class={styles.item.link}
+                        class="hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline"
                       >
                         {actor.name}
                       </a>
@@ -215,16 +167,16 @@ export default defineComponent({
                   </span>
                 </div>
 
-                <div class={[styles.item.container, styles.secondary]}>
-                  <span class={styles.item.label}>导演</span>
-                  <span class={styles.item.value}>
+                <div class="flex items-start gap-2 text-xs opacity-60">
+                  <span class="text-base-content/70 h-5 w-8 shrink-0">导演</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
                     {info.director?.map(director => (
                       <a
                         key={director.url}
                         href={director.url}
                         target="_blank"
                         {...{ alt: director.name }}
-                        class={styles.item.link}
+                        class="hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline"
                       >
                         {director.name}
                       </a>
@@ -233,16 +185,16 @@ export default defineComponent({
                 </div>
 
                 {info.category && (
-                  <div class={[styles.item.container, styles.secondary]}>
-                    <span class={styles.item.label}>分类</span>
-                    <span class={styles.item.value}>
+                  <div class="flex items-start gap-2 text-xs opacity-60">
+                    <span class="text-base-content/70 h-5 w-8 shrink-0">分类</span>
+                    <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
                       {info.category.map(category => (
                         <a
                           key={category.url}
                           href={category.url}
                           target="_blank"
                           {...{ alt: category.name }}
-                          class={styles.item.badge}
+                          class="bg-base-200 hover:bg-base-200 rounded px-1 py-[1px] text-xs"
                         >
                           {category.name}
                         </a>
@@ -254,14 +206,14 @@ export default defineComponent({
             </div>
           </div>
 
-          <div class={styles.meta.avNumber}>{props.avNumber}</div>
+          <div class="text-base-content/40 absolute right-4 bottom-2 text-xs">{props.avNumber}</div>
         </>
       )
     }
 
     return () => (
-      <div ref={extInfoRef} class={styles.container.main}>
-        <div class={styles.container.content}>{renderContent()}</div>
+      <div ref={extInfoRef} class="h-24 w-full px-20">
+        <div class="group relative flex h-full items-center gap-1">{renderContent()}</div>
       </div>
     )
   },

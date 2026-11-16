@@ -20,7 +20,6 @@ import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
-import { preferenceStyles } from './preferenceStyles'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
 const ICONS = {
@@ -159,18 +158,18 @@ const PreferencesContent = defineComponent({
             ]}
           >
             {display.value === 'appearance' && (
-              <div class={preferenceStyles.page}>
+              <div class="flex flex-col gap-7">
                 <section aria-label="外观">
-                  <h3 class={preferenceStyles.sectionTitle}>显示</h3>
-                  <div class={preferenceStyles.group}>
-                    <label class={preferenceStyles.row}>
-                      <span class={preferenceStyles.label}>主题</span>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">显示</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                      <span class="text-base-content min-w-0 flex-1 text-sm">主题</span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <ThemeToggle />
                       </span>
                     </label>
-                    <label class={preferenceStyles.row}>
-                      <span class={preferenceStyles.label}>动画</span>
+                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                      <span class="text-base-content min-w-0 flex-1 text-sm">动画</span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <MotionPreferenceSelect />
                       </span>
@@ -181,12 +180,12 @@ const PreferencesContent = defineComponent({
             )}
 
             {display.value === 'files' && (
-              <div class={preferenceStyles.page}>
+              <div class="flex flex-col gap-7">
                 <section aria-label="文件列表">
-                  <h3 class={preferenceStyles.sectionTitle}>文件浏览</h3>
-                  <div class={preferenceStyles.group}>
-                    <label class={preferenceStyles.row} for="drive-list-load-mode">
-                      <span class={preferenceStyles.label}>加载方式</span>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">文件浏览</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5" for="drive-list-load-mode">
+                      <span class="text-base-content min-w-0 flex-1 text-sm">加载方式</span>
                       <select
                         id="drive-list-load-mode"
                         class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
@@ -203,12 +202,12 @@ const PreferencesContent = defineComponent({
             )}
 
             {display.value === 'search' && (
-              <div class={preferenceStyles.page}>
+              <div class="flex flex-col gap-7">
                 <section aria-label="搜索历史">
-                  <h3 class={preferenceStyles.sectionTitle}>搜索历史</h3>
-                  <div class={preferenceStyles.group}>
-                    <div class={preferenceStyles.row}>
-                      <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">搜索历史</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
                         <label for="search-history-limit">保留条数</label>
                         <ResponsivePanel title="搜索历史帮助" placement="bottom-start">
                           {{
@@ -275,12 +274,12 @@ const PreferencesContent = defineComponent({
             )}
 
             {display.value === 'about' && (
-              <div class={preferenceStyles.page}>
+              <div class="flex flex-col gap-7">
                 <section aria-label="应用信息">
-                  <h3 class={preferenceStyles.sectionTitle}>应用</h3>
-                  <div class={preferenceStyles.group}>
-                    <div class={preferenceStyles.row}>
-                      <span class={preferenceStyles.label}>{GM_info.script.name}</span>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">应用</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                      <span class="text-base-content min-w-0 flex-1 text-sm">{GM_info.script.name}</span>
                       <span class="ui-text-muted shrink-0 text-xs tabular-nums">
                         v
                         {PKG.version}
@@ -289,10 +288,10 @@ const PreferencesContent = defineComponent({
                   </div>
                 </section>
                 <section aria-label="调试">
-                  <h3 class={preferenceStyles.sectionTitle}>调试</h3>
-                  <div class={preferenceStyles.group}>
-                    <div class={preferenceStyles.row}>
-                      <div class={[preferenceStyles.label, 'flex items-center gap-1']}>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">调试</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
                         <label for="debug-mode">调试模式</label>
                         <ResponsivePanel title="调试模式帮助" placement="bottom-start">
                           {{
@@ -321,17 +320,17 @@ const PreferencesContent = defineComponent({
                   </div>
                 </section>
                 <section aria-label="播放内核">
-                  <h3 class={preferenceStyles.sectionTitle}>播放内核</h3>
-                  <dl class={preferenceStyles.group}>
-                    <div class={[preferenceStyles.row, 'flex-wrap']}>
-                      <dt class={preferenceStyles.label}>Native</dt>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">播放内核</h3>
+                  <dl class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+                      <dt class="text-base-content min-w-0 flex-1 text-sm">Native</dt>
                       <dd class="ui-text-muted min-w-0 text-right text-xs">
                         浏览器内置
                       </dd>
                     </div>
                     {playerCoreMetadata.map(core => (
-                      <div key={core.name} class={[preferenceStyles.row, 'flex-wrap']}>
-                        <dt class={preferenceStyles.label}>{core.name}</dt>
+                      <div key={core.name} class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+                        <dt class="text-base-content min-w-0 flex-1 text-sm">{core.name}</dt>
                         <dd class="ui-text-muted max-w-full min-w-0 text-right text-xs">
                           <div class="break-all tabular-nums">
                             v
@@ -360,10 +359,10 @@ const PreferencesContent = defineComponent({
                   </dl>
                 </section>
                 <section aria-label="相关链接">
-                  <h3 class={preferenceStyles.sectionTitle}>相关链接</h3>
-                  <div class={preferenceStyles.group}>
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">相关链接</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                     <a
-                      class={[preferenceStyles.row, '-mx-3 rounded-t-xl px-3 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-t-lg']}
+                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 rounded-t-xl px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-t-lg"
                       href={PKG.homepage}
                       target="_blank"
                       title="GitHub 主页"
@@ -375,7 +374,7 @@ const PreferencesContent = defineComponent({
                       <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
                     </a>
                     <a
-                      class={[preferenceStyles.row, '-mx-3 px-3 text-sm transition-colors hover:bg-(--ui-field-muted)']}
+                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted)"
                       href={`${PKG.bugs.url}/new/choose`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -388,7 +387,7 @@ const PreferencesContent = defineComponent({
                       <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
                     </a>
                     <a
-                      class={[preferenceStyles.row, '-mx-3 rounded-b-xl px-3 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-b-lg']}
+                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 rounded-b-xl px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-b-lg"
                       href={PKG.funding}
                       target="_blank"
                       title="赞助"

@@ -5,7 +5,6 @@ import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
 import { parseAssSubtitle } from '@/utils/ass'
-import { clsx } from '@/utils/clsx'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { secondsToMilliseconds } from '@/utils/timebase'
 import AssSubtitle from './AssSubtitle'
@@ -13,15 +12,6 @@ import SubtitleText from './SubtitleText'
 
 export default defineComponent({
   setup() {
-    const styles = clsx({
-      content: [
-        'pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer px-6',
-        'text-center whitespace-pre-wrap text-white',
-        'transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
-        'rounded-xl hover:underline focus-visible:outline-2 focus-visible:outline-white',
-      ],
-    })
-
     const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt, progressBar } = usePlayerContext()
     const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
     const playerElementBounding = useElementBounding(refs.playerElementRef)
@@ -115,7 +105,7 @@ export default defineComponent({
             ? (
                 <button
                   type="button"
-                  class={styles.content}
+                  class="pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer rounded-xl px-6 text-center whitespace-pre-wrap text-white transition-transform duration-200 ease-[var(--ui-ease-move)] hover:underline focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none"
                   style={{ fontSize: fontSize.value, bottom: `${position.value}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom.value}))` }}
                   aria-label="查看字幕时间轴"
                   title="查看字幕时间轴"

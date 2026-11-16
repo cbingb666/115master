@@ -10,7 +10,6 @@ import { formatKeyDisplay } from '@/components/XPlayer/components/Shortcuts/shor
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
-import { preferenceStyles } from './preferenceStyles'
 import { PreferencesSearchTargetKey } from './searchTarget'
 import './PlayerShortcutsPreferences.css'
 
@@ -154,15 +153,14 @@ export default defineComponent({
         <div
           data-player-shortcuts-content=""
           class={[
-            'pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]',
-            preferenceStyles.page,
+            'flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]',
             headerSearchTarget.value && 'sm:pt-6',
           ]}
         >
           {groups.value.map(group => (
             <section key={group.key}>
-              <h3 class={preferenceStyles.sectionTitle}>{group.name}</h3>
-              <div class={preferenceStyles.group}>
+              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">{group.name}</h3>
+              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                 {group.actions.map(action => (
                   <ShortcutsItem
                     key={action.key}

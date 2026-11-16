@@ -1,6 +1,5 @@
 import { Button, Popup } from '@115master/ui'
 import { defineComponent, shallowRef, watch } from 'vue'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 import PlayerControlSurface from './PlayerControlSurface'
 
@@ -31,7 +30,7 @@ export default defineComponent({
             aria-expanded={open.value}
             onClick={() => open.value = !open.value}
           >
-            <Icon name={I.TOAST_WARNING} class={controlStyles.btn.icon} />
+            <Icon name={I.TOAST_WARNING} class="size-7" />
           </Button>
           <Popup
             open={open.value}

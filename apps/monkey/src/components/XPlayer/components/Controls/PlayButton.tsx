@@ -1,7 +1,6 @@
 import { Button } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import PlayIcon from '../PlayIcon'
 
 export default defineComponent({
@@ -25,7 +24,7 @@ export default defineComponent({
         title={playTip.value}
         onClick={() => playerCore.value?.togglePlay()}
       >
-        <PlayIcon paused={playerCore.value?.paused ?? true} class={controlStyles.btn.icon} />
+        <PlayIcon paused={playerCore.value?.paused ?? true} class="size-7" />
       </Button>
     )
   },

@@ -70,11 +70,6 @@
           }
         }
       }
-    },
-    "tailwindcss-language-server": {
-      "settings": {
-        "classFunctions": ["clsx"]
-      }
     }
   }
 }

@@ -1,41 +1,12 @@
 import { computed, defineComponent, ref, watch } from 'vue'
 import Thumbnail from '@/components/XPlayer/components/Thumbnail/index'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { clsx } from '@/utils/clsx'
 import ThumbnailDebugRuler from './ThumbnailDebugRuler'
 
 export default defineComponent({
   name: 'ProgressBar',
 
   setup() {
-    /** 样式抽象 */
-    const styles = clsx({
-      progressBar: {
-        root: [
-          'relative',
-          'hidden',
-          'data-[canplay=true]:block',
-        ],
-        wrapper: 'relative flex h-10 cursor-pointer items-center',
-        track:
-          [
-            'h-2 w-full',
-            'relative',
-            'rounded-full',
-            'overflow-hidden',
-            'bg-[rgb(40_40_46_/0.65)]',
-            'backdrop-blur-md',
-            'shadow-[0_1px_3px_rgb(0_0_0_/0.24)]',
-          ],
-      },
-      thumb: {
-        current:
-          'absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
-        dragging: 'transition-none',
-        hover: 'pointer-events-none absolute h-full w-full origin-left bg-white/25',
-      },
-    })
-
     const { progressBar, playerCore, rootProps } = usePlayerContext()
 
     /** 缩略图组件引用 */
@@ -74,7 +45,7 @@ export default defineComponent({
 
     return () => (
       <div
-        class={styles.progressBar.root}
+        class="relative hidden data-[canplay=true]:block"
         data-dragging={isDragging.value}
         data-canplay={canplay.value}
       >
@@ -82,18 +53,18 @@ export default defineComponent({
         <div
           ref={progressBarWrapperRef}
           data-app-player-progress-track=""
-          class={styles.progressBar.wrapper}
+          class="relative flex h-10 cursor-pointer items-center"
           onMousedown={handleBarWrapperMouseDown}
           onMouseenter={handleBarWrapperMouseEnter}
           onMousemove={handleBarWrapperMouseMove}
           onMouseleave={handleBarWrapperMouseLeave}
         >
           {/* 进度条内容器 */}
-          <div class={[styles.progressBar.track]}>
+          <div class="relative h-2 w-full overflow-hidden rounded-full bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md">
             {/* 拖动与跳转期间保持目标进度，交接后跟随播放位置。 */}
             <div
               data-app-player-progress-value=""
-              class={[styles.thumb.current, isPositionPending.value && styles.thumb.dragging]}
+              class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', isPositionPending.value && 'transition-none']}
               style={{
                 transform: `scaleX(${displayedProgress.value / 100})`,
               }}
@@ -101,7 +72,7 @@ export default defineComponent({
             {/* 预览进度 */}
             <div
               v-show={isPreviewVisible.value && !isPositionPending.value}
-              class={styles.thumb.hover}
+              class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
               style={{ transform: `scaleX(${previewProgress.value / 100})` }}
             />
           </div>

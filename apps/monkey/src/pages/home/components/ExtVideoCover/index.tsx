@@ -3,41 +3,11 @@ import PhotoSwipeLightbox from 'photoswipe/lightbox'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch, withModifiers } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
-import { clsx } from '@/utils/clsx'
 import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import 'photoswipe/style.css'
 
 /** 文件列表视频封面数量 */
 const FILELIST_VIDEO_COVER_NUM = 5
-
-/** 样式常量定义 */
-const styles = clsx({
-  // 容器样式
-  container: {
-    main: 'h-24 w-full max-w-214 px-20 [content-visibility:auto]',
-    content:
-      'bg-base-300 relative flex h-full items-center overflow-hidden rounded',
-  },
-  // 状态样式
-  states: {
-    error: 'flex flex-1 items-center justify-center',
-  },
-  // 骨架样式
-  skeleton: 'skeleton h-full w-full rounded',
-  // 视频封面
-  cover: {
-    container: [
-      'flex h-full w-full overflow-hidden select-none',
-    ],
-    thumbItem: [
-      'aspect-video h-full',
-      'overflow-hidden',
-      'cursor-zoom-in no-underline',
-      'transition-opacity ease-[var(--ui-ease-standard)] hover:opacity-90',
-    ],
-    thumbImage: ['h-full w-full object-contain object-center align-top'],
-  },
-})
 
 export default defineComponent({
   name: 'ExtVideoCover',
@@ -144,7 +114,7 @@ export default defineComponent({
     function renderContent() {
       if (videoCover.error) {
         return (
-          <div class={styles.states.error}>
+          <div class="flex flex-1 items-center justify-center">
             <ErrorStatusFeedback
               error={videoCover.error}
               title="视频封面加载失败"
@@ -160,7 +130,7 @@ export default defineComponent({
       }
 
       if (videoCover.isLoading) {
-        return <div class={styles.skeleton} />
+        return <div class="skeleton h-full w-full rounded" />
       }
 
       if (!videoCover.isReady) {
@@ -168,17 +138,17 @@ export default defineComponent({
       }
 
       return (
-        <div id={`gallery-${props.pickCode}`} class={['pswp-gallery', styles.cover.container]}>
+        <div id={`gallery-${props.pickCode}`} class="pswp-gallery flex h-full w-full overflow-hidden select-none">
           {videoCover.state.map((thumbnail, index) => (
             <a
               key={index}
-              class={styles.cover.thumbItem}
+              class="aspect-video h-full cursor-zoom-in overflow-hidden no-underline transition-opacity ease-[var(--ui-ease-standard)] hover:opacity-90"
               onClick={withModifiers(() => openPhotoSwipe(index), ['prevent', 'stop'])}
             >
               <img
                 src={thumbnail.img}
                 alt={`视频封面 ${index + 1}`}
-                class={styles.cover.thumbImage}
+                class="h-full w-full object-contain object-center align-top"
               />
             </a>
           ))}
@@ -187,8 +157,8 @@ export default defineComponent({
     }
 
     return () => (
-      <div ref={rootRef} class={styles.container.main}>
-        <div class={styles.container.content}>{renderContent()}</div>
+      <div ref={rootRef} class="h-24 w-full max-w-214 px-20 [content-visibility:auto]">
+        <div class="bg-base-300 relative flex h-full items-center overflow-hidden rounded">{renderContent()}</div>
       </div>
     )
   },

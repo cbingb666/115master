@@ -23,7 +23,6 @@ import { openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import UploadButton from '@/components/Uploads/UploadButton'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import XPlayer from '@/components/XPlayer/XPlayer'
 import { PLUS_VERSION } from '@/constants'
 import { useDebugMode } from '@/hooks/useDebugMode'
@@ -41,7 +40,6 @@ import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
-import { clsx } from '@/utils/clsx'
 import { drive115 } from '@/utils/drive115Instance'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
@@ -71,31 +69,6 @@ export default defineComponent({
   name: 'VideoPage',
   setup() {
     const search = useGlobalSearch()
-
-    const styles = clsx({
-      // 容器样式
-      container: {
-        main: [
-          'flex flex-col items-center',
-          'min-h-screen gap-5',
-          'bg-base-100 text-base-content',
-          'relative',
-        ],
-        pageMain: ['relative h-screen w-full overflow-hidden bg-black'],
-        pageFlow: 'bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36',
-      },
-      // 播放器样式
-      player: {
-        container:
-          ['relative flex h-screen w-full items-center justify-center'],
-        video: 'absolute m-auto h-full w-full overflow-hidden',
-      },
-      // 控制样式
-      controls: {
-        btn: controlStyles.btn,
-        iinaIcon: 'size-7 contrast-200 grayscale invert',
-      },
-    })
 
     /** 日志 */
     const logger = appLogger.sub('Video')
@@ -745,12 +718,12 @@ export default defineComponent({
     })
 
     return () => (
-      <div class={styles.container.main}>
+      <div class="bg-base-100 text-base-content relative flex min-h-screen flex-col items-center gap-5">
         {/* 主内容区域 */}
-        <div class={styles.container.pageMain}>
+        <div class="relative h-screen w-full overflow-hidden bg-black">
           <div
             data-app-video-player=""
-            class={styles.player.container}
+            class="relative flex h-screen w-full items-center justify-center"
           >
             {/* 视频播放器 */}
             <XPlayer
@@ -786,7 +759,7 @@ export default defineComponent({
               subtitleAppearance={preferences.value.subtitleAppearance}
               onUpdate:subtitleAppearance={value => preferences.value.subtitleAppearance = value}
               preferredCore={preferences.value.preferredCore}
-              class={[styles.player.video]}
+              class="absolute m-auto h-full w-full overflow-hidden"
               style={{
                 aspectRatio: aspectRatio.value,
               }}
@@ -840,7 +813,7 @@ export default defineComponent({
                           title="搜索"
                           onClick={search.open}
                         >
-                          <Icon name={I.SEARCH} class={styles.controls.btn.icon} />
+                          <Icon name={I.SEARCH} class="size-7" />
                         </Button>
                       </PlayerControlSurface>
                     )}
@@ -874,7 +847,7 @@ export default defineComponent({
                           title={getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')}
                           onClick={() => handleLocalPlay('iina')}
                         >
-                          <img class={styles.controls.iinaIcon} src={iinaIcon} alt="IINA" />
+                          <img class="size-7 contrast-200 grayscale invert" src={iinaIcon} alt="IINA" />
                         </Button>
                       </PlayerControlSurface>
                     )}
@@ -888,7 +861,7 @@ export default defineComponent({
                         title={getActionNameTip(ctx, '播放列表', 'toggleShowSider')}
                         onClick={togglePlaylist}
                       >
-                        <Icon name={I.PLAYLIST} class={styles.controls.btn.icon} />
+                        <Icon name={I.PLAYLIST} class="size-7" />
                       </Button>
                     </PlayerControlSurface>
                   </div>
@@ -937,7 +910,7 @@ export default defineComponent({
         </div>
         {/* 页面下方内容 */}
         {PLUS_VERSION && (
-          <div class={styles.container.pageFlow}>
+          <div class="bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36">
             {/* 电影信息 */}
             <MovieInfo movieInfos={DataMovieInfo} />
           </div>

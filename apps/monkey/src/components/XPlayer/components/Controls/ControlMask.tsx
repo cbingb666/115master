@@ -1,7 +1,6 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import { defineComponent, withModifiers } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { clsx } from '@/utils/clsx'
 
 export default defineComponent({
   name: 'ControlMask',
@@ -11,10 +10,6 @@ export default defineComponent({
   }>,
 
   setup(_props, { slots }) {
-    const styles = clsx({
-      mask: 'relative flex-1',
-    })
-
     const {
       fullscreen,
       playerCore: player,
@@ -33,7 +28,7 @@ export default defineComponent({
 
     return () => (
       <div
-        class={styles.mask}
+        class="relative flex-1"
         data-app-player-play-area=""
         onClick={withModifiers(handleClick, ['self'])}
         onDblclick={withModifiers(handleDoubleClick, ['self'])}

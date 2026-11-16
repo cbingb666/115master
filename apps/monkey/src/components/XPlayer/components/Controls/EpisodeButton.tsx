@@ -2,7 +2,6 @@ import type { PropType } from 'vue'
 import { Button } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { controlStyles } from '@/components/XPlayer/styles/common'
 import { I, Icon } from '@/icons'
 
 export default defineComponent({
@@ -45,7 +44,7 @@ export default defineComponent({
         disabled={props.disabled}
         onClick={props.onClick}
       >
-        <Icon class={controlStyles.btn.icon} name={icon.value} />
+        <Icon class="size-7" name={icon.value} />
       </Button>
     )
   },

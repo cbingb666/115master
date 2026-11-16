@@ -2,7 +2,6 @@ import type { PropType } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
 import { defineComponent, ref, shallowRef, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
-import { clsx } from '@/utils/clsx'
 
 export default defineComponent({
   name: 'PlaybackOverview',
@@ -11,12 +10,6 @@ export default defineComponent({
     url: String,
   },
   setup(props) {
-    const styles = clsx({
-      row: 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]',
-      label: 'text-base-content/70 min-w-0 [overflow-wrap:anywhere]',
-      value: 'text-base-content m-0 min-w-0 [overflow-wrap:anywhere]',
-    })
-
     const addressId = useId()
     const addressText = shallowRef<HTMLElement>()
     const addressExpanded = ref(false)
@@ -43,16 +36,16 @@ export default defineComponent({
       return (
         <dl class="m-0 space-y-2">
           {Object.entries(props.items).map(([label, value]) => (
-            <div key={label} class={styles.row}>
-              <dt class={styles.label}>{label}</dt>
-              <dd class={styles.value}>{value}</dd>
+            <div key={label} class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <dt class="text-base-content/70 min-w-0 [overflow-wrap:anywhere]">{label}</dt>
+              <dd class="text-base-content m-0 min-w-0 [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
           {props.url
             ? (
-                <div class={styles.row}>
-                  <dt class={styles.label}>视频源地址</dt>
-                  <dd class={styles.value}>
+                <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  <dt class="text-base-content/70 min-w-0 [overflow-wrap:anywhere]">视频源地址</dt>
+                  <dd class="text-base-content m-0 min-w-0 [overflow-wrap:anywhere]">
                     <Address
                       type={addressOverflows.value ? 'button' : undefined}
                       aria-expanded={addressOverflows.value ? addressExpanded.value : undefined}

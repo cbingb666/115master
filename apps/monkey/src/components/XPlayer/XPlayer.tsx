@@ -4,7 +4,6 @@ import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
-import { clsx } from '@/utils/clsx'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -30,16 +29,6 @@ export interface XPlayerExposed {
   seekTo: PlayerCore['seek'] | undefined
   wakeControls: PlayerContext['controls']['wake']
 }
-
-const styles = clsx({
-  root: 'relative bg-black',
-  fullscreen: 'w-100vw h-100vh',
-  container: 'relative h-full w-full overflow-hidden',
-  videoPlayer: 'flex h-full w-full items-center justify-center',
-  resumeContainer:
-    'ui-z-cover absolute inset-0 flex items-center justify-center bg-black/90',
-  resumeButton: '',
-})
 
 export default defineComponent({
   name: 'XPlayer',
@@ -234,7 +223,7 @@ export default defineComponent({
 
           <div
             ref={playerElementRef}
-            class={styles.videoPlayer}
+            class="flex h-full w-full items-center justify-center"
             style={[
               transform.transformStyle.value,
               videoEnhance.getFilterStyle.value,
@@ -260,8 +249,8 @@ export default defineComponent({
           />
 
           {source.isInterrupt.value && (
-            <div class={styles.resumeContainer}>
-              <Button variant="solid" class={styles.resumeButton} onClick={source.resumeSource}>
+            <div class="ui-z-cover absolute inset-0 flex items-center justify-center bg-black/90">
+              <Button variant="solid" onClick={source.resumeSource}>
                 恢复播放
               </Button>
             </div>
@@ -271,7 +260,7 @@ export default defineComponent({
     }
 
     return () => (
-      <div ref={rootRef} class={[styles.root, { [styles.fullscreen]: fullscreen.isFullscreen }]}>
+      <div ref={rootRef} class={['relative bg-black', { 'w-100vw h-100vh': fullscreen.isFullscreen }]}>
         <PopupHost
           class="contents"
           onActiveChange={handlePopupActive}

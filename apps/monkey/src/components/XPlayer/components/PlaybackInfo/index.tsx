@@ -5,7 +5,6 @@ import { getAvPlayerRuntimeItems } from '@/components/XPlayer/hooks/playerCore/a
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
-import { clsx } from '@/utils/clsx'
 import PlaybackOverview from './PlaybackOverview'
 
 /** MP4 编辑列表等元数据包含嵌套 BigInt；单项无法格式化时仍保留面板其余内容。 */
@@ -24,14 +23,6 @@ function formatMetadataValue(value: unknown): string {
 export default defineComponent({
   name: 'PlaybackInfo',
   setup() {
-    const styles = clsx({
-      heading: 'text-base-content m-0 mb-3 text-sm font-semibold',
-      summary: 'text-base-content/80 hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2',
-      row: 'grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]',
-      label: 'text-base-content/70 min-w-0 [overflow-wrap:anywhere]',
-      value: 'text-base-content m-0 min-w-0 [overflow-wrap:anywhere]',
-    })
-
     /** 读取播放器上下文 */
     const { playerCore, source, playbackInfo } = usePlayerContext()
 
@@ -424,7 +415,7 @@ export default defineComponent({
             {feedback.kind === 'error'
               ? (
                   <details class="w-full max-w-md text-sm">
-                    <summary class={['mx-auto w-fit', styles.summary]}>错误详情</summary>
+                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary mx-auto w-fit cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">错误详情</summary>
                     <div class="mt-3 space-y-2 [overflow-wrap:anywhere]">
                       {source.current.value?.name
                         ? (
@@ -461,20 +452,20 @@ export default defineComponent({
                   <h3 class="m-0 font-medium">播放遇到问题</h3>
                   <p class="text-base-content/70 mt-1 mb-2">关闭面板后可尝试切换视频源。</p>
                   <details>
-                    <summary class={styles.summary}>错误详情</summary>
+                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">错误详情</summary>
                     <pre class="mt-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">{errorMessage.value}</pre>
                   </details>
                 </section>
               )
             : null}
           <section aria-label="媒体概览">
-            <h3 class={styles.heading}>媒体概览</h3>
+            <h3 class="text-base-content m-0 mb-3 text-sm font-semibold">媒体概览</h3>
             <PlaybackOverview items={overviewItems.value} url={source.current.value?.url} />
           </section>
           {hasStreams.value
             ? (
                 <section aria-label="媒体流">
-                  <h3 class={styles.heading}>
+                  <h3 class="text-base-content m-0 mb-3 text-sm font-semibold">
                     {'媒体流 '}
                     <span class="text-base-content/70 ml-1 text-xs font-normal">{streams.value.length}</span>
                   </h3>
@@ -485,7 +476,7 @@ export default defineComponent({
                         aria-label={`${streamTypeName(stream.mediaType)} · ID ${stream.id}`}
                         class="py-3 first:pt-0 last:pb-0"
                       >
-                        <div class={['mb-2', styles.row]}>
+                        <div class="mb-2 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
                           <h4 class="m-0 font-medium">{streamTypeName(stream.mediaType)}</h4>
                           <div class="flex min-w-0 flex-wrap items-center gap-2">
                             <span class="text-base-content/70 font-mono text-xs">
@@ -501,9 +492,9 @@ export default defineComponent({
                         </div>
                         <dl class="m-0 space-y-1.5">
                           {Object.entries(getStreamProperties(stream)).map(([label, value]) => (
-                            <div key={label} class={styles.row}>
-                              <dt class={styles.label}>{label}</dt>
-                              <dd class={styles.value}>{toDisplayString(value)}</dd>
+                            <div key={label} class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                              <dt class="text-base-content/70 min-w-0 [overflow-wrap:anywhere]">{label}</dt>
+                              <dd class="text-base-content m-0 min-w-0 [overflow-wrap:anywhere]">{toDisplayString(value)}</dd>
                             </div>
                           ))}
                         </dl>
@@ -516,22 +507,22 @@ export default defineComponent({
           {hasKernelInfo.value
             ? (
                 <section aria-label="内核信息">
-                  <h3 class={styles.heading}>内核信息</h3>
+                  <h3 class="text-base-content m-0 mb-3 text-sm font-semibold">内核信息</h3>
                   <dl class="mt-3 mb-0 space-y-2">
                     {Object.entries(kernelInfoItems.value).map(([key, value]) => (
                       <div
                         key={key}
-                        class={styles.row}
+                        class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]"
                       >
-                        <dt class={[styles.label, 'font-mono text-xs']}>{key}</dt>
-                        <dd class={[styles.value, 'font-mono tabular-nums']}>{toDisplayString(value ?? '未知')}</dd>
+                        <dt class="text-base-content/70 min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{key}</dt>
+                        <dd class="text-base-content m-0 min-w-0 font-mono [overflow-wrap:anywhere] tabular-nums">{toDisplayString(value ?? '未知')}</dd>
                       </div>
                     ))}
                     {hasAudioVideoTimes.value
                       ? (
-                          <div class={styles.row}>
-                            <dt class={styles.label}>音画时间差（A−V）</dt>
-                            <dd class={[styles.value, 'font-mono tabular-nums']}>{audioVideoTimeDiff.value}</dd>
+                          <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                            <dt class="text-base-content/70 min-w-0 [overflow-wrap:anywhere]">音画时间差（A−V）</dt>
+                            <dd class="text-base-content m-0 min-w-0 font-mono [overflow-wrap:anywhere] tabular-nums">{audioVideoTimeDiff.value}</dd>
                           </div>
                         )
                       : null}
