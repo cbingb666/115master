@@ -1,5 +1,7 @@
 import type { Share } from '@115master/drive115'
-import { expect, within } from 'storybook/test'
+import { Button } from '@115master/ui'
+import { expect, userEvent, within } from 'storybook/test'
+import { useDebugMode } from '@/hooks/useDebugMode'
 import preview from '../../../.storybook/preview'
 import FileItemContent from './FileItemContent'
 
@@ -27,6 +29,54 @@ const meta = preview.meta({
 })
 
 export const Default = meta.story({})
+
+export const NumberDebug = meta.story({
+  name: '番号提取调试',
+  parameters: { controls: { disable: true } },
+  beforeEach() {
+    const enabled = useDebugMode()
+    const saved = enabled.value
+    enabled.value = true
+    return () => {
+      enabled.value = saved
+    }
+  },
+  render: () => ({
+    components: { Button, FileItemContent },
+    setup: () => ({
+      enabled: useDebugMode(),
+      views: ['list', 'card'],
+      files: [
+        { fid: 'number', fc: 1, n: 'IPX-853.mp4', t: 0 },
+        { fid: 'empty', fc: 1, n: '旅行记录.mp4', t: 0 },
+      ],
+    }),
+    template: `
+      <div class="grid max-w-2xl gap-6">
+        <Button class="justify-self-start" @click="enabled = !enabled">{{ enabled ? '关闭调试模式' : '开启调试模式' }}</Button>
+        <section v-for="view in views" :key="view" :aria-label="view === 'list' ? '调试列表' : '调试卡片'" class="min-w-0">
+          <h2 class="mb-3 text-sm">{{ view === 'list' ? '列表' : '卡片' }}</h2>
+          <div :class="view === 'card' ? 'grid grid-cols-1 gap-4 sm:grid-cols-2' : 'grid gap-4'">
+            <div v-for="file in files" :key="file.fid" class="group min-w-0" :data-view-type="view">
+              <FileItemContent :data="file" :path-select="false" :view-type="view" />
+            </div>
+          </div>
+        </section>
+      </div>
+    `,
+  }),
+})
+
+NumberDebug.test('仅在调试模式显示提取结果和空值提示', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getAllByText('番号：IPX-853')).toHaveLength(2)
+  await expect(canvas.getAllByText('番号：未识别')).toHaveLength(2)
+  await userEvent.click(canvas.getByRole('button', { name: '关闭调试模式' }))
+  await expect(canvas.queryByText('番号：IPX-853')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('番号：未识别')).not.toBeInTheDocument()
+  await userEvent.click(canvas.getByRole('button', { name: '开启调试模式' }))
+  await expect(canvas.getAllByText('番号：IPX-853')).toHaveLength(2)
+})
 
 export const SearchHighlights = meta.story({
   name: '搜索命中词',

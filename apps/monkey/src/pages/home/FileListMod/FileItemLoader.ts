@@ -33,7 +33,12 @@ export class FileItemModLoader {
 
   /** 获取番号 */
   private get avNumber(): ItemInfo['avNumber'] {
-    return jav.getAvNumber(this.attributes.title)
+    try {
+      return jav.getAvNumber(this.attributes.title)
+    }
+    catch {
+      return null
+    }
   }
 
   /** 获取视频时长节点 */

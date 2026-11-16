@@ -10,6 +10,7 @@ import FileName from '@/components/FileName'
 import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
+import AvNumberDebug from './AvNumberDebug'
 
 function segments(node: Node, matched = false): { text: string, matched: boolean }[] {
   if (node.nodeType === Node.TEXT_NODE)
@@ -181,6 +182,7 @@ const FileItemContent = defineComponent({
             <>
               <div class="file-search-content min-w-0">
                 {slots.name?.({ content: filename() }) ?? filename()}
+                {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
                 {slots.location?.()}
                 {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && <span class="file-search-tags text-xs">{tags()}</span>}
               </div>
@@ -191,6 +193,7 @@ const FileItemContent = defineComponent({
         : (
             <div class="file-search-content min-w-0">
               {slots.name?.({ content: filename() }) ?? filename()}
+              {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
               {slots.location?.()}
               <div class="file-search-summary flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <span class="ui-text-muted flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -226,6 +229,7 @@ const FileItemContent = defineComponent({
               >
                 {/* 文件名 */}
                 {slots.name?.({ content: filename() }) ?? filename()}
+                {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
               </span>
 
               {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && (

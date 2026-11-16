@@ -302,7 +302,7 @@ const PreferencesContent = defineComponent({
                               </Button>
                             ),
                             default: () => (
-                              <p class="ui-text-muted p-3 text-sm sm:max-w-72">开启后在播放器进度条下方显示预览图采样状态。</p>
+                              <p class="ui-text-muted p-3 text-sm sm:max-w-72">开启后在文件列表显示番号提取结果，并在播放器进度条下方显示预览图采样状态。</p>
                             ),
                           }}
                         </ResponsivePanel>

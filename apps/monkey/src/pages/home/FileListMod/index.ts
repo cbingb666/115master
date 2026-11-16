@@ -5,6 +5,7 @@ import { appLogger } from '@/utils/logger'
 import { isReload } from '@/utils/route'
 import { FileItemModLoader } from './FileItemLoader'
 import { FileItemModActressInfo } from './FileItemMod/actressInfo'
+import { FileItemModAvNumberDebug } from './FileItemMod/avNumberDebug'
 import { FileItemModClickPlay } from './FileItemMod/clickPlay'
 import { FileItemModDownload } from './FileItemMod/download'
 import { FileItemModExtInfo } from './FileItemMod/extInfo'
@@ -15,6 +16,7 @@ import { FileListScrollHistory } from './scrollHistory'
 import './index.css'
 
 const itemMods = [
+  FileItemModAvNumberDebug,
   FileItemModFolderLink,
   FileItemModExtInfo,
   FileItemModActressInfo,
