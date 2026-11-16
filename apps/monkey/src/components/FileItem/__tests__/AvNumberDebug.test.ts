@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { jav } from '@115master/utils'
+import { movieCode } from '@115master/utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, shallowRef } from 'vue'
 import { FileItemModLoader } from '@/pages/home/FileListMod/FileItemLoader'
@@ -11,7 +11,7 @@ const enabled = shallowRef(false)
 vi.mock('@/hooks/useDebugMode', () => ({ useDebugMode: () => enabled }))
 vi.mock('@115master/utils', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@115master/utils')>()
-  return { ...actual, jav: { ...actual.jav, getAvNumber: vi.fn(actual.jav.getAvNumber) } }
+  return { ...actual, movieCode: { ...actual.movieCode, getAvNumber: vi.fn(actual.movieCode.getAvNumber) } }
 })
 
 const cleanup: (() => void)[] = []
@@ -31,7 +31,7 @@ afterEach(async () => {
   enabled.value = false
   await nextTick()
   const actual = await vi.importActual<typeof import('@115master/utils')>('@115master/utils')
-  vi.mocked(jav.getAvNumber).mockImplementation(actual.jav.getAvNumber)
+  vi.mocked(movieCode.getAvNumber).mockImplementation(actual.movieCode.getAvNumber)
   vi.clearAllMocks()
   document.body.replaceChildren()
 })
@@ -40,7 +40,7 @@ describe('番号调试提示', () => {
   it('默认隐藏且不执行提取，开关切换即时生效', async () => {
     const { root } = mount()
     expect(root.textContent).toBe('')
-    expect(jav.getAvNumber).not.toHaveBeenCalled()
+    expect(movieCode.getAvNumber).not.toHaveBeenCalled()
     enabled.value = true
     await nextTick()
     expect(root.textContent).toBe('番号：IPX-853')
@@ -58,7 +58,7 @@ describe('番号调试提示', () => {
 
   it('提取异常显示失败提示，不泄露异常详情', () => {
     enabled.value = true
-    vi.mocked(jav.getAvNumber).mockImplementationOnce(() => {
+    vi.mocked(movieCode.getAvNumber).mockImplementationOnce(() => {
       throw new Error('synthetic failure detail')
     })
     const { root } = mount()
@@ -101,7 +101,7 @@ describe('番号调试提示', () => {
 
   it('官网条目提取异常不阻止调试提示挂载', async () => {
     enabled.value = true
-    vi.mocked(jav.getAvNumber).mockImplementation(() => {
+    vi.mocked(movieCode.getAvNumber).mockImplementation(() => {
       throw new Error('synthetic failure')
     })
     const item = document.createElement('li')

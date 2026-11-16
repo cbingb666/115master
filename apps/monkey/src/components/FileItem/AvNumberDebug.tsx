@@ -1,4 +1,4 @@
-import { jav } from '@115master/utils'
+import { movieCode } from '@115master/utils'
 import { computed, defineComponent } from 'vue'
 import { useDebugMode } from '@/hooks/useDebugMode'
 
@@ -13,7 +13,7 @@ export default defineComponent({
       if (!enabled.value)
         return null
       try {
-        const number = jav.getAvNumber(props.filename)
+        const number = movieCode.getAvNumber(props.filename)
         return number
           ? { state: 'number', text: `番号：${number}` }
           : { state: 'empty', text: '番号：未识别' }

@@ -1,4 +1,4 @@
-export interface JavSeries {
+export interface MovieCodeSeries {
   readonly prefix: string
   readonly compactSerialNormalization: 'preserve' | 'trim-five-digit-padding'
   readonly source:
@@ -112,4 +112,4 @@ export const confirmedSeries = [
     compactSerialNormalization: 'trim-five-digit-padding',
     source: { kind: 'confirmed-example' },
   },
-] satisfies { prefixes: string[], compactSerialNormalization: JavSeries['compactSerialNormalization'], source: JavSeries['source'] }[]
+] satisfies { prefixes: string[], compactSerialNormalization: MovieCodeSeries['compactSerialNormalization'], source: MovieCodeSeries['source'] }[]

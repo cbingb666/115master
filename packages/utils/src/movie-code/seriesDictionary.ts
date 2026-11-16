@@ -1,16 +1,16 @@
-import type { JavSeries } from './seriesDefinitions.ts'
+import type { MovieCodeSeries } from './seriesDefinitions.ts'
 import { afterDateSeries, beforeDateSeries, confirmedSeries, officialCatalogs, officialWorks } from './seriesDefinitions.ts'
 
-export type { JavSeries } from './seriesDefinitions.ts'
+export type { MovieCodeSeries } from './seriesDefinitions.ts'
 
-const seriesDictionary = new Map<string, JavSeries>()
+const seriesDictionary = new Map<string, MovieCodeSeries>()
 const seriesAliases = new Map<string, string>()
 export const reservedSeriesPrefixes = new Set<string>()
 const serialNormalizations = new Map(confirmedSeries.flatMap(({ prefixes, compactSerialNormalization }) =>
-  prefixes.map(prefix => [prefix, compactSerialNormalization] satisfies [string, JavSeries['compactSerialNormalization']]),
+  prefixes.map(prefix => [prefix, compactSerialNormalization] satisfies [string, MovieCodeSeries['compactSerialNormalization']]),
 ))
 
-function registerSeries(prefix: string, source: JavSeries['source']): void {
+function registerSeries(prefix: string, source: MovieCodeSeries['source']): void {
   seriesDictionary.set(prefix, {
     prefix,
     compactSerialNormalization: serialNormalizations.get(prefix) ?? 'preserve',
@@ -41,7 +41,7 @@ for (const { prefix, reference } of officialWorks)
   registerSeries(prefix, { kind: 'official-catalog', reference })
 
 /** 按完整系列前缀或已知别名查询，忽略大小写；未知前缀不自动收录。 */
-export function getSeries(prefix: string): JavSeries | undefined {
+export function getSeries(prefix: string): MovieCodeSeries | undefined {
   const normalizedPrefix = prefix.toUpperCase()
   return seriesDictionary.get(seriesAliases.get(normalizedPrefix) ?? normalizedPrefix)
 }

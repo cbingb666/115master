@@ -12,7 +12,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
 import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
 import { Button, Drawer } from '@115master/ui'
-import { jav } from '@115master/utils'
+import { movieCode } from '@115master/utils'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
@@ -570,7 +570,7 @@ export default defineComponent({
         DataFileInfo.execute(0, pickCode).then((res) => {
           if (!active())
             return
-          const avNumber = jav.getAvNumber(res.file_name)
+          const avNumber = movieCode.getAvNumber(res.file_name)
           const shouldLoadPlaylist = isFirst || params.cid.value !== res.parent_id
 
           params.cid.value = res.parent_id

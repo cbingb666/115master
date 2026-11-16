@@ -1,6 +1,6 @@
 import type { FileItemModBase, FileListMod } from './FileItemMod/base'
 import type { FileItemAttributes, FileListType, ItemInfo } from '@/pages/home/types'
-import { jav, time } from '@115master/utils'
+import { movieCode, time } from '@115master/utils'
 import { PLUS_VERSION } from '@/constants'
 
 /**
@@ -34,7 +34,7 @@ export class FileItemModLoader {
   /** 获取番号 */
   private get avNumber(): ItemInfo['avNumber'] {
     try {
-      return jav.getAvNumber(this.attributes.title)
+      return movieCode.getAvNumber(this.attributes.title)
     }
     catch {
       return null
