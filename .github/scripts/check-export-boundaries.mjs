@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
@@ -16,10 +17,10 @@ export * from './schema.ts'
 export * from './url.ts'
 `
 
-async function messages(linter, source, filePath) {
+async function messages(linter, source, filePath, ruleId = rule) {
   const [result] = await linter.lintText(source, { filePath })
   assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages))
-  return result.messages.filter(message => message.ruleId === rule)
+  return result.messages.filter(message => message.ruleId === ruleId)
 }
 
 const videoErrors = await messages(eslint, historicalVideo, 'packages/drive115/src/clients/video/index.ts')
@@ -46,4 +47,41 @@ for (const source of [
 assert.equal((await messages(eslint, 'const enum Unsafe { Value }\n', 'packages/utils/src/index.ts')).length, 1)
 assert.equal((await messages(eslint, 'export = value\n', 'packages/utils/src/index.ts')).length, 1)
 
-console.log('导出边界检查通过：历史星号导出被拒绝，显式导出与命名空间导出可用。')
+const typeRule = 'ts/consistent-type-exports'
+/** fb7bc9d8^:apps/monkey/src/components/XPlayer/events/index.ts；0f4c2970d 引入。 */
+const historicalEvents = `export {
+  EVENTS,
+} from './events.const'
+
+export {
+  Events,
+} from './events.types'
+
+export {
+  EventMitt,
+} from './mitt'
+`
+/** fb7bc9d8^:apps/monkey/src/utils/cache/index.ts；f357dbbf7 引入。 */
+const historicalCache = `export { actressFaceCache, ActressFaceData } from './actressFaceCache'
+export { STORE_NAME } from './const'
+export { GMRequestCache, GMRequestCacheItem, SerializableResponse } from './gmRequestCache'
+export { imageCache } from './imageCache'
+export { javCache } from './javCache'
+export { SubtitleCache, subtitleCache } from './subtitleCache'
+export { SubtitlePreference, subtitlePreference } from './subtitlePreference'
+export { videoCoverCache } from './videoCoverCache'
+`
+
+for (const [filePath, source, lines] of [
+  ['apps/monkey/src/components/XPlayer/events/index.ts', historicalEvents, [5]],
+  ['apps/monkey/src/utils/cache/index.ts', historicalCache, [1, 3, 7]],
+]) {
+  const errors = await messages(eslint, source, filePath, typeRule)
+  assert.deepEqual(errors.map(error => error.line), lines)
+  for (const error of errors)
+    assert.match(error.message, /export type/)
+  const current = await readFile(new URL(`../../${filePath}`, import.meta.url), 'utf8')
+  assert.deepEqual(await messages(eslint, current, filePath, typeRule), [])
+}
+
+console.log('导出边界检查通过：历史星号导出与纯类型值导出被拒绝，当前导出可用。')

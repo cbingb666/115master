@@ -74,6 +74,7 @@ pnpm storybook:monkey               # Monkey 集成，6007
 | 规则 | 执行机制 | 历史回归证明 |
 | --- | --- | --- |
 | 模块使用显式导出或命名空间导出 | 共享 ESLint `no-restricted-syntax` | `node .github/scripts/check-export-boundaries.mjs`；覆盖 `874d8f56`、`60ff3a32` 修正或引入的星号导出 |
+| 生产源码中的纯类型使用 `export type` 导出 | 共享 ESLint `ts/consistent-type-exports`，通过项目类型解析识别类型 | 同一导出约束命令；覆盖 `0f4c2970d`、`f357dbbf7` 引入、`fb7bc9d8` 修复的错误 |
 
 导出约束回归由 CI Lint 执行，本地使用表中的同一命令。
 

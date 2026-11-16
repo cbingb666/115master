@@ -15,7 +15,7 @@ export { InfraError } from './error/index.ts'
 export { Logger } from './logger/index.ts'
 export type { ILogger, LogEntry, LogLevel, LogMethod } from './logger/index.ts'
 // 请求
-export { IRequest } from './request/index.ts'
+export type { IRequest } from './request/index.ts'
 
 export { FetchRequest } from './request/index.ts'
 export type { IRequestCache, RequestOptions, ResponseType } from './request/index.ts'

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { antfu } from '@antfu/eslint-config'
 
 export const baseConfig = antfu({
@@ -44,5 +45,18 @@ export const baseConfig = antfu({
     '@typescript-eslint/member-ordering': 'error',
     /** 自定义事件名称大小写 */
     'vue/custom-event-name-casing': 'off',
+  },
+}).append({
+  name: '115master/type-exports',
+  files: ['**/src/**/*.{ts,tsx}'],
+  ignores: ['**/*.d.ts', '**/*.stories.{ts,tsx}', '**/*.test.{ts,tsx}', '**/*.test-d.ts', '**/__tests__/**'],
+  languageOptions: {
+    parserOptions: {
+      projectService: true,
+      tsconfigRootDir: fileURLToPath(new URL('../..', import.meta.url)),
+    },
+  },
+  rules: {
+    'ts/consistent-type-exports': 'error',
   },
 })
