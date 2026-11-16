@@ -1,0 +1,49 @@
+export const projectionCodes = new Set(['vr180', 'vr360'])
+
+const metadataCategories = {
+  content: ['xxx'],
+  quality: ['hd', 'fhd', 'uhd', 'hdr', '4k', '8k'],
+  source: ['web-dl', 'webrip', 'bluray'],
+  container: ['mp4', 'mkv'],
+  codec: ['h264', 'h265', 'x264', 'x265'],
+  releaseGroup: ['rarbg', 'vaccine', 'ktr'],
+  projection: [...projectionCodes],
+}
+const metadataTags = new Set(Object.values(metadataCategories).flat())
+
+const domainSuffixes = ['com', 'net', 'org', 'tv', 'cc', 'la', 'me', 'info', 'biz', 'cn', 'co', 'io', 'in', 'xyz', 'top', 'club', 'site', 'online']
+/** 清理顺序有意义：域名在扩展名之前，且域名标签不包含番号分隔符。 */
+const filenameCleanupRules = [
+  { pattern: new RegExp(String.raw`(?:[a-z\d]+\.)+(?:${domainSuffixes.join('|')})(?![a-z\d])`, 'gi'), replacement: ' ' },
+  { pattern: /\.\w+$/, replacement: '' },
+  { pattern: /@\w+@/g, replacement: ' ' },
+  { pattern: /share_\w{32}/gi, replacement: ' ' },
+  { pattern: /\b(?:BDRIP|HDR)\b/gi, replacement: ' ' },
+]
+
+export function cleanFilename(filename: string): string | null {
+  if (/\.url$/i.test(filename))
+    return null
+  let result = filename
+  for (const { pattern, replacement } of filenameCleanupRules)
+    result = result.replace(pattern, replacement)
+  return result
+}
+
+const leadingTagPattern = /^(?:[\s@]+|\[([^\]]*)\]|【([^】]*)】)/
+
+/** 只跳过不含编号的标签与词典中明确的媒体标签，保留前置番号。 */
+export function stripLeadingMetadata(filename: string): string {
+  let remaining = filename
+  while (true) {
+    const match = remaining.match(leadingTagPattern)
+    if (!match)
+      return remaining
+
+    const tag = (match[1] ?? match[2])?.trim().toLowerCase()
+    if (tag !== undefined && /\d/.test(tag) && !metadataTags.has(tag) && !/^\d{3,4}p$/.test(tag))
+      return remaining
+
+    remaining = remaining.slice(match[0].length)
+  }
+}

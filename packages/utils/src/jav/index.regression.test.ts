@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+import { getAvNumber } from './index.ts'
+
+describe('文件名清理与候选优先级', () => {
+  it.each([
+    { scenario: '快捷方式即使含有番号也不识别', filename: 'ABC-123.URL', expected: null },
+    { scenario: '域名不能被当成番号', filename: '站点宣传ABC123.COM.jpg', expected: null },
+    { scenario: '先清理域名再清理扩展名', filename: 'AS123.in', expected: null },
+    { scenario: '域名后的下划线保留真实番号', filename: '@site99.tv_STARS-123.mp4', expected: 'STARS-123' },
+    { scenario: '连字符连接的域名不吞掉番号', filename: 'CAWD-123-uncensored-site2p.com.mp4', expected: 'CAWD-123' },
+    { scenario: '下划线连接的域名不吞掉番号', filename: 'REBDB-123_site99.com.mp4', expected: 'REBDB-123' },
+    { scenario: '尾部宣传标识不改变已找到的番号', filename: 'SDMU123_CB-AV9.CC.jpg', expected: 'SDMU-123' },
+    { scenario: '带数字的前置标签不抢占明确分隔的番号', filename: '【tag88668】【site8.cc】FOL-21 示例 Vol.21.avi', expected: 'FOL-21' },
+    { scenario: '标题中的空格数字不抢占明确分隔的番号', filename: '示例 Girl 41 (LAFBD-41)[BD Remux].mkv', expected: 'LAFBD-41' },
+    { scenario: '日期前缀不抢占字母番号', filename: 'site99.la@2025-09-16PRED-123中文标题10次.mp4', expected: 'PRED-123' },
+    { scenario: '多个番号优先取第一个明确分隔的候选', filename: 'ABC-123中文XYZ-456.mp4', expected: 'ABC-123' },
+    { scenario: 'HEYZO 规则优先于日期规则', filename: 'HEYZO1234 011015-780.mp4', expected: 'HEYZO-1234' },
+    { scenario: 'MD 系列规则优先于日期规则', filename: 'MDX-0123 011015-780.mp4', expected: 'MDX-0123' },
+    { scenario: '日期规则优先于 HEYDOUGA 规则', filename: 'heydouga4030-2131 011015-780.mp4', expected: '011015-780' },
+    { scenario: '合并文件的标题序号不作为番号', filename: '(null)_(null)_Title_02_Merge(1).mp4', expected: null },
+    { scenario: '保留录制名称中的数字不误取画质', filename: 'sample1-1080P.mp4', expected: null },
+    { scenario: '宣传名称中的 vip 编号不作为番号', filename: '站点宣传....vip1234.mp4', expected: null },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('平台补零的适用范围', () => {
+  it.each(['ABP', 'ATFB', 'IPTD', 'IPX', 'IPZ', 'IPZZ', 'JUL', 'MEYD', 'MXGS', 'SDMU', 'SIV'])('%s 的紧凑五位编号去除补零', (prefix) => {
+    expect(getAvNumber(`${prefix.toLowerCase()}00123.mp4`)).toBe(`${prefix}-123`)
+  })
+
+  it.each([
+    { scenario: '域名与尾缀组合', filename: 'site99.la@ipx00853hhb.mp4', expected: 'IPX-853' },
+    { scenario: '转义域名与无扩展名组合', filename: String.raw`www\.site99.la@ipx00853hhb`, expected: 'IPX-853' },
+    { scenario: '补零后至少保留三位', filename: 'ipx00001hhb.mp4', expected: 'IPX-001' },
+    { scenario: '四位有效流水号保留四位', filename: 'mxgs01002.mp4', expected: 'MXGS-1002' },
+    { scenario: '平台数字前缀不影响补零', filename: '118abp00123.mp4', expected: 'ABP-123' },
+    { scenario: 'SIV 平台编号与数字分段组合', filename: '118siv00028-2', expected: 'SIV-028' },
+    { scenario: 'SIV 平台编号与 hhb 尾缀组合', filename: '118siv00014hhb.wmv', expected: 'SIV-014' },
+    { scenario: '未知系列带封面尾缀仍保留五位', filename: 'abc00123B.jpg', expected: 'ABC-00123' },
+    { scenario: '未知系列带数字分段仍保留五位', filename: 'abc00123_01.wmv', expected: 'ABC-00123' },
+    { scenario: '未知系列保留四位零', filename: 'ch0156_01.mp4', expected: 'CH-0156' },
+    { scenario: '连字符分隔不归一化', filename: 'IPX-00853.mp4', expected: 'IPX-00853' },
+    { scenario: '下划线分隔不归一化', filename: 'IPX_00853.mp4', expected: 'IPX-00853' },
+    { scenario: '空格分隔不归一化', filename: 'IPX 00853.mp4', expected: 'IPX-00853' },
+    { scenario: '已知系列的四位紧凑编号不归一化', filename: 'ipx0853hhb.mp4', expected: 'IPX-0853' },
+    { scenario: '特殊系列的前导零不归一化', filename: 'FC2-PPV-0123456.mp4', expected: 'FC2-PPV-0123456' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('字幕、分段与画质尾缀', () => {
+  it.each([
+    { scenario: '紧凑番号字幕尾缀', filename: 'ABC123C.torrent', expected: 'ABC-123' },
+    { scenario: '封面组合尾缀', filename: 'ABC123CB.jpg', expected: 'ABC-123' },
+    { scenario: '多重扩展名只清理最后一级', filename: 'ABC123C.a.jpg', expected: 'ABC-123' },
+    { scenario: '字母分段', filename: 'ABC-123D.wmv', expected: 'ABC-123' },
+    { scenario: 'r 尾缀', filename: 'ABC-123r.avi', expected: 'ABC-123' },
+    { scenario: 'ch 字幕尾缀', filename: 'ABC-123ch.mp4', expected: 'ABC-123' },
+    { scenario: 'chinan 字幕尾缀', filename: 'ABC-123chinan.mp4', expected: 'ABC-123' },
+    { scenario: 'hhb 数字分段保留未知系列补零', filename: 'pgd00123hhb2.wmv', expected: 'PGD-00123' },
+    { scenario: 'cd 数字分段', filename: '[site99.la]ABC-123cd2.mp4', expected: 'ABC-123' },
+    { scenario: '日文封面尾缀', filename: 'atfb00123jp-1.jpg', expected: 'ATFB-123' },
+    { scenario: '图片 pl 尾缀', filename: '1abc123pl[1].jpg', expected: 'ABC-123' },
+    { scenario: '图片 pic 尾缀保留四位零', filename: 'abc0015pic.zip', expected: 'ABC-0015' },
+    { scenario: '字幕 st 尾缀', filename: 'abc123st.vtt', expected: 'ABC-123' },
+    { scenario: 'HD 尾缀与日期前缀', filename: '0322-abc123HD.wmv', expected: 'ABC-123' },
+    { scenario: 'FHD 尾缀与紧凑日期前缀', filename: '0214abc123FHD.mp4', expected: 'ABC-123' },
+    { scenario: 'FHDALL 尾缀与无扩展名', filename: '0529ipz577FHDALL', expected: 'IPZ-577' },
+    { scenario: 'FHDALL 尾缀与补零组合', filename: '0529ipz00577FHDALL.mp4', expected: 'IPZ-577' },
+    { scenario: '下划线分隔的英文标题', filename: 'ABC_123sample_1080p.mkv', expected: 'ABC-123' },
+    { scenario: '弯引号分隔的英文标题', filename: 'ABC-123SAMPLE’S日文标题.wmv', expected: 'ABC-123' },
+    { scenario: '不能截掉未知字母尾缀', filename: 'ABC-123XYZ.mp4', expected: null },
+    { scenario: '画质尾缀后不能再拼字母', filename: 'IPZ-577FHDALLXYZ.mp4', expected: null },
+    { scenario: '画质尾缀后不能再拼数字', filename: 'IPZ-577FHDALL1080.mp4', expected: null },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('特殊系列和数字边界', () => {
+  it.each([
+    { scenario: 'HEYZO 的 hd 标记', filename: 'heyzo_hd_0123_full.mp4', expected: 'HEYZO-0123' },
+    { scenario: 'HEYZO 的 lt 标记', filename: 'heyzo_lt_0123_full.mp4', expected: 'HEYZO-0123' },
+    { scenario: 'MD 开头的普通系列不被截短', filename: 'MDG-123.mp4', expected: 'MDG-123' },
+    { scenario: '四字母 MD 系列不被截短', filename: 'MDNH-004.wmv', expected: 'MDNH-004' },
+    { scenario: '连续 heydouga 前缀', filename: 'heydouga4030-2131.wmv', expected: '4030-2131' },
+    { scenario: '复合 XXX-AV 前缀', filename: 'site99.la@XXX-AV-20845_sample2.mkv', expected: 'XXX-AV-20845' },
+    { scenario: '字母数字混合前缀', filename: 'T28-123.mp4', expected: 'T28-123' },
+    { scenario: '平台前缀数字不进入番号', filename: '200GANA-1703.mp4', expected: 'GANA-1703' },
+    { scenario: '下划线后平台数字前缀', filename: 'h_295abc00123.mp4', expected: 'ABC-00123' },
+    { scenario: 'MMDDYY 日期番号与连字符', filename: 'site99.la@011015-780-carib-1080p.mp4', expected: '011015-780' },
+    { scenario: 'MMDDYY 日期番号与两位序号', filename: '123114_01.mp4', expected: '123114_01' },
+    { scenario: '中文标签中的日期番号', filename: '整理【011015-780中文标题-1】.srt', expected: '011015-780' },
+    { scenario: '时间戳不能截取为日期番号', filename: '中文标题20170120195918.mp4', expected: null },
+    { scenario: '长数字不能回溯为日期番号', filename: '测试记录0001010101.mp4', expected: null },
+    { scenario: 'FC2 长流水号不能截短', filename: 'FC2-PPV-12345678.mp4', expected: null },
+    { scenario: 'HEYZO 长流水号不能截短', filename: 'HEYZO-12345.mp4', expected: null },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('中文标题和站点宣传边界', () => {
+  it.each([
+    { scenario: '中文不能被删除后拼出字母和年份', filename: '台湾uu直播 20年服务全球.mp4', expected: null },
+    { scenario: '日文不能被删除后拼出字母和年份', filename: 'uuライブ配信 20周年.mp4', expected: null },
+    { scenario: '中文隔开的前缀与数字不拼接', filename: 'ABC中文123.mp4', expected: null },
+    { scenario: '特殊番号也不跨中文拼接', filename: 'FC2中文PPV-123456.mp4', expected: null },
+    { scenario: '中文紧邻真实番号允许识别', filename: '中文标题ABC-123宣传20年.mp4', expected: 'ABC-123' },
+    { scenario: '站点宣传中的域名不作为番号', filename: '- ｜ 站点精品｜AS123.in｜', expected: null },
+    { scenario: '繁体论坛尾标不作为番号', filename: '@｜169BBS｜SEX169 論壇｜', expected: null },
+    { scenario: '简体论坛尾标不作为番号', filename: 'SITE123 论坛', expected: null },
+    { scenario: '显式分隔的番号保留', filename: 'SEX-169.mp4', expected: 'SEX-169' },
+    { scenario: '跳过论坛尾标继续寻找真实番号', filename: '｜SEX169 論壇｜abp00123.mp4', expected: 'ABP-123' },
+    { scenario: '标题里的论坛字样不触发尾标过滤', filename: 'ABP123 论坛首发.mp4', expected: 'ABP-123' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('欧美发行格式与番号的区分', () => {
+  it.each([
+    { scenario: '域名和媒体标签之后的已知来源', filename: 'site99.com@[中文字幕][4K]LegalPorno.25.01.15.Sample.GIO346.XXX.1080p.MP4-KTR', expected: null },
+    { scenario: '无日期的 X-Art 来源', filename: 'x-art_solo_sample_1080', expected: null },
+    { scenario: '带日期的 X-Art 来源', filename: 'x-art_25-01-15_sample_1080p', expected: null },
+    { scenario: 'VR 来源的发行元数据', filename: 'DDFNetworkVR.25.01.15.Sample.XXX.VR180.2700p.MP4-VACCiNE[rarbg]', expected: null },
+    { scenario: '编号式媒体标签不阻断来源识别', filename: '[MP4][H264]LegalPorno.25.01.15.Sample.GIO346.mp4', expected: null },
+    { scenario: '无编号标签不阻断来源识别', filename: '[NoDRM][1080p]x-art_solo_sample_1080.mp4', expected: null },
+    { scenario: '未知来源加发行词不拒绝真实番号', filename: 'Unknown.25.01.15.ABP-123.XXX.1080p.mp4', expected: 'ABP-123' },
+    { scenario: '标题中提及来源不影响已有番号', filename: 'ABP-123_LegalPorno.25.01.15.reference.mp4', expected: 'ABP-123' },
+    { scenario: '方括号里的番号不能当媒体标签清理', filename: '[ABP-123]x-art_reference.mp4', expected: 'ABP-123' },
+    { scenario: '中文括号里的番号不能当媒体标签清理', filename: '【ABP-123】DDFNetworkVR.25.01.15.reference.mp4', expected: 'ABP-123' },
+    { scenario: '特殊番号不能当媒体标签清理', filename: '[FC2-PPV-123456]x-art_reference.mp4', expected: 'FC2-PPV-123456' },
+    { scenario: '片段代码不是目标番号', filename: '示例标题 SZ2446 fhd', expected: null },
+    { scenario: '已确认的 SZDZ 文件前缀不是目标番号', filename: 'SZDZ5581.mp4', expected: null },
+    { scenario: '跳过 SZDZ 文件前缀继续识别', filename: 'SZDZ5581 ipx00853hhb.mp4', expected: 'IPX-853' },
+    { scenario: '相近前缀不按片段代码过滤', filename: 'SZD5581.mp4', expected: 'SZD-5581' },
+    { scenario: '分隔形式的片段代码也过滤', filename: 'SZ-2446.mp4', expected: null },
+    { scenario: '跳过片段代码继续识别', filename: 'SZ2446 ipx00853hhb.mp4', expected: 'IPX-853' },
+    { scenario: '紧凑投影标记不是番号', filename: 'VR180.2700p.mp4', expected: null },
+    { scenario: '另一种投影标记不是番号', filename: 'VR360.2160p.mp4', expected: null },
+    { scenario: '跳过投影标记继续识别', filename: 'VR180 ipx00853hhb.mp4', expected: 'IPX-853' },
+    { scenario: '显式分隔的 VR 番号保留', filename: 'VR-180.mp4', expected: 'VR-180' },
+    { scenario: '流水号恰好为分辨率仍保留', filename: 'MXGS_1080.mp4', expected: 'MXGS-1080' },
+    { scenario: '来源内部代码不在来源之外全局禁用', filename: 'GIO346.mp4', expected: 'GIO-346' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('相机和录制名称', () => {
+  it.each(['IMG_', 'DSC_', 'DSCN', 'DSCF', 'MVI_'])('%s 相机编号不作为番号', (prefix) => {
+    expect(getAvNumber(`site99.la@${prefix}4847.JPG`)).toBeNull()
+  })
+
+  it.each([
+    { scenario: '小写相机编号与前导零', filename: 'img_0001.MOV', expected: null },
+    { scenario: '相机前缀使用连字符仍作为番号', filename: 'IMG-4847.mp4', expected: 'IMG-4847' },
+    { scenario: '相机名称不能在前缀内部匹配', filename: 'XIMG_4847.mp4', expected: 'XIMG-4847' },
+    { scenario: '普通下划线番号保留', filename: 'PGD_661@sample.ISO', expected: 'PGD-661' },
+    { scenario: '跳过相机编号继续识别紧凑番号', filename: 'DSCN4847_abp00123.mp4', expected: 'ABP-123' },
+    { scenario: '域名之后的名称加录制时间过滤', filename: String.raw`www\.site99.la@Model-999_20260110_013903`, expected: null },
+    { scenario: '无域名的名称加录制时间过滤', filename: 'Model-123_20260110_013903.mp4', expected: null },
+    { scenario: '已知系列加录制时间仍保留', filename: 'ABP-123_20260110_013903.mp4', expected: 'ABP-123' },
+    { scenario: '已知补零系列加录制时间仍保留', filename: 'ipx00853hhb_20260110_013903.mp4', expected: 'IPX-853' },
+    { scenario: '特殊番号加录制时间仍保留', filename: 'FC2-PPV-123456_20260110_013903.mp4', expected: 'FC2-PPV-123456' },
+    { scenario: '没有录制时间的未知系列仍保留', filename: 'ABCDE-123.mp4', expected: 'ABCDE-123' },
+    { scenario: '无效日期时间不触发录制过滤', filename: 'ABCDE-123_20261399_999999.mp4', expected: 'ABCDE-123' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
