@@ -1,8 +1,7 @@
 import type { FileItemModBase, FileListMod } from './FileItemMod/base'
 import type { FileItemAttributes, FileListType, ItemInfo } from '@/pages/home/types'
-import { time } from '@115master/utils'
+import { jav, time } from '@115master/utils'
 import { PLUS_VERSION } from '@/constants'
-import { getAvNumber } from '@/utils/getNumber'
 
 /**
  * 文件列表 Item 修改加载器
@@ -34,7 +33,7 @@ export class FileItemModLoader {
 
   /** 获取番号 */
   private get avNumber(): ItemInfo['avNumber'] {
-    return getAvNumber(this.attributes.title)
+    return jav.getAvNumber(this.attributes.title)
   }
 
   /** 获取视频时长节点 */

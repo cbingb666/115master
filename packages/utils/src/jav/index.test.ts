@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { getAvNumber } from '@/utils/getNumber'
+import { getAvNumber } from './index.ts'
 
-describe('getNumber', () => {
+describe('getAvNumber', () => {
   it('fC2系列', () => {
     expect(getAvNumber('FC2-PPV-123456')).toBe('FC2-PPV-123456')
     expect(getAvNumber('fc2ppv-123456')).toBe('FC2-PPV-123456')
