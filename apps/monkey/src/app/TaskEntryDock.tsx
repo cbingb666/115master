@@ -9,7 +9,7 @@ export default defineComponent({
   setup() {
     return () => !uploads.open.value && !offlineTasksOpen.value
       ? (
-          <div class="ui-z-fab app-compact:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3">
+          <div class="ui-z-fab app-compact:bottom-[calc(9rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3">
             <OfflineTaskButton onOpen={openOfflineTasks} />
             <UploadButton tasks={uploads.tasks.value} scanning={uploads.scanning.value} onOpen={() => uploads.open.value = true} />
           </div>

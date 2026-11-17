@@ -47,7 +47,7 @@ const MobileSider = defineComponent({
           as="div"
           variant="floating"
           size="lg"
-          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] hidden p-0"
+          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] hidden p-0"
         >
           <Button
             variant="ghost"

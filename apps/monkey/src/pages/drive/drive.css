@@ -118,12 +118,6 @@
   .drive-header [data-ui-header-content]::before {
     left: 0;
   }
-
-  .drive-bottom-dock {
-    --drive-menu-space: calc(max(1rem, env(safe-area-inset-right)) + 4rem);
-    --drive-dock-width: calc(100dvw - var(--drive-menu-space) - 1rem);
-    right: var(--drive-menu-space);
-  }
 }
 
 @media (pointer: coarse) and (height <= 30rem) {
@@ -146,7 +140,7 @@
     content: '';
     position: absolute;
     top: -4rem;
-    right: calc(-1 * var(--drive-menu-space, 0px));
+    right: 0;
     bottom: calc(-1 * var(--drive-bottom-gap));
     left: 0;
     z-index: var(--ui-z-under);

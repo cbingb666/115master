@@ -17,6 +17,7 @@ import preview from '../../.storybook/preview'
 import DriveHistoryHost from './DriveHistoryHost'
 import { createAppModalService } from './modalAdapter'
 import { routes } from './routes'
+import TaskEntryDock from './TaskEntryDock'
 
 const portrait = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><path d="M12 30a20 20 0 0 1 40 0v26H12z" fill="#334155"/><path d="M10 64c0-22 44-22 44 0" fill="#60a5fa"/><ellipse cx="32" cy="29" rx="13" ry="17" fill="#f5d0b5"/><path d="M18 27c-1-22 30-24 29 0-12-2-18-13-18-13s-2 10-11 13" fill="#334155"/></svg>')}`
 
@@ -281,7 +282,7 @@ export const Navigation = meta.story({
       const app = createApp({
         render: () => h(PopupHost, {}, {
           default: () => h(DndRoot, {}, {
-            default: () => h(ModalHost, { service: modal }, { default: () => [h(DriveHistoryHost), h(Opener), ...(args.location.includes('/search/') ? [h(GlobalSearchDialog)] : [])] }),
+            default: () => h(ModalHost, { service: modal }, { default: () => [h(DriveHistoryHost), h(Opener), ...(args.location.includes('/search/') ? [h(TaskEntryDock), h(GlobalSearchDialog)] : [])] }),
           }),
         }),
       })
@@ -698,15 +699,15 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(body.queryByRole('dialog', { name: '更多操作' })).not.toBeInTheDocument())
       const menu = canvas.getByRole('button', { name: '打开菜单' })
-      await expect(pageSize.getBoundingClientRect().right + 16).toBeLessThanOrEqual(menu.getBoundingClientRect().left)
+      await expect(menu.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(pageSize.getBoundingClientRect().top)
     }
     await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
-    await expect(await canvas.findByText(scenario.file, { exact: true })).toBeVisible()
     await expect(canvas.getByRole('button', { name: '下一页' })).toBeDisabled()
     const list = canvas.getByRole('list', { name: scenario.list })
     const target = scenario.list === '回收站文件'
-      ? within(list).getByRole('button', { name: scenario.file })
-      : within(list).getByRole('checkbox', { name: `选择 ${scenario.file}` })
+      ? await within(list).findByRole('button', { name: scenario.file })
+      : await within(list).findByRole('checkbox', { name: `选择 ${scenario.file}` })
+    await expect(target).toBeVisible()
     target.focus()
     await userEvent.keyboard(' ')
     const exit = await canvas.findByRole('button', { name: '退出多选' })
@@ -730,7 +731,7 @@ async function layout(canvasElement: HTMLElement, scenario: { role: 'button' | '
     const action = canvas.getByRole('button', { name: scenario.action })
     await waitFor(() => expect(action).toBeVisible())
     action.focus()
-    await waitFor(() => expect(action.getBoundingClientRect().right + 8).toBeLessThanOrEqual(canvas.getByRole('button', { name: '打开菜单' }).getBoundingClientRect().left))
+    await waitFor(() => expect(canvas.getByRole('button', { name: '打开菜单' }).getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(action.getBoundingClientRect().top))
     await userEvent.click(exit)
     await expect(canvas.getByRole(scenario.role, { name: scenario.title })).toBeVisible()
     await expect(canvas.getByRole('button', { name: '上一页' })).toBeEnabled()
@@ -1349,23 +1350,35 @@ Search.test('keeps filter controls comfortable to touch on wide tablets', async 
   }
 })
 
-Search.test('keeps pagination and selection actions clear of the floating menu on small phones', async ({ canvasElement }) => {
+Search.test('keeps floating buttons above full-width pagination and selection actions on phones', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   const canvas = within(canvasElement)
   try {
-    await page.viewport(320, 640)
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: '跳转到页码' })).toBeVisible())
-    const menu = canvas.getByRole('button', { name: '打开菜单' })
-    const pagination = canvasElement.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-pagination]')!
-    await expect(pagination.getBoundingClientRect().right + 16).toBeLessThanOrEqual(menu.getBoundingClientRect().left)
-    canvas.getByRole('list', { name: '文件列表' }).focus()
-    await userEvent.keyboard('{Control>}a{/Control}')
-    const remove = await canvas.findByRole('button', { name: '删除' })
-    remove.focus()
-    await waitFor(() => expect(remove.getBoundingClientRect().right + 8).toBeLessThanOrEqual(menu.getBoundingClientRect().left))
-    await userEvent.click(canvas.getByRole('button', { name: '退出多选' }))
-    await expect(canvas.getByRole('button', { name: '筛选，已应用 3 项' })).toBeVisible()
+    for (const width of [320, 390]) {
+      await page.viewport(width, 844)
+      await waitFor(() => expect(canvas.getByRole('textbox', { name: '跳转到页码' })).toBeVisible())
+      const menu = canvas.getByRole('button', { name: '打开菜单' })
+      const upload = canvas.getByRole('button', { name: '打开上传任务' })
+      const offline = canvas.getByRole('button', { name: '打开离线任务' })
+      const pagination = canvasElement.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-pagination]')!
+      await waitFor(() => expect(menu.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(pagination.getBoundingClientRect().top))
+      await expect(upload.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(menu.getBoundingClientRect().top)
+      await expect(offline.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(upload.getBoundingClientRect().top)
+      await waitFor(() => expect(Math.abs(pagination.getBoundingClientRect().left + pagination.getBoundingClientRect().width / 2 - width / 2)).toBeLessThan(1))
+      canvas.getByRole('list', { name: '文件列表' }).focus()
+      await userEvent.keyboard('{Control>}a{/Control}')
+      const remove = await canvas.findByRole('button', { name: '删除' })
+      remove.focus()
+      await waitFor(() => expect(menu.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(remove.getBoundingClientRect().top))
+      const actions = canvasElement.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-floating-dock]')!
+      await waitFor(() => expect(Math.abs(actions.getBoundingClientRect().left + actions.getBoundingClientRect().width / 2 - width / 2)).toBeLessThan(1))
+      await waitFor(() => expect(actions.getBoundingClientRect().right).toBeGreaterThan(menu.getBoundingClientRect().left))
+      await expect(actions.getBoundingClientRect().left).toBeGreaterThanOrEqual(8)
+      await expect(actions.getBoundingClientRect().right).toBeLessThanOrEqual(width - 8)
+      await userEvent.click(canvas.getByRole('button', { name: '退出多选' }))
+      await expect(canvas.getByRole('button', { name: '筛选，已应用 3 项' })).toBeVisible()
+    }
   }
   finally {
     await page.viewport(viewport.width, viewport.height)
@@ -1435,9 +1448,15 @@ Search.test('adapts short touch landscapes without replacing the file list or hi
     await waitFor(() => expect(canvas.getByRole('button', { name: '打开菜单' })).toBeVisible())
     await expect(list.getBoundingClientRect().left).toBeLessThan(32)
     const trigger = canvas.getByRole('button', { name: '打开菜单' })
+    const pageSize = canvas.getByRole('combobox', { name: '每页数量' })
+    await expect(trigger.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(pageSize.getBoundingClientRect().top)
+    const upload = canvas.getByRole('button', { name: '打开上传任务' })
+    const offline = canvas.getByRole('button', { name: '打开离线任务' })
+    await expect(upload.getBoundingClientRect().bottom + 12).toBeLessThanOrEqual(trigger.getBoundingClientRect().top)
+    await expect(offline.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
     await userEvent.click(trigger)
     const dialog = await body.findByRole('dialog', { name: '导航菜单' })
-    await expect(within(dialog).getByRole('link', { name: '根目录' })).toBeVisible()
+    await expect(within(dialog).getByRole('link', { name: '全部文件' })).toBeVisible()
     await page.viewport(844, 600)
     await waitFor(() => expect(dialog).not.toHaveAttribute('open'))
     await waitFor(() => expect(body.queryByRole('dialog', { name: '导航菜单' })).not.toBeInTheDocument())
