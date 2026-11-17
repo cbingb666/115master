@@ -8,8 +8,6 @@
     "dev/mock/**/*.ts"
   ],
   "exclude": [
-    "src/**/*.stories.ts",
-    "src/**/*.stories.tsx",
     "dev/mock/**/__tests__/**"
   ]
 }

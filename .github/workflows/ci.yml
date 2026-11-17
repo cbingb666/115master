@@ -71,14 +71,10 @@ jobs:
       - run: pnpm test
 
   storybook:
-    name: Storybook Tests (${{ matrix.package }})
+    name: Storybook Tests (ui)
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [ui, monkey]
     env:
       NODE_OPTIONS: --max-old-space-size=4096
       TASK: ${{ github.event_name == 'workflow_dispatch' && 'test:stories' || 'test:stories:ci' }}
@@ -86,9 +82,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
-          cache: ${{ matrix.package }}
-      - run: pnpm --filter @115master/${{ matrix.package }} exec playwright install --with-deps chromium
-      - run: pnpm exec turbo run "$TASK" --filter=@115master/${{ matrix.package }} --concurrency=1
+          cache: ui
+      - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
+      - run: pnpm exec turbo run "$TASK" --filter=@115master/ui --concurrency=1
 
   storybook-tests:
     name: Storybook Tests

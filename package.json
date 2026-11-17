@@ -34,7 +34,6 @@
     "analyze": "turbo run analyze",
     "storybook": "turbo run storybook",
     "storybook:ui": "turbo run storybook --filter=@115master/ui",
-    "storybook:monkey": "turbo run storybook --filter=@115master/monkey",
     "build-storybook": "turbo run build-storybook",
     "verify": "pnpm type-check && pnpm test && pnpm test:stories && pnpm build-storybook",
     "lint-staged": "lint-staged",

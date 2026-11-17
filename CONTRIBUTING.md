@@ -56,8 +56,8 @@ pnpm analyze          # 构建分析
 ### CI 检查
 
 - PR 运行 lint、类型检查、单测和生产构建。
-- 推送到 `main` 时，额外运行 UI light 和 Monkey dark 的 Storybook 浏览器测试。
-- 手动运行完整 CI 时，在 PR 检查的基础上运行两套 Storybook 的全部浏览器测试和构建。
+- 推送到 `main` 时，额外运行 UI light 的 Storybook 浏览器测试。
+- 手动运行完整 CI 时，在 PR 检查的基础上运行 UI Storybook 的全部浏览器测试和构建。
 - 日常 CI 对仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 的变更保留 Changes 和 Lint（含 CI 脚本测试）。`main` 还保留 Storybook Tests 状态汇总。`AGENTS.md` 变更或无法确定比较基线时执行常规检查。
 
 详细配置见 [CI 工作流](.github/workflows/ci.yml)。

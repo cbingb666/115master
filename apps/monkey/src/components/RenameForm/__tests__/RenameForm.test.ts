@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { within } from 'storybook/test'
+import { within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import RenameForm from '../RenameForm'

@@ -1,23 +1,34 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
-import { playwright } from '@vitest/browser-playwright'
-import { defineConfig, mergeConfig } from 'vitest/config'
-import vite from './.storybook/vite.config'
+import tailwindcss from '@tailwindcss/vite'
+import vueJsx from '@vitejs/plugin-vue-jsx'
+import svgLoader from 'vite-svg-loader'
+import { defineConfig } from 'vitest/config'
+import { inlineConstEnums } from './plugins/constEnums'
+import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
 
 const require = createRequire(import.meta.url)
 const mp4Entry = resolve(dirname(require.resolve('xgplayer-mp4/package.json')), 'es/index.js')
 const mp4LoaderEntry = resolve(dirname(createRequire(mp4Entry).resolve('xgplayer-mp4-loader/package.json')), 'es/index.js')
 
-export default mergeConfig(vite, defineConfig({
-  optimizeDeps: {
-    include: [
-      '@storybook/addon-a11y',
-      '@storybook/addon-vitest',
-      '@storybook/vue3-vite',
+export default defineConfig({
+  resolve: {
+    alias: [
+      { find: '@', replacement: resolve(__dirname, 'src') },
+      { find: /^\$$/, replacement: resolve(__dirname, 'testing/userscript.ts') },
+      { find: /^vite-plugin-monkey\/dist\/client$/, replacement: resolve(__dirname, 'testing/userscript.ts') },
     ],
   },
+  optimizeDeps: {
+    exclude: ['@libmedia/avplayer'],
+  },
+  plugins: [
+    playerCoreMetadataPlugin(),
+    inlineConstEnums(),
+    vueJsx(),
+    tailwindcss(),
+    svgLoader(),
+  ],
   test: {
     projects: [
       {
@@ -40,42 +51,6 @@ export default mergeConfig(vite, defineConfig({
           },
         },
       },
-      {
-        extends: true,
-        plugins: [
-          storybookTest({
-            configDir: resolve(dirname(fileURLToPath(import.meta.url)), '.storybook'),
-            initialGlobals: { theme: 'dark' },
-          }),
-        ],
-        test: {
-          name: 'storybook-dark',
-          browser: {
-            enabled: true,
-            provider: playwright(),
-            headless: true,
-            instances: [{ browser: 'chromium' }],
-          },
-        },
-      },
-      {
-        extends: true,
-        plugins: [
-          storybookTest({
-            configDir: resolve(dirname(fileURLToPath(import.meta.url)), '.storybook'),
-            initialGlobals: { theme: 'light' },
-          }),
-        ],
-        test: {
-          name: 'storybook-light',
-          browser: {
-            enabled: true,
-            provider: playwright(),
-            headless: true,
-            instances: [{ browser: 'chromium' }],
-          },
-        },
-      },
     ],
   },
-}))
+})
