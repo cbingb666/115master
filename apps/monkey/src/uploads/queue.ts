@@ -1,6 +1,8 @@
 import type { Api } from '@115master/drive115'
 import type { UploadSource } from './sources'
+import type { UploadHandle, UploadTransport } from './transport'
 import { Core, Api as DriveApi } from '@115master/drive115'
+import { createUploadTransport } from './transport'
 
 export interface UploadEntry { path: string, root?: string, file?: File, source?: UploadSource }
 export interface RemoteEntry { id: string, name: string, directory: boolean, sha1?: string, size?: number, pickcode?: string }
@@ -41,6 +43,7 @@ export interface UploadTask {
 interface Dependencies {
   account: string
   client: Api.UploadApiClient
+  transport?: UploadTransport
   storage: { load: () => Promise<unknown>, save: (value: unknown) => Promise<void> }
   sources?: { load: (id: string) => Promise<UploadSource | undefined>, save: (id: string, source: UploadSource) => Promise<void>, remove: (id: string) => Promise<void> }
   directory: { list: (cid: string) => Promise<RemoteEntry[]>, create: (cid: string, name: string) => Promise<string> }
@@ -54,14 +57,18 @@ export class UploadQueue {
   private sources = new Map<string, File>()
   private origins = new Map<string, UploadSource>()
   private readers = new WeakMap<File, Api.UploadApi.BlobFileSource>()
-  private active = new Map<string, Api.UploadApi.MultipartUpload>()
+  private active = new Map<string, UploadHandle>()
+  private transport: UploadTransport
   private checks = new Map<string, { controller: AbortController, promise: Promise<unknown> }>()
   private intent = new Map<string, 'paused' | 'cancelled'>()
   private running?: Promise<void>
   private requested = false
   private saving: Promise<void> = Promise.resolve()
 
-  constructor(private dependencies: Dependencies) {}
+  constructor(private dependencies: Dependencies) {
+    this.transport = dependencies.transport ?? createUploadTransport(dependencies.client)
+  }
+
   get tasks(): readonly UploadTask[] {
     return structuredClone(this.records.filter(task => !task.hidden)).map((task) => {
       const source = this.origins.get(task.id)
@@ -231,7 +238,7 @@ export class UploadQueue {
       }
       try {
         const upload = this.active.get(task.id) ?? (task.session
-          ? await DriveApi.UploadApi.MultipartUpload.resume(task.session, { size: task.size, read: async () => { throw new Error('取消不读取文件') } }, this.dependencies.client)
+          ? await this.transport.open({ kind: 'resume', session: task.session, source: { size: task.size, read: async () => { throw new Error('取消不读取文件') } } })
           : undefined)
         if (upload)
           await upload.abort()
@@ -276,7 +283,7 @@ export class UploadQueue {
     if (task.uncertain) {
       if (!acknowledged)
         throw new Error('上传结果未确认，重新上传可能产生重复文件，请先确认')
-      const result = task.session && await DriveApi.UploadApi.MultipartUpload.confirm(task.session, this.dependencies.client)
+      const result = task.session && await this.transport.confirm(task.session)
       if (result) {
         task.status = 'completed'
         task.pickcode = result.pickcode
@@ -459,7 +466,7 @@ export class UploadQueue {
           task.status = 'registering'
           this.dependencies.changed?.()
           const controller = new AbortController()
-          const promise = DriveApi.UploadApi.MultipartUpload.confirm(task.session, this.dependencies.client, controller.signal)
+          const promise = this.transport.confirm(task.session, controller.signal)
           this.checks.set(task.id, { controller, promise })
           const result = await promise
           this.checks.delete(task.id)
@@ -585,8 +592,8 @@ export class UploadQueue {
           },
         }
         const upload = task.session
-          ? await DriveApi.UploadApi.MultipartUpload.resume(task.session, source, this.dependencies.client, callbacks)
-          : new DriveApi.UploadApi.MultipartUpload({ source, filename: task.name, userid: this.dependencies.account, target: `U_1_${task.cid}`, client: this.dependencies.client, ...callbacks })
+          ? await this.transport.open({ kind: 'resume', session: task.session, source, options: callbacks })
+          : await this.transport.open({ kind: 'new', options: { source, filename: task.name, userid: this.dependencies.account, target: `U_1_${task.cid}`, ...callbacks } })
         this.active.set(task.id, upload)
         const result = await upload.start()
         task.status = 'completed'

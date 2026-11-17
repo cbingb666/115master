@@ -2,6 +2,7 @@ import type { ClearableTaskStatus, RemoteEntry, UploadEntry, UploadTask } from '
 import type { UploadSource } from './sources'
 import localforage from 'localforage'
 import { computed, ref, shallowRef } from 'vue'
+import { createUploadTransport } from '@/uploads/transport'
 import { drive115 } from '@/utils/drive115Instance'
 import { createDestination } from './destination'
 import { UploadQueue } from './queue'
@@ -70,6 +71,7 @@ async function connect(userid: string) {
   const local = new UploadQueue({
     account: userid,
     client: drive115.upload,
+    transport: createUploadTransport(drive115.upload),
     directory: { list, create },
     storage: { load: () => database.getItem(`queue:${userid}`), save: async (value) => { await database.setItem(`queue:${userid}`, value) } },
     sources: {
