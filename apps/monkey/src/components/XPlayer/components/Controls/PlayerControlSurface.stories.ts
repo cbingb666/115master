@@ -128,3 +128,48 @@ PlayerControls.test('activates controls at the inner capsule edges', async ({ ca
   await userEvent.click(canvas.getByRole('button', { name: '暂停' }))
   await expect(output).toHaveTextContent('暂停')
 })
+
+export const SmallActions = meta.story({
+  name: '小号文件操作胶囊',
+  render: () => ({
+    components: { Button, Icon, PlayerControlSurface },
+    setup: () => ({ I, action: ref('未操作') }),
+    template: `
+      <div class="flex min-h-48 items-center justify-end gap-4 rounded-3xl bg-neutral p-8">
+        <PlayerControlSurface size="sm">
+          <Button variant="ghost" shape="circle" size="sm" aria-label="磁力下载" @click="action = '磁力下载'">
+            <Icon :name="I.ADD_LINK" size="sm" />
+          </Button>
+          <Button variant="ghost" shape="circle" size="sm" aria-label="打开离线任务" @click="action = '离线任务'">
+            <Icon :name="I.LINK" size="sm" />
+          </Button>
+          <Button variant="ghost" shape="circle" size="sm" aria-label="打开上传任务" @click="action = '上传任务'">
+            <Icon :name="I.FILE_UPLOAD" size="sm" />
+          </Button>
+        </PlayerControlSurface>
+        <output class="text-neutral-content" aria-label="最近操作">{{ action }}</output>
+      </div>
+    `,
+  }),
+})
+
+SmallActions.test('三个小号按钮共享一层胶囊且保持独立操作', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const surfaces = canvasElement.querySelectorAll<HTMLElement>('.x-player-control-surface')
+  await expect(surfaces).toHaveLength(1)
+  const surface = surfaces[0]!
+  const buttons = within(surface).getAllByRole('button')
+  await expect(buttons).toHaveLength(3)
+  for (const button of buttons) {
+    const bounds = button.getBoundingClientRect()
+    await expect(bounds.width).toBe(32)
+    await expect(bounds.height).toBe(32)
+  }
+  const bounds = surface.getBoundingClientRect()
+  await expect(bounds.width).toBeLessThanOrEqual(100)
+  await expect(bounds.height).toBeLessThanOrEqual(36)
+  for (const [label, action] of [['磁力下载', '磁力下载'], ['打开离线任务', '离线任务'], ['打开上传任务', '上传任务']] as const) {
+    await userEvent.click(canvas.getByRole('button', { name: label }))
+    await expect(canvas.getByRole('status', { name: '最近操作' })).toHaveTextContent(action)
+  }
+})

@@ -46,6 +46,11 @@
   min-height: 2.75rem;
 }
 
+.x-player-control-surface-sm .btn {
+  min-width: 2rem;
+  min-height: 2rem;
+}
+
 .x-player-control-surface .btn:disabled,
 .x-player-settings-surface .btn:is(:disabled, [aria-disabled='true']) {
   color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));

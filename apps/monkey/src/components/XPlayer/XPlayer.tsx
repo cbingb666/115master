@@ -112,6 +112,8 @@ export default defineComponent({
     headerDetails?: (props: { ctx: PlayerContext }) => VNodeChild
     /** 头部右侧插槽 */
     headerRight: (props: { ctx: PlayerContext }) => VNodeChild
+    /** 进度条上方的扩展操作 */
+    controlActions?: (props: { ctx: PlayerContext }) => VNodeChild
     overlay?: () => VNodeChild
     sideDrawer?: () => VNodeChild
   }>,
@@ -173,6 +175,7 @@ export default defineComponent({
     function renderControls() {
       const leading = slots.headerLeading
       const details = slots.headerDetails
+      const controlActions = slots.controlActions
 
       return (
         <>
@@ -191,7 +194,7 @@ export default defineComponent({
           />
           <ControlsMask />
           <Subtitle />
-          <ControlsBar />
+          <ControlsBar v-slots={controlActions ? { actions: () => controlActions({ ctx }) } : {}} />
         </>
       )
     }

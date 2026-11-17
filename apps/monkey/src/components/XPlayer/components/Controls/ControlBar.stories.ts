@@ -1,13 +1,17 @@
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import type { VideoSource, XPlayerProps } from '../../types'
 import { Drawer, PopupHost, useModal } from '@115master/ui'
+import { createPinia } from 'pinia'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { getCurrentInstance, onScopeDispose, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
+import UploadButton from '@/components/Uploads/UploadButton'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import BackButton from '@/pages/video/components/BackButton'
 import HeaderTags from '@/pages/video/components/HeaderInfo/HeaderTags'
 import HeaderInfo from '@/pages/video/components/HeaderInfo/index'
+import MagnetDownload from '@/pages/video/components/MagnetDownload'
 import preview from '../../../../../.storybook/preview'
 import { EVENTS } from '../../events'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
@@ -21,6 +25,7 @@ import ControlHeader from './ControlHeader'
 import ControlMask from './ControlMask'
 import ImmersiveProgressBar from './ImmersiveProgressBar'
 import Controls from './index'
+import PlayerControlSurface from './PlayerControlSurface'
 
 const onlineSubtitleTitles = [
   '山海之间.S01E02.2026.2160p.WEB-DL.简体中文与英文双语字幕.导演剪辑加长版.修订时间轴',
@@ -31,11 +36,11 @@ const onlineSubtitleTitles = [
   '山海之间.S01E02.English.SDH',
 ]
 
-const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean, playlistDrawer: boolean, immersive: boolean } }>().meta({
+const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qualities: boolean, subtitleState: 'ready' | 'loading' | 'failed' | 'partial', invalidSubtitle: boolean, remoteSubtitle: boolean, searchOverflow: boolean, searchSession: boolean, virtualMany: boolean, playlistDrawer: boolean, immersive: boolean, taskActions: boolean } }>().meta({
   title: 'UI/XPlayer/ControlBar',
   component: ControlBar,
   tags: ['autodocs', 'test'],
-  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false, playlistDrawer: false, immersive: false },
+  args: { suspended: false, subtitles: false, qualities: false, subtitleState: 'ready', invalidSubtitle: false, remoteSubtitle: false, searchOverflow: false, searchSession: false, virtualMany: false, playlistDrawer: false, immersive: false, taskActions: false },
   parameters: {
     controls: { disable: true },
     docs: {
@@ -45,9 +50,10 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
     },
   },
   render: args => ({
-    components: { BackButton, Drawer, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle, ImmersiveProgressBar },
+    components: { BackButton, MagnetDownload, OfflineTaskButton, UploadButton, PlayerControlSurface, Drawer, HeaderInfo, HeaderTags, ControlBar, ControlHeader, ControlMask, Controls, PopupHost, PlayAnimation, PlayerViewport, Subtitle, ImmersiveProgressBar },
     setup() {
       const modal = useModal()
+      const openedTask = ref('')
       const router = createRouter({
         history: createMemoryHistory(),
         routes: [
@@ -56,6 +62,8 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         ],
       })
       getCurrentInstance()?.appContext.app.use(router)
+      if (args.taskActions)
+        getCurrentInstance()?.appContext.app.use(createPinia())
       const file = {
         isLoading: false,
         isReady: true,
@@ -208,7 +216,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
         ctx.controls.setHasOpenPopup(value)
         ctx.controls.setDisabledHideOnMouseLeave(value)
       }
-      return { args, root, core, active, ctx, file, playlist, openedPreferences, props }
+      return { args, root, core, active, ctx, file, playlist, openedPreferences, props, openedTask }
     },
     template: `
       <div ref="root" class="flex min-h-[40rem] flex-col justify-end rounded-3xl bg-neutral">
@@ -224,7 +232,15 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
               </ControlHeader>
               <ControlMask />
               <Subtitle />
-              <ControlBar />
+              <ControlBar>
+                <template v-if="args.taskActions" #actions>
+                  <PlayerControlSurface size="sm">
+                    <MagnetDownload cid="1" :path="[{ cid: '1', name: '视频' }]" />
+                    <OfflineTaskButton player @open="openedTask = '离线任务'" />
+                    <UploadButton player :tasks="[]" :scanning="{ files: 12, folders: 2 }" @open="openedTask = '上传任务'" />
+                  </PlayerControlSurface>
+                </template>
+              </ControlBar>
             </Controls>
             <ImmersiveProgressBar />
             <template #drawer>
@@ -235,6 +251,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
           </PlayerViewport>
         </PopupHost>
         <output aria-label="媒体状态" class="px-6 pb-6 text-neutral-content">音量 {{ core.volume }} / {{ core.isSuspended ? '待恢复' : core.muted ? '静音' : '有声' }} / 音轨 {{ core.audioStreamId }} / {{ core.paused ? '暂停' : '播放' }} / 进度 {{ core.currentTime }}</output>
+        <output aria-label="任务入口" class="sr-only">{{ openedTask }}</output>
         <output aria-label="偏好入口" class="sr-only">{{ openedPreferences }}</output>
         <output aria-label="设置状态" class="sr-only">倍速 {{ ctx.playbackRate.current.value }} / 字幕 {{ ctx.subtitles.current.value?.label ?? '关闭' }}</output>
         <output aria-label="字幕显示偏好" class="sr-only">字体大小 {{ ctx.rootProps.subtitleAppearance.size }} / 底部距离 {{ ctx.rootProps.subtitleAppearance.position }} / 样式 {{ ctx.rootProps.subtitleAppearance.style }}</output>
@@ -2333,4 +2350,40 @@ Subtitles.test('chooses six subtitle color presets without a custom picker', asy
   colors.getByRole('radio', { name: '白色' }).focus()
   await userEvent.keyboard('{ArrowRight}')
   await expect(colors.getByRole('radio', { name: '黄色' })).toBeChecked()
+})
+
+export const TaskActions = meta.story({
+  name: '进度条上方小号任务按钮组',
+  args: { taskActions: true },
+})
+
+TaskActions.test('keeps the shared small task capsule above the progress bar and aligned right', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const group = canvas.getByRole('group', { name: '文件任务操作' })
+  const progress = canvasElement.querySelector<HTMLElement>('[data-app-player-progress]')!
+  const surface = group.querySelector<HTMLElement>('.x-player-control-surface')!
+  try {
+    for (const width of [1200, 390]) {
+      await page.viewport(width, 844)
+      await expect(group.querySelectorAll('.x-player-control-surface')).toHaveLength(1)
+      await expect(group.getBoundingClientRect().bottom).toBeLessThanOrEqual(progress.getBoundingClientRect().top)
+      await waitFor(() => expect(surface.getBoundingClientRect().right).toBeCloseTo(progress.getBoundingClientRect().right, 0))
+      await expect(surface.getBoundingClientRect().height).toBeLessThanOrEqual(36)
+      await expect(Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius)).toBeGreaterThanOrEqual(surface.getBoundingClientRect().height / 2)
+      for (const label of ['磁力下载', '打开离线任务', '打开上传任务']) {
+        const button = within(group).getByRole('button', { name: label })
+        await expect(button.getBoundingClientRect().width).toBe(32)
+        await expect(button.getBoundingClientRect().height).toBe(32)
+      }
+    }
+    await userEvent.click(within(group).getByRole('button', { name: '打开离线任务' }))
+    await expect(canvas.getByLabelText('任务入口')).toHaveTextContent('离线任务')
+    await userEvent.click(within(group).getByRole('button', { name: '打开上传任务' }))
+    await expect(canvas.getByLabelText('任务入口')).toHaveTextContent('上传任务')
+  }
+  finally {
+    await page.viewport(original.width, original.height)
+  }
 })

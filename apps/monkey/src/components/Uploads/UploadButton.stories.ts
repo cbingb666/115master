@@ -1,6 +1,7 @@
 import type { UploadTask } from '@/uploads/queue'
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
+import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import preview from '../../../.storybook/preview'
 import UploadButton from './UploadButton'
 
@@ -22,9 +23,17 @@ const meta = preview.meta({
   tags: ['autodocs', 'test'],
   args: { tasks: [] },
   render: args => ({
-    components: { UploadButton },
+    components: { UploadButton, PlayerControlSurface },
     setup: () => ({ args, opened: ref(false) }),
-    template: '<div class="flex min-h-64 items-center justify-center p-8"><UploadButton v-bind="args" @open="opened = true" /><output>{{ opened ? "已打开上传任务" : "尚未打开" }}</output></div>',
+    template: `
+      <div class="flex min-h-64 items-center justify-center gap-4 p-8">
+        <PlayerControlSurface v-if="args.player" size="sm">
+          <UploadButton v-bind="args" @open="opened = true" />
+        </PlayerControlSurface>
+        <UploadButton v-else v-bind="args" @open="opened = true" />
+        <output>{{ opened ? "已打开上传任务" : "尚未打开" }}</output>
+      </div>
+    `,
   }),
 })
 export const Default = meta.story({})
@@ -55,4 +64,12 @@ Tasks.test('shows an unfinished count and a status summary on hover', async ({ c
   await expect(tooltip).toHaveTextContent('待处理 1')
   await expect(tooltip).toHaveTextContent('已完成 1')
   await userEvent.unhover(button)
+})
+
+Player.test('播放器小号入口保留任务徽标并打开上传任务', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const button = canvas.getByRole('button', { name: '打开上传任务' })
+  await expect(within(button).getByText('2')).toBeVisible()
+  await userEvent.click(button)
+  await expect(canvas.getByRole('status')).toHaveTextContent('已打开上传任务')
 })

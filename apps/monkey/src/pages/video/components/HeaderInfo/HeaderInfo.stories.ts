@@ -87,9 +87,6 @@ export const Bright = meta.story({
       const editingTags = ref(false)
       const headerActions = [
         { label: '搜索', icon: I.SEARCH },
-        { label: '磁力下载', icon: I.ADD_LINK },
-        { label: '离线任务', icon: I.LINK },
-        { label: '上传任务', icon: I.UPLOAD },
         { label: 'IINA 播放', icon: I.PLAY },
         { label: '播放列表', icon: I.PLAYLIST },
       ]
@@ -349,6 +346,6 @@ AllActions.test('pins the complete action group to the right while keeping the i
   const info = canvasElement.querySelector<HTMLElement>('[data-app-player-header-info]')!
   const search = canvas.getByRole('button', { name: '搜索' }).getBoundingClientRect()
   await expect(info.getBoundingClientRect().right).toBeLessThan(search.left)
-  for (const label of ['磁力下载', '离线任务', '上传任务', 'IINA 播放'])
+  for (const label of ['搜索', 'IINA 播放', '播放列表'])
     await expect(canvas.getByRole('button', { name: label })).toBeVisible()
 })

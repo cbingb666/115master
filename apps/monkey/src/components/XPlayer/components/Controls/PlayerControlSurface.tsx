@@ -1,4 +1,4 @@
-import type { SlotsType, VNodeChild } from 'vue'
+import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Pill } from '@115master/ui'
 import { defineComponent } from 'vue'
 import './PlayerControlSurface.css'
@@ -10,6 +10,7 @@ const PlayerControlSurface = defineComponent({
   name: 'PlayerControlSurface',
 
   props: {
+    size: { type: String as PropType<'sm' | 'md'>, default: 'md' },
     class: {
       type: String,
       default: '',
@@ -25,9 +26,10 @@ const PlayerControlSurface = defineComponent({
       <Pill
         as="div"
         variant="plain"
-        size="md"
+        size={props.size}
         class={[
-          'x-player-control-surface relative h-auto min-h-11 gap-0 px-0',
+          'x-player-control-surface relative h-auto gap-0 px-0',
+          props.size === 'sm' ? 'x-player-control-surface-sm min-h-8' : 'min-h-11',
           'ui-surface-panel',
           props.class,
         ].filter(Boolean).join(' ')}

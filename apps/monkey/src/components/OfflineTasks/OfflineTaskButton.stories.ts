@@ -1,5 +1,6 @@
 import { expect, userEvent, within } from 'storybook/test'
 import { ref } from 'vue'
+import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import preview from '../../../.storybook/preview'
 import OfflineTaskButton from './OfflineTaskButton'
 
@@ -10,9 +11,17 @@ const meta = preview.meta({
   args: { player: false },
   parameters: { docs: { description: { component: '离线任务的常驻入口。沿用上传任务的浮动和播放器按钮形式，不将页内任务数显示为全局徽标。' } } },
   render: args => ({
-    components: { OfflineTaskButton },
+    components: { OfflineTaskButton, PlayerControlSurface },
     setup: () => ({ args, opened: ref(false) }),
-    template: '<div class="flex min-h-64 items-center justify-center gap-4 p-8"><OfflineTaskButton v-bind="args" @open="opened = true" /><output>{{ opened ? "已打开离线任务" : "尚未打开" }}</output></div>',
+    template: `
+      <div class="flex min-h-64 items-center justify-center gap-4 p-8">
+        <PlayerControlSurface v-if="args.player" size="sm">
+          <OfflineTaskButton v-bind="args" @open="opened = true" />
+        </PlayerControlSurface>
+        <OfflineTaskButton v-else v-bind="args" @open="opened = true" />
+        <output>{{ opened ? "已打开离线任务" : "尚未打开" }}</output>
+      </div>
+    `,
   }),
 })
 export const Default = meta.story({})

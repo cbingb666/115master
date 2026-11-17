@@ -2,7 +2,6 @@ import type { PropType } from 'vue'
 import type { UploadTask } from '@/uploads/queue'
 import { Button, Pill, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
-import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { I, Icon } from '@/icons'
 import { current, finished, summarize } from '@/uploads/presentation'
 
@@ -34,14 +33,15 @@ export default defineComponent({
 
     return () => {
       const button = (
-        <Tooltip content={summary.value} placement={props.player ? 'bottom' : 'left'}>
-          <Button variant="ghost" size={props.player ? 'md' : 'lg'} shape="circle" class="relative" aria-label="打开上传任务" onClick={() => emit('open')}>
-            <Icon name={I.FILE_UPLOAD} class={props.player ? 'size-7' : 'text-xl'} aria-hidden="true" />
+        <Tooltip content={summary.value} placement={props.player ? 'top' : 'left'}>
+          <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开上传任务" onClick={() => emit('open')}>
+            <Icon name={I.FILE_UPLOAD} class={props.player ? 'size-5' : 'text-xl'} aria-hidden="true" />
             {(count.value > 0 || !!props.scanning) && (
               <span
                 aria-hidden="true"
                 class={[
-                  'badge badge-sm absolute -top-1 -right-1 min-w-5 border-0 px-1',
+                  'badge absolute -top-1 border-0 px-1',
+                  props.player ? 'badge-xs -right-0.5 min-w-4' : 'badge-sm -right-1 min-w-5',
                   totals.value.issues ? 'badge-warning' : props.player ? 'bg-base-content/15 text-base-content' : 'badge-primary',
                 ]}
               >
@@ -53,7 +53,7 @@ export default defineComponent({
       )
 
       return props.player
-        ? <PlayerControlSurface class="inline-flex">{() => button}</PlayerControlSurface>
+        ? button
         : <Pill as="div" variant="floating" size="lg" class="inline-flex p-0"><>{button}</></Pill>
     }
   },

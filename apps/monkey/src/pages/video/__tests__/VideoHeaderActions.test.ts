@@ -71,6 +71,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
             slots.headerDetails?.({ ctx }),
             slots.headerRight?.({ ctx }),
           ]),
+          slots.controlActions ? h('footer', slots.controlActions({ ctx })) : null,
         ] })
       },
     }),
@@ -79,7 +80,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
 
 vi.mock('@/components/XPlayer/components/Controls/PlayerControlSurface', async () => {
   const { defineComponent } = await import('vue')
-  return { default: defineComponent({ setup: (_, { slots }) => () => slots.default?.() }) }
+  return { default: defineComponent({ props: ['size'], setup: (_, { slots }) => () => slots.default?.() }) }
 })
 
 vi.mock('@/components/OfflineTasks/OfflineTaskButton', async () => {
@@ -242,12 +243,10 @@ it.each([false, true])('头部保留精简操作并在文件信息就绪后显�
     ...(ready ? ['星标', '更多文件操作'] : []),
     '编辑标签：精选',
     '搜索',
-    '磁力下载',
-    '打开离线任务',
-    '打开上传任务',
     'IINA 播放',
     '播放列表',
   ])
+  expect([...root.querySelectorAll('footer button')].map(button => button.getAttribute('aria-label'))).toEqual(['磁力下载', '打开离线任务', '打开上传任务'])
   expect(root.querySelector('button[aria-label="IINA 播放"]')?.hasAttribute('disabled')).toBe(!ready)
 })
 
@@ -296,9 +295,6 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
     '更多文件操作',
     '编辑标签：精选',
     '搜索',
-    '磁力下载',
-    '打开离线任务',
-    '打开上传任务',
     'IINA 播放',
     '播放列表',
   ])
@@ -348,9 +344,10 @@ it.each([
   const root = document.createElement('div')
   root.innerHTML = await render()
 
-  expect(!!root.querySelector('button[aria-label="磁力下载"]')).toBe(magnet)
-  expect(!!root.querySelector('button[aria-label="打开离线任务"]')).toBe(magnet)
-  expect(!!root.querySelector('button[aria-label="打开上传任务"]')).toBe(uploads)
+  expect(!!root.querySelector('footer button[aria-label="磁力下载"]')).toBe(magnet)
+  expect(!!root.querySelector('footer button[aria-label="打开离线任务"]')).toBe(magnet)
+  expect(!!root.querySelector('footer button[aria-label="打开上传任务"]')).toBe(uploads)
+  expect(root.querySelector('footer') !== null).toBe(magnet || uploads)
   expect(root.querySelector('button[aria-label="播放列表"]')).not.toBeNull()
   expect(root.querySelector('button[aria-label="更多文件操作"]')).not.toBeNull()
 })
@@ -410,7 +407,7 @@ it('目录尚未就绪时仍可从独立入口打开离线任务', async () => {
   const app = createApp({ render: renderPage() })
   app.mount(root)
   try {
-    const button = root.querySelector<HTMLButtonElement>('button[aria-label="打开离线任务"]')
+    const button = root.querySelector<HTMLButtonElement>('footer button[aria-label="打开离线任务"]')
     expect(button).not.toBeNull()
     expect(button?.disabled).toBe(false)
     button?.click()

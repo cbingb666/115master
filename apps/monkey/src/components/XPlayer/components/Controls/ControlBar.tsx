@@ -1,3 +1,4 @@
+import type { SlotsType, VNodeChild } from 'vue'
 import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -16,7 +17,11 @@ import VolumeControl from './VolumeControl'
 export default defineComponent({
   name: 'ControlBar',
 
-  setup() {
+  slots: Object as SlotsType<{
+    actions?: () => VNodeChild
+  }>,
+
+  setup(_props, { slots }) {
     /** 视频播放器上下文 */
     const ctx = usePlayerContext()
 
@@ -59,10 +64,11 @@ export default defineComponent({
               <div ref={controlBarRef} class="ui-z-elevated pointer-events-auto relative transform-gpu">
                 {/* 视频控制栏 */}
                 <div ref={controls.mainRef} class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3">
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2" />
-                    <div class="flex items-center gap-2" />
-                  </div>
+                  {slots.actions && (
+                    <div role="group" aria-label="文件任务操作" class="flex justify-end">
+                      {slots.actions()}
+                    </div>
+                  )}
                   <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', preferences.value.progressBarLayout === 'separate' && 'flex-wrap']}>
                     <div class="flex items-center gap-2">
                       <PlayerControlSurface>

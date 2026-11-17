@@ -2,7 +2,6 @@ import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import { Button } from '@115master/ui'
 import { defineComponent } from 'vue'
-import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
@@ -23,18 +22,17 @@ export default defineComponent({
     })
 
     return () => (
-      <PlayerControlSurface>
-        <Button
-          variant="ghost"
-          shape="circle"
-          aria-label="磁力下载"
-          title="磁力下载"
-          disabled={!props.cid || props.path[props.path.length - 1]?.cid !== props.cid}
-          onClick={download}
-        >
-          <Icon name={I.ADD_LINK} class="size-7" />
-        </Button>
-      </PlayerControlSurface>
+      <Button
+        variant="ghost"
+        shape="circle"
+        size="sm"
+        aria-label="磁力下载"
+        title="磁力下载"
+        disabled={!props.cid || props.path[props.path.length - 1]?.cid !== props.cid}
+        onClick={download}
+      >
+        <Icon name={I.ADD_LINK} class="size-5" />
+      </Button>
     )
   },
 })

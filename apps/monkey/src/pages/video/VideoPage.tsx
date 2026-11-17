@@ -837,21 +837,6 @@ export default defineComponent({
                         </Button>
                       </PlayerControlSurface>
                     )}
-                    {preferences.value.showMagnetDownload && (
-                      <MagnetDownload
-                        cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
-                        path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
-                      />
-                    )}
-                    {preferences.value.showMagnetDownload && <OfflineTaskButton player onOpen={openOfflineTasks} />}
-                    {preferences.value.showUploadTasks && (
-                      <UploadButton
-                        tasks={uploads.tasks.value}
-                        scanning={uploads.scanning.value}
-                        player
-                        onOpen={() => uploads.open.value = true}
-                      />
-                    )}
                     {isMac && (
                       <PlayerControlSurface>
                         {/* IINA 播放按钮 */}
@@ -883,6 +868,27 @@ export default defineComponent({
                     </PlayerControlSurface>
                   </div>
                 ),
+                ...((preferences.value.showMagnetDownload || preferences.value.showUploadTasks) && {
+                  controlActions: () => (
+                    <PlayerControlSurface size="sm">
+                      {preferences.value.showMagnetDownload && (
+                        <MagnetDownload
+                          cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
+                          path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
+                        />
+                      )}
+                      {preferences.value.showMagnetDownload && <OfflineTaskButton player onOpen={openOfflineTasks} />}
+                      {preferences.value.showUploadTasks && (
+                        <UploadButton
+                          tasks={uploads.tasks.value}
+                          scanning={uploads.scanning.value}
+                          player
+                          onOpen={() => uploads.open.value = true}
+                        />
+                      )}
+                    </PlayerControlSurface>
+                  ),
+                }),
                 headerDetails: () => (
                   <HeaderTags fileInfo={DataFileInfo} playlist={DataPlaylist} canEdit={playlistReady.value} onEdit={editCurrentTags} />
                 ),
