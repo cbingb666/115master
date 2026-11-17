@@ -44,21 +44,23 @@ export default defineComponent({
                 <div
                   class="relative flex w-full items-start gap-3 px-4 py-5 sm:px-6"
                 >
-                  {slots.leading && (
-                    <div class="shrink-0">{slots.leading?.()}</div>
-                  )}
                   <div class="min-w-0 flex-1">
                     <div
                       data-app-player-header-info=""
                       class={[
-                        'grid w-fit max-w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-1 [--x-player-header-columns:subgrid] [&>*]:col-span-full',
+                        'flex w-fit max-w-full min-w-0 items-start gap-2',
                         controlLayerStyles.headerInfo,
                       ]}
                     >
-                      {slots.left?.()}
-                      <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1 empty:hidden">
-                        {slots.details?.()}
-                        <SubtitleInfo />
+                      {slots.leading && (
+                        <div class="shrink-0">{slots.leading?.()}</div>
+                      )}
+                      <div class="grid min-w-0 flex-1 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-1 [--x-player-header-columns:subgrid] [&>*]:col-span-full">
+                        {slots.left?.()}
+                        <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1 empty:hidden">
+                          {slots.details?.()}
+                          <SubtitleInfo />
+                        </div>
                       </div>
                     </div>
                   </div>

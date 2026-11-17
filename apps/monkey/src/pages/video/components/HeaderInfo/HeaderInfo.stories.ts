@@ -265,10 +265,13 @@ Bright.test('shows the whole information background only while hovered', async (
     await expect(Math.min(red!, green!, blue!)).toBeGreaterThan(230)
   else
     await expect(Math.max(red!, green!, blue!)).toBeLessThan(64)
-  for (const element of [canvas.getByRole('heading'), canvas.getByRole('button', { name: '更多文件操作' }), canvas.getByRole('button', { name: '编辑标签：test' }).firstElementChild!, canvas.getByTitle('简体中文.srt')])
+  for (const element of [canvas.getByRole('heading'), canvas.getByRole('button', { name: '返回' }), canvas.getByRole('button', { name: '更多文件操作' }), canvas.getByRole('button', { name: '编辑标签：test' }).firstElementChild!, canvas.getByTitle('简体中文.srt')])
     await waitFor(() => expect(getComputedStyle(element).color).toBe(getComputedStyle(info).color))
   await expect(alpha).toBeGreaterThanOrEqual(153)
   await expect(alpha).toBeLessThan(255)
+
+  await page.elementLocator(canvas.getByRole('button', { name: '返回' })).hover()
+  await expect(getComputedStyle(info).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
 
   await page.elementLocator(outside).hover()
   await expect(getComputedStyle(info).backgroundColor).toBe('rgba(0, 0, 0, 0)')
@@ -299,6 +302,10 @@ Narrow.test('keeps the title, size, star and menu inside the header', async ({ c
   const canvas = within(canvasElement)
   const header = canvas.getByLabelText('播放器头部').getBoundingClientRect()
   const title = canvas.getByRole('heading').getBoundingClientRect()
+  const info = canvasElement.querySelector<HTMLElement>('[data-app-player-header-info]')!
+  const back = canvas.getByRole('button', { name: '返回' })
+  await expect(info.contains(back)).toBe(true)
+  await expect(back.getBoundingClientRect().right).toBeLessThan(title.left)
   const star = canvas.getByRole('button', { name: '星标' }).getBoundingClientRect()
   const size = canvas.getByText('2.12 MB').getBoundingClientRect()
   const more = canvas.getByRole('button', { name: '更多文件操作' }).getBoundingClientRect()
