@@ -2,6 +2,7 @@ import type { Api } from '@115master/drive115'
 import type { UploadSource } from './sources'
 import type { UploadHandle, UploadTransport } from './transport'
 import { Core, Api as DriveApi } from '@115master/drive115'
+import { randomUUID } from '../utils/randomUUID'
 import { createUploadTransport } from './transport'
 
 export interface UploadEntry { path: string, root?: string, file?: File, source?: UploadSource }
@@ -111,7 +112,7 @@ export class UploadQueue {
   async enqueue(entries: UploadEntry[], target: string, destination?: string) {
     if (!/^\d+$/.test(target))
       throw new Error('请选择上传目标目录')
-    const batch = crypto.randomUUID()
+    const batch = randomUUID()
     const createdAt = Date.now()
     const roots = new Map<string, string>()
     entries = entries.map((entry) => {
@@ -119,7 +120,7 @@ export class UploadQueue {
         return entry
       const name = entry.path.split('/')[0]
       if (!entry.file && !entry.path.includes('/'))
-        roots.set(name, crypto.randomUUID())
+        roots.set(name, randomUUID())
       return { ...entry, root: roots.get(name) }
     })
     const expanded = new Map<string, UploadEntry>()
@@ -134,7 +135,7 @@ export class UploadQueue {
       if (!entry.file)
         expanded.set(JSON.stringify([entry.root, entry.path]), entry)
     }
-    const pending = [...expanded.values(), ...entries.filter(entry => entry.file)].sort((a, b) => a.path.split('/').length - b.path.split('/').length).map(entry => ({ id: crypto.randomUUID(), entry }))
+    const pending = [...expanded.values(), ...entries.filter(entry => entry.file)].sort((a, b) => a.path.split('/').length - b.path.split('/').length).map(entry => ({ id: randomUUID(), entry }))
     try {
       for (const { id, entry } of pending) {
         if (entry.source)

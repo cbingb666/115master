@@ -1,11 +1,12 @@
 import { icons } from '@iconify-json/ion'
 import { addCollection } from '@iconify/vue'
 import localforage from 'localforage'
+import { randomUUID } from '../../src/utils/randomUUID'
 
 async function main() {
   addCollection(icons)
 
-  const prefix = `115master-mock:${crypto.randomUUID()}:`
+  const prefix = `115master-mock:${randomUUID()}:`
   const databases = new Set<string>()
   const createInstance = localforage.createInstance.bind(localforage)
   localforage.createInstance = (options) => {

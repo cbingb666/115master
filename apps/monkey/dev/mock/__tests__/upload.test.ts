@@ -15,7 +15,10 @@ function fixture() {
   const transport = createMockUploadTransport(world)
   return { world, transport }
 }
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 it('pauses a transfer, resumes its checkpoint, and adds the uploaded file once', async () => {
   const { world, transport } = fixture()
   const upload = await transport.open({ kind: 'new', options: { source, filename: 'demo.txt', userid: '1', target: 'U_1_0' } })
@@ -75,7 +78,9 @@ it('rejects aborted registration without adding a file', async () => {
   await expect(transport.confirm({ ...session, phase: 'registering' }, controller.signal)).rejects.toThrow()
   expect(world.nodes.size).toBe(0)
 })
-it('runs the real queue through a simulated failure and retries without making network requests', async () => {
+it.each([true, false])('runs the real queue through a simulated failure and retries without network requests (native UUID: %s)', async (nativeUUID) => {
+  if (!nativeUUID)
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
   const { world, transport } = fixture()
   const request = vi.fn(async (): Promise<Response> => {
     throw new Error('Unexpected network request')

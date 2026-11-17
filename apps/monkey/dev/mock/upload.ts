@@ -2,6 +2,7 @@ import type { Api } from '@115master/drive115'
 import type { UploadHandle, UploadInput, UploadTransport } from '../../src/uploads/transport'
 import type { MockWorld } from './world'
 import { Api as DriveApi } from '@115master/drive115'
+import { randomUUID } from '../../src/utils/randomUUID'
 
 type Session = Api.UploadApi.UploadSession
 type Result = Awaited<ReturnType<UploadHandle['start']>>
@@ -78,7 +79,7 @@ export function createMockUploadTransport(world: MockWorld): UploadTransport {
         await options.onFingerprint?.(sha1)
         signal.throwIfAborted()
         if (!session) {
-          const id = crypto.randomUUID()
+          const id = randomUUID()
           session = {
             version: 1,
             filename: options.filename,

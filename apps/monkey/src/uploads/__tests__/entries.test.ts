@@ -3,7 +3,9 @@ import type { LocalDirectory, LocalFile } from '../sources'
 import { afterEach, expect, it, vi } from 'vitest'
 import { dropped, picked } from '../entries'
 
-it('captures mixed dropped handles immediately and keeps one directory permission root for nested files', async () => {
+it.each([true, false])('captures mixed dropped handles and keeps one permission root for nested files (native UUID: %s)', async (nativeUUID) => {
+  if (!nativeUUID)
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
   const file = new File(['abc'], 'a.txt', { lastModified: 100 })
   const permissions = { queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
   const leaf: LocalFile = { ...permissions, kind: 'file', name: file.name, getFile: async () => file }

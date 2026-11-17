@@ -1,5 +1,6 @@
 import type { UploadEntry } from './queue'
 import type { LocalDirectory, LocalFile } from './sources'
+import { randomUUID } from '../utils/randomUUID'
 
 /** 一次 drop 必须同步取得 entries，随后才能异步遍历目录。 */
 export async function dropped(data: DataTransfer, progress?: (value: { files: number, folders: number }) => void): Promise<UploadEntry[]> {
@@ -46,11 +47,11 @@ export async function dropped(data: DataTransfer, progress?: (value: { files: nu
   for (const { entry, file, handle } of entries) {
     const root = await handle
     if (root) {
-      await visitHandle(root, root, crypto.randomUUID(), [])
+      await visitHandle(root, root, randomUUID(), [])
       continue
     }
     if (entry) {
-      await visit(entry, '', crypto.randomUUID())
+      await visit(entry, '', randomUUID())
     }
     else if (file) {
       result.push({ path: file.name, file })
@@ -68,6 +69,6 @@ export async function picked(): Promise<UploadEntry[] | null> {
   const handles = await picker.call(window, { multiple: true })
   return Promise.all(handles.map(async (handle) => {
     const file = await handle.getFile()
-    return { path: file.name, file, source: { id: crypto.randomUUID(), handle, path: [], modified: file.lastModified } }
+    return { path: file.name, file, source: { id: randomUUID(), handle, path: [], modified: file.lastModified } }
   }))
 }
