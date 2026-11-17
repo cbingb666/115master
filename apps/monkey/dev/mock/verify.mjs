@@ -1,6 +1,41 @@
 import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+
+async function readDelivery(context, page) {
+  const downloadText = async (download) => {
+    assert.equal(await download.failure(), null, '浏览器下载应完成')
+    return readFile(await download.path(), 'utf8')
+  }
+  return Promise.any([
+    page.waitForEvent('download').then(downloadText),
+    context.waitForEvent('page').then(async (opened) => {
+      try {
+        return await Promise.any([
+          opened.waitForEvent('download').then(downloadText),
+          opened.waitForURL(/^blob:/).then(() => opened.evaluate(async () => {
+            const response = await fetch(location.href)
+            return new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer())
+          })),
+        ])
+      }
+      finally {
+        await opened.close()
+      }
+    }),
+  ])
+}
+
+async function readOfflineState(page) {
+  return page.evaluate(async () => {
+    const { drive115 } = await import('/drive115Instance.ts')
+    const tasks = await drive115.offline.getOfflineTaskLists()
+    const files = await drive115.file.getFiles({ aid: 1, cid: '0', offset: 0, limit: 1000 })
+    return { tasks: tasks.tasks, files: files.data }
+  })
+}
 
 async function main() {
   const origin = new URL(process.argv[2] ?? 'http://127.0.0.1:5261').origin
@@ -26,6 +61,11 @@ async function main() {
     const create = page.getByRole('dialog', { name: '新建文件夹', exact: true })
     await create.getByRole('textbox', { name: '文件夹名称', exact: true }).fill('冒烟新建目录')
     await create.getByRole('button', { name: '确认', exact: true }).click()
+    await page.getByRole('link', { name: '冒烟新建目录', exact: true }).waitFor()
+    await page.getByRole('button', { name: /^当前排序：/ }).click()
+    await page.getByRole('radio', { name: '最近创建', exact: true }).click()
+    await page.getByRole('button', { name: '当前排序：最近创建', exact: true }).waitFor()
+    assert.match(await page.getByRole('list', { name: '文件列表', exact: true }).getByRole('listitem').first().textContent(), /冒烟新建目录/, '新建目录应排在最近创建首位')
     await page.getByRole('link', { name: '冒烟新建目录', exact: true }).hover()
     await page.getByRole('button', { name: '重命名：冒烟新建目录', exact: true }).click()
     const rename = page.getByRole('dialog', { name: '重命名文件夹', exact: true })
@@ -42,7 +82,22 @@ async function main() {
     await page.getByRole('button', { name: '冒烟已改名目录', exact: true }).waitFor({ state: 'hidden' })
     await page.getByRole('link', { name: '全部文件', exact: true }).click()
     await page.getByRole('link', { name: '冒烟已改名目录', exact: true }).waitFor()
-    process.stdout.write('新建、改名、删除及回收站还原通过。\n')
+    process.stdout.write('新建、最近创建排序、改名、删除及回收站还原通过。\n')
+
+    await page.getByRole('link', { name: '欢迎使用本地演示.txt', exact: true }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '移动', exact: true }).click()
+    const move = page.getByRole('dialog', { name: '移动到', exact: true })
+    const destinations = move.getByRole('list', { name: '文件列表', exact: true })
+    for (const name of ['分页示例', '图片', '视频与字幕'])
+      await destinations.getByRole('button', { name, exact: true }).waitFor()
+    await destinations.getByRole('button', { name: '图片', exact: true }).click()
+    await move.getByRole('button', { name: '移动到此目录', exact: true }).click()
+    await move.waitFor({ state: 'hidden' })
+    await page.getByRole('link', { name: '欢迎使用本地演示.txt', exact: true }).waitFor({ state: 'hidden' })
+    await page.getByRole('link', { name: '图片', exact: true }).click()
+    await page.getByRole('link', { name: '欢迎使用本地演示.txt', exact: true }).waitFor()
+    await page.getByRole('link', { name: '全部文件', exact: true }).click()
+    process.stdout.write('目录选择器选择实际目标并完成移动通过。\n')
 
     await page.getByRole('button', { name: '偏好设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
@@ -65,6 +120,8 @@ async function main() {
     const transfer = await page.evaluateHandle(() => {
       const data = new DataTransfer()
       data.items.add(new File(['本地冒烟上传内容'], '冒烟上传.txt', { type: 'text/plain' }))
+      const gif = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), value => value.charCodeAt(0))
+      data.items.add(new File([gif], '冒烟像素.gif', { type: 'image/gif' }))
       return data
     })
     await upload.getByRole('region', { name: '文件上传拖放区域', exact: true }).dispatchEvent('drop', { dataTransfer: transfer })
@@ -73,10 +130,45 @@ async function main() {
     await upload.getByRole('button', { name: '上传', exact: true }).click()
     const tasks = page.getByRole('dialog', { name: '上传任务中心', exact: true })
     await tasks.getByRole('tab', { name: /已完成/ }).click()
+    await tasks.getByRole('button', { name: '展开 冒烟上传.txt 等 2 项', exact: true }).click()
     await tasks.getByText('冒烟上传.txt', { exact: true }).first().waitFor()
+    await tasks.getByText('冒烟像素.gif', { exact: true }).first().waitFor()
     await tasks.getByRole('button', { name: '收起上传任务', exact: true }).click()
     await page.getByRole('link', { name: '冒烟上传.txt', exact: true }).waitFor()
-    process.stdout.write('账户设置、离线任务和模拟上传通过。\n')
+    await page.getByRole('link', { name: '冒烟上传.txt', exact: true }).click({ button: 'right' })
+    const delivered = readDelivery(context, page)
+    await page.getByRole('menuitem', { name: '下载', exact: true }).click()
+    const download = page.getByRole('dialog', { name: '下载文件', exact: true })
+    await download.getByText('已交给浏览器', { exact: true }).waitFor()
+    assert.equal(await delivered, '本地冒烟上传内容', '真实下载界面交付的文件内容应与上传内容相同')
+    await download.getByRole('button', { name: '关闭', exact: true }).click()
+    await page.getByRole('button', { name: '退出多选', exact: true }).click()
+
+    await page.getByText('冒烟像素.gif', { exact: true }).click()
+    const uploadedPicture = page.getByRole('dialog').getByRole('img', { name: '冒烟像素.gif', exact: true })
+    await uploadedPicture.waitFor()
+    await uploadedPicture.evaluate(image => image.decode())
+    assert.equal(await uploadedPicture.evaluate(image => image.naturalWidth), 1, '上传GIF应能真实解码')
+    await page.keyboard.press('Escape')
+    process.stdout.write('账户设置、模拟上传、浏览器下载原内容和GIF解码通过。\n')
+
+    const beforeOffline = await readOfflineState(page)
+    await page.getByRole('button', { name: '打开离线任务', exact: true }).click()
+    await offline.getByRole('tab', { name: '全部', exact: true }).click()
+    await offline.getByRole('button', { name: '新建下载', exact: true }).click()
+    const addOffline = page.getByRole('dialog', { name: '离线下载', exact: true })
+    const commaUrl = 'https://example.test/videos/episode-1,2.mp4'
+    await addOffline.getByRole('textbox', { name: '下载链接', exact: true }).fill(commaUrl)
+    await addOffline.getByRole('button', { name: '开始下载', exact: true }).click()
+    await addOffline.waitFor({ state: 'hidden' })
+    const afterOffline = await readOfflineState(page)
+    const newTasks = afterOffline.tasks.filter(task => !beforeOffline.tasks.some(previous => previous.info_hash === task.info_hash))
+    assert.equal(newTasks.length, 1, '含逗号URL应只生成一个离线任务')
+    assert.equal(newTasks[0].url, commaUrl, '离线任务应完整保留URL')
+    assert.equal(afterOffline.files.length - beforeOffline.files.length, 1, '含逗号URL应只生成一个文件')
+    await offline.getByRole('button', { name: newTasks[0].name, exact: true }).waitFor()
+    await offline.getByRole('button', { name: '收起离线任务', exact: true }).click()
+    process.stdout.write('真实离线下载界面的逗号URL单任务通过。\n')
 
     await page.goto(`${origin}/#/drive/102`)
     await page.getByText('示例文档 001.txt', { exact: true }).waitFor()
@@ -126,6 +218,17 @@ async function main() {
       await video.play()
     })
     await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 0.2)
+    await page.getByRole('button', { name: '更多', exact: true }).click()
+    await page.getByRole('button', { name: '打开字幕列表', exact: true }).click()
+    const subtitlePanel = page.getByRole('complementary', { name: '字幕', exact: true })
+    const uploadedSubtitle = subtitlePanel.getByRole('listitem').filter({ hasText: '网盘字幕' })
+    await uploadedSubtitle.getByRole('button', { name: '使用 本地演示', exact: true }).waitFor()
+    await uploadedSubtitle.getByRole('button', { name: '查看 本地演示', exact: true }).click()
+    const subtitlePreview = page.getByRole('complementary', { name: '字幕预览', exact: true })
+    await subtitlePreview.getByText('这是本地生成的演示视频。', { exact: true }).waitFor()
+    await subtitlePreview.getByRole('button', { name: '使用此字幕', exact: true }).click()
+    await subtitlePreview.getByRole('button', { name: '使用中', exact: true }).waitFor()
+    process.stdout.write('播放器115字幕来源可预览正文并成功启用通过。\n')
 
     await page.goto(`${origin}/?scenario=empty`)
     await page.getByText('暂无文件', { exact: true }).waitFor()
@@ -145,6 +248,13 @@ async function main() {
     assert.deepEqual([...external], [], '所有网络资源应留在本地开发服务')
     assert.deepEqual(errors, [], '页面不应出现未处理异常')
     process.stdout.write('本地 mock 冒烟通过。文件操作、账户、任务、上传、目录、深链、标签、图片、字幕、视频和五种场景均已检查。\n')
+  }
+  catch (error) {
+    const output = new URL('../../../../output/playwright/', import.meta.url)
+    await mkdir(output, { recursive: true })
+    await writeFile(new URL('mock-verify-error.aria.txt', output), await page.locator('body').ariaSnapshot())
+    await page.screenshot({ path: fileURLToPath(new URL('mock-verify-error.png', output)), fullPage: true })
+    throw error
   }
   finally {
     await browser.close()

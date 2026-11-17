@@ -103,7 +103,7 @@ export type FilesHistory = ApiResponseBase<{
 /** 电影字幕 */
 export type MoviesSubtitle = ApiResponseBase<{
   data: {
-    autoload: MoviesSubtitleItem
+    autoload: MoviesSubtitleItem | null
     list: MoviesSubtitleItem[]
   }
 }>

@@ -6,8 +6,11 @@ import { Core, Crypto115, Drive115 } from '@115master/drive115'
 function success<T extends object>(data: T) {
   return { ...data, state: true, code: 0, message: '' }
 }
+function values(input: object, prefix: string) {
+  return Object.entries(input).filter(([key]) => key.startsWith(`${prefix}[`) || key === prefix).flatMap(([, value]) => typeof value === 'string' ? [value] : [])
+}
 function ids(input: object, prefix: string) {
-  return Object.entries(input).filter(([key]) => key.startsWith(`${prefix}[`) || key === prefix).flatMap(([, value]) => typeof value === 'string' ? value.split(',') : [])
+  return values(input, prefix).flatMap(value => value.split(','))
 }
 export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onError']) {
   const reject: IRequest['request'] = async (url) => {
@@ -93,11 +96,11 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.file.addFolder = params => perform(() => success({ cid: world.addFolder(params.pid, params.cname) }))
   api.file.batchRenameFiles = params => perform(() => {
     if (params.fid && params.file_name)
-      world.get(params.fid).name = params.file_name
+      world.rename(params.fid, params.file_name)
     Object.entries(params).forEach(([key, name]) => {
       const id = /^files_new_name\[(\d+)\]$/.exec(key)?.[1]
       if (id && typeof name === 'string')
-        world.get(id).name = name
+        world.rename(id, name)
     })
     return success({})
   })
@@ -165,9 +168,9 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     world.history.set(params.pick_code, params.time)
     return history(params.pick_code)
   })
-  api.file.getMoviesSubtitle = () => perform(() => {
-    const subtitle: Share.Entity.MoviesSubtitleItem = { language: '简体中文', sid: 'mock-subtitle', title: '本地演示字幕', type: 'srt', url: new URL('/mock-assets/demo.srt', typeof location === 'undefined' ? 'http://localhost' : location.href).href, caption_map_id: '0', file_id: '201', file_name: '本地演示.srt', is_caption_map: false, pick_code: 'mock-subtitle', sha1: '201'.padStart(40, '0'), sync_time: 0 }
-    return success({ data: { autoload: subtitle, list: [subtitle] } })
+  api.file.getMoviesSubtitle = params => perform(() => {
+    const list = world.subtitles(params.pickcode)
+    return success({ data: { autoload: list[0] ?? null, list } })
   })
   api.tag.getLabels = params => perform(() => {
     const labels = [...world.tags.values()]
@@ -246,7 +249,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     const task = addTask(params.url, params.wp_path_id)
     return success({ info_hash: task.info_hash, name: task.name, url: task.url })
   })
-  api.offline.postOfflineAddUrls = params => perform(() => success({ result: ids(params, 'url').map((url) => {
+  api.offline.postOfflineAddUrls = params => perform(() => success({ result: values(params, 'url').map((url) => {
     const task = addTask(url, params.wp_path_id)
     return success({ info_hash: task.info_hash, files: [], url })
   }) }))

@@ -3,6 +3,7 @@ import type { IconValue } from '@/icons'
 import { Share } from '@115master/drive115'
 
 import { I } from '@/icons'
+import { isImageExtension } from './imageType'
 
 export type IconUrl = `https://${string}`
 export type FileIcon = IconValue | IconUrl
@@ -267,7 +268,7 @@ export class Utils115 {
 
   /** 是否是图片 */
   static isImage(ico: string) {
-    return ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'ico', 'svg', 'tif', 'tiff', 'heic', 'heif', 'heif-srgb', 'heif-srgb-alpha', 'heif-srgb-alpha-heic', 'heif-srgb-alpha-heif'].includes(ico)
+    return isImageExtension(ico)
   }
 
   /** 是否支持打开文档 */

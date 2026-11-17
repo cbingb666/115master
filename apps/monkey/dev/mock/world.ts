@@ -1,4 +1,5 @@
 import type { Api, Share } from '@115master/drive115'
+import { isImageExtension } from '../../src/utils/imageType'
 
 export type MockScenario = 'default' | 'empty' | 'slow' | 'error' | 'expired'
 
@@ -59,6 +60,10 @@ export class MockWorld {
       this.addFile({ id: String(300 + index), parentId: '102', name: `示例文档 ${String(index).padStart(3, '0')}.txt`, pickcode: `mock-document-${index}`, url: '/mock-assets/readme.txt', size: index * 512 })
     this.addFile({ id: '900', parentId: '0', name: '已删除的演示文件.txt', pickcode: 'mock-deleted', url: '/mock-assets/readme.txt', size: 128 })
     this.get('900').deleted = created
+    this.nodes.forEach((node) => {
+      node.created = created
+      node.modified = created
+    })
     for (const [index, status] of [1, 2, -1].entries()) {
       const infoHash = String(800 + index).padStart(40, '0')
       const name = status === 1 ? '下载中的演示任务.mp4' : status === 2 ? '本地演示.mp4' : '失败的演示任务.mp4'
@@ -147,13 +152,26 @@ export class MockWorld {
     return false
   }
 
+  rename(id: string, name: string) {
+    const node = this.get(id)
+    if (node.name !== name) {
+      node.name = name
+      node.modified = Math.floor(Date.now() / 1000)
+    }
+  }
+
   move(ids: string[], parentId: string) {
     this.checkDestination(parentId)
     const target = this.nodes.get(parentId)
     const nodes = ids.map(id => this.get(id))
     if (nodes.some(node => node.id === parentId || (target && this.isWithin(target, node.id))))
       throw new Error('不能将目录移入自身或子目录')
-    nodes.forEach(node => node.parentId = parentId)
+    nodes.forEach((node) => {
+      if (node.parentId !== parentId) {
+        node.parentId = parentId
+        node.modified = Math.floor(Date.now() / 1000)
+      }
+    })
   }
 
   restore(ids: string[]) {
@@ -161,8 +179,10 @@ export class MockWorld {
       const node = this.get(id)
       node.deleted = null
       const parent = this.nodes.get(node.parentId)
-      if (node.parentId !== '0' && (!parent || this.isDeleted(parent)))
+      if (node.parentId !== '0' && (!parent || this.isDeleted(parent))) {
         node.parentId = '0'
+        node.modified = Math.floor(Date.now() / 1000)
+      }
     })
   }
 
@@ -201,7 +221,7 @@ export class MockWorld {
       is_top: Number(node.top),
       score: node.score,
       fl: node.labels.flatMap(id => this.tags.get(id) ?? []),
-      u: extension === 'svg' || extension === 'png' || extension === 'jpg' ? node.kind === 'file' ? node.url : '' : '',
+      u: node.kind === 'file' && isImageExtension(extension) ? node.url : '',
     } satisfies Omit<Share.Entity.FileItemBase, 'fc'>
     return node.kind === 'file' ? { ...base, fc: 1, fid: node.id, cid: node.parentId } : { ...base, fc: 0, cid: node.id, issct: this.shortcuts.has(node.id) ? 1 : 0 }
   }
@@ -215,9 +235,9 @@ export class MockWorld {
       const item = this.item(node)
       if (params.star && !node.starred)
         return false
-      if ((params.show_dir === 0 || params.nf === '1' || params.fc === 2) && node.kind === 'folder')
+      if ((params.show_dir === 0 || params.fc === 2) && node.kind === 'folder')
         return false
-      if (params.fc === 1 && node.kind !== 'folder')
+      if ((params.fc === 1 || params.nf === '1') && node.kind !== 'folder')
         return false
       if (params.search_value && !node.name.toLocaleLowerCase().includes(params.search_value.toLocaleLowerCase()))
         return false
@@ -227,7 +247,7 @@ export class MockWorld {
         return false
       if (!labels.every(id => node.labels.includes(id)))
         return false
-      const type = item.iv ? 4 : ['svg', 'jpg', 'jpeg', 'png', 'webp'].includes(item.ico) ? 2 : ['mp3', 'wav', 'flac'].includes(item.ico) ? 3 : ['zip', 'rar', '7z'].includes(item.ico) ? 5 : 1
+      const type = item.iv ? 4 : isImageExtension(item.ico) ? 2 : ['mp3', 'wav', 'flac'].includes(item.ico) ? 3 : ['zip', 'rar', '7z'].includes(item.ico) ? 5 : 1
       return !params.type || (node.kind === 'file' && type === params.type)
     })
     const asc = Number(params.asc ?? 1) === 0 ? 0 : 1
@@ -237,14 +257,27 @@ export class MockWorld {
         return Number(b.top) - Number(a.top)
       if (!Number(params.fc_mix) && a.kind !== b.kind)
         return a.kind === 'folder' ? -1 : 1
-      const compare = order === 'file_name' ? a.name.localeCompare(b.name, 'zh-CN', { numeric: true }) : order === 'file_size' ? (a.kind === 'file' ? a.size : 0) - (b.kind === 'file' ? b.size : 0) : a.modified - b.modified
+      const compare = order === 'file_name' ? a.name.localeCompare(b.name, 'zh-CN', { numeric: true }) : order === 'file_size' ? (a.kind === 'file' ? a.size : 0) - (b.kind === 'file' ? b.size : 0) : order === 'user_ptime' ? a.created - b.created : order === 'user_utime' ? a.modified - b.modified : 0
       return asc ? compare : -compare
     })
     return { state: true, count: nodes.length, file_count: nodes.filter(node => node.kind === 'file').length, folder_count: nodes.filter(node => node.kind === 'folder').length, order, is_asc: asc, fc_mix: params.fc_mix ?? 0, offset: params.offset, cur: Math.floor(params.offset / params.limit) + 1, path: this.path(cid), data: nodes.slice(params.offset, params.offset + params.limit).map(node => this.item(node)) }
   }
 
+  subtitles(pickcode: string): Share.Entity.MoviesSubtitleItem[] {
+    const video = this.byPickcode(pickcode)
+    return [...this.nodes.values()].flatMap((node) => {
+      if (node.kind !== 'file' || node.parentId !== video.parentId || this.isDeleted(node))
+        return []
+      const type = node.name.split('.').pop()?.toLowerCase()
+      if (type !== 'srt' && type !== 'ass' && type !== 'vtt')
+        return []
+      return [{ language: '', sid: node.pickcode, title: node.name, type, url: node.url, caption_map_id: '0', file_id: node.id, file_name: node.name, is_caption_map: false, pick_code: node.pickcode, sha1: node.sha1, sync_time: 0 }]
+    })
+  }
+
   private base(id: string, parentId: string, name: string): NodeBase {
-    return { id, parentId, name, created, modified: created, labels: [], starred: false, top: false, score: 0, deleted: null }
+    const now = Math.floor(Date.now() / 1000)
+    return { id, parentId, name, created: now, modified: now, labels: [], starred: false, top: false, score: 0, deleted: null }
   }
 }
 

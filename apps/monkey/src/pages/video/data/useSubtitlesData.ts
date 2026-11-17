@@ -8,6 +8,7 @@ import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
+import { parseResourceUrl } from '@/utils/resourceUrl'
 
 const fetchRequest = new FetchRequest()
 
@@ -114,8 +115,9 @@ export function useDataSubtitles() {
     })
     return collectSubtitles(
       res.data.list.map(async (subtitle) => {
-        const url = new URL(subtitle.url)
-        url.protocol = 'https:'
+        const url = parseResourceUrl(subtitle.url)
+        if (url.protocol === 'http:' && url.origin !== globalThis.location?.origin)
+          url.protocol = 'https:'
         const isUpload = !!subtitle.file_id
         const res = await fetchRequest.get(url.href)
         const arrayBuffer = await res.arrayBuffer()

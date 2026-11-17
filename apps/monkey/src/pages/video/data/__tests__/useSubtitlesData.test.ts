@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
 
 const mocks = vi.hoisted(() => ({
@@ -83,6 +83,55 @@ it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留
     expect(new Uint8Array(await subtitle.raw!.arrayBuffer())).toEqual(bytes)
     expect(subtitle.raw!.type).toBe(contentType)
   }
+})
+
+describe('115 字幕资源 URL', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['http://localhost:5261/subtitle.srt', 'http://localhost:5261/subtitle.srt'],
+    ['blob:http://localhost:5261/local-subtitle', 'blob:http://localhost:5261/local-subtitle'],
+    ['http://example.com/subtitle.srt', 'https://example.com/subtitle.srt'],
+    ['https://example.com/subtitle.srt', 'https://example.com/subtitle.srt'],
+  ])('通过真实字幕加载保留本地资源并升级远端 HTTP：%s', async (url, expected) => {
+    vi.stubGlobal('location', new URL('http://localhost:5261'))
+    mocks.movies.mockResolvedValue({
+      data: { list: [{ file_id: 'local-subtitle', title: 'sample.srt', type: 'srt', url }] },
+    })
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'sample-pickcode')
+
+    expect(mocks.get).toHaveBeenCalledWith(expected)
+    expect(subtitles.failedSources.value).toEqual([])
+    expect(subtitles.state.value).toHaveLength(1)
+    expect(subtitles.state.value[0]).toMatchObject({ id: 'local-subtitle', url: expected, source: 'Upload' })
+    expect(await subtitles.state.value[0]!.raw!.text()).toBe('subtitle')
+  })
+
+  it.each([
+    'blob:https://example.com/foreign-subtitle',
+    'blob:null/opaque-subtitle',
+    'javascript:alert(1)',
+    'data:text/plain,subtitle',
+    'invalid subtitle URL',
+  ])('拒绝危险资源，同时保留同来源内可用字幕：%s', async (url) => {
+    vi.stubGlobal('location', new URL('http://localhost:5261'))
+    mocks.movies.mockResolvedValue({
+      data: { list: [
+        { file_id: 'unsafe', title: 'unsafe.srt', type: 'srt', url },
+        { file_id: 'available', title: 'available.srt', type: 'srt', url: 'https://example.com/available.srt' },
+      ] },
+    })
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'sample-pickcode')
+
+    expect(mocks.get).toHaveBeenCalledExactlyOnceWith('https://example.com/available.srt')
+    expect(subtitles.state.value.map(item => item.id)).toEqual(['available'])
+    expect(subtitles.failedSources.value).toEqual(['115'])
+    expect(subtitles.error.value).toBeUndefined()
+  })
 })
 
 describe('合并后保留 main 的字幕行为', () => {

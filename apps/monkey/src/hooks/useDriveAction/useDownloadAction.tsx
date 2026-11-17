@@ -5,6 +5,7 @@ import { onScopeDispose } from 'vue'
 import { useAppModal } from '@/app/modal'
 import FileDownload from '@/components/FileDownload/FileDownload'
 import { drive115 } from '@/utils/drive115Instance'
+import { parseResourceUrl } from '@/utils/resourceUrl'
 
 /** 获取原文件直链，将传输交给浏览器。 */
 export function useDownloadAction() {
@@ -28,9 +29,14 @@ export function useDownloadAction() {
       const result = await drive115.video.getFileDownloadUrl(item.pc)
       if (signal.aborted || controller.signal.aborted)
         return
-      if (!URL.canParse(result.url.url) || !['http:', 'https:'].includes(new URL(result.url.url).protocol))
+      let url: URL
+      try {
+        url = parseResourceUrl(result.url.url)
+      }
+      catch {
         throw new Error('下载链接无效，请重试')
-      GM_openInTab(result.url.url, { active: false, insert: true })
+      }
+      GM_openInTab(url.href, { active: false, insert: true })
     }
 
     handle = modal.open({

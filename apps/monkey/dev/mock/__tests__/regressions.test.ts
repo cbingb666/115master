@@ -26,6 +26,13 @@ describe('本地网盘公开接口回归', () => {
     expect(result.data.every(item => item.fc === 0)).toBe(true)
     expect(result.folder_count).toBe(3)
     expect(result.file_count).toBe(0)
+    const folders = await api.file.getFiles({ ...rootList, fc: 1 })
+    expect(folders.data.map(item => item.n)).toEqual(result.data.map(item => item.n))
+    for (const filter of [{ show_dir: 0 }, { fc: 2 }] satisfies Partial<Api.FileApi.Req.GetFiles>[]) {
+      const files = await api.file.getFiles({ ...rootList, ...filter })
+      expect(files.data.map(item => item.n)).toEqual(['欢迎使用本地演示.txt'])
+      expect(files.folder_count).toBe(0)
+    }
   })
 
   it('真实上传的有效 GIF 在列表与图片接口中提供同一个可预览地址', async () => {
@@ -56,6 +63,8 @@ describe('本地网盘公开接口回归', () => {
     expect(item.u).toBeTruthy()
     expect(item.u).toBe(image.data.url)
     expect(['blob:', 'http:', 'https:']).toContain(new URL(item.u).protocol)
+    const images = await api.file.getFiles({ ...rootList, cid: '101', type: 2, cur: 1 })
+    expect(images.data.map(item => item.n).sort()).toEqual(['local-pixel.gif', '演示图片.svg'].sort())
   })
 
   it('通过真实链接校验的含逗号 URL 原样生成一个离线任务和一个文件', async () => {
@@ -147,5 +156,46 @@ describe('本地网盘公开接口回归', () => {
     expect(files.data.some(item => item.fc === 1 && item.fid === '201')).toBe(false)
     expect(subtitles.data.list.some(item => item.file_id === '201')).toBe(false)
     expect(subtitles.data.autoload?.file_id).not.toBe('201')
+    expect(subtitles.data.autoload).toBeNull()
+
+    await api.file.restoreRbFiles({ 'rid[0]': '201' })
+    const restored = await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })
+    expect(restored.data.list).toEqual(before.data.list)
+    expect(restored.data.autoload).toEqual(before.data.autoload)
+  })
+
+  it('字幕来源跟随当前视频目录并投影新字幕节点的身份和资源', async () => {
+    const world = createMockWorld()
+    const api = createMockDrive115(world)
+    const added = world.addFile({ parentId: '101', name: '另一目录字幕.vtt', pickcode: 'another-subtitle', url: '/mock-assets/demo.srt', size: 250, sha1: 'a'.repeat(40) })
+    expect((await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })).data.list.map(item => item.file_id)).toEqual(['201'])
+
+    await api.file.moveFiles({ 'fid[0]': '200', 'pid': '101' })
+    const subtitles = await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })
+    expect(subtitles.data.list).toEqual([expect.objectContaining({
+      file_id: added.id,
+      file_name: added.name,
+      title: added.name,
+      type: 'vtt',
+      url: added.url,
+      sid: added.pickcode,
+      pick_code: added.pickcode,
+      sha1: added.sha1,
+    })])
+    expect(subtitles.data.autoload).toEqual(subtitles.data.list[0])
+  })
+
+  it('移动文件更新修改时间且保留创建时间', async () => {
+    vi.useFakeTimers()
+    const api = createMockDrive115(createMockWorld())
+    const movedAt = new Date('2031-04-01T00:00:00Z')
+    vi.setSystemTime(movedAt)
+    await api.file.moveFiles({ 'fid[0]': '203', 'pid': '100' })
+    const info = await api.file.getFileInfo({ cid: '203' })
+    expect(info.data.ptime).toBe(1794873600)
+    expect(info.data.utime).toBe(movedAt.getTime() / 1000)
+    vi.setSystemTime(new Date('2031-04-02T00:00:00Z'))
+    await api.file.moveFiles({ 'fid[0]': '203', 'pid': '100' })
+    expect((await api.file.getFileInfo({ cid: '203' })).data.utime).toBe(movedAt.getTime() / 1000)
   })
 })
