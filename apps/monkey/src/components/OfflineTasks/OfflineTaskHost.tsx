@@ -60,7 +60,7 @@ export default defineComponent({
 
     const update = (open: boolean) => offlineTasksOpen.value = open
     return () => (
-      <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+      <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" initialFocus="[data-app-offline-heading]" class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
         <OfflineTaskPanel
           key={account.value}
           category={tasks.category.value}

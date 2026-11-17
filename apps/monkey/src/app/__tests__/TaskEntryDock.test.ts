@@ -37,9 +37,11 @@ it.each(['打开离线任务', '打开上传任务'])('点击%s打开对应窗�
   expect(offlineTasksOpen.value).toBe(name === '打开离线任务')
   expect(uploadOpen.value).toBe(name === '打开上传任务')
   await nextTick()
-  expect(root.querySelectorAll('button')).toHaveLength(0)
+  expect(root.firstElementChild).toHaveProperty('style.display', 'none')
   uploadOpen.value = false
   offlineTasksOpen.value = false
   await nextTick()
+  expect(root.firstElementChild).toHaveProperty('style.display', '')
+  expect(root.querySelector(`button[aria-label="${name}"]`)).toBe(button)
   expect(root.querySelectorAll('button')).toHaveLength(2)
 })

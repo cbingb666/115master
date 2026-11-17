@@ -251,6 +251,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     read.value = { kind: 'idle' }
     notice.value = ''
+    if (mutation.value.kind === 'error' && !mutation.value.uncertain)
+      mutation.value = { kind: 'idle' }
     await load(1)
   }
 
@@ -378,7 +380,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++epoch
     ++request
     const changedAccount = !previous || uid !== previous[0]
-    if (changedAccount || !open) {
+    if (changedAccount || open) {
       category.value = 'active'
       read.value = { kind: 'idle' }
       mutation.value = { kind: 'idle' }
