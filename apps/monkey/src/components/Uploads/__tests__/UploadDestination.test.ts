@@ -6,6 +6,7 @@ import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
 import { dropped } from '@/uploads/entries'
 import UploadDropzone from '../UploadDropzone'
+import UploadForm from '../UploadForm'
 import UploadPanel from '../UploadPanel'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -41,7 +42,7 @@ it('accepts mixed files and folders through the same drop area and preserves the
   })
   const receive = vi.fn(async (event: DragEvent) => dropped(event.dataTransfer!))
   app = hosted({ render: () => h(UploadDropzone, { onFiles: receive }, {
-    default: () => h(UploadPanel, { tasks: [] }),
+    default: () => h(UploadForm),
   }) })
   app.mount(host)
   const event = new Event('drop', { bubbles: true, cancelable: true })
@@ -69,7 +70,7 @@ it('offers a shared drop area and a file picker without asking for the upload ki
   const host = document.createElement('div')
   document.body.appendChild(host)
   const select = vi.fn()
-  app = hosted({ render: () => h(UploadPanel, { tasks: [], onFiles: select }) })
+  app = hosted({ render: () => h(UploadForm, { onFiles: select }) })
   app.mount(host)
   expect(host.textContent).toContain('拖入文件或文件夹')
   const buttons = Array.from(host.querySelectorAll('button'))
@@ -106,29 +107,21 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   expect(cancel).toHaveBeenCalledWith('photo')
 })
 
-it('uses the same current or explicitly selected directory for picking and dropping files', async () => {
+it('keeps the selected upload directory until following the current directory again', async () => {
   const destination = createDestination()
   destination.current.value = { cid: '42', label: '根目录 / 工作' }
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = hosted({ render: () => h(UploadDropzone, { destination: destination.value.value!.label }, {
-    default: () => h(UploadPanel, { tasks: [], destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }),
-  }) })
+  app = hosted({ render: () => h(UploadForm, { destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }) })
   app.mount(host)
   expect(host.querySelector('button[aria-label="选择上传目录，当前：工作"]')).not.toBeNull()
   destination.selected.value = { cid: '43', label: '根目录 / 归档' }
   destination.current.value = { cid: '44', label: '根目录 / 生活' }
   await nextTick()
   expect(host.querySelector('button[aria-label="选择上传目录，当前：归档"]')).not.toBeNull()
-  const drag = new Event('dragenter', { bubbles: true, cancelable: true })
-  Object.defineProperty(drag, 'dataTransfer', { value: { types: ['Files'] } })
-  host.querySelector('[aria-label="文件上传拖放区域"]')!.dispatchEvent(drag)
-  await nextTick()
-  expect(host.textContent).toContain('上传到 根目录 / 归档')
   const follow = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.includes('跟随当前目录'))
   expect(follow).toBeTruthy()
   follow!.click()
   await nextTick()
   expect(host.querySelector('button[aria-label="选择上传目录，当前：生活"]')).not.toBeNull()
-  expect(host.textContent).toContain('上传到 根目录 / 生活')
 })

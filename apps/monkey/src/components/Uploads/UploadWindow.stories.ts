@@ -3,7 +3,6 @@ import { Input } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref, watch } from 'vue'
 import preview from '../../../.storybook/preview'
-import UploadDropzone from './UploadDropzone'
 import UploadPanel from './UploadPanel'
 import UploadWindow from './UploadWindow'
 
@@ -44,7 +43,7 @@ export const Tasks = meta.story({
 export const Overflow = meta.story({
   parameters: { controls: { disable: true } },
   render: () => ({
-    components: { UploadWindow, UploadDropzone, UploadPanel },
+    components: { UploadWindow, UploadPanel },
     setup() {
       const open = ref(true)
       const records = ref<UploadTask[]>((['uploading', 'completed'] as const).flatMap(status => Array.from({ length: 40 }, (_, index) => {
@@ -67,7 +66,7 @@ export const Overflow = meta.story({
       })))
       return { open, records }
     },
-    template: '<UploadWindow v-model:open="open"><UploadDropzone class="flex min-h-0 flex-1 flex-col" destination="根目录"><UploadPanel :tasks="records" @clear="status => records = records.filter(task => task.status !== status)" /></UploadDropzone></UploadWindow>',
+    template: '<UploadWindow v-model:open="open"><UploadPanel :tasks="records" @clear="status => records = records.filter(task => task.status !== status)" /></UploadWindow>',
   }),
 })
 Overflow.test('keeps upload controls fixed while task batches scroll independently', async ({ canvasElement }) => {
@@ -84,9 +83,8 @@ Overflow.test('keeps upload controls fixed while task batches scroll independent
       await waitFor(() => expect(dialog.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running')).toHaveLength(0))
       await expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
       const fixed = [
-        body.getByRole('button', { name: '选择文件' }),
-        body.getByRole('button', { name: '选择上传目录，当前：根目录' }),
-        body.getByRole('heading', { name: '任务列表' }),
+        body.getByRole('button', { name: '上传' }),
+        body.getByRole('heading', { name: '上传任务' }),
         tabs,
       ]
       const tops = fixed.map(element => element.getBoundingClientRect().top)
@@ -112,22 +110,24 @@ Overflow.test('keeps upload controls fixed while task batches scroll independent
       await userEvent.keyboard('{ArrowLeft}')
       await expect(body.getByRole('tab', { name: '进行中 40' })).toHaveFocus()
       await waitFor(() => expect(list.scrollTop).toBe(0))
+      await userEvent.click(body.getByRole('button', { name: '收起 上传示例 01' }))
+      await expect(body.getByRole('button', { name: '展开 上传示例 01' })).toHaveAttribute('aria-expanded', 'false')
     }
   }
   finally {
     await page.viewport(viewport.width, viewport.height)
   }
 })
-Overflow.test('uses one panel scroller on short screens and keeps the last expanded batch reachable', async ({ canvasElement }) => {
+Overflow.test('keeps the last expanded batch reachable on short screens', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
   const body = within(canvasElement.ownerDocument.body)
   try {
     await page.viewport(390, 420)
     const list = await body.findByRole('tabpanel')
-    await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('visible'))
+    await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('auto'))
     const scrollParents: HTMLElement[] = []
-    for (let ancestor = list.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    for (let ancestor: HTMLElement | null = list; ancestor; ancestor = ancestor.parentElement) {
       if (['auto', 'scroll'].includes(getComputedStyle(ancestor).overflowY) && ancestor.scrollHeight > ancestor.clientHeight)
         scrollParents.push(ancestor)
     }
@@ -144,12 +144,11 @@ Overflow.test('uses one panel scroller on short screens and keeps the last expan
     outer.scrollTop = outer.scrollHeight
     const clear = body.getByRole('button', { name: '清空记录' })
     await waitFor(() => expect(clear.getBoundingClientRect().bottom).toBeLessThanOrEqual(outer.getBoundingClientRect().bottom + 1))
-    expect(list.scrollTop).toBe(0)
+    expect(list.scrollTop).toBeGreaterThan(0)
     expect(dialog.getBoundingClientRect().height).toBe(height)
     expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight)
     await page.viewport(390, 844)
     await waitFor(() => expect(getComputedStyle(list).overflowY).toBe('auto'))
-    await waitFor(() => expect(outer.scrollTop).toBe(0))
     list.scrollTop = list.scrollHeight
     await waitFor(() => expect(list.scrollTop).toBeGreaterThan(0))
   }

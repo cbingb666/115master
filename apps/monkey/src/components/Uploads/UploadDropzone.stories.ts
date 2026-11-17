@@ -7,8 +7,8 @@ const meta = preview.meta({
   title: 'App/UploadDropzone',
   component: UploadDropzone,
   tags: ['autodocs', 'test'],
-  args: { destination: undefined },
-  parameters: { docs: { description: { component: 'Drive 本地文件拖放区域，提示上传目标；只接受文件拖拽，不接管文本或网盘条目的移动。' } } },
+  args: { prompt: '松开添加' },
+  parameters: { docs: { description: { component: '接收本地文件拖放，忽略文本或网盘条目的移动。' } } },
   render: args => ({
     components: { UploadDropzone },
     setup() {
@@ -20,7 +20,7 @@ const meta = preview.meta({
   }),
 })
 export const Default = meta.story({})
-export const Directory = meta.story({ args: { destination: '根目录 / 工作资料' } })
+export const Upload = meta.story({ args: { prompt: '松开上传' } })
 
 function drag(target: EventTarget, type: string, files = true) {
   const data = new DataTransfer()
@@ -33,24 +33,23 @@ function drag(target: EventTarget, type: string, files = true) {
   return event
 }
 
-Directory.test('shows the destination across child transitions and clears feedback on exit or drop', async ({ canvasElement }) => {
+Default.test('keeps the drop prompt across child transitions and clears it on exit or drop', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const zone = canvas.getByRole('region', { name: '文件上传拖放区域' })
   const child = canvas.getByRole('button', { name: '示例文件夹' })
   drag(zone, 'dragenter')
-  await expect(canvas.findByText('松开以上传文件或文件夹')).resolves.toBeVisible()
-  await expect(canvas.getByText('上传到 根目录 / 工作资料')).toBeVisible()
+  await expect(canvas.findByText('松开添加')).resolves.toBeVisible()
   drag(child, 'dragenter')
   drag(child, 'dragleave')
-  await expect(canvas.getByText('松开以上传文件或文件夹')).toBeVisible()
+  await expect(canvas.getByText('松开添加')).toBeVisible()
   const over = drag(zone, 'dragover')
   await expect(over.defaultPrevented).toBe(true)
   drag(zone, 'dragleave')
-  await waitFor(() => expect(canvas.queryByText('松开以上传文件或文件夹')).not.toBeInTheDocument())
+  await waitFor(() => expect(canvas.queryByText('松开添加')).not.toBeInTheDocument())
   drag(zone, 'dragenter')
   drag(child, 'drop')
   await expect(canvas.findByText('已接收 1 个文件')).resolves.toBeVisible()
-  await expect(canvas.queryByText('松开以上传文件或文件夹')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('松开添加')).not.toBeInTheDocument()
 })
 
 Default.test('ignores text drags and clears a cancelled file drag', async ({ canvasElement }) => {
@@ -59,10 +58,21 @@ Default.test('ignores text drags and clears a cancelled file drag', async ({ can
   drag(zone, 'dragenter', false)
   await expect(drag(zone, 'dragover', false).defaultPrevented).toBe(false)
   drag(zone, 'drop', false)
-  await expect(canvas.queryByText('松开以上传文件或文件夹')).not.toBeInTheDocument()
+  await expect(canvas.queryByText('松开添加')).not.toBeInTheDocument()
   await expect(canvas.getByText('尚未接收文件')).toBeVisible()
   drag(zone, 'dragenter')
-  await expect(canvas.findByText('松开后选择上传目录')).resolves.toBeVisible()
+  await expect(canvas.findByText('松开添加')).resolves.toBeVisible()
   window.dispatchEvent(new Event('dragend'))
-  await waitFor(() => expect(canvas.queryByText('松开以上传文件或文件夹')).not.toBeInTheDocument())
+  await waitFor(() => expect(canvas.queryByText('松开添加')).not.toBeInTheDocument())
+})
+
+Upload.test('describes dropping onto the drive page as an upload', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const zone = canvas.getByRole('region', { name: '文件上传拖放区域' })
+  drag(zone, 'dragenter')
+  await expect(canvas.findByText('松开上传')).resolves.toBeVisible()
+  await expect(canvas.queryByText('松开添加')).not.toBeInTheDocument()
+  drag(zone, 'drop')
+  await expect(canvas.findByText('已接收 1 个文件')).resolves.toBeVisible()
+  await expect(canvas.queryByText('松开上传')).not.toBeInTheDocument()
 })

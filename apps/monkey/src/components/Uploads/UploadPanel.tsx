@@ -36,9 +36,6 @@ const UploadPanel = defineComponent({
     busy: { type: Boolean, default: false },
     ready: { type: Boolean, default: true },
     error: { type: String, default: '' },
-    destination: { type: String, default: '根目录' },
-    customTarget: { type: Boolean, default: false },
-    scanning: { type: Object as PropType<{ files: number, folders: number } | null>, default: null },
     notice: { type: String, default: '' },
   },
   emits: {
@@ -50,9 +47,6 @@ const UploadPanel = defineComponent({
     restart: (_id: string, _acknowledged?: boolean) => true,
     forget: (_id: string) => true,
     open: (_cid: string) => true,
-    files: () => true,
-    target: () => true,
-    follow: () => true,
     clear: (_status: ClearableTaskStatus) => true,
     check: () => true,
   },
@@ -78,10 +72,6 @@ const UploadPanel = defineComponent({
       independent.value = available >= minimum
     })
     const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
-    const destinationParts = computed(() => {
-      const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
-      return { current: parts[parts.length - 1] ?? '根目录', parents: parts.slice(0, -1).join(' / ') }
-    })
     const tab = ref('active')
     watch(tab, () => {
       const target = independent.value ? list.value : panel.value?.closest('.ui-navigation-stack__content')
@@ -209,33 +199,6 @@ const UploadPanel = defineComponent({
     return () => (
       <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
         <div ref={controls} class="flex shrink-0 flex-col gap-4">
-          <div class="border-base-content/20 bg-base-200/30 flex flex-col items-center gap-2.5 rounded-xl border border-dashed px-4 py-5 text-center sm:rounded-lg">
-            <Icon name={I.FILE_UPLOAD} size="custom" class="text-primary size-8" aria-hidden="true" />
-            <p class="text-sm font-medium">拖入文件或文件夹</p>
-            <Button color="primary" variant="solid" size="sm" class="px-4 sm:rounded-lg" disabled={props.busy} onClick={() => emit('files')}>选择文件</Button>
-          </div>
-          <div role="group" aria-label="上传位置" class="flex flex-col gap-2">
-            <h3 class="font-medium">上传到</h3>
-            <button type="button" aria-label={`选择上传目录，当前：${destinationParts.value.current}`} class="app-field-choice rounded-field focus-visible:outline-primary flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 p-3 text-left transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:rounded-lg" disabled={props.busy} onClick={() => emit('target')}>
-              <Icon name={I.FILE_FOLDER} size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
-              <span class="flex min-w-0 flex-1 flex-col">
-                <FileName class="text-sm font-medium" name={destinationParts.value.current} directory />
-                {destinationParts.value.parents && <FileName class="ui-text-muted text-sm" name={destinationParts.value.parents} directory />}
-              </span>
-              <Icon name={I.RIGHT} size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
-            </button>
-            {props.customTarget && (
-              <div class="border-base-content/10 flex items-center justify-between gap-2 border-t pt-2 text-xs">
-                <span class="ui-text-muted">已指定位置</span>
-                <Button class="sm:rounded-lg" variant="ghost" size="xs" disabled={props.busy} onClick={() => emit('follow')}>跟随当前目录</Button>
-              </div>
-            )}
-          </div>
-          {props.scanning && (
-            <p role="status" class="text-primary text-sm">
-              {`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}
-            </p>
-          )}
           {props.error && (
             <p role="alert" class="text-error text-sm break-words">
               {props.error}
@@ -245,7 +208,6 @@ const UploadPanel = defineComponent({
           )}
           {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
           <div class="flex min-w-0 flex-col gap-2">
-            <h3 class="font-medium">任务列表</h3>
             <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
               {tabs.map((option, index) => (
                 <button

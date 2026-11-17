@@ -1,5 +1,5 @@
 import type { SlotsType } from 'vue'
-import { Dialog, Drawer, NavigationStack } from '@115master/ui'
+import { Button, Drawer, NavigationStack } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent } from 'vue'
 import './UploadWindow.css'
@@ -11,6 +11,7 @@ const UploadWindow = defineComponent({
   },
   emits: {
     'update:open': (_open: boolean) => true,
+    'upload': () => true,
   },
   slots: Object as SlotsType<{
     default?: () => unknown
@@ -20,21 +21,15 @@ const UploadWindow = defineComponent({
     const dismiss = () => emit('update:open', false)
     const update = (open: boolean) => emit('update:open', open)
 
-    return () => desktop.value
-      ? (
-          <Drawer open={props.open} label="上传任务中心" placement="end" size="md" onUpdate:open={update}>
-            <NavigationStack title="上传任务" pageKey="uploads" closeLabel="收起上传任务" fill immersive class="app-upload-window" style="--upload-panel-gutter: 1.25rem" onDismiss={dismiss}>
-              {slots.default?.()}
-            </NavigationStack>
-          </Drawer>
-        )
-      : (
-          <Dialog open={props.open} label="上传任务" size="lg" inset={false} onUpdate:open={update}>
-            <NavigationStack title="上传任务" pageKey="uploads" closeLabel="收起上传任务" fill immersive class="app-upload-window h-144 max-h-[calc(100dvh-1rem)]" style="--upload-panel-gutter: 1.25rem" onDismiss={dismiss}>
-              {slots.default?.()}
-            </NavigationStack>
-          </Dialog>
-        )
+    return () => (
+      <Drawer open={props.open} label={desktop.value ? '上传任务中心' : '上传任务'} size="md" overlayHandle class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+        <div class="flex h-full min-h-0 flex-col">
+          <NavigationStack title="上传任务" pageKey="uploads" closeLabel="收起上传任务" fill immersive class="app-upload-window h-full" style="--upload-panel-gutter: 1.25rem" onDismiss={dismiss}>
+            {{ default: slots.default, headerActions: () => <Button variant="ghost" size="sm" onClick={() => emit('upload')}>上传</Button> }}
+          </NavigationStack>
+        </div>
+      </Drawer>
+    )
   },
 })
 

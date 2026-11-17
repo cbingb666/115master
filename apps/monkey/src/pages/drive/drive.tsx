@@ -1143,7 +1143,7 @@ const Drive = defineComponent({
           <Main ref={mainRef} class="drive-page relative flex min-h-dvh flex-col" data-app-drive-subtitle={subtitlePreview.previewId.value ? '' : undefined}>
             <UploadDropzone
               class="flex min-h-dvh flex-col"
-              destination={uploads.location.value.value?.label}
+              prompt="松开上传"
               onFiles={dropFiles}
             >
               {renderHeader(store.active && active)}

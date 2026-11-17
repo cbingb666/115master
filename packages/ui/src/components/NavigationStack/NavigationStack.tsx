@@ -99,6 +99,7 @@ export const NavigationStack = defineComponent({
 
   slots: Object as SlotsType<{
     default?: () => VNodeChild
+    headerActions?: () => VNodeChild
     actions?: () => VNodeChild
   }>,
 
@@ -225,17 +226,20 @@ export const NavigationStack = defineComponent({
                 </Transition>
               </div>
 
-              <Button
-                variant="ghost"
-                shape={props.immersive ? 'circle' : 'square'}
-                size={props.size === 'sm' ? 'sm' : 'md'}
-                class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}
-                aria-label={close}
-                title={close}
-                onClick={() => emit('dismiss')}
-              >
-                <CloseIcon />
-              </Button>
+              <div class="flex items-center justify-end gap-1">
+                {slots.headerActions?.()}
+                <Button
+                  variant="ghost"
+                  shape={props.immersive ? 'circle' : 'square'}
+                  size={props.size === 'sm' ? 'sm' : 'md'}
+                  class={props.size === 'sm' && !props.immersive && 'rounded-xl border-4 border-transparent bg-clip-padding'}
+                  aria-label={close}
+                  title={close}
+                  onClick={() => emit('dismiss')}
+                >
+                  <CloseIcon />
+                </Button>
+              </div>
             </header>
           )}
 

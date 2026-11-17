@@ -1,6 +1,6 @@
 import type { UploadEntry } from '@/uploads/queue'
 import { useEventListener } from '@vueuse/core'
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
@@ -8,7 +8,7 @@ import { useUserAqStore } from '@/store/userAq'
 import { dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
-import UploadDropzone from './UploadDropzone'
+import UploadDialog from './UploadDialog'
 import UploadPanel from './UploadPanel'
 import UploadWindow from './UploadWindow'
 
@@ -21,7 +21,12 @@ const UploadHost = defineComponent({
     const uid = computed(() => String(user.state?.data?.uid ?? ''))
     const files = ref<HTMLInputElement>()
     const working = ref(false)
-    const destination = ref({ cid: '0', label: '根目录' })
+    const uploadOpen = ref(false)
+    const entries = shallowRef<UploadEntry[]>([])
+    const picking = ref(false)
+    const submitting = ref(false)
+    let selection = 0
+    let inputSelection = 0
     const notice = ref('')
     const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
 
@@ -52,72 +57,103 @@ const UploadHost = defineComponent({
       finally { working.value = false }
     }
 
-    async function accept(entries: UploadEntry[]) {
-      if (!entries.length)
-        return
-      const target = destination.value
-      const result = await act(async () => {
-        await uploads.enqueue(entries, target.cid, target.label)
-        notice.value = `已添加 ${entries.filter(entry => entry.file).length} 个文件到上传队列。${entries.some(entry => entry.file && !entry.source) ? '部分文件仅能在当前页面继续上传，请保持页面打开。' : ''}`
-      })
-      if (result)
+    function openUpload() {
+      selection++
+      entries.value = []
+      notice.value = ''
+      if (uploads.ready.value)
         uploads.error.value = ''
+      uploadOpen.value = true
     }
 
-    function snapshot() {
-      destination.value = { cid: uploads.target.value, label: uploads.label.value }
-      notice.value = ''
+    function closeUpload(open: boolean) {
+      if (submitting.value)
+        return
+      uploadOpen.value = open
+      if (!open) {
+        selection++
+        entries.value = []
+        picking.value = false
+      }
+    }
+
+    async function submit() {
+      if (busy.value || picking.value || !entries.value.length)
+        return
+      const current = selection
+      if (!uploads.location.value.value) {
+        await changeTarget()
+        if (!uploads.location.value.value || current !== selection || !uploadOpen.value)
+          return
+      }
+      const target = uploads.location.value.value
+      const pending = entries.value
+      submitting.value = true
+      const result = await act(() => uploads.enqueue(pending, target.cid, target.label))
+      submitting.value = false
+      if (result) {
+        uploads.error.value = ''
+        closeUpload(false)
+      }
     }
 
     async function chooseFiles() {
-      snapshot()
+      if (busy.value || picking.value)
+        return
+      const current = selection
+      picking.value = true
       try {
-        /** 先打开本地选择器，避免等待目标目录弹窗后丢失用户激活。 */
-        const entries = await picked()
-        if (!entries) {
+        const selected = await picked()
+        if (current !== selection || !uploadOpen.value)
+          return
+        if (!selected) {
+          inputSelection = current
           files.value?.click()
           return
         }
-        await selected(entries)
+        if (selected.length)
+          entries.value = selected
       }
-      catch (error) { fail(error) }
-    }
-
-    async function selected(entries: UploadEntry[]) {
-      if (!entries.length)
-        return
-      if (!uploads.location.value.value) {
-        await changeTarget()
-        if (!uploads.location.value.value)
-          return
-        snapshot()
+      catch (error) {
+        if (current === selection)
+          fail(error)
       }
-      await accept(entries)
+      finally {
+        if (current === selection)
+          picking.value = false
+      }
     }
 
     function changed(event: Event) {
-      const input = event.target as HTMLInputElement
-      const entries = Array.from(input.files ?? []).map(file => ({ path: file.webkitRelativePath || file.name, file }))
+      const input = event.target
+      if (!(input instanceof HTMLInputElement))
+        return
+      const selected = Array.from(input.files ?? []).map(file => ({ path: file.webkitRelativePath || file.name, file }))
       input.value = ''
-      void selected(entries).catch(fail)
+      if (inputSelection === selection && uploadOpen.value && selected.length)
+        entries.value = selected
     }
 
     async function drop(event: DragEvent) {
-      if (busy.value)
+      if (busy.value || picking.value)
         return
-      snapshot()
+      const current = selection
       try {
-        const entries = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
-        if (entries)
-          await selected(entries)
+        const selected = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
+        if (current === selection && uploadOpen.value && selected?.length)
+          entries.value = selected
       }
-      catch (error) { fail(error) }
+      catch (error) {
+        if (current === selection)
+          fail(error)
+      }
     }
 
     async function changeTarget() {
-      const selection = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
-      const result = selection?.value
-      if (result) {
+      const current = selection
+      const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
+      const result = selectionResult?.value
+      if (result && current === selection && uploadOpen.value) {
         uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
       }
     }
@@ -139,36 +175,46 @@ const UploadHost = defineComponent({
 
     return () => (
       <>
-        <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
-          <UploadDropzone class="flex min-h-0 flex-1 flex-col" destination={uploads.location.value.value?.label} onFiles={drop}>
-            <UploadPanel
-              tasks={uploads.tasks.value}
-              busy={busy.value}
-              ready={uploads.ready.value}
-              error={uploads.error.value}
-              destination={uploads.label.value}
-              customTarget={!!uploads.location.selected.value}
-              scanning={uploads.scanning.value}
-              notice={notice.value}
-              onFiles={chooseFiles}
-              onTarget={changeTarget}
-              onFollow={() => uploads.location.selected.value = null}
-              onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
-              onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
-              onRetry={retry}
-              onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
-              onRestart={restart}
-              onForget={id => act(() => uploads.forget(id))}
-              onClear={status => act(() => uploads.clear(status))}
-              onCheck={() => act(() => uploads.connect(uid.value))}
-              onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
-              onOpen={(cid) => {
-                uploads.open.value = false
-                void router.push(`/drive/${cid}`)
-              }}
-            />
-          </UploadDropzone>
+        <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open} onUpload={openUpload}>
+          <UploadPanel
+            tasks={uploads.tasks.value}
+            busy={busy.value}
+            ready={uploads.ready.value}
+            error={uploads.error.value}
+            notice={notice.value}
+            onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
+            onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
+            onRetry={retry}
+            onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
+            onRestart={restart}
+            onForget={id => act(() => uploads.forget(id))}
+            onClear={status => act(() => uploads.clear(status))}
+            onCheck={() => act(() => uploads.connect(uid.value))}
+            onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
+            onOpen={(cid) => {
+              uploads.open.value = false
+              void router.push(`/drive/${cid}`)
+            }}
+          />
         </UploadWindow>
+        <UploadDialog
+          open={uploadOpen.value}
+          entries={entries.value}
+          destination={uploads.label.value}
+          customTarget={!!uploads.location.selected.value}
+          busy={busy.value || picking.value}
+          ready={uploads.ready.value}
+          submitting={submitting.value}
+          scanning={uploads.scanning.value}
+          error={uploads.error.value}
+          onUpdate:open={closeUpload}
+          onFiles={chooseFiles}
+          onDrop={drop}
+          onTarget={changeTarget}
+          onFollow={() => uploads.location.selected.value = null}
+          onSubmit={submit}
+          onCheck={() => act(() => uploads.connect(uid.value))}
+        />
         <input ref={files} type="file" multiple class="hidden" aria-label="选择上传文件" onChange={changed} />
       </>
     )
