@@ -16,7 +16,6 @@ export interface PlayerPreferences {
   playbackRate: number
   showPlaylist: boolean
   showSearch: boolean
-  showFileActions: boolean
   showMagnetDownload: boolean
   showUploadTasks: boolean
   autoLoadThumbnails: boolean
@@ -49,7 +48,6 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   playbackRate: 1,
   showPlaylist: false,
   showSearch: true,
-  showFileActions: true,
   showMagnetDownload: true,
   showUploadTasks: true,
   autoLoadThumbnails: true,

@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
-import type { FileActionMenuTypes } from './components/FileActionMenu'
+import type { FileAction } from './fileActions'
 import type {
   ActionKey,
   ActionKeyBindings,
@@ -47,8 +47,6 @@ import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import BackButton from './components/BackButton'
-import { FileActionMenu } from './components/FileActionMenu'
-import { groupFileActions } from './components/FileActionMenu/groups'
 import HeaderTags from './components/HeaderInfo/HeaderTags'
 import HeaderInfo from './components/HeaderInfo/index'
 import MagnetDownload from './components/MagnetDownload'
@@ -64,6 +62,7 @@ import { useParamsVideoPage } from './data/useParamsVideoPage'
 import { searchOnlineSubtitles, useDataSubtitles } from './data/useSubtitlesData'
 import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
+import { groupFileActions } from './fileActions'
 import { useSubtitleImport } from './useSubtitleImport'
 
 export default defineComponent({
@@ -155,7 +154,7 @@ export default defineComponent({
       }
       return DataPlaylist.state.data[currentPlaylistIndex.value]
     })
-    /** 数据加载只改变可用性，工具栏始终保留完整布局。 */
+    /** 文件操作仅在当前视频的信息就绪后启用。 */
     const fileReady = computed(() => DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
@@ -198,10 +197,15 @@ export default defineComponent({
       }
     })
 
+    async function editCurrentTags() {
+      if (playlistReady.value && currentItem.value)
+        await tagAction.tagBatch([currentItem.value])
+    }
+
     /**
      * 文件动作配置
      */
-    const FileActions = computed<FileActionMenuTypes.FileAction[]>(() => [
+    const FileActions = computed<FileAction[]>(() => [
       {
         id: 'download',
         label: '下载',
@@ -313,7 +317,7 @@ export default defineComponent({
         disabled: !fileReady.value,
         label: DataMark.isMark.value ? '取消星标' : '星标',
         icon: DataMark.isMark.value ? I.STAR_FILL : I.STAR,
-        iconColor: DataMark.isMark.value ? 'text-yellow-400' : undefined,
+        iconColor: DataMark.isMark.value ? 'text-warning' : undefined,
         onAction: async (ctx) => {
           await handleMark()
           const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
@@ -331,10 +335,7 @@ export default defineComponent({
         disabled: !playlistReady.value,
         label: '打标签',
         icon: I.TAG,
-        onAction: async () => {
-          if (currentItem.value)
-            await tagAction.tagBatch([currentItem.value])
-        },
+        onAction: editCurrentTags,
       },
       {
         id: 'rename',
@@ -808,11 +809,16 @@ export default defineComponent({
                 headerLeading: () => (
                   <BackButton cid={DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined} />
                 ),
-                headerLeft: () => (
+                headerLeft: ({ ctx }: { ctx: PlayerContext }) => (
                   <HeaderInfo
                     fileInfo={DataFileInfo}
                     playlist={DataPlaylist}
                     canRename={playlistReady.value}
+                    canStar={fileReady.value}
+                    starred={!!DataMark.isMark.value}
+                    menuOpen={ctx.contextMenu.visible.value}
+                    onStar={handleMark}
+                    onMore={ctx.contextMenu.openAt}
                     onRename={renameCurrentFile}
                   />
                 ),
@@ -846,9 +852,6 @@ export default defineComponent({
                         onOpen={() => uploads.open.value = true}
                       />
                     )}
-                    {preferences.value.showFileActions && (
-                      <FileActionMenu groups={FileActionGroups.value} ctx={ctx} />
-                    )}
                     {isMac && (
                       <PlayerControlSurface>
                         {/* IINA 播放按钮 */}
@@ -881,7 +884,7 @@ export default defineComponent({
                   </div>
                 ),
                 headerDetails: () => (
-                  <HeaderTags fileInfo={DataFileInfo} playlist={DataPlaylist} />
+                  <HeaderTags fileInfo={DataFileInfo} playlist={DataPlaylist} canEdit={playlistReady.value} onEdit={editCurrentTags} />
                 ),
                 ...(countdownRemaining.value !== null && {
                   overlay: () => {

@@ -1,6 +1,19 @@
-import type { FileAction } from './FileActionMenu.types'
+import type { ActionMenuTone } from '@115master/ui'
+import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import type { IconValue } from '@/icons'
 
-/** 右键菜单与工具栏共用文件操作顺序和可用性。 */
+export interface FileAction {
+  id: string
+  label: string
+  icon: IconValue
+  iconColor?: string
+  tone?: ActionMenuTone
+  disabled?: boolean
+  disabledReason?: string
+  onAction: (ctx: PlayerContext) => void | Promise<void>
+}
+
+/** 播放器文件操作的顺序和可用性。 */
 export function groupFileActions(actions: FileAction[], canImprove: boolean): FileAction[][] {
   return [
     ['top', 'star', 'tag'],

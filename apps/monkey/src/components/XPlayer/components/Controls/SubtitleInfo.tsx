@@ -40,7 +40,7 @@ export default defineComponent({
                 >
                   <button
                     type="button"
-                    class="group col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-start gap-x-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    class="group col-span-full grid min-w-0 cursor-pointer grid-cols-subgrid items-start gap-x-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-current"
                     aria-label={`查看字幕：${subtitle.label}`}
                     title="查看字幕内容"
                     aria-expanded={subtitles.panelOpen.value && subtitles.previewed.value?.id === subtitle.id}
@@ -49,12 +49,12 @@ export default defineComponent({
                     <Icon
                       name={I.SUBTITLES}
                       size="sm"
-                      class="ui-text-muted mt-0.5 justify-self-start"
+                      class="mt-0.5 justify-self-start"
                       {...{ role: 'img' }}
                       aria-label="字幕"
                       aria-hidden="false"
                     />
-                    <FileName class="min-w-0 font-normal text-white group-hover:underline group-focus-visible:underline" name={subtitle.label} />
+                    <FileName class="min-w-0 font-normal text-inherit group-hover:underline group-focus-visible:underline" name={subtitle.label} />
                   </button>
                 </div>
               ))

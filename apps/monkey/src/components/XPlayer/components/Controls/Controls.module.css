@@ -1,4 +1,9 @@
 .headerInfo {
+  --ui-content-muted: color-mix(in oklab, currentColor 75%, transparent);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-field);
+  color: #fff;
+  background-color: transparent;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
 }
 
@@ -10,7 +15,14 @@
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
 }
 
-.headerInfo :global(svg.ui-text-muted) {
-  color: #fff;
-  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.8));
+@media (hover: hover) {
+  .headerInfo:hover {
+    color: var(--color-base-content);
+    text-shadow: none;
+    background-color: color-mix(in oklab, var(--color-base-100) 85%, transparent);
+  }
+
+  .headerInfo:hover :where(svg) {
+    filter: none;
+  }
 }

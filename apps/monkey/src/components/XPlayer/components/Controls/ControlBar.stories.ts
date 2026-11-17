@@ -219,7 +219,7 @@ const meta = preview.type<{ args: { suspended: boolean, subtitles: boolean, qual
               <ControlHeader>
                 <template #leading><BackButton /></template>
                 <template #left><HeaderInfo :file-info="file" :playlist="playlist" /></template>
-                <template #details><HeaderTags :file-info="file" :playlist="playlist" /></template>
+                <template #details><HeaderTags :file-info="file" :playlist="playlist" can-edit /></template>
                 <template #right><button v-if="args.playlistDrawer" @click="props.showPlaylist = true">打开播放列表</button><span v-else class="text-sm text-white/60">播放器</span></template>
               </ControlHeader>
               <ControlMask />
@@ -1588,32 +1588,29 @@ Subtitles.test('keeps subtitle information in the header clear of expanded volum
   await Promise.allSettled(canvasElement.getAnimations({ subtree: true }).map(animation => animation.finished))
   const bounds = slider.getBoundingClientRect()
   const info = details.getBoundingClientRect()
-  const title = canvas.getByRole('heading', { name: '示例视频.MP4' }).getBoundingClientRect()
-  const tags = canvas.getByRole('link', { name: '筛选标签：精选' }).getBoundingClientRect()
+  const title = canvas.getByRole('heading', { name: '(1/184)示例视频.MP4' }).getBoundingClientRect()
+  const tags = canvas.getByRole('button', { name: '编辑标签：精选' }).getBoundingClientRect()
   const subtitle = canvas.getByRole('group', { name: '当前字幕' }).getBoundingClientRect()
   const size = canvas.getByText('6.16 GB', { exact: true }).getBoundingClientRect()
-  const badge = canvas.getByText('1/184', { exact: true })
-  const position = badge.getBoundingClientRect()
-  await expect(getComputedStyle(badge).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
-  await expect(position.right).toBeLessThanOrEqual(title.left)
-  await expect(title.right).toBeLessThan(size.left)
-  await expect(position.top).toBeLessThan(title.bottom)
+  const star = canvas.getByRole('button', { name: '星标' }).getBoundingClientRect()
+  const more = canvas.getByRole('button', { name: '更多文件操作' }).getBoundingClientRect()
+  await expect(title.right).toBeLessThanOrEqual(size.left)
+  await expect(size.right).toBeLessThan(star.left)
+  await expect(star.right).toBeLessThan(more.left)
   await expect(size.top).toBeLessThan(title.bottom)
   await expect(size.bottom).toBeGreaterThan(title.top)
 
   const path = canvas.getByRole('link', { name: '视频' }).getBoundingClientRect()
-  const directory = canvas.getByRole('img', { name: '目录' }).getBoundingClientRect()
-  const label = canvas.getByRole('img', { name: '标签' }).getBoundingClientRect()
   const caption = within(details).getByRole('img', { name: '字幕' }).getBoundingClientRect()
   await expect(path.top).toBeGreaterThanOrEqual(title.bottom)
   await expect(tags.top).toBeGreaterThanOrEqual(path.bottom)
   await expect(subtitle.top).toBeGreaterThanOrEqual(tags.bottom)
-  await expect(directory.left).toBeCloseTo(position.left, 0)
-  await expect(label.left).toBeCloseTo(directory.left, 0)
-  await expect(caption.left).toBeCloseTo(directory.left, 0)
-  await expect(path.left).toBeLessThan(title.left)
+  await expect(canvas.queryByRole('img', { name: '目录' })).not.toBeInTheDocument()
+  await expect(canvas.queryByRole('img', { name: '标签' })).not.toBeInTheDocument()
+  await expect(caption.left).toBeCloseTo(title.left, 0)
+  await expect(path.left).toBeCloseTo(title.left, 0)
   await expect(tags.left).toBeCloseTo(path.left, 0)
-  await expect(within(details).getByTitle('简体中文').getBoundingClientRect().left).toBeCloseTo(path.left, 0)
+  await expect(within(details).getByTitle('简体中文').getBoundingClientRect().left).toBeGreaterThan(caption.right)
   await expect(within(details).queryByText('No.1 · SRT · 本地')).not.toBeInTheDocument()
   await expect(info.bottom).toBeLessThan(bounds.top)
 

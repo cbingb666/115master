@@ -41,7 +41,6 @@ const meta = preview.meta({
           ...saved,
           preferredCore: 'auto',
           progressBarLayout: 'separate',
-          showFileActions: true,
           showSearch: true,
           showMagnetDownload: true,
           showUploadTasks: true,

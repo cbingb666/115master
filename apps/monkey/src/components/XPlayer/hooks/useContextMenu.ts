@@ -36,11 +36,15 @@ export function useContextMenu(ctx: PlayerContext) {
     ctx.rootEmit('openPreferences', tab)
   }
 
+  function openAt(menuPosition: { x: number, y: number }) {
+    position.value = menuPosition
+    visible.value = true
+  }
+
   /** 处理右键事件 */
   const handleContextMenu = (event: MouseEvent) => {
     event.preventDefault()
-    position.value = { x: event.clientX, y: event.clientY }
-    visible.value = true
+    openAt({ x: event.clientX, y: event.clientY })
   }
 
   return {
@@ -48,6 +52,7 @@ export function useContextMenu(ctx: PlayerContext) {
     position,
     groups,
     handleContextMenu,
+    openAt,
     openSettings,
   }
 }

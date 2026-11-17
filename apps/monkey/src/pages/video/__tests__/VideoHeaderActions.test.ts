@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   mac: true,
   file: true,
   playlist: true,
-  showFileActions: true,
+  playlistLength: 1,
   showSearch: true,
   showMagnetDownload: true,
   showUploadTasks: true,
@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
   rename: vi.fn(),
   updateItemName: vi.fn(),
+  tagBatch: vi.fn(),
+  toggleMark: vi.fn(),
   switchVideo: () => {},
 }))
 
@@ -27,7 +29,7 @@ beforeEach(() => {
   state.mac = true
   state.file = true
   state.playlist = true
-  state.showFileActions = true
+  state.playlistLength = 1
   state.showSearch = true
   state.showMagnetDownload = true
   state.showUploadTasks = true
@@ -35,6 +37,8 @@ beforeEach(() => {
   state.contextMenuGroups = undefined
   state.rename.mockReset()
   state.updateItemName.mockReset()
+  state.tagBatch.mockReset()
+  state.toggleMark.mockReset()
 })
 
 vi.mock('@115master/ui', async (original) => {
@@ -47,16 +51,27 @@ vi.mock('@115master/ui', async (original) => {
 
 vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { defineComponent, h } = await import('vue')
+  const { useContextMenu } = await import('@/components/XPlayer/hooks/useContextMenu')
   return {
     default: defineComponent({
       props: ['contextMenuGroups'],
       setup(props, { slots, expose }) {
         expose({ wakeControls: vi.fn() })
         state.contextMenuGroups = props.contextMenuGroups
-        return () => h('header', [
-          slots.headerLeft?.(),
-          slots.headerRight?.({ ctx: { shortcuts: { getShortcutsTip: () => '' } } }),
-        ])
+        const base = {
+          rootProps: props,
+          shortcuts: { getShortcutsTip: () => '' },
+          playbackInfo: { toggleVisible: vi.fn() },
+        }
+        const menu = useContextMenu(base as unknown as PlayerContext)
+        const ctx = { ...base, contextMenu: menu }
+        return () => h(PopupHost, null, { default: () => [
+          h('header', [
+            slots.headerLeft?.({ ctx }),
+            slots.headerDetails?.({ ctx }),
+            slots.headerRight?.({ ctx }),
+          ]),
+        ] })
       },
     }),
   }
@@ -124,7 +139,6 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
   return {
     usePlayerPreferences: () => ref({
       showPlaylist: false,
-      showFileActions: state.showFileActions,
       showSearch: state.showSearch,
       showMagnetDownload: state.showMagnetDownload,
       showUploadTasks: state.showUploadTasks,
@@ -147,7 +161,7 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
 vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: state.rename }) }))
 vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
-vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: vi.fn() }) }))
+vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn(), sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
 
 vi.mock('../data/useParamsVideoPage', async () => {
@@ -182,7 +196,7 @@ vi.mock('../data/useDataFileInfo', () => ({
 vi.mock('../data/useDataPlaylist', () => ({
   useDataPlaylist: () => ({
     isReady: state.playlist,
-    state: { path: state.path, data: state.playlist ? [{ fc: 1, pc: 'video', fid: '1', n: '视频.mp4' }] : [] },
+    state: { path: state.path, data: state.playlist ? Array.from({ length: state.playlistLength }, (_, index) => ({ fc: 1, pc: index === 0 ? 'video' : `other-${index}`, fid: String(index + 1), n: '视频.mp4', fl: [{ id: 'tag-1', name: '精选', color: '' }] })) : [] },
     execute: vi.fn(),
     updateItemTime: vi.fn(),
     updateItemMark: vi.fn(),
@@ -196,7 +210,13 @@ vi.mock('../data/useDataHistory', async () => {
 })
 vi.mock('../data/useDataMark', async () => {
   const { ref } = await import('vue')
-  return { useMark: () => ({ isMark: ref(false), toggleMark: vi.fn() }) }
+  return { useMark: () => {
+    const isMark = ref(false)
+    return { isMark, toggleMark: async () => {
+      state.toggleMark()
+      isMark.value = !isMark.value
+    } }
+  } }
 })
 
 const { default: VideoPage } = await import('../VideoPage')
@@ -213,46 +233,29 @@ function render() {
   return renderToString(createSSRApp({ render: renderPage() }))
 }
 
-it.each([
-  { file: false, playlist: false, disabled: ['星标', '打标签', '移动', '提到上级', '重命名', '下载', '文件信息', '删除', 'IINA 播放'] },
-  { file: true, playlist: false, disabled: ['打标签', '提到上级', '重命名', '删除'] },
-  { file: true, playlist: true, disabled: [] },
-])('keeps every header action present while enabling ready actions: $file / $playlist', async (phase) => {
-  state.file = phase.file
-  state.playlist = phase.playlist
-  if (!phase.playlist)
-    state.path = []
+it.each([false, true])('头部保留精简操作并在文件信息就绪后显示星标和更多：%s', async (ready) => {
+  state.file = ready
   const root = document.createElement('div')
   root.innerHTML = await render()
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+    ...(ready ? ['星标', '更多文件操作'] : []),
+    '编辑标签：精选',
     '搜索',
     '磁力下载',
     '打开离线任务',
     '打开上传任务',
-    '星标',
-    '打标签',
-    '移动',
-    '提到上级',
-    '重命名',
-    '下载',
-    '文件信息',
-    '删除',
     'IINA 播放',
     '播放列表',
   ])
-  // 磁力下载的目录就绪行为由该组件的集成测试覆盖。
-  expect(buttons.filter(button => button.disabled).map(button => button.getAttribute('aria-label'))).toEqual(phase.disabled)
+  expect(root.querySelector('button[aria-label="IINA 播放"]')?.hasAttribute('disabled')).toBe(!ready)
 })
 
 it.each([
-  { file: false, showFileActions: true, disabled: true },
-  { file: true, showFileActions: true, disabled: false },
-  { file: false, showFileActions: false, disabled: true },
-  { file: true, showFileActions: false, disabled: false },
+  { file: false, disabled: true },
+  { file: true, disabled: false },
 ])('播放器右键菜单的下载和反馈错误入口按文件信息就绪状态启用：$file', async (phase) => {
   state.file = phase.file
-  state.showFileActions = phase.showFileActions
   state.playlist = false
   state.path = []
   await render()
@@ -284,12 +287,14 @@ it.each([
   }
 })
 
-it('关闭文件操作时保留其他顶部控件及完整右键文件操作', async () => {
-  state.showFileActions = false
+it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   const root = document.createElement('div')
   root.innerHTML = await render()
 
   expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
+    '星标',
+    '更多文件操作',
+    '编辑标签：精选',
     '搜索',
     '磁力下载',
     '打开离线任务',
@@ -347,16 +352,15 @@ it.each([
   expect(!!root.querySelector('button[aria-label="打开离线任务"]')).toBe(magnet)
   expect(!!root.querySelector('button[aria-label="打开上传任务"]')).toBe(uploads)
   expect(root.querySelector('button[aria-label="播放列表"]')).not.toBeNull()
-  expect(root.querySelector('button[aria-label="文件信息"]')).not.toBeNull()
+  expect(root.querySelector('button[aria-label="更多文件操作"]')).not.toBeNull()
 })
 
 it('keeps improve visible but disabled at the root directory', async () => {
   state.path = [{ cid: '0', name: '根目录' }]
   const root = document.createElement('div')
   root.innerHTML = await render()
-  const improve = root.querySelector<HTMLButtonElement>('button[aria-label="提到上级"]')!
+  const improve = state.contextMenuGroups!({} as PlayerContext).flat().find(action => action.id === 'improve')!
   expect(improve.disabled).toBe(true)
-  expect(improve.title).toBe('已在根目录')
 })
 
 it('does not reserve an IINA action on other platforms', async () => {
@@ -414,6 +418,53 @@ it('目录尚未就绪时仍可从独立入口打开离线任务', async () => {
   }
   finally {
     offlineTasksOpen.value = false
+    app.unmount()
+    root.remove()
+  }
+})
+
+it.each([1, 12])('标题仅在列表多于一项时拼接序号和总数：%s', async (count) => {
+  state.playlistLength = count
+  const root = document.createElement('div')
+  root.innerHTML = await render()
+  expect(root.querySelector('h2')?.textContent).toBe(count > 1 ? '(1/12)视频.MP4' : '视频.MP4')
+  expect(root.querySelector('[data-app-video-position]')).toBeNull()
+})
+
+it('点击头部星标切换当前文件的星标状态', async () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    const star = root.querySelector<HTMLButtonElement>('button[aria-label="星标"]')!
+    star.click()
+    await vi.waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('true'))
+    expect(star.getAttribute('aria-label')).toBe('取消星标')
+    star.click()
+    await vi.waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('false'))
+    expect(state.toggleMark).toHaveBeenCalledTimes(2)
+  }
+  finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('头部更多打开同一个右键菜单，标签按钮打开当前文件打标签窗口', async () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    root.querySelector<HTMLButtonElement>('button[aria-label="编辑标签：精选"]')!.click()
+    expect(state.tagBatch).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ fid: '1' })])
+    const more = root.querySelector<HTMLButtonElement>('button[aria-label="更多文件操作"]')!
+    more.click()
+    await vi.waitFor(() => expect(more.getAttribute('aria-expanded')).toBe('true'))
+    expect(state.contextMenuGroups!({} as PlayerContext).flat().map(action => action.id)).toContain('tag')
+  }
+  finally {
     app.unmount()
     root.remove()
   }

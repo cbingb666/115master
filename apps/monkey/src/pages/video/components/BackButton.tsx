@@ -21,17 +21,15 @@ export default defineComponent({
     }
 
     return () => (
-      <PlayerControlSurface class="-mt-1 size-9 min-h-9! shrink-0">
+      <PlayerControlSurface>
         <Button
           variant="ghost"
           shape="circle"
-          size="sm"
-          class="size-9 min-h-9! min-w-9!"
           aria-label="返回"
           title="返回"
           onClick={back}
         >
-          <Icon name={I.LEFT} size="md" aria-hidden="true" />
+          <Icon name={I.LEFT} class="size-7" aria-hidden="true" />
         </Button>
       </PlayerControlSurface>
     )

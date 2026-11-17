@@ -29,3 +29,19 @@ it('没有文件动作时仍提供播放信息入口', () => {
   } as unknown as PlayerContext
   expect(useContextMenu(ctx).groups.value.flat().map(item => item.label)).toEqual(['播放信息'])
 })
+
+it('从头部锚点和右键位置打开同一个菜单', () => {
+  const ctx = {
+    rootProps: {},
+    shortcuts: { getShortcutsTip: () => '' },
+    playbackInfo: { toggleVisible: vi.fn() },
+  } as unknown as PlayerContext
+  const menu = useContextMenu(ctx)
+  menu.openAt({ x: 100, y: 80 })
+  expect(menu.visible.value).toBe(true)
+  expect(menu.position.value).toEqual({ x: 100, y: 80 })
+  const preventDefault = vi.fn()
+  menu.handleContextMenu({ preventDefault, clientX: 150, clientY: 120 } as unknown as MouseEvent)
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(menu.position.value).toEqual({ x: 150, y: 120 })
+})

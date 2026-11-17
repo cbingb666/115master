@@ -119,7 +119,6 @@ const meta = preview.type<{ args: { section: PreferenceSection, accountScenario:
       const savedPreferences = preferences.value
       preferences.value = {
         ...savedPreferences,
-        showFileActions: true,
         showSearch: true,
         showMagnetDownload: true,
         showUploadTasks: true,
@@ -370,8 +369,8 @@ Default.test('switches desktop sections and returns focus after closing', async 
     await waitFor(() => expect(canvas.getByRole('combobox', { name: '加载方式' })).toBeVisible())
     await userEvent.click(navigation.getByRole('button', { name: '播放器' }))
     await userEvent.click(navigation.getByRole('button', { name: '控制栏' }))
-    const fileActions = await canvas.findByRole('checkbox', { name: '显示文件操作' })
-    for (const name of ['显示搜索', '显示离线下载入口', '显示上传任务', '显示文件操作']) {
+    await canvas.findByRole('checkbox', { name: '显示搜索' })
+    for (const name of ['显示搜索', '显示离线下载入口', '显示上传任务']) {
       const control = canvas.getByRole('checkbox', { name })
       await expect(control).toBeChecked()
       await userEvent.click(canvas.getByText(name, { exact: true }))
@@ -379,7 +378,6 @@ Default.test('switches desktop sections and returns focus after closing', async 
       await userEvent.click(control)
       await expect(control).not.toBeChecked()
     }
-    await expect(fileActions).not.toBeChecked()
     await userEvent.click(navigation.getByRole('button', { name: '快捷键' }))
     await waitFor(() => expect(canvas.getByRole('toolbar', { name: '快捷键配置操作' })).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: '关闭偏好设置' }))
@@ -409,10 +407,10 @@ Default.test('keeps mobile navigation and returns through each preference level'
     await userEvent.click(canvas.getByRole('button', { name: '返回偏好设置' }))
     await userEvent.click(await canvas.findByRole('button', { name: '播放器' }))
     await userEvent.click(await canvas.findByRole('button', { name: '控制栏' }))
-    const fileActions = await canvas.findByRole('checkbox', { name: '显示文件操作' })
-    await expect(fileActions).toBeChecked()
-    await userEvent.click(fileActions)
-    await expect(fileActions).not.toBeChecked()
+    const search = await canvas.findByRole('checkbox', { name: '显示搜索' })
+    await expect(search).toBeChecked()
+    await userEvent.click(search)
+    await expect(search).not.toBeChecked()
     await userEvent.click(canvas.getByRole('button', { name: '返回播放器' }))
     await userEvent.click(await canvas.findByRole('button', { name: '快捷键' }))
     await waitFor(() => expect(canvas.getByRole('heading', { name: '快捷键' })).toBeVisible())
