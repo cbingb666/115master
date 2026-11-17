@@ -436,6 +436,41 @@ export const MoreCards = MoreActions.extend({
   args: { viewType: 'card' },
 })
 
+MoreCards.test('keeps filenames and neighboring cards in place when toggling selection', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  const rows = canvas.getAllByRole('listitem')
+  const names = rows.map((row) => {
+    const item = within(row)
+    const edit = item.getByRole('button', { name: /^重命名：/ })
+    return item.getByTitle(edit.getAttribute('aria-label')!.slice('重命名：'.length)).parentElement!
+  })
+  const bounds = () => [...rows, ...names].map((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { x, y, width, height }
+  })
+  const checkbox = canvas.getByRole('checkbox', { name: '选择 旅行记录.txt' })
+  try {
+    for (const width of [390, 1280]) {
+      await page.viewport(width, 844)
+      await page.elementLocator(rows[0]!).hover()
+      const before = bounds()
+      await page.elementLocator(checkbox).click()
+      await expect(canvas.getByLabelText('已选数量')).toHaveTextContent('1')
+      await expect(bounds()).toEqual(before)
+      await expect(canvas.queryByRole('button', { name: /^重命名：/ })).toBeNull()
+      await page.elementLocator(checkbox).click()
+      await expect(canvas.getByLabelText('已选数量')).toHaveTextContent('0')
+      await expect(bounds()).toEqual(before)
+      await expect(canvas.getAllByRole('button', { name: /^重命名：/ })).toHaveLength(rows.length)
+    }
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
 MoreCards.test('centers rename actions on the first filename line at every line count', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }

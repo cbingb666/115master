@@ -164,11 +164,18 @@ describe('fileItem', () => {
     expect(activate).toHaveBeenCalledTimes(2)
   })
 
-  it.each([
-    ['多选模式', { selectMode: true }],
-    ['禁用状态', { disabled: true }],
-  ] as const)('%s 不显示重命名按钮', (_, options) => {
-    const root = mountItem({ ...options, onRename: vi.fn() })
+  it('多选模式的重命名按钮不可操作且不暴露给辅助技术', () => {
+    const rename = vi.fn()
+    const root = mountItem({ selectMode: true, onRename: rename })
+    const edit = root.querySelector<HTMLButtonElement>('[aria-label="重命名：file-a.txt"]')!
+    expect(edit.disabled).toBe(true)
+    expect(edit.getAttribute('aria-hidden')).toBe('true')
+    edit.click()
+    expect(rename).not.toHaveBeenCalled()
+  })
+
+  it('禁用状态不显示重命名按钮', () => {
+    const root = mountItem({ disabled: true, onRename: vi.fn() })
     expect(root.querySelector('[aria-label="重命名：file-a.txt"]')).toBeNull()
   })
 
