@@ -164,7 +164,6 @@ const PreferencesContent = defineComponent({
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
                       <span class="min-w-0 flex-1">
                         <span class="text-base-content block text-sm">主题</span>
-                        <span class="ui-text-muted mt-1 block text-xs">切换明暗主题，更改后立即生效。</span>
                       </span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <ThemeToggle />
@@ -173,7 +172,6 @@ const PreferencesContent = defineComponent({
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
                       <span class="min-w-0 flex-1">
                         <span class="text-base-content block text-sm">动画</span>
-                        <span class="ui-text-muted mt-1 block text-xs">减少动画可关闭非必要的位移与缩放。</span>
                       </span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <MotionPreferenceSelect />
@@ -187,12 +185,10 @@ const PreferencesContent = defineComponent({
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5" for="drive-list-load-mode">
                       <span class="min-w-0 flex-1">
                         <span class="text-base-content block text-sm">加载方式</span>
-                        <span id="drive-list-load-mode-description" class="ui-text-muted mt-1 block text-xs">按页浏览，或在滚动时自动加载文件。</span>
                       </span>
                       <select
                         id="drive-list-load-mode"
                         aria-label="加载方式"
-                        aria-describedby="drive-list-load-mode-description"
                         class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
                         value={mode.value}
                         onChange={(event) => {
