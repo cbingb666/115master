@@ -1,0 +1,98 @@
+@layer utilities {
+  .ui-dialog__content:has(> .app-cloud-download) {
+    --ui-scrollbar-size: 6px;
+    --ui-scrollbar-track-inset-start: var(
+      --torrent-heading-height,
+      max(0.5rem, var(--ui-dialog-header-height, 0px), var(--ui-dialog-handle-size, 0px))
+    );
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--ui-dialog-actions-height, 0px));
+  }
+
+  @supports (scrollbar-gutter: stable) and selector(::-webkit-scrollbar) {
+    .ui-dialog__content:has(> .app-cloud-download) {
+      scrollbar-gutter: stable;
+      padding-inline-end: calc(1.25rem - var(--ui-scrollbar-size));
+    }
+  }
+
+  .ui-dialog__content:has(> .app-cloud-download-with-torrent) {
+    isolation: isolate;
+    padding-block-start: 0;
+  }
+
+  .ui-dialog__content:has(> .app-cloud-download) + .ui-dialog__actions::before {
+    content: none;
+  }
+
+  .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings::after,
+  .ui-dialog__actions .app-cloud-download-destination-card::after {
+    --cloud-download-fade-surface: var(--ui-surface-bg, var(--color-base-100));
+
+    position: absolute;
+    inset-inline: 0;
+    z-index: var(--ui-z-under);
+    block-size: 4rem;
+    pointer-events: none;
+    background: linear-gradient(
+      var(--cloud-download-fade-direction),
+      var(--cloud-download-fade-surface),
+      color-mix(in oklab, var(--cloud-download-fade-surface) 84%, transparent) 55%,
+      transparent
+    );
+    content: '';
+
+    @media (height <= 30rem) {
+      block-size: 3.5rem;
+    }
+  }
+
+  .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings::after {
+    --cloud-download-fade-direction: to bottom;
+
+    inset-block-start: 100%;
+
+    @supports (animation-timeline: scroll()) {
+      opacity: 0;
+      animation: app-cloud-download-list-fade auto var(--ui-ease-standard) both;
+      animation-timeline: scroll(nearest block);
+      animation-range: var(--spacing) calc(var(--spacing) * 7);
+
+      @media (prefers-reduced-motion: reduce) {
+        animation-range: var(--spacing) calc(var(--spacing) + 1px);
+      }
+    }
+  }
+
+  .ui-dialog__actions .app-cloud-download-destination-card::after {
+    --cloud-download-fade-direction: to top;
+
+    inset-block-end: 100%;
+  }
+
+  .ui-dialog__actions .app-cloud-download-destination-card::before {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(-1 * max(1.25rem, env(safe-area-inset-left)));
+    inset-inline-end: calc(-1 * max(1.25rem, env(safe-area-inset-right)));
+    z-index: var(--ui-z-under);
+    block-size: var(--ui-dialog-actions-height, 0px);
+    pointer-events: none;
+    background: var(--ui-surface-bg, var(--color-base-100));
+    content: '';
+  }
+
+  @media (height <= 30rem) {
+    .ui-dialog__content:has(> .app-cloud-download-with-torrent)::-webkit-scrollbar-thumb:vertical {
+      min-height: 0.75rem;
+    }
+  }
+}
+
+@keyframes app-cloud-download-list-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

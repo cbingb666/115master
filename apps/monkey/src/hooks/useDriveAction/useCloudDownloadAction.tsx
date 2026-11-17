@@ -7,6 +7,7 @@ import {
   useFileBrowserDialog,
   useToast,
 } from '@/components'
+import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
@@ -15,7 +16,7 @@ import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
 import { useTorrentDownload } from './useTorrentDownload'
 
-type Path = InstanceType<typeof CloudDownload>['$props']['path']
+type Path = InstanceType<typeof CloudDownloadDestination>['$props']['path']
 
 /** 离线下载操作 */
 export function useCloudDownloadAction() {
@@ -40,7 +41,7 @@ export function useCloudDownloadAction() {
 
     directory.value = {
       cid: result.cid,
-      path: result.path as Path,
+      path: result.path,
     }
   }
 
@@ -142,6 +143,7 @@ export function useCloudDownloadAction() {
 
       const instance = modal.open({
         title: '离线下载',
+        headerActions: () => <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />,
         closeOnBackdrop: true,
         history: true,
         size: 'lg',
@@ -149,11 +151,17 @@ export function useCloudDownloadAction() {
         onCancel: torrent.dispose,
         get showConfirm() { return !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting' },
         confirmText: '开始下载',
-        actions: () => <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />,
+        actions: () => (
+          <CloudDownloadDestination
+            disabled={busy.value}
+            path={directory.value.path}
+            onSelectDirectory={() => picker(directory.value.cid, directory, signal)}
+          />
+        ),
         content: () => (
           <CloudDownload
             disabled={busy.value}
-            error={error.value}
+            error={error.value || (!torrent.state.filename && !input.value.trim() ? torrent.state.error : '')}
             hasTorrent={!!torrent.state.filename}
             v-slots={{ torrent: () => (
               <TorrentDownload
@@ -175,20 +183,7 @@ export function useCloudDownloadAction() {
                 onName={(value: string) => torrent.state.savepath = value}
               />
             ) }}
-            path={directory.value.path}
             inputValue={input.value}
-            onSelectDirectory={() => picker(directory.value.cid, directory, signal)}
-            onSelectPath={(fileId, fileName, path) => {
-              directory.value = {
-                cid: fileId,
-                path: path && path.length > 0
-                  ? path
-                  : [{
-                      cid: fileId,
-                      name: fileName,
-                    }],
-              }
-            }}
             onInput={(value) => {
               if (!torrent.state.filename) {
                 error.value = ''

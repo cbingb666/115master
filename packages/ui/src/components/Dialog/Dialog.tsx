@@ -117,6 +117,7 @@ export const Dialog = defineComponent({
   slots: Object as SlotsType<{
     default?: () => VNodeChild
     title?: () => VNodeChild
+    headerActions?: () => VNodeChild
     description?: () => VNodeChild
     actions?: () => VNodeChild
   }>,
@@ -233,10 +234,11 @@ export const Dialog = defineComponent({
             {(titled.value || described.value) && (
               <div ref={header} class="ui-dialog__top">
                 {titled.value && (
-                  <header class={['ui-dialog__header px-5 pt-5', !described.value && 'mb-2']}>
+                  <header class={['ui-dialog__header px-5 pt-5', !described.value && 'mb-2', slots.headerActions && 'flex flex-wrap items-center gap-x-3 gap-y-1']}>
                     <h2 id={titleId} class="ui-dialog__title m-0 text-lg leading-[1.4] font-semibold">
                       {title.value}
                     </h2>
+                    {slots.headerActions?.()}
                   </header>
                 )}
 

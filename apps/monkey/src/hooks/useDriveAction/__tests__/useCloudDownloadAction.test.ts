@@ -125,7 +125,7 @@ it('上传种子后选择原清单中的文件并下载到指定目录', async (
   expect(document.body.textContent).toContain('成功添加 1 个离线任务')
 })
 
-it.each(['取消', '换文件'])('%s后不继续解析旧上传结果', async (action) => {
+it.each(['取消', '移除并重新选择种子'])('%s后不继续解析旧上传结果', async (action) => {
   let finish!: (response: Response) => void
   const uploaded = response({ state: true, data: { file_id: '7', pick_code: 'old-pickcode', sha1: 'old-sha1' } })
   http.request.mockImplementationOnce(() => new Promise<Response>(resolve => finish = resolve))
@@ -137,6 +137,7 @@ it.each(['取消', '换文件'])('%s后不继续解析旧上传结果', async (a
     await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('false'))
   }
   else {
+    button('移除种子').click()
     await select('new.torrent')
   }
   expect(http.request.mock.calls[0][1].signal?.aborted).toBe(true)
@@ -144,7 +145,7 @@ it.each(['取消', '换文件'])('%s后不继续解析旧上传结果', async (a
   await vi.waitFor(() => expect(uploaded.bodyUsed).toBe(true))
   expect(http.get.mock.calls.some(([, options]) => options.params?.sha1 === 'old-sha1')).toBe(false)
   expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
-  if (action === '换文件') {
+  if (action === '移除并重新选择种子') {
     await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
     expect(document.body.textContent).toContain('new.torrent')
   }
@@ -253,13 +254,11 @@ it('选中种子后隐藏链接区域，移除种子后恢复链接输入', asyn
   expect(document.querySelector('input[type=file]')).not.toBeNull()
 })
 
-it('已有种子清单时取消选择保留文件，移除种子后仍可提交链接', async () => {
+it('已有种子清单时关闭文件选择入口，移除种子后仍可提交链接', async () => {
   await mount()
   await select()
   await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
-  document.querySelector('input[type=file]')!.dispatchEvent(new Event('cancel', { bubbles: true }))
-  await nextTick()
-  await nextTick()
+  expect(document.querySelector('input[type=file]')).toBeNull()
   expect(document.querySelector('dialog')?.getAttribute('data-ui-modal-state')).toBe('open')
   expect(document.querySelector<HTMLInputElement>('input[aria-label="下载 字幕.srt"]')?.checked).toBe(true)
   expect(document.querySelector('textarea')).toBeNull()

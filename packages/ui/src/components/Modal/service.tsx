@@ -45,6 +45,8 @@ export interface ModalServiceOptions {
 export interface DialogOptions {
   title?: DialogRenderable
   label?: string
+  /** Content displayed alongside the title. */
+  headerActions?: DialogRenderable
   content?: DialogRenderable
   /** Leading footer content rendered before the standard cancel and confirm actions. */
   actions?: DialogRenderable
@@ -737,6 +739,9 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
         {{
           title: present(options.title)
             ? () => title
+            : undefined,
+          headerActions: present(options.headerActions)
+            ? () => render(runtime, entry, options.headerActions)
             : undefined,
           default: () => (
             <>

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import type { Share } from '@115master/drive115'
 import type { TorrentDownloadState } from '@/hooks/useDriveAction/useTorrentDownload'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
@@ -43,7 +42,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(value = '', path: Partial<Share.Entity.PathItem>[] = []) {
+async function mount(value = '') {
   const input = ref(value)
   const root = document.createElement('div')
   document.body.append(root)
@@ -63,10 +62,7 @@ async function mount(value = '', path: Partial<Share.Entity.PathItem>[] = []) {
     title: '离线下载',
     content: () => h(CloudDownload, {
       inputValue: input.value,
-      path,
       onInput: value => input.value = value,
-      onSelectDirectory: () => {},
-      onSelectPath: () => {},
     }),
   })
   await vi.waitFor(() => expect(document.querySelector('dialog[open] textarea')).not.toBeNull())
@@ -102,7 +98,7 @@ it('种子文件的全选和清空更新下载选择', async () => {
   expect(selection).toHaveBeenLastCalledWith([])
 })
 
-it('点击种子文件入口打开原生文件选择', () => {
+it('种子文件入口打开原生选择，选中后移除种子才能再次选择', async () => {
   const root = document.createElement('div')
   document.body.append(root)
   const state: TorrentDownloadState = {
@@ -114,16 +110,25 @@ it('点击种子文件入口打开原生文件选择', () => {
     savepath: '',
     uploaded: '',
   }
-  const app = createApp({ render: () => h(TorrentDownload, { state }) })
+  const current = ref(state)
+  const app = createApp({ render: () => h(TorrentDownload, { state: current.value, onRemove: () => current.value = state }) })
   app.mount(root)
   apps.push(app)
 
   const input = root.querySelector<HTMLInputElement>('input[type="file"]')!
   const open = vi.spyOn(input, 'click')
-  const surface = root.querySelector<HTMLButtonElement>('button[aria-label="选择种子文件"]')!
-  expect(surface.textContent).toContain('选择 .torrent 文件')
-  surface.click()
+  button(root, '选择种子文件').click()
   expect(open).toHaveBeenCalledOnce()
+
+  current.value = { ...state, filename: '旅行.torrent' }
+  await vi.waitFor(() => expect(root.textContent).toContain('旅行.torrent'))
+  expect(root.querySelector('input[type="file"]')).toBeNull()
+  expect(root.querySelector('button')?.getAttribute('aria-label')).toBe('移除种子')
+  root.querySelector<HTMLButtonElement>('button[aria-label="移除种子"]')?.click()
+  await vi.waitFor(() => expect(root.querySelector('input[type="file"]')).not.toBeNull())
+  const reopen = vi.spyOn(root.querySelector<HTMLInputElement>('input[type="file"]')!, 'click')
+  button(root, '选择种子文件').click()
+  expect(reopen).toHaveBeenCalledOnce()
 })
 
 it('仅在点击后读取剪贴板，追加链接并跳过重复项', async () => {
