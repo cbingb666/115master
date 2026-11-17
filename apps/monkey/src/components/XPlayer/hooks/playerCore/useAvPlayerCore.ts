@@ -4,7 +4,6 @@ import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { AVCodecParameters, AVRational } from '@libmedia/avutil'
 import type { Data } from '@libmedia/common'
 import type { AvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
-import type { LocalAVPlayerModule } from './libmedia'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { AVPlayerStatus } from '@libmedia/avplayer'
@@ -17,7 +16,7 @@ import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
 import { millisecondsToSeconds, secondsToMilliseconds } from '@/utils/timebase'
 import { readAvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
-import { AVPLAYER_VERSION, getAvPlayerModuleUrl, getLocalDecoder } from './libmedia'
+import { AVPLAYER_VERSION, getAvPlayerModuleUrl } from './libmedia'
 import { PlayerCoreType } from './types'
 import { usePlayerCoreState } from './usePlayerCoreState'
 /** 获取 wasm 参数 */
@@ -50,7 +49,7 @@ export interface Stream {
 }
 
 /** 资源 CDN 地址 */
-const CDN_URL_WASM = `${CDN_BASE_URL}/gh/zhaohappy/libmedia@v${AVPLAYER_VERSION}/dist`
+const CDN_URL_WASM = `${CDN_BASE_URL}/npm/@cbingb666/libmedia@${AVPLAYER_VERSION}/wasm`
 
 /** 默认配置 */
 export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
@@ -159,13 +158,13 @@ function getWasmUrl(...args: GetWasmArgs) {
         case AVCodecID.AV_CODEC_ID_RV20:
         case AVCodecID.AV_CODEC_ID_RV30:
         case AVCodecID.AV_CODEC_ID_RV40:
-          return getLocalDecoder('rv')
+          return `${DECODE_BASE_URL}/rv-simd.wasm`
         // Windows Media Video / VC-1
         case AVCodecID.AV_CODEC_ID_WMV1:
         case AVCodecID.AV_CODEC_ID_WMV2:
         case AVCodecID.AV_CODEC_ID_WMV3:
         case AVCodecID.AV_CODEC_ID_VC1:
-          return getLocalDecoder('wmv')
+          return `${DECODE_BASE_URL}/wmv-simd.wasm`
         // H264
         case AVCodecID.AV_CODEC_ID_H264:
           return `${DECODE_BASE_URL}/h264-simd.wasm`
@@ -199,14 +198,14 @@ function getWasmUrl(...args: GetWasmArgs) {
         case AVCodecID.AV_CODEC_ID_COOK:
         case AVCodecID.AV_CODEC_ID_SIPR:
         case AVCodecID.AV_CODEC_ID_RALF:
-          return getLocalDecoder('ra')
+          return `${DECODE_BASE_URL}/ra-simd.wasm`
           // Windows Media Audio
         case AVCodecID.AV_CODEC_ID_WMAV1:
         case AVCodecID.AV_CODEC_ID_WMAV2:
         case AVCodecID.AV_CODEC_ID_WMAVOICE:
         case AVCodecID.AV_CODEC_ID_WMAPRO:
         case AVCodecID.AV_CODEC_ID_WMALOSSLESS:
-          return getLocalDecoder('wma')
+          return `${DECODE_BASE_URL}/wma-simd.wasm`
           // AAC
         case AVCodecID.AV_CODEC_ID_AAC:
           return `${DECODE_BASE_URL}/aac-simd.wasm`
@@ -421,8 +420,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       const request = ++revision
       cancelSeeks()
       try {
-        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<LocalAVPlayerModule>({
-          pkgName: '@libmedia/avplayer',
+        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<typeof import('@libmedia/avplayer')>({
+          pkgName: '@cbingb666/libmedia',
           path: 'dist/esm/avplayer.js',
           varName: 'AVPlayer',
           moduleUrl: getAvPlayerModuleUrl(),

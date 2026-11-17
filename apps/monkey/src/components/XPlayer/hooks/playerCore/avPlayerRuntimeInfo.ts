@@ -13,7 +13,7 @@ type DecoderInfo = {
 type VideoDecoderInfo = Exclude<DecoderInfo, { backend: 'webcodecs' }>
   | { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' | 'prefer-software' | 'no-preference' }
 
-/** 本地 libmedia getRuntimeInfo() 的公开契约；npm 1.3.1 的类型尚未包含此接口。 */
+/** Fork 内核 getRuntimeInfo() 的公开契约；上游 1.3.1 的类型尚未包含此接口。 */
 export interface AvPlayerRuntimeInfo {
   mode: 'mse' | 'custom' | 'unknown'
   videoDecoder?: VideoDecoderInfo

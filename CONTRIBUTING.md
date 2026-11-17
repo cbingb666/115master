@@ -13,7 +13,7 @@
 
 ## 快速开始
 
-当前播放器依赖相邻的 libmedia 仓库。首次启动前，先完成下方的 [libmedia 本地开发准备](#libmedia-本地开发)。
+播放器使用固定版本的 npm 发布包，安装依赖后即可开发和构建。
 
 ```bash
 # 安装依赖（必须使用 pnpm）
@@ -26,61 +26,15 @@ pnpm dev
 pnpm build
 ```
 
-## libmedia 本地开发
+## libmedia 播放内核
 
-当前使用 `libmedia: link:../../../libmedia`，路径相对于 `apps/monkey`。两个仓库需要保持同级：
+播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。
 
-```text
-code/
-├── 115master/
-└── libmedia/
-```
+115master 通过 `@cbingb666/libmedia?raw` 将内核内嵌到用户脚本，再通过 Blob 模块地址加载。主线程和 Worker 使用同一份内核。所有解码器、重采样和变速 WASM 均按需从同版 npm 包的 CDN 加载。
 
-libmedia 工作目录需包含本项目使用的 AVI 修复、RM/RMVB、ASF/WMV 和蓝光/DVD ISO 支持、`libmedia/avplayer` 包入口和单文件构建命令，并提供 `dist/decode` 下配套的 `rv-simd.wasm`、`ra-simd.wasm`、`wmv-simd.wasm`、`wma-simd.wasm`。这是本地开发依赖；新机器或 CI 也需要准备对应源码和产物，不能仅安装 115master。以后改为已发布的包时，应将本地链接替换为固定版本。
+上游 `@libmedia/*` 包继续提供固定版本的类型和编码器常量。升级 fork 发布包时，同步更新 Monkey 的依赖版本、`AVPLAYER_VERSION` 和 `plugins/playerCoreMetadata.ts` 中的发布版本、产物版本标识及源码提交。
 
-### 首次准备
-
-使用 Node.js 24，在 115master 根目录执行：
-
-```bash
-cd ../libmedia
-
-git submodule update --init --recursive
-npm ci --ignore-scripts --no-audit --no-fund
-(cd packages/common && npm ci --ignore-scripts --no-audit --no-fund)
-(cd packages/cheap && npm install --ignore-scripts --no-package-lock --no-audit --no-fund)
-npm exec -- simple-git-hooks
-npm run build:avplayer:single
-
-cd ../115master
-pnpm install
-```
-
-`cheap` 子模块的锁文件与依赖声明存在不一致，使用上述安装方式保留现有锁文件和子模块版本。`pnpm install` 会建立或恢复本地链接，不需要复制内核文件。
-
-### 日常迭代
-
-在 libmedia 根目录运行：
-
-```bash
-npm run watch:avplayer:single
-```
-
-在另一个终端的 115master 根目录运行：
-
-```bash
-pnpm dev
-```
-
-libmedia 编译成功后，刷新播放器页面，让主线程和 Worker 加载新模块。watch 和单次构建写入同一输出目录，不要同时运行。
-
-`libmedia/avplayer` 导出对应 `dist/avplayer-single/avplayer.js`。115master 通过 `libmedia/avplayer?raw` 读取它，并将内容打入用户脚本，再通过 Blob 模块地址加载。开发时可以使用 libmedia 尚未提交的修改，不校验固定 HEAD。
-
-构建 115master 前应先完成 libmedia 构建；115master 不会自动编译相邻仓库。由于链接产物位于 Turbo 工作区之外，Monkey 消费内核的构建和测试任务暂时禁用缓存，其他包保留缓存。
-
-上游 `@libmedia/*` 包仍提供固定版本的类型和编码器常量。RealVideo、RealAudio、WMV/VC-1 和 WMA 使用本地 `dist/decode` 下的配套 SIMD WASM，构建时内嵌到用户脚本，运行时直接向内核提供字节；其余 WASM 资源仍使用上游 `v1.3.1`。单文件内核构建不会重新编译 WASM，更新解码器时需同时准备对应的 WASM 产物。
-
-ISO 原画使用本地 AvPlayer，默认由内核选择最长的可用标题。支持未加密蓝光/DVD 镜像，不提供标题选择、光盘菜单、BD-J 或解密；音视频支持取决于现有解码器。网络来源须支持 HTTP Range，并正确返回和暴露 `Content-Range`、`Content-Length`、`Accept-Ranges`。本地内核的完整范围见相邻仓库 `packages/avplayer/README.md` 的「ISO 光盘镜像」。
+ISO 原画使用 AvPlayer，默认由内核选择最长的可用标题。支持未加密蓝光/DVD 镜像，不提供标题选择、光盘菜单、BD-J 或解密；音视频支持取决于现有解码器。网络来源须支持 HTTP Range，并正确返回和暴露 `Content-Range`、`Content-Length`、`Accept-Ranges`。完整范围见 [libmedia 的 ISO 光盘镜像说明](https://github.com/cbingb666/libmedia/blob/4360e097c921db02c51a25e8dea3a6f1472e64d8/packages/avplayer/README.md#iso-光盘镜像)。
 
 ## 常用命令
 

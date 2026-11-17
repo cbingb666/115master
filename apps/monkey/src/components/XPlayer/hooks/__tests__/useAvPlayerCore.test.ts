@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { AvPlayerRuntimeInfo } from '../playerCore/avPlayerRuntimeInfo'
-import type { LocalAVPlayerOptions } from '../playerCore/libmedia'
 import type { Stream } from '../playerCore/useAvPlayerCore'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -21,7 +21,7 @@ const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
 /** 默认处于 AVPlayerStatus.LOADED。 */
 const getStatus = vi.fn(() => 4)
-let playerOptions: LocalAVPlayerOptions | undefined
+let playerOptions: AVPlayerOptions | undefined
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYING: 'avplayer-playing',
@@ -63,7 +63,7 @@ beforeEach(() => {
       isMSE = isMSE
       getRuntimeInfo = getRuntimeInfo
       getStreams = getStreams
-      constructor(options: LocalAVPlayerOptions & { container: HTMLDivElement }) {
+      constructor(options: AVPlayerOptions & { container: HTMLDivElement }) {
         playerOptions = options
         options.container.append(this.canvas)
       }
@@ -131,29 +131,34 @@ it.each([
   expect(core.playbackRate.value).toBe(expected)
 })
 
-it('向本地内核提供配套的 RealMedia 和 Windows Media WASM 解码器', async () => {
+it('从同版发布包的 CDN 加载 RealMedia 和 Windows Media WASM 解码器', async () => {
   const { core, container } = setup()
   const pending = core.init(container)
   document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
   await pending
 
   const groups = [
-    [5, 6, 68, 69], // RV10、RV20、RV30、RV40 的 AVCodecID
-    [86036, 86057, 86073], // Cook、SIPR、RALF 的 AVCodecID
-    [17, 18, 70, 71], // WMV1、WMV2、VC-1、WMV3 的 AVCodecID
-    [86023, 86024, 86052, 86053, 86054], // WMA1、WMA2、Voice、Pro、Lossless 的 AVCodecID
+    { name: 'rv', codecs: [5, 6, 68, 69] },
+    { name: 'ra', codecs: [86036, 86057, 86073] },
+    { name: 'wmv', codecs: [17, 18, 70, 71] },
+    { name: 'wma', codecs: [86023, 86024, 86052, 86053, 86054] },
   ]
-  const buffers = groups.map((codecs) => {
-    const wasm = playerOptions!.getWasm!('decoder', codecs[0])
-    expect(wasm).toMatchObject({ source: expect.any(ArrayBuffer), metadata: { variant: 'simd' } })
-    if (typeof wasm !== 'object' || !('source' in wasm))
-      throw new TypeError('Expected embedded WASM source with metadata')
-    expect(WebAssembly.validate(wasm.source)).toBe(true)
+  for (const { name, codecs } of groups) {
     for (const codec of codecs)
-      expect(playerOptions!.getWasm!('decoder', codec)).toEqual(wasm)
-    return wasm
-  })
-  expect(new Set(buffers).size).toBe(groups.length)
+      expect(playerOptions!.getWasm!('decoder', codec)).toBe(`https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/wasm/decode/${name}-simd.wasm`)
+  }
+})
+
+it('从同版发布包加载按需使用的 WASM 资源', async () => {
+  const { core, container } = setup()
+  const pending = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await pending
+
+  const base = 'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/wasm'
+  expect(playerOptions!.getWasm!('decoder', 27)).toBe(`${base}/decode/h264-simd.wasm`)
+  expect(playerOptions!.getWasm!('resampler')).toBe(`${base}/resample/resample-simd.wasm`)
+  expect(playerOptions!.getWasm!('stretchpitcher')).toBe(`${base}/stretchpitch/stretchpitch-simd.wasm`)
 })
 
 it('使用外部模块的构造函数和事件初始化播放器并更新播放状态', async () => {
@@ -204,12 +209,12 @@ it('外部播放器模块加载失败时上报错误', async () => {
   const onError = vi.fn()
   eventMitt.on('error', onError)
   const pending = core.init(container)
-  const failure = expect(pending).rejects.toThrow('加载 @libmedia/avplayer 模块失败')
+  const failure = expect(pending).rejects.toThrow('加载 @cbingb666/libmedia 模块失败')
   document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('error'))
   await failure
 
   expect(core.getRenderElement()).toBeNull()
-  expect(core.loadError.value).toEqual(expect.objectContaining({ message: expect.stringContaining('加载 @libmedia/avplayer 模块失败') }))
+  expect(core.loadError.value).toEqual(expect.objectContaining({ message: expect.stringContaining('加载 @cbingb666/libmedia 模块失败') }))
   expect(onError).toHaveBeenCalledWith([expect.objectContaining({ eventMitt }), core.loadError.value])
 })
 

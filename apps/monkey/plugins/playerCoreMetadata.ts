@@ -18,9 +18,10 @@ const mp4Release = {
   commit: '2eaac0106d2e9201b33b25ca88b69aac0387f122',
 }
 const avPlayerRelease = {
-  version: '1.3.1',
-  // 附注标签解引用后的提交：https://github.com/zhaohappy/libmedia/tree/v1.3.1
-  commit: '152f629d3021fd8013efa464fcb7b55f9fbe7753',
+  version: '1.3.3',
+  // npm 版本独立于产物中 git describe 生成的上游版本标识。
+  build: '1.3.1-61-g4360e09',
+  commit: '4360e097c921db02c51a25e8dea3a6f1472e64d8',
 }
 
 function resolveReleaseCommit(name: string, version: string, release: { version: string, commit: string }) {
@@ -31,17 +32,18 @@ function resolveReleaseCommit(name: string, version: string, release: { version:
 
 function resolveAvPlayerBuild(source: string) {
   /** libmedia 在打包时把 git describe --tags 写入 AVPlayer 日志。 */
-  const build = /AVPlayer version v(\d+\.\d+\.\d+)(?:(-\d+)-g([\da-f]{7,40}))? Copyright/.exec(source)
+  const build = /AVPlayer version v(\S+) Copyright/.exec(source)
   if (!build)
-    throw new Error('AvPlayer 产物缺少可识别的构建版本，请检查 libmedia/avplayer。')
+    throw new Error('AvPlayer 产物缺少可识别的构建版本，请检查 @cbingb666/libmedia。')
 
-  const [, release, distance = '', embeddedCommit] = build
-  const commit = embeddedCommit ?? resolveReleaseCommit('AvPlayer', release, avPlayerRelease)
+  const commit = resolveReleaseCommit('AvPlayer', build[1], {
+    version: avPlayerRelease.build,
+    commit: avPlayerRelease.commit,
+  })
   return {
-    version: `${release}${distance}`,
+    version: avPlayerRelease.version,
     commit,
-    // 本地产物中的提交未必已发布，只有已核验的发布提交提供链接。
-    commitUrl: embeddedCommit ? undefined : `https://github.com/zhaohappy/libmedia/commit/${commit}`,
+    commitUrl: `https://github.com/cbingb666/libmedia/commit/${commit}`,
   }
 }
 
@@ -94,7 +96,7 @@ export function playerCoreMetadataPlugin(): Plugin {
 
       const hlsManifest = require.resolve('hls.js/package.json')
       const mp4Manifest = require.resolve('xgplayer-mp4/package.json')
-      avPlayerEntry = normalizePath(require.resolve('libmedia/avplayer'))
+      avPlayerEntry = normalizePath(require.resolve('@cbingb666/libmedia'))
       for (const file of [hlsManifest, mp4Manifest, avPlayerEntry])
         this.addWatchFile(file)
 

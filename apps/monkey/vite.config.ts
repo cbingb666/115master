@@ -10,7 +10,6 @@ import svgLoader from 'vite-svg-loader'
 import PKG from './package.json'
 import { inlineConstEnums } from './plugins/constEnums'
 import { devConfig } from './plugins/dev'
-import { getLibmediaAliases, getLibmediaFsAllow } from './plugins/localLibmedia'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
 
 // eslint-disable-next-line node/prefer-global/process
@@ -27,7 +26,6 @@ const dev = !isProd ? devConfig(env.BRANCH_PORT) : undefined
 export default defineConfig({
   resolve: {
     alias: {
-      ...getLibmediaAliases(),
       '@': resolve(__dirname, 'src'),
     },
   },
@@ -38,7 +36,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],
   },
-  server: { ...dev?.server, fs: { allow: getLibmediaFsAllow() } },
+  server: dev?.server,
   plugins: [
     playerCoreMetadataPlugin(),
     inlineConstEnums(),
