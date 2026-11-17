@@ -1,0 +1,178 @@
+[
+  {
+    "id": "210",
+    "parentId": "103",
+    "name": "多格式演示.mkv",
+    "pickcode": "mock-demo-mkv",
+    "url": "/mock-assets/demo.mkv",
+    "size": 17817
+  },
+  {
+    "id": "211",
+    "parentId": "103",
+    "name": "多格式演示.mov",
+    "pickcode": "mock-demo-mov",
+    "url": "/mock-assets/demo.mov",
+    "size": 18244
+  },
+  {
+    "id": "212",
+    "parentId": "103",
+    "name": "多格式演示.webm",
+    "pickcode": "mock-demo-webm",
+    "url": "/mock-assets/demo.webm",
+    "size": 28050
+  },
+  {
+    "id": "213",
+    "parentId": "104",
+    "name": "合成提示音.mp3",
+    "pickcode": "mock-tone-mp3",
+    "url": "/mock-assets/tone.mp3",
+    "size": 12451
+  },
+  {
+    "id": "214",
+    "parentId": "104",
+    "name": "合成提示音.wav",
+    "pickcode": "mock-tone-wav",
+    "url": "/mock-assets/tone.wav",
+    "size": 132378
+  },
+  {
+    "id": "215",
+    "parentId": "104",
+    "name": "合成提示音.flac",
+    "pickcode": "mock-tone-flac",
+    "url": "/mock-assets/tone.flac",
+    "size": 64187
+  },
+  {
+    "id": "216",
+    "parentId": "104",
+    "name": "合成提示音.m4a",
+    "pickcode": "mock-tone-m4a",
+    "url": "/mock-assets/tone.m4a",
+    "size": 25531
+  },
+  {
+    "id": "217",
+    "parentId": "104",
+    "name": "合成提示音.ogg",
+    "pickcode": "mock-tone-ogg",
+    "url": "/mock-assets/tone.ogg",
+    "size": 6739
+  },
+  {
+    "id": "218",
+    "parentId": "101",
+    "name": "横向图片.jpg",
+    "pickcode": "mock-sample-jpg",
+    "url": "/mock-assets/sample.jpg",
+    "size": 8446
+  },
+  {
+    "id": "219",
+    "parentId": "101",
+    "name": "透明竖图.png",
+    "pickcode": "mock-sample-png",
+    "url": "/mock-assets/sample.png",
+    "size": 3208
+  },
+  {
+    "id": "220",
+    "parentId": "101",
+    "name": "风景比例.webp",
+    "pickcode": "mock-sample-webp",
+    "url": "/mock-assets/sample.webp",
+    "size": 1576
+  },
+  {
+    "id": "221",
+    "parentId": "101",
+    "name": "循环动画.gif",
+    "pickcode": "mock-animated-gif",
+    "url": "/mock-assets/animated.gif",
+    "size": 2333
+  },
+  {
+    "id": "222",
+    "parentId": "103",
+    "name": "多格式演示.ass",
+    "pickcode": "mock-demo-ass",
+    "url": "/mock-assets/demo.ass",
+    "size": 598
+  },
+  {
+    "id": "223",
+    "parentId": "103",
+    "name": "多格式演示.vtt",
+    "pickcode": "mock-demo-vtt",
+    "url": "/mock-assets/demo.vtt",
+    "size": 62
+  },
+  {
+    "id": "224",
+    "parentId": "105",
+    "name": "演示笔记.md",
+    "pickcode": "mock-notes-md",
+    "url": "/mock-assets/notes.md",
+    "size": 104
+  },
+  {
+    "id": "225",
+    "parentId": "105",
+    "name": "媒体清单.json",
+    "pickcode": "mock-data-json",
+    "url": "/mock-assets/data.json",
+    "size": 76
+  },
+  {
+    "id": "226",
+    "parentId": "105",
+    "name": "媒体统计.csv",
+    "pickcode": "mock-table-csv",
+    "url": "/mock-assets/table.csv",
+    "size": 77
+  },
+  {
+    "id": "227",
+    "parentId": "105",
+    "name": "演示配置.conf",
+    "pickcode": "mock-settings-conf",
+    "url": "/mock-assets/settings.conf",
+    "size": 57
+  },
+  {
+    "id": "228",
+    "parentId": "106",
+    "name": "演示素材包.zip",
+    "pickcode": "mock-bundle-zip",
+    "url": "/mock-assets/bundle.zip",
+    "size": 409
+  },
+  {
+    "id": "229",
+    "parentId": "106",
+    "name": "演示素材包.tar",
+    "pickcode": "mock-bundle-tar",
+    "url": "/mock-assets/bundle.tar",
+    "size": 10240
+  },
+  {
+    "id": "230",
+    "parentId": "106",
+    "name": "演示素材包.tar.gz",
+    "pickcode": "mock-bundle-tar-gz",
+    "url": "/mock-assets/bundle.tar.gz",
+    "size": 364
+  },
+  {
+    "id": "231",
+    "parentId": "105",
+    "name": "未知格式.bin",
+    "pickcode": "mock-unknown-bin",
+    "url": "/mock-assets/unknown.bin",
+    "size": 19
+  }
+]

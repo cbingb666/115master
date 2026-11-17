@@ -4,6 +4,32 @@ import { createMockWorld } from '../world'
 
 const list = { aid: 1, cid: '0', offset: 0, limit: 1000 }
 describe('本地网盘世界', () => {
+  it.each([
+    { type: 1, extensions: ['txt', 'srt', 'ass', 'vtt', 'md', 'json', 'csv', 'conf'] },
+    { type: 2, extensions: ['svg', 'jpg', 'png', 'webp', 'gif'] },
+    { type: 3, extensions: ['mp3', 'wav', 'flac', 'm4a', 'ogg'] },
+    { type: 4, extensions: ['mp4', 'mkv', 'mov', 'webm'] },
+    { type: 5, extensions: ['zip', 'tar', 'gz'] },
+    { type: 99, extensions: ['bin'] },
+  ])('类型 $type 的筛选包含对应格式且不混入其他类型', async ({ type, extensions }) => {
+    const api = createMockDrive115(createMockWorld())
+    const result = await api.file.getFiles({ ...list, type })
+    expect([...new Set(result.data.map(item => item.ico))].sort()).toEqual(extensions.sort())
+    expect(result.folder_count).toBe(0)
+    expect(result.data.every(item => item.fc === 1)).toBe(true)
+    if (type === 4)
+      expect(result.data.every(item => item.iv === 1 && item.play_long === 3)).toBe(true)
+    else
+      expect(result.data.every(item => item.iv === 0)).toBe(true)
+  })
+  it('多格式视频进入目录播放列表并关联 ASS 和 VTT 字幕', async () => {
+    const api = createMockDrive115(createMockWorld())
+    const playlist = await api.file.getPlaylist('103')
+    expect(playlist.data.map(item => item.ico).sort()).toEqual(['mkv', 'mov', 'webm'])
+    const subtitles = await api.file.getMoviesSubtitle({ pickcode: 'mock-demo-webm' })
+    expect(subtitles.data.list.map(item => item.type).sort()).toEqual(['ass', 'vtt'])
+    expect(subtitles.data.list.every(item => new URL(item.url).pathname.startsWith('/mock-assets/demo.'))).toBe(true)
+  })
   it('改名、移动、删除和恢复在目录与回收站之间保持一致', async () => {
     const api = createMockDrive115(createMockWorld())
     await api.file.batchRenameFiles({ 'files_new_name[203]': '已改名.txt' })

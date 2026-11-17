@@ -11,7 +11,7 @@ const rootList = { aid: 1, cid: '0', offset: 0, limit: 1000 } satisfies Api.File
 afterEach(() => vi.useRealTimers())
 
 describe('本地网盘公开接口回归', () => {
-  it('目录选择请求只返回根目录下的三个文件夹', async () => {
+  it('目录选择请求只返回根目录下的文件夹', async () => {
     const api = createMockDrive115(createMockWorld())
     const result = await api.file.getFilesWithFallback({
       ...rootList,
@@ -22,9 +22,9 @@ describe('本地网盘公开接口回归', () => {
       nf: '1',
     })
 
-    expect(result.data.map(item => item.n).sort()).toEqual(['分页示例', '图片', '视频与字幕'].sort())
+    expect(result.data.map(item => item.n).sort()).toEqual(['分页示例', '图片', '视频与字幕', '音频', '文档与其他', '压缩包'].sort())
     expect(result.data.every(item => item.fc === 0)).toBe(true)
-    expect(result.folder_count).toBe(3)
+    expect(result.folder_count).toBe(6)
     expect(result.file_count).toBe(0)
     const folders = await api.file.getFiles({ ...rootList, fc: 1 })
     expect(folders.data.map(item => item.n)).toEqual(result.data.map(item => item.n))
@@ -64,7 +64,7 @@ describe('本地网盘公开接口回归', () => {
     expect(item.u).toBe(image.data.url)
     expect(['blob:', 'http:', 'https:']).toContain(new URL(item.u).protocol)
     const images = await api.file.getFiles({ ...rootList, cid: '101', type: 2, cur: 1 })
-    expect(images.data.map(item => item.n).sort()).toEqual(['local-pixel.gif', '演示图片.svg'].sort())
+    expect(images.data.map(item => item.n).sort()).toEqual(['local-pixel.gif', '演示图片.svg', '横向图片.jpg', '透明竖图.png', '风景比例.webp', '循环动画.gif'].sort())
   })
 
   it('通过真实链接校验的含逗号 URL 原样生成一个离线任务和一个文件', async () => {

@@ -1,5 +1,7 @@
 import type { Api, Share } from '@115master/drive115'
 import { isImageExtension } from '../../src/utils/imageType'
+import { getMockFileType } from './fileTypes'
+import fixtures from './fixtures.json'
 
 export type MockScenario = 'default' | 'empty' | 'slow' | 'error' | 'expired'
 
@@ -47,11 +49,15 @@ export class MockWorld {
     this.addFolder('0', '视频与字幕', '100')
     this.addFolder('0', '图片', '101')
     this.addFolder('0', '分页示例', '102')
-    this.addFolder('100', '子目录', '103')
+    this.addFolder('100', '多格式样例', '103')
+    this.addFolder('0', '音频', '104')
+    this.addFolder('0', '文档与其他', '105')
+    this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
     this.addFile({ id: '201', parentId: '100', name: '本地演示.srt', pickcode: 'mock-subtitle', url: '/mock-assets/demo.srt', size: 250 })
     this.addFile({ id: '202', parentId: '101', name: '演示图片.svg', pickcode: 'mock-image', url: '/mock-assets/demo.svg', size: 2048 })
     this.addFile({ id: '203', parentId: '0', name: '欢迎使用本地演示.txt', pickcode: 'mock-readme', url: '/mock-assets/readme.txt', size: 400 })
+    fixtures.forEach(file => this.addFile(file))
     this.get('200').labels = ['1']
     this.get('200').starred = true
     this.get('202').labels = ['1', '2']
@@ -204,6 +210,7 @@ export class MockWorld {
 
   item(node: MockNode): Share.Entity.FilesItem {
     const extension = node.kind === 'file' ? node.name.split('.').pop()?.toLowerCase() ?? '' : 'folder'
+    const isVideo = node.kind === 'file' && getMockFileType(extension) === 4
     const base = {
       n: node.name,
       ns: node.name,
@@ -212,10 +219,10 @@ export class MockWorld {
       s: node.kind === 'file' ? node.size : 0,
       t: node.created,
       tu: node.modified,
-      play_long: extension === 'mp4' ? 3 : 0,
+      play_long: isVideo ? 3 : 0,
       current_time: node.kind === 'file' ? this.history.get(node.pickcode) ?? 0 : 0,
       sha: node.kind === 'file' ? node.sha1 : '',
-      iv: extension === 'mp4' ? 1 : 0,
+      iv: isVideo ? 1 : 0,
       ico: extension,
       pid: node.parentId,
       is_top: Number(node.top),
@@ -247,7 +254,7 @@ export class MockWorld {
         return false
       if (!labels.every(id => node.labels.includes(id)))
         return false
-      const type = item.iv ? 4 : isImageExtension(item.ico) ? 2 : ['mp3', 'wav', 'flac'].includes(item.ico) ? 3 : ['zip', 'rar', '7z'].includes(item.ico) ? 5 : 1
+      const type = getMockFileType(item.ico)
       return !params.type || (node.kind === 'file' && type === params.type)
     })
     const asc = Number(params.asc ?? 1) === 0 ? 0 : 1
