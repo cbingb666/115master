@@ -1,0 +1,151 @@
+import type { Api } from '@115master/drive115'
+import { Buffer } from 'node:buffer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isDownloadLink } from '../../../src/utils/downloadLink'
+import { createMockDrive115 } from '../api'
+import { createMockUploadTransport } from '../upload'
+import { createMockWorld } from '../world'
+
+const rootList = { aid: 1, cid: '0', offset: 0, limit: 1000 } satisfies Api.FileApi.Req.GetFiles
+
+afterEach(() => vi.useRealTimers())
+
+describe('本地网盘公开接口回归', () => {
+  it('目录选择请求只返回根目录下的三个文件夹', async () => {
+    const api = createMockDrive115(createMockWorld())
+    const result = await api.file.getFilesWithFallback({
+      ...rootList,
+      show_dir: 1,
+      limit: 30,
+      format: 'json',
+      natsort: 1,
+      nf: '1',
+    })
+
+    expect(result.data.map(item => item.n).sort()).toEqual(['分页示例', '图片', '视频与字幕'].sort())
+    expect(result.data.every(item => item.fc === 0)).toBe(true)
+    expect(result.folder_count).toBe(3)
+    expect(result.file_count).toBe(0)
+  })
+
+  it('真实上传的有效 GIF 在列表与图片接口中提供同一个可预览地址', async () => {
+    vi.useFakeTimers()
+    const world = createMockWorld()
+    const api = createMockDrive115(world)
+    const transport = createMockUploadTransport(world)
+    const bytes = new Uint8Array(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'))
+    const upload = await transport.open({
+      kind: 'new',
+      options: {
+        filename: 'local-pixel.gif',
+        userid: '100000001',
+        target: 'U_1_101',
+        source: { size: bytes.length, read: async (offset, length) => bytes.slice(offset, offset + length) },
+      },
+    })
+    const pending = upload.start()
+    await vi.runAllTimersAsync()
+    const completed = await pending
+    const files = await api.file.getFiles({ ...rootList, cid: '101' })
+    const item = files.data.find(item => item.pc === completed.pickcode)
+    if (!item)
+      throw new Error('上传完成的图片没有出现在目录中')
+    const image = await api.image.getFilesImage({ pickcode: item.pc })
+
+    expect(item.n).toBe('local-pixel.gif')
+    expect(item.u).toBeTruthy()
+    expect(item.u).toBe(image.data.url)
+    expect(['blob:', 'http:', 'https:']).toContain(new URL(item.u).protocol)
+  })
+
+  it('通过真实链接校验的含逗号 URL 原样生成一个离线任务和一个文件', async () => {
+    const api = createMockDrive115(createMockWorld('empty'))
+    const url = 'https://example.test/videos/episode-1,2.mp4'
+    expect(isDownloadLink(url)).toBe(true)
+
+    const added = await api.offline.postOfflineAddUrls({ 'url[0]': url, 'wp_path_id': '0' })
+    const tasks = await api.offline.getOfflineTaskLists()
+    const files = await api.file.getFiles(rootList)
+
+    expect(added.result.map(task => task.url)).toEqual([url])
+    expect(tasks.tasks.map(task => task.url)).toEqual([url])
+    expect(tasks.count).toBe(1)
+    expect(files.count).toBe(1)
+    expect(files.data).toHaveLength(1)
+    expect(files.data[0]).toMatchObject({ fc: 1, n: tasks.tasks[0]?.name })
+  })
+
+  it('不同时刻构造的演示数据保持相同种子时间', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2031-01-01T00:00:00Z'))
+    const first = await createMockDrive115(createMockWorld()).file.getFiles(rootList)
+    vi.setSystemTime(new Date('2032-01-01T00:00:00Z'))
+    const second = await createMockDrive115(createMockWorld()).file.getFiles(rootList)
+
+    expect(first.data.map(item => ({ name: item.n, created: item.t, modified: item.tu })))
+      .toEqual(second.data.map(item => ({ name: item.n, created: item.t, modified: item.tu })))
+    expect(first.data.every(item => item.t === 1794873600 && item.tu === 1794873600)).toBe(true)
+  })
+
+  it('后续新建目录使用当前时间并出现在最近创建的首位', async () => {
+    vi.useFakeTimers()
+    const api = createMockDrive115(createMockWorld())
+    const now = new Date('2031-02-03T04:05:06Z')
+    vi.setSystemTime(now)
+    const added = await api.file.addFolder({ pid: '0', cname: '刚创建的目录' })
+    const info = await api.file.getFileInfo({ cid: added.cid })
+    const files = await api.file.getFiles({ ...rootList, o: 'user_ptime', asc: 0 })
+
+    expect(info.data.ptime).toBe(now.getTime() / 1000)
+    expect(info.data.utime).toBe(now.getTime() / 1000)
+    expect(files.data[0]).toMatchObject({ fc: 0, cid: added.cid, n: '刚创建的目录', t: now.getTime() / 1000 })
+  })
+
+  it('改名保留创建时间并更新时间，两种时间排序分别反映创建和修改顺序', async () => {
+    vi.useFakeTimers()
+    const api = createMockDrive115(createMockWorld('empty'))
+    const firstCreated = new Date('2031-03-01T00:00:00Z')
+    const secondCreated = new Date('2031-03-02T00:00:00Z')
+    const renamedAt = new Date('2031-03-03T00:00:00Z')
+    vi.setSystemTime(firstCreated)
+    const first = await api.file.addFolder({ pid: '0', cname: '较早创建' })
+    vi.setSystemTime(secondCreated)
+    const second = await api.file.addFolder({ pid: '0', cname: '较晚创建' })
+    vi.setSystemTime(renamedAt)
+    await api.file.batchRenameFiles({ [`files_new_name[${first.cid}]`]: '较早创建后改名' })
+    const info = await api.file.getFileInfo({ cid: first.cid })
+    const byCreated = await api.file.getFiles({ ...rootList, o: 'user_ptime', asc: 0 })
+    const byModified = await api.file.getFiles({ ...rootList, o: 'user_utime', asc: 0 })
+
+    expect(info.data.ptime).toBe(firstCreated.getTime() / 1000)
+    expect(info.data.utime).toBe(renamedAt.getTime() / 1000)
+    expect(byCreated.data.map(item => item.cid)).toEqual([second.cid, first.cid])
+    expect(byModified.data.map(item => item.cid)).toEqual([first.cid, second.cid])
+    expect(byModified.data[0]).toMatchObject({ t: firstCreated.getTime() / 1000, tu: renamedAt.getTime() / 1000 })
+  })
+
+  it('字幕文件改名后字幕列表和自动加载项使用新名称', async () => {
+    const api = createMockDrive115(createMockWorld())
+    await api.file.batchRenameFiles({ 'files_new_name[201]': '已改名的本地字幕.srt' })
+    const files = await api.file.getFiles({ ...rootList, cid: '100' })
+    const subtitles = await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })
+
+    expect(files.data.find(item => item.fc === 1 && item.fid === '201')?.n).toBe('已改名的本地字幕.srt')
+    expect(subtitles.data.list.find(item => item.file_id === '201')?.file_name).toBe('已改名的本地字幕.srt')
+    expect(subtitles.data.autoload?.file_name).toBe('已改名的本地字幕.srt')
+  })
+
+  it('字幕文件删除后不会继续出现在字幕列表或自动加载项中', async () => {
+    const api = createMockDrive115(createMockWorld())
+    const before = await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })
+    expect(before.data.list.some(item => item.file_id === '201')).toBe(true)
+
+    await api.file.deleteFiles({ 'fid[0]': '201', 'pid': '100' })
+    const files = await api.file.getFiles({ ...rootList, cid: '100' })
+    const subtitles = await api.file.getMoviesSubtitle({ pickcode: 'mock-video' })
+
+    expect(files.data.some(item => item.fc === 1 && item.fid === '201')).toBe(false)
+    expect(subtitles.data.list.some(item => item.file_id === '201')).toBe(false)
+    expect(subtitles.data.autoload?.file_id).not.toBe('201')
+  })
+})
