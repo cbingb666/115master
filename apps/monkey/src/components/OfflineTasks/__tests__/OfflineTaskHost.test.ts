@@ -41,6 +41,7 @@ vi.mock('../useOfflineTasks', () => ({
     goToPage: vi.fn(async () => {}),
     setCategory: vi.fn(async () => {}),
     remove: vi.fn(async () => true),
+    retry: vi.fn(async () => true),
   }),
 }))
 vi.mock('@115master/ui', async () => {

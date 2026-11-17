@@ -1,3 +1,5 @@
+import './appearance.css'
+
 /** Drive 与压缩包列表共用的行、卡片和选中外观。 */
 export const appearance = `
   group data-[checked=true]:bg-primary/10! data-[checked=true]:ring-primary/10
@@ -6,8 +8,7 @@ export const appearance = `
   data-[dropzone=true]:ring-primary
   hover:bg-base-content/5
   data-[view-type=list]:data-[stripe=even]:not-hover:bg-base-content/[0.03]
-  data-[view-type=list]:hover:bg-base-content/5
-  dark:data-[view-type=list]:hover:bg-base-content/10
+  data-[view-type=list]:hover:bg-(--app-file-list-hover)
   relative
   flex
   min-w-0

@@ -978,6 +978,38 @@ const Drive = defineComponent({
       )
     }
 
+    function renderDirectoryError({ error }: { error: Error | string }) {
+      const feedback = errorFeedback(error)
+      return (
+        <div class="flex max-w-lg flex-col items-center gap-4 text-center">
+          <StatusFeedback status="error" size="sm" padded={false} message="暂时无法加载文件，请稍后重试" />
+          <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" disabled={store.loading || store.refreshing} loading={store.loading || store.refreshing} onClick={() => void store.refresh()}>重试</Button>
+          <Button
+            variant="link"
+            size="xs"
+            class="ui-text-muted min-h-11 font-normal sm:min-h-8"
+            onClick={() => modal.alert({ title: '错误详情', content: feedback.message })}
+          >
+            技术详情
+          </Button>
+        </div>
+      )
+    }
+
+    function renderDirectoryEmptyActions() {
+      if (filtered.value) {
+        return <Button variant="soft" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>
+      }
+      if (store.nav.area !== 'all')
+        return
+      return (
+        <div class="flex flex-col items-center gap-4">
+          <p class="ui-text-muted text-center text-sm">拖入文件即可上传，或先新建文件夹</p>
+          <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={actions.newFolder}>新建文件夹</Button>
+        </div>
+      )
+    }
+
     function renderSearchRecovery() {
       const feedback = store.error ? errorFeedback(store.error) : undefined
       return (
@@ -1045,9 +1077,8 @@ const Drive = defineComponent({
         >
           {{
             feedback: isSearch.value ? renderSearchRecovery : undefined,
-            ...(!isSearch.value && filtered.value && {
-              emptyAction: () => <Button variant="soft" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>,
-            }),
+            error: !isSearch.value ? renderDirectoryError : undefined,
+            emptyAction: !isSearch.value ? renderDirectoryEmptyActions : undefined,
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
                 class="data-[view-type=list]:px-(--main-content-gutter)"

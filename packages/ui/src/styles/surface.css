@@ -1,5 +1,6 @@
-/* Shared opaque surfaces own their foreground, background, edge and shadow. */
+/* These classes set the background, text color, border, and shadow. */
 .ui-surface-panel,
+.ui-surface-canvas,
 .ui-surface-floating,
 .ui-surface-overlay {
   --ui-surface-bg: var(--ui-surface-neutral-bg);
@@ -11,6 +12,11 @@
   box-shadow:
     0 2px 8px oklch(0% 0 0 / 0.08),
     0 12px 32px oklch(0% 0 0 / 0.16);
+}
+
+/* Use the page background for layouts with sidebars or grouped fields. */
+.ui-surface-canvas {
+  --ui-surface-bg: var(--color-base-100);
 }
 
 .ui-surface-overlay {

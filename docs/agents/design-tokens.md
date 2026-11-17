@@ -42,7 +42,8 @@
 
 ### 表面与表单
 
-- `ui-surface-panel` 用于任务面板，`ui-surface-floating` 用于临时浮层，`ui-surface-overlay` 用于媒体上的固定深色表面。它们同时管理背景、前景、边框与阴影，示例见 [Surface Story](../../packages/ui/src/stories/Surface.stories.ts)；已有组件提供 `material` 等属性时优先通过属性选择。
+- 设置、目录选择器等带分栏或分组的内容使用 `ui-surface-canvas`，背景为主题的 `base-100`。任务面板用 `ui-surface-panel`，临时浮层用 `ui-surface-floating`，媒体上的固定深色表面用 `ui-surface-overlay`。
+- 这些材质同时设置背景、文字颜色、边框和阴影，示例见 [Surface Story](../../packages/ui/src/stories/Surface.stories.ts)。Dialog 和 Modal Service 提供 `material` 属性，可选 `canvas` 或 `panel`，默认 `panel`。应用通过该属性选择材质，不覆盖内部材质变量。
 - 普通主题表面的次级正文优先使用 `ui-text-muted`（`--ui-content-muted`），避免重复叠加透明度。媒体表面按其前景契约处理，不能直接套用可能来自亮色主题的次级文字色。
 - `--ui-field-surface` 与 `forms.css` 中的边框、悬停和不可用派生值组成共享表单材质。优先复用 Input、Textarea 和现有 select 样式，避免在页面重新配一套状态色。
 - `--ui-modal-backdrop` 是模态遮罩颜色；面板背景与遮罩承担不同职责，不互相替代。共享材质变量的具体作用域以声明位置为准，不将局部 `--ui-surface-*` 当作根级默认值。

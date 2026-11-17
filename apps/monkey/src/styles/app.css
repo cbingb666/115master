@@ -92,17 +92,6 @@
   }
 }
 
-/* 目录选择器保留主页的主区与侧栏层次，头尾渐变继承实际底色。 */
-.ui-dialog [data-ui-dialog-panel]:has([data-file-browser-scroll]) {
-  --ui-surface-bg: var(--color-base-100);
-}
-
-@media (width >= 40rem) {
-  .app-preferences-dialog [data-ui-dialog-panel] {
-    --ui-surface-bg: var(--color-base-100);
-  }
-}
-
 @layer components {
   .app-sider-shortcut-icon {
     opacity: 0;

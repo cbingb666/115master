@@ -353,7 +353,7 @@ const SiderContent = defineComponent({
                               class={[
                                 'app-sider-shortcut group relative',
                                 active && sorting.value && overList.value && index === targetIndex.value && index !== sourceIndex.value && [
-                                  'before:bg-primary before:pointer-events-none before:absolute before:inset-x-3 before:z-10 before:h-0.5 before:rounded-full',
+                                  'before:bg-primary before:ui-z-raised before:pointer-events-none before:absolute before:inset-x-3 before:h-0.5 before:rounded-full',
                                   index < sourceIndex.value ? 'before:-top-px' : 'before:-bottom-px',
                                 ],
                               ]}
@@ -378,7 +378,7 @@ const SiderContent = defineComponent({
                                         <div ref={fileTarget.ref} class={['relative h-(--sider-row-height)', active && dragging.value === item.id && 'opacity-20']}>
                                           <button
                                             type="button"
-                                            class="app-sider-shortcut-handle ui-text-muted absolute inset-y-0 left-3 z-10 flex w-5 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
+                                            class="app-sider-shortcut-handle ui-text-muted ui-z-raised absolute inset-y-0 left-3 flex w-5 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
                                             aria-label={`拖动排序：${item.name}`}
                                             aria-description="按住拖动，或按 Alt 加上、下方向键调整位置"
                                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"

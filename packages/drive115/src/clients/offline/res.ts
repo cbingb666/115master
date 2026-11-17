@@ -145,5 +145,8 @@ export type OfflineAddTaskBt = ApiResponseBase<{
 /** 删除离线任务 */
 export type OfflineTaskDel = ApiResponseBase<Record<string, never>>
 
+/** 重试已有离线任务 */
+export type OfflineTaskRestart = ApiResponseBase<Record<string, never>>
+
 /** 清空离线任务 */
 export type OfflineTaskClear = ApiResponseBase<Record<string, never>>

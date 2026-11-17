@@ -1,4 +1,4 @@
-import type { DialogProps, DialogSize } from '@115master/ui'
+import type { DialogMaterial, DialogProps, DialogSize } from '@115master/ui'
 import type { CDPSession } from '@vitest/browser-playwright'
 import { Button, Dialog, DialogHeader, Input } from '@115master/ui'
 import { useArgs } from 'storybook/preview-api'
@@ -13,6 +13,8 @@ const sizes = [
   'full',
 ] as const satisfies readonly DialogSize[]
 
+const materials = ['panel', 'canvas'] as const satisfies readonly DialogMaterial[]
+
 async function hidden(dialog: HTMLElement) {
   await waitFor(() => expect(dialog).not.toHaveAttribute('open'))
 }
@@ -23,6 +25,7 @@ const meta = preview.meta({
   args: {
     open: false,
     size: 'md',
+    material: 'panel',
     immersive: true,
     inset: true,
     closeOnEscape: true,
@@ -34,6 +37,7 @@ const meta = preview.meta({
     description: { control: 'text' },
     label: { control: 'text' },
     size: { control: 'inline-radio', options: sizes },
+    material: { control: 'inline-radio', options: materials },
     immersive: { control: 'boolean' },
     inset: { control: 'boolean' },
     closeOnEscape: { control: 'boolean' },
@@ -87,6 +91,11 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   name: '默认',
+})
+
+export const Canvas = meta.story({
+  name: '页面底色',
+  args: { material: 'canvas' },
 })
 
 export const Sizes = meta.story({

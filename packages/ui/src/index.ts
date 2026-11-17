@@ -33,6 +33,7 @@ export { Dialog } from './components/Dialog/Dialog'
 export type {
   DialogCloseReason,
   DialogDismissReason,
+  DialogMaterial,
   DialogProps,
   DialogSize,
 } from './components/Dialog/Dialog'

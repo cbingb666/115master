@@ -24,8 +24,7 @@ import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
 const ICONS = {
   account: I.ACCOUNT,
-  appearance: I.THEME_LIGHT,
-  files: I.LIST,
+  display: I.THEME_LIGHT,
   search: I.SEARCH,
   cache: I.CACHE,
   player: I.PLAY,
@@ -157,40 +156,50 @@ const PreferencesContent = defineComponent({
               showMenu ? 'hidden sm:block' : 'block',
             ]}
           >
-            {display.value === 'appearance' && (
+            {display.value === 'display' && (
               <div class="flex flex-col gap-7">
-                <section aria-label="外观">
+                <section aria-label="显示与浏览">
                   <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">显示</h3>
                   <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <span class="text-base-content min-w-0 flex-1 text-sm">主题</span>
+                      <span class="min-w-0 flex-1">
+                        <span class="text-base-content block text-sm">主题</span>
+                        <span class="ui-text-muted mt-1 block text-xs">切换明暗主题，更改后立即生效。</span>
+                      </span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <ThemeToggle />
                       </span>
                     </label>
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <span class="text-base-content min-w-0 flex-1 text-sm">动画</span>
+                      <span class="min-w-0 flex-1">
+                        <span class="text-base-content block text-sm">动画</span>
+                        <span class="ui-text-muted mt-1 block text-xs">减少动画可关闭非必要的位移与缩放。</span>
+                      </span>
                       <span class="w-40 max-w-3/5 shrink-0">
                         <MotionPreferenceSelect />
                       </span>
                     </label>
                   </div>
                 </section>
-              </div>
-            )}
-
-            {display.value === 'files' && (
-              <div class="flex flex-col gap-7">
                 <section aria-label="文件列表">
                   <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">文件浏览</h3>
                   <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5" for="drive-list-load-mode">
-                      <span class="text-base-content min-w-0 flex-1 text-sm">加载方式</span>
+                      <span class="min-w-0 flex-1">
+                        <span class="text-base-content block text-sm">加载方式</span>
+                        <span id="drive-list-load-mode-description" class="ui-text-muted mt-1 block text-xs">按页浏览，或在滚动时自动加载文件。</span>
+                      </span>
                       <select
                         id="drive-list-load-mode"
+                        aria-label="加载方式"
+                        aria-describedby="drive-list-load-mode-description"
                         class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
                         value={mode.value}
-                        onChange={event => mode.value = (event.target as HTMLSelectElement).value as typeof mode.value}
+                        onChange={(event) => {
+                          const target = event.currentTarget
+                          if (target instanceof HTMLSelectElement && (target.value === 'pagination' || target.value === 'infinite'))
+                            mode.value = target.value
+                        }}
                       >
                         <option value="pagination">分页加载</option>
                         <option value="infinite">滚动无限加载</option>

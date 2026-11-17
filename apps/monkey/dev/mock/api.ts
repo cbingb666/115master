@@ -253,6 +253,16 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     const task = addTask(url, params.wp_path_id)
     return success({ info_hash: task.info_hash, files: [], url })
   }) }))
+  api.offline.postOfflineTaskRestart = params => perform(() => {
+    const task = world.offline.get(params.info_hash)
+    if (!task)
+      return Core.normalizeResponse<Api.OfflineApi.Res.OfflineTaskRestart>({ state: false, error_msg: '任务已不存在，请刷新列表' })
+    Object.assign(task, { status: 1, move: 0, percentDone: 0, rateDownload: 1024, last_update: Math.floor(Date.now() / 1000) })
+    delete task.display_status
+    delete task.status_text
+    delete task.display_percent
+    return Core.normalizeResponse<Api.OfflineApi.Res.OfflineTaskRestart>({ state: true })
+  })
   api.offline.postOfflineTaskDel = params => perform(() => {
     ids(params, 'hash').forEach(hash => world.offline.delete(hash))
     return Core.normalizeResponse<Api.OfflineApi.Res.OfflineTaskDel>({ state: true })

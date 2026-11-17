@@ -63,6 +63,11 @@ export interface OfflineTaskDel extends OfflineSign {
   flag?: 0 | 1
 }
 
+/** 重试已有离线任务，保留任务哈希与保存位置。 */
+export interface OfflineTaskRestart {
+  info_hash: string
+}
+
 /** 清空离线任务 */
 export interface OfflineTaskClear extends OfflineSign {
   /** 清空类型：0 全部、1 已完成、2 失败 等 */

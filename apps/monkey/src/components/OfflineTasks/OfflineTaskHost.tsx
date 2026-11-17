@@ -72,6 +72,7 @@ export default defineComponent({
         onPage={tasks.goToPage}
         onCategory={tasks.setCategory}
         onRemove={tasks.remove}
+        onRetry={tasks.retry}
         onCreate={create}
         onOpenDirectory={(cid) => {
           offlineTasksOpen.value = false

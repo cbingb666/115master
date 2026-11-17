@@ -1,0 +1,8 @@
+:root,
+[data-theme] {
+  --app-file-list-hover: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+}
+
+[data-theme='dark'] {
+  --app-file-list-hover: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}

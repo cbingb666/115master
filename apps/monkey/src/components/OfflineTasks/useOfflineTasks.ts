@@ -1,5 +1,6 @@
 import type { Drive115 } from '@115master/drive115'
 import type { Ref } from 'vue'
+import { Core } from '@115master/drive115'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 export interface OfflineTask {
@@ -19,6 +20,20 @@ export interface OfflineTask {
   updateTime: number | null
   peers: number | null
   leftTime: number | null
+}
+
+export function offlineTaskCategory(task: OfflineTask): 'active' | 'completed' | 'failed' | 'unknown' {
+  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden')
+    return 'failed'
+  if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
+    return 'unknown'
+  if (task.status === 1 || task.status === 4)
+    return 'active'
+  if (task.status === -1)
+    return 'failed'
+  if (task.status === 2 && (task.move === 0 || task.move === 1 || task.move === 2))
+    return 'completed'
+  return 'unknown'
 }
 
 export type OfflineCategory = 'active' | 'completed' | 'failed' | 'all'
@@ -50,6 +65,7 @@ interface OfflinePort {
   getOfflineTaskLists: (...args: Parameters<Client['getOfflineTaskLists']>) => Promise<unknown>
   getOfflineSpace: (...args: Parameters<Client['getOfflineSpace']>) => Promise<unknown>
   postOfflineTaskDel: (...args: Parameters<Client['postOfflineTaskDel']>) => Promise<unknown>
+  postOfflineTaskRestart: (...args: Parameters<Client['postOfflineTaskRestart']>) => Promise<unknown>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,7 +160,7 @@ function parsePage(value: unknown, requestedPage: number, category: OfflineCateg
   }
 }
 
-/** Account-scoped offline pages and explicit, file-preserving task removal. */
+/** Load tasks per account. Retry and removal share a write lock. Removal keeps files. */
 export function useOfflineTasks({ account, enabled, offline }: {
   account: Readonly<Ref<string>>
   enabled: Readonly<Ref<boolean>>
@@ -170,8 +186,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
     return !disposed && session === epoch && enabled.value && !!account.value
   }
 
-  async function load(page: number, afterRemoval = false): Promise<boolean> {
-    if (disposed || !enabled.value || !account.value || (!afterRemoval && writing.value) || !Number.isSafeInteger(page) || page < 1)
+  async function load(page: number, afterMutation = false): Promise<boolean> {
+    if (disposed || !enabled.value || !account.value || (!afterMutation && writing.value) || !Number.isSafeInteger(page) || page < 1)
       return false
     const session = epoch
     const id = ++request
@@ -200,7 +216,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
       read.value = { kind: 'ready', page: result }
       dirty = false
       uncertain = false
-      if (!afterRemoval)
+      if (!afterMutation)
         notice.value = ''
       if (mutation.value.kind === 'error')
         mutation.value = { kind: 'idle' }
@@ -305,6 +321,59 @@ export function useOfflineTasks({ account, enabled, offline }: {
     }
   }
 
+  async function retry(snapshot: OfflinePage, hash: string): Promise<boolean> {
+    const task = snapshot.tasks.find(task => task.hash === hash)
+    if (writing.value || uncertain || dirty || read.value.kind === 'loading' || !live(epoch)
+      || snapshot !== accepted() || snapshot.category !== category.value || !task || offlineTaskCategory(task) !== 'failed') {
+      return false
+    }
+
+    const session = epoch
+    ++request
+    writing.value = true
+    mutation.value = { kind: 'pending', hashes: [hash] }
+    notice.value = ''
+    let rejected = false
+    try {
+      const result = await offline.postOfflineTaskRestart({ info_hash: hash })
+      if (!live(session))
+        return false
+      if (isRecord(result) && result.state === false) {
+        rejected = true
+        throw new Error(message(result, '重试任务失败，请稍后重试'))
+      }
+      success(result, '无法确认重试结果，请刷新任务列表查看')
+      dirty = true
+      const refreshed = await load(snapshot.page, true)
+      if (!live(session))
+        return false
+      notice.value = refreshed
+        ? '任务已重新开始，可在进行中查看进度。'
+        : '已提交重试，但列表尚未更新。请刷新后继续操作。'
+      return true
+    }
+    catch (failure) {
+      if (live(session)) {
+        uncertain = !rejected && !(failure instanceof Core.Drive115Error && (failure.action === 'relogin' || failure.action === 'verify'))
+        mutation.value = {
+          kind: 'error',
+          uncertain,
+          message: uncertain
+            ? `${message(failure, '重试请求未完成')}。无法确认重试结果，请刷新列表后再操作。`
+            : message(failure, '重试任务失败，请稍后重试'),
+        }
+      }
+      return false
+    }
+    finally {
+      writing.value = false
+      if (live(session) && mutation.value.kind === 'pending')
+        mutation.value = { kind: 'idle' }
+      if (!disposed && session !== epoch && enabled.value && account.value)
+        void load(accepted()?.page ?? 1)
+    }
+  }
+
   watch([account, enabled], ([uid, open], previous) => {
     ++epoch
     ++request
@@ -337,5 +406,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
     goToPage,
     setCategory,
     remove,
+    retry,
   }
 }

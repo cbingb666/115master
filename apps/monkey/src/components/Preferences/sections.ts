@@ -2,8 +2,7 @@ export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
 
 export type PreferenceSection = (
   | readonly ['account']
-  | readonly ['appearance']
-  | readonly ['files']
+  | readonly ['display']
   | readonly ['search']
   | readonly ['cache']
   | readonly ['player']
@@ -22,8 +21,7 @@ interface PreferenceSectionItem {
 
 export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
   { id: 'account', label: '账号', target: ['account'] },
-  { id: 'appearance', label: '外观', target: ['appearance'] },
-  { id: 'files', label: '文件列表', target: ['files'] },
+  { id: 'display', label: '显示与浏览', target: ['display'] },
   { id: 'search', label: '搜索', target: ['search'] },
   { id: 'cache', label: '缓存空间', target: ['cache'] },
   { id: 'player', label: '播放器', target: ['player'], desktop: ['player', 'play'] },

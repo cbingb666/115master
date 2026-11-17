@@ -311,3 +311,23 @@ it('保留历史未选中标记及文件顺序，并将目标父目录与保存�
   await client.postOfflineAddTaskBt({ ...SIGN, info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })
   expect(post.mock.calls[0][1].data).toEqual({ ...SIGN, ac: 'add_task_bt', info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })
 })
+
+it('restarts a cloud task by hash at /web/', async () => {
+  const { client, post } = createClient(vi.fn(), vi.fn().mockImplementation(() => jsonResponse({ state: true })))
+  const result = await client.postOfflineTaskRestart({ info_hash: 'sample-failed-task' })
+  expect(result.state).toBe(true)
+  expect(post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+    data: { ac: 'restart', info_hash: 'sample-failed-task' },
+    credentials: 'include',
+  })
+})
+
+it('returns the server rejection message when a task cannot restart', async () => {
+  const { client } = createClient(vi.fn(), vi.fn().mockImplementation(() => jsonResponse({ state: false, error_msg: '示例任务无法重试' })))
+  await expect(client.postOfflineTaskRestart({ info_hash: 'sample-failed-task' })).resolves.toMatchObject({ state: false, message: '示例任务无法重试' })
+})
+
+it('sets action to verify when the server requires verification', async () => {
+  const { client } = createClient(vi.fn(), vi.fn().mockImplementation(() => jsonResponse({ state: false, errcode: 911, error_msg: '示例：请先通过验证' })))
+  await expect(client.postOfflineTaskRestart({ info_hash: 'sample-failed-task' })).rejects.toMatchObject({ action: 'verify', message: '示例：请先通过验证' })
+})

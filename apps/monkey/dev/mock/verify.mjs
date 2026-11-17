@@ -103,7 +103,7 @@ async function main() {
     const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
     await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '账号', exact: true }).click()
     await settings.getByText('本地演示账户', { exact: true }).waitFor()
-    await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '文件列表', exact: true }).click()
+    await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
     await settings.getByRole('combobox', { name: '加载方式', exact: true }).selectOption('pagination')
     await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
 

@@ -1,10 +1,13 @@
+import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
-import { Button, Empty, NavigationStack, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, Empty, NavigationStack, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
+import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
+import { offlineTaskCategory as category } from './useOfflineTasks'
 
 const categories = [
   { id: 'all', label: '全部' },
@@ -12,20 +15,6 @@ const categories = [
   { id: 'completed', label: '已完成' },
   { id: 'failed', label: '已失败' },
 ] as const satisfies readonly { id: OfflineCategory, label: string }[]
-
-function category(task: OfflineTask): 'active' | 'completed' | 'failed' | 'unknown' {
-  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden')
-    return 'failed'
-  if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
-    return 'unknown'
-  if (task.status === 1 || task.status === 4)
-    return 'active'
-  if (task.status === -1)
-    return 'failed'
-  if (task.status === 2 && (task.move === 0 || task.move === 1 || task.move === 2))
-    return 'completed'
-  return 'unknown'
-}
 
 function label(task: OfflineTask) {
   const state = category(task)
@@ -59,6 +48,7 @@ const OfflineTaskPanel = defineComponent({
     onPage: { type: Function as PropType<(page: number) => Promise<void>>, required: true },
     onCategory: { type: Function as PropType<(category: OfflineCategory) => Promise<void>>, required: true },
     onRemove: { type: Function as PropType<(snapshot: OfflinePage, hashes: readonly string[]) => Promise<boolean>>, required: true },
+    onRetry: { type: Function as PropType<(snapshot: OfflinePage, hash: string) => Promise<boolean>>, required: true },
   },
   emits: {
     create: () => true,
@@ -70,6 +60,8 @@ const OfflineTaskPanel = defineComponent({
     const modal = useModal()
     const tab = computed(() => props.category)
     const selected = ref<OfflineTask | null>(null)
+    const menu = ref<{ hash: string, x: number, y: number }>()
+    const menuTarget = ref<HTMLElement>()
     const scroll = ref<HTMLElement>()
     const id = useId()
     let position = 0
@@ -78,11 +70,62 @@ const OfflineTaskPanel = defineComponent({
     let confirming = false
     const snapshot = computed(() => props.read.kind === 'ready' ? props.read.page : props.read.kind === 'loading' || props.read.kind === 'error' ? props.read.previous : null)
     const items = computed(() => snapshot.value?.tasks ?? [])
+    const locations = useDriveFolderNames(() => props.read.kind !== 'idle')
+    watch(items, (tasks) => {
+      tasks.forEach(task => task.directoryId && locations.resolve(task.directoryId))
+      menu.value = undefined
+    }, { immediate: true })
     const stale = computed(() => props.read.kind === 'error' && props.read.stale)
     const blocked = computed(() => props.busy || stale.value || (props.mutation.kind === 'error' && props.mutation.uncertain))
     const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' && task.status === 2 && task.move === 1 : tab.value === 'failed' && category(task) === 'failed'))
     const size = (value: number | null) => value === null ? '大小未知' : value === 0 ? '0 B' : format.fileSize(value)
     const rate = (value: number | null) => value === null ? '速度暂不可用' : `${value === 0 ? '0 B' : format.fileSize(value)}/s`
+    const directoryName = (cid: string) => locations.folders.get(cid)?.path ?? '查看保存目录'
+    const actions = computed<ActionMenuGroup[]>(() => {
+      const task = items.value.find(task => task.hash === menu.value?.hash)
+      if (!task)
+        return []
+      return [[{
+        id: 'details',
+        label: '查看详情',
+        onSelect: () => details(task),
+      }, {
+        id: 'directory',
+        label: '打开目录',
+        visible: !!task.directoryId,
+        onSelect: () => {
+          if (task.directoryId)
+            emit('openDirectory', task.directoryId)
+        },
+      }, {
+        id: 'retry',
+        label: '重试',
+        visible: category(task) === 'failed',
+        disabled: blocked.value,
+        onSelect: () => retry(task),
+      }], [{
+        id: 'remove',
+        label: '移除任务',
+        tone: 'destructive',
+        disabled: blocked.value,
+        onSelect: () => remove([task]),
+      }]]
+    })
+
+    function openMenu(task: OfflineTask, event: MouseEvent) {
+      if (!(event.currentTarget instanceof HTMLElement))
+        return
+      const rect = event.currentTarget.getBoundingClientRect()
+      menuTarget.value = event.currentTarget.closest<HTMLElement>('[data-ui-modal-root]') ?? undefined
+      menu.value = { hash: task.hash, x: rect.right, y: rect.bottom }
+    }
+
+    async function retry(task: OfflineTask) {
+      const page = snapshot.value
+      if (!page || blocked.value)
+        return
+      await props.onRetry(page, task.hash)
+    }
 
     watch([() => snapshot.value?.category, () => snapshot.value?.page], () => {
       position = 0
@@ -202,9 +245,10 @@ const OfflineTaskPanel = defineComponent({
         ['完成进度', (task.displayPercent ?? task.percent) === null ? '暂不可用' : `${task.displayPercent ?? task.percent}%`],
         ['下载速度', rate(task.rate)],
         ['大小', size(task.size)],
-        ['目录 ID', task.directoryId ?? '未提供'],
+        ['保存位置', directory ? directoryName(directory) : '未提供'],
       ]
       const raw: [string, string | number | null][] = [
+        ['目录 ID', task.directoryId],
         ['status', task.status],
         ['move', task.move],
         ['display_status', task.displayStatus],
@@ -249,6 +293,7 @@ const OfflineTaskPanel = defineComponent({
             </dl>
             <p class="mt-3">时间、peers 和 left_time 的单位或含义尚未确认，以上保留原始值。</p>
           </details>
+          {category(task) === 'failed' && <Button color="primary" variant="soft" size="sm" class="self-start sm:rounded-lg" disabled={blocked.value} onClick={() => retry(task)}>重试</Button>}
           <Button color="error" variant="ghost" size="sm" class="self-start sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除任务</Button>
         </section>
       )
@@ -266,9 +311,12 @@ const OfflineTaskPanel = defineComponent({
                 <button type="button" data-app-offline-detail={task.hash} class="hover:text-primary focus-visible:outline-primary min-w-0 text-left text-sm font-medium" aria-label={task.name} onClick={() => details(task)}><FileName name={task.name} lines={2} /></button>
                 <span class="ui-text-muted text-xs">{label(task)}</span>
               </div>
-              {directory && <button type="button" class="ui-text-muted hover:text-primary text-left text-xs break-all" onClick={() => emit('openDirectory', directory)}>{`目录 ID ${directory}`}</button>}
+              {directory && <button type="button" class="ui-text-muted hover:text-primary focus-visible:outline-primary block max-w-full truncate text-left text-xs" title={directoryName(directory)} onClick={() => emit('openDirectory', directory)}>{directoryName(directory)}</button>}
             </div>
             <span class="ui-text-muted flex min-h-8 shrink-0 items-center text-right text-xs tabular-nums">{size(task.size)}</span>
+            <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted shrink-0" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
+              <Icon name={I.MORE} size="sm" aria-hidden="true" />
+            </Button>
           </div>
           {state === 'active' && task.status === 1 && progress !== null && <progress class="progress progress-primary mt-2 w-full" aria-label={`${task.name} 下载进度`} value={progress} max={100} />}
           {state === 'active' && task.status === 1 && (
@@ -279,12 +327,12 @@ const OfflineTaskPanel = defineComponent({
           )}
           {state === 'active' && task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
           {state === 'completed' && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
-          {state === 'failed' && <p class="text-error mt-1 text-xs break-all">{task.statusText ?? '未提供失败原因。'}</p>}
+          {state === 'failed' && <p class="text-error mt-1 text-xs break-all">{task.statusText ?? '服务器未提供失败原因，可重试。'}</p>}
           {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">暂时无法识别任务状态。</p>}
-          {state !== 'completed' && (
+          {(state === 'failed' || (state === 'completed' && directory)) && (
             <div class="mt-2 flex flex-wrap gap-2">
-              <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={() => details(task)}>查看详情</Button>
-              <Button variant="ghost" color="error" size="sm" class="sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除</Button>
+              {state === 'failed' && <Button color="primary" variant="soft" size="sm" class="sm:rounded-lg" disabled={blocked.value} onClick={() => retry(task)}>重试</Button>}
+              {state === 'completed' && directory && <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={() => emit('openDirectory', directory)}>打开目录</Button>}
             </div>
           )}
         </article>
@@ -392,6 +440,17 @@ const OfflineTaskPanel = defineComponent({
             actions: !selected.value && snapshot.value ? pagination : undefined,
           }}
         </NavigationStack>
+        <ActionMenu
+          to={menuTarget.value}
+          aria-label="离线任务操作"
+          open={!!menu.value}
+          position={menu.value ?? { x: 0, y: 0 }}
+          groups={actions.value}
+          onUpdate:open={(open) => {
+            if (!open)
+              menu.value = undefined
+          }}
+        />
       </div>
     )
   },

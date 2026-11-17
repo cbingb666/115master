@@ -158,6 +158,19 @@ export class OfflineApiClient extends BaseApiClient {
     )
   }
 
+  /** 重试已有离线任务，不删除任务或重新提交来源链接。 */
+  async postOfflineTaskRestart(data: Req.OfflineTaskRestart): Promise<Drive115Response<Res.OfflineTaskRestart>> {
+    return this.handle<Res.OfflineTaskRestart>(
+      this.fetchRequest.post(
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
+        {
+          data: { ...data, ac: 'restart' },
+          credentials: 'include',
+        },
+      ).then(r => r.json()),
+    )
+  }
+
   /** 删除离线任务 */
   async postOfflineTaskDel(data: Req.OfflineTaskDel): Promise<Drive115Response<Res.OfflineTaskDel>> {
     return this.handle<Res.OfflineTaskDel>(

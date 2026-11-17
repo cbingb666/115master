@@ -25,6 +25,7 @@ import { scrollbar } from '../Scrollbar/Scrollbar'
 import { useSheetGesture } from '../Surface/useSheetGesture'
 
 export type DialogSize = 'md' | 'lg' | 'xl' | 'full'
+export type DialogMaterial = 'panel' | 'canvas'
 export type DialogCloseReason
   = | 'confirm'
     | 'cancel'
@@ -62,6 +63,10 @@ const props = {
   size: {
     type: String as PropType<DialogSize>,
     default: 'md',
+  },
+  material: {
+    type: String as PropType<DialogMaterial>,
+    default: 'panel',
   },
   /** Fade the fixed header and actions into the scrolling content. */
   immersive: {
@@ -207,7 +212,7 @@ export const Dialog = defineComponent({
         {(options: { interactive: boolean }) => (
           <div
             ref={panel}
-            class={['ui-dialog__panel', 'ui-surface-panel']}
+            class={['ui-dialog__panel', props.material === 'canvas' ? 'ui-surface-canvas' : 'ui-surface-panel']}
             style={props.immersive && props.inset
               ? {
                   '--ui-dialog-header-height': `${top.height.value}px`,

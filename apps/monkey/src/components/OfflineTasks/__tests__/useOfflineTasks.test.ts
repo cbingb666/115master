@@ -1,4 +1,5 @@
 import type { OfflinePage } from '../useOfflineTasks'
+import { Core } from '@115master/drive115'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { useOfflineTasks } from '../useOfflineTasks'
@@ -46,6 +47,7 @@ function setup() {
     getOfflineTaskLists: vi.fn(async (_input?: { page?: number, stat?: 9 | 11 | 12 }): Promise<unknown> => page()),
     getOfflineSpace: vi.fn(async (): Promise<unknown> => ({ state: true, sign: 'sample-sign', time: 1700000000 })),
     postOfflineTaskDel: vi.fn(async (_input: { [key: `hash[${number}]`]: string, sign: string, time: number, flag?: 0 | 1 }): Promise<unknown> => ({ state: true })),
+    postOfflineTaskRestart: vi.fn(async (_input: { info_hash: string }): Promise<unknown> => ({ state: true })),
   }
   const scope = effectScope()
   scopes.push(scope)
@@ -398,4 +400,100 @@ it.each(['retry', 'refresh'])('recovers with %s when reloading a reduced last pa
     await center.refresh()
   }
   expect((await loaded(center)).page).toBe(2)
+})
+
+async function failedTask(center: ReturnType<typeof setup>) {
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [task('failed-task', -1)]))
+  await center.setCategory('failed')
+  return loaded(center)
+}
+
+it('restarts the existing failed task without removing it or resubmitting its source', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(1, [], 0), count: 0 })
+  expect(await center.retry(snapshot, 'failed-task')).toBe(true)
+  expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledExactlyOnceWith({ info_hash: 'failed-task' })
+  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
+  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
+  expect((await loaded(center)).tasks).toEqual([])
+  expect(center.notice.value).toContain('进行中')
+})
+
+it('rejects retrying active tasks, missing hashes and stale page snapshots', async () => {
+  const center = setup()
+  const active = await loaded(center)
+  expect(await center.retry(active, 'sample-hash')).toBe(false)
+  const failed = await failedTask(center)
+  expect(await center.retry(failed, 'absent-task')).toBe(false)
+  await center.refresh()
+  expect(await center.retry(failed, 'failed-task')).toBe(false)
+  expect(center.offline.postOfflineTaskRestart).not.toHaveBeenCalled()
+})
+
+it('blocks overlapping retries and category changes until the request and reload finish', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  const response = deferred<unknown>()
+  center.offline.postOfflineTaskRestart.mockReturnValueOnce(response.promise)
+  const first = center.retry(snapshot, 'failed-task')
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  await center.setCategory('all')
+  expect(center.category.value).toBe('failed')
+  expect(center.busy.value).toBe(true)
+  response.resolve({ state: true })
+  await first
+  expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledOnce()
+})
+
+it('allows another retry after server rejection and requires a refresh after a network error', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  center.offline.postOfflineTaskRestart.mockResolvedValueOnce({ state: false, message: '示例重试被拒绝' })
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  expect(center.mutation.value).toEqual({ kind: 'error', uncertain: false, message: '示例重试被拒绝' })
+  center.offline.postOfflineTaskRestart.mockRejectedValueOnce(new Error('示例连接中断'))
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: true })
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledTimes(2)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [task('failed-task', -1)]))
+  await center.refresh()
+  expect(await center.retry(await loaded(center), 'failed-task')).toBe(true)
+})
+
+it('blocks retries after reopening until the pending request finishes, and ignores responses for a previous account', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  const response = deferred<unknown>()
+  center.offline.postOfflineTaskRestart.mockReturnValueOnce(response.promise)
+  const first = center.retry(snapshot, 'failed-task')
+  center.enabled.value = false
+  center.enabled.value = true
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  center.account.value = 'other-account'
+  response.resolve({ state: true })
+  expect(await first).toBe(false)
+  expect(center.notice.value).toBe('')
+  expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledOnce()
+})
+
+it('marks the page stale when retry succeeds but the reload fails', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例刷新失败'))
+  expect(await center.retry(snapshot, 'failed-task')).toBe(true)
+  expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot })
+  expect(center.notice.value).toContain('列表尚未更新')
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+})
+
+it('allows another retry after a verification error and keeps the server message', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  center.offline.postOfflineTaskRestart.mockRejectedValueOnce(new Core.Drive115Error('示例：请先通过人机验证', Core.Drive115ErrorCode.CaptchaRequired))
+  expect(await center.retry(snapshot, 'failed-task')).toBe(false)
+  expect(center.mutation.value).toEqual({ kind: 'error', uncertain: false, message: '示例：请先通过人机验证' })
+  expect(await center.retry(snapshot, 'failed-task')).toBe(true)
 })

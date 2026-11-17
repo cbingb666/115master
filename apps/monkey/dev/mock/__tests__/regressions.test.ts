@@ -199,3 +199,21 @@ describe('本地网盘公开接口回归', () => {
     expect((await api.file.getFileInfo({ cid: '203' })).data.utime).toBe(movedAt.getTime() / 1000)
   })
 })
+
+it('重试保留原任务与保存目录并更新到进行中，不新增文件或任务', async () => {
+  const world = createMockWorld()
+  const api = createMockDrive115(world)
+  const tasks = await api.offline.getOfflineTaskLists({ stat: 9 })
+  const failed = tasks.tasks[0]
+  if (!failed)
+    throw new Error('缺少失败演示任务')
+  const count = world.offline.size
+  const files = world.nodes.size
+  const result = await api.offline.postOfflineTaskRestart({ info_hash: failed.info_hash })
+  expect(result.state).toBe(true)
+  expect(world.offline.size).toBe(count)
+  expect(world.nodes.size).toBe(files)
+  expect((await api.offline.getOfflineTaskLists({ stat: 9 })).tasks).toEqual([])
+  expect((await api.offline.getOfflineTaskLists({ stat: 12 })).tasks).toContainEqual(expect.objectContaining({ info_hash: failed.info_hash, file_id: failed.file_id, status: 1, percentDone: 0 }))
+  expect(await api.offline.postOfflineTaskRestart({ info_hash: 'missing-task' })).toMatchObject({ state: false })
+})

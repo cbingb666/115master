@@ -90,6 +90,7 @@ export const PreferencesDialog = defineComponent({
         open={state.visible.value}
         label={title.value}
         size="lg"
+        material={desktop.value ? 'canvas' : 'panel'}
         inset={false}
         onUpdate:open={update}
         onClosed={closed}

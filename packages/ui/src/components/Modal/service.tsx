@@ -5,6 +5,7 @@ import type {
 import type { ButtonColor } from '../Button/Button'
 import type {
   DialogCloseReason,
+  DialogMaterial,
   DialogSize,
 } from '../Dialog/Dialog'
 import type { DrawerPlacement, DrawerSize } from '../Drawer/Drawer'
@@ -56,6 +57,7 @@ export interface DialogOptions {
   showCancel?: boolean
   confirmOnEnter?: boolean
   size?: DialogSize
+  material?: DialogMaterial
   /** Fades the fixed header and footer into the content. Defaults to true. */
   immersive?: boolean
   /** Automatically reserves content space; disable for layouts that own their spacing. */
@@ -704,6 +706,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
         open={entry.open}
         label={options.label}
         size={options.size}
+        material={options.material}
         immersive={immersive}
         inset={options.inset}
         closeOnEscape={closeOnEscape}
