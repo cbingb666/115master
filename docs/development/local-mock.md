@@ -26,6 +26,8 @@
 
 视频深链为 `/#/video/mock-video`。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查。可在命令后追加服务 URL；系统 Chromium 可通过 `CHROME_PATH` 指定。
 
+用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片预览、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
+
 ## 演示范围与素材
 
 本地演示提供原画播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。MP4 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。其余格式和文件清单通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。
