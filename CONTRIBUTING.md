@@ -49,7 +49,7 @@ pnpm analyze          # 构建分析
 
 ## 验证
 
-本地验证的触发条件、范围和 skill 入口见[验证指引](AGENTS.md#验证)。
+本地验证的触发条件和范围见[验证指引](AGENTS.md#验证)。
 
 需要分析单测覆盖情况时，可运行 `pnpm test:coverage`，在相应包的 `coverage/` 目录查看报告。
 

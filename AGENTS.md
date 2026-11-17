@@ -4,10 +4,8 @@
 
 - 禁止在代码、测试、示例和日志中写入真实用户的隐私数据，包括个人信息、Cookie、访问令牌和密码；测试与示例使用虚构或脱敏数据。
 - 先定位需求对应的行为或界面状态，阅读相关实现与测试。有影响验收结果的歧义时才询问。
-- UI 改动按相关主题阅读 [UI/UX 设计原则](docs/agents/ui-ux-principles.md)。
 - 涉及主题、颜色、尺寸、材质、动效或层叠时，按 [Design Token 规范](docs/agents/design-tokens.md)选择和扩展现有样式。
-- 面向用户的界面和文档遵循[界面文案原则](docs/agents/ui-ux-principles.md#界面文案)。
-- 是否验证及验证层次按下文「验证」决定，具体流程使用对应 skill。
+- 是否验证及验证层次按下文「验证」决定。
 - 按需读取改动涉及的包及其受影响消费者的指引、源码和测试，不预读所有文档。
 - 同一任务复用已准备的 workspace 构建产物和开发服务；使用 Turbo 构建缓存或已有 watch build。
 
@@ -15,18 +13,10 @@
 
 - 范围明确、影响局部且有把握的小改可直接交付，不自动追加检查或测试；存在明确行为风险或不确定性时，自动选择能发现该问题的最小定向验证。
 - 用户指定的目标、环境和检查方式优先；未指定时，定向验证针对当前任务改动，完整验证默认全仓。各层独立，不逐级累加；共享机制变化考虑相关消费者，不自动扩至整包。
-- 整包或全仓全量 Story 矩阵、跨层完整验证须由用户明确请求。执行前说明范围和命令，已有授权不重复确认；自动选用 skill 不扩大授权。
+- 整包或全仓全量 Story 矩阵、跨层完整验证须由用户明确请求。执行前说明范围和命令，已有授权不重复确认。
 - 复用源码、依赖、配置和环境未变的通过结果；用户要求重跑时禁用对应任务缓存。验收行为与明确风险已有证据后停止追加检查。
 - 失败时定位原因，修复原修改任务内的问题后重跑受影响项；独立验证不顺带修改产品代码，只读或仅运行请求不新增测试。继续执行不受阻的已请求检查。
 - 交付说明实际执行或复用的结果，区分通过、失败、不适用和未执行；未验证不声称通过。
-
-| 验证对象 | 操作流程 |
-| --- | --- |
-| lint、类型、文档 | [verify-static](.agents/skills/verify-static/SKILL.md) |
-| 逻辑、缺陷回归 | [verify-behavior](.agents/skills/verify-behavior/SKILL.md) |
-| 视觉、交互、Story | [verify-ui](.agents/skills/verify-ui/SKILL.md) |
-| 生产或 Storybook 构建 | [verify-build](.agents/skills/verify-build/SKILL.md) |
-| 跨层完整验证 | [verify-full](.agents/skills/verify-full/SKILL.md) |
 
 ## Subagent 协作
 
@@ -66,7 +56,6 @@ pnpm storybook:monkey               # Monkey 集成，6007
 | `packages/tsconfig`：共享 TypeScript 配置 | [AGENTS.md](packages/tsconfig/AGENTS.md) |
 | `packages/eslint-config`：共享 ESLint 配置 | [AGENTS.md](packages/eslint-config/AGENTS.md) |
 
-- 修改或新增 Story 时读 [组件 Stories 规范](docs/agents/component-stories.md)；验证操作见 [verify-ui](.agents/skills/verify-ui/SKILL.md)。
 - 处理 issue 时使用 [GitHub Issues](https://github.com/cbingb666/115master/issues)，一个问题一个 issue；新建前检索已有记录，避免重复。缺陷记录包含复现步骤、实际与预期行为、相关证据和验收条件。
 
 ## 自动约束
