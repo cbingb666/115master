@@ -16,6 +16,18 @@
 
 </div>
 
+115Master 为 115 网盘提供独立文件管理界面、在线播放器和官方页面增强功能。
+
+## 安装
+
+1. 使用 `Chrome 130+` 或 `115Browser 35+` 浏览器。
+
+2. 安装 [Tampermonkey v5.3.3+](https://www.tampermonkey.net/) 或 [ScriptCat](https://github.com/scriptscat/scriptcat/blob/main/README_zh-CN.md#-%E5%AE%89%E8%A3%85%E6%89%A9%E5%B1%95)。
+
+3. 开启 [浏览器扩展开发者模式](https://www.tampermonkey.net/faq.php#Q209)。
+
+4. 安装 [115Master](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)。
+
 ## 功能
 
 ### XPlayer
@@ -24,7 +36,7 @@
 
 - Ultra 画质
 - 悬停与拖拽预览
-- 多播放核心与自动回退，详见[播放格式](#xplayer-播放格式)
+- 支持多种视频格式，详见[播放格式](#xplayer-播放格式)
 - 倍速播放、画中画与色彩调整
 - [IINA](https://iina.io/) 播放
 - 播放列表与自动连播
@@ -66,29 +78,9 @@
 
 ### MCP
 
-通过 MCP 将 115 网盘接入 AI 助手。支持独立网页登录，或经授权获取浏览器中已登录 115 的登录态（Cookies）。
+将 115 网盘接入 AI 助手，通过对话管理文件和离线任务。
 
 安装与使用详见 [MCP 文档](packages/mcp/README.md)。
-
-## 本地调试 MASTER 页面
-
-运行 `pnpm dev:mock`，在普通浏览器打开终端显示的本地地址。无需登录 115 或安装用户脚本。命令复用 workspace 构建缓存，并启动真实 MASTER 路由、页面和上传队列。
-
-默认提供虚构账户、文件树、标签和回收站。`视频与字幕` 目录包含本地视频与字幕，`图片` 目录包含演示图片，`分页示例` 目录包含 125 个文件。文件操作和模拟上传只改变当前页面的数据。刷新页面恢复初始数据，`?reset=1` 同时重置偏好设置。上传名称以 `[fail]` 开头时首次模拟失败，可点击重试。
-
-通过 URL 查询参数选择场景。
-
-| 参数                | 行为                                   |
-| ------------------- | -------------------------------------- |
-| `?scenario=default` | 默认账户和文件树                       |
-| `?scenario=empty`   | 空文件树和标签                         |
-| `?scenario=slow`    | API 延迟 1.2 秒                        |
-| `?scenario=error`   | 文件列表返回可重试错误                 |
-| `?scenario=expired` | 会话失效并显示本地登录页，无需真实凭据 |
-
-视频深链为 `/#/video/mock-video`。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查。可在命令后追加服务 URL；系统 Chromium 可通过 `CHROME_PATH` 指定。
-
-本地演示提供原画播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。视频复用仓库 [FFmpeg 测试生成脚本](apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本，图片和字幕由本地文件提供。
 
 ## XPlayer 播放格式
 
@@ -104,31 +96,7 @@
 | ISO（蓝光/DVD）     | 支持未加密镜像，默认播放最长的可用标题。暂不支持标题选择、光盘菜单、BD-J 或解密。 |
 | 其他格式（如 WebM） | 取决于浏览器原生支持                                                              |
 
-原画播放回退链条：首选核心（可在偏好设置中指定） → 格式对应的可用核心 → HLS 转码源（如有）。不适用或已尝试的核心会跳过。
-
-## 安装
-
-1. 使用 `Chrome 130+` 或 `115Browser 35+` 浏览器。
-
-2. 安装 [Tampermonkey v5.3.3+](https://www.tampermonkey.net/) 或 [ScriptCat](https://github.com/scriptscat/scriptcat/blob/main/README_zh-CN.md#-%E5%AE%89%E8%A3%85%E6%89%A9%E5%B1%95)。
-
-3. 开启 [浏览器扩展开发者模式](https://www.tampermonkey.net/faq.php#Q209)。
-
-4. 安装 [115Master](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)。
-
-## 开放功能
-
-支持其他插件或应用通过 URL 唤起 115Master 的播放器
-
-**示例:**
-
-`https://115.com/web/lixian/master/video/?pick_code=${pick_code}`
-
-**参数:**
-
-| Query     | Required | Description |
-| --------- | -------- | ----------- |
-| pick_code | 是       | 文件提取码  |
+原画无法播放时，播放器会自动尝试其他播放方式；如果有可用的转码视频，也会尝试转码播放。
 
 ## 常见问题
 
@@ -136,7 +104,9 @@
 
 ## 贡献
 
-欢迎贡献代码！请查阅 [CONTRIBUTING.md](CONTRIBUTING.md) 了解开发环境搭建和工作流程。
+欢迎贡献代码！开发环境搭建、本地调试和工作流程见[贡献指南](CONTRIBUTING.md)。
+
+其他插件或应用接入播放器，见 [URL 唤起说明](docs/integrations/player.md)。
 
 ## 鸣谢
 
