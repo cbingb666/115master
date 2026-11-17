@@ -25,4 +25,3 @@ Vue 3 + Vite + `vite-plugin-monkey` 用户脚本。代码使用 Vue SFC 与 TSX�
 
 - 从根目录运行 `pnpm dev`；同一任务复用已有服务，以启动输出的实际 URL 为准。需要固定端口时使用 `BRANCH_PORT=5260 pnpm dev`。
 - 开发页面与源码不一致时，先检查该服务实际返回的模块；确认监听或转换缓存失效后再重启。
-- 按仓库[验证指引](../../AGENTS.md#验证)确定所需检查。
