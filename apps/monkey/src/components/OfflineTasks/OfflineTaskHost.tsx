@@ -1,4 +1,4 @@
-import { Dialog, Drawer } from '@115master/ui'
+import { Drawer } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,7 +17,7 @@ export default defineComponent({
     const route = useRoute()
     const user = useUserAqStore()
     const account = computed(() => String(user.state?.data?.uid ?? ''))
-    const desktop = useMediaQuery('(min-width: 640px)')
+    const desktop = useMediaQuery('(min-width: 40rem)')
     const creating = ref(false)
     const action = useCloudDownloadAction()
     const tasks = useOfflineTasks({ account, enabled: offlineTasksOpen, offline: drive115.offline })
@@ -59,45 +59,33 @@ export default defineComponent({
     }
 
     const update = (open: boolean) => offlineTasksOpen.value = open
-    const panel = () => (
-      <OfflineTaskPanel
-        key={account.value}
-        category={tasks.category.value}
-        read={tasks.read.value}
-        mutation={tasks.mutation.value}
-        busy={tasks.busy.value || creating.value}
-        creating={creating.value}
-        notice={tasks.notice.value}
-        onRefresh={tasks.refresh}
-        onPage={tasks.goToPage}
-        onCategory={tasks.setCategory}
-        onRemove={tasks.remove}
-        onRetry={tasks.retry}
-        onCreate={create}
-        onOpenDirectory={(cid) => {
-          offlineTasksOpen.value = false
-          void router.push(`/drive/${cid}`)
-        }}
-        onClose={() => update(false)}
-        onLogin={() => {
-          update(false)
-          showLogin('请登录后查看离线任务')
-        }}
-      />
+    return () => (
+      <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+        <OfflineTaskPanel
+          key={account.value}
+          category={tasks.category.value}
+          read={tasks.read.value}
+          mutation={tasks.mutation.value}
+          busy={tasks.busy.value || creating.value}
+          creating={creating.value}
+          notice={tasks.notice.value}
+          onRefresh={tasks.refresh}
+          onPage={tasks.goToPage}
+          onCategory={tasks.setCategory}
+          onRemove={tasks.remove}
+          onRetry={tasks.retry}
+          onCreate={create}
+          onOpenDirectory={(cid) => {
+            offlineTasksOpen.value = false
+            void router.push(`/drive/${cid}`)
+          }}
+          onClose={() => update(false)}
+          onLogin={() => {
+            update(false)
+            showLogin('请登录后查看离线任务')
+          }}
+        />
+      </Drawer>
     )
-
-    return () => desktop.value
-      ? (
-          <Drawer open={offlineTasksOpen.value} label="离线任务中心" placement="end" size="md" onUpdate:open={update}>
-            {panel()}
-          </Drawer>
-        )
-      : (
-          <Dialog open={offlineTasksOpen.value} label="离线任务" size="lg" inset={false} onUpdate:open={update}>
-            <div class="flex h-144 max-h-[calc(100dvh-1rem)] min-h-0 flex-col">
-              {panel()}
-            </div>
-          </Dialog>
-        )
   },
 })

@@ -78,6 +78,10 @@ const OfflineTaskPanel = defineComponent({
     const stale = computed(() => props.read.kind === 'error' && props.read.stale)
     const blocked = computed(() => props.busy || stale.value || (props.mutation.kind === 'error' && props.mutation.uncertain))
     const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' && task.status === 2 && task.move === 1 : tab.value === 'failed' && category(task) === 'failed'))
+    const paginated = computed(() => {
+      const page = snapshot.value
+      return page && (page.page > 1 || page.pageCount === null || page.pageCount > 1) ? page : null
+    })
     const size = (value: number | null) => value === null ? '大小未知' : value === 0 ? '0 B' : format.fileSize(value)
     const rate = (value: number | null) => value === null ? '速度暂不可用' : `${value === 0 ? '0 B' : format.fileSize(value)}/s`
     const directoryName = (cid: string) => locations.folders.get(cid)?.path ?? '查看保存目录'
@@ -211,8 +215,8 @@ const OfflineTaskPanel = defineComponent({
       if (props.mutation.kind === 'pending')
         return
       void props.onCategory(categories[target].id)
-      position = 0
-      ;(event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
     }
 
     function feedback() {
@@ -340,7 +344,7 @@ const OfflineTaskPanel = defineComponent({
     }
 
     function pagination() {
-      const page = snapshot.value
+      const page = paginated.value
       if (!page)
         return null
       return (
@@ -351,14 +355,13 @@ const OfflineTaskPanel = defineComponent({
             <Button variant="ghost" size="sm" class="sm:rounded-lg" disabled={props.busy || page.pageCount === null || page.page >= page.pageCount} onClick={() => props.onPage(page.page + 1)}>下一页</Button>
           </div>
           {page.pageCount === null && <p class="ui-text-muted text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
-          {(tab.value === 'completed' || tab.value === 'failed') && <Button variant="ghost" color="error" size="sm" class="self-end sm:rounded-lg" disabled={blocked.value || !batch.value.length} onClick={() => remove(batch.value, true)}>{tab.value === 'completed' ? '移除本页已转存任务' : '移除本页已失败任务'}</Button>}
         </nav>
       )
     }
 
     return () => (
       <div class="app-offline-tasks flex min-h-0 flex-1 flex-col">
-        <header class="flex flex-none items-center gap-2 px-5 pt-3 pb-1">
+        <header class="flex flex-none items-center gap-2 px-5 pb-1 sm:pt-3">
           {selected.value && (
             <Button variant="ghost" shape="circle" size="md" class="-ml-2" aria-label="返回离线任务" onClick={back}>
               <Icon name={I.LEFT} size="sm" aria-hidden="true" />
@@ -394,7 +397,7 @@ const OfflineTaskPanel = defineComponent({
               : (
                   <section class="flex min-h-0 flex-col gap-4" aria-label="离线任务列表" aria-busy={props.busy}>
                     <div class="ui-z-raised sticky top-0 -mx-5 -mt-5 bg-[var(--ui-surface-bg,var(--color-base-100))] px-5 pt-5">
-                      <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-2 rounded-xl sm:grid-cols-4" role="tablist" aria-label="任务状态">
+                      <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
                         {categories.map((option, index) => (
                           <button
                             key={option.id}
@@ -403,16 +406,11 @@ const OfflineTaskPanel = defineComponent({
                             role="tab"
                             aria-selected={tab.value === option.id}
                             aria-controls={`${id}-panel`}
+                            tabindex={tab.value === option.id ? 0 : -1}
                             disabled={props.mutation.kind === 'pending'}
-                            class={['tab min-w-0 gap-1 rounded-lg px-1 text-xs sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 text-primary font-medium' : 'ui-text-muted hover:text-base-content']}
+                            class={['tab min-w-0 rounded-lg px-1 text-xs whitespace-nowrap sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
                             onKeydown={event => navigate(event, index)}
-                            onClick={() => {
-                              void props.onCategory(option.id)
-                              position = 0
-                              const target = scroll.value?.closest<HTMLElement>('.ui-navigation-stack__content')
-                              if (target)
-                                target.scrollTop = 0
-                            }}
+                            onClick={() => props.onCategory(option.id)}
                           >
                             {option.label}
                           </button>
@@ -437,7 +435,18 @@ const OfflineTaskPanel = defineComponent({
                     </div>
                   </section>
                 ),
-            actions: !selected.value && snapshot.value ? pagination : undefined,
+            actions: !selected.value && (paginated.value || batch.value.length)
+              ? () => (
+                  <>
+                    {pagination()}
+                    {!!batch.value.length && (
+                      <Button variant="ghost" color="error" size="sm" class="sm:rounded-lg" disabled={blocked.value} onClick={() => remove(batch.value, true)}>
+                        {tab.value === 'completed' ? '移除本页已转存任务' : '移除本页已失败任务'}
+                      </Button>
+                    )}
+                  </>
+                )
+              : undefined,
           }}
         </NavigationStack>
         <ActionMenu
