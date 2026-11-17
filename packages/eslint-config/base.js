@@ -15,7 +15,7 @@ export const baseConfig = antfu({
     'no-console': 'off',
     'no-restricted-syntax': ['error', 'TSEnumDeclaration[const=true]', 'TSExportAssignment', {
       selector: 'ExportAllDeclaration[exported=null]',
-      message: '显式列出导出成员，或使用 export * as namespace；参见 .agents/STYLE_GUIDE.md 的模块导出规范。',
+      message: '显式列出导出成员，或使用 export * as namespace。',
     }],
     /** 使用数字属性而不是数字方法 */
     'unicorn/prefer-number-properties': 'off',
