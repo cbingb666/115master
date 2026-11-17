@@ -28,6 +28,8 @@ pnpm build
 
 无需登录 115 或安装用户脚本的本地开发方式，见[本地调试 MASTER 页面](docs/development/local-mock.md)。其中包含演示数据、场景参数、浏览器冒烟检查和素材生成说明。
 
+使用已有 MCP 会话验证真实账号，见[用 Playwright 测试真实 115Master 文件页](docs/development/playwright-115.md)。
+
 ## libmedia 播放内核
 
 播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。

@@ -1,21 +1,25 @@
+import type { SessionFormat } from './runtime/sessionStore.ts'
 import type { Session } from './session.ts'
 import { join, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { Core } from '@115master/drive115'
 import { findRequestControlError, publicError } from './results.ts'
+import { sessionSnapshotFilename } from './runtime/sessionStore.ts'
 
 const singleLine = (value: string) => stripVTControlCharacters(value).replace(/[\r\n\t]/g, ' ')
 
-export async function cliStatus(session: Pick<Session, 'status'>, options: { dataDir: string, json: boolean }) {
+export async function cliStatus(session: Pick<Session, 'status'>, options: { dataDir: string, sessionFormat?: SessionFormat, json: boolean }) {
   const directory = resolve(options.dataDir)
+  const format = options.sessionFormat ?? 'plain'
+  const formatArg = format === 'encrypted' ? ' --session-format encrypted' : ''
   const location = [
     `  数据目录  ${singleLine(directory)}`,
-    `  凭据文件  ${singleLine(join(directory, 'cookies.json'))}`,
+    `  凭据文件  ${singleLine(join(directory, sessionSnapshotFilename(format)))}`,
   ]
   const loginHint = [
     '登录方式：',
-    '  115master-mcp login --method page     打开独立登录页',
-    '  115master-mcp login --method bridge   导入浏览器登录态',
+    `  115master-mcp login --method page${formatArg}     打开独立登录页`,
+    `  115master-mcp login --method bridge${formatArg}   导入浏览器登录态`,
     '如使用自定义目录，请为登录命令添加相同的 --data-dir。',
   ]
   try {
@@ -49,7 +53,7 @@ export async function cliStatus(session: Pick<Session, 'status'>, options: { dat
       ...(deferred
         ? [control?.phase === 'verify' ? '请在 MCP 客户端调用 auth_verify 完成安全验证。' : control?.phase === 'relogin' ? '请重新登录以恢复会话。' : '请等待冷却结束；可使用 request_status 查询本地状态。']
         : status.authenticated
-          ? ['可在 MCP 客户端中调用工具；客户端需使用相同的数据目录。']
+          ? ['可在 MCP 客户端中调用工具。客户端需使用相同的数据目录和快照格式。']
           : loginHint),
     ]
     return { output: `${lines.join('\n')}\n`, exitCode: 0 }

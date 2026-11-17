@@ -1,10 +1,11 @@
+import type { SessionFormat, SessionStore } from './runtime/sessionStore.ts'
 import { Crypto115, Drive115 } from '@115master/drive115'
 import { CookieJar } from 'tough-cookie'
 import { findRequestControlError } from './results.ts'
 import { NodeRequest } from './runtime/nodeRequest.ts'
 import { RequestControl, runWithBusinessRevision } from './runtime/requestControl.ts'
 import { SerialQueue } from './runtime/serialQueue.ts'
-import { SessionStore, SessionWriteCancelledError } from './runtime/sessionStore.ts'
+import { createSessionStore, SessionWriteCancelledError } from './runtime/sessionStore.ts'
 
 export interface SessionStatus {
   authenticated: boolean | null
@@ -37,8 +38,8 @@ export class Session {
   drive: Drive115
   private readonly queue = new SerialQueue()
 
-  constructor(readonly dataDir: string) {
-    this.store = new SessionStore(dataDir)
+  constructor(readonly dataDir: string, format: SessionFormat = 'plain') {
+    this.store = createSessionStore(dataDir, format)
     this.control = new RequestControl(dataDir)
     this.drive = createDrive(this.jar, undefined, this.control).drive
   }

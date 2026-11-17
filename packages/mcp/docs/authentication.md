@@ -83,6 +83,19 @@ CLI 的 `status` 默认以可读格式显示登录状态、账号 ID、在线验
 
 自动化脚本可使用 `115master-mcp status --json`：成功时保留 `authenticated` 和可选的 `userId` 字段；检查失败时返回经过脱敏的 `error` 对象并以状态码 1 退出。检查完成（包括未登录）以状态码 0 退出，脚本应读取 `authenticated` 判断是否已登录。`--json` 仅用于 `status`，不改变 MCP stdio 协议输出。
 
-Linux 默认数据目录为 `$XDG_DATA_HOME/115master-mcp`，未设置时为 `~/.local/share/115master-mcp`；macOS 为 `~/Library/Application Support/115master-mcp`，Windows 为 `%LOCALAPPDATA%/115master-mcp`。可用 `--data-dir` 指定。Cookie 保存在 `cookies.json`，属于可使用账号的敏感凭据；文件不是加密保险库，POSIX 下目录和文件分别要求 `0700`、`0600`。不要同步或分享该目录。
+## 保存会话快照
 
-同一进程的登录转换串行处理；写入采用锁与原子替换。登录与配对在开始时记录持久化的会话代次，提交时在锁内复查；另一进程完成退出或切换账号后，旧登录不能恢复或覆盖凭据。旧请求的 Cookie 更新也不会覆盖另一进程刚完成的登录或退出。退出后 `cookies.json` 保留不含 Cookie 的空快照，用于撤销仍在处理的请求。不同客户端读取相同目录时，会在下一次工具调用前重新加载凭据。
+`serve`、`login`、`status` 和 `logout` 支持 `--session-format`。使用同一会话的命令和 MCP 客户端应采用相同的格式与数据目录。
+
+- `plain` 是默认格式。MCP 将 Cookie 明文写入 `cookies.json`。
+- `encrypted` 将 Cookie 加密写入 `cookies.enc`，并将密钥保存在系统钥匙串。Linux 需要可访问的 Secret Service。
+
+Linux 的默认数据目录为 `$XDG_DATA_HOME/115master-mcp`，未设置时为 `~/.local/share/115master-mcp`。macOS 的默认目录为 `~/Library/Application Support/115master-mcp`，Windows 为 `%LOCALAPPDATA%/115master-mcp`。加密格式默认使用该目录下的 `playwright` 子目录，以便读取已有的加密快照。用 `--data-dir` 指定其他目录。POSIX 下数据目录和快照文件的权限分别为 `0700` 和 `0600`。请将会话快照保存在自己控制的设备上。
+
+在能访问原数据目录和系统钥匙串的账号下启动 MCP，可直接复用有效的加密快照。
+
+```bash
+115master-mcp serve --session-format encrypted
+```
+
+同一进程按顺序处理登录。写入时加锁，再原子替换快照文件。登录和配对开始时记录会话代次，提交时在锁内复查。另一进程退出或切换账号后，先前发起的登录及 Cookie 更新会停止写入。退出后保留空快照，用于撤销仍在处理的请求。使用同一目录的 MCP 客户端会在下一次工具调用前重新加载凭据。

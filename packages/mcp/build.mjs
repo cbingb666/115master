@@ -11,7 +11,7 @@ async function main() {
     platform: 'node',
     target: 'node22',
     format: 'esm',
-    external: ['@modelcontextprotocol/*', 'tough-cookie'],
+    external: ['@modelcontextprotocol/*', '@napi-rs/keyring', 'tough-cookie'],
     banner: { js: '#!/usr/bin/env node\nimport { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
   }
   if (process.argv.includes('--watch')) {

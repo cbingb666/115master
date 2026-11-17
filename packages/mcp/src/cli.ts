@@ -11,6 +11,7 @@ const help = `115master-mcp [serve|login|status|logout]
 
   --method page|bridge    登录方式（默认 page）
   --data-dir PATH        凭据、上传恢复与下载任务记录目录
+  --session-format plain|encrypted  会话快照格式（默认 plain）
   --upload-root PATH     可上传目录，可重复指定
   --download-root PATH   可下载保存目录，可重复指定
   --read-only            仅提供只读网盘业务工具
@@ -42,6 +43,7 @@ async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     'method': { type: 'string', default: 'page' },
     'data-dir': { type: 'string' },
+    'session-format': { type: 'string', default: 'plain' },
     'upload-root': { type: 'string', multiple: true, default: [] },
     'download-root': { type: 'string', multiple: true, default: [] },
     'read-only': { type: 'boolean', default: false },
@@ -67,9 +69,20 @@ async function main() {
     throw new Error('--method 仅支持 page 或 bridge')
   if (values.json && command !== 'status')
     throw new Error('--json 仅用于 status')
+  const sessionFormat = values['session-format']
+  if (sessionFormat !== 'plain' && sessionFormat !== 'encrypted')
+    throw new BridgeConfigError('--session-format 仅支持 plain 或 encrypted。')
   if (command === 'login' && values.method !== 'bridge' && (values['bridge-host'] !== undefined || values['bridge-port'] !== undefined))
     throw new BridgeConfigError('局域网登录仅支持 bridge，请使用 login --method bridge --bridge-host IPv4。')
-  const app = createApplication({ dataDir: values['data-dir'] || defaultDataDir(), uploadRoots: values['upload-root'], downloadRoots: values['download-root'], readOnly: values['read-only'], bridgeHost: values['bridge-host'], bridgePort: values['bridge-port'] })
+  const app = createApplication({
+    dataDir: values['data-dir'] || defaultDataDir(sessionFormat),
+    sessionFormat,
+    uploadRoots: values['upload-root'],
+    downloadRoots: values['download-root'],
+    readOnly: values['read-only'],
+    bridgeHost: values['bridge-host'],
+    bridgePort: values['bridge-port'],
+  })
   if (command === 'serve') {
     const handle = serveStdio(app.createServer, { onerror: () => process.stderr.write('MCP 协议请求失败。\n') })
     const close = () => {
@@ -81,7 +94,7 @@ async function main() {
     return
   }
   if (command === 'status') {
-    const result = await cliStatus(app.session, { dataDir: app.session.dataDir, json: values.json })
+    const result = await cliStatus(app.session, { dataDir: app.session.dataDir, sessionFormat, json: values.json })
     process.stdout.write(result.output)
     process.exitCode = result.exitCode
     return

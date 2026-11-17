@@ -36,6 +36,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
+    "@napi-rs/keyring": "^2.1.2",
     "tough-cookie": "^6.0.0",
     "zod": "^4.2.0"
   },

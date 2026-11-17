@@ -6,8 +6,10 @@ import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { CookieJar } from 'tough-cookie'
+import { createEncryptedSessionCodec } from './encryptedSessionCodec.ts'
 
 const lockWaitMs = 5000
+export type SessionFormat = 'plain' | 'encrypted'
 
 export class SessionWriteCancelledError extends Error {
   constructor() {
@@ -20,13 +22,19 @@ function assertWriteValid(valid?: () => boolean): void {
     throw new SessionWriteCancelledError()
 }
 
-export function defaultDataDir(): string {
+export function defaultDataDir(format: SessionFormat = 'plain'): string {
+  /** Reuse the original encrypted data directory so existing session keys still match. */
+  const subdir = format === 'encrypted' ? ['115master-mcp', 'playwright'] : ['115master-mcp']
   if (process.platform === 'win32')
-    return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), '115master-mcp')
+    return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), ...subdir)
   if (process.platform === 'darwin')
-    return join(homedir(), 'Library', 'Application Support', '115master-mcp')
+    return join(homedir(), 'Library', 'Application Support', ...subdir)
   const dataHome = process.env.XDG_DATA_HOME
-  return join(dataHome && isAbsolute(dataHome) ? dataHome : join(homedir(), '.local', 'share'), '115master-mcp')
+  return join(dataHome && isAbsolute(dataHome) ? dataHome : join(homedir(), '.local', 'share'), ...subdir)
+}
+
+export function sessionSnapshotFilename(format: SessionFormat): string {
+  return format === 'encrypted' ? 'cookies.enc' : 'cookies.json'
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -54,6 +62,11 @@ interface LoginAttempt {
   epoch: string | undefined
 }
 
+export interface SessionSnapshotCodec {
+  encode: (plaintext: string) => Promise<string>
+  decode: (ciphertext: string) => Promise<string>
+}
+
 function loginEpoch(snapshot?: CookieSnapshot): string | undefined {
   return snapshot?.loginEpoch ?? snapshot?.revision
 }
@@ -74,11 +87,13 @@ export class SessionStore {
   private readonly dir: string
   private readonly cookiePath: string
   private readonly lockPath: string
+  private readonly codec?: SessionSnapshotCodec
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, codec?: SessionSnapshotCodec) {
     this.dir = resolve(dataDir)
-    this.cookiePath = join(this.dir, 'cookies.json')
+    this.cookiePath = join(this.dir, sessionSnapshotFilename(codec ? 'encrypted' : 'plain'))
     this.lockPath = join(this.dir, 'cookies.lock')
+    this.codec = codec
   }
 
   async load(): Promise<CookieJar> {
@@ -164,6 +179,7 @@ export class SessionStore {
   }
 
   private async readSnapshot(): Promise<CookieSnapshot | undefined> {
+    let saved: string
     try {
       await this.checkDirectory()
       const handle = await open(this.cookiePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -172,30 +188,34 @@ export class SessionStore {
         if (!stat.isFile() || (process.platform !== 'win32' && (stat.mode & 0o077) !== 0))
           throw new Error('Invalid cookie file permissions')
 
-        const snapshot: unknown = JSON.parse(await handle.readFile('utf8'))
-        if (!isCookieSnapshot(snapshot))
-          throw new Error('Invalid cookie snapshot')
-        return snapshot
+        saved = await handle.readFile('utf8')
       }
       finally {
         await handle.close()
       }
     }
     catch (error) {
-      if (!hasCode(error, 'ENOENT'))
-        throw error
+      if (hasCode(error, 'ENOENT'))
+        return
+      throw error
     }
+    const snapshot: unknown = JSON.parse(this.codec ? await this.codec.decode(saved) : saved)
+    if (!isCookieSnapshot(snapshot))
+      throw new Error('Invalid cookie snapshot')
+    return snapshot
   }
 
   private async writeSnapshot(jar: CookieJar, valid?: () => boolean, epoch?: string): Promise<string> {
     const { cookies } = await jar.serialize()
     const revision = randomUUID()
     const snapshot: CookieSnapshot = { version: 1, revision, loginEpoch: epoch ?? revision, cookies }
+    const plaintext = JSON.stringify(snapshot)
+    const saved = this.codec ? await this.codec.encode(plaintext) : plaintext
     const tempPath = join(this.dir, `cookies-${revision}.tmp`)
     try {
       const handle = await open(tempPath, 'wx', 0o600)
       try {
-        await handle.writeFile(JSON.stringify(snapshot), 'utf8')
+        await handle.writeFile(saved, 'utf8')
         await handle.sync()
       }
       finally {
@@ -284,4 +304,8 @@ export class SessionStore {
         throw error
     }
   }
+}
+
+export function createSessionStore(dataDir: string, format: SessionFormat): SessionStore {
+  return new SessionStore(dataDir, format === 'encrypted' ? createEncryptedSessionCodec(dataDir) : undefined)
 }

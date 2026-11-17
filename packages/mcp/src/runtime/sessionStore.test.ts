@@ -1,5 +1,6 @@
-import { readdirSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import { readdirSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -33,6 +34,36 @@ describe('session store', () => {
     expect((await stat(join(sessionDir, 'cookies.json'))).mode & 0o777).toBe(0o600)
     const jar = await new SessionStore(sessionDir).load()
     expect(values.map(value => `session=${value}`)).toContain(await jar.getCookieString('https://webapi.115.com'))
+  })
+
+  it('encodes each snapshot before staging it and decodes it on restart', async () => {
+    const fixtureCodec = {
+      encode: async (plaintext: string) => Buffer.from(plaintext).toString('base64'),
+      decode: async (ciphertext: string) => Buffer.from(ciphertext, 'base64').toString('utf8'),
+    }
+    const writer = new SessionStore(directory, fixtureCodec)
+    const jar = new CookieJar()
+    await jar.setCookie('session=fixture-cookie; Secure; Path=/', origin)
+    const epoch = await writer.save(jar)
+
+    expect(await readFile(join(directory, 'cookies.enc'), 'utf8')).not.toContain('fixture-cookie')
+    const reader = new SessionStore(directory, fixtureCodec)
+    expect(await reader.loginEpoch()).toBe(epoch)
+    expect(await (await reader.load()).getCookieString(origin)).toBe('session=fixture-cookie')
+
+    await jar.setCookie('session=fixture-replacement; Secure; Path=/', origin)
+    let staged = ''
+    await expect(writer.save(jar, () => {
+      const temp = readdirSync(directory).find(name => name.endsWith('.tmp'))
+      if (!temp)
+        return true
+      staged = readFileSync(join(directory, temp), 'utf8')
+      return false
+    })).rejects.toThrow(SessionWriteCancelledError)
+    expect(staged).not.toBe('')
+    expect(staged).not.toContain('fixture-replacement')
+    expect(await (await reader.load()).getCookieString(origin)).toBe('session=fixture-cookie')
+    expect(await readdir(directory)).toEqual(['cookies.enc'])
   })
 
   it('persists refreshes without resurrecting sessions cleared by another process', async () => {

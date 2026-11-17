@@ -1,4 +1,5 @@
 import type { ServerContext } from '@modelcontextprotocol/server'
+import type { SessionFormat } from './runtime/sessionStore.ts'
 import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { Downloads, publicDownloadError } from './downloads.ts'
@@ -14,6 +15,7 @@ import { Uploads } from './uploads.ts'
 
 export interface ServerOptions {
   dataDir: string
+  sessionFormat?: SessionFormat
   uploadRoots: string[]
   downloadRoots?: string[]
   readOnly: boolean
@@ -22,7 +24,7 @@ export interface ServerOptions {
 }
 
 export function createApplication(options: ServerOptions) {
-  const session = new Session(options.dataDir)
+  const session = new Session(options.dataDir, options.sessionFormat)
   const local = new LocalServer(session, undefined, parseBridgeOptions(options.bridgeHost, options.bridgePort))
   const uploads = new Uploads(session, options.uploadRoots)
   const downloads = new Downloads(options.dataDir, options.downloadRoots ?? [], (pickcode, signal) => prepareDownload(session, pickcode, signal))

@@ -1,0 +1,25 @@
+{
+  "name": "@115master/playwright115",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@115master/mcp": "workspace:*",
+    "fflate": "0.8.2",
+    "playwright": "^1.57.0",
+    "tough-cookie": "^6.0.0"
+  },
+  "devDependencies": {
+    "@115master/tsconfig": "workspace:*",
+    "@types/node": "^25.2.2",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.10"
+  }
+}
