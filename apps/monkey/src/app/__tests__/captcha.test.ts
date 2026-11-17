@@ -2,7 +2,7 @@
 
 import type { DialogCloseReason, ModalHandle } from '@115master/ui'
 import type { App, Component, VNodeChild } from 'vue'
-import { setMotionPreference } from '@115master/ui'
+import { createModalService, ModalHost, setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
@@ -101,6 +101,28 @@ afterEach(() => {
 })
 
 describe('captcha dialog', { timeout: 30_000 }, () => {
+  it('验证码快速加载时 Master 弹窗不自动显示换一组提示', async () => {
+    document.body.innerHTML = '<div id="my-app"></div>'
+    const service = createModalService({
+      messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '此项为必填。' },
+      onError: (cause) => { throw cause },
+    })
+    mocks.open.mockImplementation(service.open)
+    mount(() => h(ModalHost, { service }))
+    const { showCaptcha } = await import('../captcha')
+    const pending = showCaptcha(api())
+    try {
+      await vi.waitFor(() => expect(document.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
+      await nextTick()
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      expect(document.querySelector('[data-app-captcha-challenge]')).toBe(document.activeElement)
+    }
+    finally {
+      button(document, '稍后')?.click()
+      await expect(pending).resolves.toBe(false)
+    }
+  })
+
   it('在 Master 弹窗中渲染原生点选验证并提交四个序号', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()
@@ -297,6 +319,9 @@ describe('captcha dialog', { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(shadow?.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
     expect(shadow?.querySelector('dialog')?.getAttribute('open')).not.toBeNull()
     expect(shadow?.textContent).not.toContain('请验证账号')
+    await nextTick()
+    expect(shadow?.querySelector('[role="tooltip"]')).toBeNull()
+    expect(shadow?.querySelector('[data-app-captcha-challenge]')).toBe(shadow?.activeElement)
 
     select(shadow!, [2, 4, 6, 8])
     await vi.waitFor(() => expect(button(shadow!, '确认')?.disabled).toBe(false))

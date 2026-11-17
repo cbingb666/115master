@@ -215,7 +215,7 @@ const CaptchaChallenge = defineComponent({
     return () => (
       <MotionConfig reducedMotion={reducedMotion.value ? 'always' : 'never'}>
         <LayoutGroup id={`captcha-${challengeNonce.value}`}>
-          <div class="flex flex-col pb-1 select-none" data-app-captcha-challenge>
+          <div class="flex flex-col pb-1 select-none focus:outline-none" tabindex={-1} data-app-captcha-challenge>
             {sign.value
               ? (
                   <>
@@ -463,6 +463,7 @@ function masterDialog(api: CaptchaApi) {
 
   const handle = appModal.open({
     title: '人机验证',
+    initialFocus: '[data-app-captcha-challenge]',
     content: () => (
       <CaptchaChallenge
         api={api}
@@ -528,6 +529,7 @@ function standaloneDialog(api: CaptchaApi) {
             <Dialog
               open
               title="人机验证"
+              initialFocus="[data-app-captcha-challenge]"
               size="md"
               closeOnBackdrop={false}
               onClose={() => settle(false)}

@@ -1710,6 +1710,34 @@ Navigation.test('keeps the mobile filter chip and its clear action working', asy
   }
 })
 
+Navigation.test('opens the file browser without a tooltip and preserves keyboard and hover help', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const screen = within(canvasElement.ownerDocument.body)
+  const opener = await canvas.findByRole('button', { name: '选择移动目录' })
+  await userEvent.click(opener)
+  const dialog = await screen.findByRole('dialog', { name: '移动到' })
+  const browser = within(dialog)
+  await waitFor(() => expect(dialog).toHaveAttribute('data-ui-modal-state', 'open'))
+  await expect(browser.getByRole('heading', { name: '移动到' })).toHaveFocus()
+  await expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+  const back = browser.getByRole('button', { name: '返回上级目录' })
+  await userEvent.hover(back)
+  await expect(await screen.findByRole('tooltip')).toHaveTextContent('返回上级目录')
+  await userEvent.unhover(back)
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+
+  await userEvent.tab()
+  await expect(back).toHaveFocus()
+  await expect(await screen.findByRole('tooltip')).toHaveTextContent('返回上级目录')
+  await userEvent.keyboard('{Escape}')
+  await expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  await expect(dialog).toBeVisible()
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '移动到' })).not.toBeInTheDocument())
+  await expect(opener).toHaveFocus()
+})
+
 Navigation.test('keeps file browser header and footer controls reachable on desktop and narrow screens', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }

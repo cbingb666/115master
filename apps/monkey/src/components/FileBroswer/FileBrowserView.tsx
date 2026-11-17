@@ -605,6 +605,8 @@ const FileBrowserView = defineComponent({
             data-file-browser-header-row
           >
             <h2
+              tabindex={-1}
+              data-file-browser-title
               class={[
                 'ui-z-raised flex h-15 min-w-0 flex-1 items-center truncate px-6 text-base font-medium sm:col-start-1 sm:w-full',
                 isMobile.value && searchExpanded.value && 'hidden',

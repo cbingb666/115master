@@ -103,6 +103,7 @@ export function useFileBrowserDialog() {
         closeOnBackdrop: true,
         size: 'xl',
         inset: false,
+        initialFocus: '[data-file-browser-title]',
         actions: () => (
           <>
             {options.intent === 'file' && (
