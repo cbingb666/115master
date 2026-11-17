@@ -45,16 +45,17 @@ export default defineComponent({
       const controller = new AbortController()
       creation = controller
       creating.value = true
+      let created = false
       try {
-        const created = await action.cloudDownload(undefined, undefined, undefined, controller.signal)
-        if (created && current === generation && offlineTasksOpen.value)
-          await tasks.refresh()
+        created = await action.cloudDownload(undefined, undefined, undefined, controller.signal)
       }
       finally {
         if (creation === controller)
           creation = undefined
         creating.value = false
       }
+      if (created && current === generation && offlineTasksOpen.value)
+        await tasks.refresh()
     }
 
     const update = (open: boolean) => offlineTasksOpen.value = open
@@ -65,6 +66,7 @@ export default defineComponent({
         read={tasks.read.value}
         mutation={tasks.mutation.value}
         busy={tasks.busy.value || creating.value}
+        creating={creating.value}
         notice={tasks.notice.value}
         onRefresh={tasks.refresh}
         onPage={tasks.goToPage}

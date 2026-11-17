@@ -163,6 +163,43 @@ it('refreshes the current visible list after creating a task', async () => {
   await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
 })
 
+it('allows another creation while the list refresh after creation is pending', async () => {
+  const reading = delayedCreation()
+  refresh.mockImplementationOnce(async () => {
+    await reading.promise
+  })
+  createDownload.mockResolvedValueOnce(true)
+  await mount()
+  try {
+    button('新建下载').click()
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    button('新建下载').click()
+    await nextTick()
+    expect(createDownload).toHaveBeenCalledTimes(2)
+  }
+  finally {
+    reading.resolve(true)
+    await reading.promise
+    await nextTick()
+  }
+})
+
+it('prevents repeated creation while the creation dialog is pending', async () => {
+  const creation = delayedCreation()
+  createDownload.mockReturnValueOnce(creation.promise)
+  await mount()
+  try {
+    button('新建下载').click()
+    button('新建下载').click()
+    expect(createDownload).toHaveBeenCalledOnce()
+  }
+  finally {
+    creation.resolve(false)
+    await creation.promise
+    await nextTick()
+  }
+})
+
 it.each(['close', 'reopen', 'account'])('does not refresh a different task window after late creation (%s)', async (change) => {
   const creation = delayedCreation()
   createDownload.mockReturnValueOnce(creation.promise)

@@ -118,7 +118,7 @@ function fixture(args: PanelProps, report = false) {
         return true
       }
 
-      return () => h('div', { class: 'mx-auto flex h-[44rem] min-h-0 w-full max-w-lg flex-col' }, [
+      return () => h('div', { class: 'mx-auto flex h-[44rem] max-h-[calc(100dvh-4rem)] min-h-0 w-full max-w-lg flex-col' }, [
         h(OfflineTaskPanel, {
           ...args,
           category: category.value,
@@ -160,18 +160,23 @@ const meta = preview.meta({
 
 export const Default = meta.story({ name: '进行中的第一页' })
 
-Default.test('标题与新建、刷新和关闭操作位于同一行，标题靠左', async ({ canvasElement, args }) => {
+Default.test('刷新图标紧邻标题右侧，新建和关闭位于右侧', async ({ canvasElement, args }) => {
   const canvas = within(canvasElement)
   const header = within(canvas.getByRole('banner'))
   const title = header.getByRole('heading', { name: '离线任务', level: 2 })
   const create = header.getByRole('button', { name: '新建下载' })
   const refresh = header.getByRole('button', { name: '刷新' })
   const close = header.getByRole('button', { name: '收起离线任务' })
-  const bounds = [title, create, refresh, close].map(item => item.getBoundingClientRect())
+  const bounds = [title, refresh, create, close].map(item => item.getBoundingClientRect())
   for (let index = 1; index < bounds.length; index++) {
     await expect(bounds[index - 1].right).toBeLessThanOrEqual(bounds[index].left)
     await expect(Math.abs((bounds[index].top + bounds[index].bottom) / 2 - (bounds[0].top + bounds[0].bottom) / 2)).toBeLessThan(2)
   }
+  await expect(bounds[1].left - bounds[0].right).toBeLessThanOrEqual(8)
+  await expect(bounds[1].height).toBe(bounds[3].height)
+  await expect(bounds[2].height).toBe(bounds[3].height)
+  await expect(refresh.textContent?.trim()).toBe('')
+  await expect(canvas.getAllByRole('tab').map(tab => tab.textContent?.trim())).toEqual(['全部', '进行中', '已完成', '已失败'])
   await expect(canvas.queryByRole('heading', { name: '任务列表' })).not.toBeInTheDocument()
   await userEvent.click(create)
   await expect(args.onCreate).toHaveBeenCalledOnce()
@@ -183,6 +188,18 @@ Default.test('标题与新建、刷新和关闭操作位于同一行，标题靠
 export const Loading = meta.story({
   name: '首次加载',
   args: { read: { kind: 'loading', requestedPage: 1, previous: null }, busy: true },
+})
+export const Refreshing = meta.story({
+  name: '刷新列表',
+  args: { read: { kind: 'loading', requestedPage: 1, previous: activePage }, busy: true },
+})
+Refreshing.test('刷新列表时仍可新建下载', async ({ canvasElement, args }) => {
+  const canvas = within(canvasElement)
+  const create = canvas.getByRole('button', { name: '新建下载' })
+  await expect(create).toBeEnabled()
+  await expect(canvas.getByRole('button', { name: '刷新' })).toBeDisabled()
+  await userEvent.click(create)
+  await expect(args.onCreate).toHaveBeenCalledOnce()
 })
 export const Empty = meta.story({
   name: '当前分类没有任务',
@@ -218,7 +235,7 @@ export const DisplayStatus = meta.story({
 
 DisplayStatus.test('失败分类展示接口说明和原始进度，并保留原始完成阶段的失败行操作', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByRole('tab', { name: /^已失败\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已失败', exact: true })).toHaveAttribute('aria-selected', 'true')
   const failure = within(canvas.getByRole('article', { name: '展示状态失败示例' }))
   await expect(failure.getByText('示例失败说明')).toBeVisible()
   await expect(failure.queryByText('下载已完成')).not.toBeInTheDocument()
@@ -287,10 +304,44 @@ Overflow.test('starts details at the top and restores the list scroll and focus 
   expect(position).toBeGreaterThan(0)
   await userEvent.click(last)
   await waitFor(() => expect(canvas.getByRole('heading', { name: '任务详情' })).toBeVisible())
+  await expect(canvas.queryByRole('navigation', { name: '离线任务分页' })).not.toBeInTheDocument()
   await waitFor(() => expect(scroller.scrollTop).toBe(0))
   await userEvent.click(canvas.getByRole('button', { name: '返回离线任务' }))
   await waitFor(() => expect(canvas.getByRole('button', { name: '滚动示例19.zip' })).toHaveFocus())
   await waitFor(() => expect(Math.abs(scroller.scrollTop - position)).toBeLessThan(2))
+  await expect(canvas.getByRole('navigation', { name: '离线任务分页' })).toBeVisible()
+})
+
+Overflow.test('pins tabs in place and keeps pagination at the bottom while scrolling', async ({ canvasElement }) => {
+  const { page: browser } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+  try {
+    for (const [width, height] of [[1024, 820], [390, 420]]) {
+      await browser.viewport(width, height)
+      const tabs = canvas.getByRole('tablist', { name: '任务状态' })
+      const footer = canvas.getByRole('navigation', { name: '离线任务分页' })
+      const scroller = canvas.getByRole('tabpanel').closest<HTMLElement>('.ui-navigation-stack__content')
+      if (!scroller)
+        throw new Error('Missing task window scroll container')
+      scroller.scrollTop = 0
+      await waitFor(() => expect(scroller.scrollTop).toBe(0))
+      const top = tabs.getBoundingClientRect().top
+      const bottom = footer.getBoundingClientRect().bottom
+      expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
+      scroller.scrollTop = scroller.scrollHeight
+      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0))
+      await waitFor(() => expect(Math.abs(tabs.getBoundingClientRect().top - top)).toBeLessThan(1))
+      expect(Math.abs(footer.getBoundingClientRect().bottom - bottom)).toBeLessThan(1)
+      expect(canvas.getByRole('article', { name: '滚动示例19.zip' }).getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.getBoundingClientRect().top)
+      for (let ancestor = scroller.parentElement; ancestor; ancestor = ancestor.parentElement)
+        expect(ancestor.scrollTop).toBe(0)
+    }
+  }
+  finally {
+    await browser.viewport(viewport.width, viewport.height)
+  }
 })
 
 export const Behavior = meta.story({
@@ -299,22 +350,22 @@ export const Behavior = meta.story({
   render: args => fixture(args, true),
 })
 
-Behavior.test('分类查询能获取混合当前页之外的已完成任务，并显示分类总数', async ({ canvasElement }) => {
+Behavior.test('分类查询能获取混合当前页之外的已完成任务，并独立分页', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   await userEvent.click(canvas.getByRole('tab', { name: /^全部/ }))
   await expect(canvas.queryByText('海岸线素材.zip')).not.toBeInTheDocument()
-  await expect(canvas.getByRole('tab', { name: /^全部\s*11/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '全部', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByRole('tab', { name: '已完成' })).toBeVisible()
   await userEvent.click(canvas.getByRole('tab', { name: '已完成' }))
   await expect(canvas.getByText('海岸线素材.zip')).toBeVisible()
   await expect(canvas.getByText('城市速写.zip')).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已完成', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getAllByRole('article')).toHaveLength(2)
   await expect(canvas.getByRole('tab', { name: '已失败' })).toBeVisible()
   await expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已加载已完成第 1 页')
   await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
   await expect(canvas.getByText('第二页已保存文件.zip')).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已完成', exact: true })).toHaveAttribute('aria-selected', 'true')
 })
 
 Behavior.test('分类切换回到该分类第一页，页码和结果不沿用上一分类', async ({ canvasElement }) => {
@@ -338,7 +389,7 @@ Behavior.test('returns from task details to the same category and page', async (
   await waitFor(() => expect(canvas.getByText('sample-partial', { exact: true })).toBeVisible())
   await userEvent.click(canvas.getByRole('button', { name: /返回.*离线任务/ }))
   await waitFor(() => expect(canvas.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument())
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*3/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已完成', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByRole('button', { name: /^城市速写.zip$/ })).toBeVisible()
 })
 
@@ -351,9 +402,9 @@ Behavior.test('moves between server categories with the keyboard', async ({ canv
   await expect(completed).toHaveFocus()
   await waitFor(() => expect(completed).toHaveAttribute('aria-selected', 'true'))
   await userEvent.keyboard('{End}')
-  await expect(canvas.getByRole('tab', { name: /^全部/ })).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: /^已失败/ })).toHaveFocus()
   await userEvent.keyboard('{Home}')
-  await expect(active).toHaveFocus()
+  await expect(canvas.getByRole('tab', { name: /^全部/ })).toHaveFocus()
 })
 
 Behavior.test('returns to the list after removing the task shown in details', async ({ canvasElement }) => {
@@ -387,14 +438,14 @@ Behavior.test('removes only transferred tasks on the current category page after
   await waitFor(() => expect(canvas.getByLabelText('任务操作结果')).toHaveTextContent('已移除 1 条任务，其他分页未改变'))
   await expect(canvas.queryByText('海岸线素材.zip')).not.toBeInTheDocument()
   await expect(canvas.getByText('城市速写.zip')).toBeVisible()
-  await expect(canvas.getByRole('tab', { name: /^已完成\s*2/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '已完成', exact: true })).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(canvas.getByRole('button', { name: '下一页' }))
   await expect(canvas.getByText('第二页已保存文件.zip')).toBeVisible()
 })
 
 Unknown.test('keeps unknown states visible in the all category without a completed cleanup action', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(canvas.getByRole('tab', { name: /^全部\s*2/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(canvas.getByRole('tab', { name: '全部', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(canvas.getByText('待确认任务.zip')).toBeVisible()
   await expect(canvas.getByText('转存待确认.zip')).toBeVisible()
   await expect(canvas.queryByRole('button', { name: '移除本页已转存任务' })).not.toBeInTheDocument()
@@ -431,7 +482,7 @@ LongContent.test('keeps long names and missing metadata usable on a narrow scree
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('tab', { name: /^进行中/ })).toBeVisible()
     await expect(canvas.getByRole('button', { name: /查看详情/ })).toBeVisible()
-    await expect(canvas.getByText(/总数暂不可用/)).toBeVisible()
+    await expect(canvas.getByText(/总页数暂不可用/)).toBeVisible()
     await expect(canvas.getByRole('button', { name: '下一页' })).toBeDisabled()
     expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   }

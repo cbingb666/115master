@@ -147,7 +147,7 @@ export const I = {
   UPLOAD: 'ion:cloud-upload',
   LINK: 'ion:link',
   ADD_LINK: 'custom:add-link',
-  ADD_UPLOAD: 'custom:add-upload',
+  ADD_TASK: 'custom:add-task',
   FLASK: 'ion:flask',
   FILE_UPLOAD: 'ion:cloud-upload',
 

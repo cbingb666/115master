@@ -31,7 +31,7 @@ const UploadWindow = defineComponent({
               headerActions: () => (
                 <Tooltip content="上传" placement="bottom">
                   <Button color="primary" variant="soft" shape="circle" size="md" aria-label="上传" onClick={() => emit('upload')}>
-                    <Icon name={I.ADD_UPLOAD} size="custom" aria-hidden="true" />
+                    <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
                   </Button>
                 </Tooltip>
               ),
