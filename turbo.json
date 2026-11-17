@@ -103,6 +103,11 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/packages/eslint-config/*.js", "$TURBO_ROOT$/packages/eslint-config/package.json"],
       "outputs": ["**/*.{ts,tsx,vue,js,json}"]
     },
+    "dev:mock": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
     "dev": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["BRANCH_PORT"],

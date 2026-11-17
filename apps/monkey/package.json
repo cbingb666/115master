@@ -37,7 +37,10 @@
     "analyze": "cross-env ANALYZE=true vite build",
     "storybook": "storybook dev -p 6007",
     "build-storybook": "storybook build",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "dev:mock": "vite --config vite.mock.config.ts",
+    "type-check:mock": "tsc -p tsconfig.mock.json --noEmit",
+    "verify:mock": "node dev/mock/verify.mjs"
   },
   "dependencies": {
     "@115master/drive115": "workspace:*",

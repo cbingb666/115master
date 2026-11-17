@@ -5,6 +5,7 @@
   },
   "include": [
     "vite.config.ts",
+    "vite.mock.config.ts",
     "plugins/**/*.ts"
   ]
 }

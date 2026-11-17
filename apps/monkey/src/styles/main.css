@@ -4,4 +4,5 @@
 @import './app.css';
 @import './reset.css';
 
+@source '../';
 @source '../../../../packages/login-ui/dist';

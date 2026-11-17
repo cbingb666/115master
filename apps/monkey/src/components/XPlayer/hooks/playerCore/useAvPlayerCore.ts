@@ -49,7 +49,7 @@ export interface Stream {
 }
 
 /** 资源 CDN 地址 */
-const CDN_URL_WASM = `${CDN_BASE_URL}/npm/@cbingb666/libmedia@${AVPLAYER_VERSION}/wasm`
+const CDN_URL_WASM = import.meta.env.VITE_MEDIA_WASM_BASE_URL || `${CDN_BASE_URL}/npm/@cbingb666/libmedia@${AVPLAYER_VERSION}/wasm`
 
 /** 默认配置 */
 export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
