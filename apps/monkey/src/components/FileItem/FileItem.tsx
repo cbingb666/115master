@@ -436,7 +436,7 @@ const FileItem = defineComponent({
             group-data-[view-type=card]:min-w-0 group-data-[view-type=card]:flex-1
             group-data-[view-type=card]:flex-col group-data-[view-type=list]:flex
             group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1
-            group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-3
+            group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-4
             group-data-[view-type=list]:py-1
             focus:outline-none focus-visible:outline-2
           `,
