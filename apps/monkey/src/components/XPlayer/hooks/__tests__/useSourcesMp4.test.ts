@@ -3,7 +3,7 @@
 import type { VideoSource } from '../../types'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { effectScope, nextTick, ref, shallowReactive, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
 import { PlayerCoreType } from '../playerCore/types'
@@ -46,7 +46,7 @@ function makeCore(type: PlayerCoreType, autoPlay: boolean) {
     seek: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
   }
-  return core
+  return shallowReactive(core)
 }
 
 function setup(sources = [original, hls], autoPlay = false, preferredCore = 'auto') {
@@ -129,6 +129,7 @@ it.each([
   await nextTick()
   expect(cores).toHaveLength(3)
   expect(cores[2].loadError).toBe(error)
+  expect(source.displayError.value).toBe(error)
   expect(cores[2].isLoading).toBe(false)
   expect(source.current.value).toEqual(hls)
 })
@@ -146,6 +147,71 @@ it('没有 HLS 时仍尝试 Native，失败后保留错误并停止 loading', as
   expect(cores[1].loadError).toBe(error)
   expect(cores[1].isLoading).toBe(false)
   expect(source.warning.value).toBe('')
+})
+
+it.each([
+  {
+    name: 'MP4 → 原生 → HLS → 原生 HLS，最后接手成功',
+    sources: [original, hls],
+    chain: [PlayerCoreType.Mp4, PlayerCoreType.Native, PlayerCoreType.Hls, PlayerCoreType.Native],
+    exhausted: false,
+  },
+  {
+    name: 'AvPlayer → HLS → 原生 HLS，候选全部失败',
+    sources: [{ ...original, extension: 'mkv' }, hls],
+    chain: [PlayerCoreType.AvPlayer, PlayerCoreType.Hls, PlayerCoreType.Native],
+    exhausted: true,
+  },
+  {
+    name: '直接播放 HLS → 原生 HLS，最后接手成功',
+    sources: [hls],
+    chain: [PlayerCoreType.Hls, PlayerCoreType.Native],
+    exhausted: false,
+  },
+])('$name，中央提示反映回退结果', async ({ sources, chain, exhausted }) => {
+  vi.mocked(HTMLMediaElement.prototype.canPlayType).mockReturnValue('probably')
+  const { ctx, cores, source } = setup(sources)
+  const switchDriver = vi.mocked(ctx.driver.switchDriver)
+  const createCore = switchDriver.getMockImplementation()!
+  await loaded(cores, 1)
+
+  for (const [index, type] of chain.slice(0, -1).entries()) {
+    const core = cores[index]
+    expect(core.type).toBe(type)
+    let finishSwitch!: () => void
+    const pendingSwitch = new Promise<void>((resolve) => {
+      finishSwitch = resolve
+    })
+    switchDriver.mockImplementationOnce(async (nextType) => {
+      await pendingSwitch
+      await createCore(nextType)
+    })
+
+    const error = new Error(`${type} 播放失败`)
+    core.loadError = error
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+    try {
+      await nextTick()
+      expect(ctx.playerCore.value).toBe(core)
+      expect(core.loadError).toBe(error)
+      expect(source.displayError.value).toBeUndefined()
+    }
+    finally {
+      finishSwitch()
+    }
+    await loaded(cores, index + 2)
+  }
+
+  expect(cores.map(core => core.type)).toEqual(chain)
+  expect(source.displayError.value).toBeUndefined()
+  expect(source.warning.value).toBeTruthy()
+  const finalError = new Error(exhausted ? '最后一个候选播放失败' : '字幕跳转失败')
+  cores[chain.length - 1].loadError = finalError
+  if (exhausted) {
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, finalError])
+    expect(source.warning.value).toBe('')
+  }
+  expect(source.displayError.value).toBe(finalError)
 })
 
 it.each([true, false])('回退和手动换源保留用户实际暂停状态 %s，且不改自动播放偏好', async (paused) => {

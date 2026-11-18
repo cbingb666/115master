@@ -200,7 +200,7 @@ export default defineComponent({
     }
 
     function renderStatus() {
-      const error = source.loadError.value || playerCore.value?.loadError
+      const error = source.displayError.value
       if (error) {
         return (
           <div class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center">

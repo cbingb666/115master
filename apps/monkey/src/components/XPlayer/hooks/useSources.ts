@@ -5,7 +5,7 @@ import type { PlayerContext } from './usePlayerProvide'
 import type { VideoSource } from '@/components/XPlayer/types'
 import { useDebounceFn } from '@vueuse/core'
 import { minBy } from 'lodash'
-import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { getPlayerCandidates } from './playerCore/candidates'
 import { VIDEO_CATCH_ERROES } from './playerCore/useCatchVideo'
@@ -28,10 +28,19 @@ export function useSources(ctx: PlayerContext) {
   const warning = shallowRef('')
   /** 无可用核心或驱动创建失败时，也能通过现有错误区域反馈。 */
   const loadError = shallowRef<unknown>()
+  type Core = NonNullable<PlayerContext['playerCore']['value']>
+  const retiringCore = shallowRef<Core>()
+  const displayError = computed(() => {
+    const core = playerCore.value
+    return loadError.value || (core === retiringCore.value ? undefined : core?.loadError)
+  })
+  watch(playerCore, () => {
+    retiringCore.value = undefined
+  }, { flush: 'sync' })
+
   let revision = 0
   let switching = Promise.resolve()
   let disposed = false
-  type Core = NonNullable<PlayerContext['playerCore']['value']>
   interface Attempt {
     request: number
     candidates: PlayerCandidate[]
@@ -116,6 +125,7 @@ export function useSources(ctx: PlayerContext) {
       return Promise.resolve()
     }
 
+    retiringCore.value = core ?? playerCore.value
     const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
       ? '视频轨道丢失'
       : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? '视频严重丢帧' : undefined
@@ -386,6 +396,7 @@ export function useSources(ctx: PlayerContext) {
     current,
     warning,
     loadError,
+    displayError,
     changeQuality,
     cycleQualityUp,
     cycleQualityDown,
