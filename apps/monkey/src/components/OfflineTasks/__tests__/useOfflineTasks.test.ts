@@ -249,6 +249,31 @@ it('lets only the newest page request replace the visible page', async () => {
   expect((await loaded(center)).tasks[0]?.hash).toBe('newer')
 })
 
+it('refreshes the last visible category and page on reopening and resets for a new account', async () => {
+  const center = setup()
+  await loaded(center)
+  await center.setCategory('failed')
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(2, [task('old-page', -1)]))
+  await center.goToPage(2)
+  const beforeClosing = await loaded(center)
+
+  center.enabled.value = false
+  const response = deferred<unknown>()
+  center.offline.getOfflineTaskLists.mockReturnValueOnce(response.promise)
+  center.enabled.value = true
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 2, stat: 9 })
+  expect(previous(center)).toBe(beforeClosing)
+  response.resolve(page(2, [task('refreshed-page', -1)]))
+  expect((await loaded(center)).tasks[0]?.hash).toBe('refreshed-page')
+
+  center.enabled.value = false
+  center.account.value = 'another-account'
+  center.enabled.value = true
+  expect(center.offline.getOfflineTaskLists).toHaveBeenLastCalledWith({ page: 1, stat: 12 })
+  expect(previous(center)).toBeNull()
+  expect((await loaded(center)).category).toBe('active')
+})
+
 it('does not accept a previous account response after A to B to A', async () => {
   const center = setup()
   await loaded(center)
@@ -448,7 +473,7 @@ it('allows another retry after server rejection and requires a refresh after a n
   const snapshot = await failedTask(center)
   center.offline.postOfflineTaskRestart.mockResolvedValueOnce({ state: false, message: '示例重试被拒绝' })
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
-  expect(center.mutation.value).toEqual({ kind: 'error', uncertain: false, message: '示例重试被拒绝' })
+  expect(center.mutation.value).toEqual({ kind: 'retry-rejected', hash: 'failed-task', message: '示例重试被拒绝' })
   center.offline.postOfflineTaskRestart.mockRejectedValueOnce(new Error('示例连接中断'))
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
   expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: true })

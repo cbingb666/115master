@@ -14,6 +14,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility app-file-name-wrap {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
 /* Quiet fields retain the shared theme surface without a second frame. */
 @utility app-field-soft {
   --ui-field-border: transparent;

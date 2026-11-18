@@ -55,6 +55,7 @@ export type OfflineRead
 export type OfflineMutation
   = | { kind: 'idle' }
     | { kind: 'pending', hashes: readonly string[] }
+    | { kind: 'retry-rejected', hash: string, message: string }
     | { kind: 'error', message: string, uncertain: boolean }
 
 type Client = Drive115['offline']
@@ -213,7 +214,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
       uncertain = false
       if (!afterMutation)
         notice.value = ''
-      if (mutation.value.kind === 'error')
+      if (mutation.value.kind === 'error' || mutation.value.kind === 'retry-rejected')
         mutation.value = { kind: 'idle' }
       return true
     }
@@ -246,7 +247,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     read.value = { kind: 'idle' }
     notice.value = ''
-    if (mutation.value.kind === 'error' && !mutation.value.uncertain)
+    if (mutation.value.kind === 'retry-rejected' || (mutation.value.kind === 'error' && !mutation.value.uncertain))
       mutation.value = { kind: 'idle' }
     await load(1)
   }
@@ -330,14 +331,17 @@ export function useOfflineTasks({ account, enabled, offline }: {
     writing.value = true
     mutation.value = { kind: 'pending', hashes: [hash] }
     notice.value = ''
-    let rejected = false
     try {
       const result = await offline.postOfflineTaskRestart({ info_hash: hash })
       if (!live(session))
         return false
       if (isRecord(result) && result.state === false) {
-        rejected = true
-        throw new Error(message(result, '重试任务失败，请稍后重试'))
+        mutation.value = {
+          kind: 'retry-rejected',
+          hash,
+          message: message(result, '115 拒绝了重试请求'),
+        }
+        return false
       }
       success(result, '无法确认重试结果，请刷新任务列表查看')
       dirty = true
@@ -351,7 +355,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     }
     catch (failure) {
       if (live(session)) {
-        uncertain = !rejected && !(failure instanceof Core.Drive115Error && (failure.action === 'relogin' || failure.action === 'verify'))
+        uncertain = !(failure instanceof Core.Drive115Error && (failure.action === 'relogin' || failure.action === 'verify'))
         mutation.value = {
           kind: 'error',
           uncertain,
@@ -375,7 +379,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++epoch
     ++request
     const changedAccount = !previous || uid !== previous[0]
-    if (changedAccount || open) {
+    if (changedAccount) {
       category.value = 'active'
       read.value = { kind: 'idle' }
       mutation.value = { kind: 'idle' }
@@ -383,8 +387,13 @@ export function useOfflineTasks({ account, enabled, offline }: {
       dirty = false
       uncertain = false
     }
+    else if (!open && writing.value) {
+      // A dismissed write can still reach the server. Refresh before using its cached page.
+      dirty = true
+      mutation.value = { kind: 'idle' }
+    }
     if (uid && open && !writing.value)
-      void load(changedAccount ? 1 : accepted()?.page ?? 1)
+      void load(accepted()?.page ?? 1)
   }, { immediate: true, flush: 'sync' })
 
   onScopeDispose(() => {

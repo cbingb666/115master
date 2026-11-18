@@ -1,3 +1,4 @@
+import type { OfflineScrollPosition } from './OfflineTaskPanel'
 import { Drawer } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
@@ -23,6 +24,7 @@ export default defineComponent({
     const tasks = useOfflineTasks({ account, enabled: offlineTasksOpen, offline: drive115.offline })
     let generation = 0
     let creation: AbortController | undefined
+    let scrollPosition: OfflineScrollPosition | undefined
 
     watch([account, offlineTasksOpen], () => {
       generation++
@@ -33,6 +35,7 @@ export default defineComponent({
         offlineTasksOpen.value = false
     }, { immediate: true, flush: 'sync' })
     watch(account, (value, previous) => {
+      scrollPosition = undefined
       if (previous && value !== previous)
         offlineTasksOpen.value = false
     }, { flush: 'sync' })
@@ -59,33 +62,42 @@ export default defineComponent({
     }
 
     const update = (open: boolean) => offlineTasksOpen.value = open
-    return () => (
-      <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" initialFocus="[data-app-offline-heading]" class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
-        <OfflineTaskPanel
-          key={account.value}
-          category={tasks.category.value}
-          read={tasks.read.value}
-          mutation={tasks.mutation.value}
-          busy={tasks.busy.value || creating.value}
-          creating={creating.value}
-          notice={tasks.notice.value}
-          onRefresh={tasks.refresh}
-          onPage={tasks.goToPage}
-          onCategory={tasks.setCategory}
-          onRemove={tasks.remove}
-          onRetry={tasks.retry}
-          onCreate={create}
-          onOpenDirectory={(cid) => {
-            offlineTasksOpen.value = false
-            void router.push(`/drive/${cid}`)
-          }}
-          onClose={() => update(false)}
-          onLogin={() => {
-            update(false)
-            showLogin('请登录后查看离线任务')
-          }}
-        />
-      </Drawer>
-    )
+    return () => {
+      const uid = account.value
+      return (
+        <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" initialFocus="[data-app-offline-heading]" class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+          <OfflineTaskPanel
+            key={uid}
+            open={offlineTasksOpen.value}
+            scrollPosition={scrollPosition}
+            category={tasks.category.value}
+            read={tasks.read.value}
+            mutation={tasks.mutation.value}
+            busy={tasks.busy.value || creating.value}
+            creating={creating.value}
+            notice={tasks.notice.value}
+            onRefresh={tasks.refresh}
+            onPage={tasks.goToPage}
+            onCategory={tasks.setCategory}
+            onRemove={tasks.remove}
+            onRetry={tasks.retry}
+            onSavePosition={(position) => {
+              if (uid === account.value)
+                scrollPosition = position
+            }}
+            onCreate={create}
+            onOpenDirectory={(cid) => {
+              offlineTasksOpen.value = false
+              void router.push(`/drive/${cid}`)
+            }}
+            onClose={() => update(false)}
+            onLogin={() => {
+              update(false)
+              showLogin('请登录后查看离线任务')
+            }}
+          />
+        </Drawer>
+      )
+    }
   },
 })
