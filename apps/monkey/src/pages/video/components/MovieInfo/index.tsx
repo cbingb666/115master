@@ -13,6 +13,8 @@ import {
   watch,
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { createGMImageLoader } from '@/utils/imageLoader'
+import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
 import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import CopyButton from './components/CopyButton'
 import 'photoswipe/style.css'
@@ -34,6 +36,18 @@ export default defineComponent({
 
     const movieInfo = computed(() => {
       return props.movieInfos[activeSource.value]
+    })
+
+    const avatarLoader = computed(() => {
+      const baseUrl = movieInfo.value.state.value?.baseUrl
+      if (!baseUrl)
+        return undefined
+      return createGMImageLoader({
+        referer: new URL('/', baseUrl).href,
+        transform: false,
+        missingSrc: DEFAULT_AVATAR,
+        confirmMissing: activeSource.value === 'javDBState' ? confirmJavDBAvatarMissing : undefined,
+      })
     })
 
     watch(movieInfoThumb, async () => {
@@ -129,7 +143,7 @@ export default defineComponent({
                       >
                         <div class="avatar relative">
                           <div class="w-18 rounded-full">
-                            <Image src={actor.face || DEFAULT_AVATAR} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
+                            <Image src={actor.face || DEFAULT_AVATAR} loader={actor.face ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (
@@ -151,7 +165,7 @@ export default defineComponent({
                       <div class="flex w-full items-center gap-3 no-underline">
                         <div class="avatar relative">
                           <div class="w-18 rounded-full">
-                            <Image src={actor.face || DEFAULT_AVATAR} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
+                            <Image src={actor.face || DEFAULT_AVATAR} loader={actor.face ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (

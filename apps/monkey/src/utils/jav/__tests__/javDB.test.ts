@@ -16,7 +16,7 @@ function detailPage(labels: string[]) {
     '<a href="/makers/example">示例片商</a>',
     '<a href="/series/example">示例系列</a>',
     '<a href="/tags?example">示例分类</a>',
-    '<a href="/actors/example">示例演员</a>',
+    '<a href="/actors/example">示例演员</a><a>无链接演员</a>',
   ]
   return `
     <div class="container">
@@ -52,7 +52,10 @@ it.each([
     studio: [{ name: '示例片商' }],
     series: [{ name: '示例系列' }],
     category: [{ name: '示例分类' }],
-    actors: [{ name: '示例演员' }],
+    actors: [
+      { name: '示例演员', face: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
+      { name: '无链接演员', face: undefined },
+    ],
   })
 })
 

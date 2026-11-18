@@ -15,6 +15,8 @@ interface GMImageLoaderOptions {
   cache?: boolean
   maxAge?: number
   transform?: TransformOptions | false
+  missingSrc?: string
+  confirmMissing?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
 const CACHE_VERSION = 1
@@ -44,12 +46,13 @@ export function createGMImageLoader(options: GMImageLoaderOptions): ImageLoader 
   const cache = options.cache ?? true
   const maxAge = options.maxAge ?? DEFAULT_MAX_AGE
   const transform = options.transform === false ? false : { ...DEFAULT_TRANSFORM, ...options.transform }
-  const key = JSON.stringify([CACHE_VERSION, options.referer, cache, maxAge, transform])
+  const { confirmMissing, missingSrc, referer } = options
+  const cacheOptions = JSON.stringify([CACHE_VERSION, referer, cache, maxAge, transform])
 
   return {
-    key,
+    key: missingSrc ? JSON.stringify([cacheOptions, missingSrc, Boolean(confirmMissing)]) : cacheOptions,
     async load(url, signal) {
-      const cacheKey = `gm-image:${JSON.stringify([key, url])}`
+      const cacheKey = `gm-image:${JSON.stringify([cacheOptions, url])}`
       if (cache) {
         const hit = await imageCache.get(cacheKey)
         abort(signal)
@@ -60,12 +63,15 @@ export function createGMImageLoader(options: GMImageLoaderOptions): ImageLoader 
       }
 
       const response = await gm.get(url, {
-        headers: options.referer ? { Referer: options.referer } : {},
+        headers: referer ? { Referer: referer } : {},
         responseType: 'blob',
         signal,
       })
-      if (!response.ok)
+      if (!response.ok) {
+        if (missingSrc && (response.status === 404 || response.status === 410 || await confirmMissing?.(url, response.status, signal)))
+          return { src: missingSrc }
         throw new Error(`图片请求失败: HTTP ${response.status}`)
+      }
 
       const original = await response.blob()
       abort(signal)

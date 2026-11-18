@@ -12,6 +12,12 @@ export class JavBus extends Jav {
   searchUrl = ''
   labels: { [k: string]: Element | undefined } = {}
 
+  override async getInfoByCache(avNumber: string) {
+    const info = await super.getInfoByCache(avNumber)
+    // 旧版未读取头像地址，统一存入空字符串。
+    return info?.actors?.some(actor => actor.face === '') ? undefined : info
+  }
+
   async getInfoByAvNumber(avNumber: string): Promise<JavInfo | undefined> {
     const detailUrl = new URL(avNumber, this.baseUrl).href
     const searchUrl = new URL(`/search/${avNumber}`, this.baseUrl).href
@@ -99,17 +105,16 @@ export class JavBus extends Jav {
       ? Array.from(actors).map((i) => {
           const a = i.querySelector('a')
           const img = i.querySelector('img')
-
-          // TODO 暂时无法加载头像，需要专门写个支持油猴跨域加载的图片组件来加载
-          // const faceHref = img?.getAttribute("src");
-          // const face = faceHref
-          // ? new URL(faceHref, this.baseUrl).href
-          // : undefined;
+          const src = img?.getAttribute('src')?.trim()
+          const face = src && URL.canParse(src, this.baseUrl) ? new URL(src, this.baseUrl) : undefined
+          const hasPhoto = face
+            && (face.protocol === 'https:' || face.protocol === 'http:')
+            && !face.pathname.endsWith('/nowprinting.gif')
           return {
-            name: img?.getAttribute('title') ?? '',
+            name: img?.getAttribute('title') ?? a?.getAttribute('title') ?? a?.textContent.trim() ?? '',
             url: a?.getAttribute('href') ?? undefined,
             sex: undefined,
-            face: '',
+            face: hasPhoto ? face.href : undefined,
           }
         })
       : undefined

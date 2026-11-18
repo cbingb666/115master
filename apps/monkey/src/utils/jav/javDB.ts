@@ -1,13 +1,30 @@
 import type { JavInfo } from './jav'
 import dayjs from 'dayjs'
+import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { Jav, JAV_SOURCE } from './jav'
+
+const JAVDB_ORIGIN = 'https://javdb.com'
+
+export async function confirmJavDBAvatarMissing(url: string, status: number, signal: AbortSignal) {
+  if (status !== 403)
+    return false
+  const actorId = /^https:\/\/c0\.jdbstatic\.com\/avatars\/[\da-z]+\/([\da-z]+)\.jpg$/i.exec(url)?.[1]
+  if (!actorId)
+    return false
+
+  const response = await GMRequestInstance.get(`${JAVDB_ORIGIN}/actors/${actorId}`, { signal })
+  if (response.status !== 200)
+    return false
+  const profile = new DOMParser().parseFromString(await response.text(), 'text/html')
+  return Boolean(profile.querySelector('.actor-section-name')) && !profile.querySelector('.actor-avatar .avatar')
+}
 
 /**
  * JavDB 类
  */
 export class JavDB extends Jav {
   source = JAV_SOURCE.JAVDB
-  baseUrl = 'https://javdb.com'
+  baseUrl = JAVDB_ORIGIN
   detailUrl = ''
   searchUrl = ''
   labels: { [k: string]: Element | undefined } = {}
@@ -112,14 +129,14 @@ export class JavDB extends Jav {
     return actors?.length
       ? Array.from(actors).map((i) => {
           const href = i.getAttribute('href') ?? undefined
-          const url = href ? new URL(href, this.baseUrl).href : undefined
-          const file = href?.split('/').pop()
+          const url = href ? new URL(href, this.baseUrl) : undefined
+          const file = url?.pathname.split('/').pop()
           /** 前两位是分组 */
           const fileGroup = file?.slice(0, 2).toLowerCase()
-          const face = `https://c0.jdbstatic.com/avatars/${fileGroup}/${file}.jpg`
+          const face = file ? `https://c0.jdbstatic.com/avatars/${fileGroup}/${file}.jpg` : undefined
           return {
             name: i.textContent!,
-            url,
+            url: url?.href,
             face,
             sex: i.nextElementSibling?.classList.contains('female')
               ? (1 as const)
