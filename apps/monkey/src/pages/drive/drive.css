@@ -6,6 +6,21 @@
   --drive-bottom-gap: calc(env(safe-area-inset-bottom) + 1rem);
 }
 
+.drive-tag-filter {
+  --drive-tag-filter-header-top: calc(3.75rem + env(safe-area-inset-top));
+
+  .tag-filter__header {
+    position: sticky;
+    z-index: var(--ui-z-raised);
+    inset-block-start: var(--drive-tag-filter-header-top);
+    background-color: var(--ui-surface-bg, var(--color-base-100));
+  }
+
+  .tag-filter__list input {
+    scroll-margin-block-start: calc(var(--drive-tag-filter-header-top) + var(--tag-filter-header-height));
+  }
+}
+
 .drive-subtitle-preview {
   position: fixed;
   inset: auto 0 0;

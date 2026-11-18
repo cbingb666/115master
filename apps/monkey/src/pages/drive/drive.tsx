@@ -421,7 +421,7 @@ const Drive = defineComponent({
     function renderMore() {
       if (more.value === 'tags') {
         return (
-          <div class="-mx-5 -mt-4 pb-24">
+          <div class="drive-tag-filter -mx-5 -mt-4 pb-24">
             <TagFilterOptions
               value={tagDraft.value}
               actions={false}
