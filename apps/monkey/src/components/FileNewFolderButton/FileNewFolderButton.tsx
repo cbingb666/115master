@@ -11,6 +11,7 @@ const FileNewFolderButton = defineComponent({
       type: String as PropType<ButtonProps['variant']>,
       default: 'ghost',
     },
+    size: String as PropType<ButtonProps['size']>,
     onClick: {
       type: Function as PropType<() => void>,
       default: () => {},
@@ -23,7 +24,7 @@ const FileNewFolderButton = defineComponent({
 
     return () => (
       <Tooltip content="新建">
-        <Button aria-label="新建文件夹" variant={props.variant} shape="circle" onClick={handleClick}>
+        <Button aria-label="新建文件夹" variant={props.variant} size={props.size} shape="circle" onClick={handleClick}>
           <Icon class="text-xl" name={I.NEW_FOLDER} />
         </Button>
       </Tooltip>

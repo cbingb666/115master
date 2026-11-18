@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -167,6 +167,7 @@ const Drive = defineComponent({
     }
     const bp = useBreakpoints(breakpointsTailwind)
     const desktop = bp.greater('sm')
+    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const short = useMediaQuery('(max-height: 500px)')
     const searchTooltip = computed(() => desktop.value ? `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})` : '搜索')
     const viewType = computed({
@@ -814,6 +815,29 @@ const Drive = defineComponent({
       )
     }
 
+    function renderSearchButton(floating = false) {
+      return (
+        <Tooltip content={searchTooltip.value} placement={floating ? 'left' : undefined}>
+          <Button aria-label="搜索" variant="ghost" size={floating ? 'lg' : undefined} shape="circle" onClick={search.open}>
+            <Icon class="text-xl" name={I.SEARCH} />
+          </Button>
+        </Tooltip>
+      )
+    }
+
+    function renderCompactActions() {
+      return (
+        <>
+          <Pill as="div" variant="floating" size="lg" class="drive-compact-search ui-z-fab fixed p-0">
+            {renderSearchButton(true)}
+          </Pill>
+          <Pill as="div" variant="floating" size="lg" class="ui-z-fab fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] p-0">
+            <FileNewFolderButton variant="ghost" size="lg" onClick={actions.newFolder} />
+          </Pill>
+        </>
+      )
+    }
+
     function renderHeader(dragging: boolean) {
       if (isSearch.value)
         return renderSearchHeader()
@@ -839,32 +863,34 @@ const Drive = defineComponent({
         )
       }
       return (
-        <Header class={parent.value !== undefined ? 'drive-header max-[480px]:[&_[data-ui-header-content]]:flex-wrap' : 'drive-header'}>
-          <HeaderStart class={parent.value !== undefined && 'max-[480px]:basis-full'}>
+        <Header class="drive-header">
+          <HeaderStart>
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
-            <Tooltip content={searchTooltip.value}>
-              <Button aria-label="搜索" variant="ghost" shape="circle" onClick={search.open}>
-                <Icon class="text-xl" name={I.SEARCH} />
-              </Button>
-            </Tooltip>
-            <div class="inline-flex">
-              <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
-            </div>
-            <div class="hidden @[480px]:inline-flex">
-              <TagFilterSelector disabledReason={directoryStar.value ? '关闭星标筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
-            </div>
-            <div class="hidden @[480px]:inline-flex">
-              <FileFilterSelector {...starOptions.value} variant="ghost" value={store.query.type} onFilter={store.changeType} />
-            </div>
-            <div class="hidden @[480px]:inline-flex">
-              <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
-            </div>
-            <div class="hidden @[480px]:inline-flex">
-              <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
-            </div>
-            <div class="@[480px]:hidden">{renderMoreTarget()}</div>
+            {compact.value
+              ? renderMoreTarget()
+              : (
+                  <>
+                    {renderSearchButton()}
+                    <div class="inline-flex">
+                      <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
+                    </div>
+                    <div class="hidden @[480px]:inline-flex">
+                      <TagFilterSelector disabledReason={directoryStar.value ? '关闭星标筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
+                    </div>
+                    <div class="hidden @[480px]:inline-flex">
+                      <FileFilterSelector {...starOptions.value} variant="ghost" value={store.query.type} onFilter={store.changeType} />
+                    </div>
+                    <div class="hidden @[480px]:inline-flex">
+                      <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
+                    </div>
+                    <div class="hidden @[480px]:inline-flex">
+                      <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
+                    </div>
+                    <div class="@[480px]:hidden">{renderMoreTarget()}</div>
+                  </>
+                )}
           </HeaderEnd>
         </Header>
       )
@@ -1178,6 +1204,7 @@ const Drive = defineComponent({
               onFiles={dropFiles}
             >
               {renderHeader(store.active && active)}
+              {store.active && compact.value && !isSearch.value && (!selectMode.value || active) && renderCompactActions()}
               {renderMoreDialog()}
               <ActionMenu
                 aria-label="文件操作"

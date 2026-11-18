@@ -61,6 +61,20 @@
   }
 }
 
+.drive-compact-search {
+  right: max(1rem, env(safe-area-inset-right));
+  /* 任务入口从底部 9rem 开始，包含两个 50px 按钮和两段 0.75rem 间距。 */
+  bottom: calc(9rem + 100px + 1.5rem + env(safe-area-inset-bottom));
+}
+
+@media (height < 24rem) {
+  .drive-compact-search {
+    /* 纵向空间不足时，与上传入口并排，给页头留出空间。 */
+    right: calc(max(1rem, env(safe-area-inset-right)) + 4rem);
+    bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+}
+
 .drive-search-bar {
   display: grid;
   grid-template-areas: 'title actions' 'input input';
