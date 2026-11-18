@@ -93,7 +93,7 @@ export default defineComponent({
     /** 字幕 */
     const DataSubtitles = useDataSubtitles()
     /** 番号信息 */
-    const DataMovieInfo = useDataMovieInfo()
+    const movieInfo = useDataMovieInfo()
     /** 文件信息 */
     const DataFileInfo = useDataFileInfo()
     const subtitleImport = useSubtitleImport({ initialCid: () => DataFileInfo.isReady ? DataFileInfo.state.parent_id : '0' })
@@ -576,8 +576,7 @@ export default defineComponent({
           useTitle(DataFileInfo.state.file_name || '')
           // 加载番号信息
           if (avNumber) {
-            DataMovieInfo.javDBState.execute(0, avNumber)
-            DataMovieInfo.javBusState.execute(0, avNumber)
+            movieInfo.load(avNumber)
           }
           // 加载字幕
           DataSubtitles.execute(0, pickCode, res.file_name, avNumber ?? '')
@@ -728,7 +727,7 @@ export default defineComponent({
               DataHistory.clear()
               DataSubtitles.clear()
               if (PLUS_VERSION) {
-                DataMovieInfo.clear()
+                movieInfo.clear()
               }
             }
 
@@ -948,7 +947,7 @@ export default defineComponent({
         {PLUS_VERSION && (
           <div class="bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36">
             {/* 电影信息 */}
-            <MovieInfo movieInfos={DataMovieInfo} />
+            <MovieInfo movieInfo={movieInfo} />
           </div>
         )}
       </div>

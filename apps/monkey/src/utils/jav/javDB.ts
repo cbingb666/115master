@@ -1,9 +1,33 @@
-import type { JavInfo } from './jav'
+import type { CommentPage, JavInfo } from './jav'
+import md5 from 'blueimp-md5'
 import dayjs from 'dayjs'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { Jav, JAV_SOURCE } from './jav'
 
 const JAVDB_ORIGIN = 'https://javdb.com'
+const API_BASE = 'https://jdforrepam.com/api/v1'
+const APP_CLIENT_ID = 'lpw6vgqzsp'
+const APP_SIGNATURE_SALT = '71cf27bb3c0bcdf207b64abecddc970098c7421ee7203b9cdae54478478a199e7d5a6e1a57691123c1a931c057842fb73ba3b3c83bcd69c17ccf174081e3d8aa'
+const PAGE_SIZE = 20
+
+interface JavDBReview {
+  id: number
+  username: string
+  content: string
+  score: number
+  created_at: string
+  likes_count: number
+}
+
+function isReview(value: unknown): value is JavDBReview {
+  return !!value && typeof value === 'object'
+    && 'id' in value && typeof value.id === 'number'
+    && 'username' in value && typeof value.username === 'string'
+    && 'content' in value && typeof value.content === 'string'
+    && 'score' in value && typeof value.score === 'number'
+    && 'created_at' in value && typeof value.created_at === 'string'
+    && 'likes_count' in value && typeof value.likes_count === 'number'
+}
 
 export async function confirmJavDBAvatarMissing(url: string, status: number, signal: AbortSignal) {
   if (status !== 403)
@@ -29,17 +53,24 @@ export class JavDB extends Jav {
   searchUrl = ''
   labels: { [k: string]: Element | undefined } = {}
 
+  static getMovieId(detailUrl: string) {
+    return /^https:\/\/javdb\.com\/v\/([a-z\d]+)\/?(?:[?#]|$)/i.exec(detailUrl)?.[1]
+  }
+
   override async getInfoByCache(avNumber: string) {
     const info = await super.getInfoByCache(avNumber)
     return info?.avNumber ? info : undefined
   }
 
-  async getInfoByAvNumber(avNumber: string) {
+  getSearchUrl(avNumber: string) {
     const params = new URLSearchParams({
       q: avNumber,
     })
-    const searchUrl = new URL(`/search?${params.toString()}`, this.baseUrl)
-      .href
+    return new URL(`/search?${params.toString()}`, this.baseUrl).href
+  }
+
+  async getInfoByAvNumber(avNumber: string) {
+    const searchUrl = this.getSearchUrl(avNumber)
     this.searchUrl = searchUrl
     const html = await this.request.get(searchUrl)
     if (html.status === 404) {
@@ -72,6 +103,39 @@ export class JavDB extends Jav {
     const dom = new DOMParser().parseFromString(html, 'text/html')
     const page = dom.querySelector('.movie-list .item a')?.getAttribute('href')
     return page ? new URL(page, this.baseUrl).href : undefined
+  }
+
+  async getReviews(movieId: string, page: number, signal: AbortSignal): Promise<CommentPage> {
+    const timestamp = Math.floor(Date.now() / 1000)
+    const signature = md5(`${timestamp}${APP_SIGNATURE_SALT}`)
+    const response = await this.request.get(`${API_BASE}/movies/${encodeURIComponent(movieId)}/reviews`, {
+      headers: { jdSignature: `${timestamp}.${APP_CLIENT_ID}.${signature}` },
+      params: { page, limit: PAGE_SIZE, sort_by: 'hotly' },
+      signal,
+    })
+    if (!response.ok)
+      throw new Error('JavDB 评论请求失败')
+
+    const payload: unknown = await response.json()
+    if (!payload || typeof payload !== 'object' || !('success' in payload) || payload.success !== 1
+      || !('data' in payload) || !payload.data || typeof payload.data !== 'object'
+      || !('reviews' in payload.data) || !Array.isArray(payload.data.reviews)
+      || !payload.data.reviews.every(isReview)) {
+      throw new Error('JavDB 评论数据格式异常')
+    }
+
+    const reviews: JavDBReview[] = payload.data.reviews
+    return {
+      comments: reviews.map(review => ({
+        id: String(review.id),
+        name: review.username,
+        content: review.content,
+        score: review.score,
+        time: dayjs(review.created_at).valueOf() || 0,
+        likeCount: review.likes_count,
+      })),
+      hasMore: reviews.length >= PAGE_SIZE,
+    }
   }
 
   async parseInfoBefore(dom: Document): Promise<Document> {

@@ -7,7 +7,7 @@ interface ExtractionRule {
 }
 
 const separators = { optional: String.raw`[-_\s]*`, required: String.raw`[-_\s]+` }
-const leftBoundaries = { 'non-letter': String.raw`(?:^|[^a-z])`, 'non-alphanumeric': String.raw`(?:^|[^a-z\d])` }
+const leftBoundaries = { 'non-letter': String.raw`(?<![a-z])`, 'non-alphanumeric': String.raw`(?<![a-z\d])` }
 
 function escapeLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -55,7 +55,7 @@ const dateRule: ExtractionRule = {
   format: ([, date, separator, serial]) => `${date}${separator.includes('-') ? '-' : separator ? '_' : ''}${serial}`,
 }
 const mixedPrefixRule: ExtractionRule = {
-  pattern: /(?:^|[^a-z])([a-z]+\d{1,2})[-_\s]+(\d{3})(?!\d)/i,
+  pattern: /(?<![a-z])([a-z]+\d{1,2})[-_\s]+(\d{3})(?!\d)/i,
   format: ([, prefix, serial]) => `${prefix.toUpperCase()}-${serial}`,
 }
 
@@ -74,4 +74,16 @@ export function extractSpecialNumber(filename: string): string | null {
       return format(match)
   }
   return null
+}
+
+const textRules = extractionRules.map(({ pattern, format }) => ({
+  pattern: new RegExp(pattern.source, `${pattern.flags}g`),
+  format,
+}))
+
+export function* findSpecialNumbers(text: string) {
+  for (const { pattern, format } of textRules) {
+    for (const match of text.matchAll(pattern))
+      yield { index: match.index, text: match[0], avNumber: format(match) }
+  }
 }

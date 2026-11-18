@@ -96,6 +96,7 @@ export default defineConfig({
           'subtitlecat.com',
           'javbus.com',
           'javdb.com',
+          'jdforrepam.com',
           'jdbstatic.com',
           'missav.ws',
           'api-shoulei-ssl.xunlei.com',

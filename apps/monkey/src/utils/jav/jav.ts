@@ -68,7 +68,7 @@ interface Preview {
   thumbnail?: string
 }
 
-interface Comment {
+export interface Comment {
   /** 内容 */
   content: string
   /** 名称 */
@@ -81,6 +81,11 @@ interface Comment {
   time: number
   /** 点赞数 */
   likeCount: number
+}
+
+export interface CommentPage {
+  comments: (Comment & { id: string })[]
+  hasMore: boolean
 }
 
 interface Cover {

@@ -11,41 +11,44 @@ import {
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
+import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
+import { useLockFn } from '@/hooks/useLockFn'
 import { createGMImageLoader } from '@/utils/imageLoader'
-import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
 import CopyButton from './components/CopyButton'
+import MovieComments from './components/MovieComments'
 
 export default defineComponent({
   name: 'MovieInfo',
   props: {
-    movieInfos: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
+    movieInfo: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
   setup(props) {
     const gallery = useImageGallery({ modal: useModalAdapter(), zoomFromThumbnail: true })
-    const activeSource = ref<'javDBState' | 'javBusState'>('javDBState')
+    const activeSourceIndex = ref(0)
+    const { cloudDownload } = useCloudDownloadAction()
+    const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 
     /** 默认头像（灰色的人形轮廓） */
     const DEFAULT_AVATAR
       = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2NjYyI+PHBhdGggZD0iTTEyIDJDNi40OCAyIDIgNi40OCAyIDEyczQuNDggMTAgMTAgMTAgMTAtNC40OCAxMC0xMFMxNy41MiAyIDEyIDJ6bTAgM2MxLjY2IDAgMyAxLjM0IDMgM3MtMS4zNCAzLTMgMy0zLTEuMzQtMy0zIDEuMzQtMyAzLTN6bTAgMTQuMmMtMi41IDAtNC43MS0xLjI4LTYtMy4yMi4wMy0xLjk5IDQtMy4wOCA2LTMuMDggMS45OSAwIDUuOTcgMS4wOSA2IDMuMDgtMS4yOSAxLjk0LTMuNSAzLjIyLTYgMy4yMnoiLz48L3N2Zz4='
 
-    const movieInfo = computed(() => {
-      return props.movieInfos[activeSource.value]
-    })
+    const activeSource = computed(() => props.movieInfo.sources[activeSourceIndex.value] ?? props.movieInfo.sources[0])
 
     const avatarLoader = computed(() => {
-      const baseUrl = movieInfo.value.state.value?.baseUrl
+      const { info, confirmMissingAvatar } = activeSource.value
+      const baseUrl = info.state.value?.baseUrl
       if (!baseUrl)
         return undefined
       return createGMImageLoader({
         referer: new URL('/', baseUrl).href,
         transform: false,
         missingSrc: DEFAULT_AVATAR,
-        confirmMissing: activeSource.value === 'javDBState' ? confirmJavDBAvatarMissing : undefined,
+        confirmMissing: confirmMissingAvatar,
       })
     })
 
     const previews = computed(() => {
-      const { error, isLoading, state } = movieInfo.value
+      const { error, isLoading, state } = activeSource.value.info
       if (error.value || isLoading.value)
         return []
       return state.value?.preview?.flatMap(({ raw }, index) => raw
@@ -55,7 +58,7 @@ export default defineComponent({
     watch(previews, gallery.destroy, { flush: 'sync' })
 
     function renderMovieInfo() {
-      const { error, isLoading, state } = movieInfo.value
+      const { error, isLoading, state } = activeSource.value.info
       if (error.value) {
         return (
           <ErrorStatusFeedback
@@ -98,11 +101,13 @@ export default defineComponent({
       if (!details)
         return <Empty class="mx-auto my-20" description="未找到影片信息" size="2xl" />
 
+      const loadComments = activeSource.value.getCommentLoader?.(details.detailUrl)
+
       return (
         <Fragment key="details">
           {/* header */}
           <div
-            key={activeSource.value}
+            key={activeSourceIndex.value}
             class="mb-6"
           >
             {/* 标题 */}
@@ -286,6 +291,14 @@ export default defineComponent({
               </a>
             ))}
           </div>
+          {loadComments && (
+            <MovieComments
+              key={`${activeSourceIndex.value}:${details.detailUrl}`}
+              loadComments={loadComments}
+              getMovieSearchUrl={activeSource.value.getSearchUrl}
+              onOfflineDownload={openOfflineDownload}
+            />
+          )}
         </Fragment>
       )
     }
@@ -295,24 +308,15 @@ export default defineComponent({
         <div class="flex flex-col gap-8">
           {/* 源切换 Tab */}
           <div class="tabs tabs-border absolute top-0 right-0">
-            <a
-              class={[
-                'tab',
-                activeSource.value === 'javDBState' ? 'tab-active' : '',
-              ]}
-              onClick={() => activeSource.value = 'javDBState'}
-            >
-              {' JavDB '}
-            </a>
-            <a
-              class={[
-                'tab',
-                activeSource.value === 'javBusState' ? 'tab-active' : '',
-              ]}
-              onClick={() => activeSource.value = 'javBusState'}
-            >
-              {' JavBus '}
-            </a>
+            {props.movieInfo.sources.map((source, index) => (
+              <a
+                key={source.label}
+                class={['tab', index === activeSourceIndex.value ? 'tab-active' : '']}
+                onClick={() => activeSourceIndex.value = index}
+              >
+                {source.label}
+              </a>
+            ))}
           </div>
           {renderMovieInfo()}
         </div>

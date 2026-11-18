@@ -211,7 +211,7 @@ vi.mock('../data/useThumbnails', async () => {
 // 文件操作用例不进入网盘字幕选择器。
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
 vi.mock('../data/useSubtitlesData', () => ({ searchOnlineSubtitles: vi.fn(), useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))
-vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ javDBState: { execute: vi.fn() }, javBusState: { execute: vi.fn() }, clear: vi.fn() }) }))
+vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ sources: [], load: vi.fn(), clear: vi.fn() }) }))
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({
     isReady: state.file,

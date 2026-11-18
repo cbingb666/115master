@@ -145,6 +145,7 @@ export const I = {
   NEW_FOLDER: 'custom:new-folder',
   DOCUMENT: 'ion:document-text-outline',
   STAR_RATING: 'ion:star',
+  THUMBS_UP: 'ion:thumbs-up-outline',
   UPLOAD: 'ion:cloud-upload',
   LINK: 'ion:link',
   ADD_LINK: 'custom:add-link',

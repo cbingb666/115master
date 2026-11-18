@@ -18,11 +18,14 @@ export class JavBus extends Jav {
     return info?.actors?.some(actor => actor.face === '') ? undefined : info
   }
 
+  getSearchUrl(avNumber: string) {
+    return new URL(`/search/${encodeURIComponent(avNumber)}`, this.baseUrl).href
+  }
+
   async getInfoByAvNumber(avNumber: string): Promise<JavInfo | undefined> {
     const detailUrl = new URL(avNumber, this.baseUrl).href
-    const searchUrl = new URL(`/search/${avNumber}`, this.baseUrl).href
     this.detailUrl = detailUrl
-    this.searchUrl = searchUrl
+    this.searchUrl = this.getSearchUrl(avNumber)
     const html = await this.request.get(detailUrl)
     if (html.status === 404) {
       throw new Jav.NotFound()

@@ -1,28 +1,38 @@
 // @vitest-environment jsdom
 
 import type { DialogConfirmOptions } from '@115master/ui'
-import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import type { JavInfo } from '@/utils/jav/jav'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick } from 'vue'
+import { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { JavBus } from '@/utils/jav/javBus'
 import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
+  cloudDownload: vi.fn(),
   confirm: vi.fn(),
   get: vi.fn(),
+  getComments: vi.fn(),
 }))
 
 vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 
+vi.mock('@/hooks/useDriveAction/useCloudDownloadAction', () => ({
+  useCloudDownloadAction: () => ({ cloudDownload: mocks.cloudDownload }),
+}))
+
 vi.mock('@/utils/request/gmRequest', () => ({
   GMRequest: class {
-    get = mocks.get
+    get(url: string, options?: unknown) {
+      return url.startsWith('https://jdforrepam.com/')
+        ? mocks.getComments(url, options)
+        : mocks.get(url, options)
+    }
   },
   GMRequestInstance: { get: mocks.get },
 }))
@@ -33,27 +43,29 @@ vi.mock('@/utils/cache/imageCache', () => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo) {
-  const source = {
-    error: ref(actors ? undefined : new Error('影片信息服务不可用')),
-    isLoading: ref(false),
-    state: ref(actors && {
-      actors,
-      source: JAV_SOURCE.JAVDB,
-      baseUrl: 'https://javdb.com',
-      detailUrl: 'https://javdb.com/v/example',
-      searchUrl: '',
-    }),
-  }
+function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, preview?: JavInfo['preview']) {
   const root = document.createElement('div')
   const app = createApp({
-    render: () => h(ModalHost, () => h(MovieInfo, {
-      movieInfos: {
-        javBusState: javBusInfo ? { ...source, state: ref(javBusInfo) } : source,
-        javDBState: source,
-        clear: vi.fn(),
-      } as unknown as ReturnType<typeof useDataMovieInfo>,
-    })),
+    setup() {
+      const movieInfo = useDataMovieInfo()
+      const [primarySource, secondarySource] = movieInfo.sources
+      if (actors) {
+        primarySource.info.state.value = {
+          actors,
+          source: JAV_SOURCE.JAVDB,
+          baseUrl: 'https://javdb.com',
+          detailUrl: 'https://javdb.com/v/example',
+          searchUrl: '',
+          preview,
+        }
+      }
+      else {
+        primarySource.info.error.value = new Error('影片信息服务不可用')
+      }
+      if (secondarySource)
+        secondarySource.info.state.value = javBusInfo ?? primarySource.info.state.value
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo }))
+    },
   })
   app.mount(root)
   apps.push(app)
@@ -62,14 +74,18 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo) {
 
 beforeEach(() => {
   vi.stubGlobal('alert', mocks.alert)
+  mocks.cloudDownload.mockResolvedValue(false)
   mocks.confirm.mockResolvedValue(false)
+  mocks.getComments.mockImplementation(async () => Response.json({ success: 1, data: { reviews: [] } }))
 })
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   mocks.alert.mockReset()
+  mocks.cloudDownload.mockReset()
   mocks.confirm.mockReset()
   mocks.get.mockReset()
+  mocks.getComments.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -145,6 +161,7 @@ it('切换到 JavBus 后显示真实头像，并为站点占位图和 404 使用
     expect(avatarSrc('无头像')).toMatch(/^data:image\/svg\+xml/)
     expect(avatarSrc('站点占位')).toBe(avatarSrc('无头像'))
     expect(avatarSrc('地址已失效')).toBe(avatarSrc('无头像'))
+    expect(root.querySelector('[aria-label="影片评论"]')).toBeNull()
   })
   expect(mocks.get).toHaveBeenCalledTimes(2)
   expect(mocks.get).toHaveBeenCalledWith('https://www.javbus.com/pics/actress/example.jpg', expect.objectContaining({
@@ -169,4 +186,202 @@ it('影片信息加载失败时通过应用 Dialog 显示错误详情', async ()
     cancelText: '关闭',
     confirmOnEnter: false,
   }))
+})
+
+it('在预览图下方自动加载评论，滚动翻页失败后重试同一页并去重', async () => {
+  const visibility = new Map<Element, (isIntersecting: boolean) => void>()
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private readonly callback: (entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[]) => void) {}
+
+    observe(target: Element) {
+      visibility.set(target, isIntersecting => this.callback([{ target, isIntersecting }]))
+    }
+
+    unobserve(target: Element) {
+      visibility.delete(target)
+    }
+
+    disconnect() {}
+  })
+
+  const review = {
+    id: 1,
+    username: '示例用户',
+    content: '评论正文',
+    score: 4,
+    created_at: '2026-01-02 12:30:00',
+    likes_count: 2,
+  }
+  const firstPage = Array.from({ length: 20 }, (_, index) => ({ ...review, id: index + 1 }))
+  const secondPage = [review, ...Array.from({ length: 19 }, (_, index) => ({ ...review, id: index + 21 }))]
+  const lastPage = [{ ...review, id: 40, content: '完整正文 <strong>示例</strong>\n第二行' }]
+  mocks.getComments
+    .mockResolvedValueOnce(Response.json({ success: 1, data: { reviews: firstPage } }))
+    .mockResolvedValueOnce(Response.json({ success: 0, data: { reviews: [] } }))
+    .mockResolvedValueOnce(Response.json({ success: 1, data: { reviews: secondPage } }))
+    .mockResolvedValueOnce(Response.json({ success: 1, data: { reviews: lastPage } }))
+  const previewUrl = 'https://example.com/preview.jpg'
+  const root = mount([], undefined, [{ raw: previewUrl }])
+  const previewLink = root.querySelector(`a[href="${previewUrl}"]`)
+  const comments = root.querySelector('section[aria-label="影片评论"]')
+  const button = () => comments?.querySelector('button')
+
+  expect(comments).not.toBeNull()
+  expect(previewLink?.parentElement?.nextElementSibling).toBe(comments)
+  const waitForNextPage = () => vi.waitFor(() => {
+    const entry = [...visibility.entries()].find(([target]) => target.parentElement === comments)
+    if (!entry)
+      throw new Error('评论底部尚未开始观察')
+    return entry
+  })
+  const nextPage = await waitForNextPage()
+  expect(button()).toBeNull()
+  expect(mocks.getComments).toHaveBeenCalledTimes(1)
+  expect(comments?.querySelectorAll('li')).toHaveLength(20)
+  const firstComment = comments?.querySelector('li')
+  expect(firstComment?.textContent).toContain('示例用户')
+  expect(firstComment?.querySelector('time')?.textContent).toBe('2026-01-02')
+  expect(firstComment?.querySelector('[role="img"][aria-label="点赞 2"]')?.textContent).toBe('2')
+  expect(firstComment?.textContent).not.toMatch(/·|4\/5|赞/)
+  const stars = firstComment?.querySelector('[role="img"][aria-label="评分 4 星，满分 5 星"]')?.children
+  expect(stars).toHaveLength(5)
+  expect(stars?.item(3)?.getAttribute('aria-current')).toBe('true')
+
+  const [target, setVisible] = nextPage
+  setVisible(false)
+  await nextTick()
+  expect(mocks.getComments).toHaveBeenCalledTimes(1)
+
+  setVisible(true)
+  setVisible(true)
+  await vi.waitFor(() => expect(comments?.querySelector('[role="alert"]')?.textContent).toBe('评论加载失败'))
+  expect(visibility.has(target)).toBe(false)
+  expect(mocks.getComments).toHaveBeenCalledTimes(2)
+  expect(comments?.querySelectorAll('li')).toHaveLength(20)
+  expect(button()?.textContent).toBe('重试')
+
+  button()?.click()
+  const [followingTarget, showFollowingPage] = await waitForNextPage()
+  expect(followingTarget).not.toBe(target)
+  expect(comments?.querySelectorAll('li')).toHaveLength(39)
+  expect(mocks.getComments).toHaveBeenCalledTimes(3)
+  showFollowingPage(true)
+  await vi.waitFor(() => expect(comments?.querySelector('[role="status"]')?.textContent).toBe('评论已加载完毕'))
+  expect(comments?.querySelectorAll('li')).toHaveLength(40)
+  expect(comments?.textContent).toContain(lastPage[0]?.content)
+  expect(comments?.querySelector('strong')).toBeNull()
+  expect(mocks.getComments.mock.calls.map(([url, options]) => [url, options.params.page])).toEqual([
+    ['https://jdforrepam.com/api/v1/movies/example/reviews', 1],
+    ['https://jdforrepam.com/api/v1/movies/example/reviews', 2],
+    ['https://jdforrepam.com/api/v1/movies/example/reviews', 2],
+    ['https://jdforrepam.com/api/v1/movies/example/reviews', 3],
+  ])
+})
+
+it('高亮评论里的链接，保留正文、标点和换行', async () => {
+  const ed2k = 'ed2k://|file|example file.zip|12|0123456789abcdef0123456789abcdef|/'
+  const magnet = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=示例文件'
+  const https = 'https://example.com/wiki/Example_(film)'
+  const http = 'http://[2001:db8::1]/file'
+  const ftp = 'ftp://example.com/file'
+  const hexHash = '1234567890abcdef1234567890abcdef12345678'
+  const base32Hash = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  const content = `示例（${ed2k}）\n${magnet}，参考 (${https}).\n[${http}]、${ftp}。<b>测试</b> javascript:alert(1) magnet:?dn=missing-hash magnet:?xt=urn:btih:ABCDEF012345\n哈希：${hexHash}、${base32Hash}，无效：_${hexHash} ${base32Hash}0`
+  mocks.getComments.mockResolvedValueOnce(Response.json({
+    success: 1,
+    data: { reviews: [{ id: 1, username: '示例用户', content, score: 0, created_at: '', likes_count: 0 }] },
+  }))
+
+  const root = mount([])
+  const comments = root.querySelector('section[aria-label="影片评论"]')
+  await vi.waitFor(() => {
+    const links = [...(comments?.querySelectorAll('a.link') ?? [])]
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      ed2k,
+      magnet,
+      https,
+      http,
+      ftp,
+      `magnet:?xt=urn:btih:${hexHash}`,
+      `magnet:?xt=urn:btih:${base32Hash}`,
+    ])
+    expect(links.map(link => link.textContent)).toEqual([ed2k, magnet, https, http, ftp, hexHash, base32Hash])
+  })
+  expect(comments?.querySelector('li p')?.textContent).toBe(content)
+  expect(comments?.querySelector('li b')).toBeNull()
+
+  const downloadUrls = [ed2k, magnet, `magnet:?xt=urn:btih:${hexHash}`, `magnet:?xt=urn:btih:${base32Hash}`]
+  for (const url of downloadUrls) {
+    const link = [...(comments?.querySelectorAll('a.link') ?? [])].find(link => link.getAttribute('href') === url)
+    expect(link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(false)
+    await nextTick()
+  }
+  expect(mocks.cloudDownload.mock.calls).toEqual(downloadUrls.map(url => [undefined, undefined, url]))
+})
+
+it('将评论里的多个番号链接到当前来源，保留已有网址', async () => {
+  const url = 'https://example.com/movies/ABC-999'
+  const content = `参考 ipx-123、FC2-PPV-123456。\n另见 ${url}。`
+  mocks.getComments.mockResolvedValueOnce(Response.json({
+    success: 1,
+    data: { reviews: [{ id: 1, username: '示例用户', content, score: 0, created_at: '', likes_count: 0 }] },
+  }))
+
+  const root = mount([])
+  const comments = root.querySelector('section[aria-label="影片评论"]')
+  await vi.waitFor(() => {
+    const links = [...(comments?.querySelectorAll('a.link') ?? [])]
+    expect(links.map(link => [link.textContent, link.getAttribute('href'), link.getAttribute('target')])).toEqual([
+      ['ipx-123', 'https://javdb.com/search?q=IPX-123', '_blank'],
+      ['FC2-PPV-123456', 'https://javdb.com/search?q=FC2-PPV-123456', '_blank'],
+      [url, url, '_blank'],
+    ])
+  })
+  expect(comments?.querySelector('li p')?.textContent).toBe(content)
+})
+
+const magnetWithParameters = 'magnet:?dn=Example%20file&xt=urn:btih:ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&tr=udp%3A%2F%2Ftracker.example%3A6969%2Fannounce&tr=https://tracker.example/announce&x.pe=127.0.0.1:6881'
+const hybridMagnet = `magnet:?xt=urn:btmh:1220${'ab'.repeat(32)}&xt=urn:btih:${'01'.repeat(20)}`
+
+it.each([
+  {
+    name: '哈希直接紧接正文',
+    magnet: 'magnet:?xt=urn:btih:D495E7EBE0725643AB7E87653D0702A0F5FF0233',
+    content: 'magnet:?xt=urn:btih:D495E7EBE0725643AB7E87653D0702A0F5FF0233加速加速',
+  },
+  {
+    name: '哈希与正文之间有英文句点',
+    magnet: 'magnet:?xt=urn:btih:E635FF366FF2042D8898F33E25DD3CA8DA9A8F92',
+    content: '- magnet:?xt=urn:btih:E635FF366FF2042D8898F33E25DD3CA8DA9A8F92.无码\n-',
+  },
+  {
+    name: '保留名称、多个 tracker 和 peer 参数',
+    magnet: magnetWithParameters,
+    content: `${magnetWithParameters}补充说明`,
+  },
+  {
+    name: '保留编码名称并排除后面的正文',
+    magnet: 'magnet:?xt=urn:btih:ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&dn=%E7%A4%BA%E4%BE%8B',
+    content: 'magnet:?xt=urn:btih:ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&dn=%E7%A4%BA%E4%BE%8B补充说明',
+  },
+  {
+    name: '保留 v2 和 v1 哈希并排除无效 tracker',
+    magnet: hybridMagnet,
+    content: `${hybridMagnet}&tr=补充说明`,
+  },
+])('磁力识别和离线下载预填：$name', async ({ magnet, content }) => {
+  mocks.getComments.mockResolvedValueOnce(Response.json({
+    success: 1,
+    data: { reviews: [{ id: 1, username: '示例用户', content, score: 0, created_at: '', likes_count: 0 }] },
+  }))
+
+  const root = mount([])
+  const comment = root.querySelector('section[aria-label="影片评论"]')
+  const link = () => comment?.querySelector('li a.link')
+  await vi.waitFor(() => expect(link()?.getAttribute('href')).toBe(magnet))
+  expect(link()?.textContent).toBe(magnet)
+  expect(comment?.querySelector('li p')?.textContent).toBe(content)
+
+  link()?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  expect(mocks.cloudDownload).toHaveBeenCalledExactlyOnceWith(undefined, undefined, magnet)
 })

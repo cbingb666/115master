@@ -5,7 +5,9 @@ import { isWesternSceneMarker } from './westernScene.ts'
 interface Candidate {
   readonly prefix: string
   readonly serial: string
-  readonly style: 'compact' | 'separated'
+  readonly style: 'compact' | 'separated' | 'spaced'
+  readonly index: number
+  readonly text: string
   readonly matchedText: string
   readonly rest: string
 }
@@ -27,11 +29,11 @@ const numberEnd = `(?:${suffixAlternatives.join('|')})?(?![a-z\\d])`
 const inputFormats = [
   { style: 'separated', separator: '[-_]+' },
   { style: 'compact', separator: '' },
-  { style: 'separated', separator: String.raw`\s+` },
+  { style: 'spaced', separator: String.raw`\s+` },
 ] satisfies { style: Candidate['style'], separator: string }[]
 const standardRules = inputFormats.map(({ style, separator }) => ({
   style,
-  pattern: new RegExp(String.raw`(?:^|[^a-z\d])\d*([a-z]{2,5})${separator}(\d{2,5})${numberEnd}`, 'gi'),
+  pattern: new RegExp(String.raw`(?:^|[^a-z\d])\d*(([a-z]{2,5})${separator}(\d{2,5}))${numberEnd}`, 'gi'),
 }))
 
 const excludedPrefixes = new Set([
@@ -49,9 +51,11 @@ function* findCandidates(filename: string): Generator<Candidate> {
   for (const { pattern, style } of standardRules) {
     for (const match of filename.matchAll(pattern)) {
       yield {
-        prefix: match[1].toUpperCase(),
-        serial: match[2],
+        prefix: match[2].toUpperCase(),
+        serial: match[3],
         style,
+        index: match.index + match[0].indexOf(match[1]),
+        text: match[1],
         matchedText: match[0],
         rest: filename.slice(match.index + match[0].length),
       }
@@ -84,4 +88,13 @@ export function extractStandardNumber(filename: string): string | null {
       return normalizeCandidate(candidate)
   }
   return null
+}
+
+export function* findStandardNumbers(text: string) {
+  for (const candidate of findCandidates(text)) {
+    if (candidate.style === 'spaced' && !getSeries(candidate.prefix))
+      continue
+    if (!isRejectedCandidate(candidate))
+      yield { index: candidate.index, text: candidate.text, avNumber: normalizeCandidate(candidate) }
+  }
 }
