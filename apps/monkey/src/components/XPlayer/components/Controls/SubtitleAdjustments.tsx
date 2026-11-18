@@ -4,6 +4,7 @@ import { Button, Input } from '@115master/ui'
 import { computed, defineComponent, ref, useId, useTemplateRef, watch, withKeys, withModifiers } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleBackgroundEnabled, subtitleOutlineEnabled, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
+import segmentedField from '@/styles/segmented-field.module.css'
 import SubtitleText from '../Subtitle/SubtitleText'
 import styles from './SubtitleAdjustments.module.css'
 import SubtitleAdjustmentSection from './SubtitleAdjustmentSection'
@@ -265,7 +266,7 @@ export default defineComponent({
             <fieldset class="flex items-start gap-3 py-3">
               <legend class="sr-only">描边风格</legend>
               <span aria-hidden="true" class={[styles.appearanceLabel, 'w-18 shrink-0 pt-2']}>描边风格</span>
-              <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+              <div class={[segmentedField.track, 'grid flex-1 grid-cols-2 rounded-lg p-1']}>
                 {SUBTITLE_OUTLINE_STYLES.map(option => (
                   <label key={option.value} class="relative cursor-pointer">
                     <input
@@ -277,7 +278,7 @@ export default defineComponent({
                       onChange={() => changeOutlineStyle(option.value)}
                     />
                     <span
-                      class={[styles.appearanceOption, 'peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
+                      class={[segmentedField.option, 'peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
                     >
                       {option.label}
                     </span>
@@ -289,7 +290,7 @@ export default defineComponent({
           <fieldset class="flex items-start gap-3 py-3">
             <legend class="sr-only">字体颜色</legend>
             <span aria-hidden="true" class={[styles.appearanceLabel, 'w-18 shrink-0 pt-2']}>字体颜色</span>
-            <div class="grid flex-1 grid-cols-2 rounded-lg bg-[var(--ui-field-surface)] p-1">
+            <div class={[segmentedField.track, 'grid flex-1 grid-cols-2 rounded-lg p-1']}>
               {SUBTITLE_TEXT_COLORS.map(option => (
                 <label key={option.value} class="relative cursor-pointer">
                   <input
@@ -301,7 +302,7 @@ export default defineComponent({
                     onChange={() => changeTextColor(option.value)}
                   />
                   <span
-                    class={[styles.appearanceOption, 'peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-checked:font-medium peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
+                    class={[segmentedField.option, 'peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
                   >
                     <span
                       aria-hidden="true"

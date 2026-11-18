@@ -29,7 +29,7 @@ const FileFilterSelector = defineComponent({
   setup(props) {
     const current = computed(() => FILTER_OPTIONS.find(option => option.value === props.value) ?? FILTER_OPTIONS[0]!)
     const icon = computed(() => props.star ? I.STAR : props.value ? current.value.icon : I.FILTER)
-    const label = computed(() => `筛选，当前${props.value ? current.value.name : '全部类型'}${props.star ? '、仅星标' : ''}`)
+    const label = computed(() => `筛选，当前${current.value.name}${props.star ? '、仅星标' : ''}`)
 
     return () => (
       <ResponsivePanel title="筛选">

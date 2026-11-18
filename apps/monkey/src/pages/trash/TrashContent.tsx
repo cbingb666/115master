@@ -10,6 +10,7 @@ import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
+import segmentedField from '@/styles/segmented-field.module.css'
 import { actionIcon } from '@/utils/action'
 import { drive115 } from '@/utils/drive115Instance'
 import TrashItem from './TrashItem'
@@ -376,7 +377,7 @@ const TrashContent = defineComponent({
                           <div class="flex min-w-56 flex-col gap-2 p-2">
                             <div class="bg-base-content/5 flex min-h-14 items-center gap-4 rounded-xl px-4">
                               <span class="text-sm">布局</span>
-                              <div class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1" role="radiogroup" aria-label="布局">
+                              <div class={[segmentedField.track, 'ml-auto grid grid-cols-2 rounded-lg p-1']} role="radiogroup" aria-label="布局">
                                 {([
                                   { value: 'list', label: '列表', icon: I.LIST },
                                   { value: 'card', label: '卡片', icon: I.GRID },
@@ -386,10 +387,7 @@ const TrashContent = defineComponent({
                                     role="radio"
                                     aria-label={option.label}
                                     aria-checked={view.value === option.value}
-                                    class={[
-                                      'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm',
-                                      view.value === option.value ? 'bg-base-100 hover:bg-base-200 text-primary shadow-sm' : 'text-base-content/60 hover:bg-base-content/5',
-                                    ]}
+                                    class={[segmentedField.option, 'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm']}
                                     onClick={() => view.value = option.value}
                                   >
                                     <Icon name={option.icon} aria-hidden="true" />

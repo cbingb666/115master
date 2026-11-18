@@ -2,7 +2,7 @@ import type { PropType } from 'vue'
 import { Api } from '@115master/drive115'
 import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { errorFeedback } from '@/utils/errorFeedback'
@@ -46,7 +46,6 @@ const TagFilterOptions = defineComponent({
     const store = useTagStore()
     const keyword = ref('')
     const selected = shallowRef(new Set(props.value))
-    const label = `tag-filter-label-${useId()}`
     const header = shallowRef<HTMLElement>()
     const actions = shallowRef<HTMLElement>()
     const height = ref({ header: 0, actions: 0 })
@@ -99,24 +98,13 @@ const TagFilterOptions = defineComponent({
           '--tag-filter-header-height': `${height.value.header}px`,
           '--tag-filter-actions-height': props.actions ? `${height.value.actions}px` : '0px',
         }}
-        aria-labelledby={label}
+        aria-label="标签"
       >
-        <div ref={header} class="tag-filter__header px-4 pt-3 pb-2">
-          <div class="flex items-start justify-between gap-3 pb-2">
-            <div>
-              <h3 id={label} class="ui-text-muted text-[0.9375rem] font-semibold">标签</h3>
-            </div>
-            {selected.value.size > 0 && (
-              <Button class="sm:rounded-lg" variant="ghost" size="xs" onClick={() => update(new Set())}>
-                清除
-              </Button>
-            )}
-          </div>
-
+        <div ref={header} class="tag-filter__header flex items-center justify-end gap-2 px-4 pt-3 pb-2">
           {store.tags.length > 0 && (
             <Input
               size="sm"
-              class="app-field-soft w-full"
+              class="app-field-soft min-w-0 flex-1"
               value={keyword.value}
               placeholder="搜索标签"
               aria-label="搜索标签"
@@ -125,7 +113,11 @@ const TagFilterOptions = defineComponent({
               {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="ui-text-muted" aria-hidden="true" /> }}
             </Input>
           )}
-
+          {selected.value.size > 0 && (
+            <Button class="shrink-0 sm:rounded-lg" variant="ghost" size="xs" onClick={() => update(new Set())}>
+              清除
+            </Button>
+          )}
         </div>
 
         <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
@@ -162,7 +154,7 @@ const TagFilterOptions = defineComponent({
                 : list.value.length === 0
                   ? <p class="ui-text-muted py-6 text-center text-sm">无匹配标签</p>
                   : (
-                      <ul class="-mx-4 flex flex-col">
+                      <ul class="-mx-4 flex flex-col gap-0.5">
                         {list.value.map((tag, index) => {
                           const blank = tag.color === LabelColor.Blank
                           return (

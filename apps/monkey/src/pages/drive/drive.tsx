@@ -41,6 +41,7 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import segmentedField from '@/styles/segmented-field.module.css'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
@@ -365,6 +366,7 @@ const Drive = defineComponent({
     }))
     const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
     const directoryStar = computed(() => store.nav.area === 'all' && store.query.star === '1')
+    const filterSummary = computed(() => directoryStar.value ? `${filter.value.name}、仅星标` : filter.value.name)
     const starOptions = computed(() => ({
       showStar: store.nav.area === 'all',
       star: directoryStar.value,
@@ -519,13 +521,13 @@ const Drive = defineComponent({
               <div class="border-base-content/10 mx-3 border-t" />
               <button
                 type="button"
-                aria-label={`筛选，当前${store.query.type ? filter.value.name : '全部类型'}${directoryStar.value ? '、仅星标' : ''}`}
+                aria-label={`筛选，当前${filterSummary.value}`}
                 class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                 onClick={() => more.value = 'filter'}
               >
                 <Icon class="text-base-content/70 text-lg" name={store.query.type ? filter.value.icon : I.FILTER} />
                 <span class="flex-1 text-sm">筛选</span>
-                <span class="ui-text-muted text-sm">{[store.query.type ? filter.value.name : '全部类型', ...(directoryStar.value ? ['仅星标'] : [])].join('、')}</span>
+                <span class="ui-text-muted text-sm">{filterSummary.value}</span>
                 <Icon class="text-base-content/40" name={I.RIGHT} />
               </button>
             </div>
@@ -535,7 +537,7 @@ const Drive = defineComponent({
             <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
               <span class="text-sm">布局</span>
               <div
-                class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
+                class={[segmentedField.track, 'ml-auto grid grid-cols-2 rounded-lg p-1']}
                 role="radiogroup"
                 aria-label="布局"
               >
@@ -549,14 +551,10 @@ const Drive = defineComponent({
                     role="radio"
                     aria-label={option.name}
                     aria-checked={viewType.value === option.value}
-                    class={{
-                      'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
-                      'bg-base-100 hover:bg-base-200 text-primary shadow-sm': viewType.value === option.value,
-                      'text-base-content/60 hover:bg-base-content/5': viewType.value !== option.value,
-                    }}
+                    class={[segmentedField.option, 'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm']}
                     onClick={() => viewType.value = option.value}
                   >
-                    <Icon name={option.icon} />
+                    <Icon name={option.icon} aria-hidden="true" />
                     {option.name}
                   </button>
                 ))}
