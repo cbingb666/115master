@@ -12,6 +12,11 @@ export class JavDB extends Jav {
   searchUrl = ''
   labels: { [k: string]: Element | undefined } = {}
 
+  override async getInfoByCache(avNumber: string) {
+    const info = await super.getInfoByCache(avNumber)
+    return info?.avNumber ? info : undefined
+  }
+
   async getInfoByAvNumber(avNumber: string) {
     const params = new URLSearchParams({
       q: avNumber,
@@ -62,18 +67,14 @@ export class JavDB extends Jav {
     const headers = dom.querySelectorAll('.container .panel-block strong')
     return Object.fromEntries(
       Array.from(headers).map(i => [
-        i.textContent?.replace(':', '').trim(),
+        i.textContent.trim().replace(/[:：]$/, '').trimEnd(),
         i,
       ]),
     )
   }
 
   parseAvNumber() {
-    const avNumber = this.labels['番號']?.parentElement
-      ?.querySelector('.value')
-      ?.textContent
-      ?.trim()
-    return avNumber ?? undefined
+    return this.getValue('番號', '番号', 'ID')?.textContent.trim() || undefined
   }
 
   parseTitle(dom: Document) {
@@ -82,24 +83,17 @@ export class JavDB extends Jav {
   }
 
   parseDate() {
-    const date = this.labels['日期']?.parentElement
-      ?.querySelector('.value')
-      ?.textContent
-      ?.trim()
+    const date = this.getValue('日期', 'Released Date')?.textContent.trim()
     return date ? dayjs(date.replace(/[^\d-]/g, '')).valueOf() : 0
   }
 
   parseDuration() {
-    const duration = this.labels['時長']?.parentElement
-      ?.querySelector('.value')
-      ?.textContent
-      ?.trim()
+    const duration = this.getValue('時長', '时长', 'Duration')?.textContent.trim()
     return duration ? Number(duration.replace(/\D/g, '')) : 0
   }
 
   parseDirector() {
-    const directors
-      = this.labels['導演']?.parentElement?.querySelectorAll('.value a')
+    const directors = this.getValue('導演', '导演', 'Director')?.querySelectorAll('a')
     return directors?.length
       ? Array.from(directors)
           .map(i => ({
@@ -114,8 +108,7 @@ export class JavDB extends Jav {
   }
 
   parseActor() {
-    const actors
-      = this.labels['演員']?.parentElement?.querySelectorAll('.value a')
+    const actors = this.getValue('演員', '演员', 'Actor(s)')?.querySelectorAll('a')
     return actors?.length
       ? Array.from(actors).map((i) => {
           const href = i.getAttribute('href') ?? undefined
@@ -139,8 +132,7 @@ export class JavDB extends Jav {
   }
 
   parseStudio() {
-    const studios
-      = this.labels['片商']?.parentElement?.querySelectorAll('.value a')
+    const studios = this.getValue('片商', 'Maker')?.querySelectorAll('a')
     return studios?.length
       ? Array.from(studios)
           .map(i => ({
@@ -189,8 +181,7 @@ export class JavDB extends Jav {
   }
 
   parseSeries() {
-    const series
-      = this.labels['系列']?.parentElement?.querySelectorAll('.value a')
+    const series = this.getValue('系列', 'Series')?.querySelectorAll('a')
     return series?.length
       ? Array.from(series)
           .map(i => ({
@@ -205,8 +196,7 @@ export class JavDB extends Jav {
   }
 
   parseCategory() {
-    const categories
-      = this.labels['類別']?.parentElement?.querySelectorAll('.value a')
+    const categories = this.getValue('類別', '类别', 'Tags')?.querySelectorAll('a')
     return categories?.length
       ? Array.from(categories)
           .map(i => ({
@@ -222,5 +212,10 @@ export class JavDB extends Jav {
 
   parseComments() {
     return []
+  }
+
+  private getValue(...labels: string[]) {
+    const label = labels.find(label => this.labels[label])
+    return label ? this.labels[label]?.parentElement?.querySelector('.value') : undefined
   }
 }

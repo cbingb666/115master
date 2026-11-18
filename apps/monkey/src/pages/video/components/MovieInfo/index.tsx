@@ -197,7 +197,7 @@ export default defineComponent({
             </div>
             <div class="flex gap-2 text-sm">
               <span class="text-base-content/50 min-w-10">{' 时长 '}</span>
-              <span class="flex flex-wrap items-center gap-2">{format.duration(details.duration) ?? '-'}</span>
+              <span class="flex flex-wrap items-center gap-2">{format.duration(details.duration) || '-'}</span>
             </div>
             <div class="flex gap-2 text-sm">
               <span class="text-base-content/50 min-w-10">{' 导演 '}</span>
