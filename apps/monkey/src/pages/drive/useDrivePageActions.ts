@@ -243,7 +243,7 @@ export function useDrivePageActions(
     [{
       id: 'open-parent',
       label: '打开所在文件夹',
-      leading: actionIcon(I.NEW_FOLDER),
+      leading: actionIcon(I.OPEN_FOLDER),
       visible: computed(() => !source && (store.nav.area !== 'all' || !!store.query.tags)
         && values.value.length === 1 && !!getFilesItemParent(values.value[0]!)),
       onSelect: () => {

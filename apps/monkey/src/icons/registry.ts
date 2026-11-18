@@ -35,6 +35,7 @@ export const I = {
   KEY_ENTER: 'ion:return-down-back',
   KEY_ESCAPE: 'custom:keyboard-escape',
   LOCATION: 'ion:location-outline',
+  OPEN_FOLDER: 'ion:folder-open-outline',
   RENAME: 'ion:create-outline',
   FEEDBACK: 'ion:chatbox-ellipses-outline',
   EXPORT: 'ion:exit',
