@@ -16,7 +16,7 @@ describe('file browser location sources', () => {
     const signal = new AbortController().signal
 
     await expect(root.load(signal)).resolves.toEqual([
-      { key: 'root:0', label: '根目录', cid: '0' },
+      { key: 'root:0', label: '全部文件', cid: '0' },
     ])
     await expect(shortcuts.load(signal)).resolves.toEqual([
       { key: 'shortcut:20', label: '电影', cid: '20' },

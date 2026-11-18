@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import { defineComponent } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FileName from '@/components/FileName'
+import { ALL_FILES_LABEL } from '@/constants'
 
 export default defineComponent({
   name: 'TrashItem',
@@ -79,7 +80,7 @@ export default defineComponent({
               <FileName name={props.item.file_name} directory={props.item.type === '2'} lines={props.view === 'card' ? 4 : 1} class="text-sm group-data-[view-type=card]:font-medium" />
               <span class="text-base-content/50 flex min-w-0 text-xs">
                 <span class="shrink-0">原位置：</span>
-                <FileName name={props.item.parent_name || '根目录'} directory />
+                <FileName name={Number(props.item.cid) === 0 ? ALL_FILES_LABEL : props.item.parent_name || ALL_FILES_LABEL} directory />
               </span>
             </span>
             <span class="text-base-content/50 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs group-data-[view-type=card]:flex-col group-data-[view-type=card]:items-start">

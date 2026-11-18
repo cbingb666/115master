@@ -4,6 +4,7 @@ import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
 import { dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
@@ -154,7 +155,7 @@ const UploadHost = defineComponent({
       const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
       const result = selectionResult?.value
       if (result && current === selection && uploadOpen.value) {
-        uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
+        uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL }
       }
     }
 

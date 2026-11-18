@@ -5,6 +5,7 @@ import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
+import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { active, finished, summarize } from '@/uploads/presentation'
 
@@ -99,7 +100,9 @@ const UploadPanel = defineComponent({
         sourceNames: names,
         name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`,
         target: items[0].target,
-        destination: items[0].destination || (items[0].target === '0' ? '根目录' : '原上传目录（点击查看）'),
+        destination: items[0].target === '0'
+          ? ALL_FILES_LABEL
+          : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
         summary: summarize(items),
       }
     }))

@@ -149,7 +149,7 @@ it('直接打开非根目录也能返回上级，到根目录后禁用且不关�
   const screen = await mount('20')
   await screen.findByRole('button', { name: '查看路径，当前：其他目录' })
   screen.getByRole('button', { name: '返回上级目录' }).click()
-  await screen.findByRole('group', { name: '当前位置：根目录' })
+  await screen.findByRole('group', { name: '当前位置：全部文件' })
   expect(screen.getByRole('button', { name: '返回上级目录' })).toHaveProperty('disabled', true)
   expect(screen.queryByRole('button', { name: '前进' })).toBeNull()
   expect(screen.queryByRole('button', { name: '后退' })).toBeNull()

@@ -33,7 +33,7 @@ import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
-import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
@@ -91,7 +91,7 @@ const Drive = defineComponent({
       if (!store.active)
         return
       uploads.location.current.value = store.nav.area === 'all' && !store.isSearch && !store.query.tags
-        ? { cid: store.nav.cid, label: store.path[store.path.length - 1]?.cid === store.nav.cid ? store.path.map(item => item.name).join(' / ') : store.nav.cid === '0' ? '根目录' : '当前目录' }
+        ? { cid: store.nav.cid, label: store.path[store.path.length - 1]?.cid === store.nav.cid ? store.path.map(item => item.name).join(' / ') : store.nav.cid === '0' ? ALL_FILES_LABEL : '当前目录' }
         : null
       const target = uploads.location.current.value
       cleanup(() => {
@@ -105,7 +105,7 @@ const Drive = defineComponent({
       const result = await browser.pick({ intent: 'upload', initialCid: store.nav.cid })
       if (!result)
         return
-      uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || '根目录' }
+      uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL }
       return uploads.location.value.value
     }
     async function dropFiles(event: DragEvent) {
@@ -194,11 +194,7 @@ const Drive = defineComponent({
         locations.resolve(store.nav.cid)
     }, { immediate: true })
     const paginated = computed(() => store.mode === 'pagination')
-    const path = computed(() => {
-      if (store.query.tags || store.nav.area !== 'all')
-        return store.path ?? []
-      return (store.path ?? []).map((item, index) => index === 0 ? { ...item, name: '根目录' } : item)
-    })
+    const path = computed(() => store.path)
     const icon = computed(() => {
       if (isSearch.value)
         return I.SEARCH
@@ -386,7 +382,7 @@ const Drive = defineComponent({
     ] as const).filter(item => item.active))
     const issue = computed(() => isSearch.value ? searchIssue({ ...store.query, star: store.query.star === '1' }) : '')
     const directory = computed(() => locations.folders.get(store.nav.cid)?.name ?? `目录 ${store.nav.cid}`)
-    const scope = computed(() => store.nav.cid === '0' ? '全部文件' : `${directory.value}（含子目录）`)
+    const scope = computed(() => store.nav.cid === '0' ? ALL_FILES_LABEL : `${directory.value}（含子目录）`)
     const summary = computed(() => {
       if (issue.value)
         return '请调整搜索条件'
@@ -718,7 +714,7 @@ const Drive = defineComponent({
                 <Icon name={store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
                 <span class="flex min-w-0 items-center">
                   {store.nav.cid === '0'
-                    ? '全部文件'
+                    ? ALL_FILES_LABEL
                     : (
                         <>
                           <FileName name={directory.value} directory title={false} />

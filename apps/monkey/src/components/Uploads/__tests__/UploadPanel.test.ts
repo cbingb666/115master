@@ -115,6 +115,25 @@ it('does not widen a repeated cancel confirmation to all tasks', async () => {
   expect(cancel).toHaveBeenCalledWith(undefined, undefined, ['folder'])
 })
 
+it('shows the current name for the root in saved upload destinations', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 'root', batch: 'root', name: '根.txt', path: '根.txt', target: '0', destination: '根目录', size: 1, directory: false, status: 'queued', completed: 0, speed: 0 },
+    { id: 'child', batch: 'child', name: '子.txt', path: '子.txt', target: '42', destination: '根目录 / 资料', size: 1, directory: false, status: 'queued', completed: 0, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) }) })
+  app.mount(host)
+  await nextTick()
+
+  expect(button(host, '全部文件').title).toBe('全部文件')
+  expect(button(host, '全部文件/资料').title).toBe('全部文件 / 资料')
+})
+
 it.each([
   ['2026-10-11T14:30:00', '14:30'],
   ['2026-10-10T14:30:00', '昨天 14:30'],

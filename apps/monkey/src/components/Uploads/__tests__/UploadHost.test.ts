@@ -62,7 +62,7 @@ beforeEach(() => {
   uploads.error.value = ''
   uploads.tasks.value = []
   uploads.scanning.value = null
-  uploads.location.current.value = { cid: '42', label: '根目录 / 工作' }
+  uploads.location.current.value = { cid: '42', label: '全部文件 / 工作' }
   uploads.location.selected.value = null
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   Object.defineProperties(HTMLDialogElement.prototype, {
@@ -167,7 +167,7 @@ it('waits for confirmation and uploads the selected files to the latest chosen d
   await vi.waitFor(() => expect(dialog().querySelector('[aria-label="选择上传目录，当前：归档"]')).not.toBeNull())
   button(dialog(), '上传').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce())
-  expect(mocks.enqueue).toHaveBeenCalledWith(selected, '43', '根目录 / 归档')
+  expect(mocks.enqueue).toHaveBeenCalledWith(selected, '43', '全部文件 / 归档')
   await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).toBe('上传任务'))
   await vi.waitFor(() => {
     const panel = host.querySelector('[aria-label="上传任务"]')
@@ -205,7 +205,7 @@ it('waits for confirmation when selecting files through the native input fallbac
   expect(mocks.enqueue).not.toHaveBeenCalled()
   button(dialog(), '上传').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce())
-  expect(mocks.enqueue).toHaveBeenCalledWith([{ path: file.name, file }], '42', '根目录 / 工作')
+  expect(mocks.enqueue).toHaveBeenCalledWith([{ path: file.name, file }], '42', '全部文件 / 工作')
 })
 
 it('ignores an old native input selection after cancelling and reopening the dialog', async () => {
@@ -227,7 +227,7 @@ it('ignores an old native input selection after cancelling and reopening the dia
   expect(dialog().textContent).not.toContain('旧选择器结果.txt')
   button(dialog(), '上传').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce())
-  expect(mocks.enqueue).toHaveBeenCalledWith(selected, '42', '根目录 / 工作')
+  expect(mocks.enqueue).toHaveBeenCalledWith(selected, '42', '全部文件 / 工作')
 })
 
 it.each(['picker', 'drop'] as const)('ignores a late %s result after cancelling and reopening the upload dialog', async (source) => {
@@ -256,7 +256,7 @@ it.each(['picker', 'drop'] as const)('ignores a late %s result after cancelling 
   const current = selected ?? await select('当前文件.txt')
   button(dialog(), '上传').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce())
-  expect(mocks.enqueue).toHaveBeenCalledWith(current, '42', '根目录 / 工作')
+  expect(mocks.enqueue).toHaveBeenCalledWith(current, '42', '全部文件 / 工作')
 })
 
 it('keeps the draft after an enqueue failure and allows retrying it', async () => {
@@ -270,5 +270,5 @@ it('keeps the draft after an enqueue failure and allows retrying it', async () =
   expect(button(dialog(), '上传').disabled).toBe(false)
   button(dialog(), '上传').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledTimes(2))
-  expect(mocks.enqueue).toHaveBeenLastCalledWith(selected, '42', '根目录 / 工作')
+  expect(mocks.enqueue).toHaveBeenLastCalledWith(selected, '42', '全部文件 / 工作')
 })

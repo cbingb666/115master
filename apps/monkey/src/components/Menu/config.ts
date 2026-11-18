@@ -1,11 +1,12 @@
 import type { MenuItem } from './Menu.types'
+import { ALL_FILES_LABEL } from '@/constants'
 import { I } from '@/icons'
 
 export const MENU_CONFIG: MenuItem[] = [
   {
     id: 'files',
     icon: I.ALL_FILE,
-    name: '全部文件',
+    name: ALL_FILES_LABEL,
     to: {
       name: 'drive',
       params: {

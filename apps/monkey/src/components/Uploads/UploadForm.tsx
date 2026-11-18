@@ -3,6 +3,7 @@ import type { UploadEntry } from '@/uploads/queue'
 import { Button, scrollbar } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import FileName from '@/components/FileName'
+import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 
 const UploadForm = defineComponent({
@@ -29,7 +30,7 @@ const UploadForm = defineComponent({
     })
     const destinationParts = computed(() => {
       const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
-      return { current: parts[parts.length - 1] ?? '根目录', parents: parts.slice(0, -1).join(' / ') }
+      return { current: parts[parts.length - 1] ?? ALL_FILES_LABEL, parents: parts.slice(0, -1).join(' / ') }
     })
     return () => (
       <div class="flex flex-col gap-4">

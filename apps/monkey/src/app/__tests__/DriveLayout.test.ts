@@ -656,7 +656,7 @@ it.each(['upload', 'save'] as const)('%s 位置弹窗后退后确认使用恢复
     await nextTick()
     expect(document.querySelector('[data-app-file-browser-active="true"]')).toBe(first)
     ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === (intent === 'upload' ? '上传到此目录' : '保存到此目录'))!.click()
-    await vi.waitFor(() => expect(result).toEqual({ cid: '42', path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '父目录' }] }))
+    await vi.waitFor(() => expect(result).toEqual({ cid: '42', path: [{ cid: '0', name: '全部文件' }, { cid: '42', name: '父目录' }] }))
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/42'))
     expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
   }
@@ -694,9 +694,9 @@ it('通过移动对话框选择父目录后，后退直接显示移动结果并�
   menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
   await vi.waitFor(() => {
     expect(router.currentRoute.value.query.fb_cid).toBe('42')
-    expect(document.querySelector('button[aria-label="位置：根目录"]')).not.toBeNull()
+    expect(document.querySelector('button[aria-label="位置：全部文件"]')).not.toBeNull()
   })
-  const location = document.querySelector<HTMLButtonElement>('button[aria-label="位置：根目录"]')!
+  const location = document.querySelector<HTMLButtonElement>('button[aria-label="位置：全部文件"]')!
   const dialog = location.closest('dialog')!
   location.click()
   await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('0'))

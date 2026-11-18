@@ -3,6 +3,8 @@ import type { PaginationLabels } from '@115master/ui'
 // 是否为 plus 版本
 export const PLUS_VERSION = import.meta.env.VITE_PLUS_VERSION
 
+export const ALL_FILES_LABEL = '全部文件'
+
 // CDN
 export const CDN_BASE_URL = 'https://fastly.jsdelivr.net'
 

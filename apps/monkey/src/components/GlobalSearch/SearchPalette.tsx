@@ -8,6 +8,7 @@ import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transitio
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import { FILTER_OPTIONS } from '@/components/FileSortSelector/config'
+import { ALL_FILES_LABEL } from '@/constants'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
@@ -76,7 +77,7 @@ const SearchPalette = defineComponent({
     const tagging = computed(() => mode.value === 'tags' || (mode.value === 'commands' && command.value?.key === 'tags' && entry.value.includes(':')))
     const value = computed(() => mode.value === 'search' ? search.word.value : `${mode.value === 'commands' ? '@' : '#'}${entry.value}`)
     const populated = computed(() => !!search.word.value.trim() || search.filtered.value)
-    const scope = computed(() => search.filters.value.cid === '0' ? '全部文件' : router.currentRoute.value.name === 'drive' && search.filters.value.cid === nav.cid.value ? '当前目录' : `目录 ${search.filters.value.cid}`)
+    const scope = computed(() => search.filters.value.cid === '0' ? ALL_FILES_LABEL : router.currentRoute.value.name === 'drive' && search.filters.value.cid === nav.cid.value ? '当前目录' : `目录 ${search.filters.value.cid}`)
     const chips = computed(() => {
       const filters = search.filters.value
       const type = FILTER_OPTIONS.find(item => item.value === filters.type)
@@ -160,7 +161,7 @@ const SearchPalette = defineComponent({
       }
       if (key === 'cid') {
         return [
-          { id: 'all', value: 'all', label: '全部文件', icon: I.ALL_FILE, checked: search.filters.value.cid === '0', run: () => apply('cid', '0') },
+          { id: 'all', value: 'all', label: ALL_FILES_LABEL, icon: I.ALL_FILE, checked: search.filters.value.cid === '0', run: () => apply('cid', '0') },
           ...(router.currentRoute.value.name === 'drive' && nav.cid.value !== '0'
             ? [{
                 id: 'current',
@@ -228,7 +229,7 @@ const SearchPalette = defineComponent({
             ? [{
                 id: 'search',
                 label: keyword ? `搜索「${keyword}」` : '搜索符合条件的文件',
-                detail: search.filters.value.cid === '0' ? '全部文件' : `目录 ${search.filters.value.cid} · 含子目录`,
+                detail: search.filters.value.cid === '0' ? ALL_FILES_LABEL : `目录 ${search.filters.value.cid} · 含子目录`,
                 icon: I.SEARCH,
                 run: () => { void search.submit() },
               }]

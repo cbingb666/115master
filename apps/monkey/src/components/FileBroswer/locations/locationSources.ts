@@ -1,5 +1,6 @@
 import type { Drive115 } from '@115master/drive115'
 import type { LocationSource } from './locationCatalog'
+import { ALL_FILES_LABEL } from '@/constants'
 
 interface ShortcutStore {
   items: readonly {
@@ -15,7 +16,7 @@ export function createRootLocationSource(): LocationSource {
     key: 'root',
     label: '位置',
     order: 10,
-    load: async () => [{ key: 'root:0', label: '根目录', cid: '0' }],
+    load: async () => [{ key: 'root:0', label: ALL_FILES_LABEL, cid: '0' }],
   }
 }
 
@@ -54,7 +55,7 @@ export function createRecentLocationSource(
         throw new Error(result.message || '加载最近保存目录失败')
       return result.data.map(item => ({
         key: `recent:${item.file_id}`,
-        label: item.file_name,
+        label: item.file_id === '0' ? ALL_FILES_LABEL : item.file_name,
         cid: item.file_id,
       }))
     },
@@ -76,7 +77,7 @@ export function createMoveLocationSource(
         throw new Error(result.message || '加载最近移动目录失败')
       return result.data.list.map(item => ({
         key: `move:${item.cid}`,
-        label: item.n,
+        label: item.cid === '0' ? ALL_FILES_LABEL : item.n,
         cid: item.cid,
       }))
     },

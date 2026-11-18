@@ -217,7 +217,7 @@ describe('fileItem', () => {
       viewType,
       search: true,
       data: { fc: 1, fid: 'result', cid: '42', n: '旅行.mp4' } as Share.Entity.FilesItem,
-      location: { name: '演员示例', path: '根目录 / 演员示例' },
+      location: { name: '演员示例', path: '全部文件 / 演员示例' },
     })
     await nextTick()
     expect(actressFaceDB.findActress).not.toHaveBeenCalled()
@@ -235,7 +235,7 @@ describe('fileItem', () => {
       viewType,
       search: true,
       data: { fc: 1, fid: 'ordinary', cid: '7', n: '资料.mp4' } as Share.Entity.FilesItem,
-      location: { name: '普通目录', path: '根目录 / 普通目录' },
+      location: { name: '普通目录', path: '全部文件 / 普通目录' },
     })
     await nextTick()
     viewport.show(regular.querySelector('[role="listitem"]')!, true)
@@ -258,7 +258,7 @@ describe('fileItem', () => {
     const root = mountItem({
       data: { fc: 1, fid: 'result', cid: '42', pid: '0', n: '旅行记录.mp4' } as Share.Entity.FilesItem,
       search: true,
-      location: { name: '旅行归档', path: '根目录 / 旅行归档' },
+      location: { name: '旅行归档', path: '全部文件 / 旅行归档' },
       onClick: activate,
     })
     const locate = root.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行记录.mp4"]')
@@ -285,7 +285,7 @@ describe('fileItem', () => {
         t: '2024-01-02 03:04',
         fl: [{ id: 'travel', name: '旅行' }],
       } as Share.Entity.FilesItem,
-      location: { name: '旅行归档', path: '根目录 / 旅行归档' },
+      location: { name: '旅行归档', path: '全部文件 / 旅行归档' },
       onClick: activate,
     })
     const name = root.querySelector<HTMLElement>('[title="旅行.mp4"]')!
@@ -307,11 +307,11 @@ describe('fileItem', () => {
       search: true,
       viewType,
       data: { fc: 1, fid: 'result', cid: '42', n: '旅行.mp4' } as Share.Entity.FilesItem,
-      location: { name: '旅行归档', path: '根目录 / 资料 / 旅行归档' },
+      location: { name: '旅行归档', path: '全部文件 / 资料 / 旅行归档' },
     })
     const locate = root.querySelector<HTMLButtonElement>('[aria-label^="打开所在文件夹"]')!
-    expect(locate.textContent).toBe(viewType === 'card' ? '旅行归档' : '根目录 / 资料 / 旅行归档')
-    expect(locate.title).toBe('打开所在文件夹：根目录 / 资料 / 旅行归档')
+    expect(locate.textContent).toBe(viewType === 'card' ? '旅行归档' : '全部文件 / 资料 / 旅行归档')
+    expect(locate.title).toBe('打开所在文件夹：全部文件 / 资料 / 旅行归档')
   })
 
   it('未知父目录不伪装根目录；已知根目录可定位，文件夹结果定位其父级', () => {
@@ -323,7 +323,7 @@ describe('fileItem', () => {
       data: { fc: 0, cid: '42', pid: '0', n: '旅行归档' } as Share.Entity.FilesItem,
     })
     const locate = folder.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行归档"]')!
-    expect(locate.textContent).toContain('根目录')
+    expect(locate.textContent).toContain('全部文件')
     locate.click()
     expect(router.push).toHaveBeenCalledWith('/drive')
   })

@@ -8,6 +8,7 @@ import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FileName from '@/components/FileName'
+import { ALL_FILES_LABEL } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
@@ -157,7 +158,7 @@ const FileItem = defineComponent({
     })
     const inViewport = useViewportVisibility(itemRef)
     const parent = computed(() => getFilesItemParent(props.data))
-    const location = computed(() => props.location?.path || (parent.value === '0' ? '根目录' : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
+    const location = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
     const ItemAction = computed(() => props.pathSelect ? 'button' : Link)

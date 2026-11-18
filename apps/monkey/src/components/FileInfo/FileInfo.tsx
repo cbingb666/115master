@@ -5,6 +5,7 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import { Toast } from '@/components/Toast'
 import { formatTime } from '@/components/XPlayer/utils/time'
+import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { imageExtension } from './image'
 
@@ -127,7 +128,7 @@ const FileInfo = defineComponent({
                   {row.label === '所在位置' && location.value !== undefined
                     ? (
                         <span data-app-file-info-field={row.label}>
-                          <button type="button" class="link" aria-label="进入根目录" onClick={() => emit('navigate', '0')}>/</button>
+                          <button type="button" class="link" aria-label={`进入${ALL_FILES_LABEL}`} onClick={() => emit('navigate', '0')}>/</button>
                           {locationPaths.value.map((path, index) => (
                             <span key={path.file_id}>
                               {index > 0 && '/'}

@@ -17,7 +17,7 @@ const groups: readonly LocationGroup[] = [
     label: '位置',
     order: 10,
     state: 'ready',
-    items: [{ key: 'root:0', label: '根目录', cid: '0' }],
+    items: [{ key: 'root:0', label: '全部文件', cid: '0' }],
   },
   {
     key: 'shortcuts',
@@ -128,7 +128,7 @@ describe('file browser locations', () => {
     if (!button)
       throw new Error('快捷入口重试按钮未渲染')
 
-    expect(host.textContent).toContain('根目录')
+    expect(host.textContent).toContain('全部文件')
     expect(host.textContent).toContain('网络错误')
     button.click()
     expect(retry).toHaveBeenCalledWith('shortcuts')

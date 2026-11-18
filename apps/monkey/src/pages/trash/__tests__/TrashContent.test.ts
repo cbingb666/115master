@@ -18,7 +18,7 @@ vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: api, user: { getS
 
 const files: Share.Entity.RbItem[] = [
   { id: 'rb-1', file_name: '旅行笔记.txt', type: '1', file_size: '2048', dtime: '1788825600', status: '0', cid: 10, parent_name: '文档' },
-  { id: 'rb-2', file_name: '旅行照片', type: '2', file_size: '4096', dtime: '1788825600', status: '0', cid: 0, parent_name: '' },
+  { id: 'rb-2', file_name: '旅行照片', type: '2', file_size: '4096', dtime: '1788825600', status: '0', cid: 0, parent_name: '根目录' },
   { id: 'rb-3', file_name: '正在还原的目录', type: '2', file_size: '0', dtime: '1788825600', status: '-1', cid: 0, parent_name: '' },
 ]
 const apps: ReturnType<typeof createApp>[] = []
@@ -600,7 +600,7 @@ describe('回收站页面', () => {
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.textContent).toContain('文档')
-    expect(root.textContent).toContain('根目录')
+    expect(root.textContent).toContain('全部文件')
     expect(root.textContent).toContain('还原中')
     expect(root.querySelector('time')?.getAttribute('datetime')).toBe('2026-09-08T00:00:00.000Z')
     expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })

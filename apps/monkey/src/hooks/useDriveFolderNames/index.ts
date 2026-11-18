@@ -1,10 +1,11 @@
 import { onScopeDispose, shallowReactive, watch } from 'vue'
+import { ALL_FILES_LABEL } from '@/constants'
 import { drive115 } from '@/utils/drive115Instance'
 
 /** 目录名称属于当前访问；可见结果按父目录去重读取，失活时暂停。 */
 export function useDriveFolderNames(active: () => boolean) {
   const folders = shallowReactive(new Map<string, { name: string, path: string }>([
-    ['0', { name: '根目录', path: '根目录' }],
+    ['0', { name: ALL_FILES_LABEL, path: ALL_FILES_LABEL }],
   ]))
   const queue = new Set<string>()
   const pending = new Map<string, AbortController>()
@@ -18,7 +19,9 @@ export function useDriveFolderNames(active: () => boolean) {
         return
       if (!result.state || !result.data || result.data.file_category === 1)
         throw new Error('目录名称不可用')
-      const paths = result.data.paths ?? []
+      const paths = (result.data.paths ?? []).map(item =>
+        item.file_id === '0' ? { ...item, file_name: ALL_FILES_LABEL } : item,
+      )
       const name = result.data.file_name || paths.find(item => item.file_id === cid)?.file_name
       if (!name)
         throw new Error('目录名称不可用')

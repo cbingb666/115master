@@ -1,5 +1,6 @@
 import type { Api, Share } from '@115master/drive115'
 import { Core } from '@115master/drive115'
+import { ALL_FILES_LABEL } from '@/constants'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { searchDate, searchIssue } from '@/utils/searchFilters'
@@ -59,7 +60,9 @@ function normalize(
   return {
     items: response.data.map(normalizeItem),
     total: response.count,
-    path: 'path' in response ? response.path : [],
+    path: ('path' in response ? response.path ?? [] : []).map(item =>
+      item.cid === '0' ? { ...item, name: ALL_FILES_LABEL } : item,
+    ),
     page: request.page,
     size: request.size,
     order: response.order,

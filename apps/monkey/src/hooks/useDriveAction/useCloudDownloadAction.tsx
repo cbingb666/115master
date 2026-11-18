@@ -10,6 +10,7 @@ import {
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
+import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'
@@ -118,16 +119,16 @@ export function useCloudDownloadAction() {
       ? [
           {
             cid: '0',
-            name: '根目录',
+            name: ALL_FILES_LABEL,
           },
-          ...(target
+          ...(target && target.file_id !== '0'
             ? [{
                 cid: target.file_id,
                 name: target.file_name,
               }]
             : []),
         ]
-      : path
+      : path.map(item => item.cid === '0' ? { ...item, name: ALL_FILES_LABEL } : item)
 
     const directory = ref<{
       cid: string
@@ -172,13 +173,13 @@ export function useCloudDownloadAction() {
                     return
                   error.value = ''
                   torrent.select(file)
-                  void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')
+                  void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)
                 }}
                 onRemove={() => {
                   error.value = ''
                   torrent.select()
                 }}
-                onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || '根目录')}
+                onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)}
                 onSelection={(value: number[]) => torrent.state.selected = value}
                 onName={(value: string) => torrent.state.savepath = value}
               />

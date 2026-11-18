@@ -416,7 +416,7 @@ it.each(['0', '42'])('从播放器移动时默认打开当前视频所在目录 
   await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
   const dialog = document.querySelector('dialog[open]')!
   try {
-    const label = cid === '0' ? '当前位置：根目录' : '查看路径，当前：视频目录'
+    const label = cid === '0' ? '当前位置：全部文件' : '查看路径，当前：视频目录'
     await vi.waitFor(() => expect(dialog.querySelector(`[aria-label="${label}"]`)).not.toBeNull())
     expect(router.currentRoute.value.query.fb_cid).toBe(cid)
     expect(api.getFilesWithFallback).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cid, nf: '1' }), expect.any(AbortSignal))

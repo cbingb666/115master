@@ -21,12 +21,12 @@ it('deduplicates folder reads and reuses ancestor names from the returned path',
   const names = scope.run(() => useDriveFolderNames(() => true))!
   names.resolve('7')
   names.resolve('7')
-  await vi.waitFor(() => expect(names.folders.get('7')?.path).toBe('根目录 / 旅行归档 / 海岸'))
+  await vi.waitFor(() => expect(names.folders.get('7')?.path).toBe('全部文件 / 旅行归档 / 海岸'))
   names.resolve('42')
   expect(names.folders.get('42')?.name).toBe('旅行归档')
   expect(info).toHaveBeenCalledTimes(1)
   names.resolve('0')
-  expect(names.folders.get('0')?.name).toBe('根目录')
+  expect(names.folders.get('0')?.name).toBe('全部文件')
 })
 
 it('limits concurrent metadata reads without requesting any folder before it is needed', async () => {
