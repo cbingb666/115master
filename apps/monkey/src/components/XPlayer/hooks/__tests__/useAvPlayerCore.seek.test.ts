@@ -29,6 +29,7 @@ const boundary = vi.hoisted(() => {
       setVolume: vi.fn(),
       setPlaybackRate: vi.fn(),
       resume: vi.fn(async () => {}),
+      isSuspended: () => false,
       resize: vi.fn(),
     },
   }

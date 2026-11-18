@@ -1,0 +1,41 @@
+import type { PropType } from 'vue'
+import { StatusFeedback } from '@115master/ui'
+import { defineComponent } from 'vue'
+import { formatError } from '@/utils/errorFeedback'
+
+function describeError(error: unknown): string {
+  if (error instanceof Error)
+    return error.stack || formatError(error)
+  if (typeof MediaError !== 'undefined' && error instanceof MediaError)
+    return [formatError(error), error.message].filter(Boolean).join('\n')
+  return formatError(error) || '未知播放错误'
+}
+
+export default defineComponent({
+  name: 'PlayerErrorFeedback',
+  props: {
+    error: { type: null as unknown as PropType<unknown>, required: true },
+    onRetry: Function as PropType<() => void>,
+  },
+  setup(props) {
+    const stopPlaybackShortcut = (event: KeyboardEvent) => event.stopPropagation()
+
+    return () => (
+      <div data-app-player-fatal-error="" class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+        <div class="ui-surface-overlay rounded-box pointer-events-auto max-h-full w-full max-w-md overflow-auto p-4" onKeydown={stopPlaybackShortcut} onKeyup={stopPlaybackShortcut}>
+          <StatusFeedback
+            class="text-inherit"
+            status="error"
+            message="无法播放此视频"
+            retryLabel="重试"
+            onRetry={props.onRetry}
+          />
+          <details class="px-2">
+            <summary class="cursor-pointer py-2 text-sm">错误详情</summary>
+            <pre class="max-h-40 overflow-auto pt-1 pb-2 text-xs break-all whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
+          </details>
+        </div>
+      </div>
+    )
+  },
+})

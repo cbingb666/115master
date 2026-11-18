@@ -167,6 +167,8 @@ export interface XPlayerProps {
   preferredCore?: PreferredPlayerCore
   /** 视频源 */
   sources: Ref<VideoSource[]>
+  sourceError?: Error
+  onSourceRetry?: () => void
   /** 显示播放列表 */
   showPlaylist: boolean
   /** 音量 */

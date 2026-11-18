@@ -1,9 +1,9 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
+import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
-import { defineComponent, shallowRef, watch } from 'vue'
-import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { computed, defineComponent, shallowRef, watch } from 'vue'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -14,6 +14,7 @@ import HUD from './components/HUD/HUD'
 import Loading from './components/Loading/index'
 import PlayAnimation from './components/PlayAnimation/index'
 import PlaybackInfo from './components/PlaybackInfo/index'
+import PlayerErrorFeedback from './components/PlayerErrorFeedback'
 import PlayerViewport from './components/PlayerViewport'
 import SeekAnimation from './components/SeekAnimation/index'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
@@ -36,6 +37,8 @@ export default defineComponent({
   props: {
     preferredCore: String as PropType<XPlayerProps['preferredCore']>,
     sources: { type: Object as PropType<XPlayerProps['sources']>, required: true },
+    sourceError: Error,
+    onSourceRetry: Function as PropType<XPlayerProps['onSourceRetry']>,
     showPlaylist: { type: Boolean, required: true },
     volume: { type: Number, required: true },
     muted: { type: Boolean, required: true },
@@ -148,11 +151,27 @@ export default defineComponent({
       controls.setDisabledHideOnMouseLeave(active)
     }
 
-    function closeError() {
-      source.loadError.value = undefined
-      if (playerCore.value)
-        playerCore.value.loadError = undefined
-    }
+    const warnings = computed(() => {
+      const items: PlayerWarning[] = []
+      const recovery = source.recovery.value
+      if (recovery && recovery.kind !== 'switching') {
+        const reason = {
+          'video-track-loss': '视频轨道丢失',
+          'dropped-frames': '视频严重丢帧',
+          'playback-failed': '原播放方式不可用',
+          'source-unavailable': '所选画质不可用',
+        }[recovery.reason]
+        const result = recovery.kind === 'recovered' ? '已切换到其他播放方式' : '仍在使用当前播放方式'
+        items.push({ kind: 'playback', message: `${reason}，${result}`, cause: recovery.cause })
+      }
+      const subtitleWarning = ctx.subtitles.warning.value
+      if (subtitleWarning)
+        items.push({ ...subtitleWarning, kind: 'subtitle' })
+      const core = playerCore.value
+      if (source.fatalError.value === undefined && source.current.value && recovery?.kind !== 'switching' && core && 'audioWarning' in core && core.audioWarning)
+        items.push({ ...core.audioWarning, kind: 'audio' })
+      return items
+    })
 
     // 监听控制栏可见性，直接设置光标样式
     watch(
@@ -186,7 +205,7 @@ export default defineComponent({
               ...(details && { details: () => details({ ctx }) }),
               right: () => (
                 <div class="flex items-center gap-2">
-                  <SourceWarning warning={source.warning.value} />
+                  <SourceWarning warnings={warnings.value} />
                   {slots.headerRight?.({ ctx })}
                 </div>
               ),
@@ -200,21 +219,12 @@ export default defineComponent({
     }
 
     function renderStatus() {
-      const error = source.displayError.value
-      if (error) {
-        return (
-          <div class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center">
-            <ErrorStatusFeedback
-              class="pointer-events-auto"
-              error={error}
-              title="播放器错误"
-              detailLabel="查看播放器错误"
-              closeLabel="忽略错误"
-              onClose={closeError}
-            />
-          </div>
-        )
-      }
+      const error = source.fatalError.value
+      if (error !== undefined)
+        return <PlayerErrorFeedback error={error} onRetry={props.sourceError ? props.onSourceRetry : source.canRetry.value ? source.retry : undefined} />
+
+      if (source.recovery.value?.kind === 'switching')
+        return <Loading label="正在切换播放方式" showBandwidth={false} />
 
       return playerCore.value?.isLoading && !ctx.progressBar.isVideoPreviewVisible.value ? <Loading /> : null
     }

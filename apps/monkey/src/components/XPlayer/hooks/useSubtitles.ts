@@ -30,6 +30,7 @@ export function useSubtitles(ctx: PlayerContext) {
   let failedImport = false
   const pending = shallowRef<Subtitle | null>(null)
   const loadError = shallowRef<string | null>(null)
+  const warning = shallowRef<{ kind: 'load' | 'render' | 'seek', message: string, cause: unknown }>()
   const failedSubtitle = shallowRef<Subtitle | null>(null)
   const unavailable = shallowRef(new Map<string, { subtitle: Subtitle, message: string }>())
   function unavailableReason(subtitle: Subtitle) {
@@ -44,8 +45,6 @@ export function useSubtitles(ctx: PlayerContext) {
 
   /** 侧栏独立于预览条目，查找中与空列表也能进入。 */
   const panelOpen = shallowRef(false)
-  /** 主动关闭后保留迟到的失败反馈，但不打断已回到播放的用户。 */
-  let revealLoadError = true
   /** 预览与正在使用的字幕分别保存，阅读不改变播放内容。 */
   const previewId = shallowRef<string | null>(null)
   const previewed = computed(() => list.value?.find(item => item.id === previewId.value) ?? null)
@@ -59,7 +58,6 @@ export function useSubtitles(ctx: PlayerContext) {
   }
 
   function closePanel() {
-    revealLoadError = false
     closePreview()
     panelOpen.value = false
   }
@@ -136,10 +134,12 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!isCurrent() || !core.canplay || !Number.isFinite(core.duration) || core.duration <= 0)
         return
       await core.seek(Math.max(0, Math.min(time + getDelay(subtitle.id), core.duration)))
+      if (isCurrent() && warning.value?.kind === 'seek')
+        warning.value = undefined
     }
     catch (error) {
       if (isCurrent()) {
-        core.loadError = error
+        warning.value = { kind: 'seek', message: '无法跳转到这句字幕', cause: error }
         ctx.logger.error('字幕跳转失败')
       }
     }
@@ -207,13 +207,14 @@ export function useSubtitles(ctx: PlayerContext) {
   }
 
   function clearError() {
+    warning.value = undefined
     failedSubtitle.value = null
     loadError.value = null
     importError.value = null
     failedImport = false
   }
 
-  function reportRenderError(id: string, _error: unknown) {
+  function reportRenderError(id: string, error: unknown) {
     if (current.value?.id !== id)
       return
     failedSubtitle.value = current.value
@@ -232,7 +233,9 @@ export function useSubtitles(ctx: PlayerContext) {
         }
       }
     }
-    loadError.value = '这份字幕暂时无法显示，请重试或选择其他字幕'
+    const message = '这份字幕暂时无法显示，请重试或选择其他字幕'
+    loadError.value = message
+    warning.value = { kind: 'render', message, cause: error }
     const fallback = rollbackSubtitle && list.value?.some(item => item.id === rollbackSubtitle?.id)
       ? rollbackSubtitle
       : null
@@ -270,7 +273,6 @@ export function useSubtitles(ctx: PlayerContext) {
   function beginChange(init: boolean, isImport: boolean) {
     cancelChange()
     clearError()
-    revealLoadError = true
     if (!init) {
       manuallySelected = true
       ctx.controls.wake()
@@ -300,6 +302,7 @@ export function useSubtitles(ctx: PlayerContext) {
     if (disposed || request?.signal.aborted)
       return false
     const controller = request ?? beginChange(init, isImport)
+    const sources = ctx.rootProps.sources.value
     pending.value = subtitle
     try {
       if (!subtitle) {
@@ -360,6 +363,8 @@ export function useSubtitles(ctx: PlayerContext) {
         failedSubtitle.value = subtitle
         failedImport = isImport
         loadError.value = failureMessage(error)
+        if (sources === ctx.rootProps.sources.value)
+          warning.value = { kind: 'load', message: loadError.value, cause: error }
         if (subtitle && error instanceof SubtitleSelectionError && error.unavailable)
           unavailable.value = new Map(unavailable.value).set(subtitle.id, { subtitle, message: error.message })
         if (isImport)
@@ -386,6 +391,7 @@ export function useSubtitles(ctx: PlayerContext) {
       return false
     const controller = beginChange(false, true)
     const session = sessionRevision
+    const sources = ctx.rootProps.sources.value
     try {
       const format = file.name.split('.').pop()?.toLowerCase() ?? ''
       if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
@@ -410,8 +416,11 @@ export function useSubtitles(ctx: PlayerContext) {
       return success && !controller.signal.aborted && session === sessionRevision
     }
     catch (error) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
         importError.value = error instanceof SubtitleSelectionError ? error.message : '无法读取字幕文件，请重新选择'
+        if (sources === ctx.rootProps.sources.value)
+          warning.value = { kind: 'load', message: importError.value, cause: error }
+      }
       return false
     }
     finally {
@@ -524,12 +533,10 @@ export function useSubtitles(ctx: PlayerContext) {
     }
   }, { immediate: true, flush: 'sync' })
 
-  watch(() => ctx.rootProps.sources.value, closePanel)
-
-  watch(loadError, (error) => {
-    if (error && revealLoadError && !previewed.value)
-      openPanel()
-  })
+  watch(() => ctx.rootProps.sources.value, () => {
+    warning.value = undefined
+    closePanel()
+  }, { flush: 'sync' })
 
   watch(ctx.playerCore, () => {
     previewRevision++
@@ -562,6 +569,7 @@ export function useSubtitles(ctx: PlayerContext) {
     current,
     pending,
     loadError,
+    warning,
     failedSubtitle,
     unavailableReason,
     retryChange,

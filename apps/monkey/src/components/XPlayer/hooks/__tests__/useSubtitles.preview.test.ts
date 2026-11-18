@@ -161,13 +161,14 @@ describe('字幕侧栏', () => {
     expect(subtitles.panelOpen.value).toBe(false)
   })
 
-  it('启用失败时打开侧栏展示反馈，阅读中的失败保留当前台词', async () => {
+  it('启用失败时只留警告，阅读中的失败保留当前台词', async () => {
     const { subtitles } = await preview()
     subtitles.closePanel()
     await subtitles.change({ ...english, raw: raw('无效字幕') })
     await nextTick()
     expect(subtitles.loadError.value).toBeTruthy()
-    expect(subtitles.panelOpen.value).toBe(true)
+    expect(subtitles.warning.value?.kind).toBe('load')
+    expect(subtitles.panelOpen.value).toBe(false)
     expect(subtitles.previewId.value).toBeNull()
     subtitles.openPreview(english)
     await subtitles.change({ ...english, raw: raw('仍然无效') })
@@ -204,7 +205,7 @@ describe('字幕侧栏', () => {
     expect(subtitles.previewSeeking.value).toBe(false)
   })
 
-  it.each([false, true])('主动关闭后在途失败只保存反馈，新选择失败仍打开侧栏：导入 %s', async (isImport) => {
+  it.each([false, true])('关闭侧栏后，在途失败和新选择失败都只留下警告：导入 %s', async (isImport) => {
     const { subtitles } = await preview()
     const content = deferred<ArrayBuffer>()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
@@ -225,7 +226,8 @@ describe('字幕侧栏', () => {
 
     await subtitles.change({ ...english, raw: raw('再次选择的字幕仍然无效') })
     await nextTick()
-    expect(subtitles.panelOpen.value).toBe(true)
+    expect(subtitles.warning.value?.kind).toBe('load')
+    expect(subtitles.panelOpen.value).toBe(false)
   })
 
   it('卸载后注销入口监听，不会重新打开侧栏', async () => {
@@ -455,7 +457,8 @@ describe('字幕预览', () => {
     const error = new Error('seek failed')
     pending.reject(error)
     await request
-    expect(core.loadError).toBe(error)
+    expect(core.loadError).toBeUndefined()
+    expect(subtitles.warning.value).toEqual({ kind: 'seek', message: '无法跳转到这句字幕', cause: error })
     expect(subtitles.previewId.value).toBe('en')
   })
 
@@ -476,16 +479,18 @@ describe('字幕预览', () => {
     expect(core.currentTime).toBe(30)
   })
 
-  it('跳转失败显示播放器错误并释放等待状态，可以再次跳转', async () => {
+  it('跳转失败留下字幕警告并释放等待状态，可以再次跳转', async () => {
     const { subtitles, core, logger } = await preview()
     const error = new Error('seek failed')
     core.seek.mockRejectedValueOnce(error)
     await subtitles.seekPreview(10)
-    expect(core.loadError).toBe(error)
+    expect(core.loadError).toBeUndefined()
+    expect(subtitles.warning.value?.cause).toBe(error)
     expect(logger.error).toHaveBeenCalledWith('字幕跳转失败')
     expect(subtitles.previewSeeking.value).toBe(false)
     await subtitles.seekPreview(20)
     expect(core.currentTime).toBe(20)
+    expect(subtitles.warning.value).toBeUndefined()
   })
 
   it.each(['preview', 'source', 'core'] as const)('旧跳转完成后不暂停已经变化的会话：%s', async (change) => {
@@ -530,6 +535,7 @@ describe('字幕预览', () => {
     await oldRequest
     expect(subtitles.previewSeeking.value).toBe(true)
     expect(nextCore.loadError).toBeUndefined()
+    expect(subtitles.warning.value).toBeUndefined()
     expect(logger.error).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
     expect(nextCore.pause).not.toHaveBeenCalled()
@@ -716,17 +722,24 @@ describe('字幕选择与恢复', () => {
     expect(onSubtitleChange).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'en' }))
   })
 
-  it('渲染失败时恢复上一份字幕，并忽略过期的渲染错误', async () => {
-    const { subtitles } = await preview()
+  it('后台渲染失败时恢复上一份字幕，保留警告但不打开侧栏', async () => {
+    const { subtitles, core } = await preview()
     await subtitles.change(english)
-    subtitles.reportRenderError('en', new Error('render failure'))
+    subtitles.closePanel()
+    const error = new Error('render failure')
+    subtitles.reportRenderError('en', error)
+    await nextTick()
     expect(subtitles.current.value?.id).toBe('zh')
     expect(subtitles.failedSubtitle.value?.id).toBe('en')
     expect(subtitles.loadError.value).toBeTruthy()
+    expect(subtitles.warning.value?.cause).toBe(error)
+    expect(subtitles.panelOpen.value).toBe(false)
+    expect(core.loadError).toBeUndefined()
     await subtitles.change(null)
     subtitles.reportRenderError('en', new Error('old render failure'))
     expect(subtitles.current.value).toBeNull()
     expect(subtitles.loadError.value).toBeNull()
+    expect(subtitles.warning.value).toBeUndefined()
   })
 
   it('返回列表与关闭预览分别操作，均不改变使用中的字幕', async () => {

@@ -17,6 +17,10 @@ const setPlaybackRate = vi.fn<(rate: number) => void>()
 const getRuntimeInfo = vi.fn<() => Promise<AvPlayerRuntimeInfo>>()
 const getStreams = vi.fn<() => Promise<Stream[]>>()
 const isMSE = vi.fn(() => false)
+const getSelectedAudioStreamId = vi.fn(() => -1)
+const selectAudio = vi.fn<(id: number) => Promise<void>>()
+const resume = vi.fn<() => Promise<void>>()
+const isSuspended = vi.fn(() => false)
 const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
 /** 默认处于 AVPlayerStatus.LOADED。 */
@@ -43,6 +47,12 @@ beforeEach(() => {
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
   getStreams.mockReset().mockResolvedValue([])
   isMSE.mockReset().mockReturnValue(false)
+  getSelectedAudioStreamId.mockReset().mockReturnValue(-1)
+  selectAudio.mockReset().mockImplementation(async (id) => {
+    getSelectedAudioStreamId.mockReturnValue(id)
+  })
+  resume.mockReset().mockResolvedValue(undefined)
+  isSuspended.mockReset().mockReturnValue(false)
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset().mockResolvedValue(undefined)
   getStatus.mockReset().mockReturnValue(4)
@@ -63,6 +73,10 @@ beforeEach(() => {
       isMSE = isMSE
       getRuntimeInfo = getRuntimeInfo
       getStreams = getStreams
+      getSelectedAudioStreamId = getSelectedAudioStreamId
+      selectAudio = selectAudio
+      isSuspended = isSuspended
+      resume = resume
       constructor(options: AVPlayerOptions & { container: HTMLDivElement }) {
         playerOptions = options
         options.container.append(this.canvas)
@@ -73,10 +87,10 @@ beforeEach(() => {
       getStats = () => undefined
       getSelectedVideoStreamId = () => 0
       getSelectedSubtitleStreamId = () => -1
-      isSuspended = () => false
+      isHls = () => false
+      isDash = () => false
       setVolume() {}
       resize() {}
-      async resume() {}
 
       on(event: string, handler: (value?: number | Error) => void) {
         handlers.set(event, handler)
@@ -111,6 +125,304 @@ function setup() {
   document.body.append(container)
   return { core, container, eventMitt }
 }
+
+function deferred() {
+  let resolve!: () => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<void>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+async function setupAudioTracks(preferred = false) {
+  load.mockResolvedValue(undefined)
+  getSelectedAudioStreamId.mockReturnValue(1)
+  getStreams.mockResolvedValue([1, 2, 3].map(id => ({
+    id,
+    mediaType: 'Audio',
+    metadata: { language: preferred && id === 2 ? 'eng' : 'jpn' },
+    codecparProxy: { codecId: 86018, sampleRate: id === 3 ? 48000 : 44100, chLayout: { nbChannels: 2 } },
+  } as unknown as Stream)))
+  const { core, container, eventMitt } = setup()
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  const errors = vi.fn()
+  eventMitt.on('error', errors)
+  return { core, container, eventMitt, errors }
+}
+
+it('首次播放保留内核选中的默认音轨', async () => {
+  const { core, errors } = await setupAudioTracks(true)
+
+  await expect(core.load('/tracks.mkv')).resolves.toBeUndefined()
+
+  expect(core.canplay.value).toBe(true)
+  expect(core.audioStreamId.value).toBe(1)
+  expect(selectAudio).not.toHaveBeenCalled()
+  expect(core.audioWarning.value).toBeUndefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('音轨切换失败卡在切换状态时恢复播放控制，并保留原音轨', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  getStatus.mockReturnValue(6)
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(6)
+  })
+  pause.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(8)
+  })
+  const cause = new Error('audio decoder unavailable')
+  selectAudio.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(10)
+    throw cause
+  })
+
+  await core.setAudioStream(2)
+
+  expect(core.paused.value).toBe(false)
+  expect(core.audioStreamId.value).toBe(1)
+  expect(core.audioWarning.value?.cause).toBe(cause)
+  expect(pause).toHaveBeenCalledOnce()
+  expect(play).toHaveBeenCalledTimes(2)
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('内部暂停失败时，回退错误保留继续播放的意图', async () => {
+  const { core, eventMitt, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  getStatus.mockReturnValue(6)
+  selectAudio.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(10)
+    throw new Error('audio decoder unavailable')
+  })
+  const cause = new Error('cannot pause pipeline')
+  pause.mockImplementationOnce(async () => {
+    handlers.get(playerEvents.PAUSED)?.()
+    throw cause
+  })
+  const pausedDuringError = vi.fn(() => core.paused.value)
+  eventMitt.on('error', pausedDuringError)
+
+  await core.setAudioStream(2)
+
+  expect(errors).toHaveBeenCalledExactlyOnceWith([expect.anything(), cause])
+  expect(pausedDuringError).toHaveReturnedWith(false)
+})
+
+it('切轨静默失败时保留实际音轨，下次成功后清除提示', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  selectAudio.mockResolvedValueOnce(undefined)
+
+  await core.setAudioStream(2)
+
+  expect(core.audioStreamId.value).toBe(1)
+  expect(core.audioWarning.value).toMatchObject({ message: expect.any(String), cause: expect.any(Error) })
+  expect(errors).not.toHaveBeenCalled()
+
+  await core.setAudioStream(3)
+
+  expect(core.audioStreamId.value).toBe(3)
+  expect(core.audioWarning.value).toBeUndefined()
+})
+
+it('连续切轨只展示最新请求的结果', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const started = deferred()
+  const obsolete = deferred()
+  selectAudio.mockImplementationOnce(() => {
+    started.resolve()
+    return obsolete.promise
+  })
+  const superseded = core.setAudioStream(2)
+  await started.promise
+  const latest = core.setAudioStream(3)
+  obsolete.reject(new Error('obsolete error'))
+  await Promise.all([superseded, latest])
+
+  expect(core.audioStreamId.value).toBe(3)
+  expect(core.audioWarning.value).toBeUndefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it.each(['load', 'destroy'] as const)('切轨迟到的失败在 %s 后失效', async (operation) => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const started = deferred()
+  const obsolete = deferred()
+  selectAudio.mockImplementationOnce(() => {
+    started.resolve()
+    return obsolete.promise
+  })
+  const selection = core.setAudioStream(2)
+  await started.promise
+  if (operation === 'load')
+    await core.load('/replacement.mkv', undefined, false)
+  else
+    await core.destroy()
+  obsolete.reject(new Error('obsolete error'))
+  await selection
+
+  expect(core.audioStreamId.value).toBeNull()
+  expect(core.audioWarning.value).toBeUndefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('能播放视频但没有选中任何音轨时给出提示', async () => {
+  const { core, errors } = await setupAudioTracks()
+  getSelectedAudioStreamId.mockReturnValue(-1)
+
+  await core.load('/tracks.mkv')
+
+  expect(core.canplay.value).toBe(true)
+  expect(core.audioStreamId.value).toBeNull()
+  expect(core.audioWarning.value).toMatchObject({ message: expect.any(String), cause: expect.any(Error) })
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it.each(['buffering', 'paused', 'media-error', 'stuck'] as const)('切换 MSE 音轨被拒绝后按实际恢复结果处理 %s', async (outcome) => {
+  const { core, container, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  isMSE.mockReturnValue(true)
+  const video = container.appendChild(document.createElement('video'))
+  const mediaError = { code: 3, message: 'video decoding failed' }
+  getStatus.mockReturnValue(6)
+  if (outcome === 'paused')
+    await core.pause()
+  pause.mockImplementationOnce(async () => {
+    if (outcome !== 'stuck')
+      getStatus.mockReturnValue(8)
+  })
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(6)
+    if (outcome === 'media-error')
+      Object.defineProperty(video, 'error', { value: mediaError })
+  })
+  const cause = new Error('shared MSE seek failed')
+  selectAudio.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(10)
+    throw cause
+  })
+
+  await core.setAudioStream(3)
+
+  if (outcome === 'buffering' || outcome === 'paused') {
+    expect(errors).not.toHaveBeenCalled()
+    expect(core.paused.value).toBe(outcome === 'paused')
+    expect(play).toHaveBeenCalledTimes(outcome === 'paused' ? 1 : 2)
+    expect(core.audioStreamId.value).toBe(1)
+    expect(core.audioWarning.value).toMatchObject({ message: '切换音轨失败', cause })
+  }
+  else {
+    expect(errors).toHaveBeenCalledExactlyOnceWith([expect.anything(), outcome === 'media-error' ? mediaError : cause])
+    expect(core.paused.value).toBe(false)
+    expect(core.audioWarning.value).toBeUndefined()
+  }
+})
+
+it('换源后内核恢复的迟到暂停不会影响新视频', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const started = deferred()
+  const obsolete = deferred()
+  selectAudio.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(10)
+    throw new Error('shared MSE seek failed')
+  })
+  pause.mockImplementationOnce(async () => {
+    started.resolve()
+    await obsolete.promise
+    handlers.get(playerEvents.PAUSED)?.()
+  })
+  const selection = core.setAudioStream(3)
+  await started.promise
+  await core.load('/other.mkv')
+
+  obsolete.resolve()
+  await selection
+
+  expect(play).toHaveBeenCalledTimes(2)
+  expect(core.paused.value).toBe(false)
+  expect(errors).not.toHaveBeenCalled()
+  expect(core.audioWarning.value).toBeUndefined()
+})
+
+it('恢复音频失败时保留恢复入口，重试成功时清除提示', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  isSuspended.mockReturnValue(true)
+  const cause = new Error('audio context unavailable')
+  resume.mockRejectedValueOnce(cause)
+
+  await expect(core.resumeSuspended()).resolves.toBeUndefined()
+
+  expect(core.isSuspended.value).toBe(true)
+  expect(core.audioWarning.value).toMatchObject({ message: '恢复音频失败', cause })
+  expect(errors).not.toHaveBeenCalled()
+
+  isSuspended.mockReturnValue(false)
+  await core.resumeSuspended()
+
+  expect(core.isSuspended.value).toBe(false)
+  expect(core.audioWarning.value).toBeUndefined()
+})
+
+it('恢复音频的迟到失败不会覆盖下一次成功', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const obsolete = deferred()
+  resume.mockReturnValueOnce(obsolete.promise)
+  const first = core.resumeSuspended()
+
+  await core.resumeSuspended()
+  obsolete.reject(new Error('obsolete error'))
+  await first
+
+  expect(core.isSuspended.value).toBe(false)
+  expect(core.audioWarning.value).toBeUndefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('再次静音会取消正在恢复的音频，迟到失败不提示重新恢复', async () => {
+  const { core, errors } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const obsolete = deferred()
+  resume.mockReturnValueOnce(obsolete.promise)
+  const restoring = core.resumeSuspended()
+  core.setMute(true)
+
+  obsolete.reject(new Error('obsolete resume error'))
+  await restoring
+
+  expect(core.muted.value).toBe(true)
+  expect(core.isSuspended.value).toBe(false)
+  expect(core.audioWarning.value).toBeUndefined()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('切轨和恢复音频分别保留自己的失败提示', async () => {
+  const { core } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  const resumeCause = new Error('audio context failed')
+  resume.mockRejectedValueOnce(resumeCause)
+  await core.resumeSuspended()
+
+  await core.setAudioStream(2)
+  expect(core.audioWarning.value?.cause).toBe(resumeCause)
+
+  const selectionCause = new Error('selected track failed')
+  selectAudio.mockRejectedValueOnce(selectionCause)
+  await core.setAudioStream(3)
+  await core.resumeSuspended()
+
+  expect(core.audioWarning.value?.cause).toBe(selectionCause)
+})
 
 it.each([
   [0.3, 0.3],

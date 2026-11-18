@@ -15,6 +15,7 @@ const engine = vi.hoisted(() => ({
   setVolume: vi.fn(),
   setPlaybackRate: vi.fn(),
   resume: vi.fn().mockResolvedValue(undefined),
+  isSuspended: () => false,
   pause: vi.fn(),
   destroy: vi.fn().mockResolvedValue(undefined),
   resize: vi.fn(),

@@ -239,13 +239,15 @@ const SOUND_ACTION_MAP = withGroup({
    */
   toggleMute: {
     name: '静音',
-    keydown: (ctx) => {
-      if (ctx.playerCore.value?.isSuspended) {
-        ctx.playerCore.value?.resumeSuspended()
-        ctx.hud?.showResumeSuspended()
+    keydown: async (ctx) => {
+      const core = ctx.playerCore.value
+      if (core?.isSuspended) {
+        await core.resumeSuspended()
+        if (ctx.playerCore.value === core && !core.isSuspended)
+          ctx.hud?.showResumeSuspended()
         return
       }
-      ctx.playerCore.value?.toggleMute()
+      core?.toggleMute()
       ctx.hud?.showMute()
     },
   },

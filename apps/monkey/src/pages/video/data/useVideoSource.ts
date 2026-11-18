@@ -3,9 +3,10 @@ import { Api } from '@115master/drive115'
 
 import { file } from '@115master/utils'
 import { tryOnScopeDispose } from '@vueuse/core'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { VIDEO_SOURCE_EXTENSION } from '@/components/XPlayer/index.const'
 import { drive115 } from '@/utils/drive115Instance'
+import { formatError } from '@/utils/errorFeedback'
 import { appLogger } from '@/utils/logger'
 import { setVideoCookie } from '..'
 
@@ -15,10 +16,12 @@ const logger = appLogger.sub('useDataVideoSources')
 /** 视频源 */
 export function useDataVideoSources() {
   const list = ref<VideoSource[]>([])
+  const error = shallowRef<Error>()
   let controller: AbortController | undefined
 
   const clear = () => {
     controller?.abort()
+    error.value = undefined
     list.value = []
   }
   tryOnScopeDispose(clear)
@@ -35,8 +38,11 @@ export function useDataVideoSources() {
     if (current.signal.aborted)
       return
 
+    const failures: unknown[] = []
     if (download.status === 'fulfilled') {
       try {
+        if (!download.value.url.url)
+          throw new Error('原画地址为空')
         if (download.value.url.auth_cookie) {
           await setVideoCookie({
             name: download.value.url.auth_cookie.name,
@@ -62,19 +68,21 @@ export function useDataVideoSources() {
           displayQuality: 'Ultra',
         })
       }
-      catch {
+      catch (cause) {
         if (current.signal.aborted)
           return
-        logger.error('设置原画 Cookie 失败')
+        failures.push(cause)
+        logger.error('原画地址不可用')
       }
     }
     else {
+      failures.push(download.reason)
       logger.error('获取下载地址失败')
     }
 
     if (m3u8List.status === 'fulfilled') {
       list.value.push(
-        ...m3u8List.value.map(item => ({
+        ...m3u8List.value.filter(item => item.url).map(item => ({
           name: `${item.quality}P`,
           url: item.url,
           type: 'hls' as const,
@@ -86,12 +94,16 @@ export function useDataVideoSources() {
       )
     }
     else {
+      failures.push(m3u8List.reason)
       logger.error('m3u8 获取失败')
     }
+    if (!list.value.length)
+      error.value = new Error(['未能获取可用的视频地址', ...failures.map(formatError).filter(Boolean)].join('\n'))
   }
 
   return {
     list,
+    error,
     fetch,
     clear,
   }

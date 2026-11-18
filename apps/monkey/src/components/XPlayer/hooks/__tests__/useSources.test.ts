@@ -30,6 +30,7 @@ async function setup(sources = [original, hls]) {
     type: PlayerCoreType.Native,
     currentTime: 42,
     paused: true,
+    canplay: false,
     play: vi.fn(async () => {
       core.paused = false
     }),
@@ -37,6 +38,7 @@ async function setup(sources = [original, hls]) {
     init: vi.fn(async () => {}),
     load: vi.fn(async (_url: string, _lastTime?: number, autoPlay = false) => {
       core.paused = !autoPlay
+      core.canplay = true
     }),
     seek: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
@@ -52,6 +54,7 @@ async function setup(sources = [original, hls]) {
       switchDriver: async (type: PlayerCoreType) => {
         core.type = type
         core.paused = true
+        core.canplay = false
       },
     },
   } as unknown as PlayerContext
@@ -63,15 +66,15 @@ async function setup(sources = [original, hls]) {
 }
 
 it.each([
-  [VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS, '视频轨道丢失'],
-  [VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED, '视频严重丢帧'],
+  [VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS, 'video-track-loss'],
+  [VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED, 'dropped-frames'],
 ])('检测异常后静默切换 HLS 并保留当前位置：%s', async (error, reason) => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const { ctx, core, source } = await setup()
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, false))
   expect(confirm).not.toHaveBeenCalled()
-  expect(source.warning.value).toContain(reason)
+  expect(source.recovery.value).toEqual({ kind: 'recovered', reason, cause: error })
   expect(source.current.value?.type).toBe('hls')
 })
 
@@ -82,14 +85,14 @@ it('连续检测异常只降级一次，手动换源清除提示', async () => {
   await vi.waitFor(() => expect(core.load).toHaveBeenLastCalledWith('/hls', 42, false))
   expect(core.load).toHaveBeenCalledTimes(2)
   await source.changeQuality(original)
-  expect(source.warning.value).toBe('')
+  expect(source.recovery.value).toBeUndefined()
 })
 
 it('没有 HLS 时保留错误反馈，不显示已降级提示', async () => {
-  const { ctx, core, source } = await setup([original])
+  const { ctx, source } = await setup([original])
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS])
-  expect(core.loadError).toBe(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
-  expect(source.warning.value).toBe('')
+  expect(source.fatalError.value).toBe(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
+  expect(source.recovery.value).toBeUndefined()
   expect(source.current.value?.type).toBe('auto')
 })
 
@@ -180,6 +183,53 @@ it('前一次内核切换尚未结束时，最新视频仍能完成加载', asyn
     await vi.runAllTimersAsync()
 
     expect(container.querySelector('video')?.getAttribute('src')).toBe('/B')
+  }
+  finally {
+    scope.stop()
+    await ctx.playerCore.value?.destroy()
+  }
+})
+
+it('原生 HLS 回退读到元数据后继续等待可播放事件', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  const container = document.createElement('div')
+  const ctx = {
+    logger: xPlayerLogger,
+    refs: { playerElementRef: shallowRef(container) },
+    playerCore: shallowRef(),
+    rootProps: { sources: ref([hls]), lastTime: 0 },
+    rootPropsVm: { muted: ref(false), playbackRate: ref(1), volume: ref(50), autoPlay: ref(false) },
+    eventMitt: new EventMitt(),
+  } as unknown as PlayerContext
+  const { switchDriver } = useSwitchPlayerCore(ctx)
+  const error = new Error('HLS.js 无法初始化')
+  ctx.driver = {
+    switchDriver: async (type) => {
+      if (type === PlayerCoreType.Hls)
+        throw error
+      await switchDriver(type)
+    },
+  }
+  const scope = effectScope()
+  scopes.push(scope)
+  const source = scope.run(() => useSources(ctx))!
+
+  try {
+    const video = await vi.waitFor(() => {
+      const element = container.querySelector('video')
+      expect(element?.getAttribute('src')).toBe('/hls')
+      return element!
+    })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    await nextTick()
+    expect(source.recovery.value?.kind).toBe('switching')
+    expect(source.fatalError.value).toBeUndefined()
+
+    video.dispatchEvent(new Event('canplay'))
+    await vi.waitFor(() => expect(source.recovery.value).toEqual({ kind: 'recovered', reason: 'playback-failed', cause: error }))
+    expect(video.paused).toBe(true)
   }
   finally {
     scope.stop()

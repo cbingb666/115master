@@ -33,12 +33,16 @@ function makeCore(type: PlayerCoreType, autoPlay: boolean) {
     type,
     currentTime: 0,
     paused: true,
+    canplay: false,
+    loaded: false,
     isLoading: true,
     loadError: undefined as unknown,
     init: vi.fn(async () => {}),
     load: vi.fn(async (_url: string, time = 0, play = autoPlay) => {
       core.currentTime = time
       core.paused = !play
+      core.canplay = true
+      core.loaded = true
       core.isLoading = false
     }),
     play: vi.fn(async () => { core.paused = false }),
@@ -49,15 +53,22 @@ function makeCore(type: PlayerCoreType, autoPlay: boolean) {
   return shallowReactive(core)
 }
 
-function setup(sources = [original, hls], autoPlay = false, preferredCore = 'auto') {
+function setup(sources = [original, hls], autoPlay = false, preferredCore = 'auto', quality = 0) {
   const preference = ref(preferredCore)
+  const upstreamError = shallowRef<Error>()
   const cores: ReturnType<typeof makeCore>[] = []
   const ctx = {
     logger: xPlayerLogger,
     refs: { playerElementRef: shallowRef(document.createElement('div')) },
     playerCore: shallowRef(),
-    rootProps: { sources: ref(sources), lastTime: 5, get preferredCore() { return preference.value } },
-    rootPropsVm: { autoPlay: ref(autoPlay) },
+    rootProps: {
+      sources: ref(sources),
+      lastTime: 5,
+      quality,
+      get preferredCore() { return preference.value },
+      get sourceError() { return upstreamError.value },
+    },
+    rootPropsVm: { autoPlay: ref(autoPlay), quality: ref(quality) },
     eventMitt: new EventMitt(),
     driver: {
       switchDriver: vi.fn(async (type: PlayerCoreType) => {
@@ -70,7 +81,7 @@ function setup(sources = [original, hls], autoPlay = false, preferredCore = 'aut
   const scope = effectScope()
   scopes.push(scope)
   const source = scope.run(() => useSources(ctx))!
-  return { ctx, cores, source, preference }
+  return { ctx, cores, source, preference, upstreamError }
 }
 
 async function loaded(cores: ReturnType<typeof makeCore>[], count: number) {
@@ -125,11 +136,12 @@ it.each([
   await loaded(cores, 3)
   expect(cores[2].type).toBe(PlayerCoreType.Hls)
   expect(cores[2].load).toHaveBeenCalledWith('/hls', 42, false)
-  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  const finalError = new Error('HLS 无法继续播放')
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, finalError])
   await nextTick()
   expect(cores).toHaveLength(3)
-  expect(cores[2].loadError).toBe(error)
-  expect(source.displayError.value).toBe(error)
+  expect(source.fatalError.value).toBe(finalError)
+  expect(source.recovery.value).toBeUndefined()
   expect(cores[2].isLoading).toBe(false)
   expect(source.current.value).toEqual(hls)
 })
@@ -144,9 +156,183 @@ it('没有 HLS 时仍尝试 Native，失败后保留错误并停止 loading', as
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   await nextTick()
   expect(cores).toHaveLength(2)
-  expect(cores[1].loadError).toBe(error)
+  expect(source.fatalError.value).toBe(error)
   expect(cores[1].isLoading).toBe(false)
-  expect(source.warning.value).toBe('')
+  expect(source.recovery.value).toBeUndefined()
+})
+
+it.each([true, false])('回退核心完成加载且可播放后才显示恢复提示，先收到 CANPLAY：%s', async (readyFirst) => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  const switchDriver = vi.mocked(ctx.driver.switchDriver)
+  const createCore = switchDriver.getMockImplementation()!
+  let finishLoad!: () => void
+  switchDriver.mockImplementationOnce(async (type) => {
+    await createCore(type)
+    cores[1].load.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishLoad = resolve
+    }))
+  })
+
+  const error = new Error('MP4 无法解码')
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await loaded(cores, 2)
+  const fallback = cores[1]
+  const reportReady = () => {
+    fallback.canplay = true
+    ctx.eventMitt.emit(EVENTS.CANPLAY, ctx)
+  }
+  if (readyFirst)
+    reportReady()
+  else
+    finishLoad()
+  await nextTick()
+
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value?.kind).toBe('switching')
+
+  if (readyFirst)
+    finishLoad()
+  else
+    reportReady()
+  await vi.waitFor(() => expect(source.recovery.value).toEqual({ kind: 'recovered', reason: 'playback-failed', cause: error }))
+  expect(fallback.paused).toBe(true)
+})
+
+it('avPlayer 已载入但自动播放被拦截时仍可恢复由用户播放', async () => {
+  const { ctx, cores, source } = setup([{ ...original, extension: 'mkv' }], true, PlayerCoreType.Native)
+  await loaded(cores, 1)
+  const switchDriver = vi.mocked(ctx.driver.switchDriver)
+  const createCore = switchDriver.getMockImplementation()!
+  switchDriver.mockImplementationOnce(async (type) => {
+    await createCore(type)
+    cores[1].load.mockImplementationOnce(async () => {
+      cores[1].loaded = true
+      cores[1].isLoading = false
+    })
+  })
+
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('原生无法解码')])
+  await loaded(cores, 2)
+
+  expect(cores[1].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[1].load).toHaveBeenCalledWith('/original', 5, true)
+  expect(cores[1].canplay).toBe(false)
+  expect(cores[1].paused).toBe(true)
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value?.kind).toBe('recovered')
+})
+
+it('最后的核心仍在出画时丢帧只提示，真正失去视频轨道后显示播放错误', async () => {
+  const { ctx, cores, source } = setup([hls])
+  await loaded(cores, 1)
+  const drops = VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, drops])
+
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toEqual({ kind: 'degraded', reason: 'dropped-frames', cause: drops })
+  expect(ctx.playerCore.value).toBe(cores[0])
+  expect(cores[0].destroy).not.toHaveBeenCalled()
+
+  const loss = VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, loss])
+  expect(source.fatalError.value).toBe(loss)
+  expect(source.recovery.value).toBeUndefined()
+})
+
+it('切换到不支持的画质时保留正在播放的原画和画质偏好', async () => {
+  support.hls = false
+  const { ctx, cores, source } = setup(undefined, true, 'auto', original.quality)
+  await loaded(cores, 1)
+
+  await source.changeQuality(hls)
+
+  expect(cores).toHaveLength(1)
+  expect(cores[0].paused).toBe(false)
+  expect(cores[0].destroy).not.toHaveBeenCalled()
+  expect(source.current.value).toEqual(original)
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toMatchObject({ kind: 'degraded', reason: 'source-unavailable' })
+  expect(ctx.rootPropsVm.quality?.value).toBe(original.quality)
+})
+
+it('首选 HLS 不受支持时尝试最接近的可用画质', async () => {
+  support.hls = false
+  const otherSource = { ...original, url: '/other', quality: 90 }
+  const { cores, source } = setup([hls, original, otherSource], false, 'auto', hls.quality)
+  await loaded(cores, 1)
+
+  expect(cores[0].load).toHaveBeenCalledWith('/other', 5)
+  expect(source.current.value).toEqual(otherSource)
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toMatchObject({ kind: 'recovered', reason: 'source-unavailable' })
+})
+
+it('首选 HLS 播放失败后仍可回退到可用原画', async () => {
+  const { ctx, cores, source } = setup([hls, original], true, 'auto', hls.quality)
+  await loaded(cores, 1)
+  expect(cores[0].load).toHaveBeenCalledWith(hls.url, 5)
+
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('HLS 无法播放')])
+  await loaded(cores, 2)
+
+  expect(cores[1].load).toHaveBeenCalledWith(original.url, 5, true)
+  expect(source.current.value).toEqual(original)
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toMatchObject({ kind: 'recovered', reason: 'playback-failed' })
+})
+
+it('播放失败重试从请求的画质开始，保留时间和暂停状态', async () => {
+  const { ctx, cores, source } = setup(undefined, true)
+  await loaded(cores, 1)
+  cores[0].currentTime = 37
+  cores[0].paused = true
+
+  for (let count = 2; count <= 3; count++) {
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('当前候选播放失败')])
+    await loaded(cores, count)
+  }
+  const error = new Error('最后一个候选播放失败')
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  expect(source.fatalError.value).toBe(error)
+  expect(source.canRetry.value).toBe(true)
+
+  await source.retry()
+  expect(cores[3].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[3].load).toHaveBeenCalledWith('/original', 37, false)
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toBeUndefined()
+  expect(source.canRetry.value).toBe(false)
+})
+
+it.each(['clear', 'replace'])('重置视频源后忽略上一集迟到的加载和可播放信号：%s', async (action) => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  const switchDriver = vi.mocked(ctx.driver.switchDriver)
+  const createCore = switchDriver.getMockImplementation()!
+  let finishLoad!: () => void
+  switchDriver.mockImplementationOnce(async (type) => {
+    await createCore(type)
+    cores[1].load.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishLoad = resolve
+    }))
+  })
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('上一集播放失败')])
+  await loaded(cores, 2)
+  expect(source.recovery.value?.kind).toBe('switching')
+
+  ctx.rootProps.sources.value = action === 'clear' ? [] : [{ ...original, url: '/new-episode' }]
+  await nextTick()
+  if (action === 'replace')
+    await loaded(cores, 3)
+  cores[1].canplay = true
+  ctx.eventMitt.emit(EVENTS.CANPLAY, ctx)
+  finishLoad()
+  await nextTick()
+
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value).toBeUndefined()
+  expect(source.current.value?.url).toBe(action === 'clear' ? undefined : '/new-episode')
 })
 
 it.each([
@@ -194,7 +380,8 @@ it.each([
       await nextTick()
       expect(ctx.playerCore.value).toBe(core)
       expect(core.loadError).toBe(error)
-      expect(source.displayError.value).toBeUndefined()
+      expect(source.fatalError.value).toBeUndefined()
+      expect(source.recovery.value).toEqual({ kind: 'switching', reason: 'playback-failed', cause: error })
     }
     finally {
       finishSwitch()
@@ -203,15 +390,15 @@ it.each([
   }
 
   expect(cores.map(core => core.type)).toEqual(chain)
-  expect(source.displayError.value).toBeUndefined()
-  expect(source.warning.value).toBeTruthy()
+  expect(source.fatalError.value).toBeUndefined()
+  expect(source.recovery.value?.kind).toBe('recovered')
   const finalError = new Error(exhausted ? '最后一个候选播放失败' : '字幕跳转失败')
   cores[chain.length - 1].loadError = finalError
   if (exhausted) {
     ctx.eventMitt.emit(EVENTS.ERROR, [ctx, finalError])
-    expect(source.warning.value).toBe('')
+    expect(source.recovery.value).toBeUndefined()
   }
-  expect(source.displayError.value).toBe(finalError)
+  expect(source.fatalError.value).toBe(exhausted ? finalError : undefined)
 })
 
 it.each([true, false])('回退和手动换源保留用户实际暂停状态 %s，且不改自动播放偏好', async (paused) => {
@@ -439,8 +626,22 @@ it('hLS.js 终止性失败后尝试同 URL 原生 HLS', async () => {
 it('没有可用 HLS 核心时显示错误而非无限等待', async () => {
   support.hls = false
   const { source, cores } = setup([hls])
-  await vi.waitFor(() => expect(source.loadError.value).toBeInstanceOf(Error))
+  await vi.waitFor(() => expect(source.fatalError.value).toBeInstanceOf(Error))
   expect(cores).toHaveLength(0)
+})
+
+it('片源列表为空时等待结果，获取失败后才提供错误', async () => {
+  const { ctx, cores, source, upstreamError } = setup([])
+  expect(source.fatalError.value).toBeUndefined()
+
+  const error = new Error('无法取得播放地址')
+  upstreamError.value = error
+  expect(source.fatalError.value).toBe(error)
+  expect(source.canRetry.value).toBe(false)
+
+  ctx.rootProps.sources.value = [original]
+  await loaded(cores, 1)
+  expect(source.fatalError.value).toBeUndefined()
 })
 
 it.each(['AbortError', 'NotAllowedError'])('%s 不触发核心回退', async (name) => {

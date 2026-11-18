@@ -1,32 +1,47 @@
+import type { PropType } from 'vue'
 import { Button, Popup } from '@115master/ui'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'
+import { formatError } from '@/utils/errorFeedback'
 import PlayerControlSurface from './PlayerControlSurface'
+
+export interface PlayerWarning {
+  kind: 'playback' | 'subtitle' | 'audio'
+  message: string
+  cause: unknown
+}
+
+const heading: Record<PlayerWarning['kind'], string> = {
+  playback: '播放',
+  subtitle: '字幕',
+  audio: '音频',
+}
 
 export default defineComponent({
   name: 'SourceWarning',
 
   props: {
-    warning: { type: String, required: true },
+    warnings: { type: Array as PropType<readonly PlayerWarning[]>, required: true },
   },
 
   setup(props) {
     const open = shallowRef(false)
     const anchor = shallowRef<HTMLElement>()
-    watch(() => props.warning, () => {
-      open.value = false
+    watch(() => props.warnings.length, (length) => {
+      if (!length)
+        open.value = false
     })
 
     return () => (
-      (props.warning && (
+      (props.warnings.length > 0 && (
         <PlayerControlSurface>
           <Button
             ref={anchor}
             variant="ghost"
             shape="circle"
             class="text-warning"
-            aria-label="查看播放降级提示"
-            title="播放已降级"
+            aria-label="查看播放警告"
+            title="播放警告"
             aria-expanded={open.value}
             onClick={() => open.value = !open.value}
           >
@@ -38,12 +53,22 @@ export default defineComponent({
             anchor={anchor.value}
             placement="bottom-end"
             class="rounded-xl"
-            aria-label="播放降级提示"
+            aria-label="播放警告"
           >
-            <div class="w-64 max-w-[calc(100vw-2rem)] space-y-1.5 px-4 py-3">
-              <p class="text-base-content text-sm leading-5 font-medium">{props.warning}</p>
-              <p class="text-base-content/65 text-xs leading-relaxed">系统会尝试其他可用的播放方式，并保留播放位置和暂停状态。</p>
-            </div>
+            <ul class="divide-base-300 max-h-[50vh] w-72 max-w-[calc(100vw-2rem)] divide-y overflow-auto px-4">
+              {props.warnings.map((warning) => {
+                const detail = formatError(warning.cause)
+                return (
+                  <li key={warning.kind} class="space-y-1 py-3 text-sm">
+                    <p class="font-medium">{heading[warning.kind]}</p>
+                    <p>{warning.message}</p>
+                    {detail && detail !== warning.message
+                      ? <p class="ui-text-muted text-xs break-words">{detail}</p>
+                      : null}
+                  </li>
+                )
+              })}
+            </ul>
           </Popup>
         </PlayerControlSurface>
       ))

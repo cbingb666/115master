@@ -1,10 +1,11 @@
-import type { HlsConfig } from 'hls.js'
+import type { ErrorData, HlsConfig } from 'hls.js'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import Hls from 'hls.js'
+import Hls, { ErrorDetails } from 'hls.js'
 import { shallowRef } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { PlayerCoreType } from './types'
+import { VIDEO_CATCH_ERROES } from './useCatchVideo'
 import { useNativePlayerCore } from './useNativePlayerCore'
 
 /**
@@ -32,19 +33,29 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
   /** 继承原生驱动 */
   let failed = false
   let destroyed = false
+  const audioWarning = shallowRef<{ message: string, cause: unknown }>()
   const videoNative = useNativePlayerCore(ctx, reportError)
   function reportError(error: unknown) {
     if (failed || destroyed)
       return
-    failed = true
-    videoNative.loadError.value = error
-    videoNative.isLoading.value = false
-    videoNative.cancelPendingLoad(error)
+    if (error !== VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
+      failed = true
+      videoNative.loadError.value = error
+      videoNative.isLoading.value = false
+      videoNative.cancelPendingLoad(error)
+    }
     ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   }
-  const onHlsError = (_event: string, data: { fatal: boolean, error?: Error, details: string }) => {
+  const onHlsError = (_event: string, data: ErrorData) => {
+    if (destroyed || failed)
+      return
     if (data.fatal)
       reportError(data.error ?? new Error(data.details))
+    else if (!data.levelRetry && [ErrorDetails.AUDIO_TRACK_LOAD_ERROR, ErrorDetails.AUDIO_TRACK_LOAD_TIMEOUT].includes(data.details))
+      audioWarning.value = { message: '音轨加载失败', cause: data.error ?? new Error(data.details) }
+  }
+  const clearAudioWarning = () => {
+    audioWarning.value = undefined
   }
 
   /** 获取 hls */
@@ -70,9 +81,11 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
         ...config,
       })
       hlsRef.value.on(Hls.Events.ERROR, onHlsError)
+      hlsRef.value.on(Hls.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
     },
     load: (url: string, lastTime?: number, autoPlay = videoNative.autoPlay.value) => {
       failed = false
+      clearAudioWarning()
       const videoElement = videoNative.getRenderElement() as HTMLVideoElement
       const hls = getHlsRef()
       const loading = videoNative.loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
@@ -86,11 +99,13 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
     },
     destroy: () => {
       destroyed = true
+      clearAudioWarning()
       videoNative.cancelPendingLoad()
       videoNative.offListeners()
       videoNative.stopMonitoring()
       if (hlsRef.value) {
         hlsRef.value.off(Hls.Events.ERROR, onHlsError)
+        hlsRef.value.off(Hls.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
         hlsRef.value.destroy()
         hlsRef.value = null
       }
@@ -101,6 +116,7 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
   return {
     ...videoNative,
     ...methods,
+    audioWarning,
     type: PlayerCoreType.Hls as const,
   }
 }

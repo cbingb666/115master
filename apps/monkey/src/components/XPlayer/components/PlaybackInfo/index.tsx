@@ -5,6 +5,7 @@ import { getAvPlayerRuntimeItems } from '@/components/XPlayer/hooks/playerCore/a
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import { formatError } from '@/utils/errorFeedback'
 import PlaybackOverview from './PlaybackOverview'
 
 /** MP4 编辑列表等元数据包含嵌套 BigInt；单项无法格式化时仍保留面板其余内容。 */
@@ -292,28 +293,8 @@ export default defineComponent({
       )
     })
 
-    // ==================== 错误信息 ====================
-    /** 是否有加载错误 */
-    const hasLoadError = computed(() => {
-      if (!playerCore.value)
-        return false
-      const core = playerCore.value as unknown as { loadError?: unknown }
-      return !!core.loadError
-    })
-
-    /** 格式化错误信息 */
-    const errorMessage = computed(() => {
-      if (!playerCore.value)
-        return ''
-
-      const core = playerCore.value as unknown as { loadError?: unknown }
-      const error = core.loadError
-
-      if (error instanceof Error) {
-        return `${error.name}: ${error.message}`
-      }
-      return String(error || '')
-    })
+    const hasFatalError = computed(() => source.fatalError.value !== undefined)
+    const errorMessage = computed(() => formatError(source.fatalError.value))
     /** 只在没有可用媒体信息时使用整页状态，局部缺失不遮挡已有内容。 */
     const hasMediaInfo = computed(() => {
       const core = playerCore.value
@@ -323,7 +304,7 @@ export default defineComponent({
     })
 
     const feedbackState = computed(() => {
-      if (hasLoadError.value && !hasMediaInfo.value) {
+      if (hasFatalError.value && !hasMediaInfo.value) {
         return {
           kind: 'error',
           title: '视频没能打开',
@@ -440,7 +421,7 @@ export default defineComponent({
           key="details"
           class={['min-h-0 flex-1 space-y-6 overflow-y-auto px-5 pt-3 pb-5 text-sm select-text', scrollbar()]}
         >
-          {hasLoadError.value
+          {hasFatalError.value
             ? (
                 <section
                   role="alert"

@@ -319,6 +319,14 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const streams = ref<Stream[]>([])
   /** 音频流 id */
   const audioStreamId = ref<number | null>(null)
+  const audioSelectionWarning = shallowRef<{ message: string, cause: unknown }>()
+  const audioResumeWarning = shallowRef<typeof audioSelectionWarning.value>()
+  const audioWarning = computed(() => audioResumeWarning.value ?? audioSelectionWarning.value)
+  let audioSelection: { id: number } | undefined
+  let audioSelectionPending: Promise<void> | undefined
+  let audioSelectionReady = false
+  let audioResumeRequest: object | undefined
+  const audioRecoveryPauses = new WeakMap<AVPlayer, number>()
   /** 视频流 id */
   const videoStreamId = ref<number | null>(null)
   /** 字幕流 id */
@@ -385,17 +393,6 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     )
   }
 
-  /** 获取首选音频流 */
-  const getPreferredAudioStream = (streams: Stream[]) => {
-    return streams.find((stream) => {
-      return (
-        stream.mediaType === 'Audio'
-        && stream.codecparProxy.chLayout.nbChannels <= 8
-        && stream.metadata.language === 'eng'
-      )
-    })
-  }
-
   /** 销毁事件监听 */
   const offEvents = () => {
     for (const [key, events] of Object.entries(
@@ -407,11 +404,132 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     }
   }
 
-  /** 设置音频流 */
-  const setAudioStream = async (id: number) => {
-    const player = checkPlayer()
-    audioStreamId.value = id
-    await player.selectAudio(id)
+  function resetAudioSelection() {
+    streams.value = []
+    audioStreamId.value = null
+    audioSelectionWarning.value = undefined
+    audioResumeWarning.value = undefined
+    audioSelection = undefined
+    audioSelectionPending = undefined
+    audioSelectionReady = false
+    audioResumeRequest = undefined
+  }
+
+  function reportPlaybackError(cause: unknown) {
+    if (state.loadError.value != null)
+      return
+    audioSelectionWarning.value = undefined
+    audioResumeWarning.value = undefined
+    cancelLoad?.(cause)
+    state.loadError.value = cause
+    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, cause])
+  }
+
+  async function repairAudioSelection(player: AVPlayer, request: number) {
+    // 切轨拒绝后 libmedia 可能卡在 CHANGING。内部暂停用于恢复内核状态。
+    audioRecoveryPauses.set(player, request)
+    try {
+      await player.pause()
+    }
+    finally {
+      if (audioRecoveryPauses.get(player) === request)
+        audioRecoveryPauses.delete(player)
+    }
+  }
+
+  function applyAudioSelection(player: AVPlayer) {
+    const selection = audioSelection
+    if (!selection)
+      return
+
+    const request = revision
+    const isCurrentSource = () => request === revision && player === playerRef.value && state.loadError.value == null
+    /** AVPlayer 忽略切换中的切轨调用。上次调用结束后再提交最新请求。 */
+    const pending = Promise.resolve(audioSelectionPending).then(async () => {
+      if (!isCurrentSource() || audioSelection !== selection)
+        return
+
+      const current = player.getSelectedAudioStreamId()
+      let failure: { cause: unknown } | undefined
+      try {
+        if (current !== selection.id)
+          await player.selectAudio(selection.id)
+      }
+      catch (cause) {
+        if (!isCurrentSource())
+          return
+        const video = containerRef.value?.querySelector('video')
+        if (video?.error) {
+          reportPlaybackError(video.error)
+          return
+        }
+        try {
+          if (player.getStatus() === AVPlayerStatus.CHANGING) {
+            await repairAudioSelection(player, request)
+            if (!isCurrentSource())
+              return
+            if (player.getStatus() === AVPlayerStatus.CHANGING)
+              throw cause
+            if (!state.paused.value)
+              await playPlayer(player)
+          }
+        }
+        catch (recoveryError) {
+          if (isCurrentSource())
+            reportPlaybackError(video?.error ?? recoveryError)
+          return
+        }
+        if (!isCurrentSource())
+          return
+        if (video?.error) {
+          reportPlaybackError(video.error)
+          return
+        }
+        failure = { cause }
+      }
+
+      if (!isCurrentSource() || audioSelection !== selection)
+        return
+      const actual = player.getSelectedAudioStreamId()
+      audioStreamId.value = actual < 0 ? null : actual
+      if (failure || actual !== selection.id) {
+        audioSelectionWarning.value = {
+          message: '切换音轨失败',
+          cause: failure ? failure.cause : new Error(`AVPlayer did not select audio stream ${selection.id}`),
+        }
+      }
+    })
+    audioSelectionPending = pending
+    return pending
+  }
+
+  async function setAudioStream(id: number) {
+    const player = playerRef.value
+    const stream = audioStreams.value.find(stream => stream.id === id)
+    if (!player || !stream || !isSupportStream(stream))
+      return
+    audioSelectionWarning.value = undefined
+    audioSelection = { id }
+    if (audioSelectionReady)
+      await applyAudioSelection(player)
+  }
+
+  function initializeAudioSelection(player: AVPlayer) {
+    if (audioSelectionReady || !audioStreams.value.length || state.loadError.value != null)
+      return
+    audioSelectionReady = true
+    const actual = player.getSelectedAudioStreamId()
+    if (actual < 0) {
+      if (videoStreamId.value !== null && videoStreamId.value >= 0) {
+        audioSelectionWarning.value = {
+          message: '音轨无法播放',
+          cause: new Error('AVPlayer started video without selecting any available audio stream'),
+        }
+      }
+      return
+    }
+    audioStreamId.value = actual
+    void applyAudioSelection(player)
   }
 
   /** 方法 */
@@ -446,7 +564,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           state.paused.value = false
         })
         player.on(AVPlayerEvents.PAUSED, () => {
-          if (player !== playerRef.value)
+          if (player !== playerRef.value || audioRecoveryPauses.has(player))
             return
           ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
           state.paused.value = true
@@ -493,9 +611,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         player.on(AVPlayerEvents.ERROR, (error) => {
           if (player !== playerRef.value)
             return
-          cancelLoad?.(error)
-          state.loadError.value = error
-          ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+          reportPlaybackError(error)
         })
       }
       catch (error) {
@@ -511,6 +627,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       cancelSeeks()
       cancelLoad?.()
       const request = ++revision
+      resetAudioSelection()
+      state.loadError.value = undefined
       resetRuntimeInfo()
       stats.value = undefined
       pauseCollectStats()
@@ -542,14 +660,6 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           // 没有任何可用视频解码器时主动报错，让 sources 候选链回退到转码流。
           if (videoStreams.value.length && !videoStreams.value.some(isSupportStream))
             throw new Error('AVPlayer has no supported video decoder')
-
-          /** 设置首选音频流 */
-          const preferredAudioStream = getPreferredAudioStream(streams.value)
-          if (preferredAudioStream) {
-            await player.selectAudio(preferredAudioStream.id)
-            assertCurrent()
-            audioStreamId.value = preferredAudioStream.id
-          }
 
           // 恢复收集播放统计数据
           resumeCollectStats()
@@ -671,17 +781,45 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       const player = checkPlayer()
       state.muted.value = muted
       player.setVolume(muted ? 0 : (state.volume.value / 100) * 3)
-      if (!muted) {
-        methods.resumeSuspended()
+      if (muted) {
+        audioResumeRequest = undefined
+        audioResumeWarning.value = undefined
+        state.isSuspended.value = false
+      }
+      else {
+        void methods.resumeSuspended()
       }
     },
     toggleMute: () => {
       methods.setMute(!state.muted.value)
     },
     resumeSuspended: async () => {
-      const player = checkPlayer()
-      await player.resume()
-      state.isSuspended.value = false
+      const player = playerRef.value
+      if (!player || state.muted.value)
+        return
+      const request = revision
+      const resume = {}
+      audioResumeRequest = resume
+      const isCurrent = () => request === revision && player === playerRef.value && audioResumeRequest === resume && state.loadError.value == null
+      try {
+        await player.resume()
+        if (!isCurrent())
+          return
+        state.isSuspended.value = player.isSuspended()
+        if (!state.isSuspended.value)
+          audioResumeWarning.value = undefined
+      }
+      catch (cause) {
+        if (!isCurrent() || (cause instanceof DOMException && cause.name === 'AbortError'))
+          return
+        const videoError = containerRef.value?.querySelector('video')?.error
+        if (videoError) {
+          reportPlaybackError(videoError)
+          return
+        }
+        audioResumeWarning.value = { message: '恢复音频失败', cause }
+        state.isSuspended.value = true
+      }
     },
     setAutoPlay: (autoPlay) => {
       state.autoPlay.value = autoPlay
@@ -709,6 +847,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     /** 销毁 */
     destroy: async () => {
       revision++
+      resetAudioSelection()
       resetRuntimeInfo()
       stats.value = undefined
       cancelLoad?.()
@@ -806,6 +945,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
         videoStreamId.value = player.getSelectedVideoStreamId()
         subtitleStreamId.value = player.getSelectedSubtitleStreamId()
+        initializeAudioSelection(player)
       })
       .finally(() => {
         if (playPending === pending)
@@ -887,6 +1027,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     audioStreams,
     videoStreams,
     audioStreamId,
+    audioWarning,
     videoStreamId,
     subtitleStreamId,
     isSupportStream,

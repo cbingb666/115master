@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { XPlayerProps } from '@/components/XPlayer/types'
+import type { VideoSource, XPlayerProps } from '@/components/XPlayer/types'
 import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, createSSRApp, h, nextTick, reactive } from 'vue'
@@ -22,7 +22,9 @@ const state = vi.hoisted(() => ({
   updateItemName: vi.fn(),
   tagBatch: vi.fn(),
   toggleMark: vi.fn(),
-  switchVideo: () => {},
+  switchVideo: (_pickCode?: string) => {},
+  fetchVideoSources: vi.fn<(pickCode: string) => Promise<VideoSource[] | Error>>(),
+  initializeThumbnails: vi.fn(),
 }))
 
 beforeEach(() => {
@@ -39,6 +41,8 @@ beforeEach(() => {
   state.updateItemName.mockReset()
   state.tagBatch.mockReset()
   state.toggleMark.mockReset()
+  state.fetchVideoSources.mockReset().mockResolvedValue([])
+  state.initializeThumbnails.mockReset()
 })
 
 vi.mock('@115master/ui', async (original) => {
@@ -54,7 +58,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { useContextMenu } = await import('@/components/XPlayer/hooks/useContextMenu')
   return {
     default: defineComponent({
-      props: ['contextMenuGroups'],
+      props: ['contextMenuGroups', 'sourceError', 'onSourceRetry'],
       setup(props, { slots, expose }) {
         expose({ wakeControls: vi.fn() })
         state.contextMenuGroups = props.contextMenuGroups
@@ -72,6 +76,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
             slots.headerRight?.({ ctx }),
           ]),
           slots.controlActions ? h('footer', slots.controlActions({ ctx })) : null,
+          props.sourceError ? h('button', { onClick: props.onSourceRetry }, '重试加载视频') : null,
         ] })
       },
     }),
@@ -169,19 +174,39 @@ vi.mock('../data/useParamsVideoPage', async () => {
   const { ref } = await import('vue')
   return { useParamsVideoPage: () => {
     const pickCode = ref('video')
-    state.switchVideo = () => {
-      pickCode.value = 'other'
+    state.switchVideo = (next = 'other') => {
+      pickCode.value = next
     }
     return { pickCode, cid: ref('42') }
   } }
 })
 vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
-  return { useDataVideoSources: () => ({ list: ref([]), fetch: vi.fn(), clear: vi.fn() }) }
+  return { useDataVideoSources: () => {
+    const list = ref<VideoSource[]>([])
+    const error = ref<Error>()
+    let revision = 0
+    function clear() {
+      list.value = []
+      error.value = undefined
+      return ++revision
+    }
+    async function fetch(pickCode: string) {
+      const request = clear()
+      const result = await state.fetchVideoSources(pickCode)
+      if (request !== revision)
+        return
+      if (result instanceof Error)
+        error.value = result
+      else
+        list.value = result
+    }
+    return { list, error, fetch, clear }
+  } }
 })
 vi.mock('../data/useThumbnails', async () => {
   const { shallowRef } = await import('vue')
-  return { useDataThumbnails: () => ({ debug: shallowRef(undefined), initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
+  return { useDataThumbnails: () => ({ debug: shallowRef(undefined), initialize: state.initializeThumbnails, autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
 })
 // 文件操作用例不进入网盘字幕选择器。
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
@@ -233,6 +258,44 @@ function renderPage() {
 function render() {
   return renderToString(createSSRApp({ render: renderPage() }))
 }
+
+it('切回同一视频后，旧的播放地址重试不再重置缩略图', async () => {
+  let finishRetry: (sources: VideoSource[]) => void = () => {}
+  const pendingRetry = new Promise<VideoSource[]>((resolve) => {
+    finishRetry = resolve
+  })
+  const source: VideoSource = { type: 'auto', name: '原画', url: '/video.mp4', extension: 'mp4', quality: 99999 }
+  state.fetchVideoSources
+    .mockResolvedValueOnce(new Error('地址加载失败'))
+    .mockReturnValueOnce(pendingRetry)
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([source])
+  const root = document.createElement('div')
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    const retry = await vi.waitFor(() => {
+      const button = [...root.querySelectorAll('button')].find(item => item.textContent === '重试加载视频')
+      expect(button).toBeDefined()
+      return button!
+    })
+    retry.click()
+    expect(state.fetchVideoSources).toHaveBeenCalledTimes(2)
+    state.switchVideo('other')
+    await vi.waitFor(() => expect(state.fetchVideoSources).toHaveBeenLastCalledWith('other'))
+    state.switchVideo('video')
+    await vi.waitFor(() => expect(state.initializeThumbnails).toHaveBeenCalledExactlyOnceWith('video', [source], 60))
+
+    finishRetry([source])
+    await pendingRetry
+    await nextTick()
+
+    expect(state.initializeThumbnails).toHaveBeenCalledOnce()
+  }
+  finally {
+    app.unmount()
+  }
+})
 
 it.each([false, true])('头部保留精简操作并在文件信息就绪后显示星标和更多：%s', async (ready) => {
   state.file = ready

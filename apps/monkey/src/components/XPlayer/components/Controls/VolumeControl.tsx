@@ -29,7 +29,7 @@ export default defineComponent({
       restoring.value = true
       try {
         await core.resumeSuspended()
-        if (playerCore.value === core)
+        if (playerCore.value === core && !core.isSuspended)
           hud?.showResumeSuspended()
       }
       finally {

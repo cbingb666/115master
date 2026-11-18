@@ -3,6 +3,7 @@
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EventMitt, EVENTS } from '../../events'
+import { VIDEO_CATCH_ERROES } from '../playerCore/useCatchVideo'
 import { useMp4PlayerCore } from '../playerCore/useMp4PlayerCore'
 
 const boundary = vi.hoisted(() => ({
@@ -174,6 +175,22 @@ it('媒体错误和核心错误共用一次错误通知', async () => {
   boundary.error?.(error)
   await loading
   expect(errors).toHaveBeenCalledOnce()
+})
+
+it('丢帧告警后仍会报告真正中断播放的错误', async () => {
+  const { core, video, errors } = await setup()
+  const loading = core.load('/movie.mp4', 0, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+
+  boundary.error?.(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
+  expect(core.loadError.value).toBeUndefined()
+  expect(errors.mock.calls[0][0][1]).toBe(VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
+
+  const failure = new Error('Media decode failed')
+  boundary.error?.(failure)
+  expect(core.loadError.value).toBe(failure)
+  expect(errors.mock.calls[1][0][1]).toBe(failure)
 })
 
 it('元数据已到但首段未完成时，销毁仍取消整个加载', async () => {

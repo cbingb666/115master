@@ -4,6 +4,7 @@ import MP4Plugin from 'xgplayer-mp4'
 import { EVENTS } from '@/components/XPlayer/events'
 import { toNativeSeekTime } from './nativeSeekTime'
 import { PlayerCoreType } from './types'
+import { VIDEO_CATCH_ERROES } from './useCatchVideo'
 import { useMp4PlaybackDetails } from './useMp4PlaybackDetails'
 import { useNativePlayerCore } from './useNativePlayerCore'
 
@@ -36,10 +37,12 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
   function fail(error: unknown) {
     if (destroyed || failed || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name)))
       return
-    failed = true
-    native.loadError.value = error
-    native.isLoading.value = false
-    cancelPending(error)
+    if (error !== VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
+      failed = true
+      native.loadError.value = error
+      native.isLoading.value = false
+      cancelPending(error)
+    }
     ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   }
 

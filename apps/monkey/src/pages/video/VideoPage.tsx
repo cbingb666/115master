@@ -84,6 +84,7 @@ export default defineComponent({
 
     /** 参数 */
     const params = useParamsVideoPage()
+    let navigation: { pickCode: string } | undefined
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
     /** 缩略图 */
@@ -551,6 +552,14 @@ export default defineComponent({
       )
     }
 
+    function retryVideoSources() {
+      const current = navigation
+      if (!current || !DataVideoSources.error.value)
+        return
+      void loadSources(current.pickCode, () => current === navigation)
+        .catch(() => logger.error('重新加载视频资料失败'))
+    }
+
     /** 加载数据 */
     async function loadData(pickCode: string, isFirst: boolean, active: () => boolean) {
       return Promise.allSettled([
@@ -702,10 +711,12 @@ export default defineComponent({
         async (newPickCode, oldPickCode, onCleanup) => {
           if (!newPickCode)
             return
-          let active = true
+          const current = { pickCode: newPickCode }
+          navigation = current
           onCleanup(() => {
-            active = false
+            navigation = undefined
           })
+          const active = () => current === navigation
           changeing.value = true
 
           xplayerRef.value?.wakeControls()
@@ -721,10 +732,10 @@ export default defineComponent({
               }
             }
 
-            await loadData(newPickCode, !oldPickCode, () => active)
+            await loadData(newPickCode, !oldPickCode, active)
           }
           finally {
-            if (active)
+            if (active())
               changeing.value = false
           }
         },
@@ -779,6 +790,8 @@ export default defineComponent({
                 aspectRatio: aspectRatio.value,
               }}
               sources={DataVideoSources.list}
+              sourceError={DataVideoSources.error.value}
+              onSourceRetry={retryVideoSources}
               subtitles={DataSubtitles.state}
               lastTime={DataHistory.lastTime.value}
               subtitlesLoading={DataSubtitles.isLoading}
