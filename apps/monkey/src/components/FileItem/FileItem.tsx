@@ -3,7 +3,7 @@ import type { MaybeElement } from '@vueuse/core'
 import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import { Button } from '@115master/ui'
-import { unrefElement } from '@vueuse/core'
+import { unrefElement, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
@@ -165,6 +165,9 @@ const FileItem = defineComponent({
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
     const canRename = computed(() => !!props.onRename && !props.selectMode && !props.disabled)
+    const canHover = useMediaQuery('(hover: hover)')
+    const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
+    const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
@@ -346,6 +349,7 @@ const FileItem = defineComponent({
             data-file-list-index={props.index}
             data-in-viewport={inViewport.value}
             data-select-mode={props.selectMode}
+            data-selection-space={reserveCheckboxSpace.value || undefined}
             data-stripe={props.index % 2 === 1 ? 'even' : 'odd'}
             data-view-type={props.viewType}
             aria-posinset={props.index + 1}
@@ -367,6 +371,7 @@ const FileItem = defineComponent({
               name={props.data.n}
               checked={props.checked}
               animate={inViewport.value}
+              hoverSelect={hoverSelect.value}
               pathSelect={props.pathSelect}
               selectMode={props.selectMode}
               onChecked={props.onChecked}
@@ -438,7 +443,7 @@ const FileItem = defineComponent({
                       inViewport.value
                         ? 'group-data-[view-type=list]:transition-[padding-left] group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-out motion-reduce:transition-none'
                         : '',
-                      props.selectMode && props.viewType === 'list' ? 'pl-9' : '',
+                      reserveCheckboxSpace.value && 'pl-9',
                     ]}
                   >
                     {thumbnail()}

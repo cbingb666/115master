@@ -69,7 +69,7 @@
       outline-offset: -2px;
     }
 
-    &[data-select-mode='true'] {
+    &[data-selection-space] {
       padding-left: calc(var(--main-content-gutter) + 2.25rem);
     }
   }

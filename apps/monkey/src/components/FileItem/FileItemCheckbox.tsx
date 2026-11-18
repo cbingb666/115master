@@ -17,6 +17,10 @@ const FileItemCheckbox = defineComponent({
       type: Boolean,
       required: true,
     },
+    hoverSelect: {
+      type: Boolean,
+      default: false,
+    },
     checked: {
       type: Boolean,
       required: true,
@@ -73,10 +77,12 @@ const FileItemCheckbox = defineComponent({
         props.animate
           ? 'group-data-[view-type=list]:transition-transform group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-[var(--ui-ease-move)] motion-reduce:group-data-[view-type=list]:transition-none'
           : '',
-        props.selectMode
+        props.selectMode || props.hoverSelect
           ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]'
-          : 'pointer-events-none group-data-[view-type=list]:-translate-x-9',
-        !props.selectMode && props.viewType === 'card' && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
+          : 'group-data-[view-type=list]:-translate-x-9',
+        !props.selectMode && 'pointer-events-none',
+        !props.selectMode && (props.hoverSelect || props.viewType === 'card') && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
+        props.hoverSelect && !props.selectMode && 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
       ]}
       >
         <input
@@ -104,7 +110,7 @@ const FileItemCheckbox = defineComponent({
           ]}
           v-show={!props.pathSelect}
           checked={props.checked}
-          tabindex={props.selectMode || props.viewType === 'card' ? 0 : -1}
+          tabindex={props.selectMode || props.hoverSelect || props.viewType === 'card' ? 0 : -1}
           type="checkbox"
           aria-label={`选择 ${props.name}`}
           onInput={(e) => {
