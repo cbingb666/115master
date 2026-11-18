@@ -83,14 +83,10 @@ it('normalizes task fields and uses count instead of undocumented total', async 
     rate: 128,
     status: 1,
     move: 0,
+    moveCount: null,
     displayStatus: null,
     statusText: null,
     displayPercent: null,
-    sourceUrl: 'magnet:?xt=urn:btih:sample',
-    addTime: 1700000000,
-    updateTime: 1700000010,
-    peers: 3,
-    leftTime: -1,
   })
 })
 

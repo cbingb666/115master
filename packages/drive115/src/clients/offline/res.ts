@@ -70,9 +70,11 @@ export interface OfflineTask {
   status_text?: string
   /** 接口展示进度；不代表已转存。 */
   display_percent?: number
-  /** 转存标记：0 未转存，1 已转存，2 部分转存；其他值保留原值。 */
+  /** 保存结果。1 已转存，2 部分转存。status=2 且 move=-1 表示空间不足。 */
   move: number
-  /** 状态：-1 失败，1 下载中，2 已完成，4 资源寻找中 */
+  /** 部分转存时已保存的文件数。 */
+  move_count?: number
+  /** 下载阶段。-1 失败，1 下载中，2 下载阶段结束，4 寻找资源。 */
   status: number
 }
 

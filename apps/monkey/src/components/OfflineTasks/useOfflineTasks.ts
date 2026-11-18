@@ -12,27 +12,25 @@ export interface OfflineTask {
   rate: number | null
   status: number | null
   move: number | null
+  moveCount: number | null
   displayStatus: string | null
   statusText: string | null
   displayPercent: number | null
-  sourceUrl: string | null
-  addTime: number | null
-  updateTime: number | null
-  peers: number | null
-  leftTime: number | null
 }
 
-export function offlineTaskCategory(task: OfflineTask): 'active' | 'completed' | 'failed' | 'unknown' {
-  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden')
+export function offlineTaskCategory(task: OfflineTask): 'active' | 'pending-save' | 'completed' | 'failed' | 'unknown' {
+  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden' || (task.status === 2 && task.move === -1))
     return 'failed'
+  if (task.status === 1 && task.displayStatus === 'downloading')
+    return 'active'
   if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
     return 'unknown'
   if (task.status === 1 || task.status === 4)
     return 'active'
   if (task.status === -1)
     return 'failed'
-  if (task.status === 2 && (task.move === 0 || task.move === 1 || task.move === 2))
-    return 'completed'
+  if (task.status === 2)
+    return task.move === 1 ? 'completed' : 'pending-save'
   return 'unknown'
 }
 
@@ -115,6 +113,7 @@ function parseTask(value: unknown): OfflineTask {
   const hash = text(value.info_hash)
   if (hash === null)
     throw new Error('离线任务缺少有效标识，请刷新后重试')
+  const moveCount = integer(value.move_count)
   return {
     hash,
     name: text(value.name) ?? '未命名任务',
@@ -124,14 +123,10 @@ function parseTask(value: unknown): OfflineTask {
     rate: nonnegative(value.rateDownload),
     status: integer(value.status),
     move: integer(value.move),
+    moveCount: moveCount !== null && moveCount >= 0 ? moveCount : null,
     displayStatus: text(value.display_status),
     statusText: text(value.status_text),
     displayPercent: percentage(value.display_percent),
-    sourceUrl: text(value.url),
-    addTime: finite(value.add_time),
-    updateTime: finite(value.last_update),
-    peers: nonnegative(value.peers),
-    leftTime: finite(value.left_time),
   }
 }
 

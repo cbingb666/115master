@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { OfflineTask } from '../useOfflineTasks'
+import type { OfflineCategory, OfflineTask } from '../useOfflineTasks'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
@@ -15,31 +15,22 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it.each([
-  { statusText: null, message: '下载失败' },
-  { statusText: '下载失败', message: '下载失败' },
-  { statusText: '已失败', message: '已失败' },
-  { statusText: '资源已失效', message: '下载失败：资源已失效' },
-  { statusText: '下载失败：资源已失效', message: '下载失败：资源已失效' },
-])('shows one failure summary when the server returns $statusText', ({ statusText, message }) => {
-  const task: OfflineTask = {
-    hash: 'sample-task',
-    name: '演示文件.txt',
-    directoryId: null,
-    size: 0,
-    percent: null,
-    rate: null,
-    status: -1,
-    move: null,
-    displayStatus: null,
-    statusText,
-    displayPercent: null,
-    sourceUrl: null,
-    addTime: null,
-    updateTime: null,
-    peers: null,
-    leftTime: null,
-  }
+const sampleTask: OfflineTask = {
+  hash: 'sample-task',
+  name: '演示文件.txt',
+  directoryId: null,
+  size: 0,
+  percent: null,
+  rate: null,
+  status: -1,
+  move: null,
+  moveCount: null,
+  displayStatus: null,
+  statusText: null,
+  displayPercent: null,
+}
+
+function mountTask(task: OfflineTask, category: OfflineCategory) {
   const host = document.createElement('div')
   document.body.append(host)
   const service = createModalService({
@@ -48,8 +39,8 @@ it.each([
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(OfflineTaskPanel, {
-      category: 'failed',
-      read: { kind: 'ready', page: { category: 'failed', page: 1, pageCount: 1, count: 1, tasks: [task] } },
+      category,
+      read: { kind: 'ready', page: { category, page: 1, pageCount: 1, count: 1, tasks: [task] } },
       mutation: { kind: 'idle' },
       onRefresh: async () => {},
       onPage: async () => {},
@@ -59,8 +50,123 @@ it.each([
     }))),
   })
   app.mount(host)
+  return host.querySelector('article')
+}
 
-  const row = host.querySelector('article[aria-label="演示文件.txt"]')
+it.each([
+  { statusText: null, message: '下载失败' },
+  { statusText: '下载失败', message: '下载失败' },
+  { statusText: '已失败', message: '已失败' },
+  { statusText: '资源已失效', message: '下载失败：资源已失效' },
+  { statusText: '下载失败：资源已失效', message: '下载失败：资源已失效' },
+])('shows one failure summary when the server returns $statusText', ({ statusText, message }) => {
+  const row = mountTask({ ...sampleTask, statusText }, 'failed')
   expect(row?.textContent).toContain(message)
   expect(row?.textContent?.match(/已失败|下载失败/g)).toHaveLength(1)
+})
+
+it.each([
+  {
+    scenario: 'rounded display progress',
+    displayStatus: 'downloading',
+    percent: 34.65,
+    displayPercent: 35,
+    rate: 0,
+    value: 35,
+    speed: '0 B/s',
+  },
+  {
+    scenario: 'zero display progress',
+    displayStatus: 'downloading',
+    percent: 0.25,
+    displayPercent: 0,
+    rate: 1024,
+    value: 0,
+    speed: '1 KB/s',
+  },
+  {
+    scenario: 'legacy raw progress',
+    displayStatus: null,
+    percent: 99.5,
+    displayPercent: null,
+    rate: null,
+    value: 99.5,
+    speed: '速度暂不可用',
+  },
+  {
+    scenario: 'missing progress',
+    displayStatus: 'downloading',
+    percent: null,
+    displayPercent: null,
+    rate: null,
+    value: null,
+    speed: '速度暂不可用',
+  },
+])('shows download feedback for $scenario', ({ displayStatus, percent, displayPercent, rate, value, speed }) => {
+  const row = mountTask({
+    ...sampleTask,
+    status: 1,
+    move: 0,
+    displayStatus,
+    percent,
+    displayPercent,
+    rate,
+  }, 'active')
+
+  expect(row?.textContent).toContain('下载中')
+  expect(row?.querySelector('progress')?.value ?? null).toBe(value)
+  expect(row?.textContent).toContain(value === null ? '进度暂不可用' : `${value}%`)
+  expect(row?.textContent).toContain(speed)
+})
+
+it.each([
+  { status: 1, displayStatus: 'failed', message: '下载失败', retry: true },
+  { status: 1, displayStatus: 'forbidden', message: '下载失败', retry: true },
+  { status: 2, displayStatus: 'downloading', message: '状态待确认', retry: false },
+])('shows $message for status $status with display status $displayStatus', ({ status, displayStatus, message, retry }) => {
+  const row = mountTask({ ...sampleTask, status, displayStatus, displayPercent: 35, move: 1 }, 'all')
+
+  expect(row?.textContent).toContain(message)
+  expect(row?.querySelector('progress')).toBeNull()
+  expect(row?.textContent?.includes('重试')).toBe(retry)
+})
+
+it.each([
+  { move: 1, message: '下载成功', removableAsCompleted: true, retry: false },
+  { move: 0, message: '保存状态待确认', removableAsCompleted: false, retry: false },
+  { move: 2, message: '保存状态待确认', removableAsCompleted: false, retry: false },
+  { move: null, message: '保存状态待确认', removableAsCompleted: false, retry: false },
+  { move: 9, message: '保存状态待确认', removableAsCompleted: false, retry: false },
+  { move: -1, message: '网盘空间不足', removableAsCompleted: false, retry: true },
+])('handles the save result $move after the download stage ends', ({ move, message, removableAsCompleted, retry }) => {
+  const row = mountTask({ ...sampleTask, status: 2, move, displayStatus: 'finished', displayPercent: 100 }, 'completed')
+
+  expect(row?.textContent).toContain(message)
+  expect(row?.textContent?.includes('下载成功')).toBe(removableAsCompleted)
+  expect(document.body.textContent?.includes('移除本页成功任务')).toBe(removableAsCompleted)
+  expect(row?.textContent?.includes('重试')).toBe(retry)
+  expect(row?.querySelector('progress')).toBeNull()
+  expect(row?.textContent?.includes('部分转存')).toBe(move === 2)
+})
+
+it.each([
+  { status: 1, move: 0, displayStatus: 'downloading', message: '下载中' },
+  { status: 2, move: 1, displayStatus: 'finished', message: '下载成功' },
+  { status: 2, move: 2, displayStatus: 'finished', message: '部分转存' },
+  { status: -1, move: 0, displayStatus: 'failed', message: '下载失败' },
+])('shows $message with a non-interactive task name and a separate action menu', ({ status, move, displayStatus, message }) => {
+  const row = mountTask({ ...sampleTask, status, move, displayStatus }, 'all')
+
+  expect(row?.textContent).toContain('演示文件.txt')
+  expect(row?.textContent).toContain(message)
+  expect(row?.querySelector('button[aria-label="演示文件.txt"]')).toBeNull()
+  expect(row?.querySelector('button[aria-label="更多操作：演示文件.txt"]')).not.toBeNull()
+})
+
+it('keeps the partial save result visible on a failed task', () => {
+  const row = mountTask({ ...sampleTask, status: -1, move: 2, moveCount: 3, displayStatus: 'failed' }, 'failed')
+
+  expect(row?.textContent).toContain('下载失败')
+  expect(row?.textContent).toContain('部分转存（3 个文件）')
+  expect(row?.textContent).toContain('重试')
 })

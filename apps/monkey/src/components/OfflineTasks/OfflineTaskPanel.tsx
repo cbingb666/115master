@@ -3,7 +3,7 @@ import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import { ActionMenu, Button, Empty, NavigationStack, Progress, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
+import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
@@ -29,17 +29,18 @@ function label(task: OfflineTask) {
     return '已失败'
   if (state === 'unknown')
     return '状态待确认'
-  if (task.status === 1)
-    return '下载中'
-  if (task.status === 4)
-    return '寻找资源'
-  if (task.status === 2)
-    return '下载已完成'
-  return '状态待确认'
+  if (state === 'pending-save')
+    return '保存状态待确认'
+  if (state === 'completed')
+    return '下载成功'
+  return task.status === 4 ? '寻找资源' : '下载中'
 }
 
-function transfer(task: OfflineTask) {
-  return task.move === 1 ? '已转存' : task.move === 2 ? '部分转存' : task.move === 0 ? '尚未转存' : '转存状态待确认'
+function failureSummary(task: OfflineTask) {
+  if (task.status === 2 && task.move === -1)
+    return '网盘空间不足，保存失败'
+  const reason = task.statusText ?? '下载失败'
+  return /^(?:下载失败|已失败)/.test(reason) ? reason : `下载失败：${reason}`
 }
 
 const OfflineTaskPanel = defineComponent({
@@ -66,15 +67,10 @@ const OfflineTaskPanel = defineComponent({
   setup(props, { emit }) {
     const modal = useModal()
     const tab = computed(() => props.category)
-    const selected = ref<OfflineTask | null>(null)
     const menu = ref<{ hash: string, x: number, y: number }>()
     const menuTarget = ref<HTMLElement>()
     const scroll = ref<HTMLElement>()
-    const heading = ref<HTMLHeadingElement>()
-    const listView = ref<HTMLElement>()
-    const detailView = ref<HTMLElement>()
     const id = useId()
-    let returnTo: { hash: string, scrollTop: number, trigger: 'detail' | 'menu' } | undefined
     let confirming = false
     const snapshot = computed(() => props.read.kind === 'ready' ? props.read.page : props.read.kind === 'loading' || props.read.kind === 'error' ? props.read.previous : null)
     const items = computed(() => snapshot.value?.tasks ?? [])
@@ -85,7 +81,7 @@ const OfflineTaskPanel = defineComponent({
     }, { immediate: true })
     const stale = computed(() => props.read.kind === 'error' && props.read.stale)
     const blocked = computed(() => props.busy || stale.value || (props.mutation.kind === 'error' && props.mutation.uncertain))
-    const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' && task.status === 2 && task.move === 1 : tab.value === 'failed' && category(task) === 'failed'))
+    const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' : tab.value === 'failed' && category(task) === 'failed'))
     const updating = computed(() => props.read.kind === 'loading' || props.mutation.kind === 'pending')
     const paginated = computed(() => {
       const page = snapshot.value
@@ -99,10 +95,6 @@ const OfflineTaskPanel = defineComponent({
       if (!task)
         return []
       return [[{
-        id: 'details',
-        label: '查看详情',
-        onSelect: () => details(task, 'menu'),
-      }, {
         id: 'directory',
         label: '打开目录',
         visible: !!task.directoryId,
@@ -141,56 +133,10 @@ const OfflineTaskPanel = defineComponent({
     }
 
     watch([() => snapshot.value?.category, () => snapshot.value?.page], () => {
-      if (returnTo)
-        returnTo.scrollTop = 0
       const target = scroll.value?.closest<HTMLElement>('.ui-navigation-stack__content')
       if (target)
         target.scrollTop = 0
     })
-
-    function restore() {
-      if (!returnTo || selected.value || !scroll.value)
-        return
-      const { hash, scrollTop, trigger } = returnTo
-      returnTo = undefined
-      const container = scroll.value.closest<HTMLElement>('.ui-navigation-stack__content')
-      if (container)
-        container.scrollTop = scrollTop
-      const target = scroll.value.querySelector<HTMLElement>(`[data-app-offline-${trigger}="${CSS.escape(hash)}"]`)
-        ?? listView.value?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-        ?? heading.value
-      target?.focus({ preventScroll: true })
-    }
-    watch(scroll, restore, { flush: 'post' })
-    watch(snapshot, (page) => {
-      if (!selected.value || !page || props.read.kind !== 'ready')
-        return
-      const task = page.tasks.find(task => task.hash === selected.value?.hash)
-      if (task)
-        selected.value = task
-      else
-        void back()
-    })
-
-    async function details(task: OfflineTask, trigger: 'detail' | 'menu' = 'detail') {
-      const target = scroll.value?.closest<HTMLElement>('.ui-navigation-stack__content')
-      returnTo = { hash: task.hash, scrollTop: target?.scrollTop ?? 0, trigger }
-      if (listView.value)
-        listView.value.inert = true
-      selected.value = task
-      await nextTick()
-      if (target)
-        target.scrollTop = 0
-      heading.value?.focus({ preventScroll: true })
-    }
-
-    async function back() {
-      if (detailView.value)
-        detailView.value.inert = true
-      selected.value = null
-      await nextTick()
-      restore()
-    }
 
     async function remove(tasks: readonly OfflineTask[], batchRemoval = false) {
       const page = snapshot.value
@@ -203,7 +149,7 @@ const OfflineTaskPanel = defineComponent({
         const confirmed = await modal.confirm({
           title: batchRemoval ? '移除本页任务' : '移除离线任务',
           content: () => [
-            h('p', batchRemoval ? `仅移除${page.category === 'completed' ? '已完成' : '已失败'}分类第 ${page.page} 页中已选定的 ${hashes.length} 条${page.category === 'completed' ? '已转存' : '已失败'}任务，其他任务不受影响。` : `确定移除“${tasks[0].name}”吗？`),
+            h('p', batchRemoval ? `仅移除第 ${page.page} 页选定的 ${hashes.length} 条${page.category === 'completed' ? '下载成功' : '已失败'}的任务记录。` : `确定移除“${tasks[0].name}”吗？`),
             incomplete && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
             h('p', { class: 'ui-text-muted mt-2 text-sm' }, '已保存到网盘的文件会保留。'),
           ],
@@ -212,11 +158,8 @@ const OfflineTaskPanel = defineComponent({
           confirmColor: 'error',
           confirmOnEnter: false,
         })
-        if (confirmed && !blocked.value) {
-          const removed = await props.onRemove(page, hashes)
-          if (removed && selected.value && hashes.includes(selected.value.hash))
-            await back()
-        }
+        if (confirmed && !blocked.value)
+          await props.onRemove(page, hashes)
       }
       finally {
         confirming = false
@@ -256,86 +199,22 @@ const OfflineTaskPanel = defineComponent({
       )
     }
 
-    function detail(task: OfflineTask) {
-      const directory = task.directoryId
-      const fields = [
-        ['任务状态', label(task)],
-        ['状态说明', task.statusText ?? '未提供'],
-        ['转存状态', transfer(task)],
-        ['完成进度', (task.displayPercent ?? task.percent) === null ? '暂不可用' : `${task.displayPercent ?? task.percent}%`],
-        ['下载速度', rate(task.rate)],
-        ['大小', size(task.size)],
-        ['保存位置', directory ? directoryName(directory) : '未提供'],
-      ]
-      const raw: [string, string | number | null][] = [
-        ['目录 ID', task.directoryId],
-        ['status', task.status],
-        ['move', task.move],
-        ['display_status', task.displayStatus],
-        ['percentDone', task.percent],
-        ['display_percent', task.displayPercent],
-        ['size', task.size],
-        ['add_time', task.addTime],
-        ['last_update', task.updateTime],
-        ['peers', task.peers],
-        ['left_time', task.leftTime],
-      ]
-      return (
-        <section ref={detailView} class="flex flex-col gap-4" aria-label="任务详情">
-          <h3 class="text-base font-medium break-all">{task.name}</h3>
-          {feedback()}
-          <dl class="divide-base-content/10 divide-y text-sm">
-            {fields.map(([name, value]) => (
-              <div key={name} class="grid grid-cols-[5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt class="ui-text-muted">{name}</dt>
-                <dd class="min-w-0 break-all">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {directory && <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('openDirectory', directory)}>查看保存目录</Button>}
-          <details class="ui-text-muted text-xs">
-            <summary class="cursor-pointer">技术信息</summary>
-            <dl class="mt-3 space-y-3">
-              <div>
-                <dt>任务哈希</dt>
-                <dd class="mt-1 font-mono break-all">{task.hash}</dd>
-              </div>
-              <div>
-                <dt>来源链接</dt>
-                <dd class="mt-1 font-mono break-all">{task.sourceUrl ?? '未提供'}</dd>
-              </div>
-              {raw.map(([name, value]) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd class="mt-1 break-all">{value ?? '未提供'}</dd>
-                </div>
-              ))}
-            </dl>
-            <p class="mt-3">时间、peers 和 left_time 的单位或含义尚未确认，以上保留原始值。</p>
-          </details>
-          {category(task) === 'failed' && <Button color="primary" variant="soft" size="sm" class="self-start aria-disabled:opacity-50 sm:rounded-lg" aria-disabled={blocked.value || undefined} onClick={() => retry(task)}>重试</Button>}
-          <Button color="error" variant="ghost" size="sm" class="ui-text-error self-start sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除任务</Button>
-        </section>
-      )
-    }
-
     function row(task: OfflineTask, index: number) {
       const directory = task.directoryId
       const state = category(task)
       const progress = task.displayPercent ?? task.percent
-      const failure = task.statusText ?? '下载失败'
       return (
         <article key={task.hash} class={['-mx-5 px-5 py-3', index % 2 === 1 && 'bg-base-content/[0.03]']} aria-label={task.name}>
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
-                <button type="button" data-app-offline-detail={task.hash} class="hover:text-primary focus-visible:outline-primary min-w-0 text-left text-sm font-medium" aria-label={task.name} onClick={() => details(task)}><FileName name={task.name} lines={2} /></button>
+                <FileName name={task.name} lines={2} class="text-sm font-medium" />
                 {state !== 'failed' && <span class="ui-text-muted text-xs">{label(task)}</span>}
               </div>
               {directory && <button type="button" class="ui-text-muted hover:text-primary focus-visible:outline-primary block max-w-full truncate text-left text-xs" title={directoryName(directory)} onClick={() => emit('openDirectory', directory)}>{directoryName(directory)}</button>}
             </div>
             <span class="ui-text-muted flex min-h-8 shrink-0 items-center text-right text-xs tabular-nums">{size(task.size)}</span>
-            <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted shrink-0" data-app-offline-menu={task.hash} aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
+            <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted shrink-0" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
               <Icon name={I.MORE} size="sm" aria-hidden="true" />
             </Button>
           </div>
@@ -347,13 +226,8 @@ const OfflineTaskPanel = defineComponent({
             </div>
           )}
           {state === 'active' && task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
-          {state === 'completed' && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
-          {state === 'failed' && (
-            <p class="ui-text-error mt-1 text-xs break-all">
-              {!/^(?:下载失败|已失败)/.test(failure) && '下载失败：'}
-              {failure}
-            </p>
-          )}
+          {state === 'failed' && <p class="ui-text-error mt-1 text-xs break-all">{failureSummary(task)}</p>}
+          {task.move === 2 && (state === 'pending-save' || state === 'failed') && <p class="ui-text-muted mt-1 text-xs">{task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}</p>}
           {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">暂时无法识别任务状态。</p>}
           {state === 'failed' && <Button color="primary" variant="soft" size="sm" class="mt-2 aria-disabled:opacity-50 sm:rounded-lg" aria-disabled={blocked.value || undefined} onClick={() => retry(task)}>重试</Button>}
         </article>
@@ -387,14 +261,9 @@ const OfflineTaskPanel = defineComponent({
     return () => (
       <div class="app-offline-tasks flex min-h-0 flex-1 flex-col">
         <header class="flex flex-none items-center gap-2 px-5 pb-1 sm:pt-3">
-          {selected.value && (
-            <Button variant="ghost" shape="circle" size="md" class="-ml-2 min-h-11 min-w-11" aria-label="返回离线任务" onClick={back}>
-              <Icon name={I.LEFT} size="sm" aria-hidden="true" />
-            </Button>
-          )}
           <div class="flex min-w-0 flex-1 items-center gap-1">
-            <h2 ref={heading} tabindex={-1} data-app-offline-heading="" class="min-w-0 truncate text-base font-semibold focus:outline-none sm:text-lg">{selected.value ? '任务详情' : '离线任务'}</h2>
-            {!selected.value && props.read.kind !== 'idle' && (
+            <h2 tabindex={-1} data-app-offline-heading="" class="min-w-0 truncate text-base font-semibold focus:outline-none sm:text-lg">离线任务</h2>
+            {props.read.kind !== 'idle' && (
               <Tooltip content="刷新" placement="bottom">
                 <Button variant="ghost" shape="circle" size="md" class="ui-text-muted min-h-11 min-w-11 shrink-0 aria-disabled:opacity-50" aria-label="刷新" aria-disabled={props.busy || undefined} onClick={() => !props.busy && props.onRefresh()}>
                   <Icon name={I.RESTART} size="sm" aria-hidden="true" />
@@ -403,7 +272,7 @@ const OfflineTaskPanel = defineComponent({
             )}
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
-            {!selected.value && props.read.kind !== 'idle' && (
+            {props.read.kind !== 'idle' && (
               <Tooltip content="新建下载" placement="bottom">
                 <Button
                   color="primary"
@@ -431,64 +300,62 @@ const OfflineTaskPanel = defineComponent({
           <Progress placement="container" active={updating.value} />
           <p role="status" class="sr-only">{props.mutation.kind === 'pending' ? '正在处理任务…' : props.read.kind === 'loading' ? `正在加载第 ${props.read.requestedPage} 页…` : ''}</p>
         </div>
-        <NavigationStack title={selected.value ? '任务详情' : '离线任务'} pageKey={selected.value?.hash ?? 'offline-tasks'} depth={selected.value ? 1 : 0} canGoBack={!!selected.value} backLabel="返回离线任务" closeLabel="收起离线任务" showHeader={false} fill class={['min-h-0 flex-1', !selected.value && '[&>div]:scroll-pt-17']} onBack={back} onDismiss={() => emit('close')}>
+        <NavigationStack title="离线任务" pageKey="offline-tasks" closeLabel="收起离线任务" showHeader={false} fill class="min-h-0 flex-1 [&>div]:scroll-pt-17" onDismiss={() => emit('close')}>
           {{
-            default: () => selected.value
-              ? detail(selected.value)
-              : (
-                  <section ref={listView} class="flex min-h-0 flex-col gap-4" aria-label="离线任务列表" aria-busy={updating.value}>
-                    {props.read.kind !== 'idle' && (
-                      <div class="ui-z-raised sticky top-0 -mx-5 -mt-5 bg-[var(--ui-surface-bg,var(--color-base-100))] px-5 pt-5">
-                        <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
-                          {categories.map((option, index) => (
-                            <button
-                              key={option.id}
-                              id={`${id}-${option.id}`}
-                              type="button"
-                              role="tab"
-                              aria-selected={tab.value === option.id}
-                              aria-controls={`${id}-panel`}
-                              tabindex={tab.value === option.id ? 0 : -1}
-                              aria-disabled={props.mutation.kind === 'pending' || undefined}
-                              class={['tab min-w-0 rounded-lg px-1 text-xs whitespace-nowrap sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
-                              onKeydown={event => navigate(event, index)}
-                              onClick={() => props.mutation.kind !== 'pending' && props.onCategory(option.id)}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
+            default: () => (
+              <section class="flex min-h-0 flex-col gap-4" aria-label="离线任务列表" aria-busy={updating.value}>
+                {props.read.kind !== 'idle' && (
+                  <div class="ui-z-raised sticky top-0 -mx-5 -mt-5 bg-[var(--ui-surface-bg,var(--color-base-100))] px-5 pt-5">
+                    <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
+                      {categories.map((option, index) => (
+                        <button
+                          key={option.id}
+                          id={`${id}-${option.id}`}
+                          type="button"
+                          role="tab"
+                          aria-selected={tab.value === option.id}
+                          aria-controls={`${id}-panel`}
+                          tabindex={tab.value === option.id ? 0 : -1}
+                          aria-disabled={props.mutation.kind === 'pending' || undefined}
+                          class={['tab min-w-0 rounded-lg px-1 text-xs whitespace-nowrap sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
+                          onKeydown={event => navigate(event, index)}
+                          onClick={() => props.mutation.kind !== 'pending' && props.onCategory(option.id)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {props.read.kind === 'idle'
+                  ? (
+                      <div class="py-8 text-center">
+                        <p class="ui-text-muted text-sm">登录后可查看离线任务</p>
+                        <Button variant="soft" size="sm" class="mt-3 sm:rounded-lg" onClick={() => emit('login')}>登录</Button>
+                      </div>
+                    )
+                  : (
+                      <div ref={scroll} id={`${id}-panel`} role="tabpanel" tabindex={items.value.length ? undefined : 0} aria-labelledby={`${id}-${tab.value}`} class="flex min-w-0 flex-col gap-4">
+                        {props.read.kind === 'loading' && !snapshot.value && (
+                          <p class="ui-text-muted py-8 text-center text-sm" aria-hidden="true">正在加载离线任务…</p>
+                        )}
+                        {feedback()}
+                        {snapshot.value && (
+                          items.value.length
+                            ? <div>{items.value.map(row)}</div>
+                            : <Empty description={snapshot.value.count === 0 ? emptyDescriptions[tab.value] : '本页暂无任务'} size="lg" class="py-8" />
+                        )}
                       </div>
                     )}
-                    {props.read.kind === 'idle'
-                      ? (
-                          <div class="py-8 text-center">
-                            <p class="ui-text-muted text-sm">登录后可查看离线任务</p>
-                            <Button variant="soft" size="sm" class="mt-3 sm:rounded-lg" onClick={() => emit('login')}>登录</Button>
-                          </div>
-                        )
-                      : (
-                          <div ref={scroll} id={`${id}-panel`} role="tabpanel" tabindex={items.value.length ? undefined : 0} aria-labelledby={`${id}-${tab.value}`} class="flex min-w-0 flex-col gap-4">
-                            {props.read.kind === 'loading' && !snapshot.value && (
-                              <p class="ui-text-muted py-8 text-center text-sm" aria-hidden="true">正在加载离线任务…</p>
-                            )}
-                            {feedback()}
-                            {snapshot.value && (
-                              items.value.length
-                                ? <div>{items.value.map(row)}</div>
-                                : <Empty description={snapshot.value.count === 0 ? emptyDescriptions[tab.value] : '本页暂无任务'} size="lg" class="py-8" />
-                            )}
-                          </div>
-                        )}
-                  </section>
-                ),
-            actions: !selected.value && (paginated.value || batch.value.length)
+              </section>
+            ),
+            actions: paginated.value || batch.value.length
               ? () => (
                   <>
                     {pagination()}
                     {!!batch.value.length && (
                       <Button variant="ghost" color="error" size="sm" class="ui-text-error px-2 sm:rounded-lg" disabled={blocked.value} onClick={() => remove(batch.value, true)}>
-                        {tab.value === 'completed' ? '移除本页已转存任务' : '移除本页已失败任务'}
+                        {tab.value === 'completed' ? '移除本页成功任务' : '移除本页已失败任务'}
                       </Button>
                     )}
                   </>
