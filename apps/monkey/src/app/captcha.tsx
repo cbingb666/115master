@@ -1,6 +1,6 @@
 import type { ModalHandle } from '@115master/ui'
 import type { App, PropType } from 'vue'
-import { bindMotionRoot, Button, Dialog, Image, ModalHost, PopupHost, Tooltip, useReducedMotion } from '@115master/ui'
+import { bindMotionRoot, Button, Dialog, ModalHost, PopupHost, Tooltip, useReducedMotion } from '@115master/ui'
 import { LayoutGroup, motion, MotionConfig } from 'motion-v'
 import {
   createApp,
@@ -8,6 +8,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   watch,
 } from 'vue'
 import { appModal } from '@/app/modal'
@@ -31,6 +32,8 @@ export interface CaptchaApi {
 }
 
 const candidates = Array.from({ length: 10 }, (_, index) => index)
+const candidateColumns = 5
+const candidateSize = 50
 const selectionSpring = {
   type: 'spring',
   visualDuration: 0.42,
@@ -46,6 +49,44 @@ function nonce() {
 
 function errorMessage(cause: unknown, fallback: string) {
   return cause instanceof Error && cause.message ? cause.message : fallback
+}
+
+async function loadImage(src: string, signal: AbortSignal, failureMessage: string) {
+  const image = new Image()
+  const abort = () => image.removeAttribute('src')
+  image.draggable = false
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    image.src = src
+    await image.decode()
+    return image
+  }
+  catch {
+    throw new Error(failureMessage)
+  }
+  finally {
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function renderCandidate(image: HTMLImageElement, index: number, label?: string) {
+  return (
+    <canvas
+      class="block size-full"
+      width={candidateSize}
+      height={candidateSize}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : 'true'}
+      ref={(element) => {
+        if (!(element instanceof HTMLCanvasElement))
+          return
+        const x = (index % candidateColumns) * candidateSize
+        const y = Math.floor(index / candidateColumns) * candidateSize
+        element.getContext('2d')?.drawImage(image, x, y, candidateSize, candidateSize, 0, 0, candidateSize, candidateSize)
+      }}
+    />
+  )
 }
 
 const CaptchaChallenge = defineComponent({
@@ -69,47 +110,52 @@ const CaptchaChallenge = defineComponent({
 
   setup(props, { emit }) {
     const reducedMotion = useReducedMotion()
-    const sign = ref('')
+    const challenge = shallowRef<{ sign: string, prompt: HTMLImageElement, sheet: HTMLImageElement }>()
     const selected = ref<number[]>([])
     const flying = ref<number[]>([])
     const traveling = ref<number[]>([])
     const challengeNonce = ref(nonce())
-    const loading = ref(false)
+    const loading = ref(true)
     const submitting = ref(false)
     const error = ref('')
-    let generation = 0
     let controller: AbortController | undefined
-    let disposed = false
 
     async function refresh(notice = '') {
-      const current = ++generation
       controller?.abort()
       controller = new AbortController()
+      const { signal } = controller
       selected.value = []
       flying.value = []
       traveling.value = []
-      sign.value = ''
+      challenge.value = undefined
       error.value = notice
       loading.value = true
-      challengeNonce.value = nonce()
+      const round = nonce()
+      challengeNonce.value = round
 
       try {
-        const value = await props.api.getCaptchaSign(controller.signal)
-        if (!disposed && generation === current)
-          sign.value = value
+        const sign = await props.api.getCaptchaSign(signal)
+        if (signal.aborted)
+          return
+        const prompt = await loadImage(props.api.getCaptchaImage('prompt', undefined, round), signal, '题图加载失败，请重试')
+        if (signal.aborted)
+          return
+        /** 115 在加载题图时生成这一轮的候选文字。 */
+        const sheet = await loadImage(props.api.getCaptchaImage('all', undefined, round), signal, '候选图加载失败，请重试')
+        if (signal.aborted)
+          return
+        if (sheet.naturalWidth < candidateColumns * candidateSize || sheet.naturalHeight < 2 * candidateSize)
+          throw new Error('候选图尺寸异常，请重试')
+        prompt.alt = '验证码题目'
+        prompt.className = 'pointer-events-none block size-full rounded-xl object-contain'
+        challenge.value = { sign, prompt, sheet }
       }
       catch (cause) {
-        if (
-          disposed
-          || generation !== current
-          || (cause instanceof DOMException && cause.name === 'AbortError')
-        ) {
-          return
-        }
-        error.value = errorMessage(cause, '验证码加载失败，请重试')
+        if (!signal.aborted)
+          error.value = errorMessage(cause, '验证码加载失败，请重试')
       }
       finally {
-        if (!disposed && generation === current)
+        if (!signal.aborted)
           loading.value = false
       }
     }
@@ -118,7 +164,7 @@ const CaptchaChallenge = defineComponent({
       if (
         loading.value
         || submitting.value
-        || !sign.value
+        || !challenge.value
         || selected.value.length >= 4
         || selected.value.includes(index)
       ) {
@@ -167,7 +213,8 @@ const CaptchaChallenge = defineComponent({
     }
 
     async function submit() {
-      if (!sign.value) {
+      const current = challenge.value
+      if (!current) {
         error.value = '请先加载验证码'
         return
       }
@@ -181,7 +228,7 @@ const CaptchaChallenge = defineComponent({
       try {
         const result = await props.api.verifyCaptcha({
           code: selected.value.join(''),
-          sign: sign.value,
+          sign: current.sign,
         })
         if (result.state) {
           emit('verified')
@@ -206,17 +253,13 @@ const CaptchaChallenge = defineComponent({
     }, { flush: 'sync' })
 
     onMounted(() => void refresh())
-    onBeforeUnmount(() => {
-      disposed = true
-      generation += 1
-      controller?.abort()
-    })
+    onBeforeUnmount(() => controller?.abort())
 
-    return () => (
+    const render = (current: typeof challenge.value) => (
       <MotionConfig reducedMotion={reducedMotion.value ? 'always' : 'never'}>
         <LayoutGroup id={`captcha-${challengeNonce.value}`}>
           <div class="flex flex-col pb-1 select-none focus:outline-none" tabindex={-1} data-app-captcha-challenge>
-            {sign.value
+            {current
               ? (
                   <>
                     <div class="mx-auto w-full max-w-[480px]">
@@ -229,12 +272,12 @@ const CaptchaChallenge = defineComponent({
                           disabled={loading.value || submitting.value}
                           onClick={() => void refresh()}
                         >
-                          <Image
-                            class="pointer-events-none size-full rounded-xl"
-                            src={props.api.getCaptchaImage('prompt', undefined, challengeNonce.value)}
-                            alt="验证码题目"
-                            fit="contain"
-                            draggable={false}
+                          <span
+                            class="block size-full"
+                            ref={(element) => {
+                              if (element instanceof HTMLElement && current.prompt.parentNode !== element)
+                                element.append(current.prompt)
+                            }}
                           />
                         </button>
                       </Tooltip>
@@ -270,13 +313,7 @@ const CaptchaChallenge = defineComponent({
                                   aria-hidden="true"
                                   data-captcha-chosen-image={index}
                                 >
-                                  <Image
-                                    class="size-full"
-                                    src={props.api.getCaptchaImage('single', index, challengeNonce.value)}
-                                    alt=""
-                                    fit="contain"
-                                    draggable={false}
-                                  />
+                                  {renderCandidate(current.sheet, index)}
                                   <span class="bg-primary/15 absolute inset-0" data-captcha-chosen-mask />
                                 </div>
                               )}
@@ -291,13 +328,7 @@ const CaptchaChallenge = defineComponent({
                                 data-captcha-motion-source={index}
                                 data-captcha-layout-id={`character-${index}`}
                               >
-                                <Image
-                                  class="size-full"
-                                  src={props.api.getCaptchaImage('single', index, challengeNonce.value)}
-                                  alt=""
-                                  fit="contain"
-                                  draggable={false}
-                                />
+                                {renderCandidate(current.sheet, index)}
                               </motion.div>
                             </button>
                           )
@@ -355,13 +386,7 @@ const CaptchaChallenge = defineComponent({
                                 data-captcha-motion-target={index}
                                 data-captcha-layout-id={`character-${index}`}
                               >
-                                <Image
-                                  class="size-full"
-                                  src={props.api.getCaptchaImage('single', index, challengeNonce.value)}
-                                  alt={`已选择文字 ${order + 1}`}
-                                  fit="contain"
-                                  draggable={false}
-                                />
+                                {renderCandidate(current.sheet, index, `已选择文字 ${order + 1}`)}
                               </motion.div>
                               <Button
                                 color="error"
@@ -421,10 +446,14 @@ const CaptchaChallenge = defineComponent({
                       ))}
                     </div>
                     <div class="absolute inset-0 grid place-items-center">
-                      <div class="bg-base-200 ui-text-muted flex items-center gap-3 rounded-full px-4 py-2 text-sm">
-                        {loading.value && <span class="loading loading-spinner loading-sm text-primary" aria-hidden="true" />}
-                        <span>{loading.value ? '正在加载验证码…' : '验证码暂不可用'}</span>
-                      </div>
+                      {loading.value
+                        ? (
+                            <div class="bg-base-200 ui-text-muted flex items-center gap-3 rounded-full px-4 py-2 text-sm">
+                              <span class="loading loading-spinner loading-sm text-primary" aria-hidden="true" />
+                              <span>正在加载验证码…</span>
+                            </div>
+                          )
+                        : <Button color="neutral" size="sm" onClick={() => void refresh()}>重试</Button>}
                     </div>
                   </div>
                 )}
@@ -444,7 +473,7 @@ const CaptchaChallenge = defineComponent({
               <Button
                 color="primary"
                 loading={submitting.value}
-                disabled={loading.value || !sign.value || selected.value.length !== 4}
+                disabled={loading.value || !current || selected.value.length !== 4}
                 onClick={() => void submit()}
               >
                 确认
@@ -454,6 +483,7 @@ const CaptchaChallenge = defineComponent({
         </LayoutGroup>
       </MotionConfig>
     )
+    return () => render(challenge.value)
   },
 })
 

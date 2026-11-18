@@ -29,6 +29,7 @@ vi.mock('@/app/modal', () => ({
 }))
 
 const apps: App[] = []
+const decodeImage = vi.fn<(src: string) => Promise<void>>()
 let popupHost: Component
 
 function deferred() {
@@ -82,6 +83,18 @@ beforeEach(async () => {
   document.body.innerHTML = ''
   popupHost = (await import('@115master/ui')).PopupHost
   setMotionPreference('standard')
+  decodeImage.mockResolvedValue(undefined)
+  function MockImage() {
+    const image = document.createElement('img')
+    Object.defineProperties(image, {
+      decode: { value: () => decodeImage(image.src) },
+      naturalWidth: { value: 255 },
+      naturalHeight: { value: 100 },
+    })
+    return image
+  }
+  vi.stubGlobal('Image', MockImage)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
 
   if (!HTMLDialogElement.prototype.showModal) {
     HTMLDialogElement.prototype.showModal = function () {
@@ -97,10 +110,42 @@ beforeEach(async () => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   setMotionPreference('system')
 })
 
 describe('captcha dialog', { timeout: 30_000 }, () => {
+  it('等题图加载完成后只请求一张候选合图', async () => {
+    document.body.innerHTML = '<div id="my-app"></div>'
+    const service = deferred()
+    const captcha = api()
+    mocks.open.mockReturnValue(service.handle)
+    const { showCaptcha } = await import('../captcha')
+    let finishPrompt: (() => void) | undefined
+    decodeImage.mockImplementation((src) => {
+      if (src.includes('type=prompt'))
+        return new Promise<void>((resolve) => { finishPrompt = resolve })
+      return Promise.resolve()
+    })
+    const pending = showCaptcha(captcha)
+    const root = mount(mocks.open.mock.calls[0]?.[0].content)
+    try {
+      await vi.waitFor(() => expect(captcha.getCaptchaImage).toHaveBeenCalled())
+      expect(captcha.getCaptchaImage.mock.calls.map(([type]) => type)).toEqual(['prompt'])
+      finishPrompt?.()
+      await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
+      select(root, [9])
+      await nextTick()
+      expect(captcha.getCaptchaImage.mock.calls.map(([type]) => type)).toEqual(['prompt', 'all'])
+      expect(root.querySelector('[data-captcha-selected]')).not.toBeNull()
+    }
+    finally {
+      button(root, '稍后')?.click()
+      await expect(pending).resolves.toBe(false)
+    }
+  })
+
   it('验证码快速加载时 Master 弹窗不自动显示换一组提示', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = createModalService({
@@ -160,7 +205,7 @@ describe('captcha dialog', { timeout: 30_000 }, () => {
 
     root.querySelector<HTMLButtonElement>('[aria-label="换一组验证码"]')?.click()
     await vi.waitFor(() => expect(captcha.getCaptchaSign).toHaveBeenCalledTimes(2))
-    await nextTick()
+    await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
 
     select(root, [1])
     await vi.waitFor(() => expect(root.querySelector('[data-captcha-motion-target="1"]')).not.toBeNull())
@@ -271,6 +316,7 @@ describe('captcha dialog', { timeout: 30_000 }, () => {
     expect(captcha.verifyCaptcha).toHaveBeenCalledWith({ code: '0123', sign: 'first-sign' })
     expect(button(root, '确认')?.disabled).toBe(true)
 
+    await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
     select(root, [4, 5, 6, 7])
     await vi.waitFor(() => expect(button(root, '确认')?.disabled).toBe(false))
     button(root, '确认')?.click()
