@@ -8,6 +8,7 @@ import type {
   ContextMenuCloseReason,
   ContextMenuMaterial,
   ContextMenuPosition,
+  ContextMenuProps,
   ContextMenuTarget,
 } from '../ContextMenu/ContextMenu'
 import { defineComponent, Fragment, toValue } from 'vue'
@@ -36,6 +37,14 @@ const props = {
   position: {
     type: Object as PropType<ContextMenuPosition>,
     default: () => ({ x: 0, y: 0 }),
+  },
+  anchor: {
+    type: [String, Object] as PropType<ContextMenuProps['anchor']>,
+    default: undefined,
+  },
+  placement: {
+    type: String as PropType<ContextMenuProps['placement']>,
+    default: undefined,
   },
   groups: {
     type: Array as PropType<readonly ActionMenuGroup[]>,
@@ -87,6 +96,8 @@ export const ActionMenu = defineComponent({
           {...attrs}
           open={props.open}
           position={props.position}
+          anchor={props.anchor}
+          placement={props.placement}
           material={props.material}
           to={props.to}
           onUpdate:open={open => emit('update:open', open)}

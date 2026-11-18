@@ -54,6 +54,8 @@ import { usePathMenu } from './usePathMenu'
 import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
+const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'improve', 'info']
+
 const Drive = defineComponent({
   name: 'Drive',
   props: {
@@ -1163,7 +1165,14 @@ const Drive = defineComponent({
         >
           <FloatingDock contentKey={bottomMode.value}>
             {bottomMode.value === 'actions'
-              ? <ActionBar groups={actions.groups} variant="solid" class="max-w-[var(--drive-dock-width)]!" />
+              ? (
+                  <ActionBar
+                    groups={actions.groups}
+                    overflowIds={compact.value ? COMPACT_ACTION_OVERFLOW : undefined}
+                    variant="solid"
+                    class="max-w-[var(--drive-dock-width)]!"
+                  />
+                )
               : (
                   <Pagination
                     class="max-w-[var(--drive-dock-width)]"

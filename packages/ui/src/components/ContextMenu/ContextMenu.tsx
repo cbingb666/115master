@@ -5,7 +5,9 @@ import type {
   VNodeChild,
 } from 'vue'
 import type {
+  PopupAnchor,
   PopupCloseReason,
+  PopupPlacement,
   PopupTarget,
 } from '../Popup/Popup'
 import {
@@ -37,6 +39,14 @@ const props = {
     type: Object as PropType<ContextMenuPosition>,
     default: () => ({ x: 0, y: 0 }),
   },
+  anchor: {
+    type: [String, Object] as PropType<PopupAnchor>,
+    default: undefined,
+  },
+  placement: {
+    type: String as PropType<PopupPlacement>,
+    default: 'bottom-start',
+  },
   material: {
     type: String as PropType<ContextMenuMaterial>,
     default: 'floating',
@@ -66,7 +76,7 @@ function scrollParent(x: number, y: number) {
   return document.documentElement
 }
 
-/** A coordinate Popup with context-menu focus and keyboard semantics. */
+/** A Popup with context-menu focus and keyboard semantics. */
 export const ContextMenu = defineComponent({
   name: 'ContextMenu',
 
@@ -166,7 +176,7 @@ export const ContextMenu = defineComponent({
     }
 
     watch(() => props.open, (open) => {
-      if (open) {
+      if (open && !props.anchor) {
         activate()
         return
       }
@@ -179,8 +189,9 @@ export const ContextMenu = defineComponent({
         {...mergeProps(attrs, {
           'open': props.open,
           'point': props.position,
-          'placement': 'bottom-start',
-          'gap': 0,
+          'anchor': props.anchor,
+          'placement': props.placement,
+          'gap': props.anchor ? 8 : 0,
           'material': props.material,
           'to': props.to,
           'role': 'menu',

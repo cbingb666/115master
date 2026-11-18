@@ -1,7 +1,8 @@
 import type { ActionMenuGroup, ActionMenuItem } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, scrollbar, Tooltip } from '@115master/ui'
-import { defineComponent, ref, toValue, triggerRef } from 'vue'
+import { ActionMenu, Button, scrollbar, Tooltip } from '@115master/ui'
+import { computed, defineComponent, ref, shallowRef, toValue, triggerRef, watch } from 'vue'
+import { I, Icon } from '@/icons'
 
 /**
  * 分组操作栏
@@ -17,9 +18,33 @@ const ActionBar = defineComponent({
       type: Array as PropType<readonly ActionMenuGroup[]>,
       required: true,
     },
+    overflowIds: {
+      type: Array as PropType<readonly string[]>,
+      default: () => [],
+    },
   },
   setup: (props) => {
     const loading = ref(new Set<string>())
+    const moreTrigger = shallowRef<HTMLElement>()
+    const moreOpen = ref(false)
+    const visibleGroups = computed(() => props.groups.map(group =>
+      group.filter(item => item.visible === undefined || toValue(item.visible)),
+    ))
+    const overflowIds = computed(() => new Set(props.overflowIds))
+    const barGroups = computed(() => visibleGroups.value
+      .map(group => group.filter(item => !overflowIds.value.has(item.id)))
+      .filter(group => group.length > 0))
+    const overflowGroups = computed(() => visibleGroups.value
+      .map(group => group.filter(item => overflowIds.value.has(item.id)))
+      .filter(group => group.length > 0))
+    const hasOverflow = computed(() => overflowGroups.value.length > 0)
+
+    watch(hasOverflow, (available) => {
+      if (!available) {
+        moreOpen.value = false
+        moreTrigger.value = undefined
+      }
+    })
 
     function setLoading(item: ActionMenuItem, value: boolean) {
       if (value) {
@@ -46,12 +71,18 @@ const ActionBar = defineComponent({
         event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
 
+    function toggleMore(event: MouseEvent) {
+      if (!(event.currentTarget instanceof HTMLElement))
+        return
+      moreTrigger.value = event.currentTarget
+      moreTrigger.value.focus({ preventScroll: true })
+      moreOpen.value = !moreOpen.value
+    }
+
     return () => {
-      const groups = props.groups
-        .map(group => group.filter(item =>
-          item.visible === undefined || toValue(item.visible),
-        ))
-        .filter(group => group.length > 0)
+      const buttonClass = props.variant === 'solid'
+        ? 'hover:bg-base-content/10 disabled:text-base-content/25 h-10 w-10 border-0 shadow-none'
+        : 'h-11 w-11'
 
       return (
         <div
@@ -63,7 +94,7 @@ const ActionBar = defineComponent({
           ]}
           onFocusin={focus}
         >
-          {groups.map((group, index) => (
+          {barGroups.value.map((group, index) => (
             <div key={group.map(item => item.id).join(':')} class="flex shrink-0 items-center justify-center">
               {props.variant === 'solid' && index > 0 && <span aria-hidden="true" class="bg-base-content/15 mx-1.5 h-5 w-px shrink-0" />}
               {group.map((item) => {
@@ -81,12 +112,7 @@ const ActionBar = defineComponent({
                       aria-label={label}
                       variant="ghost"
                       shape="circle"
-                      class={[
-                        'relative',
-                        props.variant === 'solid'
-                          ? 'hover:bg-base-content/10 disabled:text-base-content/25 h-10 w-10 border-0 shadow-none'
-                          : 'h-11 w-11',
-                      ]}
+                      class={['relative', buttonClass]}
                       disabled={item.disabled === undefined ? false : toValue(item.disabled)}
                       onClick={() => select(item)}
                     >
@@ -118,6 +144,30 @@ const ActionBar = defineComponent({
               })}
             </div>
           ))}
+          {hasOverflow.value && (
+            <Button
+              aria-label="更多文件操作"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen.value}
+              variant="ghost"
+              shape="circle"
+              class={['shrink-0', buttonClass]}
+              onClick={toggleMore}
+            >
+              <Icon name={I.MORE} size="sm" aria-hidden="true" />
+            </Button>
+          )}
+          {hasOverflow.value && (
+            <ActionMenu
+              aria-label="更多文件操作"
+              anchor={moreTrigger.value}
+              placement="top-end"
+              class="max-h-[calc(100dvh-1.25rem)] flex-nowrap overflow-y-auto"
+              groups={overflowGroups.value}
+              open={moreOpen.value}
+              onUpdate:open={open => moreOpen.value = open}
+            />
+          )}
         </div>
       )
     }
