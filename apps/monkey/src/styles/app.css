@@ -22,7 +22,7 @@
 }
 
 @utility app-file-name-tail {
-  max-inline-size: max(50%, calc(100% - 3ch));
+  max-inline-size: 100%;
   @apply shrink-0 truncate;
 }
 
