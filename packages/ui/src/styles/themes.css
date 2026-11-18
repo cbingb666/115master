@@ -33,6 +33,7 @@
   --color-warning-content: oklch(28% 0.06 67);
   --color-error: oklch(66.3% 0.224 28.3);
   --color-error-content: oklch(98% 0 0);
+  --ui-content-error: oklch(75.54% 0.1566 27.98);
   --radius-selector: 2rem;
   --radius-field: 1rem;
   --radius-box: 2rem;
@@ -71,6 +72,7 @@
   --color-warning-content: oklch(28% 0.06 63);
   --color-error: oklch(65.4% 0.232 28.7);
   --color-error-content: oklch(98% 0 0);
+  --ui-content-error: oklch(52.74% 0.1621 28.29);
   --radius-selector: 2rem;
   --radius-field: 1rem;
   --radius-box: 2rem;

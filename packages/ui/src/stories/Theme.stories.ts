@@ -69,6 +69,12 @@ const colors = [
     background: '--color-error',
     foreground: '--color-error-content',
   },
+  {
+    name: 'error-text',
+    label: '错误文字',
+    background: '--color-base-100',
+    foreground: '--ui-content-error',
+  },
 ].map(color => ({
   ...color,
   style: {

@@ -239,14 +239,14 @@ const OfflineTaskPanel = defineComponent({
       return (
         <>
           {props.read.kind === 'error' && (
-            <div role="alert" class="text-error text-sm">
+            <div role="alert" class="ui-text-error text-sm">
               <p>{props.read.message}</p>
               {snapshot.value && <p class="ui-text-muted mt-1 text-xs">{props.read.stale ? '列表尚未更新，请刷新后核对。' : `仍显示第 ${snapshot.value.page} 页上次加载的结果。`}</p>}
               <Button variant="soft" size="sm" class="mt-2 sm:rounded-lg" disabled={props.busy} onClick={() => props.read.kind === 'error' && props.onPage(props.read.requestedPage)}>重新加载</Button>
             </div>
           )}
           {props.mutation.kind === 'error' && (
-            <div role="alert" class="text-error text-sm">
+            <div role="alert" class="ui-text-error text-sm">
               <p>{props.mutation.message}</p>
               {props.read.kind !== 'error' && <Button variant="soft" size="sm" class="mt-2 sm:rounded-lg" disabled={props.busy} onClick={props.onRefresh}>刷新并核对</Button>}
             </div>
@@ -314,7 +314,7 @@ const OfflineTaskPanel = defineComponent({
             <p class="mt-3">时间、peers 和 left_time 的单位或含义尚未确认，以上保留原始值。</p>
           </details>
           {category(task) === 'failed' && <Button color="primary" variant="soft" size="sm" class="self-start aria-disabled:opacity-50 sm:rounded-lg" aria-disabled={blocked.value || undefined} onClick={() => retry(task)}>重试</Button>}
-          <Button color="error" variant="ghost" size="sm" class="self-start sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除任务</Button>
+          <Button color="error" variant="ghost" size="sm" class="ui-text-error self-start sm:rounded-lg" disabled={blocked.value} onClick={() => remove([task])}>移除任务</Button>
         </section>
       )
     }
@@ -323,13 +323,14 @@ const OfflineTaskPanel = defineComponent({
       const directory = task.directoryId
       const state = category(task)
       const progress = task.displayPercent ?? task.percent
+      const failure = task.statusText ?? '下载失败'
       return (
         <article key={task.hash} class={['-mx-5 px-5 py-3', index % 2 === 1 && 'bg-base-content/[0.03]']} aria-label={task.name}>
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
                 <button type="button" data-app-offline-detail={task.hash} class="hover:text-primary focus-visible:outline-primary min-w-0 text-left text-sm font-medium" aria-label={task.name} onClick={() => details(task)}><FileName name={task.name} lines={2} /></button>
-                <span class="ui-text-muted text-xs">{label(task)}</span>
+                {state !== 'failed' && <span class="ui-text-muted text-xs">{label(task)}</span>}
               </div>
               {directory && <button type="button" class="ui-text-muted hover:text-primary focus-visible:outline-primary block max-w-full truncate text-left text-xs" title={directoryName(directory)} onClick={() => emit('openDirectory', directory)}>{directoryName(directory)}</button>}
             </div>
@@ -347,7 +348,12 @@ const OfflineTaskPanel = defineComponent({
           )}
           {state === 'active' && task.status === 4 && <p class="ui-text-muted mt-1 text-xs">正在寻找可用资源</p>}
           {state === 'completed' && <p class={['mt-1 text-xs', task.move === 1 ? 'ui-text-muted' : 'text-warning']}>{transfer(task)}</p>}
-          {state === 'failed' && <p class="text-error mt-1 text-xs break-all">{task.statusText ?? '服务器未提供失败原因，可重试。'}</p>}
+          {state === 'failed' && (
+            <p class="ui-text-error mt-1 text-xs break-all">
+              {!/^(?:下载失败|已失败)/.test(failure) && '下载失败：'}
+              {failure}
+            </p>
+          )}
           {state === 'unknown' && <p class="ui-text-muted mt-1 text-xs">暂时无法识别任务状态。</p>}
           {state === 'failed' && <Button color="primary" variant="soft" size="sm" class="mt-2 aria-disabled:opacity-50 sm:rounded-lg" aria-disabled={blocked.value || undefined} onClick={() => retry(task)}>重试</Button>}
         </article>
@@ -358,12 +364,20 @@ const OfflineTaskPanel = defineComponent({
       const page = paginated.value
       if (!page)
         return null
+      const alongsideBatch = batch.value.length > 0 && page.pageCount !== null
+      const buttonClass = ['sm:rounded-lg', alongsideBatch && 'max-sm:w-8 max-sm:p-0']
       return (
-        <nav class="flex w-full flex-col gap-3" aria-label="离线任务分页">
-          <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-            <Button variant="ghost" size="sm" class="sm:rounded-lg" disabled={props.busy || page.page <= 1} onClick={() => props.onPage(page.page - 1)}>上一页</Button>
-            <span class="ui-text-muted text-center text-xs tabular-nums">{page.pageCount === null ? page.page : `${page.page} / ${page.pageCount}`}</span>
-            <Button variant="ghost" size="sm" class="sm:rounded-lg" disabled={props.busy || page.pageCount === null || page.page >= page.pageCount} onClick={() => props.onPage(page.page + 1)}>下一页</Button>
+        <nav class={['flex flex-col gap-3', alongsideBatch ? 'mr-auto' : 'w-full']} aria-label="离线任务分页">
+          <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
+            <Button variant="ghost" size="sm" class={buttonClass} aria-label="上一页" disabled={props.busy || page.page <= 1} onClick={() => props.onPage(page.page - 1)}>
+              {alongsideBatch && <Icon name={I.LEFT} size="sm" class="sm:hidden" aria-hidden="true" />}
+              <span class={alongsideBatch && 'max-sm:hidden'}>上一页</span>
+            </Button>
+            <span class="ui-text-muted text-center text-xs whitespace-nowrap tabular-nums">{page.pageCount === null ? page.page : `${page.page} / ${page.pageCount}`}</span>
+            <Button variant="ghost" size="sm" class={buttonClass} aria-label="下一页" disabled={props.busy || page.pageCount === null || page.page >= page.pageCount} onClick={() => props.onPage(page.page + 1)}>
+              {alongsideBatch && <Icon name={I.RIGHT} size="sm" class="sm:hidden" aria-hidden="true" />}
+              <span class={alongsideBatch && 'max-sm:hidden'}>下一页</span>
+            </Button>
           </div>
           {page.pageCount === null && <p class="ui-text-muted text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
         </nav>
@@ -473,7 +487,7 @@ const OfflineTaskPanel = defineComponent({
                   <>
                     {pagination()}
                     {!!batch.value.length && (
-                      <Button variant="ghost" color="error" size="sm" class="sm:rounded-lg" disabled={blocked.value} onClick={() => remove(batch.value, true)}>
+                      <Button variant="ghost" color="error" size="sm" class="ui-text-error px-2 sm:rounded-lg" disabled={blocked.value} onClick={() => remove(batch.value, true)}>
                         {tab.value === 'completed' ? '移除本页已转存任务' : '移除本页已失败任务'}
                       </Button>
                     )}

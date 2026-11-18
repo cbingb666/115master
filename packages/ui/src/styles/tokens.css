@@ -123,6 +123,11 @@
   color: var(--ui-content-muted);
 }
 
+/* 普通主题表面上的错误文字，包括小字号说明。 */
+@utility ui-text-error {
+  color: var(--ui-content-error);
+}
+
 /* Translucent interaction layers resolve currentColor on the consuming element,
  * including controls inside fixed-dark media surfaces and nested themes. */
 :root,
