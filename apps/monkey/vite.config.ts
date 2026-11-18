@@ -127,16 +127,6 @@ export default defineConfig({
           ),
           'hls.js': _cdn('Hls', 'dist/hls.min.js'),
           'm3u8-parser': _cdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
-          'photoswipe': _cdn(
-            'photoswipe',
-            'dist/umd/photoswipe.umd.min.js',
-          ).concat(util.dataUrl(';window.photoswipe=PhotoSwipe;')),
-          'photoswipe/lightbox': _cdn(
-            'PhotoSwipeLightbox',
-            'dist/umd/photoswipe-lightbox.umd.min.js',
-          ).concat(
-            util.dataUrl(';window.PhotoSwipeLightbox=PhotoSwipeLightbox;'),
-          ),
         },
       },
     }),

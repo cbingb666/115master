@@ -3,6 +3,7 @@
 import type { DialogConfirmOptions } from '@115master/ui'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import type { JavInfo } from '@/utils/jav/jav'
+import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { JAV_SOURCE } from '@/utils/jav/jav'
@@ -46,13 +47,13 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo) {
   }
   const root = document.createElement('div')
   const app = createApp({
-    render: () => h(MovieInfo, {
+    render: () => h(ModalHost, () => h(MovieInfo, {
       movieInfos: {
         javBusState: javBusInfo ? { ...source, state: ref(javBusInfo) } : source,
         javDBState: source,
         clear: vi.fn(),
       } as unknown as ReturnType<typeof useDataMovieInfo>,
-    }),
+    })),
   })
   app.mount(root)
   apps.push(app)

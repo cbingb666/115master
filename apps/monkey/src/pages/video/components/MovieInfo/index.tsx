@@ -1,23 +1,19 @@
 import type { PropType } from 'vue'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
-import { Empty, Image } from '@115master/ui'
+import { Empty, Image, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
-import PhotoSwipeLightbox from 'photoswipe/lightbox'
 import {
   computed,
   defineComponent,
   Fragment,
-  nextTick,
   ref,
-  shallowRef,
   watch,
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
-import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
 import CopyButton from './components/CopyButton'
-import 'photoswipe/style.css'
 
 export default defineComponent({
   name: 'MovieInfo',
@@ -25,9 +21,7 @@ export default defineComponent({
     movieInfos: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
   setup(props) {
-    const movieInfoThumb = ref<HTMLElement | null>(null)
-    const lightbox = shallowRef<PhotoSwipeLightbox | null>(null)
-    usePhotoSwipeMotion(lightbox)
+    const gallery = useImageGallery({ modal: useModalAdapter(), zoomFromThumbnail: true })
     const activeSource = ref<'javDBState' | 'javBusState'>('javDBState')
 
     /** 默认头像（灰色的人形轮廓） */
@@ -50,26 +44,15 @@ export default defineComponent({
       })
     })
 
-    watch(movieInfoThumb, async () => {
-      if (!movieInfoThumb.value)
-        return
-      lightbox.value?.destroy()
-      await nextTick()
-      lightbox.value = new PhotoSwipeLightbox({
-        gallery: movieInfoThumb.value,
-        children: 'a',
-        pswpModule: () => import('photoswipe'),
-        mouseMovePan: true,
-        initialZoomLevel: 'fit',
-        wheelToZoom: true,
-      })
-      lightbox.value.init()
-      lightbox.value.addFilter('domItemData', (itemData, element) => {
-        itemData.width = element.querySelector('img')?.naturalWidth
-        itemData.height = element.querySelector('img')?.naturalHeight
-        return itemData
-      })
+    const previews = computed(() => {
+      const { error, isLoading, state } = movieInfo.value
+      if (error.value || isLoading.value)
+        return []
+      return state.value?.preview?.flatMap(({ raw }, index) => raw
+        ? [{ src: raw, alt: `影片剧照 ${index + 1}` }]
+        : []) ?? []
     })
+    watch(previews, gallery.destroy, { flush: 'sync' })
 
     function renderMovieInfo() {
       const { error, isLoading, state } = movieInfo.value
@@ -284,17 +267,22 @@ export default defineComponent({
           </div>
           {/* 缩略图 */}
           <div
-            ref={movieInfoThumb}
             class="grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9"
           >
-            {details.preview?.map(item => (
+            {previews.value.map((image, index) => (
               <a
-                key={item.thumbnail}
+                key={index}
                 class="aspect-square overflow-hidden hover:opacity-80"
-                href={item.raw}
+                href={image.src}
                 target="_blank"
+                onClick={(event) => {
+                  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+                    return
+                  event.preventDefault()
+                  gallery.open(previews.value, index, event.currentTarget)
+                }}
               >
-                <Image src={item.raw || ''} alt="thumb" class="size-full" fit="cover" lazy />
+                <Image src={image.src} alt={image.alt} class="size-full" fit="cover" lazy />
               </a>
             ))}
           </div>

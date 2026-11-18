@@ -1,10 +1,8 @@
 import type { PropType } from 'vue'
-import PhotoSwipeLightbox from 'photoswipe/lightbox'
-import { computed, defineComponent, nextTick, onBeforeUnmount, ref, shallowRef, watch, withModifiers } from 'vue'
+import { computed, defineComponent, ref, watch, withModifiers } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
-import { usePhotoSwipeMotion } from '@/utils/photoSwipeMotion'
-import 'photoswipe/style.css'
 
 /** 文件列表视频封面数量 */
 const FILELIST_VIDEO_COVER_NUM = 5
@@ -34,9 +32,7 @@ export default defineComponent({
   setup(props) {
     /** 根元素引用 */
     const rootRef = ref<HTMLElement>()
-    /** PhotoSwipe 实例 */
-    const lightbox = shallowRef<PhotoSwipeLightbox | null>(null)
-    usePhotoSwipeMotion(lightbox)
+    const gallery = useImageGallery()
 
     /** 滚动目标 ref（用于 useScroll） */
     const scrollTargetRef = computed(() => props.listScrollBoxNode)
@@ -58,58 +54,11 @@ export default defineComponent({
     /** smart 视频封面 hook */
     const { retry, videoCover } = useSmartVideoCover(options, config)
 
-    /** 初始化 PhotoSwipe */
-    function initPhotoSwipe() {
-      if (lightbox.value) {
-        lightbox.value.destroy()
-        lightbox.value = null
-      }
-
-      lightbox.value = new PhotoSwipeLightbox({
-        dataSource: videoCover.state.map(item => ({
-          src: item.img,
-          width: item.width,
-          height: item.height,
-          alt: '视频封面',
-        })),
-        showHideAnimationType: 'fade',
-        pswpModule: () => import('photoswipe'),
-        mouseMovePan: true,
-        initialZoomLevel: 'fit',
-        secondaryZoomLevel: 2,
-        maxZoomLevel: 4,
-        wheelToZoom: true,
-        bgOpacity: 0.9,
-      })
-
-      lightbox.value.init()
-    }
-
-    /** 打开 PhotoSwipe */
-    function openPhotoSwipe(index: number) {
-      if (!lightbox.value || !videoCover.isReady)
-        return
-      lightbox.value.loadAndOpen(index)
-    }
-
-    // 监听有效图片变化，初始化 PhotoSwipe
-    watch(
-      () => videoCover.isReady,
-      async (isReady) => {
-        if (isReady) {
-          await nextTick()
-          initPhotoSwipe()
-        }
-      },
-    )
-
-    // 组件销毁时清理
-    onBeforeUnmount(() => {
-      if (lightbox.value) {
-        lightbox.value.destroy()
-        lightbox.value = null
-      }
-    })
+    const covers = computed(() => videoCover.state.map((item, index) => ({
+      src: item.img,
+      alt: `视频封面 ${index + 1}`,
+    })))
+    watch(covers, gallery.destroy, { flush: 'sync' })
 
     function renderContent() {
       if (videoCover.error) {
@@ -138,16 +87,17 @@ export default defineComponent({
       }
 
       return (
-        <div id={`gallery-${props.pickCode}`} class="pswp-gallery flex h-full w-full overflow-hidden select-none">
-          {videoCover.state.map((thumbnail, index) => (
+        <div class="flex h-full w-full overflow-hidden select-none">
+          {covers.value.map((cover, index) => (
             <a
-              key={index}
+              key={cover.src}
+              href={cover.src}
               class="aspect-video h-full cursor-zoom-in overflow-hidden no-underline transition-opacity ease-[var(--ui-ease-standard)] hover:opacity-90"
-              onClick={withModifiers(() => openPhotoSwipe(index), ['prevent', 'stop'])}
+              onClick={withModifiers(event => gallery.open(covers.value, index, event.currentTarget), ['prevent', 'stop'])}
             >
               <img
-                src={thumbnail.img}
-                alt={`视频封面 ${index + 1}`}
+                src={cover.src}
+                alt={cover.alt}
                 class="h-full w-full object-contain object-center align-top"
               />
             </a>
