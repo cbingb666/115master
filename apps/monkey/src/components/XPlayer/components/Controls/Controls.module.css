@@ -1,10 +1,17 @@
+@reference '@115master/ui/styles.css';
+
 .headerInfo {
   --ui-content-muted: color-mix(in oklab, currentColor 75%, transparent);
+  --header-hover-duration: 220ms;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-field);
   color: #fff;
   background-color: transparent;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
+  transition:
+    background-color var(--header-hover-duration) var(--ui-ease-standard),
+    color var(--header-hover-duration) var(--ui-ease-standard),
+    text-shadow var(--header-hover-duration) var(--ui-ease-standard);
 }
 
 .headerInfo :where(button) {
@@ -13,6 +20,7 @@
 
 .headerInfo :where(svg) {
   filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
+  transition: filter var(--header-hover-duration) var(--ui-ease-standard);
 }
 
 @media (hover: hover) {
@@ -24,5 +32,12 @@
 
   .headerInfo:hover :where(svg) {
     filter: none;
+  }
+}
+
+@variant motion-reduce {
+  .headerInfo,
+  .headerInfo :where(svg) {
+    transition: none;
   }
 }
