@@ -85,6 +85,52 @@ it.each(subtitleEncodingFixtures)('原始字节回归：三个字幕来源保留
   }
 })
 
+it.each([
+  ['山海之间.mkv', '另一部电影.srt', '山海之间 简中.srt'],
+  ['Dune.2021.1080p.BluRay.mkv', 'Dune.1984.1080p.BluRay.srt', 'dune 2021.srt'],
+  ['Example.Show.S01E02.1080p.mkv', 'Example.Show.S01E03.1080p.srt', 'ＥＸＡＭＰＬＥ show.S01E02'],
+  ['Film.Name.CD2.1080p.mkv', 'Film.Name.CD1.1080p.srt', 'film name CD2.srt'],
+  ['film-site.com@EXAMPLE-126.mp4', 'film-site.com@EXAMPLE-125.srt', 'example126.srt'],
+  ['Talk.To.Me.mkv', 'Talk.srt', 'Talk To Me.srt'],
+  ['[example.org]Glass Harbor.mkv', '[example.org]304.srt', 'Glass Harbor.srt'],
+  ['Example.Film.BluRay.mkv', 'Example Film WEBRip.srt', 'Example Film BluRay.srt'],
+  ['Glass.Harbor.DTS-HD.MA5.1.x265.10Bit.mkv', 'Quiet.Road.DTS-HD.MA5.1.x265.10Bit.srt', 'Glass Harbor 简中.srt'],
+  ['Glass.Harbor.2024.DDP5.1.mkv', 'Glass.Harbor.1999.DDP5.1.srt', '中文字幕.srt'],
+  ['Glass.Harbor.S02E03.AAC2.0.mkv', 'Glass.Harbor.2x04.AAC2.0.srt', 'Glass Harbor 第2季.srt'],
+  ['Glass.Harbor.S02E03.mkv', 'Glass.Harbor.第1季第3集.srt', 'Glass Harbor EP03.srt'],
+  ['Glass.Harbor.Season 2.Episode 3.mkv', 'Glass.Harbor.S02E04.srt', 'Subtitles S02E01-05.srt'],
+  ['Glass.Harbor.S02E03.mkv', 'Glass.Harbor.S04E03.srt', 'Subtitles S01-03.srt'],
+  ['Glass.Harbor.2024.mkv', 'Glass.Harbor.1999.srt', 'Subtitles 1999-2024.srt'],
+])('自动列表按视频标题排序：%s', async (video, other, match) => {
+  mocks.thunder.mockResolvedValue([
+    { ...subtitle('other'), title: other },
+    { ...subtitle('match'), title: match },
+  ])
+  const subtitles = useDataSubtitles()
+  const rows = await subtitles.execute(0, 'pickcode', video)
+  expect(rows.map(item => item.id)).toEqual(['match', 'other'])
+})
+
+it('查询编号中的四位数字不触发年份冲突', async () => {
+  mocks.thunder.mockResolvedValue([
+    { ...subtitle('unknown'), title: 'Subtitles.srt' },
+    { ...subtitle('related'), title: 'Glass Harbor SAMPLE-1919.srt' },
+  ])
+  const rows = await useDataSubtitles().execute(0, 'pickcode', 'Glass Harbor SAMPLE-1926.mkv', 'SAMPLE-1926')
+  expect(rows.map(item => item.id)).toEqual(['related', 'unknown'])
+})
+
+it('完整查询词优先，同标题的不同字幕保留来源内顺序', async () => {
+  mocks.thunder.mockResolvedValue([
+    { ...subtitle('longer-number'), title: 'Example Film AB-1234.srt' },
+    { ...subtitle('first'), title: 'AB-123 中文字幕.srt' },
+    { ...subtitle('second'), title: 'AB-123 中文字幕.srt' },
+  ])
+  const subtitles = useDataSubtitles()
+  const rows = await subtitles.execute(0, 'pickcode', 'Example Film AB-123.mkv', 'AB-123')
+  expect(rows.map(item => item.id)).toEqual(['first', 'second', 'longer-number'])
+})
+
 describe('115 字幕资源 URL', () => {
   afterEach(() => vi.unstubAllGlobals())
 

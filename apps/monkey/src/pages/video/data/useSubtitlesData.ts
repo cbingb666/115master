@@ -2,13 +2,13 @@ import type { ProcessedSubtitle } from '@115master/subtitle-source'
 import type { Subtitle } from '@/components/XPlayer/types'
 import { FetchRequest } from '@115master/shared'
 import { subtitleSource } from '@115master/subtitle-source'
-import { array, string } from '@115master/utils'
 import { shallowRef } from 'vue'
 import { subtitleCache } from '@/utils/cache/subtitleCache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
+import { rankSubtitles } from './rankSubtitles'
 
 const fetchRequest = new FetchRequest()
 
@@ -40,6 +40,11 @@ async function collectSubtitles(requests: (Subtitle | Promise<Subtitle>)[]): Pro
     subtitles: results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []),
     failed: results.some(result => result.status === 'rejected'),
   }
+}
+
+function subtitleLabel(title: string, format: string) {
+  const extension = `.${format.toLowerCase()}`
+  return format && title.toLowerCase().endsWith(extension) ? title.slice(0, -extension.length) : title
 }
 
 function toSubtitle(subtitle: ProcessedSubtitle): Subtitle {
@@ -86,7 +91,7 @@ async function getFromThunder(filename: string, signal?: AbortSignal): Promise<S
   const res = await thunder.fetchSubtitle(filename, { signal, onDownloadError: () => downloadFailed = true })
   const result = await collectSubtitles(res.map(subtitle => ({
     id: subtitle.id,
-    label: string.removeFileExtension(subtitle.title),
+    label: subtitleLabel(subtitle.title, subtitle.format),
     srclang: 'zh-CN',
     source: 'Thunder',
     raw: subtitle.raw,
@@ -126,7 +131,7 @@ export function useDataSubtitles() {
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,
           raw: blob,
-          label: `${string.removeFileExtension(subtitle.title)}`,
+          label: subtitleLabel(subtitle.title, subtitle.type),
           source: isUpload ? 'Upload' : 'Built-in',
           srclang: subtitle.language || 'zh-CN',
           format: subtitle.type,
@@ -134,11 +139,6 @@ export function useDataSubtitles() {
         } satisfies Subtitle
       }),
     )
-  }
-
-  /** 计算相似度 */
-  const computedSimilarity = (a: string, b: string) => {
-    return array.jaccardSimilarity(string.splitWords(a), string.splitWords(b))
   }
 
   async function search(delay: number, nextQuery: SubtitleQuery, sources: readonly SourceName[]): Promise<Subtitle[]> {
@@ -170,7 +170,6 @@ export function useDataSubtitles() {
       '迅雷': () => getFromThunder(filename),
       '115': () => getFrom115(pickcode),
     }
-    const similarity = (subtitle: Subtitle) => subtitle.source === 'Built-in' ? 1 : computedSimilarity(subtitle.label, filename)
 
     await Promise.all(sources.map(async (source) => {
       let result: SourceResult
@@ -203,8 +202,7 @@ export function useDataSubtitles() {
       }
       if (merged.size > previous.length) {
         resultsBySource.set(source, [...merged.values()])
-        state.value = sourceNames.flatMap(name => resultsBySource.get(name) ?? [])
-          .sort((a, b) => similarity(b) - similarity(a))
+        state.value = rankSubtitles(sourceNames.flatMap(name => resultsBySource.get(name) ?? []), filename, keyword)
         isReady.value = true
       }
     }))
