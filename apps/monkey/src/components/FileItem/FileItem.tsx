@@ -241,7 +241,7 @@ const FileItem = defineComponent({
           size="xs"
           shape="circle"
           class={[
-            'shrink-0 transition-opacity group-data-[view-type=card]:-mt-0.5 group-data-[view-type=card]:self-start motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
+            'shrink-0 transition-opacity group-data-[view-type=card]:-mt-0.5 group-data-[view-type=card]:self-start motion-reduce:transition-none max-sm:hidden [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:none)]:hidden',
             props.selectMode && 'invisible',
           ]}
           disabled={props.selectMode}
