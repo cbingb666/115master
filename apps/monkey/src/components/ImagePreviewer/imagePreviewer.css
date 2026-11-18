@@ -81,11 +81,6 @@
   white-space: nowrap;
 }
 
-.app-image-name-end {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
 .app-image-status-primary {
   grid-column: 2;
   grid-row: 2;

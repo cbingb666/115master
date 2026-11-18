@@ -22,7 +22,7 @@ export default defineComponent({
         </header>
         <dl class="space-y-1">
           <dt class="ui-text-muted text-xs">反馈对象</dt>
-          <dd class="text-sm leading-5 break-all">{props.filename}</dd>
+          <dd dir="auto" class="app-file-name-wrap text-sm leading-5">{props.filename}</dd>
         </dl>
         <ul class="menu w-full p-0">
           <li>

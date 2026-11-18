@@ -188,7 +188,7 @@ export default defineComponent({
                 }}
               />
             </div>
-            {props.extension && <span class="rename-editor__extension" aria-label={`保留扩展名 ${props.extension}`}>{props.extension}</span>}
+            {props.extension && <span dir="auto" class="app-file-name-wrap rename-editor__extension" aria-label={`保留扩展名 ${props.extension}`}>{props.extension}</span>}
           </div>
           <div class="rename-editor__context">
             <div class="rename-editor__replacement" aria-hidden={!editor.replacing.value} inert={!editor.replacing.value}>

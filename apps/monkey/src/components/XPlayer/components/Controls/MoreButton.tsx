@@ -114,7 +114,7 @@ export default defineComponent({
                   class="min-w-0 flex-1 truncate text-right text-xs opacity-60"
                   title={ctx.subtitles.current.value.label}
                 >
-                  {ctx.subtitles.current.value.label}
+                  <bdi>{ctx.subtitles.current.value.label}</bdi>
                 </span>
               )}
             </Button>

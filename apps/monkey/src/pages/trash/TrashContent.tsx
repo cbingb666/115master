@@ -510,7 +510,7 @@ const TrashContent = defineComponent({
                 </p>
                 {targets.value.length > 0 && (
                   <ul class="text-base-content/70 max-h-40 list-inside list-disc overflow-y-auto text-sm">
-                    {targets.value.map(item => <li key={item.id} class="break-all">{item.file_name}</li>)}
+                    {targets.value.map(item => <li key={item.id} dir="auto" class="app-file-name-wrap">{item.file_name}</li>)}
                   </ul>
                 )}
                 {destructive.value && stage.value === 'checking' && <p role="status" class="text-base-content/60 text-sm">正在检查安全密钥状态…</p>}

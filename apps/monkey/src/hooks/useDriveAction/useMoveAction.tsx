@@ -92,7 +92,13 @@ export function useMoveAction() {
     const confirmed = await modal.confirm({
       title: '确认移动',
       content: originItems.length === 1
-        ? `确定将“${originItems[0].n}”移动到目标文件夹吗？`
+        ? () => (
+            <p>
+              确定将“
+              <bdi class="app-file-name-wrap">{originItems[0].n}</bdi>
+              ”移动到目标文件夹吗？
+            </p>
+          )
         : `确定将选中的 ${originItems.length} 项移动到目标文件夹吗？`,
       confirmText: '移动',
     })
@@ -132,7 +138,7 @@ export function useMoveAction() {
               />
               <span class="min-w-0 space-y-1">
                 <span class="block font-medium">提升成功后删除原文件夹</span>
-                {folder?.name && <span class="text-base-content/60 block text-sm break-words">{folder.name}</span>}
+                {folder?.name && <span dir="auto" class="text-base-content/60 app-file-name-wrap block text-sm">{folder.name}</span>}
               </span>
             </label>
             {disabled

@@ -162,6 +162,7 @@
   color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
   line-height: 1.5rem;
   flex: none;
+  max-inline-size: 40%;
 }
 
 .rename-editor__context {

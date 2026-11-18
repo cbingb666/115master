@@ -57,7 +57,7 @@ const PlaylistItem = defineComponent({
         href={`https://115.com/web/lixian/master/video/?pick_code=${props.item.pc}`}
         target="_blank"
         rel="noreferrer"
-        class="flex cursor-pointer break-words"
+        class="flex cursor-pointer"
         aria-current={props.active ? 'true' : undefined}
         onClick={withModifiers(() => emit('play', props.item), ['prevent'])}
       >

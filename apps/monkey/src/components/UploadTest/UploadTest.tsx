@@ -119,7 +119,7 @@ const UploadTest = defineComponent({
               ? (
                   <div class="flex flex-col gap-2">
                     <Icon name={I.UPLOAD} class="text-primary mx-auto text-3xl" />
-                    <div class="font-medium">{file.value.name}</div>
+                    <div dir="auto" class="app-file-name-wrap font-medium">{file.value.name}</div>
                     <div class="text-base-content/60 text-sm">{format.fileSize(file.value.size)}</div>
                   </div>
                 )

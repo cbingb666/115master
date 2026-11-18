@@ -131,7 +131,13 @@ const SiderContent = defineComponent({
     async function removeShortcut(id: string, name: string) {
       const confirmed = await modal.confirm({
         title: '删除快捷入口',
-        content: `确定删除快捷入口“${name}”吗？文件夹本身不会被删除。`,
+        content: () => (
+          <p>
+            确定删除快捷入口“
+            <bdi class="app-file-name-wrap">{name}</bdi>
+            ”吗？文件夹本身不会被删除。
+          </p>
+        ),
         confirmText: '删除',
         confirmColor: 'error',
         cancelText: '取消',

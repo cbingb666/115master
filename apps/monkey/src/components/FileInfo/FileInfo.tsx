@@ -123,7 +123,7 @@ const FileInfo = defineComponent({
             {rows.value.map(row => (
               <div key={row.label} class="group/info grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-3">
                 <dt class="ui-text-muted pt-1">{row.label}</dt>
-                <dd class="min-w-0 py-1 break-all">
+                <dd class="min-w-0 py-1 wrap-anywhere">
                   {row.label === '所在位置' && location.value !== undefined
                     ? (
                         <span data-app-file-info-field={row.label}>
@@ -131,12 +131,12 @@ const FileInfo = defineComponent({
                           {locationPaths.value.map((path, index) => (
                             <span key={path.file_id}>
                               {index > 0 && '/'}
-                              <button type="button" class="link" onClick={() => emit('navigate', path.file_id)}>{path.file_name}</button>
+                              <button type="button" dir="auto" class="link app-file-name-wrap max-w-full text-start" onClick={() => emit('navigate', path.file_id)}>{path.file_name}</button>
                             </span>
                           ))}
                         </span>
                       )
-                    : <span data-app-file-info-field={row.label} class="whitespace-pre-wrap">{row.value ?? '未知'}</span>}
+                    : <span data-app-file-info-field={row.label} dir="auto" class="app-file-name-wrap">{row.value ?? '未知'}</span>}
                   {row.copy && row.value && (
                     <Button class="pointer-events-none ml-2 align-middle opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" aria-label={`复制${row.copy}`} onClick={() => copy(row.copy!, row.value!)}>
                       <Icon name={I.COPY} size="sm" class="ui-text-muted" aria-hidden="true" />

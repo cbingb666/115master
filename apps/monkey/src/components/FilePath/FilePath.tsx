@@ -109,7 +109,7 @@ export default defineComponent({
                   class="bg-base-content/5 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm sm:min-h-10 sm:py-2"
                 >
                   <LocationIcon icon={props.icon} avatar={props.avatar} size="sm" />
-                  <span class="min-w-0 flex-1 break-all">{item.name}</span>
+                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start">{item.name}</span>
                   <span class="text-base-content/55 shrink-0 text-xs">当前</span>
                 </div>
               )
@@ -124,7 +124,7 @@ export default defineComponent({
                   }}
                 >
                   <Icon name={index === 0 ? I.ALL_FILE : I.FILE_FOLDER} size="sm" class="shrink-0" />
-                  <span class="min-w-0 flex-1 break-all">{item.name}</span>
+                  <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-start">{item.name}</span>
                 </button>
               )}
         </li>

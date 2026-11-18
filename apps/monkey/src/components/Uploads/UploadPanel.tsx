@@ -294,9 +294,9 @@ const UploadPanel = defineComponent({
                   <div class="mt-3 flex flex-col gap-2">
                     {permissions(group.items).map(source => (
                       <div key={source.id} class="flex items-center justify-between gap-3">
-                        <span class="min-w-0 text-sm break-all">
+                        <span class="app-file-name-wrap min-w-0 text-sm">
                           来源：
-                          {source.name}
+                          <bdi>{source.name}</bdi>
                         </span>
                         <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
                       </div>
@@ -338,14 +338,14 @@ const UploadPanel = defineComponent({
                     <li key={task.id} class={['empty:hidden', group.single ? 'pt-1' : 'py-3']}>
                       {!group.single && (
                         <div class="flex justify-between gap-2">
-                          <span class="min-w-0 text-sm break-all">{task.name}</span>
+                          <span dir="auto" class="app-file-name-wrap min-w-0 text-sm">{task.name}</span>
                           <span class="ui-text-muted shrink-0 text-xs">{label(task)}</span>
                         </div>
                       )}
                       {task.path !== task.name && (
-                        <p class="ui-text-muted mt-1 text-xs break-all">
+                        <p class="ui-text-muted app-file-name-wrap mt-1 text-xs">
                           原路径：
-                          {task.path}
+                          <bdi>{task.path}</bdi>
                         </p>
                       )}
                       {['hashing', 'uploading', 'paused'].includes(task.status) && !task.directory && <progress class="progress progress-primary mt-2 w-full" aria-label={`${labels[task.status]} ${task.name}`} value={task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed} max={Math.max(1, task.size)} />}

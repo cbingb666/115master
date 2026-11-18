@@ -193,7 +193,7 @@ const ExtractContent = defineComponent({
           {!ready.value && (
             <div class="flex min-w-0 items-center gap-3">
               <Icon name={I.FILE_ARCHIVE} size="lg" class="text-primary shrink-0" />
-              <p class="min-w-0 font-medium break-all">{props.name}</p>
+              <p dir="auto" class="app-file-name-wrap min-w-0 font-medium">{props.name}</p>
             </div>
           )}
           {(props.error || props.state.error) && (

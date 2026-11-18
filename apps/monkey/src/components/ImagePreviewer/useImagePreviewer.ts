@@ -176,13 +176,18 @@ export function useImagePreviewer(options: {
       if (filename) {
         const name = item?.n ?? ''
         const parts = splitFileName(name)
+        filename.dir = 'auto'
         const start = filename.ownerDocument.createElement('span')
         start.className = 'app-image-name-start'
-        start.textContent = parts.start
-        const end = filename.ownerDocument.createElement('span')
-        end.className = 'app-image-name-end'
-        end.textContent = parts.end
-        filename.replaceChildren(start, end)
+        start.textContent = parts.start || name
+        filename.replaceChildren(start)
+        if (parts.start && parts.end) {
+          const end = filename.ownerDocument.createElement('span')
+          end.className = 'app-file-name-tail'
+          end.dir = 'auto'
+          end.textContent = parts.end
+          filename.append(end)
+        }
         filename.title = name
         filename.setAttribute('aria-label', name)
       }

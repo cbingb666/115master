@@ -21,6 +21,18 @@
   tab-size: 4;
 }
 
+@utility app-file-name-tail {
+  max-inline-size: max(50%, calc(100% - 3ch));
+  @apply shrink-0 truncate;
+}
+
+@utility app-file-name-join {
+  &::before {
+    /* Keep adjacent filename parts together without adding to the name. */
+    content: '\2060';
+  }
+}
+
 /* Quiet fields retain the shared theme surface without a second frame. */
 @utility app-field-soft {
   --ui-field-border: transparent;

@@ -1,7 +1,6 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
-import { splitFileName } from '@/utils/fileName'
+import { computed, defineComponent } from 'vue'
+import { getFileNameWrapParts, splitFileName } from '@/utils/fileName'
 
 export interface FileNamePart {
   text: string
@@ -9,11 +8,10 @@ export interface FileNamePart {
   end: number
 }
 
-const startClasses = {
-  1: 'min-w-0 truncate',
-  2: 'line-clamp-2 min-w-0 wrap-anywhere',
-  3: 'line-clamp-3 min-w-0 wrap-anywhere',
-  4: 'line-clamp-4 min-w-0 wrap-anywhere',
+const lineClamp = {
+  2: 'line-clamp-2',
+  3: 'line-clamp-3',
+  4: 'line-clamp-4',
 }
 
 export default defineComponent({
@@ -28,36 +26,46 @@ export default defineComponent({
     default: (part: FileNamePart) => VNodeChild
   }>,
   setup(props, { slots }) {
-    const probe = shallowRef<HTMLElement>()
-    const truncated = ref(false)
-    function measure() {
-      truncated.value = !!probe.value && probe.value.scrollHeight > probe.value.clientHeight
+    const parts = computed(() => splitFileName(props.name, { directory: props.directory }))
+    const wrapParts = computed(() => getFileNameWrapParts(props.name, { directory: props.directory }))
+    const renderPart = (text: string, start: number) => slots.default?.({ text, start, end: start + text.length }) ?? text
+
+    function renderWrapPart(part: (typeof wrapParts.value)[number]) {
+      switch (part.kind) {
+        case 'join':
+          return <span key={part.offset} class="app-file-name-join" aria-hidden="true" />
+        case 'break':
+          return <wbr key={part.offset} />
+        case 'ending':
+          return <span class="inline-block max-w-full">{renderPart(part.text, part.start)}</span>
+        case 'text':
+          return renderPart(part.text, part.start)
+      }
     }
-    useResizeObserver(probe, measure)
-    onMounted(measure)
-    watch(() => [props.name, props.lines, props.directory], measure, { flush: 'post' })
-    const parts = computed(() => props.lines > 1 && !truncated.value
-      ? { start: props.name, end: '' }
-      : splitFileName(props.name, { directory: props.directory }))
-    return () => (
-      <span class="relative flex max-w-full min-w-0 items-end" title={props.title === false ? undefined : props.title ?? props.name} aria-label={props.name}>
-        <span class={startClasses[props.lines]}>
-          {slots.default?.({ text: parts.value.start, start: 0, end: parts.value.start.length }) ?? parts.value.start}
-        </span>
-        {parts.value.end && (
-          <span class="shrink-0 whitespace-nowrap">
-            {slots.default?.({ text: parts.value.end, start: parts.value.start.length, end: props.name.length }) ?? parts.value.end}
+
+    return () => {
+      const attrs = {
+        'dir': 'auto',
+        'title': props.title === false ? undefined : props.title ?? props.name,
+        'aria-label': props.name,
+      }
+      if (props.lines !== 1) {
+        return (
+          <span {...attrs} class={['app-file-name-wrap max-w-full min-w-0', lineClamp[props.lines], props.directory && 'text-balance']}>
+            {wrapParts.value.map(renderWrapPart)}
           </span>
-        )}
-        {props.lines > 1 && (
-          <span
-            ref={probe}
-            aria-hidden="true"
-            data-name={props.name}
-            class={['pointer-events-none invisible absolute inset-x-0 top-0 before:content-[attr(data-name)]', startClasses[props.lines]]}
-          />
-        )}
-      </span>
-    )
+        )
+      }
+      const { start, end } = parts.value
+      if (!start || !end)
+        return <span {...attrs} class="block max-w-full min-w-0 truncate">{renderPart(props.name, 0)}</span>
+
+      return (
+        <span {...attrs} class="flex max-w-full min-w-0">
+          <span class="min-w-0 truncate">{renderPart(start, 0)}</span>
+          <span dir="auto" class="app-file-name-tail">{renderPart(end, start.length)}</span>
+        </span>
+      )
+    }
   },
 })

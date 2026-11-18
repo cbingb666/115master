@@ -80,7 +80,7 @@ const FileDownload = defineComponent({
           {rows.value.map(row => (
             <li key={row.item.fid} class="flex items-center gap-3 py-3">
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium break-all">{row.item.n}</p>
+                <p dir="auto" class="app-file-name-wrap text-sm font-medium">{row.item.n}</p>
                 <p role="status" class="text-base-content/70 mt-1 text-sm">{row.message}</p>
               </div>
               {row.failed && <Button size="sm" variant="soft" aria-label={`重试下载 ${row.item.n}`} disabled={busy.value} onClick={() => run([row])}>重试</Button>}

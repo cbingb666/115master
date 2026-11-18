@@ -398,7 +398,7 @@ export default defineComponent({
                     <div class="mt-3 space-y-2 [overflow-wrap:anywhere]">
                       {source.current.value?.name
                         ? (
-                            <p class="m-0">{source.current.value.name}</p>
+                            <p dir="auto" class="app-file-name-wrap m-0">{source.current.value.name}</p>
                           )
                         : null}
                       <pre class="m-0 font-mono text-xs whitespace-pre-wrap">{errorMessage.value}</pre>
