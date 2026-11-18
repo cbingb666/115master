@@ -290,9 +290,7 @@ const SearchPalette = defineComponent({
     })
 
     const compact = computed(() => mode.value === 'search' && !options.value.length)
-    const showFooterHint = computed(() => touch.value
-      ? mode.value === 'search' && !populated.value && !compact.value
-      : mode.value !== 'search')
+    const showFooterHint = computed(() => !touch.value && mode.value !== 'search')
 
     function change(value: string) {
       error.value = ''
@@ -525,7 +523,10 @@ const SearchPalette = defineComponent({
           <Button
             variant="ghost"
             size="sm"
-            class={['bg-base-content/8 hover:bg-base-content/12 w-[3.75rem] rounded-xl border-0 px-0 font-normal shadow-none', touch.value && 'min-h-11']}
+            class={[
+              'bg-base-content/8 hover:bg-base-content/12 border-0 px-0 font-normal shadow-none',
+              touch.value ? 'mr-1.5 h-11 w-12 rounded-[0.5rem/0.875rem] bg-clip-content py-1.5' : 'w-[3.75rem] rounded-xl',
+            ]}
             onClick={() => { void search.submit() }}
           >
             搜索
@@ -573,7 +574,7 @@ const SearchPalette = defineComponent({
               个 · 同时包含
             </p>
           )}
-          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain', compact.value && 'hidden']}>
+          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain', compact.value && (props.inline ? 'hidden' : 'invisible')]}>
             <div id={`${id}-options`} role="listbox" aria-label="搜索候选项" aria-multiselectable={mode.value === 'tags' || undefined} aria-busy={tagging.value && tags.loading}>
               {options.value.map((option, index) => (
                 <div
@@ -583,7 +584,7 @@ const SearchPalette = defineComponent({
                   aria-selected={mode.value === 'tags' ? option.checked : selected.value === index}
                   aria-label={option.label}
                   aria-description={mode.value === 'commands' && option.checked ? '已应用' : undefined}
-                  class={['group flex cursor-pointer items-center gap-3 px-5 text-sm', touch.value ? 'min-h-11 py-0' : 'min-h-10 py-2', selected.value === index ? 'bg-base-content/8' : 'hover:bg-base-content/5']}
+                  class={['group flex cursor-pointer items-center gap-3 px-5 text-sm', touch.value ? 'min-h-11 py-0' : 'min-h-10 py-2', option.history && 'search-palette-history-option', selected.value === index ? 'bg-base-content/8' : 'hover:bg-base-content/5']}
                   onMousemove={() => selected.value = index}
                   onMousedown={event => event.preventDefault()}
                   onClick={() => {
@@ -626,7 +627,7 @@ const SearchPalette = defineComponent({
             )}
           </div>
           {(error.value || search.error.value) && <p id={`${id}-error`} role="alert" class="text-error px-5 pb-3 text-sm">{error.value || search.error.value}</p>}
-          <div class={['border-base-content/10 flex min-h-10 shrink-0 flex-wrap items-center justify-end px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', !compact.value && 'border-t']}>
+          <div class={['border-base-content/10 flex min-h-10 shrink-0 flex-wrap items-center justify-end px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', (!props.inline || !compact.value) && 'border-t']}>
             <Button
               aria-label={`搜索范围：${scope.value}`}
               title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录）· 更改搜索范围`}
@@ -642,28 +643,23 @@ const SearchPalette = defineComponent({
               <span class="truncate">{scope.value}</span>
             </Button>
             {showFooterHint.value && (
-              <span id={`${id}-hint`} class="ui-text-muted text-xs">
-                {touch.value && '点选候选项继续'}
-                {!touch.value && (
-                  <span class="flex items-center gap-5">
-                    {[
-                      mode.value === 'commands' ? ['Tab', '补全'] : ['Space', '多选'],
-                      ['Enter', mode.value === 'commands' ? '添加' : '确认'],
-                      ['Escape', '返回'],
-                    ].map(([key, label]) => (
-                      <span key={key} class="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        <kbd aria-label={key} title={key} class="inline-flex h-4 shrink-0 items-center justify-center font-sans text-xs leading-4">
-                          {key === 'Enter'
-                            ? <Icon aria-hidden="true" name={I.KEY_ENTER} size="xs" />
-                            : key === 'Escape'
-                              ? <Icon aria-hidden="true" name={I.KEY_ESCAPE} size="xs" />
-                              : key}
-                        </kbd>
-                        <span>{label}</span>
-                      </span>
-                    ))}
+              <span id={`${id}-hint`} class="ui-text-muted flex items-center gap-5 text-xs">
+                {[
+                  mode.value === 'commands' ? ['Tab', '补全'] : ['Space', '多选'],
+                  ['Enter', mode.value === 'commands' ? '添加' : '确认'],
+                  ['Escape', '返回'],
+                ].map(([key, label]) => (
+                  <span key={key} class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <kbd aria-label={key} title={key} class="inline-flex h-4 shrink-0 items-center justify-center font-sans text-xs leading-4">
+                      {key === 'Enter'
+                        ? <Icon aria-hidden="true" name={I.KEY_ENTER} size="xs" />
+                        : key === 'Escape'
+                          ? <Icon aria-hidden="true" name={I.KEY_ESCAPE} size="xs" />
+                          : key}
+                    </kbd>
+                    <span>{label}</span>
                   </span>
-                )}
+                ))}
               </span>
             )}
             {touch.value && mode.value !== 'search' && <Button class="min-h-11 min-w-11 text-xs" variant="ghost" size="xs" onClick={back}>返回搜索</Button>}
@@ -734,7 +730,7 @@ const SearchPalette = defineComponent({
             onKeydown={onKeydown}
             onUpdate:open={open => !open && search.close()}
           >
-            <div class="flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:max-h-[48vh] sm:pt-0">
+            <div class="search-palette-dialog-body flex h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:h-[48dvh] sm:pt-0">
               <div class="shrink-0 pb-2">
                 <div class="search-palette-dialog-row group flex h-14 items-center pr-3 pl-5">
                   {renderInput()}

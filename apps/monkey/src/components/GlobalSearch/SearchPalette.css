@@ -99,4 +99,14 @@
   .search-palette-dialog {
     --search-action-inset: 0.375rem;
   }
+
+  .search-palette-surface,
+  .search-palette-dialog-body {
+    container-type: inline-size;
+  }
+
+  .search-palette-history-option {
+    /* Half the width difference between clear and delete, minus any scrollbar gutter. */
+    padding-right: max(0px, calc(var(--search-action-inset) + 0.5rem - (100cqw - 100%)));
+  }
 }
