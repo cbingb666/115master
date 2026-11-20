@@ -117,7 +117,7 @@ export function useSources(ctx: PlayerContext) {
 
   function hasPlayableMedia(core: Core) {
     /** Native/MSE 的 load 可能只等到元数据。AVPlayer 已加载时也可能被浏览器拦截自动播放。 */
-    return core.canplay || (core.type === PlayerCoreType.AvPlayer && core.loaded)
+    return core.canplay || core.manualStart === 'ready' || (core.type === PlayerCoreType.AvPlayer && core.loaded)
   }
 
   /** 一次用户选择内，每个候选只尝试一次。事件和 load 拒绝共享同一失败入口。 */

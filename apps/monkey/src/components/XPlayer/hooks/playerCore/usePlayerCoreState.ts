@@ -20,6 +20,7 @@ export function usePlayerCoreState() {
   const isLoading = shallowRef(true)
   /** 是否自动播放 */
   const autoPlay = shallowRef(true)
+  const manualStart = shallowRef<'none' | 'pending' | 'ready'>('none')
   /** 是否可以播放 */
   const canplay = shallowRef(false)
   /** 加载错误 */
@@ -50,6 +51,7 @@ export function usePlayerCoreState() {
     isLoading,
     loaded,
     autoPlay,
+    manualStart,
     canplay,
     loadError,
     videoWidth,
@@ -64,6 +66,7 @@ export function usePlayerCoreState() {
       volume.value = 100
       muted.value = false
       autoPlay.value = true
+      manualStart.value = 'none'
       canplay.value = false
       isLoading.value = true
       loaded.value = false

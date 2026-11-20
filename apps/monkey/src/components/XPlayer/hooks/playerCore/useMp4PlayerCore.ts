@@ -97,10 +97,9 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
       const request = ++revision
       failed = false
       native.loadError.value = undefined
-      native.isLoading.value = true
+      native.startLoading(autoPlay)
       native.loaded.value = false
       playbackDetails.reset()
-      native.canplay.value = false
       const video = getVideo()
       // 由本次加载控制播放时机，不让 autoplay 提前播放或改变用户偏好。
       video.autoplay = false

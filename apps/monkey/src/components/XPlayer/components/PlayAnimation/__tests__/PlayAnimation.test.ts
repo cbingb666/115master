@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import PlayAnimation from '../index'
@@ -15,7 +15,8 @@ afterEach(() => {
 
 async function mount(canplay = false, paused = true) {
   const host = document.createElement('div')
-  const core = reactive({ canplay, paused })
+  const manualStart = shallowRef<NonNullable<PlayerContext['playerCore']['value']>['manualStart']>('none')
+  const core = reactive({ canplay, paused, isLoading: false, manualStart, togglePlay: vi.fn() })
   const player = shallowRef<PlayerContext['playerCore']['value']>(core as unknown as NonNullable<PlayerContext['playerCore']['value']>)
   const progressBar = { isDragging: shallowRef(false), isSeeking: shallowRef(false) }
   app = createApp({
@@ -61,6 +62,30 @@ it('announces paused media and keeps its playback graphic available', async () =
   const { host } = await mount(true)
   expect(status(host).textContent).toBe('已暂停')
   expect(host.querySelector('svg')).not.toBeNull()
+})
+
+it('首帧就绪时中央播放按钮可操作，缓冲时隐藏', async () => {
+  const { host, core } = await mount(true)
+  const button = host.querySelector<HTMLButtonElement>('button[aria-label="播放"]')
+  expect(button).not.toBeNull()
+  button?.click()
+  expect(core.togglePlay).toHaveBeenCalledOnce()
+
+  core.isLoading = true
+  await nextTick()
+  expect(host.querySelector('button')).toBeNull()
+})
+
+it('等用户手动起播时，元数据就绪即可显示播放按钮', async () => {
+  const { host, core } = await mount()
+  core.manualStart = 'pending'
+  core.isLoading = true
+  await nextTick()
+  expect(host.querySelector('button')).toBeNull()
+
+  core.manualStart = 'ready'
+  await nextTick()
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
 })
 
 it('announces playback changes', async () => {

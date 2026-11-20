@@ -23,6 +23,12 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
   let revision = 0
   let pendingLoad: { reject: (error: unknown) => void, cleanup: () => void } | undefined
 
+  function startLoading(autoPlay: boolean) {
+    state.manualStart.value = autoPlay ? 'none' : 'pending'
+    state.isLoading.value = true
+    state.canplay.value = false
+  }
+
   function cancelPendingLoad(error: unknown = new DOMException('Loading canceled', 'AbortError')) {
     const pending = pendingLoad
     pendingLoad = undefined
@@ -95,8 +101,15 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
     }
   }
 
+  function markCanPlay() {
+    state.isLoading.value = false
+    state.canplay.value = true
+    eventMitt.emit(EVENTS.CANPLAY, _ctx)
+  }
+
   const eventHanldes: Record<string, (event: Event) => void> = {
     play: () => {
+      state.manualStart.value = 'none'
       state.paused.value = false
       eventMitt.emit(EVENTS.PLAY, _ctx)
     },
@@ -106,6 +119,10 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
     },
     playing: () => {
       state.paused.value = false
+      if (state.canplay.value)
+        state.isLoading.value = false
+      else
+        markCanPlay()
       eventMitt.emit(EVENTS.PLAYING, _ctx)
     },
     ended: () => {
@@ -116,11 +133,11 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       state.isLoading.value = true
       eventMitt.emit(EVENTS.WAITING, _ctx)
     },
-    canplay: () => {
-      state.isLoading.value = false
-      state.canplay.value = true
-      eventMitt.emit(EVENTS.CANPLAY, _ctx)
+    loadedmetadata: () => {
+      if (state.manualStart.value === 'pending')
+        state.manualStart.value = 'ready'
     },
+    canplay: markCanPlay,
     seeking: () => {
       state.isLoading.value = true
       eventMitt.emit(EVENTS.SEEKING, _ctx)
@@ -154,6 +171,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
 
   function loadWithPromise(videoElement: HTMLVideoElement, play: () => Promise<void>, lastTime?: number, autoPlay = state.autoPlay.value) {
     cancelPendingLoad()
+    startLoading(autoPlay)
     const request = ++revision
     return new Promise<void>((resolve, reject) => {
       const metadata = () => {
@@ -354,6 +372,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       stopFramedDropped()
     },
     loadWithPromise,
+    startLoading,
     cancelPendingLoad,
     renderElementRef,
     type: PlayerCoreType.Native as const,

@@ -20,7 +20,7 @@ export default defineComponent({
       <Button
         variant="ghost"
         shape="circle"
-        disabled={!playerCore.value?.canplay}
+        disabled={!playerCore.value?.canplay && playerCore.value?.manualStart !== 'ready'}
         title={playTip.value}
         onClick={() => playerCore.value?.togglePlay()}
       >

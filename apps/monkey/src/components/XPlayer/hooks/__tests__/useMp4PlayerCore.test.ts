@@ -118,6 +118,29 @@ it('暂停加载不修改自动播放偏好，元数据先到也等待首段完�
   expect(video.autoplay).toBe(false)
 })
 
+it('关闭自动播放时仅有元数据也可请求播放，点击后仍能提示缓冲', async () => {
+  const { core, video } = await setup()
+  const loading = core.load('/movie.mp4', 0, false)
+  expect(core.manualStart.value).toBe('pending')
+
+  Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_METADATA })
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(core.manualStart.value).toBe('ready')
+  expect(core.canplay.value).toBe(false)
+  expect(video.play).not.toHaveBeenCalled()
+
+  await core.togglePlay()
+  expect(video.play).toHaveBeenCalledOnce()
+  video.dispatchEvent(new Event('play'))
+  expect(core.manualStart.value).toBe('none')
+  video.dispatchEvent(new Event('waiting'))
+  expect(core.isLoading.value).toBe(true)
+  video.dispatchEvent(new Event('playing'))
+  expect(core.isLoading.value).toBe(false)
+  expect(core.canplay.value).toBe(true)
+  await loading
+})
+
 it('原文件恢复非整数帧断点时沿用原生跳转的微秒保护', async () => {
   const { core, video } = await setup()
   let position = 0

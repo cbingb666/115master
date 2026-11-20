@@ -212,6 +212,7 @@ export default defineComponent({
             }}
           />
           <ControlsMask />
+          {!slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
           <Subtitle />
           <ControlsBar v-slots={controlActions ? { actions: () => controlActions({ ctx }) } : {}} />
         </>
@@ -226,7 +227,8 @@ export default defineComponent({
       if (source.recovery.value?.kind === 'switching')
         return <Loading label="正在切换播放方式" showBandwidth={false} />
 
-      return playerCore.value?.isLoading && !ctx.progressBar.isVideoPreviewVisible.value ? <Loading /> : null
+      const core = playerCore.value
+      return core?.isLoading && core.manualStart !== 'ready' && !ctx.progressBar.isVideoPreviewVisible.value ? <Loading /> : null
     }
 
     function renderViewport() {
@@ -244,7 +246,6 @@ export default defineComponent({
             ]}
           />
 
-          {!slots.overlay && <PlayAnimation />}
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
