@@ -69,14 +69,14 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   return { props, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail }
 }
 
-it.each([false, true])('新图尚未绘制时，画面时间与松手目标仍保留已绘制帧（拖动：%s）', async (dragging) => {
+it.each([false, true])('新图尚未就绪时，画面时间与松手目标仍保留已绘制帧，就绪后当帧立即绘制（拖动：%s）', async (dragging) => {
   const release = vi.fn()
   const retained = { ...frame(10), retain: vi.fn(() => release) }
   const latest = frame(20)
-  const { hover, host, isDragging, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  let resolveLatest!: (value: ThumbnailFrame) => void
+  const { hover, host, isDragging, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
   isDragging.value = dragging
   await hover(10)
-  await vi.advanceTimersByTimeAsync(16)
   drawImage.mockClear()
 
   await hover(20)
@@ -85,19 +85,42 @@ it.each([false, true])('新图尚未绘制时，画面时间与松手目标仍�
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
   expect(release).not.toHaveBeenCalled()
 
-  await vi.advanceTimersByTimeAsync(16)
+  resolveLatest(latest)
+  await Promise.resolve()
+  await Promise.resolve()
+  await nextTick()
+  await nextTick()
   expect(drawImage.mock.calls[drawImage.mock.calls.length - 1]?.[0]).toBe(latest.img)
   expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:20')
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(20)
   expect(release).toHaveBeenCalledOnce()
 })
 
+it('快速连续拖动命中缓存时当帧同步绘制最新视频帧，不滞后到下一动画帧', async () => {
+  const frames = new Map([
+    [10, frame(10)],
+    [20, frame(20)],
+    [30, frame(30)],
+  ])
+  const { hover, host, isDragging, thumbnail } = mount(async ({ time }) => frames.get(time))
+  isDragging.value = true
+
+  for (const [time, expected] of frames) {
+    drawImage.mockClear()
+    await hover(time)
+    expect(drawImage).toHaveBeenCalledOnce()
+    expect(drawImage.mock.calls[0]?.[0]).toBe(expected.img)
+    expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain(`00:${time}`)
+    expect(thumbnail.value?.getCurrentFrameTime()).toBe(time)
+  }
+})
+
 it('已显示悬停图后按下并立即松手，沿用用户已见的帧时间与画面', async () => {
   const retained = frame(9.9)
   const latest = frame(19.9)
-  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  let resolveLatest!: (value: ThumbnailFrame) => void
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
   await hover(10)
-  await vi.advanceTimersByTimeAsync(16)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
 
   isDragging.value = true
@@ -107,19 +130,21 @@ it('已显示悬停图后按下并立即松手，沿用用户已见的帧时间�
   isDragging.value = false
   await nextTick()
   drawImage.mockClear()
-  await vi.advanceTimersByTimeAsync(16)
+  resolveLatest(latest)
+  await nextTick()
+  await nextTick()
   expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
   expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:09')
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
 })
 
-it('新图绘制前松手交接时保留已显示的画面，不显示尚未绘制的新图', async () => {
+it('新图到达前松手交接时保留已显示的画面，不显示迟到的新图', async () => {
   const retained = frame(10)
   const latest = frame(20)
-  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : latest)
+  let resolveLatest!: (value: ThumbnailFrame) => void
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
   isDragging.value = true
   await hover(10)
-  await vi.advanceTimersByTimeAsync(16)
   await hover(20)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
 
@@ -127,7 +152,9 @@ it('新图绘制前松手交接时保留已显示的画面，不显示尚未绘�
   isDragging.value = false
   await nextTick()
   drawImage.mockClear()
-  await vi.advanceTimersByTimeAsync(16)
+  resolveLatest(latest)
+  await nextTick()
+  await nextTick()
   expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
   expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)

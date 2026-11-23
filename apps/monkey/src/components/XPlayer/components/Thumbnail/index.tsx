@@ -58,6 +58,7 @@ export default defineComponent({
 
     /** 当前预览是否正在加载 */
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
+    const isCheckingCache = computed(() => boxVisible.value && !thumb.loading.value && !thumb.error.value && thumb.lastHoverTime.value >= 0 && thumb.renderTime.value !== thumb.lastHoverTime.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
     const videoLoading = computed(() => isLoadingPreview.value && !(progressBar.isSeeking.value && videoImage.value))
@@ -68,8 +69,9 @@ export default defineComponent({
       hoverImageVisible,
       currentImage,
       isLoadingPreview,
+      isCheckingCache,
     )
-    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading)
+    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, isCheckingCache)
     const dragStartFrame = shallowRef<ThumbnailFrame>()
     const previewFrame = computed(() => progressBar.isDragging.value || progressBar.isSeeking.value ? videoFrame.value ?? dragStartFrame.value : hoverFrame.value)
     watch(progressBar.isDragging, (dragging) => {
@@ -99,15 +101,15 @@ export default defineComponent({
         release()
       retainedFrames.clear()
     })
-    watch([progressBar.isDragging, progressBar.isSeeking, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
+    watch([progressBar.isDragging, progressBar.isSeeking, currentImage, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
       if (progressBar.isSeeking.value) {
         videoImage.value = previewFrame.value
         return
       }
       if (!progressBar.isDragging.value || thumb.error.value || (!thumb.loading.value && !thumb.renderImage.value))
         videoImage.value = undefined
-      else if (thumb.renderImage.value)
-        videoImage.value = thumb.renderImage.value
+      else if (currentImage.value)
+        videoImage.value = currentImage.value
     })
 
     /** 处理缩略图更新 */
@@ -316,22 +318,14 @@ export default defineComponent({
       visible: Ref<boolean>,
       image: Ref<ThumbnailFrame>,
       loading: Ref<boolean>,
+      pending: Ref<boolean>,
     ) {
       const presentedFrame = shallowRef<ThumbnailFrame>()
-      /** 动画请求 ID */
-      let animationRequestID: number | null = null
       let renderedKind: 'empty' | 'image' = 'empty'
       let renderedImage: ImageBitmap | undefined
 
       /** canvas 上下文 */
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
-
-      function stopRendering() {
-        if (animationRequestID !== null) {
-          cancelAnimationFrame(animationRequestID)
-          animationRequestID = null
-        }
-      }
 
       function clearCanvas(preserveFrame = false) {
         const canvas = thumbnailCanvas.value
@@ -345,10 +339,12 @@ export default defineComponent({
 
       /** 渲染缩略图 */
       function renderThumbnail() {
-        animationRequestID = null
         const context = ctx.value
-        if (!context || !visible.value || !thumbnailCanvas.value)
+        if (!context || !visible.value || !thumbnailCanvas.value) {
+          presentedFrame.value = undefined
+          // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
           return
+        }
         const { width, height } = thumbnailCanvas.value
         if (loading.value) {
           clearCanvas(true)
@@ -386,18 +382,10 @@ export default defineComponent({
           return
         }
 
-        clearCanvas()
-      }
-
-      function scheduleRender() {
-        if (!visible.value || !ctx.value) {
-          stopRendering()
-          presentedFrame.value = undefined
-          // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
+        if (pending.value)
           return
-        }
-        if (animationRequestID === null)
-          animationRequestID = requestAnimationFrame(renderThumbnail)
+
+        clearCanvas()
       }
 
       watch(thumbnailCanvas, () => {
@@ -406,14 +394,13 @@ export default defineComponent({
         presentedFrame.value = undefined
       }, { flush: 'sync' })
 
-      /** 仅在图片或显示状态变化时绘制，加载动画由共享组件负责。 */
+      /** 在当前帧 DOM 更新后同步绘制，避免快拖时画布滞后于进度条。 */
       watch(
-        [thumbnailCanvas, visible, image, loading],
-        scheduleRender,
+        [thumbnailCanvas, visible, image, loading, pending],
+        renderThumbnail,
         { flush: 'post', immediate: true },
       )
 
-      onUnmounted(stopRendering)
       return presentedFrame
     }
 
