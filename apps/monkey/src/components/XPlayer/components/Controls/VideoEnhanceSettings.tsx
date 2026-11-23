@@ -87,28 +87,15 @@ export default defineComponent({
                 />
               </label>
             </fieldset>
-            <label class="flex items-center justify-between gap-2 py-1 text-xs" title="在同一分析帧上叠加 Selfie Multi-class 的原始类别">
-              原始语义分割
+            <label class="flex items-center justify-between gap-2 py-1 text-xs" title="显示美颜性能统计与原始语义分割预览">
+              视频色彩调试面板
               <input
                 type="checkbox"
                 class="toggle toggle-primary toggle-sm"
-                checked={beauty.showSegmentation.value}
+                checked={beauty.showMonitor.value}
                 onChange={(event) => {
                   if (event.target instanceof HTMLInputElement)
-                    beauty.showSegmentation.value = event.target.checked
-                }}
-              />
-            </label>
-            <label class="flex items-center justify-between gap-2 py-1 text-xs">
-              性能统计
-              <input
-                type="checkbox"
-                class="toggle toggle-primary toggle-sm"
-                disabled={!beauty.enabled.value}
-                checked={beauty.showPerformance.value}
-                onChange={(event) => {
-                  if (event.target instanceof HTMLInputElement)
-                    beauty.showPerformance.value = event.target.checked
+                    beauty.showMonitor.value = event.target.checked
                 }}
               />
             </label>

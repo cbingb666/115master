@@ -46,10 +46,9 @@ function maskFade(progress: number) {
 }
 
 export function useVideoBeauty(ctx: PlayerContext) {
-  const showSegmentation = ref(false)
+  const showMonitor = ref(false)
   const segmentationCanvas = shallowRef<HTMLCanvasElement>()
   const segmentationInfo = shallowRef<{ mediaTime: number, elapsedMs?: number }>()
-  const showPerformance = ref(false)
   const performanceStats = shallowRef<BeautyPerformanceStats>()
   const delegate = shallowRef<BeautyDelegate>()
   const enabled = ref(false)
@@ -58,7 +57,7 @@ export function useVideoBeauty(ctx: PlayerContext) {
   const ganStatus = ref<BeautyGanStatus>('idle')
   const strengths = reactive<BeautyStrengths>({ smoothing: 0.5 })
   const wantsSkin = computed(() => enabled.value && strengths.smoothing > 0)
-  const analysisRequested = computed(() => enabled.value || showSegmentation.value)
+  const analysisRequested = computed(() => enabled.value || showMonitor.value)
   const supported = computed(() => {
     const type = ctx.playerCore.value?.type
     return type === PlayerCoreType.Hls || type === PlayerCoreType.Mp4
@@ -113,24 +112,23 @@ export function useVideoBeauty(ctx: PlayerContext) {
     const analysisCanvas = typeof OffscreenCanvas === 'undefined' ? undefined : new OffscreenCanvas(1, 1)
     const analysisContext = analysisCanvas?.getContext('2d', { alpha: false })
     const events = new AbortController()
-    const stopPerformance = watch(showPerformance, (show) => {
+    const stopMonitor = watch(showMonitor, (show) => {
       monitor?.dispose()
       monitor = show ? monitorBeautyPerformance(element, stats => performanceStats.value = stats) : undefined
-      if (!show)
+      sampledSegmentation = false
+      if (show) {
+        syncPausedAnalysis()
+      }
+      else {
         performanceStats.value = undefined
+        segmentationInfo.value = undefined
+      }
     }, { immediate: true })
     const stopStrengths = watch([strengths, matchMacVideoOverlay], () => {
       if (element.paused) {
         presentPausedFrame()
         syncPausedAnalysis()
       }
-    })
-    const stopSegmentation = watch(showSegmentation, (show) => {
-      sampledSegmentation = false
-      if (show)
-        syncPausedAnalysis()
-      else
-        segmentationInfo.value = undefined
     })
     let stopMode: (() => void) | undefined
 
@@ -211,7 +209,7 @@ export function useVideoBeauty(ctx: PlayerContext) {
       }
       const mediaTime = displayedMediaTime ?? element.currentTime
       if (sampledMediaTime !== mediaTime || (wantsSkin.value && !sampledSkin)
-        || (showSegmentation.value && !sampledSegmentation)) {
+        || (showMonitor.value && !sampledSegmentation)) {
         lastSample = -Infinity
         sample(performance.now(), mediaTime, image)
       }
@@ -227,11 +225,10 @@ export function useVideoBeauty(ctx: PlayerContext) {
       replaceSkin()
       disposeGan()
       stopStrengths()
-      stopPerformance()
+      stopMonitor()
       monitor?.dispose()
       performanceStats.value = undefined
       delegate.value = undefined
-      stopSegmentation()
       segmentationInfo.value = undefined
       canvas.removeEventListener('webglcontextlost', contextLost)
       events.abort()
@@ -519,7 +516,7 @@ export function useVideoBeauty(ctx: PlayerContext) {
         return
       }
 
-      const debugSegmentation = showSegmentation.value
+      const debugSegmentation = showMonitor.value
       const needsSkin = wantsSkin.value
       if (!needsSkin && !debugSegmentation)
         return
@@ -601,7 +598,7 @@ export function useVideoBeauty(ctx: PlayerContext) {
           installSkin(mask, data.mediaTime, element)
         if (data.elapsedMs !== undefined)
           monitor?.recordDuration('segmentationMs', data.elapsedMs)
-        if (segmentation && showSegmentation.value)
+        if (segmentation && showMonitor.value)
           drawSegmentation(segmentation, data.mediaTime, data.elapsedMs)
         presentPausedFrame()
       }
@@ -727,5 +724,5 @@ export function useVideoBeauty(ctx: PlayerContext) {
     }
   }, { flush: 'post' })
 
-  return { enabled, status, mode, ganStatus, strengths, supported, showSegmentation, segmentationCanvas, segmentationInfo, showPerformance, performanceStats, delegate, prepareSeekFrame }
+  return { enabled, status, mode, ganStatus, strengths, supported, showMonitor, segmentationCanvas, segmentationInfo, performanceStats, delegate, prepareSeekFrame }
 }

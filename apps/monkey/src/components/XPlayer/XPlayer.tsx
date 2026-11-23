@@ -18,7 +18,6 @@ import PlaybackInfo from './components/PlaybackInfo/index'
 import PlayerErrorFeedback from './components/PlayerErrorFeedback'
 import PlayerViewport from './components/PlayerViewport'
 import SeekAnimation from './components/SeekAnimation/index'
-import SegmentationReadout from './components/SegmentationReadout'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Subtitle from './components/Subtitle/index'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
@@ -248,13 +247,12 @@ export default defineComponent({
             ]}
           />
 
-          <BeautyPerformanceOverlay />
-          <SegmentationReadout />
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
           <ImmersiveProgressBar />
           <HUD />
+          <BeautyPerformanceOverlay />
 
           {slots.overlay?.()}
           {renderStatus()}
