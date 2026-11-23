@@ -1,6 +1,6 @@
 import type { PlayerContext } from './usePlayerProvide'
 import { useClamp } from '@vueuse/math'
-import { computed, toValue } from 'vue'
+import { computed, shallowRef, toValue } from 'vue'
 
 /** 增强参数配置 */
 interface EnhanceParamConfig {
@@ -81,6 +81,8 @@ function useEnhanceParams<
  * @returns 视频增强相关的响应式状态和方法
  */
 export function useVideoEnhance(ctx: PlayerContext) {
+  const panelOpen = shallowRef(false)
+
   /** 滤镜名称 */
   const filterName = 'video-enhance'
 
@@ -879,6 +881,7 @@ export function useVideoEnhance(ctx: PlayerContext) {
 
   return {
     ENHANCE_PARAMS_CONFIG: ENHANCE_CONFIGS,
+    panelOpen,
     disabledHDR,
     filterName,
     enhanceParams,

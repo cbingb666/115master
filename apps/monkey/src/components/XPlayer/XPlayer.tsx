@@ -4,6 +4,7 @@ import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
+import BeautyPerformanceOverlay from './components/BeautyPerformanceOverlay'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -17,6 +18,7 @@ import PlaybackInfo from './components/PlaybackInfo/index'
 import PlayerErrorFeedback from './components/PlayerErrorFeedback'
 import PlayerViewport from './components/PlayerViewport'
 import SeekAnimation from './components/SeekAnimation/index'
+import SegmentationReadout from './components/SegmentationReadout'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Subtitle from './components/Subtitle/index'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
@@ -239,13 +241,15 @@ export default defineComponent({
 
           <div
             ref={playerElementRef}
-            class="flex h-full w-full items-center justify-center"
+            class="relative flex h-full w-full items-center justify-center"
             style={[
               transform.transformStyle.value,
               videoEnhance.getFilterStyle.value,
             ]}
           />
 
+          <BeautyPerformanceOverlay />
+          <SegmentationReadout />
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />

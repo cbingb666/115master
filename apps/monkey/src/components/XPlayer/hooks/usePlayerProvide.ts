@@ -37,6 +37,7 @@ import { useSubtitles } from './useSubtitles'
 import { useSubtitleSearch } from './useSubtitleSearch'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
+import { useVideoBeauty } from './useVideoBeauty'
 import { useVideoEnhance } from './useVideoEnhance'
 
 /**
@@ -93,6 +94,7 @@ export interface PlayerContext {
   cssVar: ReturnType<typeof useCssVar>
   /** 视频增强 */
   videoEnhance: ReturnType<typeof useVideoEnhance>
+  videoBeauty: ReturnType<typeof useVideoBeauty>
   /** 播放信息面板 */
   playbackInfo: ReturnType<typeof usePlaybackInfo>
   /** 当前播放器作用域是否存在交互 Popup */
@@ -175,6 +177,9 @@ export function usePlayerProvide(
       subtitleSearch.keyword.value = keyword ?? ''
   })
 
+  /** 视频增强 */
+  context.videoEnhance = useVideoEnhance(context)
+
   /** 控制栏 */
   const controls = useControls(context)
   context.controls = controls
@@ -208,9 +213,7 @@ export function usePlayerProvide(
   const cssVar = useCssVar(context)
   context.cssVar = cssVar
 
-  /** 视频增强 */
-  const videoEnhance = useVideoEnhance(context)
-  context.videoEnhance = videoEnhance
+  context.videoBeauty = useVideoBeauty(context)
 
   /** 播放信息面板 */
   const playbackInfo = usePlaybackInfo()

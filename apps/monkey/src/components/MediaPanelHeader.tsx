@@ -7,12 +7,12 @@ export interface Handle {
   focusClose: () => void
 }
 
-const SubtitlePanelHeader = defineComponent({
-  name: 'SubtitlePanelHeader',
+const MediaPanelHeader = defineComponent({
+  name: 'MediaPanelHeader',
   props: {
     title: { type: String, required: true },
     closeLabel: { type: String, required: true },
-    backLabel: { type: String, default: '返回字幕列表' },
+    backLabel: { type: String, default: '返回' },
     canReturn: { type: Boolean, default: false },
   },
   emits: {
@@ -50,4 +50,4 @@ const SubtitlePanelHeader = defineComponent({
   },
 })
 
-export default SubtitlePanelHeader
+export default MediaPanelHeader

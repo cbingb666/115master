@@ -5,7 +5,7 @@ import type { Subtitle } from '@/components/XPlayer/types'
 import { Button, NavigationStack, Progress } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import FileName from '@/components/FileName'
-import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
+import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -222,7 +222,7 @@ export default defineComponent({
               ? <SubtitleSearch onBack={back} onClose={subtitles.closePanel} />
               : (
                   <div class="flex h-full min-h-0 flex-col">
-                    <SubtitlePanelHeader
+                    <MediaPanelHeader
                       ref={header}
                       title={pageTitle.value}
                       canReturn={page.value === 'adjust'}

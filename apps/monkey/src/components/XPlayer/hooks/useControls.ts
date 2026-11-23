@@ -52,6 +52,10 @@ export function useControls(ctx: PlayerContext) {
   /** 控制栏区域 hover 状态 */
   const isHovering = shallowRef(false)
 
+  const drawerOpen = computed(() => ctx.subtitles.panelOpen.value
+    || ctx.videoEnhance.panelOpen.value
+    || ctx.rootPropsVm.showPlaylist.value)
+
   /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽和弹窗） */
   const disabledAutoHide = computed(
     () => isHovering.value
@@ -60,8 +64,7 @@ export function useControls(ctx: PlayerContext) {
       || isDragging.value
       || hasOpenPopup.value
       || ctx.modal.active.value
-      || ctx.subtitles.panelOpen.value
-      || ctx.rootPropsVm.showPlaylist.value,
+      || drawerOpen.value,
   )
 
   /** 隐藏控制栏计时器 */
@@ -127,8 +130,8 @@ export function useControls(ctx: PlayerContext) {
     startAutoHideTimer()
   }
 
-  watch([ctx.rootPropsVm.showPlaylist, ctx.subtitles.panelOpen, ctx.modal.active], ([playlist, subtitlePanel, modal]) => {
-    if (playlist || subtitlePanel || modal) {
+  watch([drawerOpen, ctx.modal.active], ([drawer, modal]) => {
+    if (drawer || modal) {
       show()
       stopAutoHideTimer()
       return

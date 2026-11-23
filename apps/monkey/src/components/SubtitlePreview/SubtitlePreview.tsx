@@ -3,12 +3,12 @@ import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
-import type { Handle as SubtitlePanelHeaderHandle } from '@/components/SubtitlePanelHeader'
+import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
 import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FileName from '@/components/FileName'
-import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
+import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { I, Icon } from '@/icons'
 import { secondsToMilliseconds } from '@/utils/timebase'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
@@ -118,7 +118,7 @@ const SubtitlePreview = defineComponent({
       set: (value: 'cues' | 'raw') => preferredMode.value = value,
     })
     const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value && (!!gapBeforeCue.value || cues.value.some(isCurrentCue)))
-    const header = ref<SubtitlePanelHeaderHandle>()
+    const header = ref<MediaPanelHeaderHandle>()
     const content = ref<HTMLElement>()
     const searchButton = ref<InstanceType<typeof Button>>()
     const searchInput = ref<InputHandle>()
@@ -428,7 +428,7 @@ const SubtitlePreview = defineComponent({
         onKeydown={onPanelKeydown}
         onKeyup={event => event.key === 'Escape' && event.stopPropagation()}
       >
-        <SubtitlePanelHeader
+        <MediaPanelHeader
           ref={header}
           title={props.canApply ? '字幕内容' : '字幕预览'}
           closeLabel={props.canReturn ? '关闭字幕内容面板' : '关闭字幕预览'}

@@ -1,7 +1,7 @@
 import type { InputHandle } from '@115master/ui'
 import { Button, Empty, Input, Progress, scrollbar } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
-import SubtitlePanelHeader from '@/components/SubtitlePanelHeader'
+import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -174,9 +174,10 @@ export default defineComponent({
 
       return (
         <div ref="searchPanel" class="flex h-full min-h-0 flex-col">
-          <SubtitlePanelHeader
+          <MediaPanelHeader
             title="在线搜索"
             closeLabel="关闭字幕面板"
+            backLabel="返回字幕列表"
             canReturn
             onBack={() => emit('back')}
             onClose={() => emit('close')}

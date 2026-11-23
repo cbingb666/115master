@@ -1,7 +1,7 @@
 import type { ErrorData, HlsConfig } from 'hls.js'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import Hls, { ErrorDetails } from 'hls.js'
+import Hls from 'hls.js'
 import { shallowRef } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { PlayerCoreType } from './types'
@@ -51,7 +51,7 @@ export function useHlsPlayerCore(ctx: PlayerContext) {
       return
     if (data.fatal)
       reportError(data.error ?? new Error(data.details))
-    else if (!data.levelRetry && [ErrorDetails.AUDIO_TRACK_LOAD_ERROR, ErrorDetails.AUDIO_TRACK_LOAD_TIMEOUT].includes(data.details))
+    else if (!data.levelRetry && [Hls.ErrorDetails.AUDIO_TRACK_LOAD_ERROR, Hls.ErrorDetails.AUDIO_TRACK_LOAD_TIMEOUT].includes(data.details))
       audioWarning.value = { message: '音轨加载失败', cause: data.error ?? new Error(data.details) }
   }
   const clearAudioWarning = () => {

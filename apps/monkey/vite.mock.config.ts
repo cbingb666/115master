@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import { defineConfig } from 'vite'
+import { defaultClientConditions, defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { inlineConstEnums } from './plugins/constEnums'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
@@ -17,6 +17,7 @@ export default defineConfig({
   cacheDir: resolve(__dirname, 'node_modules/.vite-mock'),
   define: { 'import.meta.env.VITE_MEDIA_WASM_BASE_URL': JSON.stringify('/mock-wasm') },
   resolve: {
+    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: [
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },
       { find: '@/utils/actressFaceDB', replacement: resolve(mock, 'actressFaceDB.ts') },
@@ -34,7 +35,17 @@ export default defineConfig({
     strictPort: true,
     fs: { allow: [resolve(__dirname, '../..')] },
     headers: {
-      'Content-Security-Policy': 'default-src \'self\' blob: data:; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' blob:; style-src \'self\' \'unsafe-inline\'; connect-src \'self\' ws: wss: blob: data:; img-src \'self\' blob: data:; media-src \'self\' blob:; worker-src \'self\' blob:; frame-src \'none\'; object-src \'none\'',
+      'Content-Security-Policy': [
+        'default-src \'self\' blob: data:',
+        'script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' blob: https://cdn.jsdelivr.net/npm/@mediapipe/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+        'style-src \'self\' \'unsafe-inline\'',
+        'connect-src \'self\' ws: wss: blob: data: https://cdn.jsdelivr.net/npm/@mediapipe/ https://storage.googleapis.com/mediapipe-models/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+        'img-src \'self\' blob: data:',
+        'media-src \'self\' blob:',
+        'worker-src \'self\' blob:',
+        'frame-src \'none\'',
+        'object-src \'none\'',
+      ].join('; '),
     },
   },
   plugins: [

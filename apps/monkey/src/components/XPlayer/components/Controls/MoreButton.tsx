@@ -9,7 +9,6 @@ import { canSwitchAudioTrack } from './audioTrack'
 import AudioTrackSettings from './AudioTrackSettings'
 import PlaybackRateSettings from './PlaybackRateSettings'
 import TransformSettings from './TransformSettings'
-import VideoEnhanceSettings from './VideoEnhanceSettings'
 import './PlayerControlSurface.css'
 
 export default defineComponent({
@@ -29,7 +28,7 @@ export default defineComponent({
       preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '' },
     }))
     type MenuItem = keyof typeof options.value
-    const page = shallowRef<Exclude<MenuItem, 'preferences'> | 'more'>('more')
+    const page = shallowRef<Exclude<MenuItem, 'color' | 'preferences'> | 'more'>('more')
     const title = computed(() => page.value === 'more' ? '更多' : options.value[page.value].label)
     const bounds = useElementBounding(anchor)
     const viewport = useWindowSize()
@@ -38,7 +37,7 @@ export default defineComponent({
     /** 各层共用同一锚点和可用高度，长内容滚动，避免切页时翻到控制栏另一侧。 */
     const placement = computed<PopupPlacement>(() => above.value >= 160 || above.value >= below.value ? 'top-end' : 'bottom-end')
     const height = computed(() => Math.min(480, placement.value === 'top-end' ? above.value : below.value))
-    let pendingPanel: 'subtitle' | 'preferences' | undefined
+    let pendingPanel: 'subtitle' | 'color' | 'preferences' | undefined
 
     async function openPendingPanel() {
       /** 先完成更多菜单的焦点归还，再进入侧栏或偏好设置。 */
@@ -47,6 +46,8 @@ export default defineComponent({
       pendingPanel = undefined
       if (panel === 'subtitle')
         ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
+      else if (panel === 'color')
+        ctx.eventMitt.emit(EVENTS.OPEN_VIDEO_ENHANCE_SETTINGS, undefined)
       else if (panel === 'preferences')
         ctx.contextMenu.openSettings('play')
     }
@@ -60,7 +61,7 @@ export default defineComponent({
     }
 
     async function navigate(key: MenuItem | 'subtitle') {
-      if (key === 'subtitle' || key === 'preferences') {
+      if (key === 'subtitle' || key === 'color' || key === 'preferences') {
         pendingPanel = key
         open.value = false
         return
@@ -84,8 +85,6 @@ export default defineComponent({
         return <PlaybackRateSettings />
       if (page.value === 'transform')
         return <TransformSettings />
-      if (page.value === 'color')
-        return <VideoEnhanceSettings />
       if (page.value === 'audio')
         return <AudioTrackSettings />
 

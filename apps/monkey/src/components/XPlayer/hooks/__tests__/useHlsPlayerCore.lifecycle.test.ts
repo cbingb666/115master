@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '../usePlayerProvide'
-import Hls, { ErrorDetails } from 'hls.js'
+import Hls from 'hls.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
@@ -10,6 +10,7 @@ import { useHlsPlayerCore } from '../playerCore/useHlsPlayerCore'
 vi.mock('hls.js', () => {
   class MockHls {
     static Events = { ERROR: 'error', AUDIO_TRACK_LOADED: 'audioTrackLoaded' }
+    static ErrorDetails = { AUDIO_TRACK_LOAD_ERROR: 'audioTrackLoadError', AUDIO_TRACK_LOAD_TIMEOUT: 'audioTrackLoadTimeOut' }
     static instances: MockHls[] = []
     listeners = new Map<string, (event: string, data: unknown) => void>()
     constructor() { MockHls.instances.push(this) }
@@ -19,10 +20,7 @@ vi.mock('hls.js', () => {
     attachMedia() {}
     destroy() { this.listeners.get('error')?.('error', { fatal: true, details: 'destroy' }) }
   }
-  return {
-    default: MockHls,
-    ErrorDetails: { AUDIO_TRACK_LOAD_ERROR: 'audioTrackLoadError', AUDIO_TRACK_LOAD_TIMEOUT: 'audioTrackLoadTimeOut' },
-  }
+  return { default: MockHls }
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -47,7 +45,7 @@ it('hLS 只转发一次致命错误并拒绝加载，销毁时取消新加载且
     emit({ fatal: false, details: 'retry' })
     expect(errors).not.toHaveBeenCalled()
     const audioError = new Error('audio track unavailable')
-    const audioFailure = { fatal: false, details: ErrorDetails.AUDIO_TRACK_LOAD_ERROR, error: audioError }
+    const audioFailure = { fatal: false, details: Hls.ErrorDetails.AUDIO_TRACK_LOAD_ERROR, error: audioError }
     emit({ ...audioFailure, levelRetry: true })
     expect(core.audioWarning.value).toBeUndefined()
     emit(audioFailure)
