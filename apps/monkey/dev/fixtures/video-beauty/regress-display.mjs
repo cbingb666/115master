@@ -7,7 +7,9 @@ import { chromium } from 'playwright'
 import { build } from 'vite'
 
 async function main() {
-  const renderer = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../../src/components/XPlayer/videoBeauty/renderBeauty.ts', import.meta.url))
+  const renderer = process.argv[2]
+    ? resolve(process.argv[2])
+    : fileURLToPath(new URL('../../../src/components/XPlayer/videoColor/engine/index.ts', import.meta.url))
   const result = await build({
     configFile: false,
     logLevel: 'error',
@@ -21,19 +23,18 @@ async function main() {
   try {
     const page = await browser.newPage()
     const origin = 'http://127.0.0.1:5279'
+    const adapter = await readFile(new URL('./regress-renderer.mjs', import.meta.url), 'utf8')
     await page.route(`${origin}/`, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Video beauty display regression</title>' }))
     await page.route(`${origin}/renderer.js`, route => route.fulfill({ contentType: 'text/javascript', body: bundle.code }))
-    if (process.argv[2]) {
-      const adapter = await readFile(new URL('./regress-renderer.mjs', import.meta.url), 'utf8')
-      await page.route(`${origin}/regress-renderer.mjs`, route => route.fulfill({ contentType: 'text/javascript', body: adapter }))
-    }
+    await page.route(`${origin}/regress-renderer.mjs`, route => route.fulfill({ contentType: 'text/javascript', body: adapter }))
     await page.goto(origin)
-    const report = await page.evaluate(async (matchLegacyRenderer) => {
-      const { createBeautyRenderer } = await import('/renderer.js')
+    const report = await page.evaluate(async () => {
+      const rendererModule = await import('/renderer.js')
+      const { createRendererAdapter } = await import('/regress-renderer.mjs')
       const width = 256
       const height = 128
       const surface = document.createElement('canvas')
-      const renderer = createBeautyRenderer(surface)
+      const { renderer, prepare } = createRendererAdapter(rendererModule, surface)
       const gl = surface.getContext('webgl2')
       const video = { videoWidth: width, videoHeight: height }
       const faceRegion = { x: 90, y: 30, width: 76, height: 50 }
@@ -65,15 +66,7 @@ async function main() {
       const nv12 = frame('NV12', rec709)
       const software = frame('I420', rec709)
       const pq = frame('NV12', hdr)
-      let drawFrame
-      if (matchLegacyRenderer && !renderer.setSkin) {
-        const { prepareDraw } = await import('/regress-renderer.mjs')
-        drawFrame = prepareDraw(renderer, { mask, bounds }, nv12)
-      }
-      else {
-        renderer.setSkin({ mask, bounds })
-        drawFrame = renderer.draw.bind(renderer)
-      }
+      const drawFrame = prepare({ mask, bounds }, nv12)
 
       function draw(image, matchMacVideoOverlay, skinGain = 0) {
         drawFrame(video, { smoothing: skinGain }, { image, matchMacVideoOverlay, skinGain })
@@ -84,7 +77,7 @@ async function main() {
         return pixels
       }
 
-      /** Chromium 的 CoreVideo 叠加以 1.961 解码 Rec.709，读数使用 sRGB 编码。 */
+      /** Chromium CoreVideo overlays decode Rec.709 with 1.961 and read back in sRGB. */
       const nativeMac709 = (byte) => {
         const light = (byte / 255) ** 1.961
         return Math.round(255 * (light <= 0.0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - 0.055))
@@ -112,7 +105,7 @@ async function main() {
         image.close()
       renderer.dispose()
       return report
-    }, Boolean(process.argv[2]))
+    })
     console.log(JSON.stringify(report))
     assert(report.standardError <= 1, '普通 SDR 底图发生了额外的色彩变化')
     assert(report.backgroundError <= 1, 'Rec.709 校正后的底图与原生叠加参考相差超过一个色阶')

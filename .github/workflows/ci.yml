@@ -74,6 +74,8 @@ jobs:
         run: node apps/monkey/dev/fixtures/video-beauty/regress-display.mjs
       - name: Test video skin smoothing
         run: node apps/monkey/dev/fixtures/video-beauty/regress-smoothing.mjs
+      - name: Test video color grading and sharpness
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-color.mjs
 
   storybook:
     name: Storybook Tests (ui)

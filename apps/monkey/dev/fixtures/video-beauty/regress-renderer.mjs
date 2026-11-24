@@ -30,3 +30,48 @@ export function prepareDraw(renderer, skin, frozenReference) {
       : renderer.draw(video, strengths, false, frame)
   }
 }
+
+export function createRendererAdapter(rendererModule, canvas) {
+  if (rendererModule.createVideoColorRenderer) {
+    const renderer = rendererModule.createVideoColorRenderer(canvas)
+    const neutralGrade = rendererModule.NEUTRAL_COLOR_GRADE
+    return {
+      renderer,
+      prepare(skin) {
+        renderer.setSkin(skin)
+        return (video, { smoothing }, { image, matchMacVideoOverlay, skinGain = 1, ganCorrection }) => {
+          const strength = smoothing * skinGain
+          const beauty = strength > 0
+            ? (ganCorrection
+                ? {
+                    kind: 'gan',
+                    strength,
+                    residual: {
+                      roi: ganCorrection.roi,
+                      pixels: ganCorrection.pixels,
+                      size: ganCorrection.size ?? Math.round(Math.sqrt(ganCorrection.pixels.length / 3)),
+                    },
+                  }
+                : { kind: 'guided', strength })
+            : undefined
+          return renderer.draw({
+            source: image,
+            width: video.videoWidth,
+            height: video.videoHeight,
+            colorGrade: neutralGrade,
+            matchMacVideoOverlay,
+            beauty,
+          })
+        }
+      },
+    }
+  }
+
+  const renderer = rendererModule.createBeautyRenderer(canvas)
+  return {
+    renderer,
+    prepare(skin, frozenReference) {
+      return prepareDraw(renderer, skin, frozenReference)
+    },
+  }
+}

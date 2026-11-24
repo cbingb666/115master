@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -6,7 +7,9 @@ import { chromium } from 'playwright'
 import { build } from 'vite'
 
 async function main() {
-  const entry = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../../../src/components/XPlayer/videoBeauty/renderBeauty.ts', import.meta.url))
+  const entry = process.argv[2]
+    ? resolve(process.argv[2])
+    : fileURLToPath(new URL('../../../src/components/XPlayer/videoColor/engine/index.ts', import.meta.url))
   const built = await build({
     configFile: false,
     logLevel: 'error',
@@ -20,13 +23,16 @@ async function main() {
   try {
     const page = await browser.newPage()
     const origin = 'http://127.0.0.1:5279'
+    const adapter = await readFile(new URL('./regress-renderer.mjs', import.meta.url), 'utf8')
     await page.route(`${origin}/`, route => route.fulfill({ contentType: 'text/html', body: '' }))
     await page.route(`${origin}/renderer.js`, route => route.fulfill({ contentType: 'text/javascript', body: bundle.code }))
+    await page.route(`${origin}/regress-renderer.mjs`, route => route.fulfill({ contentType: 'text/javascript', body: adapter }))
     await page.goto(origin)
     const report = await page.evaluate(async () => {
-      const { createBeautyRenderer } = await import('/renderer.js')
+      const rendererModule = await import('/renderer.js')
+      const { createRendererAdapter } = await import('/regress-renderer.mjs')
       const canvas = document.createElement('canvas')
-      const renderer = createBeautyRenderer(canvas)
+      const { renderer, prepare } = createRendererAdapter(rendererModule, canvas)
       const gl = canvas.getContext('webgl2')
       const defaultSize = { width: 512, height: 512 }
       const defaultBounds = [56 / defaultSize.width, 0.125, 1 - 56 / defaultSize.width, 0.875]
@@ -51,10 +57,10 @@ async function main() {
         const source = bitmap(rgbAt, undefined, size)
         const mask = bitmap(() => [0, 0, 0], isSkin, size)
         const video = { videoWidth: width, videoHeight: height }
-        renderer.setSkin({ mask, bounds })
+        const drawFrame = prepare({ mask, bounds }, source)
         return {
           draw({ strength = 1, image = source } = {}) {
-            renderer.draw(video, { smoothing: strength }, { image, skinGain: 1 })
+            drawFrame(video, { smoothing: strength }, { image, skinGain: 1 })
             const pixels = new Uint8Array(4 * width * height)
             gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
             if (gl.getError() !== gl.NO_ERROR)
@@ -136,7 +142,7 @@ async function main() {
         const smoothedBoundary = masked.draw().sample(boundaryPoints)
         const withShiftedExterior = masked.draw({ image: bitmap((x, y) => candidate(x, y, 16)) }).sample(boundaryPoints)
 
-        /** 两侧的 Rec.709 亮度码值只相差约 0.05。 */
+        /** Both sides differ by only ~0.05 in Rec.709 luma code value. */
         const edgeColors = [[180, 116, 107], [104, 136, 132]]
         const edgeX = 257
         const edgeGrain = [edgeX - 5, 256]
