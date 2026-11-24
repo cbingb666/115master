@@ -15,8 +15,7 @@ export const COLOR_GRADING_SPECS = {
   highlights: { name: '高光', defaultValue: 0, min: -100, max: 100, step: 1 },
   shadows: { name: '阴影', defaultValue: 0, min: -100, max: 100, step: 1 },
   sharpness: { name: '锐化', defaultValue: 0, min: 0, max: 100, step: 1 },
-  skinWhitening: { name: '美白强度', defaultValue: 0, min: 0, max: 100, step: 1 },
-  skinRange: { name: '肤色范围', defaultValue: 50, min: 1, max: 100, step: 1 },
+  skinWhitening: { name: '美白', defaultValue: 0, min: 0, max: 100, step: 1 },
 } as const satisfies Record<string, ColorGradingParamSpec>
 
 export type ColorGradingKey = keyof typeof COLOR_GRADING_SPECS
@@ -24,7 +23,6 @@ export type ColorGradingKey = keyof typeof COLOR_GRADING_SPECS
 export type ColorGradingValues = Readonly<Record<ColorGradingKey, number>>
 
 const ALL_GRADING_KEYS = Object.keys(COLOR_GRADING_SPECS) as readonly ColorGradingKey[]
-const VISUALLY_ACTIVE_KEYS = ALL_GRADING_KEYS.filter(key => key !== 'skinRange')
 
 export const DEFAULT_COLOR_GRADING: ColorGradingValues = Object.freeze({
   brightness: COLOR_GRADING_SPECS.brightness.defaultValue,
@@ -36,7 +34,6 @@ export const DEFAULT_COLOR_GRADING: ColorGradingValues = Object.freeze({
   shadows: COLOR_GRADING_SPECS.shadows.defaultValue,
   sharpness: COLOR_GRADING_SPECS.sharpness.defaultValue,
   skinWhitening: COLOR_GRADING_SPECS.skinWhitening.defaultValue,
-  skinRange: COLOR_GRADING_SPECS.skinRange.defaultValue,
 })
 
 export function clampGradingValue(key: ColorGradingKey, value: number): number {
@@ -45,10 +42,6 @@ export function clampGradingValue(key: ColorGradingKey, value: number): number {
     return spec.defaultValue
   const clamped = Math.min(spec.max, Math.max(spec.min, value))
   return clamped === 0 ? 0 : clamped
-}
-
-export function isGradingVisuallyActive(values: ColorGradingValues): boolean {
-  return VISUALLY_ACTIVE_KEYS.some(key => clampGradingValue(key, values[key]) !== COLOR_GRADING_SPECS[key].defaultValue)
 }
 
 export function isGradingModified(values: ColorGradingValues): boolean {

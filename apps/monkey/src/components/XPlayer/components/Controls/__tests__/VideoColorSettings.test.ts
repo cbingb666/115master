@@ -93,7 +93,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、10 项调色滑杆、HDR 与统一重置', async () => {
+it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、9 项调色滑杆、HDR 与统一重置', async () => {
   beautySupported.value = false
   const host = document.createElement('div')
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
@@ -107,8 +107,23 @@ it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、
     debugToggle!.dispatchEvent(new Event('change'))
     expect(setDebugVisible).toHaveBeenCalledWith(true)
 
+    const gradingInputs = host.querySelectorAll<HTMLInputElement>('input[type="range"]')
+    expect(gradingInputs).toHaveLength(9)
+    expect(host.querySelector('input[aria-label="肤色范围"]')).toBeNull()
+
     for (const spec of Object.values(COLOR_GRADING_SPECS))
       expect(host.querySelector(`input[aria-label="${spec.name}"]`)).not.toBeNull()
+
+    const gradingFieldsets = host.querySelectorAll('fieldset')
+    expect(gradingFieldsets).toHaveLength(9)
+    expect(gradingFieldsets[gradingFieldsets.length - 1]!.classList.contains('last:odd:col-span-2')).toBe(true)
+
+    const whitening = host.querySelector<HTMLInputElement>('input[aria-label="美白"]')
+    expect(whitening).not.toBeNull()
+    expect(whitening!.disabled).toBe(false)
+    whitening!.value = '40'
+    whitening!.dispatchEvent(new Event('input'))
+    expect(setGrading).toHaveBeenCalledWith('skinWhitening', 40)
 
     const brightness = host.querySelector<HTMLInputElement>('input[aria-label="亮度"]')!
     brightness.value = '35'

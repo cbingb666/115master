@@ -1,8 +1,6 @@
 export type {
   CompiledColorGrade,
   Mat3ColumnMajor,
-  Vec2,
-  Vec3,
 } from './colorGrading'
 export {
   compileColorGrade,
@@ -18,7 +16,6 @@ export {
   COLOR_GRADING_SPECS,
   DEFAULT_COLOR_GRADING,
   isGradingModified,
-  isGradingVisuallyActive,
 } from './colorParams'
 export { createVideoColorRenderer } from './renderer'
 export type {

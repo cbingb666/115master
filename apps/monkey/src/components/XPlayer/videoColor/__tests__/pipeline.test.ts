@@ -481,6 +481,7 @@ function createHarness() {
 
   function desiredConfig(overrides: {
     brightness?: number
+    skinWhitening?: number
     disabledHDR?: boolean
     panelOpen?: boolean
     beautyEnabled?: boolean
@@ -489,10 +490,11 @@ function createHarness() {
     debugVisible?: boolean
   } = {}): PipelineDesiredConfig {
     const brightness = overrides.brightness ?? 0
+    const skinWhitening = overrides.skinWhitening ?? 0
     return {
-      colorGrade: brightness === 0
+      colorGrade: brightness === 0 && skinWhitening === 0
         ? NEUTRAL_COLOR_GRADE
-        : compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness }),
+        : compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness, skinWhitening }),
       disabledHDR: overrides.disabledHDR ?? false,
       panelOpen: overrides.panelOpen ?? false,
       beauty: {
@@ -829,4 +831,71 @@ describe('videoColorPipeline', () => {
 
     h.cleanup()
   })
+
+  it.each([PlayerCoreType.Hls, PlayerCoreType.Mp4])(
+    'runs skinWhitening on %s through WebGL without instantiating MediaPipe or blocking seek',
+    (coreType) => {
+      const h = createHarness()
+      const src = createFakeSource({
+        coreType,
+        capabilities: { portraitBeauty: true, seekSync: true },
+        paused: false,
+      })
+
+      h.pipeline.attach(src.source, h.host)
+      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 60, beautyEnabled: false, debugVisible: false }))
+
+      expect(h.renderers).toHaveLength(1)
+      expect(h.trackers).toHaveLength(0)
+      expect(h.ganSessions).toHaveLength(0)
+
+      const renderer = h.renderers[0]
+      expect(renderer.canvas.hidden).toBe(false)
+      expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'color-grading' })
+
+      src.emitFrame({ now: 200, mediaTime: 2.0, presentedFrames: 1 })
+      const draw = last(renderer.draws)
+      expect(draw?.colorGrade.skinWhiteningAmount).toBeCloseTo(0.6, 6)
+      expect(draw?.colorGrade.hasPointGrade).toBe(true)
+      expect(draw?.colorGrade.hasLinearGrade).toBe(false)
+      expect(draw?.beauty).toBeUndefined()
+
+      const seekResult = h.pipeline.prepareSeekFrame(src.video, new AbortController().signal)
+      expect(seekResult).toBeUndefined()
+      expect(h.trackers).toHaveLength(0)
+      expect(h.ganSessions).toHaveLength(0)
+
+      h.cleanup()
+    },
+  )
+
+  it.each([PlayerCoreType.Native, PlayerCoreType.AvPlayer])(
+    'renders skinWhitening on %s sources that do not support portraitBeauty',
+    (coreType) => {
+      const h = createHarness()
+      const src = createFakeSource({
+        coreType,
+        capabilities: { portraitBeauty: false, seekSync: false },
+        paused: false,
+      })
+
+      h.pipeline.attach(src.source, h.host)
+      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 75, beautyEnabled: false, debugVisible: false }))
+
+      expect(h.renderers).toHaveLength(1)
+      expect(h.trackers).toHaveLength(0)
+      expect(h.ganSessions).toHaveLength(0)
+
+      const renderer = h.renderers[0]
+      expect(renderer.canvas.hidden).toBe(false)
+      expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'color-grading' })
+
+      src.emitFrame({ now: 300, mediaTime: 3.0, presentedFrames: 1 })
+      const draw = last(renderer.draws)
+      expect(draw?.colorGrade.skinWhiteningAmount).toBeCloseTo(0.75, 6)
+      expect(draw?.beauty).toBeUndefined()
+
+      h.cleanup()
+    },
+  )
 })

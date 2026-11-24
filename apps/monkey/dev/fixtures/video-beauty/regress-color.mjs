@@ -43,6 +43,7 @@ async function main() {
       }
       const LINEAR_LUMA_709 = [0.21263901, 0.71516868, 0.07219231]
       const linearLumaOf = rgb => LINEAR_LUMA_709[0] * rgb[0] + LINEAR_LUMA_709[1] * rgb[1] + LINEAR_LUMA_709[2] * rgb[2]
+      const displayLumaOf = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
       const smoothstep = (edge0, edge1, value) => {
         const normalized = clamp01((value - edge0) / (edge1 - edge0))
         return normalized * normalized * (3 - 2 * normalized)
@@ -217,6 +218,43 @@ async function main() {
         return linearRgb.map(channel => channel * scale)
       }
 
+      function skinChromaWeightRef(rgb) {
+        const y = displayLumaOf(rgb)
+        const cb = (rgb[2] - y) / 1.8556
+        const cr = (rgb[0] - y) / 1.5748
+        const along = (cr - cb) * (255 * 0.7071067811865476)
+        const across = (cr + cb) * (255 * 0.7071067811865476)
+        const radius = Math.hypot((along - 27) / 26, (across - 4) / 20)
+        return 1 - smoothstep(0, 1, radius)
+      }
+
+      function applySkinWhiteningRef(displaySrgb, source, amount) {
+        const c = displaySrgb.map(clamp01)
+        const y = displayLumaOf(c)
+        const span = Math.max(...source) - Math.min(...source)
+        const redBias = (source[0] - source[1]) - (source[1] - source[2])
+        const brightSkin = smoothstep(0.09, 0.14, span) * smoothstep(0.005, 0.015, redBias)
+          * smoothstep(0, 0.04, source[0] - source[1])
+        const brightReference = smoothstep(0.76, 0.83, source[1]) * (1 - Math.max(brightSkin, smoothstep(0.19, 0.26, span)))
+        const protection = smoothstep(0.03, 0.11, span) * (1 - smoothstep(0.42, 0.62, span)) * (1 - brightReference)
+        const sourceLuma = displayLumaOf(source)
+        const shadowWeight = smoothstep(0.07, 0.43, sourceLuma)
+        const warmMidtone = smoothstep(0.20, 0.30, span) * (1 - smoothstep(0.53, 0.66, sourceLuma))
+        const gain = 0.22 + 0.14 * amount ** 2 * smoothstep(0.22, 0.48, y)
+        const requestedLift = amount * skinChromaWeightRef(source) * protection * shadowWeight * (1 - 0.45 * warmMidtone) * gain * y * (1 - y)
+        const headroom = 1 - Math.max(...c)
+        const lift = Math.min(requestedLift * headroom / (headroom + 0.12), Math.max(0, headroom - 1 / 255))
+        return c.map(channel => channel + lift)
+      }
+
+      function previousWhiteningRef(rgb8) {
+        const rgb = rgb8.map(channel => channel / 255)
+        const y = displayLumaOf(rgb)
+        const headroom = 1 - Math.max(...rgb)
+        const lift = skinChromaWeightRef(rgb) * smoothstep(0.07, 0.43, y) * 0.22 * y * (1 - y) * headroom / (headroom + 0.12)
+        return rgb.map(channel => Math.round(255 * (channel + lift)))
+      }
+
       function applyReferenceGrade(r8, g8, b8, values, matchMac709 = false) {
         let r = r8 / 255
         let g = g8 / 255
@@ -279,37 +317,31 @@ async function main() {
           b = linearChannelToSrgb(safePow(b, 1.961))
         }
 
-        if (values.skinWhitening > 0) {
-          const intensity = values.skinWhitening / 100
-          const midtoneGamma = Math.max(0.8, 1 - intensity * 0.15 * (values.skinRange / 100))
-          const midtoneGain = 1 + intensity * 0.05
-          r = Math.max(0, midtoneGain * safePow(r, midtoneGamma))
-          g = Math.max(0, midtoneGain * safePow(g, midtoneGamma))
-          b = Math.max(0, midtoneGain * safePow(b, midtoneGamma))
-          r = Math.max(0, r * (1 + intensity * 0.005))
-          g = Math.max(0, g * (1 - intensity * 0.008))
-          b = Math.max(0, b * (1 + intensity * 0.003))
-          if (Math.max(r, g, b) > 1) {
-            const protectedLinear = protectLinearGamutRef([
-              srgbChannelToLinear(r),
-              srgbChannelToLinear(g),
-              srgbChannelToLinear(b),
-            ])
-            r = linearChannelToSrgb(protectedLinear[0])
-            g = linearChannelToSrgb(protectedLinear[1])
-            b = linearChannelToSrgb(protectedLinear[2])
-          }
-        }
-
-        return [Math.round(clamp01(r) * 255), Math.round(clamp01(g) * 255), Math.round(clamp01(b) * 255)]
+        const source = [r8, g8, b8].map(channel => matchMac709
+          ? linearChannelToSrgb(safePow(channel / 255, 1.961))
+          : channel / 255)
+        const rgb = values.skinWhitening > 0
+          ? applySkinWhiteningRef([r, g, b], source, clamp01(values.skinWhitening / 100))
+          : [r, g, b]
+        return rgb.map(channel => Math.round(clamp01(channel) * 255))
       }
 
       const surface = document.createElement('canvas')
       const gl = surface.getContext('webgl2', { alpha: false, antialias: false, depth: false })
       const liveFbos = new Set()
+      let failNextFbo = false
+      let fboAttempts = 0
       const origCreateFbo = gl.createFramebuffer.bind(gl)
       const origDeleteFbo = gl.deleteFramebuffer.bind(gl)
+      const liveRgba8Textures = new Map()
+      const origTexStorage = gl.texStorage2D.bind(gl)
+      const origDeleteTexture = gl.deleteTexture.bind(gl)
       gl.createFramebuffer = () => {
+        fboAttempts++
+        if (failNextFbo) {
+          failNextFbo = false
+          return null
+        }
         const fbo = origCreateFbo()
         if (fbo)
           liveFbos.add(fbo)
@@ -318,6 +350,15 @@ async function main() {
       gl.deleteFramebuffer = (fbo) => {
         liveFbos.delete(fbo)
         return origDeleteFbo(fbo)
+      }
+      gl.texStorage2D = (target, levels, format, width, height) => {
+        if (format === gl.RGBA8)
+          liveRgba8Textures.set(gl.getParameter(gl.TEXTURE_BINDING_2D), [width, height])
+        origTexStorage(target, levels, format, width, height)
+      }
+      gl.deleteTexture = (texture) => {
+        liveRgba8Textures.delete(texture)
+        origDeleteTexture(texture)
       }
 
       const renderer = createVideoColorRenderer(surface)
@@ -364,25 +405,91 @@ async function main() {
       try {
         const width = 256
         const height = 128
-        const patches = [
-          [0, 0, 0],
-          [255, 255, 255],
-          [230, 40, 30],
-          [35, 210, 50],
-          [40, 70, 235],
-          [205, 160, 130],
-          [24, 18, 30],
-          [240, 232, 215],
-        ]
-        const { bmp: chart, referenceData } = makeBitmap(width, height, (x, y) => {
-          if (y < 64)
-            return [x, x, x]
-          return patches[Math.floor(x / 32)]
+        const skinTones = {
+          paleSkin: [235, 200, 180],
+          eastAsianSkin: [205, 160, 130],
+          sallowSkin: [195, 155, 110],
+          warmIndoorSkin: [215, 165, 120],
+          tannedSkin: [165, 120, 88],
+          deepSkin: [95, 62, 45],
+          shadowedSkin: [135, 98, 78],
+          coolLitSkin: [192, 162, 150],
+          rosyCheek: [215, 155, 145],
+          nearGamutHighlight: [251, 192, 164],
+        }
+        const protectedColors = {
+          black: [0, 0, 0],
+          white: [255, 255, 255],
+          darkHair: [22, 18, 20],
+          red: [230, 40, 30],
+          demoRed: [204, 0, 2],
+          green: [35, 210, 50],
+          blue: [40, 70, 235],
+          coolBg: [70, 140, 230],
+          cyan: [40, 185, 195],
+          yellow: [235, 215, 40],
+          purple: [145, 75, 185],
+          redLips: [190, 85, 85],
+          coralLips: [210, 95, 85],
+          brightOrange: [230, 115, 25],
+          warmWhiteShirt: [245, 240, 225],
+          blondeHair: [210, 180, 115],
+          brick: [185, 100, 67],
+        }
+        const namedPatches = Object.entries({
+          ...skinTones,
+          ...protectedColors,
+          brownHair: [55, 38, 28],
+          faintWarmGray: [130, 116, 112],
+          brightPatch: [240, 232, 215],
+          warmWood: [160, 120, 85],
+          darkShadow: [24, 18, 30],
         })
+        const skinRampHeight = 16
+        const rampHeight = 64
+        const patchesPerRow = 16
+        const patchWidth = width / patchesPerRow
+        const patchHeight = 32
+        const patchIndex = Object.fromEntries(namedPatches.map(([name], index) => [name, index]))
+        const samplePatch = (output, name) => {
+          const index = patchIndex[name]
+          return output.rgbAt(
+            (index % patchesPerRow + 0.5) * patchWidth,
+            rampHeight + (Math.floor(index / patchesPerRow) + 0.5) * patchHeight,
+          )
+        }
+
+        const { bmp: chart, referenceData } = makeBitmap(width, height, (x, y) => {
+          if (y < skinRampHeight)
+            return [x, Math.max(0, x - 62), Math.max(0, x - 90)]
+          if (y < rampHeight)
+            return [x, x, x]
+          const row = Math.floor((y - rampHeight) / patchHeight)
+          return namedPatches[row * patchesPerRow + Math.floor(x / patchWidth)][1]
+        })
+
+        function measureOutput(output, refData, values, matchMac709 = false) {
+          let maxError = 0
+          let maxDelta = 0
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const refOffset = 4 * (y * width + x)
+              const r0 = refData[refOffset]
+              const g0 = refData[refOffset + 1]
+              const b0 = refData[refOffset + 2]
+              const expected = applyReferenceGrade(r0, g0, b0, values, matchMac709)
+              const actual = output.rgbAt(x, y)
+              for (let c = 0; c < 3; c++) {
+                maxError = Math.max(maxError, Math.abs(actual[c] - expected[c]))
+                maxDelta = Math.max(maxDelta, Math.abs(actual[c] - [r0, g0, b0][c]))
+              }
+            }
+          }
+          return { maxError, maxDelta }
+        }
 
         const pointCases = [
           ['neutral', DEFAULT_COLOR_GRADING],
-          ['skinRangeOnly', { ...DEFAULT_COLOR_GRADING, skinRange: 100 }],
           ['brightnessPos', { ...DEFAULT_COLOR_GRADING, brightness: 50 }],
           ['brightnessNeg', { ...DEFAULT_COLOR_GRADING, brightness: -50 }],
           ['contrastPos', { ...DEFAULT_COLOR_GRADING, contrast: 60 }],
@@ -401,7 +508,12 @@ async function main() {
           ['saturationPos', { ...DEFAULT_COLOR_GRADING, saturation: 80 }],
           ['saturationNeg', { ...DEFAULT_COLOR_GRADING, saturation: -80 }],
           ['saturationMono', { ...DEFAULT_COLOR_GRADING, saturation: -100 }],
-          ['skinWhitening', { ...DEFAULT_COLOR_GRADING, skinWhitening: 80, skinRange: 90 }],
+          ['skinWhiteningTiny', { ...DEFAULT_COLOR_GRADING, skinWhitening: 0.01 }],
+          ['skinWhitening1', { ...DEFAULT_COLOR_GRADING, skinWhitening: 1 }],
+          ['skinWhitening25', { ...DEFAULT_COLOR_GRADING, skinWhitening: 25 }],
+          ['skinWhitening50', { ...DEFAULT_COLOR_GRADING, skinWhitening: 50 }],
+          ['skinWhitening80', { ...DEFAULT_COLOR_GRADING, skinWhitening: 80 }],
+          ['skinWhitening100', { ...DEFAULT_COLOR_GRADING, skinWhitening: 100 }],
           ['combined', {
             ...DEFAULT_COLOR_GRADING,
             brightness: 25,
@@ -412,7 +524,6 @@ async function main() {
             hue: -30,
             saturation: 50,
             skinWhitening: 60,
-            skinRange: 80,
           }],
         ]
 
@@ -420,45 +531,180 @@ async function main() {
         for (const [name, values] of pointCases) {
           const grade = compileColorGrade(values)
           const output = renderAndRead({ source: chart, width, height, colorGrade: grade })
-          let maxError = 0
-          let maxDelta = 0
           let rampMonotonic = true
+          let grayAxisNeutral = true
+          let grayAxisExactIdentity = true
           let prevRampLuma = -1
           for (let x = 0; x < width; x++) {
             const pixel = output.rgbAt(x, 32)
+            if (pixel[0] !== pixel[1] || pixel[1] !== pixel[2])
+              grayAxisNeutral = false
+            if (pixel.some(channel => channel !== x))
+              grayAxisExactIdentity = false
             const luma = linearLumaOf(pixel.map(channel => srgbChannelToLinear(channel / 255)))
             if (luma + 1e-6 < prevRampLuma)
               rampMonotonic = false
             prevRampLuma = luma
           }
-          for (let y = 0; y < height; y++) {
-            for (let x = 0; x < width; x++) {
-              const refOffset = 4 * (y * width + x)
-              const r0 = referenceData[refOffset]
-              const g0 = referenceData[refOffset + 1]
-              const b0 = referenceData[refOffset + 2]
-              const expected = applyReferenceGrade(r0, g0, b0, values)
-              const actual = output.rgbAt(x, y)
-              for (let c = 0; c < 3; c++) {
-                maxError = Math.max(maxError, Math.abs(actual[c] - expected[c]))
-                maxDelta = Math.max(maxDelta, Math.abs(actual[c] - [r0, g0, b0][c]))
-              }
-            }
-          }
+          const { maxError, maxDelta } = measureOutput(output, referenceData, values)
+          const skinPatch = samplePatch(output, 'eastAsianSkin')
           pointResults[name] = {
             maxError,
             maxDelta,
             rampMonotonic,
-            blackPixel: output.rgbAt(8, 96),
-            whitePixel: output.rgbAt(40, 96),
+            grayAxisNeutral,
+            grayAxisExactIdentity,
+            blackPixel: samplePatch(output, 'black'),
+            whitePixel: samplePatch(output, 'white'),
             pivotGray118: output.rgbAt(118, 32),
             midGrayPixel: output.rgbAt(128, 32),
             midGrayLinearLuma: linearLumaOf(output.rgbAt(128, 32).map(channel => srgbChannelToLinear(channel / 255))),
-            skinPatch: output.rgbAt(168, 96),
-            skinLinearLuma: linearLumaOf(output.rgbAt(168, 96).map(channel => srgbChannelToLinear(channel / 255))),
-            brightPatch: output.rgbAt(232, 96),
+            skinPatch,
+            skinLinearLuma: linearLumaOf(skinPatch.map(channel => srgbChannelToLinear(channel / 255))),
+            skinTones: Object.fromEntries(Object.keys(skinTones).map(tone => [tone, samplePatch(output, tone)])),
+            skinHighlightRed: output.rgbAt(254, skinRampHeight / 2)[0],
+            protectedColors: Object.fromEntries(Object.keys(protectedColors).map(color => [color, samplePatch(output, color)])),
+            brownHair: samplePatch(output, 'brownHair'),
+            faintWarmGrayLuma: displayLumaOf(samplePatch(output, 'faintWarmGray')),
+            gray135Luma: displayLumaOf(output.rgbAt(135, 32)),
+            warmWood: samplePatch(output, 'warmWood'),
+            brightPatch: samplePatch(output, 'brightPatch'),
             brightGray240: output.rgbAt(240, 32),
             brightGray255: output.rgbAt(255, 32),
+            liveFbos: liveFbos.size,
+            rgba8Targets: [...liveRgba8Textures.values()],
+          }
+        }
+
+        function lightRgb(rgb, gains) {
+          return rgb.map((channel, i) => Math.round(255 * clamp01(linearChannelToSrgb(
+            srgbChannelToLinear(channel / 255) * gains[i],
+          ))))
+        }
+
+        const warmLight = [1.22, 1, 0.8]
+        const coolLight = [0.77, 1, 1.3]
+        const fullWhiteningGrade = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 100 })
+        function makeLightingScene(light, referenceLight, alternateLight = referenceLight) {
+          const { bmp } = makeBitmap(width, height, (x, y) => {
+            if (x < 160) {
+              if (!referenceLight)
+                return x < 80 ? [97, 97, 97] : [255, 255, 255]
+              return lightRgb(x < 80 ? [216, 216, 216] : [199, 199, 199], x < 80 ? referenceLight : alternateLight)
+            }
+            if (y < 32)
+              return lightRgb(skinTones.eastAsianSkin, light)
+            if (y < 64)
+              return [135, 135, 135]
+            return lightRgb(y < 96 ? protectedColors.demoRed : protectedColors.coolBg, light)
+          })
+          return { source: bmp, width, height }
+        }
+
+        const lightingFrames = {
+          warm: makeLightingScene(warmLight, warmLight),
+          afterWarmCut: makeLightingScene(warmLight),
+          cool: makeLightingScene(coolLight, coolLight),
+          afterCoolCut: makeLightingScene(coolLight),
+          mixed: makeLightingScene(warmLight, warmLight, coolLight),
+          strong: makeLightingScene(warmLight, [1.04, 1, 0.5]),
+        }
+        const lightingPositions = { skin: [200, 16], gray: [200, 48], red: [200, 80], sky: [200, 112], white: [40, 64], matteGray: [120, 64] }
+        const baselineLighting = Object.fromEntries(Object.entries(lightingFrames).map(([name, frame]) => [
+          name,
+          renderAndRead({ ...frame, colorGrade: NEUTRAL_COLOR_GRADE }),
+        ]))
+        const lighting = Object.fromEntries(Object.entries(lightingFrames).map(([name, frame]) => {
+          const after = renderAndRead({ ...frame, colorGrade: fullWhiteningGrade })
+          const colors = Object.fromEntries(Object.entries(lightingPositions).map(([color, [x, y]]) => [color, {
+            before: baselineLighting[name].rgbAt(x, y),
+            after: after.rgbAt(x, y),
+          }]))
+          return [name, colors]
+        }))
+
+        const stripeMotion = {}
+        for (const [name, stripe] of Object.entries({ warm: [221, 204, 177], cool: [193, 215, 232] })) {
+          const stripeWidth = 240
+          const stripeHeight = 160
+          stripeMotion[name] = Array.from({ length: 20 }, (_, phase) => {
+            const { bmp } = makeBitmap(stripeWidth, stripeHeight, (x) => {
+              if (x >= stripeWidth / 2)
+                return skinTones.coolLitSkin
+              return x % 20 === phase ? stripe : [45, 45, 45]
+            })
+            return renderAndRead({
+              source: bmp,
+              width: stripeWidth,
+              height: stripeHeight,
+              colorGrade: fullWhiteningGrade,
+            }).rgbAt(180, 80)
+          })
+        }
+
+        const paleScene = makeBitmap(width, height, x => x < width / 2 ? [239, 218, 201] : [245, 240, 225])
+        const paleFrame = { source: paleScene.bmp, width, height, colorGrade: fullWhiteningGrade }
+        const paleOutput = renderAndRead(paleFrame)
+        const brightSkin = paleOutput.rgbAt(64, 64)
+        const brightShirt = paleOutput.rgbAt(192, 64)
+
+        function renderCoolScene(withReferences) {
+          const { bmp } = makeBitmap(width, height, (x, y) => {
+            if (x >= width / 2)
+              return y < height / 2 ? [113, 107, 93] : [138, 120, 101]
+            if (!withReferences)
+              return [45, 45, 45]
+            return x < 118 ? [180, 210, 245] : [214, 208, 196]
+          })
+          const out = renderAndRead({ source: bmp, width, height, colorGrade: fullWhiteningGrade })
+          return { skinGreen: out.rgbAt(192, 32)[1], woodGreen: out.rgbAt(192, 96)[1] }
+        }
+        const coolWithSpread = { lit: renderCoolScene(true), cut: renderCoolScene(false) }
+
+        const failureValues = { ...DEFAULT_COLOR_GRADING, skinWhitening: 100, brightness: 20 }
+        const failureFrame = { ...lightingFrames.warm, colorGrade: compileColorGrade(failureValues) }
+        const [skinX, skinY] = lightingPositions.skin
+        const sampleFailureScene = frame => renderAndRead(frame).rgbAt(skinX, skinY)
+        const sampleFailureGray = frame => renderAndRead(frame).rgbAt(...lightingPositions.gray)
+        const adaptiveBeforeFailure = sampleFailureScene(failureFrame)
+        const whiteningOffFrame = { ...failureFrame, colorGrade: compileColorGrade({ ...failureValues, skinWhitening: 0 }) }
+        const brightnessOnlyGray = sampleFailureGray(whiteningOffFrame)
+        const brightnessOnlySkin = sampleFailureScene(whiteningOffFrame)
+        const beforeFailureAttempts = fboAttempts
+        failNextFbo = true
+        const fallbackSkin = sampleFailureScene(failureFrame)
+        const fallbackGray = sampleFailureGray(failureFrame)
+        const fallbackAgain = sampleFailureScene(failureFrame)
+        const fallbackFbos = liveFbos.size
+        const attemptsDuringFailure = fboAttempts - beforeFailureAttempts
+        sampleFailureScene(whiteningOffFrame)
+        const afterRetry = sampleFailureScene(failureFrame)
+        const attemptsAfterRetry = fboAttempts - beforeFailureAttempts
+        const estimatorFailure = {
+          brightnessOnlyGray,
+          brightnessOnlySkin,
+          fallbackSkin,
+          fallbackGray,
+          fallbackAgain,
+          fallbackFbos,
+          attemptsDuringFailure,
+          attemptsAfterRetry,
+          adaptiveBeforeFailure,
+          afterRetry,
+          expectedFallback: applyReferenceGrade(...lighting.warm.skin.before, failureValues),
+        }
+
+        const transitionSequence = [
+          ['whiteningFirst', { ...DEFAULT_COLOR_GRADING, skinWhitening: 80 }],
+          ['brightnessOnly', { ...DEFAULT_COLOR_GRADING, brightness: 20 }],
+          ['neutralReset', DEFAULT_COLOR_GRADING],
+          ['whiteningAgain', { ...DEFAULT_COLOR_GRADING, skinWhitening: 80 }],
+        ]
+        const transitions = {}
+        for (const [step, values] of transitionSequence) {
+          const out = renderAndRead({ source: chart, width, height, colorGrade: compileColorGrade(values) })
+          transitions[step] = {
+            ...measureOutput(out, referenceData, values),
             liveFbos: liveFbos.size,
           }
         }
@@ -557,6 +803,56 @@ async function main() {
         const macReferenceCanvas = new OffscreenCanvas(width, height).getContext('2d', { alpha: false, colorSpace: 'srgb' })
         macReferenceCanvas.drawImage(nv12, 0, 0, width, height)
         const macReferenceData = macReferenceCanvas.getImageData(0, 0, width, height).data
+        const macOverlayWhiteningValues = {
+          ...DEFAULT_COLOR_GRADING,
+          skinWhitening: 80,
+        }
+        const macOverlayWhiteningOut = renderAndRead({
+          source: nv12,
+          width,
+          height,
+          colorGrade: compileColorGrade(macOverlayWhiteningValues),
+          matchMacVideoOverlay: true,
+        })
+        const macOverlayWhiteningOnlyMaxError = measureOutput(
+          macOverlayWhiteningOut,
+          macReferenceData,
+          macOverlayWhiteningValues,
+          true,
+        ).maxError
+
+        /** Limited-range Rec.709 patches with a warm reference near the display brightness threshold. */
+        const parityBytes = new Uint8Array(lumaSize * 1.5)
+        for (let y = 0; y < height; y++) {
+          const row = y * width
+          parityBytes.fill(179, row, row + width / 2)
+          parityBytes.fill(151, row + width / 2, row + width)
+        }
+        for (let offset = 0; offset < lumaSize / 2; offset += 2) {
+          const isReference = offset % width < width / 2
+          parityBytes[lumaSize + offset] = isReference ? 113 : 119
+          parityBytes[lumaSize + offset + 1] = isReference ? 140 : 142
+        }
+        const parityNv12 = new VideoFrame(parityBytes, { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: 0, colorSpace: rec709 })
+        closeables.push(parityNv12)
+        const paritySrgb = makeBitmap(width, height, x => x < width / 2 ? [216, 195, 170] : [190, 162, 150])
+        const parityWithoutReference = makeBitmap(width, height, x => x < width / 2 ? [45, 45, 45] : [190, 162, 150])
+        function sampleParity(source, matchMacVideoOverlay) {
+          const frame = { source, width, height, matchMacVideoOverlay }
+          const input = renderAndRead({ ...frame, colorGrade: NEUTRAL_COLOR_GRADE })
+          const output = renderAndRead({ ...frame, colorGrade: fullWhiteningGrade })
+          return {
+            reference: input.rgbAt(64, 64),
+            skin: input.rgbAt(192, 64),
+            whitened: output.rgbAt(192, 64),
+          }
+        }
+        const transferParity = {
+          srgb: sampleParity(paritySrgb.bmp, false),
+          overlay: sampleParity(parityNv12, true),
+          withoutReference: sampleParity(parityWithoutReference.bmp, false),
+        }
+
         const macOverlayValues = {
           ...DEFAULT_COLOR_GRADING,
           brightness: 25,
@@ -566,6 +862,7 @@ async function main() {
           colorTemp: 35,
           hue: -30,
           saturation: 50,
+          skinWhitening: 60,
         }
         const macOverlayOut = renderAndRead({
           source: nv12,
@@ -574,28 +871,19 @@ async function main() {
           colorGrade: compileColorGrade(macOverlayValues),
           matchMacVideoOverlay: true,
         })
-        let macOverlayMaxError = 0
-        for (let y = 0; y < height; y++) {
-          for (let x = 0; x < width; x++) {
-            const offset = 4 * (y * width + x)
-            const expected = applyReferenceGrade(
-              macReferenceData[offset],
-              macReferenceData[offset + 1],
-              macReferenceData[offset + 2],
-              macOverlayValues,
-              true,
-            )
-            const actual = macOverlayOut.rgbAt(x, y)
-            for (let c = 0; c < 3; c++)
-              macOverlayMaxError = Math.max(macOverlayMaxError, Math.abs(actual[c] - expected[c]))
-          }
-        }
+        const macOverlayMaxError = measureOutput(
+          macOverlayOut,
+          macReferenceData,
+          macOverlayValues,
+          true,
+        ).maxError
 
         const combinedGrade = compileColorGrade({
           ...DEFAULT_COLOR_GRADING,
           brightness: 15,
           contrast: 20,
           saturation: 25,
+          skinWhitening: 60,
           sharpness: 50,
         })
         const baselineCombined = renderAndRead({
@@ -614,6 +902,7 @@ async function main() {
           beauty: { kind: 'guided', strength: 1 },
         })
         const guidedCombinedFbos = liveFbos.size
+        const guidedRgba8Targets = [...liveRgba8Textures.values()]
 
         const ganSize = 64
         const ganPixels = new Float32Array(ganSize * ganSize * 3)
@@ -639,6 +928,29 @@ async function main() {
           },
         })
         const ganCombinedFbos = liveFbos.size
+
+        const flatSkin = makeBitmap(width, height, () => [190, 162, 150])
+        const flatSkinFrame = { source: flatSkin.bmp, width, height, colorGrade: fullWhiteningGrade }
+        const flatSkinOutputs = [
+          renderAndRead(flatSkinFrame),
+          renderAndRead({ ...flatSkinFrame, beauty: { kind: 'guided', strength: 1 } }),
+          renderAndRead({
+            ...flatSkinFrame,
+            beauty: {
+              kind: 'gan',
+              strength: 1,
+              residual: {
+                roi: [faceRegion.x, faceRegion.y, faceRegion.width],
+                rgbDeltas: new Float32Array(ganPixels.length),
+                size: ganSize,
+              },
+            },
+          }),
+        ]
+        const whiteningWithBeauty = flatSkinOutputs.map(output => ({
+          inside: output.rgbAt(128, 55),
+          outside: output.rgbAt(200, 110),
+        }))
 
         function compareRegions(baseOut, beautyOut) {
           let maxInsideDelta = 0
@@ -666,33 +978,46 @@ async function main() {
 
         renderer.trimMemory()
         const afterTrimFbos = liveFbos.size
+        const afterTrimRgba8Textures = liveRgba8Textures.size
+
+        renderAndRead({ source: chart, width, height, colorGrade: fullWhiteningGrade })
+        const beforeRestoreFbos = liveFbos.size
 
         renderer.restore()
+        const afterRestoreFbos = liveFbos.size
+        const afterRestoreRgba8Textures = liveRgba8Textures.size
         const afterRestoreOut = renderAndRead({
           source: chart,
           width,
           height,
           colorGrade: NEUTRAL_COLOR_GRADE,
         })
-        let restoreError = 0
-        for (let y = 0; y < height; y++) {
-          for (let x = 0; x < width; x++) {
-            const offset = 4 * (y * width + x)
-            const actual = afterRestoreOut.rgbAt(x, y)
-            restoreError = Math.max(
-              restoreError,
-              Math.abs(actual[0] - referenceData[offset]),
-              Math.abs(actual[1] - referenceData[offset + 1]),
-              Math.abs(actual[2] - referenceData[offset + 2]),
-            )
-          }
-        }
+        const restoreError = measureOutput(afterRestoreOut, referenceData, DEFAULT_COLOR_GRADING).maxError
+        const restoreWhiteningValues = { ...DEFAULT_COLOR_GRADING, skinWhitening: 80 }
+        const afterRestoreWhiteningOut = renderAndRead({
+          source: chart,
+          width,
+          height,
+          colorGrade: compileColorGrade(restoreWhiteningValues),
+        })
+        const restoreWhiteningError = measureOutput(afterRestoreWhiteningOut, referenceData, restoreWhiteningValues).maxError
 
         renderer.dispose()
         renderer.dispose()
 
         return {
           pointResults,
+          transitions,
+          lighting,
+          stripeMotion,
+          brightSkin,
+          brightShirt,
+          coolWithSpread,
+          whiteningWithBeauty,
+          estimatorFailure,
+          transferParity,
+          previousWhitening: Object.fromEntries(Object.entries(skinTones).map(([name, rgb]) => [name, previousWhiteningRef(rgb)])),
+          macOverlayWhiteningOnlyMaxError,
           macOverlayMaxError,
           sharpness: {
             fastPath: {
@@ -708,7 +1033,7 @@ async function main() {
             },
           },
           combined: {
-            guided: { ...compareRegions(baselineCombined, guidedCombined), liveFbos: guidedCombinedFbos },
+            guided: { ...compareRegions(baselineCombined, guidedCombined), liveFbos: guidedCombinedFbos, rgba8Targets: guidedRgba8Targets },
             gan: {
               ...compareRegions(baselineCombined, ganCombined),
               liveFbos: ganCombinedFbos,
@@ -716,8 +1041,14 @@ async function main() {
               centerGreenDelta: ganCenterAfter[1] - ganCenterBase[1],
             },
             afterTrimFbos,
+            afterTrimRgba8Textures,
+            beforeRestoreFbos,
+            afterRestoreFbos,
+            afterRestoreRgba8Textures,
             restoreError,
+            restoreWhiteningError,
             afterDisposeFbos: liveFbos.size,
+            afterDisposeRgba8Textures: liveRgba8Textures.size,
           },
         }
       }
@@ -731,14 +1062,160 @@ async function main() {
     console.log(JSON.stringify(report))
 
     assert.equal(report.pointResults.neutral.maxError, 0, '中性参数下 WebGL 输出必须与 2D sRGB 参考完全一致')
-    assert.equal(report.pointResults.skinRangeOnly.maxError, 0, '仅调整肤色范围且美白为 0 时必须保持 0 误差')
+    assert(report.pointResults.skinWhiteningTiny.maxDelta <= 1, `极小美白强度 0.01 应平滑贴近原图 (maxDelta=${report.pointResults.skinWhiteningTiny.maxDelta})`)
+    assert(report.pointResults.skinWhitening1.maxDelta <= 1, `美白强度 1 应平滑贴近原图且无阶跃跳变 (maxDelta=${report.pointResults.skinWhitening1.maxDelta})`)
 
     for (const [name, metrics] of Object.entries(report.pointResults)) {
       assert(metrics.maxError <= 1, `调色阶段 ${name} 与参考数学偏差超过 1 个色阶 (${metrics.maxError})`)
-      assert.equal(metrics.liveFbos, 0, `纯点调色阶段 ${name} 不应分配 FBO`)
-      if (name !== 'neutral' && name !== 'skinRangeOnly')
+      const whitening = name.startsWith('skinWhitening') || name === 'combined'
+      assert.equal(metrics.liveFbos, Number(whitening), `点调色阶段 ${name} 仅在美白开启时使用 1 个 FBO`)
+      assert.deepEqual(metrics.rgba8Targets, whitening ? [[1, 1]] : [], `点调色阶段 ${name} 的美白纹理尺寸必须是 1×1`)
+      if (name !== 'neutral' && name !== 'skinWhiteningTiny' && name !== 'skinWhitening1')
         assert(metrics.maxDelta > 0, `调色阶段 ${name} 未产生可见色彩变化`)
     }
+
+    const whiteningSweep = [
+      'neutral',
+      'skinWhitening1',
+      'skinWhitening25',
+      'skinWhitening50',
+      'skinWhitening80',
+      'skinWhitening100',
+    ]
+    for (const name of ['skinWhiteningTiny', ...whiteningSweep.slice(1)]) {
+      const metrics = report.pointResults[name]
+      assert.deepEqual(metrics.blackPixel, [0, 0, 0], `美白阶段 ${name} 不得抬升纯黑端点`)
+      assert.deepEqual(metrics.whitePixel, [255, 255, 255], `美白阶段 ${name} 必须保持纯白端点`)
+      assert(metrics.grayAxisNeutral, `美白阶段 ${name} 灰阶轴必须严格保持 R === G === B 无偏色`)
+      assert(metrics.rampMonotonic, `美白阶段 ${name} 灰阶输出必须保持单调递增`)
+    }
+
+    const { neutral, skinWhitening100: fullWhitening } = report.pointResults
+    const deepSkinLift = fullWhitening.skinTones.deepSkin[1] - neutral.skinTones.deepSkin[1]
+    assert(deepSkinLift <= 6, `满档美白应保留深肤色暗部层次（绿通道提升 ${deepSkinLift} 个色阶）`)
+    assert.equal(fullWhitening.skinHighlightRed, 254, '满档美白不得把接近白点的皮肤高光推至裁切')
+    for (const tone of ['eastAsianSkin', 'shadowedSkin', 'coolLitSkin']) {
+      const extraLift = fullWhitening.skinTones[tone][1] - report.previousWhitening[tone][1]
+      assert(extraLift >= 3, `满档美白应比之前多提亮 ${tone} 至少 3 个色阶，实际增加 ${extraLift}`)
+    }
+    for (const [tone, start] of Object.entries(neutral.skinTones)) {
+      for (let i = 1; i < whiteningSweep.length; i++) {
+        const prev = report.pointResults[whiteningSweep[i - 1]].skinTones[tone]
+        const next = report.pointResults[whiteningSweep[i]].skinTones[tone]
+        for (let c = 0; c < 3; c++) {
+          assert(
+            next[c] >= prev[c],
+            `肤色 ${tone} 在美白强度 ${whiteningSweep[i - 1]} -> ${whiteningSweep[i]} 通道 ${c} 必须单调提亮 (${prev[c]} -> ${next[c]})`,
+          )
+        }
+        const lifts = next.map((channel, c) => channel - start[c])
+        assert(
+          Math.max(...lifts) - Math.min(...lifts) <= 1,
+          `肤色 ${tone} 在美白强度 ${whiteningSweep[i]} 应保留原色度 (${start} -> ${next})`,
+        )
+      }
+      const end = fullWhitening.skinTones[tone]
+      assert(
+        end.every((channel, i) => channel > start[i]),
+        `肤色 ${tone} 在美白 100 时三通道应提亮 (${start} -> ${end})`,
+      )
+      assert(end.every(channel => channel < 255), `肤色 ${tone} 在美白 100 时不应硬裁切至 255 (${end})`)
+    }
+
+    assert(fullWhitening.grayAxisExactIdentity, '满档美白必须逐通道保留 0 到 255 的灰阶')
+    for (const [name, original] of Object.entries(neutral.protectedColors))
+      assert.deepEqual(fullWhitening.protectedColors[name], original, `满档美白必须保留色块 ${name} 的原始 RGB`)
+
+    const brownHairDelta = Math.max(...fullWhitening.brownHair.map((channel, i) => Math.abs(channel - neutral.brownHair[i])))
+    assert(brownHairDelta <= 1, `满档美白下棕发通道变化不得超过 1 个色阶 (${brownHairDelta})`)
+    const woodLift = fullWhitening.warmWood.map((channel, i) => channel - neutral.warmWood[i])
+    assert(Math.max(...woodLift) <= 8, `满档美白下暖木色的提亮不得超过 8 个色阶 (${woodLift})`)
+    const tannedSkinLift = fullWhitening.skinTones.tannedSkin.map((channel, i) => channel - neutral.skinTones.tannedSkin[i])
+    assert(Math.min(...tannedSkinLift) >= 6, `与暖木色重叠的棕色肌肤仍需可见提亮 (${tannedSkinLift})`)
+    const brightSkinLift = report.brightSkin.map((channel, i) => channel - [239, 218, 201][i])
+    assert(Math.min(...brightSkinLift) >= 2 && Math.max(...brightSkinLift) === Math.min(...brightSkinLift), `浅肤色应保留色度并可见提亮 (${brightSkinLift})`)
+    assert(report.brightSkin[0] < 255, `浅肤色应保留高光余量 (${report.brightSkin})`)
+    assert.deepEqual(report.brightShirt, [245, 240, 225], '浅暖白衣物应保留原色')
+    assert(
+      fullWhitening.faintWarmGrayLuma < fullWhitening.gray135Luma,
+      `满档美白下浅暖灰的亮度必须低于中性灰 135 (${fullWhitening.faintWarmGrayLuma} vs ${fullWhitening.gray135Luma})`,
+    )
+
+    const orderedTones = [
+      fullWhitening.protectedColors.darkHair,
+      fullWhitening.skinTones.deepSkin,
+      fullWhitening.skinTones.tannedSkin,
+      fullWhitening.skinTones.sallowSkin,
+      fullWhitening.skinTones.eastAsianSkin,
+      fullWhitening.skinTones.paleSkin,
+      fullWhitening.whitePixel,
+    ]
+    for (let i = 1; i < orderedTones.length; i++) {
+      const prevSum = orderedTones[i - 1][0] + orderedTones[i - 1][1] + orderedTones[i - 1][2]
+      const nextSum = orderedTones[i][0] + orderedTones[i][1] + orderedTones[i][2]
+      assert(nextSum > prevSum, `满档美白下中间调色块必须保留明确亮度层次 (${orderedTones[i - 1]} vs ${orderedTones[i]})`)
+    }
+
+    for (const [step, metrics] of Object.entries(report.transitions)) {
+      assert.equal(metrics.liveFbos, Number(step.startsWith('whitening')), `切换阶段 ${step} 仅在美白开启时保留 1 个 FBO`)
+      if (step === 'neutralReset')
+        assert.equal(metrics.maxError, 0, '从调色切回中性后必须保持 0 误差')
+      else
+        assert(metrics.maxError <= 1, `单渲染器切换阶段 ${step} 存在残留 uniform 或精度偏差 (${metrics.maxError})`)
+    }
+
+    const { warm, cool, afterWarmCut, afterCoolCut, mixed, strong } = report.lighting
+    for (const [name, lit, cut] of [['暖光', warm, afterWarmCut], ['冷光', cool, afterCoolCut]]) {
+      assert.deepEqual(lit.skin.before, cut.skin.before, `${name}场景切换前后的肤色输入必须一致`)
+      const lifts = lit.skin.after.map((channel, i) => channel - lit.skin.before[i])
+      assert.equal(Math.max(...lifts), Math.min(...lifts), `${name}自适应美白必须保留肤色色度`)
+      assert(lit.skin.after[1] - cut.skin.after[1] >= 3, `${name}参考应为肤色增加至少 3 个色阶的提亮`)
+    }
+    assert.deepEqual(mixed.skin.after, afterWarmCut.skin.after, '暖冷参考混杂时应使用基础美白')
+    assert.deepEqual(strong.skin.after, afterWarmCut.skin.after, '偏色过强时应使用基础美白')
+    for (const [scene, patches] of Object.entries(report.lighting)) {
+      for (const color of ['gray', 'red', 'sky', 'white', 'matteGray'])
+        assert.deepEqual(patches[color].after, patches[color].before, `${scene} 场景应保留 ${color} 原色`)
+    }
+
+    for (const [name, phases] of Object.entries(report.stripeMotion)) {
+      for (let channel = 0; channel < 3; channel++) {
+        const levels = phases.map(rgb => rgb[channel])
+        assert(Math.max(...levels) - Math.min(...levels) <= 1, `${name}细条纹移动时静止肤色不得闪烁 (${levels})`)
+      }
+    }
+
+    const { lit, cut } = report.coolWithSpread
+    assert(lit.skinGreen - cut.skinGreen >= 3, `主导冷光夹杂少量不同参考时，肤色仍应可见提亮 (${cut.skinGreen} -> ${lit.skinGreen})`)
+    assert(lit.woodGreen - 120 <= 8, `自适应冷光下也应限制暖木色提亮 (${lit.woodGreen - 120})`)
+
+    const [whiteningOnly, ...withBeauty] = report.whiteningWithBeauty
+    assert(whiteningOnly.outside[1] > 162, '基础美白应提升测试肤色')
+    for (const result of withBeauty) {
+      for (const region of ['inside', 'outside']) {
+        const error = Math.max(...result[region].map((level, i) => Math.abs(level - whiteningOnly[region][i])))
+        assert(error <= 1, `叠加美颜时，遮罩 ${region} 的同一肤色仍应获得相同提亮 (${result[region]})`)
+      }
+    }
+
+    const failure = report.estimatorFailure
+    assert.deepEqual(failure.fallbackSkin, failure.expectedFallback, '估计器分配失败时应保留基础美白和曝光')
+    assert(failure.fallbackSkin.every((level, i) => level > failure.brightnessOnlySkin[i]), '回退应保留可见的美白效果')
+    assert.deepEqual(failure.fallbackGray, failure.brightnessOnlyGray, '回退时曝光应继续作用于灰阶')
+    assert.deepEqual(failure.fallbackAgain, failure.fallbackSkin, '分配失败后的连续帧应继续使用基础美白')
+    assert.equal(failure.fallbackFbos, 0, '分配失败不应留下帧缓冲')
+    assert.equal(failure.attemptsDuringFailure, 1, '分配失败后的连续帧不应重试')
+    assert.equal(failure.attemptsAfterRetry, 2, '重新开启美白时应重试一次')
+    assert.deepEqual(failure.afterRetry, failure.adaptiveBeforeFailure, '重试成功后应恢复自适应效果')
+    assert(failure.afterRetry[1] > failure.fallbackSkin[1], '恢复自适应后应重新响应暖光参考')
+
+    const { srgb, overlay, withoutReference } = report.transferParity
+    for (const patch of ['reference', 'skin', 'whitened']) {
+      const error = Math.max(...srgb[patch].map((level, i) => Math.abs(level - overlay[patch][i])))
+      assert(error <= 1, `sRGB 与模拟 macOS 叠加路径的 ${patch} 应一致 (${srgb[patch]} vs ${overlay[patch]})`)
+    }
+    assert.deepEqual(srgb.skin, withoutReference.skin, '光源参考测试应使用相同的肤色输入')
+    assert(withoutReference.whitened[1] - srgb.whitened[1] >= 3, '两条路径都应对显示色彩处于阈值附近的暖光参考产生响应')
 
     const neutralMidGrayLuma = report.pointResults.neutral.midGrayLinearLuma
     const neutralSkinLuma = report.pointResults.neutral.skinLinearLuma
@@ -807,7 +1284,8 @@ async function main() {
       report.pointResults.saturationMono.skinPatch[2],
       '饱和度 -100 应输出纯灰度 (G === B)',
     )
-    assert(report.macOverlayMaxError <= 1, `macOS 1.961 融合线性调色误差超过 1 个色阶 (${report.macOverlayMaxError})`)
+    assert(report.macOverlayWhiteningOnlyMaxError <= 1, `macOS 1.961 仅美白误差超过 1 个色阶 (${report.macOverlayWhiteningOnlyMaxError})`)
+    assert(report.macOverlayMaxError <= 1, `macOS 1.961 融合线性调色与美白误差超过 1 个色阶 (${report.macOverlayMaxError})`)
     for (const name of ['colorTempPos', 'colorTempNeg', 'huePos', 'hueNeg', 'whiteBalanceCombined']) {
       const metrics = report.pointResults[name]
       assert(
@@ -834,19 +1312,24 @@ async function main() {
     assert(fboPath.edge.leftDrop > 0 && fboPath.edge.rightRise > 0 && fboPath.edge.asymmetry <= 1, 'FBO 锐化路径边缘增强不对称')
     assert(fboPath.edge.topLeft[0] > fboPath.edge.topLeft[2] + 80 && fboPath.edge.bottomLeft[2] > fboPath.edge.bottomLeft[0] + 80, 'FBO 锐化路径垂直方向翻转错误')
 
-    const { guided, gan, afterTrimFbos, restoreError, afterDisposeFbos } = report.combined
-    assert.equal(guided.liveFbos, 3, '引导滤波美颜 + 锐化应使用 2 个网格 FBO + 1 个锐化 FBO')
+    const { guided, gan, restoreError, restoreWhiteningError } = report.combined
+    assert.equal(guided.liveFbos, 4, '引导滤波美颜、锐化、美白共使用 2 个网格 FBO、1 个锐化 FBO 和 1 个光源估计 FBO')
+    assert.deepEqual(guided.rgba8Targets, [[1, 1], [256, 128]], '美白与锐化叠加时只增加 1×1 美白纹理')
     assert(guided.maxInsideDelta > 0, '引导滤波美颜叠加调色与锐化后未在肤色区生效')
     assert.equal(guided.maxOutsideError, 0, '引导滤波美颜叠加调色与锐化影响了肤色遮罩外像素')
 
-    assert.equal(gan.liveFbos, 1, '切换到 GAN 后应释放引导滤波网格 FBO，仅保留 1 个锐化 FBO')
+    assert.equal(gan.liveFbos, 2, '切换到 GAN 后应保留锐化和光源估计 FBO')
     assert(gan.maxInsideDelta > 0, 'GAN 残差叠加调色与锐化后未在肤色区生效')
     assert.equal(gan.maxOutsideError, 0, 'GAN 残差叠加调色与锐化影响了肤色遮罩外像素')
     assert(gan.centerRedDelta > 0 && gan.centerGreenDelta < 0, 'GAN 合成残差方向不符合预期')
 
-    assert.equal(afterTrimFbos, 0, 'trimMemory 应释放所有中间 FBO')
+    assert.equal(report.combined.beforeRestoreFbos, 1, 'restore 前必须已有美白 FBO，才能验证其释放')
+    for (const step of ['afterTrim', 'afterRestore', 'afterDispose']) {
+      assert.equal(report.combined[`${step}Fbos`], 0, `${step} 后应释放所有中间 FBO`)
+      assert.equal(report.combined[`${step}Rgba8Textures`], 0, `${step} 后应释放所有 RGBA8 中间纹理`)
+    }
     assert.equal(restoreError, 0, 'restore 后中性渲染应保持 0 误差')
-    assert.equal(afterDisposeFbos, 0, 'dispose 后不应残留 FBO')
+    assert(restoreWhiteningError <= 1, `restore 后美白渲染误差超过 1 个色阶 (${restoreWhiteningError})`)
   }
   finally {
     await browser.close()

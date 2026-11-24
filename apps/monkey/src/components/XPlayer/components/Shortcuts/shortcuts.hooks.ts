@@ -25,13 +25,17 @@ import {
   DEFAULT_ACTION_KEY_BINDINGS,
 } from './shortcuts.const'
 import {
+  parseShortcutsPreference,
+} from './shortcuts.preference'
+import {
   getShortcutsTip as _getShortcutsTip,
   calculateAllConflicts,
   isEditableElement,
-  isSameKeyBinding,
   isSameKeyBindings,
   matchAction,
 } from './shortcuts.utils'
+
+const hasOwn = (obj: object, key: PropertyKey) => Object.prototype.hasOwnProperty.call(obj, key)
 
 /**
  * 录制状态 Hook
@@ -181,12 +185,22 @@ export function useShortcutsModel(
     }
   })
 
+  const activePreferenceBindings = computed<ActionKeyBindings>(() => {
+    const actionMap = mergedActionMap.value
+    const rawBindings = preference.value?.actionKeyBindings
+    if (!rawBindings)
+      return {}
+    return Object.fromEntries(
+      Object.entries(rawBindings).filter(([key]) => hasOwn(actionMap, key)),
+    )
+  })
+
   /** 合并后的动作映射表 */
   const mergedActionKeyBindings = computed<ActionKeyBindings>(() => {
     return {
       ...DEFAULT_ACTION_KEY_BINDINGS,
       ...(extension()?.actionKeyBindings || {}),
-      ...preference.value.actionKeyBindings,
+      ...activePreferenceBindings.value,
     }
   })
 
@@ -213,7 +227,9 @@ export function useShortcutsModel(
     keyBindings: KeyBindings,
   ) {
     /** 如果和默认值相同，重置 */
-    const defaultKeyBindings = mergedDefaultActionKeyBindings.value[actionKey]
+    const defaultKeyBindings = hasOwn(mergedDefaultActionKeyBindings.value, actionKey)
+      ? mergedDefaultActionKeyBindings.value[actionKey]
+      : []
     if (isSameKeyBindings(keyBindings, defaultKeyBindings)) {
       resetActionKeyBindings(actionKey)
       return
@@ -238,47 +254,16 @@ export function useShortcutsModel(
     preference.value.actionKeyBindings = {}
   }
 
-  /** 检查是否有任何自定义配置（响应式） */
+  /** 已保存的自定义配置，包括暂未注册的扩展动作 */
   const hasCustomConfig = computed(() => {
-    // 遍历用户动作映射表
-    for (
-      const [
-        preferenceActionKey,
-        preferenceKeyBindings,
-      ] of Object.entries(preference.value.actionKeyBindings)
-    ) {
-      const defaultKeyBindings = mergedDefaultActionKeyBindings.value[preferenceActionKey]
-        || []
-
-      // null 表示禁用，这是一种自定义
-      if (preferenceKeyBindings === null) {
-        // 只有当默认值不是空数组时，null 才算自定义
-        if (defaultKeyBindings.length > 0) {
-          return true
-        }
-        continue
-      }
-
-      // 检查长度
-      if (preferenceKeyBindings.length !== defaultKeyBindings.length) {
+    const actionMap = mergedActionMap.value
+    const defaults = mergedDefaultActionKeyBindings.value
+    return Object.entries(preference.value?.actionKeyBindings ?? {}).some(([actionKey, bindings]) => {
+      if (!hasOwn(actionMap, actionKey))
         return true
-      }
-
-      /** 是否存在不同的快捷键 */
-      const isDifferent = !preferenceKeyBindings
-        .every((keyBinding, index) =>
-          isSameKeyBinding(
-            keyBinding,
-            defaultKeyBindings[index],
-          ),
-        )
-
-      if (isDifferent) {
-        return true
-      }
-    }
-
-    return false
+      const defaultBindings = hasOwn(defaults, actionKey) ? defaults[actionKey] : []
+      return !isSameKeyBindings(bindings ?? [], defaultBindings)
+    })
   })
 
   /** 冲突映射表 */
@@ -288,14 +273,18 @@ export function useShortcutsModel(
 
   /** 导入偏好 */
   function importPreference(jsonStr: string): boolean {
+    let raw: unknown
     try {
-      const raw = JSON.parse(jsonStr) as ShortcutsPreference
-      preference.value = raw
-      return true
+      raw = JSON.parse(jsonStr)
     }
     catch {
       return false
     }
+    const parsed = parseShortcutsPreference(raw)
+    if (!parsed)
+      return false
+    preference.value = parsed
+    return true
   }
 
   /** 导出偏好 */

@@ -14,25 +14,8 @@ in vec2 uv;
 out vec4 color;
 `
 
-const postColorShader = `
+const inputTransferShader = `
 uniform bool matchMacVideoOverlay;
-uniform bool uHasPointGrade;
-uniform bool uHasLinearGrade;
-uniform bool uHasWhiteBalance;
-uniform mat3 uWhiteBalanceMatrix;
-uniform float uExposureScale;
-uniform float uContrastSlope;
-uniform float uHighlightsEv;
-uniform float uShadowsEv;
-uniform float uSaturation;
-uniform bool uSkinWhiteningEnabled;
-uniform vec2 uSkinWhiteningCurve;
-uniform vec3 uSkinWhiteningGain;
-
-const vec3 LINEAR_LUMA_709 = vec3(0.21263901, 0.71516868, 0.07219231);
-const float CONTRAST_PIVOT_PERCEPTUAL = 0.4613561295;
-const float SHADOW_MASK_UPPER = 0.55;
-const float HIGHLIGHT_MASK_LOWER = 0.45;
 
 vec3 safePow(vec3 base, vec3 expVal) {
   // GLSL pow(0.0, y) is undefined and yields NaN on several GPU drivers.
@@ -87,6 +70,97 @@ vec3 inputToLinear(vec3 rawRgb) {
     ? safePow(rawRgb, vec3(1.961))
     : srgbToLinear(rawRgb);
 }
+`
+
+const skinIlluminantShader = `
+const float ILLUMINANT_LOG_GAIN_LIMIT = 0.9;
+const float ILLUMINANT_LOG_GAIN_STEPS = 127.0 / ILLUMINANT_LOG_GAIN_LIMIT;
+const float ILLUMINANT_ZERO_CODE = 128.0;
+
+float chromaSpan(vec3 c) {
+  return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+}
+
+float brightSkinWeight(vec3 c, float span) {
+  // Warm neutral references tend to have evenly spaced RGB channels.
+  float redBias = (c.r - c.g) - (c.g - c.b);
+  return smoothstep(0.09, 0.14, span) * smoothstep(0.005, 0.015, redBias) * smoothstep(0.0, 0.04, c.r - c.g);
+}
+`
+
+export const illuminantSource = `${fragmentHeader}${inputTransferShader}${skinIlluminantShader}
+uniform highp sampler2D videoFrame;
+
+void main() {
+  ivec2 size = textureSize(videoFrame, 0);
+  ivec2 grid = min(ivec2(24, 16), size);
+  float totalWeight = 0.0;
+  vec2 sum = vec2(0.0);
+  float sumSquares = 0.0;
+  for (int y = 0; y < grid.y; ++y) {
+    for (int x = 0; x < grid.x; ++x) {
+      // Stagger the sample within each cell so thin repeating details
+      // cannot line up with every sample in a row or column.
+      ivec2 stratum = ivec2((7 * y + 3 * x) % grid.y, (11 * x + 5 * y) % grid.x);
+      vec2 offset = (vec2(stratum) + 0.5) / vec2(grid.yx);
+      ivec2 pixel = ivec2((vec2(x, y) + offset) * vec2(size) / vec2(grid));
+      vec3 raw = texelFetch(videoFrame, pixel, 0).rgb;
+      vec3 display = displayVideoColor(raw);
+      float peak = max(display.r, max(display.g, display.b));
+      float weight = smoothstep(0.73, 0.83, display.g) * (1.0 - smoothstep(0.96, 0.993, peak));
+      if (weight == 0.0)
+        continue;
+      vec3 linear = inputToLinear(raw);
+      vec2 logGain = log2(max(linear.g, 1e-6) / max(linear.rb, vec2(1e-6)));
+      float castStops = max(abs(logGain.x), abs(logGain.y));
+      weight *= (1.0 - smoothstep(0.65, ILLUMINANT_LOG_GAIN_LIMIT, castStops))
+        * (1.0 - brightSkinWeight(display, chromaSpan(display)));
+      totalWeight += weight;
+      sum += weight * logGain;
+      sumSquares += weight * dot(logGain, logGain);
+    }
+  }
+
+  float divisor = max(totalWeight, 1e-6);
+  vec2 mean = sum / divisor;
+  // Disagreeing reference pixels can cancel in the mean, so check their spread too.
+  float deviation = sqrt(max(0.0, sumSquares / divisor - dot(mean, mean)));
+  float castStops = max(abs(mean.x), abs(mean.y));
+  // Tiny frames still require several reference pixels to establish a cast.
+  float referenceCoverage = totalWeight / float(max(96, grid.x * grid.y));
+  // A strong mean cast can support more variation among the reference pixels.
+  float deviationAllowance = 0.10 * smoothstep(0.10, 0.45, castStops);
+  float confidence = smoothstep(0.03125, 0.125, referenceCoverage)
+    * (1.0 - smoothstep(0.06, 0.26, deviation - deviationAllowance))
+    * smoothstep(0.015, 0.065, castStops)
+    * (1.0 - smoothstep(0.65, 0.88, castStops));
+
+  // Byte 128 decodes to exact zero stops in the RGBA8 target.
+  vec2 logGain = confidence > 0.0 ? mean : vec2(0.0);
+  vec2 encoded = round(clamp(logGain, -ILLUMINANT_LOG_GAIN_LIMIT, ILLUMINANT_LOG_GAIN_LIMIT)
+    * ILLUMINANT_LOG_GAIN_STEPS) + ILLUMINANT_ZERO_CODE;
+  color = vec4(encoded / 255.0, confidence, 1.0);
+}`
+
+const postColorShader = `${inputTransferShader}${skinIlluminantShader}
+uniform bool uHasPointGrade;
+uniform bool uHasLinearGrade;
+uniform bool uHasWhiteBalance;
+uniform mat3 uWhiteBalanceMatrix;
+uniform float uExposureScale;
+uniform float uContrastSlope;
+uniform float uHighlightsEv;
+uniform float uShadowsEv;
+uniform float uSaturation;
+uniform float uSkinWhiteningAmount;
+uniform bool uHasSkinIlluminant;
+uniform highp sampler2D skinIlluminant;
+
+const vec3 LINEAR_LUMA_709 = vec3(0.21263901, 0.71516868, 0.07219231);
+const vec3 DISPLAY_LUMA_709 = vec3(0.2126, 0.7152, 0.0722);
+const float CONTRAST_PIVOT_PERCEPTUAL = 0.4613561295;
+const float SHADOW_MASK_UPPER = 0.55;
+const float HIGHLIGHT_MASK_LOWER = 0.45;
 
 vec3 clampLinearShadows(vec3 linearRgb) {
   float minChannel = min(linearRgb.r, min(linearRgb.g, linearRgb.b));
@@ -144,7 +218,58 @@ vec3 applyToneZones(vec3 linearRgb, float highlightsEv, float shadowsEv) {
   return linearRgb * exp2(shadowsEv * shadowWeight + highlightsEv * highlightWeight);
 }
 
-vec3 applyPostColor(vec3 rawRgb) {
+float skinChromaWeight(vec3 c) {
+  float y = dot(c, DISPLAY_LUMA_709);
+  vec2 cbcr = vec2((c.b - y) / 1.8556, (c.r - y) / 1.5748);
+  float along = (cbcr.y - cbcr.x) * (255.0 * 0.7071067811865476);
+  float across = (cbcr.y + cbcr.x) * (255.0 * 0.7071067811865476);
+  vec2 ellipse = vec2((along - 27.0) / 26.0, (across - 4.0) / 20.0);
+  return 1.0 - smoothstep(0.0, 1.0, length(ellipse));
+}
+
+float skinWhiteningWeight(vec3 rawRgb) {
+  vec3 source = displayVideoColor(rawRgb);
+  float span = chromaSpan(source);
+  if (span <= 0.024 || span >= 0.62)
+    return 0.0;
+
+  float weight = skinChromaWeight(source) * smoothstep(0.03, 0.11, span);
+  float bright = smoothstep(0.76, 0.83, source.g);
+  float brightSkin = brightSkinWeight(source, span);
+  vec3 estimate = uHasSkinIlluminant ? texelFetch(skinIlluminant, ivec2(0), 0).rgb : vec3(0.0);
+  float confidence = estimate.b * (1.0 - bright * brightSkin);
+  float warmSpan = span;
+  if (confidence > 0.0) {
+    vec2 logGain = (round(estimate.rg * 255.0) - ILLUMINANT_ZERO_CODE) / ILLUMINANT_LOG_GAIN_STEPS;
+    vec2 gain = exp2(logGain);
+    vec3 adapted = linearToSrgb(inputToLinear(rawRgb) * vec3(gain.x, 1.0, gain.y));
+    float adaptedSpan = chromaSpan(adapted);
+    float adaptedWeight = skinChromaWeight(adapted) * smoothstep(0.024, 0.075, span);
+    weight = mix(weight, adaptedWeight, 0.8 * confidence);
+    weight *= mix(1.0, smoothstep(0.035, 0.095, adaptedSpan), confidence);
+    warmSpan = mix(span, max(span, adaptedSpan), smoothstep(0.15, 0.5, confidence));
+  }
+  float brightReference = bright * (1.0 - max(brightSkin, smoothstep(0.19, 0.26, span)));
+  float saturationProtection = 1.0 - smoothstep(0.42, 0.62, span);
+  float sourceLuma = dot(source, DISPLAY_LUMA_709);
+  // Warm midtones with substantial chroma can be wood or skin.
+  float warmMidtone = smoothstep(0.20, 0.30, warmSpan) * (1.0 - smoothstep(0.53, 0.66, sourceLuma));
+  return weight * (1.0 - brightReference) * saturationProtection
+    * smoothstep(0.07, 0.43, sourceLuma) * (1.0 - 0.45 * warmMidtone);
+}
+
+vec3 applySkinWhitening(vec3 displaySrgb, vec3 sourceRgb, float amount) {
+  vec3 c = clamp(displaySrgb, 0.0, 1.0);
+  float y = dot(c, DISPLAY_LUMA_709);
+  float gain = 0.22 + 0.14 * amount * amount * smoothstep(0.22, 0.48, y);
+  float requestedLift = amount * skinWhiteningWeight(sourceRgb) * gain * y * (1.0 - y);
+  float headroom = 1.0 - max(c.r, max(c.g, c.b));
+  // Equal increments preserve Cb/Cr. Leave one full code value below clipping.
+  float lift = min(requestedLift * headroom / (headroom + 0.12), max(0.0, headroom - 1.0 / 255.0));
+  return c + vec3(lift);
+}
+
+vec3 applyPostColor(vec3 rawRgb, vec3 sourceRgb) {
   if (!uHasPointGrade)
     return displayVideoColor(rawRgb);
 
@@ -174,12 +299,8 @@ vec3 applyPostColor(vec3 rawRgb) {
     rgb = displayVideoColor(rawRgb);
   }
 
-  if (uSkinWhiteningEnabled) {
-    rgb = max(uSkinWhiteningCurve.x * safePow(rgb, vec3(uSkinWhiteningCurve.y)), vec3(0.0));
-    rgb = max(rgb * uSkinWhiteningGain, vec3(0.0));
-    if (max(rgb.r, max(rgb.g, rgb.b)) > 1.0)
-      rgb = linearToSrgb(protectLinearGamut(srgbToLinear(rgb)));
-  }
+  if (uSkinWhiteningAmount > 0.0)
+    rgb = applySkinWhitening(rgb, sourceRgb, uSkinWhiteningAmount);
 
   return clamp(rgb, 0.0, 1.0);
 }
@@ -188,12 +309,19 @@ vec3 applyPostColor(vec3 rawRgb) {
 export const presentationSource = `${fragmentHeader}${postColorShader}
 uniform sampler2D videoFrame;
 void main() {
-  color = vec4(applyPostColor(texture(videoFrame, vec2(uv.x, 1.0 - uv.y)).rgb), 1.0);
+  vec3 raw = texture(videoFrame, vec2(uv.x, 1.0 - uv.y)).rgb;
+  color = vec4(applyPostColor(raw, raw), 1.0);
 }`
 
 export const guidedSmoothingSource = `${fragmentHeader}${postColorShader}${guidedCompositeShader}
 void main() {
-  color = vec4(applyPostColor(smoothSkin()), 1.0);
+  vec3 rgb = smoothSkin();
+  vec3 source = rgb;
+  if (uSkinWhiteningAmount > 0.0) {
+    ivec2 pixel = ivec2(gl_FragCoord.x, float(textureSize(videoFrame, 0).y) - gl_FragCoord.y);
+    source = texelFetch(videoFrame, pixel, 0).rgb;
+  }
+  color = vec4(applyPostColor(rgb, source), 1.0);
 }`
 
 export const ganSource = `${fragmentHeader}${postColorShader}
@@ -205,13 +333,14 @@ uniform float strength;
 
 void main() {
   vec2 xy = vec2(uv.x, 1.0 - uv.y);
-  vec3 rgb = texture(videoFrame, xy).rgb;
+  vec3 source = texture(videoFrame, xy).rgb;
+  vec3 rgb = source;
   if (texture(skinMask, xy).a > 0.5) {
     vec2 face = (xy - roi.xy) / roi.zw;
     vec3 delta = texture(residual, face).rgb;
     rgb = clamp(rgb + strength * delta, 0.0, 1.0);
   }
-  color = vec4(applyPostColor(rgb), 1.0);
+  color = vec4(applyPostColor(rgb, source), 1.0);
 }`
 
 export const sharpenSource = `${fragmentHeader}

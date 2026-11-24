@@ -5,7 +5,6 @@ import {
   compileColorGrade,
   DEFAULT_COLOR_GRADING,
   isGradingModified,
-  isGradingVisuallyActive,
   NEUTRAL_COLOR_GRADE,
 } from '../index'
 
@@ -38,7 +37,7 @@ function linearRec709ToCie1960Uv(rgb: readonly [number, number, number]): readon
 }
 
 describe('colorParams', () => {
-  it('exposes the 10 expected parameter specs and frozen defaults', () => {
+  it('exposes the 9 expected parameter specs and frozen defaults', () => {
     expect(Object.keys(COLOR_GRADING_SPECS)).toEqual([
       'brightness',
       'contrast',
@@ -49,12 +48,11 @@ describe('colorParams', () => {
       'shadows',
       'sharpness',
       'skinWhitening',
-      'skinRange',
     ])
+    expect('skinRange' in COLOR_GRADING_SPECS).toBe(false)
     expect(COLOR_GRADING_SPECS.brightness).toEqual({ name: '亮度', defaultValue: 0, min: -100, max: 100, step: 1 })
     expect(COLOR_GRADING_SPECS.sharpness).toEqual({ name: '锐化', defaultValue: 0, min: 0, max: 100, step: 1 })
-    expect(COLOR_GRADING_SPECS.skinWhitening).toEqual({ name: '美白强度', defaultValue: 0, min: 0, max: 100, step: 1 })
-    expect(COLOR_GRADING_SPECS.skinRange).toEqual({ name: '肤色范围', defaultValue: 50, min: 1, max: 100, step: 1 })
+    expect(COLOR_GRADING_SPECS.skinWhitening).toEqual({ name: '美白', defaultValue: 0, min: 0, max: 100, step: 1 })
     expect(Object.isFrozen(DEFAULT_COLOR_GRADING)).toBe(true)
     expect(DEFAULT_COLOR_GRADING).toEqual({
       brightness: 0,
@@ -66,7 +64,6 @@ describe('colorParams', () => {
       shadows: 0,
       sharpness: 0,
       skinWhitening: 0,
-      skinRange: 50,
     })
   })
 
@@ -78,34 +75,27 @@ describe('colorParams', () => {
 
     expect(clampGradingValue('sharpness', -10)).toBe(0)
     expect(clampGradingValue('sharpness', 120)).toBe(100)
-    expect(clampGradingValue('skinRange', 0)).toBe(1)
-    expect(clampGradingValue('skinRange', 200)).toBe(100)
+    expect(clampGradingValue('skinWhitening', 40)).toBe(40)
+    expect(clampGradingValue('skinWhitening', -10)).toBe(0)
+    expect(clampGradingValue('skinWhitening', 150)).toBe(100)
 
     expect(clampGradingValue('brightness', Number.NaN)).toBe(0)
     expect(clampGradingValue('contrast', Number.POSITIVE_INFINITY)).toBe(0)
     expect(clampGradingValue('saturation', Number.NEGATIVE_INFINITY)).toBe(0)
-    expect(clampGradingValue('skinRange', Number.NaN)).toBe(50)
-    expect(clampGradingValue('skinRange', Number.POSITIVE_INFINITY)).toBe(50)
+    expect(clampGradingValue('skinWhitening', Number.NaN)).toBe(0)
+    expect(clampGradingValue('skinWhitening', Number.POSITIVE_INFINITY)).toBe(0)
   })
 
-  it('distinguishes visually active grading from skinRange-only modifications', () => {
-    expect(isGradingVisuallyActive(DEFAULT_COLOR_GRADING)).toBe(false)
+  it('detects modified grading across all 9 parameters', () => {
     expect(isGradingModified(DEFAULT_COLOR_GRADING)).toBe(false)
 
-    const skinRangeOnly = { ...DEFAULT_COLOR_GRADING, skinRange: 90 }
-    expect(isGradingVisuallyActive(skinRangeOnly)).toBe(false)
-    expect(isGradingModified(skinRangeOnly)).toBe(true)
-
-    const withWhitening = { ...DEFAULT_COLOR_GRADING, skinWhitening: 10, skinRange: 50 }
-    expect(isGradingVisuallyActive(withWhitening)).toBe(true)
+    const withWhitening = { ...DEFAULT_COLOR_GRADING, skinWhitening: 10 }
     expect(isGradingModified(withWhitening)).toBe(true)
 
     const withSharpness = { ...DEFAULT_COLOR_GRADING, sharpness: 1 }
-    expect(isGradingVisuallyActive(withSharpness)).toBe(true)
     expect(isGradingModified(withSharpness)).toBe(true)
 
-    const sanitizedToDefault = { ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -5 }
-    expect(isGradingVisuallyActive(sanitizedToDefault)).toBe(false)
+    const sanitizedToDefault = { ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -5, skinWhitening: -10 }
     expect(isGradingModified(sanitizedToDefault)).toBe(false)
   })
 })
@@ -124,15 +114,13 @@ describe('compileColorGrade', () => {
       highlightsEv: 0,
       shadowsEv: 0,
       saturation: 1,
-      skinWhiteningEnabled: false,
-      skinWhiteningCurve: [1, 1],
-      skinWhiteningGain: [1, 1, 1],
+      skinWhiteningAmount: 0,
       sharpnessAmount: 0,
     })
 
     expect(compileColorGrade(DEFAULT_COLOR_GRADING)).toBe(NEUTRAL_COLOR_GRADE)
-    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinRange: 100 })).toBe(NEUTRAL_COLOR_GRADE)
-    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -20 })).toBe(NEUTRAL_COLOR_GRADE)
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 0 })).toBe(NEUTRAL_COLOR_GRADE)
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -20, skinWhitening: -10 })).toBe(NEUTRAL_COLOR_GRADE)
   })
 
   it('compiles symmetric linear exposure scale for brightness with smooth zero-crossing', () => {
@@ -301,16 +289,42 @@ describe('compileColorGrade', () => {
     expect(Math.abs(rightSlope - leftSlope)).toBeLessThan(1e-6)
   })
 
-  it('compiles skin whitening curve and gain only when skinWhitening > 0', () => {
-    const active = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 80, skinRange: 90 })
-    expect(active.hasPointGrade).toBe(true)
-    expect(active.hasLinearGrade).toBe(false)
-    expect(active.skinWhiteningEnabled).toBe(true)
-    expect(active.skinWhiteningCurve[0]).toBeCloseTo(1 + 0.8 * 0.05, 6)
-    expect(active.skinWhiteningCurve[1]).toBeCloseTo(1 - 0.8 * 0.15 * 0.9, 6)
-    expect(active.skinWhiteningGain[0]).toBeCloseTo(1 + 0.8 * 0.005, 6)
-    expect(active.skinWhiteningGain[1]).toBeCloseTo(1 - 0.8 * 0.008, 6)
-    expect(active.skinWhiteningGain[2]).toBeCloseTo(1 + 0.8 * 0.003, 6)
+  it('compiles normalized skinWhiteningAmount and combines cleanly with linear and sharpness grades', () => {
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 0 })).toBe(NEUTRAL_COLOR_GRADE)
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: -10 })).toBe(NEUTRAL_COLOR_GRADE)
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: Number.NaN })).toBe(NEUTRAL_COLOR_GRADE)
+    expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: Number.POSITIVE_INFINITY })).toBe(NEUTRAL_COLOR_GRADE)
+
+    const forty = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 40 })
+    const fortyAgain = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 40 })
+    expect(forty).not.toBe(NEUTRAL_COLOR_GRADE)
+    expect(forty).not.toBe(fortyAgain)
+    expect(forty.hasPointGrade).toBe(true)
+    expect(forty.hasLinearGrade).toBe(false)
+    expect(forty.hasWhiteBalance).toBe(false)
+    expect(forty.isEffective).toBe(true)
+    expect(forty.skinWhiteningAmount).toBeCloseTo(0.4, 6)
+    expect(forty.sharpnessAmount).toBe(0)
+
+    const full = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 100 })
+    expect(full.skinWhiteningAmount).toBe(1)
+
+    const clamped = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 150 })
+    expect(clamped.skinWhiteningAmount).toBe(1)
+
+    const withLinear = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 25, skinWhitening: 60 })
+    expect(withLinear.hasPointGrade).toBe(true)
+    expect(withLinear.hasLinearGrade).toBe(true)
+    expect(withLinear.isEffective).toBe(true)
+    expect(withLinear.skinWhiteningAmount).toBeCloseTo(0.6, 6)
+    expect(withLinear.exposureScale).toBeGreaterThan(1)
+
+    const withSharpness = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 50, sharpness: 50 })
+    expect(withSharpness.hasPointGrade).toBe(true)
+    expect(withSharpness.hasLinearGrade).toBe(false)
+    expect(withSharpness.isEffective).toBe(true)
+    expect(withSharpness.skinWhiteningAmount).toBeCloseTo(0.5, 6)
+    expect(withSharpness.sharpnessAmount).toBeCloseTo(1.0, 6)
   })
 
   it('compiles sharpness separately from point grading', () => {

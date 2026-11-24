@@ -17,6 +17,7 @@ import {
 import {
   ganSource,
   guidedSmoothingSource,
+  illuminantSource,
   presentationSource,
   sharpenSource,
   vertexSource,
@@ -33,9 +34,8 @@ interface PostColorUniforms {
   highlightsEv: WebGLUniformLocation | null
   shadowsEv: WebGLUniformLocation | null
   saturation: WebGLUniformLocation | null
-  skinWhiteningEnabled: WebGLUniformLocation | null
-  skinWhiteningCurve: WebGLUniformLocation | null
-  skinWhiteningGain: WebGLUniformLocation | null
+  skinWhiteningAmount: WebGLUniformLocation | null
+  hasSkinIlluminant: WebGLUniformLocation | null
 }
 
 interface PresentationResources {
@@ -77,6 +77,11 @@ interface SharpenResources {
   amount: WebGLUniformLocation | null
 }
 
+interface IlluminantResources {
+  program: WebGLProgram
+  matchMacVideoOverlay: WebGLUniformLocation | null
+}
+
 interface GridTarget {
   framebuffer: WebGLFramebuffer
   textures: [WebGLTexture, WebGLTexture, WebGLTexture]
@@ -89,17 +94,21 @@ interface GridTargets {
   second: GridTarget
 }
 
-interface SharpnessTarget {
-  width: number
-  height: number
+interface Rgba8Target {
   framebuffer: WebGLFramebuffer
   texture: WebGLTexture
+}
+
+interface SharpnessTarget extends Rgba8Target {
+  width: number
+  height: number
 }
 
 const skinSamplers = ['videoFrame', 'skinMask']
 const gridSamplers = ['gridVector', 'gridDiagonal', 'gridCross']
 const firstGridUnit = skinSamplers.length
 const sharpenUnitOffset = firstGridUnit + gridSamplers.length
+const illuminantUnitOffset = sharpenUnitOffset + 1
 
 function compileShader(gl: WebGL2RenderingContext, type: number, source: string) {
   const shader = gl.createShader(type)
@@ -161,7 +170,8 @@ function makeProgram(
   return program
 }
 
-function locatePostColorUniforms(gl: WebGL2RenderingContext, program: WebGLProgram): PostColorUniforms {
+function setupPostColorUniforms(gl: WebGL2RenderingContext, program: WebGLProgram): PostColorUniforms {
+  gl.uniform1i(gl.getUniformLocation(program, 'skinIlluminant'), illuminantUnitOffset)
   return {
     matchMacVideoOverlay: gl.getUniformLocation(program, 'matchMacVideoOverlay'),
     hasPointGrade: gl.getUniformLocation(program, 'uHasPointGrade'),
@@ -173,9 +183,8 @@ function locatePostColorUniforms(gl: WebGL2RenderingContext, program: WebGLProgr
     highlightsEv: gl.getUniformLocation(program, 'uHighlightsEv'),
     shadowsEv: gl.getUniformLocation(program, 'uShadowsEv'),
     saturation: gl.getUniformLocation(program, 'uSaturation'),
-    skinWhiteningEnabled: gl.getUniformLocation(program, 'uSkinWhiteningEnabled'),
-    skinWhiteningCurve: gl.getUniformLocation(program, 'uSkinWhiteningCurve'),
-    skinWhiteningGain: gl.getUniformLocation(program, 'uSkinWhiteningGain'),
+    skinWhiteningAmount: gl.getUniformLocation(program, 'uSkinWhiteningAmount'),
+    hasSkinIlluminant: gl.getUniformLocation(program, 'uHasSkinIlluminant'),
   }
 }
 
@@ -221,24 +230,26 @@ function bindGridInput(gl: WebGL2RenderingContext, target: GridTarget) {
     bindTexture(gl, gl.TEXTURE0 + firstGridUnit + index, texture)
 }
 
-function createSharpnessTarget(
+function createRgba8Target(
   gl: WebGL2RenderingContext,
   unit: number,
+  filter: number,
   width: number,
   height: number,
-): SharpnessTarget {
+): Rgba8Target {
   const framebuffer = gl.createFramebuffer()
   if (!framebuffer)
-    throw new Error('无法创建锐化帧缓冲')
+    throw new Error('无法创建 RGBA8 帧缓冲')
   let texture: WebGLTexture | undefined
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
   try {
-    texture = createTexture(gl, unit, gl.LINEAR)
+    texture = createTexture(gl, unit, filter)
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR)
-      throw new Error('无法分配锐化帧缓冲纹理')
-    return { width, height, framebuffer, texture }
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
+    if (gl.getError() !== gl.NO_ERROR || status !== gl.FRAMEBUFFER_COMPLETE)
+      throw new Error('无法分配 RGBA8 帧缓冲纹理')
+    return { framebuffer, texture }
   }
   catch (error) {
     if (texture)
@@ -260,6 +271,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
 
   const residualUnit = gl.TEXTURE0 + firstGridUnit
   const sharpenUnit = gl.TEXTURE0 + sharpenUnitOffset
+  const illuminantUnit = gl.TEXTURE0 + illuminantUnitOffset
   const whiteBalanceMatrixBuffer = new Float32Array(9)
 
   let presentation!: PresentationResources
@@ -269,8 +281,11 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
   let guided: GuidedResources | undefined
   let gan: GanResources | undefined
   let sharpen: SharpenResources | undefined
+  let illuminant: IlluminantResources | undefined
   let gridTargets: GridTargets | undefined
   let sharpnessTarget: SharpnessTarget | undefined
+  let illuminantTarget: Rgba8Target | undefined
+  let illuminantUnavailable = false
   let textureWidth = 0
   let textureHeight = 0
   let maskWidth = 0
@@ -295,9 +310,24 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     sharpnessTarget = undefined
   }
 
+  function resetIlluminantTarget() {
+    illuminantUnavailable = false
+    if (!illuminantTarget)
+      return
+    gl.deleteFramebuffer(illuminantTarget.framebuffer)
+    gl.deleteTexture(illuminantTarget.texture)
+    illuminantTarget = undefined
+    bindTexture(gl, illuminantUnit, videoTexture)
+  }
+
   function releaseAllResources() {
     releaseGridTargets()
     releaseSharpnessTarget()
+    resetIlluminantTarget()
+    if (illuminant) {
+      gl.deleteProgram(illuminant.program)
+      illuminant = undefined
+    }
     if (guided) {
       gl.deleteProgram(guided.moments)
       gl.deleteProgram(guided.horizontalBox)
@@ -344,9 +374,11 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       program = makeProgram(gl, vertex, presentationSource, ['videoFrame'])
       createdVideoTexture = createTexture(gl, gl.TEXTURE0, gl.LINEAR)
       createdMaskTexture = createTexture(gl, gl.TEXTURE1, gl.NEAREST)
+      // WebGL validates the sampler even while whitening is disabled.
+      bindTexture(gl, illuminantUnit, createdVideoTexture)
       presentation = {
         program,
-        postColor: locatePostColorUniforms(gl, program),
+        postColor: setupPostColorUniforms(gl, program),
       }
       videoTexture = createdVideoTexture
       maskTexture = createdMaskTexture
@@ -395,7 +427,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
         verticalAverageBounds: gl.getUniformLocation(verticalSupportAverage, 'gridBounds'),
         fitRadius: gl.getUniformLocation(fit, 'boxRadius'),
         fitBounds: gl.getUniformLocation(fit, 'gridBounds'),
-        compositePostColor: locatePostColorUniforms(gl, composite),
+        compositePostColor: setupPostColorUniforms(gl, composite),
         compositeStrength: gl.getUniformLocation(composite, 'strength'),
         compositeStep: gl.getUniformLocation(composite, 'gridStep'),
         compositeBounds: gl.getUniformLocation(composite, 'gridBounds'),
@@ -419,7 +451,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
         const program = makeProgram(gl, vertex, ganSource, [...skinSamplers, 'residual'])
         gan = {
           program,
-          postColor: locatePostColorUniforms(gl, program),
+          postColor: setupPostColorUniforms(gl, program),
           strength: gl.getUniformLocation(program, 'strength'),
           roi: gl.getUniformLocation(program, 'roi'),
           texture: undefined,
@@ -468,6 +500,44 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     }
   }
 
+  function estimateIlluminant(display709: boolean) {
+    if (illuminantUnavailable)
+      return
+
+    try {
+      if (!illuminant) {
+        const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource)
+        try {
+          const program = makeProgram(gl, vertex, illuminantSource, ['videoFrame'])
+          illuminant = { program, matchMacVideoOverlay: gl.getUniformLocation(program, 'matchMacVideoOverlay') }
+        }
+        finally {
+          gl.deleteShader(vertex)
+        }
+      }
+      if (!illuminantTarget) {
+        illuminantTarget = createRgba8Target(gl, illuminantUnit, gl.NEAREST, 1, 1)
+        bindTexture(gl, illuminantUnit, illuminantTarget.texture)
+      }
+    }
+    catch {
+      if (!gl.isContextLost()) {
+        gl.getError()
+        illuminantUnavailable = true
+        bindTexture(gl, illuminantUnit, videoTexture)
+      }
+      return
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, illuminantTarget.framebuffer)
+    gl.viewport(0, 0, 1, 1)
+    gl.useProgram(illuminant.program)
+    gl.uniform1i(illuminant.matchMacVideoOverlay, Number(display709))
+    // Keep the encoded byte values stable across drivers.
+    gl.disable(gl.DITHER)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.enable(gl.DITHER)
+  }
+
   function ensureGridTargets(width: number, height: number): GridTargets {
     if (gridTargets?.width === width && gridTargets.height === height)
       return gridTargets
@@ -488,7 +558,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     if (sharpnessTarget?.width === width && sharpnessTarget.height === height)
       return sharpnessTarget
     releaseSharpnessTarget()
-    sharpnessTarget = createSharpnessTarget(gl, sharpenUnit, width, height)
+    sharpnessTarget = { ...createRgba8Target(gl, sharpenUnit, gl.LINEAR, width, height), width, height }
     return sharpnessTarget
   }
 
@@ -514,16 +584,8 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       gl.uniform1f(locs.shadowsEv, grade.shadowsEv)
       gl.uniform1f(locs.saturation, grade.saturation)
     }
-    gl.uniform1i(locs.skinWhiteningEnabled, Number(grade.skinWhiteningEnabled))
-    if (grade.skinWhiteningEnabled) {
-      gl.uniform2f(locs.skinWhiteningCurve, grade.skinWhiteningCurve[0], grade.skinWhiteningCurve[1])
-      gl.uniform3f(
-        locs.skinWhiteningGain,
-        grade.skinWhiteningGain[0],
-        grade.skinWhiteningGain[1],
-        grade.skinWhiteningGain[2],
-      )
-    }
+    gl.uniform1f(locs.skinWhiteningAmount, grade.skinWhiteningAmount)
+    gl.uniform1i(locs.hasSkinIlluminant, Number(illuminantTarget !== undefined))
   }
 
   function uploadVideoFrame(image: CanvasImageSource, width: number, height: number) {
@@ -768,6 +830,10 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       const display709 = colorSpace?.transfer === 'bt709' && colorSpace.primaries === 'bt709'
 
       uploadVideoFrame(source, width, height)
+      if (colorGrade.skinWhiteningAmount > 0)
+        estimateIlluminant(display709)
+      else
+        resetIlluminantTarget()
 
       const useGuided = Boolean(bounds && beauty?.kind === 'guided' && beauty.strength > 0)
       const useGan = Boolean(bounds && beauty?.kind === 'gan' && beauty.strength > 0)
@@ -798,6 +864,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
         return
       releaseGridTargets()
       releaseSharpnessTarget()
+      resetIlluminantTarget()
     },
 
     restore() {

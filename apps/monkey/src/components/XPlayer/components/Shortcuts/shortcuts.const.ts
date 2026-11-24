@@ -169,8 +169,6 @@ export const DEFAULT_ACTION_KEY_BINDINGS = {
   hueDown: [],
   skinWhiteningUp: [],
   skinWhiteningDown: [],
-  skinRangeUp: [],
-  skinRangeDown: [],
   sharpnessUp: [],
   sharpnessDown: [],
   resetVideoEnhance: [],

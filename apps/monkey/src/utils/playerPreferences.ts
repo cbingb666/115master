@@ -3,6 +3,7 @@ import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/
 import type { ThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
 import { isPlainObject, merge, pick } from 'lodash'
+import { normalizeShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.preference'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
 import { normalizeThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
@@ -85,18 +86,7 @@ export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
     && Number.isInteger(countdown) && countdown >= minSeconds && countdown <= maxSeconds
     ? countdown
     : defaultSeconds
-  const savedBindings = storage.shortcutsPreference?.actionKeyBindings
-  preferences.shortcutsPreference = {
-    actionKeyBindings: isPlainObject(savedBindings)
-      ? merge({}, savedBindings)
-      : {},
-  }
-  const bindings = preferences.shortcutsPreference.actionKeyBindings
-  // 兼容播放信息更名前保存的自定义快捷键，包括主动清空的绑定。
-  if (bindings.statistics !== undefined) {
-    bindings.playbackInfo ??= bindings.statistics
-    delete bindings.statistics
-  }
+  preferences.shortcutsPreference = normalizeShortcutsPreference(storage.shortcutsPreference)
   const saved = isPlainObject(storage.subtitleAppearance) ? storage.subtitleAppearance : undefined
   preferences.subtitleAppearance = merge({}, DEFAULT_SUBTITLE_APPEARANCE, saved)
   if (saved && !saved.outlineStyle) {
