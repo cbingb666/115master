@@ -88,6 +88,12 @@ const TagFilterOptions = defineComponent({
     })
     watch(() => props.value, value => selected.value = new Set(value))
 
+    const renderClear = () => selected.value.size > 0 && (
+      <Button class="shrink-0 sm:rounded-lg" variant="soft" size={props.actions ? 'sm' : 'xs'} onClick={() => update(new Set())}>
+        清除
+      </Button>
+    )
+
     return () => (
       <section
         class={[
@@ -113,11 +119,7 @@ const TagFilterOptions = defineComponent({
               {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="ui-text-muted" aria-hidden="true" /> }}
             </Input>
           )}
-          {selected.value.size > 0 && (
-            <Button class="shrink-0 sm:rounded-lg" variant="ghost" size="xs" onClick={() => update(new Set())}>
-              清除
-            </Button>
-          )}
+          {!props.actions && renderClear()}
         </div>
 
         <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
@@ -191,7 +193,10 @@ const TagFilterOptions = defineComponent({
 
         {props.actions && (
           <div ref={actions} class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
-            <span class="ui-text-muted text-xs">{`已选 ${selected.value.size} 个`}</span>
+            <div class="flex items-center gap-2">
+              {renderClear()}
+              <span class="ui-text-muted text-xs whitespace-nowrap">{`已选 ${selected.value.size} 个`}</span>
+            </div>
             <div class="flex items-center gap-2">
               {props.onCancel && (
                 <Button data-cancel-tags="" class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => props.onCancel?.()}>
