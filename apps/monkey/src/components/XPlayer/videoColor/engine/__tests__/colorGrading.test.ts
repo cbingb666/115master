@@ -21,6 +21,22 @@ function multiplyMat3ColumnMajor(
   ]
 }
 
+const REC709_LUMA_R = 0.21263900587151036
+const REC709_LUMA_G = 0.7151686787677559
+const REC709_LUMA_B = 0.07219231536073371
+
+function linearRec709Luma(rgb: readonly [number, number, number]): number {
+  return REC709_LUMA_R * rgb[0] + REC709_LUMA_G * rgb[1] + REC709_LUMA_B * rgb[2]
+}
+
+function linearRec709ToCie1960Uv(rgb: readonly [number, number, number]): readonly [number, number] {
+  const xyzX = 0.4123907992659595 * rgb[0] + 0.357584339383878 * rgb[1] + 0.1804807884018343 * rgb[2]
+  const xyzY = REC709_LUMA_R * rgb[0] + REC709_LUMA_G * rgb[1] + REC709_LUMA_B * rgb[2]
+  const xyzZ = 0.01933081871559185 * rgb[0] + 0.11919477979462599 * rgb[1] + 0.9505321522496607 * rgb[2]
+  const denom = xyzX + 15 * xyzY + 3 * xyzZ
+  return [(4 * xyzX) / denom, (6 * xyzY) / denom]
+}
+
 describe('colorParams', () => {
   it('exposes the 10 expected parameter specs and frozen defaults', () => {
     expect(Object.keys(COLOR_GRADING_SPECS)).toEqual([
@@ -99,16 +115,15 @@ describe('compileColorGrade', () => {
     expect(Object.isFrozen(NEUTRAL_COLOR_GRADE)).toBe(true)
     expect(NEUTRAL_COLOR_GRADE).toEqual({
       hasPointGrade: false,
+      hasLinearGrade: false,
+      hasWhiteBalance: false,
       isEffective: false,
-      brightness: [1, 1, 0],
-      contrast: [1, 0],
-      highlightsDelta: 0,
-      shadowsDelta: 0,
-      colorTempGain: [1, 1, 1],
-      hueGain: [1, 1, 1],
-      hueOffset: [0, 0, 0],
-      saturationMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-      saturationOffset: 0,
+      whiteBalanceMatrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      exposureScale: 1,
+      contrastSlope: 1,
+      highlightsEv: 0,
+      shadowsEv: 0,
+      saturation: 1,
       skinWhiteningEnabled: false,
       skinWhiteningCurve: [1, 1],
       skinWhiteningGain: [1, 1, 1],
@@ -120,145 +135,176 @@ describe('compileColorGrade', () => {
     expect(compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -20 })).toBe(NEUTRAL_COLOR_GRADE)
   })
 
-  it('compiles brightness LGG coefficients for positive and negative values', () => {
+  it('compiles symmetric linear exposure scale for brightness with smooth zero-crossing', () => {
     const brighter = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 50 })
     expect(brighter.hasPointGrade).toBe(true)
+    expect(brighter.hasLinearGrade).toBe(true)
+    expect(brighter.hasWhiteBalance).toBe(false)
     expect(brighter.isEffective).toBe(true)
-    expect(brighter.brightness[0]).toBeCloseTo(1.225, 6)
-    expect(brighter.brightness[1]).toBeCloseTo(0.8, 6)
-    expect(brighter.brightness[2]).toBeCloseTo(-0.025, 6)
+    expect(brighter.exposureScale).toBeCloseTo(2 ** 0.6, 6)
 
     const darker = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: -50 })
-    expect(darker.brightness[0]).toBeCloseTo(0.775, 6)
-    expect(darker.brightness[1]).toBeCloseTo(1.2, 6)
-    expect(darker.brightness[2]).toBeCloseTo(-0.005, 6)
+    expect(darker.exposureScale).toBeCloseTo(2 ** -0.6, 6)
+    expect(brighter.exposureScale * darker.exposureScale).toBeCloseTo(1, 12)
+
+    const delta = 1e-2
+    const posStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: delta }).exposureScale
+    const negStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: -delta }).exposureScale
+    const leftSlope = (1 - negStep) / delta
+    const rightSlope = (posStep - 1) / delta
+    expect(Math.abs(rightSlope - leftSlope)).toBeLessThan(1e-4)
 
     const clampedHigh = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 200 })
-    expect(clampedHigh.brightness).toEqual(compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 100 }).brightness)
+    expect(clampedHigh.exposureScale).toBe(compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 100 }).exposureScale)
+    expect(clampedHigh.exposureScale).toBeCloseTo(2 ** 1.2, 6)
   })
 
-  it('compiles contrast slope and intercept anchored around midpoint 0.5', () => {
+  it('compiles symmetric S-curve contrast slope with smooth zero-crossing', () => {
     const high = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: 60 })
-    expect(high.contrast[0]).toBeCloseTo(1.48, 6)
-    expect(high.contrast[1]).toBeCloseTo(-0.24, 6)
-    expect(0.5 * high.contrast[0] + high.contrast[1]).toBeCloseTo(0.5, 6)
+    expect(high.hasLinearGrade).toBe(true)
+    expect(high.contrastSlope).toBeCloseTo(2 ** 0.6, 6)
 
     const low = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: -60 })
-    expect(low.contrast[0]).toBeCloseTo(0.64, 6)
-    expect(low.contrast[1]).toBeCloseTo(0.18, 6)
-    expect(0.5 * low.contrast[0] + low.contrast[1]).toBeCloseTo(0.5, 6)
+    expect(low.contrastSlope).toBeCloseTo(2 ** -0.6, 6)
+    expect(high.contrastSlope * low.contrastSlope).toBeCloseTo(1, 12)
+
+    const delta = 1e-2
+    const posStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: delta }).contrastSlope
+    const negStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: -delta }).contrastSlope
+    const leftSlope = (1 - negStep) / delta
+    const rightSlope = (posStep - 1) / delta
+    expect(Math.abs(rightSlope - leftSlope)).toBeLessThan(1e-4)
+
+    const maxContrast = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: 150 })
+    const minContrast = compileColorGrade({ ...DEFAULT_COLOR_GRADING, contrast: -150 })
+    expect(maxContrast.contrastSlope).toBeCloseTo(2, 6)
+    expect(minContrast.contrastSlope).toBeCloseTo(0.5, 6)
   })
 
-  it('compiles highlights and shadows deltas', () => {
+  it('compiles highlights and shadows exposure offsets in EV', () => {
     const pos = compileColorGrade({ ...DEFAULT_COLOR_GRADING, highlights: 80, shadows: 80 })
-    expect(pos.highlightsDelta).toBeCloseTo(0.16, 6)
-    expect(pos.shadowsDelta).toBeCloseTo(0.12, 6)
+    expect(pos.hasLinearGrade).toBe(true)
+    expect(pos.highlightsEv).toBeCloseTo(0.8, 6)
+    expect(pos.shadowsEv).toBeCloseTo(1.44, 6)
 
     const neg = compileColorGrade({ ...DEFAULT_COLOR_GRADING, highlights: -80, shadows: -80 })
-    expect(neg.highlightsDelta).toBeCloseTo(-0.16, 6)
-    expect(neg.shadowsDelta).toBeCloseTo(-0.12, 6)
+    expect(neg.highlightsEv).toBeCloseTo(-0.8, 6)
+    expect(neg.shadowsEv).toBeCloseTo(-1.44, 6)
+
+    const maxCombined = compileColorGrade({ ...DEFAULT_COLOR_GRADING, brightness: 100, shadows: 100 })
+    expect(maxCombined.exposureScale * (2 ** maxCombined.shadowsEv)).toBeCloseTo(8, 6)
   })
 
-  it('compiles luma-compensated BT.709 color temperature gains', () => {
+  it('compiles linear Bradford white balance matrix for color temperature', () => {
     const warm = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: 70 })
-    const warmIntensity = 0.7 * 0.3
-    const rawWarmR = 1 + warmIntensity * 0.8
-    const rawWarmG = 1 + warmIntensity * 0.3
-    const rawWarmB = 1 - warmIntensity * 0.6
-    const warmComp = 1 / (0.2126 * rawWarmR + 0.7152 * rawWarmG + 0.0722 * rawWarmB)
-    expect(warm.colorTempGain[0]).toBeCloseTo(rawWarmR * warmComp, 6)
-    expect(warm.colorTempGain[1]).toBeCloseTo(rawWarmG * warmComp, 6)
-    expect(warm.colorTempGain[2]).toBeCloseTo(rawWarmB * warmComp, 6)
-    expect(
-      0.2126 * warm.colorTempGain[0] + 0.7152 * warm.colorTempGain[1] + 0.0722 * warm.colorTempGain[2],
-    ).toBeCloseTo(1, 6)
-    expect(warm.colorTempGain[0]).toBeGreaterThan(warm.colorTempGain[2])
+    expect(warm.hasPointGrade).toBe(true)
+    expect(warm.hasLinearGrade).toBe(true)
+    expect(warm.hasWhiteBalance).toBe(true)
+    expect(warm.isEffective).toBe(true)
+
+    const warmWhite = multiplyMat3ColumnMajor(warm.whiteBalanceMatrix, [1, 1, 1])
+    expect(warmWhite[0]).toBeGreaterThan(warmWhite[1])
+    expect(warmWhite[1]).toBeGreaterThan(warmWhite[2])
+    expect(linearRec709Luma(warmWhite)).toBeCloseTo(1, 6)
+    expect(multiplyMat3ColumnMajor(warm.whiteBalanceMatrix, [0, 0, 0])).toEqual([0, 0, 0])
 
     const cool = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: -70 })
-    const coolIntensity = 0.7 * 0.3
-    const rawCoolR = 1 - coolIntensity * 0.4
-    const rawCoolG = 1 - coolIntensity * 0.1
-    const rawCoolB = 1 + coolIntensity * 0.6
-    const coolComp = 1 / (0.2126 * rawCoolR + 0.7152 * rawCoolG + 0.0722 * rawCoolB)
-    expect(cool.colorTempGain[0]).toBeCloseTo(rawCoolR * coolComp, 6)
-    expect(cool.colorTempGain[1]).toBeCloseTo(rawCoolG * coolComp, 6)
-    expect(cool.colorTempGain[2]).toBeCloseTo(rawCoolB * coolComp, 6)
-    expect(cool.colorTempGain[2]).toBeGreaterThan(cool.colorTempGain[0])
+    const coolWhite = multiplyMat3ColumnMajor(cool.whiteBalanceMatrix, [1, 1, 1])
+    expect(coolWhite[2]).toBeGreaterThan(coolWhite[1])
+    expect(coolWhite[1]).toBeGreaterThan(coolWhite[0])
+    expect(linearRec709Luma(coolWhite)).toBeCloseTo(1, 6)
+
+    const clampedWarm = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: 200 })
+    const maxWarm = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: 100 })
+    expect(clampedWarm.whiteBalanceMatrix).toEqual(maxWarm.whiteBalanceMatrix)
   })
 
-  it('compiles hue magenta and green diagonal gains and offsets', () => {
+  it('compiles orthogonal green-magenta tint without black-level offset and merges with colorTemp', () => {
     const magenta = compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: 70 })
-    const intensity = 0.7 * 0.4
-    expect(magenta.hueGain[0]).toBeCloseTo(1 + intensity * 0.12, 6)
-    expect(magenta.hueGain[1]).toBeCloseTo(1 - intensity * 0.08, 6)
-    expect(magenta.hueGain[2]).toBeCloseTo(1 + intensity * 0.06, 6)
-    expect(magenta.hueOffset[0]).toBeCloseTo(intensity * 0.01, 6)
-    expect(magenta.hueOffset[1]).toBeCloseTo(-intensity * 0.015, 6)
-    expect(magenta.hueOffset[2]).toBeCloseTo(intensity * 0.005, 6)
+    expect(magenta.hasPointGrade).toBe(true)
+    expect(magenta.hasLinearGrade).toBe(true)
+    expect(magenta.hasWhiteBalance).toBe(true)
+    const magentaWhite = multiplyMat3ColumnMajor(magenta.whiteBalanceMatrix, [1, 1, 1])
+    expect(magentaWhite[0]).toBeGreaterThan(magentaWhite[1])
+    expect(magentaWhite[2]).toBeGreaterThan(magentaWhite[1])
+    expect(linearRec709Luma(magentaWhite)).toBeCloseTo(1, 6)
+    expect(multiplyMat3ColumnMajor(magenta.whiteBalanceMatrix, [0, 0, 0])).toEqual([0, 0, 0])
 
     const green = compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: -70 })
-    expect(green.hueGain[0]).toBeCloseTo(1 - intensity * 0.1, 6)
-    expect(green.hueGain[1]).toBeCloseTo(1 + intensity * 0.08, 6)
-    expect(green.hueGain[2]).toBeCloseTo(1 - intensity * 0.05, 6)
-    expect(green.hueOffset[0]).toBeCloseTo(-intensity * 0.01, 6)
-    expect(green.hueOffset[1]).toBeCloseTo(intensity * 0.01, 6)
-    expect(green.hueOffset[2]).toBeCloseTo(-intensity * 0.005, 6)
+    const greenWhite = multiplyMat3ColumnMajor(green.whiteBalanceMatrix, [1, 1, 1])
+    expect(greenWhite[1]).toBeGreaterThan(greenWhite[0])
+    expect(greenWhite[1]).toBeGreaterThan(greenWhite[2])
+    expect(linearRec709Luma(greenWhite)).toBeCloseTo(1, 6)
+
+    const delta = 1e-2
+    const tempPosUv = linearRec709ToCie1960Uv(
+      multiplyMat3ColumnMajor(compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: delta }).whiteBalanceMatrix, [1, 1, 1]),
+    )
+    const tempNegUv = linearRec709ToCie1960Uv(
+      multiplyMat3ColumnMajor(compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: -delta }).whiteBalanceMatrix, [1, 1, 1]),
+    )
+    const tintPosUv = linearRec709ToCie1960Uv(
+      multiplyMat3ColumnMajor(compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: delta }).whiteBalanceMatrix, [1, 1, 1]),
+    )
+    const tintNegUv = linearRec709ToCie1960Uv(
+      multiplyMat3ColumnMajor(compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: -delta }).whiteBalanceMatrix, [1, 1, 1]),
+    )
+    const tempAxis: readonly [number, number] = [tempPosUv[0] - tempNegUv[0], tempPosUv[1] - tempNegUv[1]]
+    const tintAxis: readonly [number, number] = [tintPosUv[0] - tintNegUv[0], tintPosUv[1] - tintNegUv[1]]
+    const cosine = (tempAxis[0] * tintAxis[0] + tempAxis[1] * tintAxis[1])
+      / (Math.hypot(tempAxis[0], tempAxis[1]) * Math.hypot(tintAxis[0], tintAxis[1]))
+    expect(Math.abs(cosine)).toBeLessThan(1e-6)
+
+    const tempStepPos = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: delta }).whiteBalanceMatrix
+    const tempStepNeg = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: -delta }).whiteBalanceMatrix
+    const tintStepPos = compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: delta }).whiteBalanceMatrix
+    const tintStepNeg = compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: -delta }).whiteBalanceMatrix
+    for (let index = 0; index < 9; index++) {
+      const identityValue = NEUTRAL_COLOR_GRADE.whiteBalanceMatrix[index]
+      const tempLeftSlope = (identityValue - tempStepNeg[index]) / delta
+      const tempRightSlope = (tempStepPos[index] - identityValue) / delta
+      expect(Math.abs(tempRightSlope - tempLeftSlope)).toBeLessThan(1e-4)
+
+      const tintLeftSlope = (identityValue - tintStepNeg[index]) / delta
+      const tintRightSlope = (tintStepPos[index] - identityValue) / delta
+      expect(Math.abs(tintRightSlope - tintLeftSlope)).toBeLessThan(1e-4)
+    }
+
+    const combined = compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: 55, hue: -45 })
+    expect(combined.hasLinearGrade).toBe(true)
+    expect(combined.hasWhiteBalance).toBe(true)
+    const combinedWhite = multiplyMat3ColumnMajor(combined.whiteBalanceMatrix, [1, 1, 1])
+    expect(linearRec709Luma(combinedWhite)).toBeCloseTo(1, 6)
+    expect(combined.whiteBalanceMatrix).not.toEqual(compileColorGrade({ ...DEFAULT_COLOR_GRADING, colorTemp: 55 }).whiteBalanceMatrix)
+    expect(combined.whiteBalanceMatrix).not.toEqual(compileColorGrade({ ...DEFAULT_COLOR_GRADING, hue: -45 }).whiteBalanceMatrix)
   })
 
-  it('compiles column-major saturation matrix with high-saturation skin protection', () => {
-    const desaturated = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: -80 })
-    const lowMult = 1 - 0.8 * 0.9
-    expect(desaturated.saturationOffset).toBeCloseTo((lowMult - 1) * 0.001, 6)
-    const grayOut = multiplyMat3ColumnMajor(desaturated.saturationMatrix, [0.5, 0.5, 0.5])
-    expect(grayOut[0]).toBeCloseTo(0.5, 6)
-    expect(grayOut[1]).toBeCloseTo(0.5, 6)
-    expect(grayOut[2]).toBeCloseTo(0.5, 6)
-    const redOut = multiplyMat3ColumnMajor(desaturated.saturationMatrix, [1, 0, 0])
-    expect(redOut[0]).toBeCloseTo(0.2126 * (1 - lowMult) + lowMult, 6)
-    expect(redOut[1]).toBeCloseTo(0.2126 * (1 - lowMult), 6)
-    expect(redOut[2]).toBeCloseTo(0.2126 * (1 - lowMult), 6)
+  it('compiles linear saturation multiplier spanning true monochrome to 2x chroma', () => {
+    const monochrome = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: -100 })
+    expect(monochrome.hasLinearGrade).toBe(true)
+    expect(monochrome.saturation).toBe(0)
 
-    const moderate = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: 10 })
-    const modMult = 1 + Math.sqrt(0.1) * 0.8
-    expect(modMult).toBeLessThanOrEqual(1.3)
-    expect(moderate.saturationMatrix[0]).toBeCloseTo(0.2126 * (1 - modMult) + modMult, 6)
-    expect(moderate.saturationMatrix[3]).toBeCloseTo(0.7152 * (1 - modMult), 6)
+    const desaturated = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: -80 })
+    expect(desaturated.saturation).toBeCloseTo(0.2, 6)
 
     const boosted = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: 80 })
-    const highMult = 1 + Math.sqrt(0.8) * 0.8
-    const protection = 1 - (highMult - 1.3) * 0.1
-    const rCoeff = 0.2126 * (1 - highMult)
-    const gCoeff = 0.7152 * (1 - highMult)
-    const bCoeff = 0.0722 * (1 - highMult)
-    expect(boosted.saturationMatrix[0]).toBeCloseTo((rCoeff + highMult) * protection, 6)
-    expect(boosted.saturationMatrix[1]).toBeCloseTo(rCoeff, 6)
-    expect(boosted.saturationMatrix[2]).toBeCloseTo(rCoeff, 6)
-    expect(boosted.saturationMatrix[3]).toBeCloseTo(gCoeff * protection, 6)
-    expect(boosted.saturationMatrix[4]).toBeCloseTo(gCoeff + highMult, 6)
-    expect(boosted.saturationMatrix[5]).toBeCloseTo(gCoeff, 6)
-    expect(boosted.saturationMatrix[6]).toBeCloseTo(bCoeff, 6)
-    expect(boosted.saturationMatrix[7]).toBeCloseTo(bCoeff, 6)
-    expect(boosted.saturationMatrix[8]).toBeCloseTo(bCoeff + highMult, 6)
-    expect(boosted.saturationOffset).toBeCloseTo((highMult - 1) * 0.001, 6)
+    expect(boosted.saturation).toBeCloseTo(1.8, 6)
 
-    const boostedSample = multiplyMat3ColumnMajor(boosted.saturationMatrix, [0.8, 0.5, 0.3])
-    expect(boostedSample[0]).toBeCloseTo(
-      (rCoeff + highMult) * protection * 0.8 + gCoeff * protection * 0.5 + bCoeff * 0.3,
-      6,
-    )
-    expect(boostedSample[1]).toBeCloseTo(
-      rCoeff * 0.8 + (gCoeff + highMult) * 0.5 + bCoeff * 0.3,
-      6,
-    )
-    expect(boostedSample[2]).toBeCloseTo(
-      rCoeff * 0.8 + gCoeff * 0.5 + (bCoeff + highMult) * 0.3,
-      6,
-    )
+    const maxBoost = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: 150 })
+    expect(maxBoost.saturation).toBe(2)
+
+    const delta = 1e-2
+    const posStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: delta }).saturation
+    const negStep = compileColorGrade({ ...DEFAULT_COLOR_GRADING, saturation: -delta }).saturation
+    const leftSlope = (1 - negStep) / delta
+    const rightSlope = (posStep - 1) / delta
+    expect(Math.abs(rightSlope - leftSlope)).toBeLessThan(1e-6)
   })
 
   it('compiles skin whitening curve and gain only when skinWhitening > 0', () => {
     const active = compileColorGrade({ ...DEFAULT_COLOR_GRADING, skinWhitening: 80, skinRange: 90 })
     expect(active.hasPointGrade).toBe(true)
+    expect(active.hasLinearGrade).toBe(false)
     expect(active.skinWhiteningEnabled).toBe(true)
     expect(active.skinWhiteningCurve[0]).toBeCloseTo(1 + 0.8 * 0.05, 6)
     expect(active.skinWhiteningCurve[1]).toBeCloseTo(1 - 0.8 * 0.15 * 0.9, 6)
@@ -270,6 +316,8 @@ describe('compileColorGrade', () => {
   it('compiles sharpness separately from point grading', () => {
     const sharpenOnly = compileColorGrade({ ...DEFAULT_COLOR_GRADING, sharpness: 50 })
     expect(sharpenOnly.hasPointGrade).toBe(false)
+    expect(sharpenOnly.hasLinearGrade).toBe(false)
+    expect(sharpenOnly.hasWhiteBalance).toBe(false)
     expect(sharpenOnly.isEffective).toBe(true)
     expect(sharpenOnly.sharpnessAmount).toBeCloseTo(1.0, 6)
 

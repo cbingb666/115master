@@ -25,15 +25,14 @@ import {
 interface PostColorUniforms {
   matchMacVideoOverlay: WebGLUniformLocation | null
   hasPointGrade: WebGLUniformLocation | null
-  brightness: WebGLUniformLocation | null
-  contrast: WebGLUniformLocation | null
-  highlightsDelta: WebGLUniformLocation | null
-  shadowsDelta: WebGLUniformLocation | null
-  colorTempGain: WebGLUniformLocation | null
-  hueGain: WebGLUniformLocation | null
-  hueOffset: WebGLUniformLocation | null
-  saturationMatrix: WebGLUniformLocation | null
-  saturationOffset: WebGLUniformLocation | null
+  hasLinearGrade: WebGLUniformLocation | null
+  hasWhiteBalance: WebGLUniformLocation | null
+  whiteBalanceMatrix: WebGLUniformLocation | null
+  exposureScale: WebGLUniformLocation | null
+  contrastSlope: WebGLUniformLocation | null
+  highlightsEv: WebGLUniformLocation | null
+  shadowsEv: WebGLUniformLocation | null
+  saturation: WebGLUniformLocation | null
   skinWhiteningEnabled: WebGLUniformLocation | null
   skinWhiteningCurve: WebGLUniformLocation | null
   skinWhiteningGain: WebGLUniformLocation | null
@@ -166,15 +165,14 @@ function locatePostColorUniforms(gl: WebGL2RenderingContext, program: WebGLProgr
   return {
     matchMacVideoOverlay: gl.getUniformLocation(program, 'matchMacVideoOverlay'),
     hasPointGrade: gl.getUniformLocation(program, 'uHasPointGrade'),
-    brightness: gl.getUniformLocation(program, 'uBrightness'),
-    contrast: gl.getUniformLocation(program, 'uContrast'),
-    highlightsDelta: gl.getUniformLocation(program, 'uHighlightsDelta'),
-    shadowsDelta: gl.getUniformLocation(program, 'uShadowsDelta'),
-    colorTempGain: gl.getUniformLocation(program, 'uColorTempGain'),
-    hueGain: gl.getUniformLocation(program, 'uHueGain'),
-    hueOffset: gl.getUniformLocation(program, 'uHueOffset'),
-    saturationMatrix: gl.getUniformLocation(program, 'uSaturationMatrix'),
-    saturationOffset: gl.getUniformLocation(program, 'uSaturationOffset'),
+    hasLinearGrade: gl.getUniformLocation(program, 'uHasLinearGrade'),
+    hasWhiteBalance: gl.getUniformLocation(program, 'uHasWhiteBalance'),
+    whiteBalanceMatrix: gl.getUniformLocation(program, 'uWhiteBalanceMatrix'),
+    exposureScale: gl.getUniformLocation(program, 'uExposureScale'),
+    contrastSlope: gl.getUniformLocation(program, 'uContrastSlope'),
+    highlightsEv: gl.getUniformLocation(program, 'uHighlightsEv'),
+    shadowsEv: gl.getUniformLocation(program, 'uShadowsEv'),
+    saturation: gl.getUniformLocation(program, 'uSaturation'),
     skinWhiteningEnabled: gl.getUniformLocation(program, 'uSkinWhiteningEnabled'),
     skinWhiteningCurve: gl.getUniformLocation(program, 'uSkinWhiteningCurve'),
     skinWhiteningGain: gl.getUniformLocation(program, 'uSkinWhiteningGain'),
@@ -262,7 +260,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
 
   const residualUnit = gl.TEXTURE0 + firstGridUnit
   const sharpenUnit = gl.TEXTURE0 + sharpenUnitOffset
-  const saturationMatrixBuffer = new Float32Array(9)
+  const whiteBalanceMatrixBuffer = new Float32Array(9)
 
   let presentation!: PresentationResources
   let videoTexture!: WebGLTexture
@@ -503,24 +501,29 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     gl.uniform1i(locs.hasPointGrade, Number(grade.hasPointGrade))
     if (!grade.hasPointGrade)
       return
-    gl.uniform3f(locs.brightness, grade.brightness[0], grade.brightness[1], grade.brightness[2])
-    gl.uniform2f(locs.contrast, grade.contrast[0], grade.contrast[1])
-    gl.uniform1f(locs.highlightsDelta, grade.highlightsDelta)
-    gl.uniform1f(locs.shadowsDelta, grade.shadowsDelta)
-    gl.uniform3f(locs.colorTempGain, grade.colorTempGain[0], grade.colorTempGain[1], grade.colorTempGain[2])
-    gl.uniform3f(locs.hueGain, grade.hueGain[0], grade.hueGain[1], grade.hueGain[2])
-    gl.uniform3f(locs.hueOffset, grade.hueOffset[0], grade.hueOffset[1], grade.hueOffset[2])
-    saturationMatrixBuffer.set(grade.saturationMatrix)
-    gl.uniformMatrix3fv(locs.saturationMatrix, false, saturationMatrixBuffer)
-    gl.uniform1f(locs.saturationOffset, grade.saturationOffset)
+    gl.uniform1i(locs.hasLinearGrade, Number(grade.hasLinearGrade))
+    if (grade.hasLinearGrade) {
+      gl.uniform1i(locs.hasWhiteBalance, Number(grade.hasWhiteBalance))
+      if (grade.hasWhiteBalance) {
+        whiteBalanceMatrixBuffer.set(grade.whiteBalanceMatrix)
+        gl.uniformMatrix3fv(locs.whiteBalanceMatrix, false, whiteBalanceMatrixBuffer)
+      }
+      gl.uniform1f(locs.exposureScale, grade.exposureScale)
+      gl.uniform1f(locs.contrastSlope, grade.contrastSlope)
+      gl.uniform1f(locs.highlightsEv, grade.highlightsEv)
+      gl.uniform1f(locs.shadowsEv, grade.shadowsEv)
+      gl.uniform1f(locs.saturation, grade.saturation)
+    }
     gl.uniform1i(locs.skinWhiteningEnabled, Number(grade.skinWhiteningEnabled))
-    gl.uniform2f(locs.skinWhiteningCurve, grade.skinWhiteningCurve[0], grade.skinWhiteningCurve[1])
-    gl.uniform3f(
-      locs.skinWhiteningGain,
-      grade.skinWhiteningGain[0],
-      grade.skinWhiteningGain[1],
-      grade.skinWhiteningGain[2],
-    )
+    if (grade.skinWhiteningEnabled) {
+      gl.uniform2f(locs.skinWhiteningCurve, grade.skinWhiteningCurve[0], grade.skinWhiteningCurve[1])
+      gl.uniform3f(
+        locs.skinWhiteningGain,
+        grade.skinWhiteningGain[0],
+        grade.skinWhiteningGain[1],
+        grade.skinWhiteningGain[2],
+      )
+    }
   }
 
   function uploadVideoFrame(image: CanvasImageSource, width: number, height: number) {

@@ -33,107 +33,275 @@ async function main() {
 
       const clamp01 = value => Math.max(0, Math.min(1, value))
       const safePow = (base, exp) => base > 0 ? base ** exp : 0
+      const srgbChannelToLinear = (value) => {
+        const safe = Math.max(0, value)
+        return safe <= 0.04045 ? safe / 12.92 : safePow((safe + 0.055) / 1.055, 2.4)
+      }
+      const linearChannelToSrgb = (value) => {
+        const safe = Math.max(0, value)
+        return safe <= 0.0031308 ? 12.92 * safe : 1.055 * safePow(safe, 1 / 2.4) - 0.055
+      }
+      const LINEAR_LUMA_709 = [0.21263901, 0.71516868, 0.07219231]
+      const linearLumaOf = rgb => LINEAR_LUMA_709[0] * rgb[0] + LINEAR_LUMA_709[1] * rgb[1] + LINEAR_LUMA_709[2] * rgb[2]
+      const smoothstep = (edge0, edge1, value) => {
+        const normalized = clamp01((value - edge0) / (edge1 - edge0))
+        return normalized * normalized * (3 - 2 * normalized)
+      }
+      const CONTRAST_PIVOT_PERCEPTUAL = linearChannelToSrgb(0.18)
+      const SHADOW_MASK_UPPER = 0.55
+      const HIGHLIGHT_MASK_LOWER = 0.45
 
-      function applyReferenceGrade(r8, g8, b8, values) {
+      const xyToXyz = (coordX, coordY) => [coordX / coordY, 1, (1 - coordX - coordY) / coordY]
+      const xyToUv = (coordX, coordY) => {
+        const denom = -2 * coordX + 12 * coordY + 3
+        return [(4 * coordX) / denom, (6 * coordY) / denom]
+      }
+      const uvToXy = (coordU, coordV) => {
+        const denom = 2 * coordU - 8 * coordV + 4
+        return [(3 * coordU) / denom, (2 * coordV) / denom]
+      }
+      const multiplyMat3 = (left, right) => [
+        left[0] * right[0] + left[1] * right[3] + left[2] * right[6],
+        left[0] * right[1] + left[1] * right[4] + left[2] * right[7],
+        left[0] * right[2] + left[1] * right[5] + left[2] * right[8],
+        left[3] * right[0] + left[4] * right[3] + left[5] * right[6],
+        left[3] * right[1] + left[4] * right[4] + left[5] * right[7],
+        left[3] * right[2] + left[4] * right[5] + left[5] * right[8],
+        left[6] * right[0] + left[7] * right[3] + left[8] * right[6],
+        left[6] * right[1] + left[7] * right[4] + left[8] * right[7],
+        left[6] * right[2] + left[7] * right[5] + left[8] * right[8],
+      ]
+      const multiplyMat3Vec3 = (matrix, vector) => [
+        matrix[0] * vector[0] + matrix[1] * vector[1] + matrix[2] * vector[2],
+        matrix[3] * vector[0] + matrix[4] * vector[1] + matrix[5] * vector[2],
+        matrix[6] * vector[0] + matrix[7] * vector[1] + matrix[8] * vector[2],
+      ]
+      const invertMat3 = (matrix) => {
+        const [m00, m01, m02, m10, m11, m12, m20, m21, m22] = matrix
+        const c00 = m11 * m22 - m12 * m21
+        const c01 = -(m10 * m22 - m12 * m20)
+        const c02 = m10 * m21 - m11 * m20
+        const c10 = -(m01 * m22 - m02 * m21)
+        const c11 = m00 * m22 - m02 * m20
+        const c12 = -(m00 * m21 - m01 * m20)
+        const c20 = m01 * m12 - m02 * m11
+        const c21 = -(m00 * m12 - m02 * m10)
+        const c22 = m00 * m11 - m01 * m10
+        const det = m00 * c00 + m01 * c01 + m02 * c02
+        return [c00, c10, c20, c01, c11, c21, c02, c12, c22].map(val => val / det)
+      }
+      const samplePlanckian = (kelvin) => {
+        const kelvinSq = kelvin * kelvin
+        const numU = 0.860117757 + 1.54118254e-4 * kelvin + 1.28641212e-7 * kelvinSq
+        const denU = 1 + 8.42420235e-4 * kelvin + 7.08145163e-7 * kelvinSq
+        const numV = 0.317398726 + 4.22806245e-5 * kelvin + 4.20481691e-8 * kelvinSq
+        const denV = 1 - 2.89741816e-5 * kelvin + 1.61456053e-7 * kelvinSq
+        const coordU = numU / denU
+        const coordV = numV / denV
+        const derivU = ((1.54118254e-4 + 2 * 1.28641212e-7 * kelvin) * denU - numU * (8.42420235e-4 + 2 * 7.08145163e-7 * kelvin)) / (denU * denU)
+        const derivV = ((4.22806245e-5 + 2 * 4.20481691e-8 * kelvin) * denV - numV * (-2.89741816e-5 + 2 * 1.61456053e-7 * kelvin)) / (denV * denV)
+        const length = Math.hypot(derivU, derivV)
+        return { coordU, coordV, normalU: derivV / length, normalV: -derivU / length }
+      }
+      const refWhiteXyz = xyToXyz(0.3127, 0.329)
+      const refPrimaries = [0.64 / 0.33, 0.3 / 0.6, 0.15 / 0.06, 1, 1, 1, 0.03 / 0.33, 0.1 / 0.6, 0.79 / 0.06]
+      const refScales = multiplyMat3Vec3(invertMat3(refPrimaries), refWhiteXyz)
+      const refRgbToXyz = [
+        refPrimaries[0] * refScales[0],
+        refPrimaries[1] * refScales[1],
+        refPrimaries[2] * refScales[2],
+        refPrimaries[3] * refScales[0],
+        refPrimaries[4] * refScales[1],
+        refPrimaries[5] * refScales[2],
+        refPrimaries[6] * refScales[0],
+        refPrimaries[7] * refScales[1],
+        refPrimaries[8] * refScales[2],
+      ]
+      const refXyzToRgb = invertMat3(refRgbToXyz)
+      const refBradford = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296]
+      const refRgbToLms = multiplyMat3(refBradford, refRgbToXyz)
+      const refLmsToRgb = multiplyMat3(refXyzToRgb, invertMat3(refBradford))
+      const refD65Lms = multiplyMat3Vec3(refBradford, refWhiteXyz)
+      const [refD65U, refD65V] = xyToUv(0.3127, 0.329)
+      let refAnchorKelvin = 6507
+      for (let iter = 0; iter < 12; iter++) {
+        const tangentDot = (tempKelvin) => {
+          const sample = samplePlanckian(tempKelvin)
+          return (sample.coordU - refD65U) * (-sample.normalV) + (sample.coordV - refD65V) * sample.normalU
+        }
+        const residual = tangentDot(refAnchorKelvin)
+        const slope = (tangentDot(refAnchorKelvin + 1e-4) - tangentDot(refAnchorKelvin - 1e-4)) / 2e-4
+        refAnchorKelvin -= residual / slope
+      }
+      const refAnchorSample = samplePlanckian(refAnchorKelvin)
+      const refAnchorMired = 1_000_000 / refAnchorKelvin
+      const refAnchorDuv = (refD65U - refAnchorSample.coordU) * refAnchorSample.normalU
+        + (refD65V - refAnchorSample.coordV) * refAnchorSample.normalV
+
+      function computeReferenceWhiteBalanceMatrix(colorTemp, hue) {
+        const mired = refAnchorMired + (colorTemp / 100) * 80
+        const kelvin = 1_000_000 / mired
+        const duv = refAnchorDuv - (hue / 100) * 0.02
+        const sample = samplePlanckian(kelvin)
+        const [targetX, targetY] = uvToXy(sample.coordU + duv * sample.normalU, sample.coordV + duv * sample.normalV)
+        const targetLms = multiplyMat3Vec3(refBradford, xyToXyz(targetX, targetY))
+        const diag = [
+          targetLms[0] / refD65Lms[0],
+          0,
+          0,
+          0,
+          targetLms[1] / refD65Lms[1],
+          0,
+          0,
+          0,
+          targetLms[2] / refD65Lms[2],
+        ]
+        return multiplyMat3(refLmsToRgb, multiplyMat3(diag, refRgbToLms))
+      }
+
+      function clampLinearShadowsRef(linearRgb) {
+        const minChannel = Math.min(linearRgb[0], linearRgb[1], linearRgb[2])
+        if (minChannel >= 0)
+          return linearRgb
+        const luma = linearLumaOf(linearRgb)
+        if (luma <= 0)
+          return [0, 0, 0]
+        const scale = luma / (luma - minChannel)
+        return linearRgb.map(channel => Math.max(0, luma + (channel - luma) * scale))
+      }
+
+      function protectLinearGamutRef(linearRgb) {
+        const minChannel = Math.min(linearRgb[0], linearRgb[1], linearRgb[2])
+        const maxChannel = Math.max(linearRgb[0], linearRgb[1], linearRgb[2])
+        if (minChannel >= 0 && maxChannel <= 1)
+          return linearRgb
+        const luma = linearLumaOf(linearRgb)
+        if (luma <= 0)
+          return [0, 0, 0]
+        if (luma >= 1)
+          return [1, 1, 1]
+        const shadowScale = minChannel < 0 ? luma / (luma - minChannel) : 1
+        const highlightScale = maxChannel > 1 ? (1 - luma) / (maxChannel - luma) : 1
+        const scale = Math.min(shadowScale, highlightScale)
+        return linearRgb.map(channel => clamp01(luma + (channel - luma) * scale))
+      }
+
+      function applyContrastRef(linearRgb, slope) {
+        const luma = linearLumaOf(linearRgb)
+        if (luma <= 1e-6)
+          return linearRgb.map(channel => channel / slope)
+        if (luma >= 1) {
+          const scale = (1 + (luma - 1) / slope) / luma
+          return linearRgb.map(channel => channel * scale)
+        }
+        const perceptual = linearChannelToSrgb(luma)
+        let outPerceptual
+        if (perceptual < CONTRAST_PIVOT_PERCEPTUAL) {
+          const normalized = perceptual / CONTRAST_PIVOT_PERCEPTUAL
+          outPerceptual = CONTRAST_PIVOT_PERCEPTUAL * (normalized / (slope + (1 - slope) * normalized))
+        }
+        else {
+          const inverted = (1 - perceptual) / (1 - CONTRAST_PIVOT_PERCEPTUAL)
+          outPerceptual = 1 - (1 - CONTRAST_PIVOT_PERCEPTUAL) * (inverted / (slope + (1 - slope) * inverted))
+        }
+        const scale = srgbChannelToLinear(outPerceptual) / luma
+        return linearRgb.map(channel => channel * scale)
+      }
+
+      function applyToneZonesRef(linearRgb, highlightsEv, shadowsEv) {
+        const luma = Math.max(0, linearLumaOf(linearRgb))
+        const perceptual = clamp01(linearChannelToSrgb(luma))
+        const shadowWeight = 1 - smoothstep(0, SHADOW_MASK_UPPER, perceptual)
+        const highlightWeight = smoothstep(HIGHLIGHT_MASK_LOWER, 1, perceptual)
+        const scale = 2 ** (shadowsEv * shadowWeight + highlightsEv * highlightWeight)
+        return linearRgb.map(channel => channel * scale)
+      }
+
+      function applyReferenceGrade(r8, g8, b8, values, matchMac709 = false) {
         let r = r8 / 255
         let g = g8 / 255
         let b = b8 / 255
+        const hasWhiteBalance = values.colorTemp !== 0 || values.hue !== 0
+        const hasLinearGrade = hasWhiteBalance
+          || values.brightness !== 0
+          || values.contrast !== 0
+          || values.highlights !== 0
+          || values.shadows !== 0
+          || values.saturation !== 0
+        const hasPointGrade = hasLinearGrade || values.skinWhitening > 0
 
-        if (values.brightness !== 0) {
-          const v = values.brightness / 100
-          const a = Math.abs(v)
-          const gain = v > 0 ? 1 + a * 0.45 : 1 - a * 0.45
-          const gamma = v > 0 ? Math.max(0.3, 1 - a * 0.4) : Math.min(2.0, 1 + a * 0.4)
-          const lift = v > 0 ? -a * 0.05 : -a * 0.01
-          r = clamp01(gain * safePow(r, gamma) + lift)
-          g = clamp01(gain * safePow(g, gamma) + lift)
-          b = clamp01(gain * safePow(b, gamma) + lift)
+        if (!hasPointGrade) {
+          if (!matchMac709)
+            return [r8, g8, b8]
+          return [r, g, b].map(channel => Math.round(clamp01(linearChannelToSrgb(safePow(channel, 1.961))) * 255))
         }
 
-        if (values.contrast !== 0) {
-          const v = values.contrast / 100
-          const slope = v > 0 ? Math.min(2.5, 1 + v * 0.8) : Math.max(0.2, 1 + v * 0.6)
-          const intercept = v > 0 ? Math.max(-0.5, (1 - slope) * 0.5) : Math.min(0.4, (1 - slope) * 0.5)
-          r = clamp01(r * slope + intercept)
-          g = clamp01(g * slope + intercept)
-          b = clamp01(b * slope + intercept)
-        }
+        if (hasLinearGrade) {
+          let linearRgb = matchMac709
+            ? [safePow(r, 1.961), safePow(g, 1.961), safePow(b, 1.961)]
+            : [srgbChannelToLinear(r), srgbChannelToLinear(g), srgbChannelToLinear(b)]
 
-        if (values.highlights !== 0) {
-          const delta = (values.highlights / 100) * 0.2
-          const adjust = c => c > 0.2 ? clamp01(c + (((c - 0.2) * 1.5) ** 1.5) * delta) : c
-          r = adjust(r)
-          g = adjust(g)
-          b = adjust(b)
-        }
-
-        if (values.shadows !== 0) {
-          const delta = (values.shadows / 100) * 0.15
-          const adjust = c => c < 0.5 ? clamp01(c + ((1 - 2 * c) ** 1.2) * delta) : c
-          r = adjust(r)
-          g = adjust(g)
-          b = adjust(b)
-        }
-
-        if (values.colorTemp !== 0) {
-          const v = values.colorTemp / 100
-          const intensity = Math.abs(v) * 0.3
-          let rGain = v > 0 ? 1 + intensity * 0.8 : 1 - intensity * 0.4
-          let gGain = v > 0 ? 1 + intensity * 0.3 : 1 - intensity * 0.1
-          let bGain = v > 0 ? 1 - intensity * 0.6 : 1 + intensity * 0.6
-          const comp = 1 / (0.2126 * rGain + 0.7152 * gGain + 0.0722 * bGain)
-          rGain = Math.max(0.5, Math.min(2.0, rGain * comp))
-          gGain = Math.max(0.5, Math.min(2.0, gGain * comp))
-          bGain = Math.max(0.5, Math.min(2.0, bGain * comp))
-          r = clamp01(r * rGain)
-          g = clamp01(g * gGain)
-          b = clamp01(b * bGain)
-        }
-
-        if (values.hue !== 0) {
-          const v = values.hue / 100
-          const intensity = Math.abs(v) * 0.4
-          if (v > 0) {
-            r = clamp01(r * (1 + intensity * 0.12) + intensity * 0.01)
-            g = clamp01(g * (1 - intensity * 0.08) - intensity * 0.015)
-            b = clamp01(b * (1 + intensity * 0.06) + intensity * 0.005)
+          if (hasWhiteBalance) {
+            const wbMatrix = computeReferenceWhiteBalanceMatrix(values.colorTemp, values.hue)
+            linearRgb = clampLinearShadowsRef(multiplyMat3Vec3(wbMatrix, linearRgb))
           }
-          else {
-            r = clamp01(r * (1 - intensity * 0.1) - intensity * 0.01)
-            g = clamp01(g * (1 + intensity * 0.08) + intensity * 0.01)
-            b = clamp01(b * (1 - intensity * 0.05) - intensity * 0.005)
-          }
-        }
 
-        if (values.saturation !== 0) {
-          const v = values.saturation / 100
-          const mult = Math.max(0.05, Math.min(2.2, v > 0 ? 1 + Math.sqrt(v) * 0.8 : 1 + v * 0.9))
-          const rCoeff = 0.2126 * (1 - mult)
-          const gCoeff = 0.7152 * (1 - mult)
-          const bCoeff = 0.0722 * (1 - mult)
-          const protection = mult > 1.3 ? 1 - (mult - 1.3) * 0.1 : 1
-          const offset = (mult - 1) * 0.001
-          const nextR = clamp01((rCoeff + mult) * protection * r + gCoeff * protection * g + bCoeff * b + offset)
-          const nextG = clamp01(rCoeff * r + (gCoeff + mult) * g + bCoeff * b + offset)
-          const nextB = clamp01(rCoeff * r + gCoeff * g + (bCoeff + mult) * b + offset)
-          r = nextR
-          g = nextG
-          b = nextB
+          if (values.brightness !== 0) {
+            const exposureScale = 2 ** ((values.brightness / 100) * 1.2)
+            linearRgb = linearRgb.map(channel => channel * exposureScale)
+          }
+
+          if (values.contrast !== 0) {
+            const contrastSlope = 2 ** (values.contrast / 100)
+            linearRgb = applyContrastRef(linearRgb, contrastSlope)
+          }
+
+          if (values.highlights !== 0 || values.shadows !== 0) {
+            const highlightsEv = (values.highlights / 100) * 1.0
+            const shadowsEv = (values.shadows / 100) * 1.8
+            linearRgb = applyToneZonesRef(linearRgb, highlightsEv, shadowsEv)
+          }
+
+          if (values.saturation !== 0) {
+            const saturation = 1 + values.saturation / 100
+            const luma = linearLumaOf(linearRgb)
+            linearRgb = linearRgb.map(channel => luma + (channel - luma) * saturation)
+          }
+
+          const protectedLinear = protectLinearGamutRef(linearRgb)
+          r = linearChannelToSrgb(protectedLinear[0])
+          g = linearChannelToSrgb(protectedLinear[1])
+          b = linearChannelToSrgb(protectedLinear[2])
+        }
+        else if (matchMac709) {
+          r = linearChannelToSrgb(safePow(r, 1.961))
+          g = linearChannelToSrgb(safePow(g, 1.961))
+          b = linearChannelToSrgb(safePow(b, 1.961))
         }
 
         if (values.skinWhitening > 0) {
           const intensity = values.skinWhitening / 100
           const midtoneGamma = Math.max(0.8, 1 - intensity * 0.15 * (values.skinRange / 100))
           const midtoneGain = 1 + intensity * 0.05
-          r = clamp01(midtoneGain * safePow(r, midtoneGamma))
-          g = clamp01(midtoneGain * safePow(g, midtoneGamma))
-          b = clamp01(midtoneGain * safePow(b, midtoneGamma))
-          r = clamp01(r * (1 + intensity * 0.005))
-          g = clamp01(g * (1 - intensity * 0.008))
-          b = clamp01(b * (1 + intensity * 0.003))
+          r = Math.max(0, midtoneGain * safePow(r, midtoneGamma))
+          g = Math.max(0, midtoneGain * safePow(g, midtoneGamma))
+          b = Math.max(0, midtoneGain * safePow(b, midtoneGamma))
+          r = Math.max(0, r * (1 + intensity * 0.005))
+          g = Math.max(0, g * (1 - intensity * 0.008))
+          b = Math.max(0, b * (1 + intensity * 0.003))
+          if (Math.max(r, g, b) > 1) {
+            const protectedLinear = protectLinearGamutRef([
+              srgbChannelToLinear(r),
+              srgbChannelToLinear(g),
+              srgbChannelToLinear(b),
+            ])
+            r = linearChannelToSrgb(protectedLinear[0])
+            g = linearChannelToSrgb(protectedLinear[1])
+            b = linearChannelToSrgb(protectedLinear[2])
+          }
         }
 
-        return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)]
+        return [Math.round(clamp01(r) * 255), Math.round(clamp01(g) * 255), Math.round(clamp01(b) * 255)]
       }
 
       const surface = document.createElement('canvas')
@@ -223,12 +391,16 @@ async function main() {
           ['highlightsNeg', { ...DEFAULT_COLOR_GRADING, highlights: -80 }],
           ['shadowsPos', { ...DEFAULT_COLOR_GRADING, shadows: 80 }],
           ['shadowsNeg', { ...DEFAULT_COLOR_GRADING, shadows: -80 }],
+          ['shadowsHighlightsCombo', { ...DEFAULT_COLOR_GRADING, shadows: 100, highlights: -100 }],
           ['colorTempPos', { ...DEFAULT_COLOR_GRADING, colorTemp: 70 }],
           ['colorTempNeg', { ...DEFAULT_COLOR_GRADING, colorTemp: -70 }],
           ['huePos', { ...DEFAULT_COLOR_GRADING, hue: 70 }],
           ['hueNeg', { ...DEFAULT_COLOR_GRADING, hue: -70 }],
+          ['whiteBalanceCombined', { ...DEFAULT_COLOR_GRADING, colorTemp: 55, hue: -45 }],
+          ['wbHighlightRecovery', { ...DEFAULT_COLOR_GRADING, colorTemp: 70, highlights: -80 }],
           ['saturationPos', { ...DEFAULT_COLOR_GRADING, saturation: 80 }],
           ['saturationNeg', { ...DEFAULT_COLOR_GRADING, saturation: -80 }],
+          ['saturationMono', { ...DEFAULT_COLOR_GRADING, saturation: -100 }],
           ['skinWhitening', { ...DEFAULT_COLOR_GRADING, skinWhitening: 80, skinRange: 90 }],
           ['combined', {
             ...DEFAULT_COLOR_GRADING,
@@ -250,6 +422,15 @@ async function main() {
           const output = renderAndRead({ source: chart, width, height, colorGrade: grade })
           let maxError = 0
           let maxDelta = 0
+          let rampMonotonic = true
+          let prevRampLuma = -1
+          for (let x = 0; x < width; x++) {
+            const pixel = output.rgbAt(x, 32)
+            const luma = linearLumaOf(pixel.map(channel => srgbChannelToLinear(channel / 255)))
+            if (luma + 1e-6 < prevRampLuma)
+              rampMonotonic = false
+            prevRampLuma = luma
+          }
           for (let y = 0; y < height; y++) {
             for (let x = 0; x < width; x++) {
               const refOffset = 4 * (y * width + x)
@@ -267,8 +448,17 @@ async function main() {
           pointResults[name] = {
             maxError,
             maxDelta,
+            rampMonotonic,
             blackPixel: output.rgbAt(8, 96),
             whitePixel: output.rgbAt(40, 96),
+            pivotGray118: output.rgbAt(118, 32),
+            midGrayPixel: output.rgbAt(128, 32),
+            midGrayLinearLuma: linearLumaOf(output.rgbAt(128, 32).map(channel => srgbChannelToLinear(channel / 255))),
+            skinPatch: output.rgbAt(168, 96),
+            skinLinearLuma: linearLumaOf(output.rgbAt(168, 96).map(channel => srgbChannelToLinear(channel / 255))),
+            brightPatch: output.rgbAt(232, 96),
+            brightGray240: output.rgbAt(240, 32),
+            brightGray255: output.rgbAt(255, 32),
             liveFbos: liveFbos.size,
           }
         }
@@ -363,6 +553,43 @@ async function main() {
         const rec709 = { primaries: 'bt709', matrix: 'bt709', transfer: 'bt709', fullRange: false }
         const nv12 = new VideoFrame(nv12Bytes, { format: 'NV12', codedWidth: width, codedHeight: height, timestamp: 0, colorSpace: rec709 })
         closeables.push(nv12)
+
+        const macReferenceCanvas = new OffscreenCanvas(width, height).getContext('2d', { alpha: false, colorSpace: 'srgb' })
+        macReferenceCanvas.drawImage(nv12, 0, 0, width, height)
+        const macReferenceData = macReferenceCanvas.getImageData(0, 0, width, height).data
+        const macOverlayValues = {
+          ...DEFAULT_COLOR_GRADING,
+          brightness: 25,
+          contrast: 30,
+          highlights: -40,
+          shadows: 45,
+          colorTemp: 35,
+          hue: -30,
+          saturation: 50,
+        }
+        const macOverlayOut = renderAndRead({
+          source: nv12,
+          width,
+          height,
+          colorGrade: compileColorGrade(macOverlayValues),
+          matchMacVideoOverlay: true,
+        })
+        let macOverlayMaxError = 0
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const offset = 4 * (y * width + x)
+            const expected = applyReferenceGrade(
+              macReferenceData[offset],
+              macReferenceData[offset + 1],
+              macReferenceData[offset + 2],
+              macOverlayValues,
+              true,
+            )
+            const actual = macOverlayOut.rgbAt(x, y)
+            for (let c = 0; c < 3; c++)
+              macOverlayMaxError = Math.max(macOverlayMaxError, Math.abs(actual[c] - expected[c]))
+          }
+        }
 
         const combinedGrade = compileColorGrade({
           ...DEFAULT_COLOR_GRADING,
@@ -466,6 +693,7 @@ async function main() {
 
         return {
           pointResults,
+          macOverlayMaxError,
           sharpness: {
             fastPath: {
               liveFbos: fastSharpenFbos,
@@ -511,6 +739,86 @@ async function main() {
       if (name !== 'neutral' && name !== 'skinRangeOnly')
         assert(metrics.maxDelta > 0, `调色阶段 ${name} 未产生可见色彩变化`)
     }
+
+    const neutralMidGrayLuma = report.pointResults.neutral.midGrayLinearLuma
+    const neutralSkinLuma = report.pointResults.neutral.skinLinearLuma
+    for (const name of [
+      'brightnessPos',
+      'brightnessNeg',
+      'contrastPos',
+      'contrastNeg',
+      'highlightsPos',
+      'highlightsNeg',
+      'shadowsPos',
+      'shadowsNeg',
+      'shadowsHighlightsCombo',
+      'colorTempPos',
+      'colorTempNeg',
+      'huePos',
+      'hueNeg',
+      'whiteBalanceCombined',
+      'saturationPos',
+      'saturationNeg',
+      'saturationMono',
+    ]) {
+      const metrics = report.pointResults[name]
+      assert.deepEqual(metrics.blackPixel, [0, 0, 0], `线性调色阶段 ${name} 不得抬升纯黑电平`)
+      assert(metrics.rampMonotonic, `线性调色阶段 ${name} 灰阶输出必须保持单调递增`)
+    }
+    for (const name of [
+      'contrastPos',
+      'contrastNeg',
+      'shadowsPos',
+      'shadowsNeg',
+      'colorTempPos',
+      'colorTempNeg',
+      'huePos',
+      'hueNeg',
+      'whiteBalanceCombined',
+      'saturationPos',
+      'saturationNeg',
+      'saturationMono',
+    ]) {
+      assert.deepEqual(report.pointResults[name].whitePixel, [255, 255, 255], `线性调色阶段 ${name} 应保持纯白稳定`)
+    }
+    for (const name of ['contrastPos', 'contrastNeg']) {
+      const pivotDiff = Math.abs(report.pointResults[name].pivotGray118[0] - 118)
+      assert(pivotDiff <= 1, `对比度阶段 ${name} 应锚定 18% 中灰支点 (118 -> ${report.pointResults[name].pivotGray118[0]})`)
+    }
+    assert(
+      report.pointResults.contrastPos.brightPatch[0] < 255 && report.pointResults.contrastPos.brightPatch[2] < 255,
+      '正对比度 S 曲线不应将暖高光色块硬裁切至纯白',
+    )
+    for (const name of ['saturationPos', 'saturationNeg', 'saturationMono']) {
+      const metrics = report.pointResults[name]
+      assert.deepEqual(metrics.midGrayPixel, [128, 128, 128], `饱和度阶段 ${name} 不得偏离中性灰`)
+      assert(
+        Math.abs(metrics.skinLinearLuma - neutralSkinLuma) <= 0.01,
+        `饱和度阶段 ${name} 应保持肤色线性亮度恒定 (${metrics.skinLinearLuma} vs ${neutralSkinLuma})`,
+      )
+    }
+    assert.equal(
+      report.pointResults.saturationMono.skinPatch[0],
+      report.pointResults.saturationMono.skinPatch[1],
+      '饱和度 -100 应输出纯灰度 (R === G)',
+    )
+    assert.equal(
+      report.pointResults.saturationMono.skinPatch[1],
+      report.pointResults.saturationMono.skinPatch[2],
+      '饱和度 -100 应输出纯灰度 (G === B)',
+    )
+    assert(report.macOverlayMaxError <= 1, `macOS 1.961 融合线性调色误差超过 1 个色阶 (${report.macOverlayMaxError})`)
+    for (const name of ['colorTempPos', 'colorTempNeg', 'huePos', 'hueNeg', 'whiteBalanceCombined']) {
+      const metrics = report.pointResults[name]
+      assert(
+        Math.abs(metrics.midGrayLinearLuma - neutralMidGrayLuma) <= 0.01,
+        `白平衡阶段 ${name} 中性灰线性亮度漂移过大 (${metrics.midGrayLinearLuma} vs ${neutralMidGrayLuma})`,
+      )
+    }
+    assert(
+      report.pointResults.wbHighlightRecovery.brightGray255[0] > report.pointResults.wbHighlightRecovery.brightGray240[0],
+      '白平衡后保留高光余量时，降低高光应恢复 240 到 255 之间的红通道层次',
+    )
 
     const { fastPath, fboPath } = report.sharpness
     assert.equal(fastPath.liveFbos, 0, '纯锐化快速路径不应分配 FBO')
