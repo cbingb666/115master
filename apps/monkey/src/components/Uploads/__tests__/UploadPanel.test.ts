@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
-import { createModalService, ModalHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import UploadPanel from '../UploadPanel'
@@ -46,12 +46,12 @@ it.each(([
     onError: (error) => { throw error },
   })
   app = createApp({
-    render: () => h(ModalHost, { service }, {
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
       default: () => h(UploadWindow, { open: true }, { default: () => h(UploadPanel, {
         tasks: records.value,
         onClear: (value: ClearableTaskStatus) => records.value = records.value.filter(task => task.status !== value),
       }) }),
-    }),
+    })),
   })
   app.mount(host)
   await vi.waitFor(() => expect(document.querySelector('[role="tab"]')).not.toBeNull())
@@ -100,7 +100,7 @@ it('does not widen a repeated cancel confirmation to all tasks', async () => {
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
-  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks, onCancel: cancel }) }) })
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks, onCancel: cancel }) })) })
   app.mount(host)
   await nextTick()
 
@@ -126,7 +126,7 @@ it('shows the current name for the root in saved upload destinations', async () 
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
-  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) }) })
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) })) })
   app.mount(host)
   await nextTick()
 
@@ -162,7 +162,7 @@ it.each([
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
-  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) }) })
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(UploadPanel, { tasks }) })) })
   app.mount(host)
   await nextTick()
   const times = host.querySelectorAll('time')
@@ -170,4 +170,38 @@ it.each([
   expect(times[0].textContent?.trim()).toBe(expected)
   expect(times[0].getAttribute('datetime')).toBe(new Date(date).toISOString())
   expect(times[0].getAttribute('title')).toBe(`创建时间：${date.slice(0, 16).replace('T', ' ')}`)
+})
+
+it('opens failure details and keeps single-task retry and cancel separate', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const retry = vi.fn()
+  const cancel = vi.fn()
+  const task: UploadTask = { id: 'failed', batch: 'failed', name: '记录.txt', path: '记录.txt', target: '0', size: 32, directory: false, status: 'failed', completed: 0, speed: 0, error: '样本上传中断' }
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(UploadPanel, { tasks: [task], onRetry: retry, onCancel: cancel }))),
+  })
+  app.mount(host)
+  await nextTick()
+
+  expect(host.querySelector('[aria-label="重试失败任务"]')).toBeNull()
+  const row = host.querySelector('article')!
+  const failure = button(row, '失败')
+  failure.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="错误详情"]')?.textContent).toContain('样本上传中断'))
+  expect(retry).not.toHaveBeenCalled()
+  failure.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="错误详情"]')).toBeNull())
+
+  row.querySelector<HTMLButtonElement>('[aria-label="重试 记录.txt"]')!.click()
+  expect(retry).toHaveBeenCalledExactlyOnceWith('failed')
+  row.querySelector<HTMLButtonElement>('[aria-label="更多操作：记录.txt"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')?.textContent?.trim()).toBe('取消'))
+  expect(cancel).not.toHaveBeenCalled()
+  document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click()
+  expect(cancel).toHaveBeenCalledExactlyOnceWith('failed')
 })

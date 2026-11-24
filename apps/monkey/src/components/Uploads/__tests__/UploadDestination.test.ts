@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Component } from 'vue'
-import { createModalService, ModalHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
@@ -20,7 +20,7 @@ function hosted(component: Component) {
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
-  return createApp({ render: () => h(ModalHost, { service }, { default: () => h(component) }) })
+  return createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(component) })) })
 }
 
 it('accepts mixed files and folders through the same drop area and preserves their paths', async () => {
@@ -103,7 +103,9 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   }
   expect(host.textContent).toContain('本地来源不可用')
   expect(buttons.some(button => button.textContent?.trim() === '继续')).toBe(false)
-  buttons.find(button => button.textContent?.trim() === '取消')!.click()
+  host.querySelector<HTMLButtonElement>('[aria-label="更多操作：照片.jpg"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')?.textContent?.trim()).toBe('取消'))
+  document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click()
   expect(cancel).toHaveBeenCalledWith('photo')
 })
 

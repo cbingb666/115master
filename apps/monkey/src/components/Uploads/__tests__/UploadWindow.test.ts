@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ModalHost } from '@115master/ui'
+import { ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import UploadWindow from '../UploadWindow'
@@ -27,9 +27,9 @@ it('shows a visible upload title in the mobile dialog', async () => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   app = createApp({
-    render: () => h(ModalHost, null, {
+    render: () => h(PopupHost, () => h(ModalHost, null, {
       default: () => h(UploadWindow, { open: true }, { default: () => h('p', '上传内容') }),
-    }),
+    })),
   })
   app.mount(host)
   await nextTick()

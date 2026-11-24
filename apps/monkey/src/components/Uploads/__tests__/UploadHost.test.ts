@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { FileBrowserPathSelection } from '@/components/FileBroswer/useFileBrowserDialog'
 import type { UploadEntry, UploadTask } from '@/uploads/queue'
-import { createModalService, ModalHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -117,15 +117,19 @@ async function mount() {
   })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(ModalHost, { service }, { default: () => h(UploadHost) }) })
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(UploadHost) })) })
   app.use(router)
   app.mount(host)
-  await vi.waitFor(() => expect(button(document.body, '上传')).toBeDefined())
+  await vi.waitFor(() => expect(taskUploadButton()).not.toBeNull())
   return host
 }
 
+function taskUploadButton() {
+  return document.querySelector<HTMLButtonElement>('dialog[aria-label="上传任务中心"] button[aria-label="上传"]')
+}
+
 async function open() {
-  button(document.body, '上传').click()
+  taskUploadButton()!.click()
   await vi.waitFor(() => expect(dialog()).toBeDefined())
   return dialog()
 }
@@ -158,7 +162,7 @@ it('waits for confirmation and uploads the selected files to the latest chosen d
   expect(mocks.enqueue).not.toHaveBeenCalled()
 
   mocks.pick.mockResolvedValueOnce({ cid: '43', path: [
-    { cid: '0', name: '根目录', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+    { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
     { cid: '43', name: '归档', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
   ] })
   const target = dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：工作"]')
