@@ -36,16 +36,17 @@ export function getPlayerCandidates(
 
   const extension = source.extension.toLowerCase()
   const mp4 = ['mp4', 'mov'].includes(extension)
+  const mp4Supported = mp4 && MP4Plugin.MP4.isSupported()
   const av = AVPLAYER_ENABLED_EXTENSIONS.includes(extension)
   const applicable = (type: PlayerCoreType) => type === PlayerCoreType.Native
-    || (type === PlayerCoreType.Mp4 && mp4 && MP4Plugin.MP4.isSupported())
+    || (type === PlayerCoreType.Mp4 && mp4Supported)
     || (type === PlayerCoreType.AvPlayer && av)
   const first = override ?? preferred
   if (first !== 'auto' && applicable(first))
     add(source, first)
-  const defaults = mp4
-    ? [PlayerCoreType.Mp4, PlayerCoreType.Native]
-    : av ? [PlayerCoreType.AvPlayer] : [PlayerCoreType.Native]
+  const defaults = mp4Supported
+    ? [PlayerCoreType.Mp4, PlayerCoreType.AvPlayer, PlayerCoreType.Native]
+    : !mp4 && av ? [PlayerCoreType.AvPlayer] : [PlayerCoreType.Native]
   for (const type of defaults) {
     if (applicable(type))
       add(source, type)
