@@ -1,11 +1,12 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
-import { ActionMenu, Button, Empty, NavigationStack, Popup, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
+import { PAGINATION_LABELS } from '@/constants'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
 import { offlineTaskCategory as category } from './useOfflineTasks'
@@ -114,7 +115,6 @@ const OfflineTaskPanel = defineComponent({
     }, { immediate: true })
     const stale = computed(() => props.read.kind === 'error' && props.read.stale)
     const blocked = computed(() => props.busy || stale.value || (props.mutation.kind === 'error' && props.mutation.uncertain))
-    const batch = computed(() => items.value.filter(task => tab.value === 'completed' ? category(task) === 'completed' : tab.value === 'failed' && category(task) === 'failed'))
     const updating = computed(() => props.read.kind === 'loading' || props.mutation.kind === 'pending')
     const paginated = computed(() => {
       const page = snapshot.value
@@ -159,7 +159,7 @@ const OfflineTaskPanel = defineComponent({
         label: '移除任务',
         tone: 'destructive',
         disabled: blocked.value,
-        onSelect: () => remove([task]),
+        onSelect: () => remove(task),
       }]]
     })
 
@@ -204,27 +204,21 @@ const OfflineTaskPanel = defineComponent({
         emit('savePosition', { category: page.category, page: page.page, top: target.scrollTop })
     }, { flush: 'sync' })
 
-    async function remove(tasks: readonly OfflineTask[], batchRemoval = false) {
+    async function remove(task: OfflineTask) {
       const page = snapshot.value
-      if (!page || !tasks.length || blocked.value || confirming)
+      if (!page || blocked.value || confirming)
         return
-      const hashes = tasks.map(task => task.hash)
-      const incomplete = tasks.some(task => task.move !== 1)
       confirming = true
       try {
         const confirmed = await modal.confirm({
-          title: batchRemoval ? '移除本页任务' : '移除离线任务',
+          title: '移除离线任务',
           content: () => [
-            batchRemoval
-              ? h('p', `仅移除第 ${page.page} 页选定的 ${hashes.length} 条${page.category === 'completed' ? '下载成功' : '已失败'}的任务记录。`)
-              : (
-                  <p>
-                    确定移除“
-                    <bdi class="app-file-name-wrap">{tasks[0].name}</bdi>
-                    ”吗？
-                  </p>
-                ),
-            incomplete && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
+            <p>
+              确定移除“
+              <bdi class="app-file-name-wrap">{task.name}</bdi>
+              ”吗？
+            </p>,
+            task.move !== 1 && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
             h('p', { class: 'ui-text-muted mt-2 text-sm' }, '已保存到网盘的文件会保留。'),
           ],
           confirmText: '确认移除',
@@ -233,7 +227,7 @@ const OfflineTaskPanel = defineComponent({
           confirmOnEnter: false,
         })
         if (confirmed && !blocked.value)
-          await props.onRemove(page, hashes)
+          await props.onRemove(page, [task.hash])
       }
       finally {
         confirming = false
@@ -334,30 +328,6 @@ const OfflineTaskPanel = defineComponent({
             </div>
           </div>
         </article>
-      )
-    }
-
-    function pagination() {
-      const page = paginated.value
-      if (!page)
-        return null
-      const alongsideBatch = batch.value.length > 0 && page.pageCount !== null
-      const buttonClass = ['gap-1 sm:rounded-lg', alongsideBatch && 'max-sm:w-8 max-sm:p-0']
-      return (
-        <nav class={['flex flex-col gap-2', alongsideBatch ? 'mr-auto' : 'w-full']} aria-label="离线任务分页">
-          <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
-            <Button variant="ghost" size="sm" class={buttonClass} aria-label="上一页" disabled={props.busy || page.page <= 1} onClick={() => props.onPage(page.page - 1)}>
-              <Icon name={I.LEFT} size="xs" aria-hidden="true" />
-              <span class={alongsideBatch && 'max-sm:hidden'}>上一页</span>
-            </Button>
-            <span class="ui-text-muted text-center text-xs whitespace-nowrap tabular-nums">{page.pageCount === null ? page.page : `${page.page} / ${page.pageCount}`}</span>
-            <Button variant="ghost" size="sm" class={buttonClass} aria-label="下一页" disabled={props.busy || page.pageCount === null || page.page >= page.pageCount} onClick={() => props.onPage(page.page + 1)}>
-              <span class={alongsideBatch && 'max-sm:hidden'}>下一页</span>
-              <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
-            </Button>
-          </div>
-          {page.pageCount === null && <p class="ui-text-muted text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
-        </nav>
       )
     }
 
@@ -473,20 +443,24 @@ const OfflineTaskPanel = defineComponent({
                     )}
               </section>
             ),
-            actions: paginated.value || batch.value.length
-              ? () => (
-                  <>
-                    {pagination()}
-                    {!paginated.value && !!batch.value.length && snapshot.value?.count !== null && (
-                      <span class="ui-text-muted mr-auto text-xs tabular-nums">{`共 ${snapshot.value?.count ?? items.value.length} 条记录`}</span>
-                    )}
-                    {!!batch.value.length && (
-                      <Button variant="ghost" color="error" size="sm" class="ui-text-error shrink-0 px-2 sm:rounded-lg" disabled={blocked.value} onClick={() => remove(batch.value, true)}>
-                        {tab.value === 'completed' ? '移除本页成功任务' : '移除本页已失败任务'}
-                      </Button>
-                    )}
-                  </>
-                )
+            actions: paginated.value
+              ? () => {
+                  const page = paginated.value
+                  return page && (
+                    <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="离线任务分页">
+                      <Pagination
+                        compact
+                        size="sm"
+                        currentPage={page.page}
+                        pageCount={page.pageCount}
+                        labels={PAGINATION_LABELS}
+                        disabled={props.busy || updating.value}
+                        onCurrentPageChange={props.onPage}
+                      />
+                      {page.pageCount === null && <p class="ui-text-muted text-center text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
+                    </nav>
+                  )
+                }
               : undefined,
           }}
         </NavigationStack>

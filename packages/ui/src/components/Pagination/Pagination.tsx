@@ -23,19 +23,19 @@ const props = {
     type: Number,
     required: true,
   },
-  currentPageSize: {
-    type: Number,
-    required: true,
-  },
+  currentPageSize: Number,
   pageSizeOptions: {
     type: Array as PropType<readonly number[]>,
     default: () => [],
   },
   onCurrentPageSizeChange: Function as PropType<(size: number) => void>,
-  total: {
-    type: Number,
-    required: true,
+  total: Number,
+  pageCount: {
+    type: Number as PropType<number | null>,
+    default: undefined,
   },
+  compact: Boolean,
+  disabled: Boolean,
   size: {
     type: String as PropType<PaginationSize>,
     default: 'md',
@@ -90,39 +90,46 @@ export const Pagination = defineComponent({
     const jump = ref('')
     const jumpFocused = ref(false)
     const pageSizes = computed(() => [...new Set([props.currentPageSize, ...props.pageSizeOptions])]
-      .filter(size => Number.isInteger(size) && size > 0)
+      .filter((size): size is number => size !== undefined && Number.isInteger(size) && size > 0)
       .sort((a, b) => a - b))
 
     watch(() => props.currentPage, () => {
       jump.value = ''
     })
 
-    const count = computed(() => props.currentPageSize > 0
-      ? Math.max(1, Math.ceil(Math.max(0, props.total) / props.currentPageSize))
-      : 1)
-    const first = computed(() => props.currentPage <= 1)
-    const last = computed(() => props.currentPage >= count.value)
+    const count = computed(() => {
+      if (props.pageCount !== undefined)
+        return props.pageCount
+
+      const pageSize = props.currentPageSize ?? 0
+      return pageSize > 0 ? Math.max(1, Math.ceil(Math.max(0, props.total ?? 0) / pageSize)) : 1
+    })
     const pages = computed<VisiblePage[]>(() => {
-      if (count.value <= 7)
-        return range(1, count.value)
+      const total = count.value
+      if (total === null)
+        return []
+      if (total <= 7)
+        return range(1, total)
 
       if (props.currentPage <= 4)
-        return [...range(1, 5), 'ellipsis', count.value]
+        return [...range(1, 5), 'ellipsis', total]
 
-      if (props.currentPage >= count.value - 3)
-        return [1, 'ellipsis', ...range(count.value - 4, count.value)]
+      if (props.currentPage >= total - 3)
+        return [1, 'ellipsis', ...range(total - 4, total)]
 
       return [
         1,
         'ellipsis',
         ...range(props.currentPage - 1, props.currentPage + 1),
         'ellipsis',
-        count.value,
+        total,
       ]
     })
 
     function input(event: Event) {
-      const element = event.target as HTMLInputElement
+      const element = event.target
+      if (props.disabled || !(element instanceof HTMLInputElement))
+        return
       const value = element.value.replace(/\D/g, '')
       element.value = value
       jump.value = value
@@ -131,23 +138,30 @@ export const Pagination = defineComponent({
     function submit() {
       const page = Number(jump.value)
 
-      if (page < 1 || page > count.value || page === props.currentPage) {
-        jump.value = ''
-        return
-      }
-
-      props.onCurrentPageChange(page)
       jump.value = ''
+      if (count.value !== null && page !== props.currentPage)
+        changePage(page)
+    }
+
+    function changePage(page: number) {
+      const last = count.value ?? props.currentPage - 1
+      if (!props.disabled && page >= 1 && page <= last)
+        props.onCurrentPageChange(page)
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.key === 'Enter')
-        submit()
+      if (event.key !== 'Enter' || !(event.currentTarget instanceof HTMLInputElement))
+        return
+
+      event.preventDefault()
+      submit()
+      event.currentTarget.blur()
     }
 
     return () => {
       const small = props.size === 'sm'
       const solid = props.variant === 'solid'
+      const compactOnly = props.compact || count.value === null
       const showPageSize = props.pageSizeOptions.length > 0 && !!props.onCurrentPageSizeChange
       const button = 'ui-pagination__button'
       const labels = {
@@ -161,7 +175,8 @@ export const Pagination = defineComponent({
       if (showPageSize && !props.labels.pageSize?.trim())
         throw new Error('Pagination requires a non-empty page size label when the selector is enabled.')
 
-      const jumpInput = (mobile = false) => (
+      const pageSummary = props.compact ? `${props.currentPage} / ${count.value}` : `${props.currentPage}/${count.value}`
+      const jumpInput = (compact = false) => (
         <Input
           size={props.size}
           shape="pill"
@@ -170,17 +185,41 @@ export const Pagination = defineComponent({
           pattern="[0-9]*"
           class={[
             'ui-pagination__jump',
-            mobile && 'ui-pagination__jump-mobile',
+            compact && 'ui-pagination__jump-mobile',
+            props.compact && 'ui-pagination__jump-forced',
           ]}
           aria-label={labels.jumpToPage}
-          placeholder={jumpFocused.value ? '' : mobile ? `${props.currentPage}/${count.value}` : '…'}
+          placeholder={jumpFocused.value && !props.disabled ? '' : compact ? pageSummary : '…'}
+          disabled={props.disabled}
           value={jump.value}
           onInput={input}
           onKeydown={keydown}
           onFocus={() => { jumpFocused.value = true }}
-          onBlur={() => { jumpFocused.value = false }}
+          onBlur={() => {
+            jumpFocused.value = false
+            if (props.compact)
+              jump.value = ''
+          }}
         />
       )
+
+      function step(direction: -1 | 1) {
+        const next = direction === 1
+        const target = props.currentPage + direction
+        return (
+          <Button
+            variant="ghost"
+            size={props.size}
+            shape="circle"
+            class={button}
+            disabled={props.disabled || (next ? count.value === null || target > count.value : target < 1)}
+            aria-label={next ? labels.nextPage : labels.previousPage}
+            onClick={() => changePage(target)}
+          >
+            {chevron(next)}
+          </Button>
+        )
+      }
 
       return (
         <div
@@ -192,101 +231,62 @@ export const Pagination = defineComponent({
             small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
             solid ? 'rounded-2xl bg-base-200 p-1' : small ? 'p-0' : 'p-1.5',
           ]}
-          style={{ '--ui-pagination-digits': String(count.value).length }}
+          style={{ '--ui-pagination-digits': String(count.value ?? props.currentPage).length }}
           data-ui-pagination=""
         >
           <div
             class={[
               'ui-pagination__compact flex items-center gap-1',
-              small ? 'lg:hidden' : 'md:hidden',
+              !compactOnly && (small ? 'lg:hidden' : 'md:hidden'),
             ]}
           >
-            <Button
-              variant="ghost"
-              size={props.size}
-              shape="circle"
-              class={button}
-              disabled={first.value}
-              aria-label={labels.previousPage}
-              onClick={() => props.onCurrentPageChange(props.currentPage - 1)}
-            >
-              {chevron()}
-            </Button>
-
-            {jumpInput(true)}
-
-            <Button
-              variant="ghost"
-              size={props.size}
-              shape="circle"
-              class={button}
-              disabled={last.value}
-              aria-label={labels.nextPage}
-              onClick={() => props.onCurrentPageChange(props.currentPage + 1)}
-            >
-              {chevron(true)}
-            </Button>
+            {step(-1)}
+            {count.value === null ? <span class="ui-text-muted min-w-16 text-center" aria-current="page">{props.currentPage}</span> : jumpInput(true)}
+            {step(1)}
           </div>
 
-          <div
-            class={[
-              'hidden items-center gap-1',
-              small ? 'lg:flex' : 'md:flex',
-            ]}
-          >
-            <Button
-              variant="ghost"
-              size={props.size}
-              shape="circle"
-              class={button}
-              disabled={first.value}
-              aria-label={labels.previousPage}
-              onClick={() => props.onCurrentPageChange(props.currentPage - 1)}
+          {!compactOnly && (
+            <div
+              class={[
+                'hidden items-center gap-1',
+                small ? 'lg:flex' : 'md:flex',
+              ]}
             >
-              {chevron()}
-            </Button>
+              {step(-1)}
 
-            {pages.value.map((page, index) => {
-              if (page === 'ellipsis') {
-                const lastEllipsis = pages.value.lastIndexOf('ellipsis') === index
+              {pages.value.map((page, index) => {
+                if (page === 'ellipsis') {
+                  const lastEllipsis = pages.value.lastIndexOf('ellipsis') === index
 
-                return lastEllipsis
-                  ? jumpInput()
-                  : (
-                      <span class={['ui-text-muted flex items-center justify-center', small ? 'size-8' : 'size-10']} aria-hidden="true">
-                        …
-                      </span>
-                    )
-              }
+                  return lastEllipsis
+                    ? jumpInput()
+                    : (
+                        <span class={['ui-text-muted flex items-center justify-center', small ? 'size-8' : 'size-10']} aria-hidden="true">
+                          …
+                        </span>
+                      )
+                }
 
-              const active = page === props.currentPage
+                const active = page === props.currentPage
 
-              return (
-                <Button
-                  variant="ghost"
-                  size={props.size}
-                  shape="circle"
-                  class={button}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => props.onCurrentPageChange(page)}
-                >
-                  {page}
-                </Button>
-              )
-            })}
+                return (
+                  <Button
+                    variant="ghost"
+                    size={props.size}
+                    shape="circle"
+                    class={button}
+                    aria-current={active ? 'page' : undefined}
+                    disabled={props.disabled}
+                    onClick={() => changePage(page)}
+                  >
+                    {page}
+                  </Button>
+                )
+              })}
 
-            <Button
-              variant="ghost"
-              size={props.size}
-              shape="circle"
-              class={button}
-              disabled={last.value}
-              aria-label={labels.nextPage}
-              onClick={() => props.onCurrentPageChange(props.currentPage + 1)}
-            >
-              {chevron(true)}
-            </Button>
-          </div>
+              {step(1)}
+            </div>
+          )}
           {showPageSize && (
             <div class="flex shrink-0 items-center gap-2">
               <span class="ui-pagination__divider" aria-hidden="true" />
@@ -295,8 +295,11 @@ export const Pagination = defineComponent({
                   class="ui-pagination__size"
                   aria-label={props.labels.pageSize}
                   value={props.currentPageSize}
+                  disabled={props.disabled}
                   onChange={(event) => {
-                    const size = Number((event.target as HTMLSelectElement).value)
+                    if (props.disabled || !(event.target instanceof HTMLSelectElement))
+                      return
+                    const size = Number(event.target.value)
                     if (size !== props.currentPageSize && pageSizes.value.includes(size))
                       props.onCurrentPageSizeChange?.(size)
                   }}

@@ -56,6 +56,13 @@
     width: max(calc(var(--ui-pagination-control-size) * 2), calc((var(--ui-pagination-digits) * 2 + 1) * 1ch + 1.5rem));
   }
 
+  .ui-pagination__jump-forced {
+    width: max(calc(var(--ui-pagination-control-size) * 2), calc((var(--ui-pagination-digits) * 2 + 3) * 1ch + 1.5rem));
+    border-radius: var(--radius-field);
+    background-color: var(--ui-field-surface);
+    box-shadow: inset 0 0 0 var(--border) var(--ui-field-border);
+  }
+
   .ui-pagination__jump:focus-within,
   .ui-pagination__size:is(:focus, :open) {
     background-color: var(--ui-pagination-hover);

@@ -3,7 +3,7 @@ import type {
   PaginationProps,
 } from '@115master/ui'
 import { Pagination, Pill } from '@115master/ui'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
@@ -38,7 +38,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Pagination 是受控的响应式页码导航，适合分页数据集。组件根据调用方提供的总条目数和每页数量计算页数，并通过回调报告页码变更。',
+          'Pagination 是受控的响应式页码导航。默认根据总条目数和每页数量计算页数，也可通过 pageCount 传入页数，或传入 null 表示页数未知。compact 固定使用紧凑布局。',
       },
     },
   },
@@ -166,6 +166,37 @@ export const Small = meta.story({
     total: 150,
     size: 'sm',
   },
+})
+
+export const Compact = meta.story({
+  name: '固定紧凑布局',
+  args: { compact: true, size: 'sm', currentPage: 2, pageCount: 12, onCurrentPageChange: fn() },
+})
+
+Compact.test('uses the supplied page count and keeps the jump field visible', async ({ args, canvasElement }) => {
+  const canvas = within(canvasElement)
+  const jump = canvas.getByRole('textbox', { name: 'Jump to page' })
+  await expect(jump).toHaveAttribute('placeholder', '2 / 12')
+  await expect(canvas.queryByRole('button', { current: 'page' })).toBeNull()
+  await userEvent.type(jump, '12{Enter}')
+  await expect(args.onCurrentPageChange).toHaveBeenCalledWith(12)
+})
+
+export const Disabled = Compact.extend({
+  name: '暂停分页操作',
+  args: {
+    disabled: true,
+    pageSizeOptions: [30, 50],
+    onCurrentPageSizeChange: fn(),
+  },
+})
+
+Disabled.test('disables the arrows, jump field and page size selector', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  await expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await expect(canvas.getByRole('textbox', { name: 'Jump to page' })).toBeDisabled()
+  await expect(canvas.getByRole('combobox', { name: 'Items per page' })).toBeDisabled()
 })
 
 export const Behavior = meta.story({

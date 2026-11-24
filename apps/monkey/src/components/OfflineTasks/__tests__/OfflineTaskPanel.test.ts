@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import type { OfflineCategory, OfflineMutation, OfflineTask } from '../useOfflineTasks'
+import type { OfflineCategory, OfflinePage, OfflineTask } from '../useOfflineTasks'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
-import { getByRole, queryByRole } from '@testing-library/dom'
+import { findByRole, fireEvent, getByRole, queryByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import OfflineTaskPanel from '../OfflineTaskPanel'
@@ -31,7 +31,7 @@ const sampleTask: OfflineTask = {
   displayPercent: null,
 }
 
-function mountTask(task: OfflineTask, category: OfflineCategory, mutation: OfflineMutation = { kind: 'idle' }) {
+function mountTask(task: OfflineTask, category: OfflineCategory, props: Partial<InstanceType<typeof OfflineTaskPanel>['$props']> = {}) {
   const host = document.createElement('div')
   document.body.append(host)
   const service = createModalService({
@@ -42,12 +42,13 @@ function mountTask(task: OfflineTask, category: OfflineCategory, mutation: Offli
     render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(OfflineTaskPanel, {
       category,
       read: { kind: 'ready', page: { category, page: 1, pageCount: 1, count: 1, tasks: [task] } },
-      mutation,
+      mutation: { kind: 'idle' },
       onRefresh: async () => {},
       onPage: async () => {},
       onCategory: async () => {},
       onRemove: async () => true,
       onRetry: async () => true,
+      ...props,
     }))),
   })
   app.mount(host)
@@ -62,9 +63,11 @@ async function openFailure() {
 
 it('opens the failure and rejected retry in a popup from the status', async () => {
   const row = mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', {
-    kind: 'retry-rejected',
-    hash: sampleTask.hash,
-    message: '此任务无法重试',
+    mutation: {
+      kind: 'retry-rejected',
+      hash: sampleTask.hash,
+      message: '此任务无法重试',
+    },
   })
   expect(row?.textContent).not.toContain('此任务无法重试')
   const popup = await openFailure()
@@ -76,7 +79,9 @@ it('opens the failure and rejected retry in a popup from the status', async () =
 })
 
 it('offers to refresh when a retry result is unknown', () => {
-  mountTask(sampleTask, 'failed', { kind: 'error', uncertain: true, message: '无法确认重试结果' })
+  mountTask(sampleTask, 'failed', {
+    mutation: { kind: 'error', uncertain: true, message: '无法确认重试结果' },
+  })
 
   expect(getByRole(document.body, 'alert').textContent).toContain('无法确认重试结果')
   expect(getByRole(document.body, 'button', { name: '刷新任务列表' })).toBeTruthy()
@@ -162,18 +167,17 @@ it.each([
 })
 
 it.each([
-  { move: 1, message: '完成', removableAsCompleted: true, retry: false },
-  { move: 0, message: '转存待确认', removableAsCompleted: false, retry: false },
-  { move: 2, message: '部分转存', removableAsCompleted: false, retry: false },
-  { move: null, message: '转存待确认', removableAsCompleted: false, retry: false },
-  { move: 9, message: '转存待确认', removableAsCompleted: false, retry: false },
-  { move: -1, message: '网盘空间不足', removableAsCompleted: false, retry: true },
-])('handles the save result $move after the download stage ends', async ({ move, message, removableAsCompleted, retry }) => {
+  { move: 1, message: '完成', retry: false },
+  { move: 0, message: '转存待确认', retry: false },
+  { move: 2, message: '部分转存', retry: false },
+  { move: null, message: '转存待确认', retry: false },
+  { move: 9, message: '转存待确认', retry: false },
+  { move: -1, message: '网盘空间不足', retry: true },
+])('handles the save result $move after the download stage ends', async ({ move, message, retry }) => {
   const row = mountTask({ ...sampleTask, status: 2, move, displayStatus: 'finished', displayPercent: 100 }, 'completed')
 
   expect((move === -1 ? await openFailure() : row)?.textContent).toContain(message)
-  expect(row?.textContent?.includes('完成')).toBe(removableAsCompleted)
-  expect(document.body.textContent?.includes('移除本页成功任务')).toBe(removableAsCompleted)
+  expect(row?.textContent?.includes('完成')).toBe(move === 1)
   expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
   expect(row?.querySelector('progress')).toBeNull()
   expect(row?.textContent?.includes('部分转存')).toBe(move === 2)
@@ -201,4 +205,97 @@ it('keeps the partial save result visible on a failed task', () => {
   const retry = getByRole(document.body, 'button', { name: '重试' })
   expect(retry.textContent?.trim()).toBe('')
   expect(retry.querySelector('svg')).not.toBeNull()
+})
+
+const multiPage: OfflinePage = {
+  category: 'all',
+  page: 2,
+  pageCount: 4,
+  count: null,
+  tasks: [sampleTask],
+}
+
+function paginator() {
+  return within(getByRole(document.body, 'navigation', { name: '离线任务分页' }))
+}
+
+it('navigates known pages by arrow and Enter using the reported page count', () => {
+  const onPage = vi.fn(async () => {})
+  mountTask(sampleTask, 'all', { read: { kind: 'ready', page: multiPage }, onPage })
+  const nav = paginator()
+
+  fireEvent.click(nav.getByRole('button', { name: '上一页' }))
+  fireEvent.click(nav.getByRole('button', { name: '下一页' }))
+  const jump = nav.getByRole('textbox', { name: '跳转到页码' })
+  expect(jump.getAttribute('placeholder')).toBe('2 / 4')
+  expect(nav.queryByRole('combobox')).toBeNull()
+  fireEvent.input(jump, { target: { value: '4' } })
+  fireEvent.keyDown(jump, { key: 'Enter' })
+  expect(onPage.mock.calls).toEqual([[1], [3], [4]])
+})
+
+it('shows the current page and allows returning when the total page count is unknown', () => {
+  const onPage = vi.fn(async () => {})
+  mountTask(sampleTask, 'all', {
+    read: { kind: 'ready', page: { ...multiPage, pageCount: null } },
+    onPage,
+  })
+  const nav = paginator()
+  expect(nav.getByText('2')).toBeTruthy()
+  expect(nav.getByText('总页数暂不可用，暂不能跳转下一页。')).toBeTruthy()
+  expect(nav.queryByRole('textbox')).toBeNull()
+  const next = nav.getByRole('button', { name: '下一页' })
+  expect(next.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(next)
+  fireEvent.click(nav.getByRole('button', { name: '上一页' }))
+  expect(onPage.mock.calls).toEqual([[1]])
+})
+
+it.each([
+  { state: 'host busy', options: { busy: true } },
+  { state: 'loading', options: { read: { kind: 'loading', requestedPage: 3, previous: multiPage } } },
+  { state: 'pending mutation', options: { mutation: { kind: 'pending', hashes: [sampleTask.hash] } } },
+] as const)('disables the page controls while $state', ({ options }) => {
+  const onPage = vi.fn(async () => {})
+  mountTask(sampleTask, 'all', { read: { kind: 'ready', page: multiPage }, onPage, ...options })
+  const nav = paginator()
+  const previous = nav.getByRole('button', { name: '上一页' })
+  const next = nav.getByRole('button', { name: '下一页' })
+  const jump = nav.getByRole('textbox', { name: '跳转到页码' })
+  for (const control of [previous, next, jump])
+    expect(control.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(previous)
+  fireEvent.click(next)
+  fireEvent.input(jump, { target: { value: '4' } })
+  fireEvent.keyDown(jump, { key: 'Enter' })
+  expect(onPage).not.toHaveBeenCalled()
+})
+
+it.each([
+  { category: 'completed', task: { ...sampleTask, status: 2, move: 1 } },
+  { category: 'failed', task: sampleTask },
+] as const)('keeps single-task removal on a one-page $category result', async ({ category, task }) => {
+  document.elementFromPoint ??= () => null
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false
+  }
+  const onRemove = vi.fn(async () => true)
+  mountTask(task, category, { onRemove })
+  expect(queryByRole(document.body, 'navigation', { name: '离线任务分页' })).toBeNull()
+  expect(queryByRole(document.body, 'button', { name: /移除本页/ })).toBeNull()
+  expect(document.body.textContent).not.toContain('共 1 条记录')
+
+  fireEvent.click(getByRole(document.body, 'button', { name: `更多操作：${task.name}` }))
+  await nextTick()
+  fireEvent.click(getByRole(document.body, 'menuitem', { name: '移除任务' }))
+  const dialog = await findByRole(document.body, 'dialog', { name: '移除离线任务' })
+  expect(dialog.textContent).toContain(task.name)
+  expect(dialog.textContent).toContain('已保存到网盘的文件会保留。')
+  expect(dialog.textContent?.includes('尚未完整转存')).toBe(task.move !== 1)
+  expect(onRemove).not.toHaveBeenCalled()
+  fireEvent.click(getByRole(dialog, 'button', { name: '确认移除' }))
+  await vi.waitFor(() => expect(onRemove.mock.calls).toEqual([[expect.objectContaining({ category, page: 1 }), [task.hash]]]))
 })
