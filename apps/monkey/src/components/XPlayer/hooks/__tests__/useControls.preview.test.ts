@@ -12,7 +12,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each(['subtitles', 'videoEnhance'] as const)('%s 抽屉打开时保留播放器操作，关闭后恢复自动隐藏', async (panel) => {
+it.each(['subtitles', 'videoColor'] as const)('%s 抽屉打开时保留播放器操作，关闭后恢复自动隐藏', async (panel) => {
   vi.useFakeTimers()
   const panelOpen = ref(false)
   const host = document.createElement('div')
@@ -20,7 +20,7 @@ it.each(['subtitles', 'videoEnhance'] as const)('%s 抽屉打开时保留播放�
     refs: { rootRef: shallowRef(null) },
     rootPropsVm: { showPlaylist: ref(false) },
     subtitles: { panelOpen: panel === 'subtitles' ? panelOpen : ref(false) },
-    videoEnhance: { panelOpen: panel === 'videoEnhance' ? panelOpen : ref(false) },
+    videoColor: { panelOpen: panel === 'videoColor' ? panelOpen : ref(false) },
     modal: { active: ref(false) },
   } as unknown as PlayerContext
   let controls: ReturnType<typeof useControls>
@@ -51,7 +51,7 @@ it('字幕抽屉打开时不因计时或鼠标离开而隐藏，关闭后恢复�
     refs: { rootRef: shallowRef(host) },
     rootPropsVm: { showPlaylist: ref(false) },
     subtitles: { previewed: shallowRef(null), panelOpen: ref(false) },
-    videoEnhance: { panelOpen: ref(false) },
+    videoColor: { panelOpen: ref(false) },
     modal: { active: modalActive },
   } as unknown as PlayerContext
   let controls: ReturnType<typeof useControls>

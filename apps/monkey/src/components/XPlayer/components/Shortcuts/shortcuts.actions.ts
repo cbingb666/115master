@@ -3,7 +3,8 @@ import type {
   ActionMap,
 } from './shortcuts.types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { ENHANCE_CONFIGS } from '@/components/XPlayer/hooks/useVideoEnhance'
+import type { ColorGradingKey } from '@/components/XPlayer/videoColor'
+import { COLOR_GRADING_SPECS } from '@/components/XPlayer/videoColor'
 import {
   ACTION_GROUPS,
   ENHANCE_OFFSET,
@@ -397,38 +398,32 @@ const TRANSFORM_ACTION_MAP = withGroup({
 /** 基础颜色增强动作 */
 type _BaseEnhanceActionMap = Record<
   (
-    | `${keyof typeof ENHANCE_CONFIGS}Up`
-    | `${keyof typeof ENHANCE_CONFIGS}Down`
+    | `${ColorGradingKey}Up`
+    | `${ColorGradingKey}Down`
   ),
   Action
 >
-const _BASE_ENHANCE_COLOR_ACTION_MAP = Object.entries(ENHANCE_CONFIGS)
+const _BASE_ENHANCE_COLOR_ACTION_MAP = Object.entries(COLOR_GRADING_SPECS)
   .reduce<_BaseEnhanceActionMap>
   ((acc, [key, config]) => {
     const { name } = config
-    const paramKey = key as keyof typeof ENHANCE_CONFIGS
-    const showHud = (ctx: PlayerContext) => {
-      ctx.hud?.show({
-        title: name,
-        value: ctx.videoEnhance.enhanceParams.values[paramKey].value,
-      })
-    }
+    const paramKey = key as ColorGradingKey
     return {
       ...acc,
       [`${paramKey}Up`]: {
         name: `${name} +`,
         allowRepeat: true,
         keydown: (ctx) => {
-          ctx.videoEnhance.enhanceParams.values[paramKey].value += ENHANCE_OFFSET
-          showHud(ctx)
+          const value = ctx.videoColor.nudgeGrading(paramKey, ENHANCE_OFFSET)
+          ctx.hud?.show({ title: name, value })
         },
       } satisfies Action,
       [`${paramKey}Down`]: {
         name: `${name} -`,
         allowRepeat: true,
         keydown: (ctx) => {
-          ctx.videoEnhance.enhanceParams.values[paramKey].value -= ENHANCE_OFFSET
-          showHud(ctx)
+          const value = ctx.videoColor.nudgeGrading(paramKey, -ENHANCE_OFFSET)
+          ctx.hud?.show({ title: name, value })
         },
       } satisfies Action,
     }
@@ -442,7 +437,7 @@ const ENHANCE_COLOR_ACTION_MAP = withGroup({
   resetVideoEnhance: {
     name: '重置视频色彩',
     keydown: (ctx) => {
-      ctx.videoEnhance.enhanceParams.resetAll()
+      ctx.videoColor.reset()
       ctx.hud?.show({
         title: '重置视频色彩',
       })
@@ -455,8 +450,7 @@ const ENHANCE_COLOR_ACTION_MAP = withGroup({
   hdr: {
     name: '禁用HDR',
     keydown: (ctx) => {
-      ctx.videoEnhance.disabledHDR.value
-        = !ctx.videoEnhance.disabledHDR.value
+      ctx.videoColor.toggleDisabledHDR()
     },
   },
 } satisfies ActionMap, ACTION_GROUPS.ENHANCE)

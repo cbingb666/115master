@@ -13,7 +13,9 @@ import { summarize } from './regress-summary.mjs'
 const fixtureDir = dirname(fileURLToPath(import.meta.url))
 const app = resolve(fixtureDir, '../../..')
 const dataDir = join(fixtureDir, 'data.local')
-const production = join(app, 'src/components/XPlayer/videoBeauty')
+const videoColorRoot = join(app, 'src/components/XPlayer/videoColor')
+const engineDir = join(videoColorRoot, 'engine')
+const beautyDir = join(videoColorRoot, 'beauty')
 const wasmDir = dirname(fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision/vision_wasm_internal.wasm')))
 const origin = 'http://127.0.0.1:5279'
 const model = 'selfie_multiclass_256x256.tflite'
@@ -172,13 +174,15 @@ function baselineImports(baselineDir) {
       if (!importer?.startsWith(baselineDir + sep) || !source.startsWith('.'))
         return null
       const file = resolve(dirname(importer), extname(source) ? source : `${source}.ts`)
-      try {
-        await access(file)
-        return file
+      const fileName = basename(file)
+      for (const candidate of [file, resolve(engineDir, fileName), resolve(beautyDir, fileName)]) {
+        try {
+          await access(candidate)
+          return candidate
+        }
+        catch {}
       }
-      catch {
-        return resolve(production, basename(file))
-      }
+      return null
     },
   }
 }
@@ -228,12 +232,12 @@ async function main() {
   const names = input.renderer === 'both' ? ['baseline', 'candidate'] : [input.renderer]
   const baseline = resolve(input.baseline)
   const artifacts = new Map(await Promise.all([
-    ['analyzer', bundle(join(production, 'analyze.worker.ts'), 'iife')],
+    ['analyzer', bundle(join(beautyDir, 'analyze.worker.ts'), 'iife')],
     ['regress-browser', readFile(join(fixtureDir, 'regress-browser.mjs'), 'utf8')],
     ['regress-renderer', readFile(join(fixtureDir, 'regress-renderer.mjs'), 'utf8')],
     ...names.map(name => [name, name === 'baseline'
       ? bundle(baseline, 'es', [baselineImports(dirname(baseline))])
-      : bundle(join(production, 'renderBeauty.ts'), 'es')]),
+      : bundle(join(engineDir, 'index.ts'), 'es')]),
   ].map(async ([name, contents]) => [name, await contents])))
   const pngSlices = (input.png ?? '').split(',').flatMap(value => catalog.review_slices[value] ?? [])
   const observations = await loadObservations()

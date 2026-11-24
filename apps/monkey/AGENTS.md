@@ -30,5 +30,7 @@ Vue 3 + Vite + `vite-plugin-monkey` 用户脚本。代码使用 Vue SFC 与 TSX�
 
 | 规则 | 验证 |
 | --- | --- |
-| 美颜底图和局部效果使用同一显示色彩转换 | CI 运行 `node apps/monkey/dev/fixtures/video-beauty/regress-display.mjs`，可用引入不透明画布后的旧渲染器验证失败 |
+| 统一 WebGL2 视频色彩与美颜底图/局部效果使用同一显示色彩转换 | CI 运行 `node apps/monkey/dev/fixtures/video-beauty/regress-display.mjs`，可传入旧版渲染器验证失败 |
+| 引导滤波磨皮保留纹理与遮罩外原色 | CI 运行 `node apps/monkey/dev/fixtures/video-beauty/regress-smoothing.mjs` |
+| 10 项 WebGL2 调色、锐化与叠加美颜满足精度与 FBO 约束 | CI 运行 `node apps/monkey/dev/fixtures/video-beauty/regress-color.mjs` |
 | 涉及平台原生视频合成的结论以该平台实测为准 | 按[亮度验证流程](../../docs/development/video-beauty-samples.md#验证美颜开关前后的显示亮度)检查在用构建和 macOS Chrome Ultra 同一暂停帧 |

@@ -60,7 +60,7 @@ export function usePlayerCoreDecorator(usePlayerCore:
 
     const controller = new AbortController()
     const resume = ref(previous?.resume.value ?? !element.paused)
-    const frame = ctx.videoBeauty?.prepareSeekFrame(element, controller.signal)
+    const frame = ctx.videoColor?.prepareSeekFrame(element, controller.signal)
     cancelBeautySeek()
     if (!frame && !previous)
       return player.seek(time)

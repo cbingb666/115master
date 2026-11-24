@@ -1,8 +1,21 @@
+import type {
+  ActiveRenderMode,
+  BeautyGanStatus,
+  BeautySmoothingMode,
+  VideoColorStatus,
+} from '../videoColor'
 import { defineComponent } from 'vue'
 import { usePlayerContext } from '../hooks/usePlayerProvide'
-import { segmentationMaskColors } from '../videoBeauty/debugMaskColors'
+import { segmentationMaskColors } from '../videoColor'
 
 const timingBudgetMs = 33.3
+
+const activeModeLabels: Record<ActiveRenderMode, string> = {
+  'sdr-passthrough': 'SDR 直通',
+  'color-grading': '色彩调色',
+  'beauty-guided': '引导滤波',
+  'beauty-gan': 'GAN',
+}
 
 function formatNumber(value: number | undefined) {
   return value === undefined ? '—' : value.toFixed(1)
@@ -30,42 +43,64 @@ function timingBarColor(value: number | undefined) {
   return 'bg-error/80'
 }
 
+function resolveModeLabel(
+  status: VideoColorStatus,
+  beautySupported: boolean,
+  beautyEnabled: boolean,
+  beautyMode: BeautySmoothingMode,
+  ganStatus: BeautyGanStatus,
+): string {
+  if (beautySupported && beautyEnabled) {
+    if (beautyMode === 'gan') {
+      if (ganStatus === 'loading')
+        return 'GAN 加载中'
+      if (ganStatus === 'fallback')
+        return '引导滤波 · 回退'
+      return 'GAN'
+    }
+    return '引导滤波'
+  }
+  if (status.kind === 'active')
+    return activeModeLabels[status.mode]
+  return beautySupported ? '仅分割' : '原画直通'
+}
+
 export default defineComponent({
-  name: 'BeautyPerformanceOverlay',
+  name: 'VideoColorDebugOverlay',
 
   setup() {
-    const { videoBeauty } = usePlayerContext()
+    const { videoColor } = usePlayerContext()
 
     return () => {
-      if (!videoBeauty.supported.value || !videoBeauty.showMonitor.value)
+      const { beauty, debug } = videoColor
+      if (!debug.visible.value)
         return null
 
-      const stats = videoBeauty.performanceStats.value
-      const segmentation = videoBeauty.segmentationInfo.value
-      const unavailable = videoBeauty.status.value === 'unavailable'
-      const enabled = videoBeauty.enabled.value
-      const mode = videoBeauty.mode.value
-      const ganStatus = videoBeauty.ganStatus.value
-      const delegate = videoBeauty.delegate.value
-      const showGanMetrics = enabled && mode === 'gan' && ganStatus !== 'fallback'
+      const stats = debug.snapshot.value
+      const segmentation = debug.segmentationInfo.value
+      const status = videoColor.status.value
+      const beautySupported = beauty.supported.value
+      const beautyEnabled = beauty.enabled.value
+      const beautyMode = beauty.mode.value
+      const ganStatus = beauty.ganStatus.value
+      const delegate = beauty.delegate.value
+      const beautyUnavailable = beautySupported && beauty.status.value === 'unavailable'
+      const webglUnavailable = status.kind === 'unavailable'
+      const recovering = status.kind === 'recovering'
+      const statusUnavailable = webglUnavailable || (beautyEnabled && beautyUnavailable)
+      const showGanMetrics = beautySupported && beautyEnabled && beautyMode === 'gan' && ganStatus !== 'fallback'
 
-      const modeLabel = !enabled
-        ? '仅分割'
-        : mode === 'gan'
-          ? ganStatus === 'loading'
-            ? 'GAN 加载中'
-            : ganStatus === 'fallback'
-              ? '引导滤波 · 回退'
-              : 'GAN'
-          : '引导滤波'
+      const modeLabel = resolveModeLabel(status, beautySupported, beautyEnabled, beautyMode, ganStatus)
 
-      const statusMeta = unavailable
+      const statusMeta = statusUnavailable
         ? { label: '不可用', dotClass: 'status-error', textClass: 'text-error' }
-        : stats?.paused
-          ? { label: '已暂停', dotClass: 'bg-white/40', textClass: 'text-white/60' }
-          : stats?.playbackFps === undefined
-            ? { label: '采样中', dotClass: 'status-warning', textClass: 'text-warning' }
-            : { label: '运行中', dotClass: 'status-success', textClass: 'text-white/75' }
+        : recovering
+          ? { label: '恢复中', dotClass: 'status-warning', textClass: 'text-warning' }
+          : stats?.paused
+            ? { label: '已暂停', dotClass: 'bg-white/40', textClass: 'text-white/60' }
+            : stats?.playbackFps === undefined
+              ? { label: '采样中', dotClass: 'status-warning', textClass: 'text-warning' }
+              : { label: '运行中', dotClass: 'status-success', textClass: 'text-white/75' }
 
       const processedFpsClass = stats && stats.playbackFps !== undefined && stats.processedFps !== undefined && stats.playbackFps > 0
         ? stats.processedFps / stats.playbackFps < 0.6
@@ -82,7 +117,7 @@ export default defineComponent({
           : 'text-warning'
 
       const timings: Array<{ label: string, value: number | undefined }> = [
-        { label: '皮肤分割', value: stats?.segmentationMs ?? segmentation?.elapsedMs },
+        ...(beautySupported ? [{ label: '皮肤分割', value: stats?.segmentationMs ?? segmentation?.elapsedMs }] : []),
         { label: '渲染提交', value: stats?.submissionMs },
         ...(showGanMetrics
           ? [
@@ -93,7 +128,7 @@ export default defineComponent({
       ]
 
       const resolution = stats?.width && stats?.height ? `${stats.width} × ${stats.height}` : '—'
-      const sampling = !unavailable && !stats?.paused && stats?.playbackFps === undefined
+      const sampling = !statusUnavailable && !recovering && !stats?.paused && stats?.playbackFps === undefined
 
       return (
         <section
@@ -115,68 +150,75 @@ export default defineComponent({
                 <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white/80">
                   {modeLabel}
                 </span>
-                <span class={[
-                  'rounded px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium',
-                  delegate === 'CPU' ? 'bg-warning/15 text-warning' : 'bg-white/10 text-white/85',
-                ]}
-                >
-                  {delegate ?? '—'}
-                </span>
+                {beautySupported && (
+                  <span class={[
+                    'rounded px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium',
+                    delegate === 'CPU' ? 'bg-warning/15 text-warning' : 'bg-white/10 text-white/85',
+                  ]}
+                  >
+                    {delegate ?? '—'}
+                  </span>
+                )}
               </div>
             </div>
+            {status.kind === 'unavailable' && (
+              <p class="text-error mt-1.5 text-[11px]">{status.message}</p>
+            )}
           </header>
 
-          <div class="pb-2.5">
-            <div
-              class={[
-                'relative flex aspect-video max-h-[22vh] w-full items-center justify-center overflow-hidden rounded-lg border',
-                segmentation ? 'border-white/10 bg-black/40' : unavailable ? 'border-dashed border-white/10 bg-white/[0.03]' : 'border-white/10',
-              ]}
-            >
-              <canvas
-                ref={videoBeauty.segmentationCanvas}
-                aria-label="同帧原始分割预览"
-                class={segmentation ? 'block h-full w-full object-contain' : 'hidden'}
-              />
-              {segmentation
-                ? (
-                    <>
-                      <span class="absolute top-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white/85">
-                        语义分割
-                      </span>
-                      <span class="absolute top-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/85">
-                        {`${segmentation.mediaTime.toFixed(3)} s`}
-                      </span>
-                    </>
-                  )
-                : unavailable
+          {beautySupported && (
+            <div class="pb-2.5">
+              <div
+                class={[
+                  'relative flex aspect-video max-h-[22vh] w-full items-center justify-center overflow-hidden rounded-lg border',
+                  segmentation ? 'border-white/10 bg-black/40' : beautyUnavailable ? 'border-dashed border-white/10 bg-white/[0.03]' : 'border-white/10',
+                ]}
+              >
+                <canvas
+                  ref={debug.segmentationCanvas}
+                  aria-label="同帧原始分割预览"
+                  class={segmentation ? 'block h-full w-full object-contain' : 'hidden'}
+                />
+                {segmentation
                   ? (
-                      <p class="text-error px-3 text-center text-[11px] font-medium">
-                        当前画面无法分割
-                      </p>
+                      <>
+                        <span class="absolute top-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white/85">
+                          语义分割
+                        </span>
+                        <span class="absolute top-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/85">
+                          {`${segmentation.mediaTime.toFixed(3)} s`}
+                        </span>
+                      </>
                     )
-                  : (
-                      <div
-                        role="status"
-                        aria-label="等待分割结果"
-                        class="skeleton h-full w-full rounded-none"
-                      />
-                    )}
-            </div>
+                  : beautyUnavailable
+                    ? (
+                        <p class="text-error px-3 text-center text-[11px] font-medium">
+                          当前画面无法分割
+                        </p>
+                      )
+                    : (
+                        <div
+                          role="status"
+                          aria-label="等待分割结果"
+                          class="skeleton h-full w-full rounded-none"
+                        />
+                      )}
+              </div>
 
-            <ul aria-label="语义分割图例" class="mt-2 grid grid-cols-3 gap-x-2 gap-y-1">
-              {segmentationMaskColors.map(({ label, rgb }) => (
-                <li key={label} class="flex min-w-0 items-center gap-1.5 text-[10px] leading-3.5 text-white/75">
-                  <span
-                    aria-hidden="true"
-                    class="size-1.5 shrink-0 rounded-full ring-1 ring-white/20"
-                    style={{ backgroundColor: `rgb(${rgb.join(' ')})` }}
-                  />
-                  <span class="truncate">{label}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+              <ul aria-label="语义分割图例" class="mt-2 grid grid-cols-3 gap-x-2 gap-y-1">
+                {segmentationMaskColors.map(({ label, rgb }) => (
+                  <li key={label} class="flex min-w-0 items-center gap-1.5 text-[10px] leading-3.5 text-white/75">
+                    <span
+                      aria-hidden="true"
+                      class="size-1.5 shrink-0 rounded-full ring-1 ring-white/20"
+                      style={{ backgroundColor: `rgb(${rgb.join(' ')})` }}
+                    />
+                    <span class="truncate">{label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div class="space-y-2.5 border-t border-white/10 pt-2.5">
             <dl class="grid grid-cols-3 gap-1.5">

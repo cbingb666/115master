@@ -47,7 +47,7 @@ export default defineComponent({
       if (panel === 'subtitle')
         ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
       else if (panel === 'color')
-        ctx.eventMitt.emit(EVENTS.OPEN_VIDEO_ENHANCE_SETTINGS, undefined)
+        ctx.eventMitt.emit(EVENTS.OPEN_VIDEO_COLOR_SETTINGS, undefined)
       else if (panel === 'preferences')
         ctx.contextMenu.openSettings('play')
     }

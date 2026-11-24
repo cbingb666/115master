@@ -17,8 +17,8 @@ import {
 import { useShortcuts } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
 import { EventMitt } from '@/components/XPlayer/events'
 import { xPlayerLogger } from '@/components/XPlayer/utils/logger'
+import { useVideoColor } from '../videoColor'
 import {
-
   useSwitchPlayerCore,
 } from './playerCore/usePlayerCore'
 import { useContextMenu } from './useContextMenu'
@@ -37,8 +37,6 @@ import { useSubtitles } from './useSubtitles'
 import { useSubtitleSearch } from './useSubtitleSearch'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
-import { useVideoBeauty } from './useVideoBeauty'
-import { useVideoEnhance } from './useVideoEnhance'
 
 /**
  * 播放器引用
@@ -92,9 +90,8 @@ export interface PlayerContext {
   seekFeedback: ReturnType<typeof useSeekFeedback>
   /** 变量 */
   cssVar: ReturnType<typeof useCssVar>
-  /** 视频增强 */
-  videoEnhance: ReturnType<typeof useVideoEnhance>
-  videoBeauty: ReturnType<typeof useVideoBeauty>
+  /** 视频色彩 */
+  videoColor: ReturnType<typeof useVideoColor>
   /** 播放信息面板 */
   playbackInfo: ReturnType<typeof usePlaybackInfo>
   /** 当前播放器作用域是否存在交互 Popup */
@@ -177,16 +174,16 @@ export function usePlayerProvide(
       subtitleSearch.keyword.value = keyword ?? ''
   })
 
-  /** 视频增强 */
-  context.videoEnhance = useVideoEnhance(context)
+  /** 源 */
+  const source = useSources(context)
+  context.source = source
+
+  /** 视频色彩 */
+  context.videoColor = useVideoColor(context)
 
   /** 控制栏 */
   const controls = useControls(context)
   context.controls = controls
-
-  /** 源 */
-  const source = useSources(context)
-  context.source = source
 
   /** 热键设置 */
   const shortcuts = useShortcuts(context)
@@ -212,8 +209,6 @@ export function usePlayerProvide(
   /** 变量 */
   const cssVar = useCssVar(context)
   context.cssVar = cssVar
-
-  context.videoBeauty = useVideoBeauty(context)
 
   /** 播放信息面板 */
   const playbackInfo = usePlaybackInfo()

@@ -12,6 +12,7 @@ import { useDebounceFn, useElementSize, useIntervalFn } from '@vueuse/core'
 import { get } from 'lodash'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
+import { VIDEO_COLOR_LAYER_ATTR } from '@/components/XPlayer/videoColor'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
 import { millisecondsToSeconds, secondsToMilliseconds } from '@/utils/timebase'
@@ -723,7 +724,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     getRenderElement: () => {
       return (
-        containerRef.value?.querySelector('canvas')
+        containerRef.value?.querySelector(`canvas:not([${VIDEO_COLOR_LAYER_ATTR}])`)
         ?? containerRef.value?.querySelector('video')
         ?? null
       )

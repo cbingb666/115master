@@ -53,7 +53,7 @@ export function useControls(ctx: PlayerContext) {
   const isHovering = shallowRef(false)
 
   const drawerOpen = computed(() => ctx.subtitles.panelOpen.value
-    || ctx.videoEnhance.panelOpen.value
+    || ctx.videoColor.panelOpen.value
     || ctx.rootPropsVm.showPlaylist.value)
 
   /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽和弹窗） */

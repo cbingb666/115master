@@ -1,4 +1,4 @@
-import { prepareDraw } from './regress-renderer.mjs'
+import { createRendererAdapter } from './regress-renderer.mjs'
 
 const maskRegions = {
   skin: 'skin',
@@ -254,13 +254,13 @@ async function png(canvas) {
 
 export async function start({ names, effects, strength }) {
   const renderers = await Promise.all(names.map(async (name) => {
-    const { createBeautyRenderer } = await import(`/${name}.js`)
+    const rendererModule = await import(`/${name}.js`)
     const overlay = document.createElement('canvas')
-    const renderer = createBeautyRenderer(overlay)
+    const { prepare } = createRendererAdapter(rendererModule, overlay)
     const gl = overlay.getContext('webgl2')
     const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info')
     const device = rendererInfo && gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)
-    return { name, overlay, renderer, gl, device }
+    return { name, overlay, prepare, gl, device }
   }))
   const segment = prepareSegmentation()
   return {
@@ -299,8 +299,8 @@ export async function start({ names, effects, strength }) {
         const before = context.getImageData(0, 0, width, height).data
         const flags = await prepareRegions(width, height, masks, skin, rectangles)
         const video = { videoWidth: width, videoHeight: height }
-        for (const { name, overlay, renderer, gl } of renderers) {
-          const drawFrame = skin && prepareDraw(renderer, skin, name === 'baseline' ? frame : undefined)
+        for (const { name, overlay, prepare, gl } of renderers) {
+          const drawFrame = skin && prepare(skin, name === 'baseline' ? frame : undefined)
           function draw(image, smoothing) {
             context.drawImage(image, 0, 0)
             if (drawFrame) {

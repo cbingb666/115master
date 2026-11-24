@@ -4,7 +4,7 @@ import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 // eslint-disable-next-line ts/consistent-type-definitions
 export type Events = {
   [EVENTS.OPEN_SUBTITLE_SETTINGS]: undefined
-  [EVENTS.OPEN_VIDEO_ENHANCE_SETTINGS]: undefined
+  [EVENTS.OPEN_VIDEO_COLOR_SETTINGS]: undefined
   [EVENTS.OPEN_CURRENT_SUBTITLE_TIMELINE]: undefined
   [EVENTS.PLAY]: PlayerContext
   [EVENTS.PLAYING]: PlayerContext

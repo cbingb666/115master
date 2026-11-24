@@ -1,6 +1,6 @@
 export const EVENTS = {
   OPEN_SUBTITLE_SETTINGS: 'open-subtitle-settings',
-  OPEN_VIDEO_ENHANCE_SETTINGS: 'open-video-enhance-settings',
+  OPEN_VIDEO_COLOR_SETTINGS: 'open-video-color-settings',
   OPEN_CURRENT_SUBTITLE_TIMELINE: 'open-current-subtitle-timeline',
   PLAY: 'play',
   PLAYING: 'playing',

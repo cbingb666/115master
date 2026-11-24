@@ -4,7 +4,6 @@ import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
-import BeautyPerformanceOverlay from './components/BeautyPerformanceOverlay'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -20,6 +19,7 @@ import PlayerViewport from './components/PlayerViewport'
 import SeekAnimation from './components/SeekAnimation/index'
 import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Subtitle from './components/Subtitle/index'
+import VideoColorDebugOverlay from './components/VideoColorDebugOverlay'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'
 import './player-backdrop.css'
@@ -140,7 +140,6 @@ export default defineComponent({
       fullscreen,
       source,
       transform,
-      videoEnhance,
       playerCore,
       controls,
       contextMenu,
@@ -235,16 +234,10 @@ export default defineComponent({
     function renderViewport() {
       return (
         <>
-          {/* SVG 滤镜定义 */}
-          <div innerHTML={videoEnhance.renderFilter.value} />
-
           <div
             ref={playerElementRef}
             class="relative flex h-full w-full items-center justify-center"
-            style={[
-              transform.transformStyle.value,
-              videoEnhance.getFilterStyle.value,
-            ]}
+            style={transform.transformStyle.value}
           />
 
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
@@ -252,7 +245,7 @@ export default defineComponent({
           <Controls v-slots={{ default: renderControls }} />
           <ImmersiveProgressBar />
           <HUD />
-          <BeautyPerformanceOverlay />
+          <VideoColorDebugOverlay />
 
           {slots.overlay?.()}
           {renderStatus()}
