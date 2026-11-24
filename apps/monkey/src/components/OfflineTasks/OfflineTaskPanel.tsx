@@ -127,20 +127,6 @@ const OfflineTaskPanel = defineComponent({
       if (!task)
         return []
       return [[{
-        id: 'details',
-        label: '查看名称和路径',
-        onSelect: () => {
-          const directory = task.directoryId
-          void modal.alert({
-            title: '任务名称和路径',
-            content: () => [
-              h('p', { class: 'app-file-name-wrap select-text', dir: 'auto' }, task.name),
-              directory && h('p', { class: 'ui-text-muted app-file-name-wrap mt-2 text-sm select-text', dir: 'auto' }, locations.folders.get(directory)?.path ?? '保存路径暂不可用'),
-            ],
-            confirmText: '关闭',
-          })
-        },
-      }, {
         id: 'directory',
         label: '打开目录',
         visible: !!task.directoryId,
