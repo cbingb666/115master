@@ -3,6 +3,7 @@ import { Button } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppModal } from '@/app/modal'
+import { I, Icon } from '@/icons'
 import { CACHE_GROUP_INFO, clearAllCacheGroups, clearCacheGroup, getAllCacheGroupStats, getCacheGroupStats } from '@/utils/cache/cacheManagement'
 
 const groups = (Object.keys(CACHE_GROUP_INFO) as CacheGroupId[]).map(id => ({ id, ...CACHE_GROUP_INFO[id] }))
@@ -161,7 +162,9 @@ const CachePreferences = defineComponent({
                 <div class="ui-text-muted mt-1 text-xs">{loading.value ? '正在统计…' : `${size(total.value.estimatedSize)} · ${total.value.itemCount} 条`}</div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <Button size="sm" variant="ghost" disabled={busy.value} onClick={refresh}>刷新</Button>
+                <Button size="sm" variant="ghost" shape="circle" disabled={busy.value} onClick={refresh} aria-label="刷新" title="刷新">
+                  <Icon size="sm" name={I.RESTART} aria-hidden="true" />
+                </Button>
                 <Button size="sm" color="error" variant="outline" disabled={busy.value} onClick={() => clear()}>全部清除</Button>
               </div>
             </div>
