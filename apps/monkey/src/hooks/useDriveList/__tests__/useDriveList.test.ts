@@ -285,7 +285,47 @@ describe('useDriveList', () => {
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
   })
 
-  it('历史会话暂停及恢复后拒绝离开前捕获的局部操作', async () => {
+  it.each([false, true])('历史会话重查离开前的变更（响应前已恢复：%s）', async (restored) => {
+    const records = [item('1'), item('2'), item('3'), item('4')]
+    vi.mocked(file.getFilesWithFallback).mockImplementation(async ({ offset, limit }) => filesRes(
+      records.slice(offset, offset + Number(limit)),
+      records.length,
+    ))
+    const active = ref(true)
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '0' },
+      page: ref(1),
+      size: ref(2),
+      mode: 'infinite',
+      active,
+    }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+    await list.loadMore()
+    const selected = list.items.value[1]
+    const commit = list.beginMutation()
+
+    active.value = false
+    if (restored) {
+      active.value = true
+      await nextTick()
+    }
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+    records[2] = { ...records[2]!, n: 'server-name.mp4' }
+    await expect(commit([{ id: '3', patch: { n: 'local-name.mp4' } }])).resolves.toBe(false)
+    if (!restored) {
+      expect(list.items.value[2]?.n).toBe('file-3')
+      expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+      active.value = true
+    }
+
+    await vi.waitFor(() => expect(list.items.value[2]?.n).toBe('server-name.mp4'))
+    expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2', '3', '4'])
+    expect(list.items.value[1]).toBe(selected)
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(4)
+    expect(vi.mocked(file.getFilesWithFallback).mock.calls.slice(2).map(([params]) => params.offset)).toEqual([0, 2])
+  })
+
+  it('历史会话暂停时的空操作不触发重查', async () => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')]))
     const active = ref(true)
     const list = scope.run(() => useDriveList({
@@ -296,13 +336,12 @@ describe('useDriveList', () => {
     }))!
     await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
     const previous = list.items.value
-    const suspended = list.beginMutation()
-    const restored = list.beginMutation()
+    const commit = list.beginMutation()
 
     active.value = false
-    await expect(suspended([{ id: '1', remove: true }])).resolves.toBe(false)
+    await expect(commit([])).resolves.toBe(false)
     active.value = true
-    await expect(restored([{ id: '1', patch: { n: 'late.mp4' } }])).resolves.toBe(false)
+    await nextTick()
 
     expect(list.items.value).toBe(previous)
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
@@ -310,7 +349,7 @@ describe('useDriveList', () => {
     expect(list.items.value[0]).toMatchObject({ n: 'file-1', m: 1 })
   })
 
-  it('延迟完成的操作只能刷新捕获时仍然活跃的会话', async () => {
+  it.each([false, true])('历史会话恢复后重查已完成的创建类操作（响应前已恢复：%s）', async (restored) => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1')]))
     const active = ref(true)
     const list = scope.run(() => useDriveList({
@@ -321,21 +360,59 @@ describe('useDriveList', () => {
     }))!
     await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
     const previous = list.items.value
-    const suspended = list.beginRefresh()
-    const restored = list.beginRefresh()
+    const complete = list.beginRefresh()
 
     active.value = false
-    await expect(suspended()).resolves.toBe(false)
-    active.value = true
-    await expect(restored()).resolves.toBe(false)
-    expect(list.items.value).toBe(previous)
+    if (restored) {
+      active.value = true
+      await nextTick()
+    }
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
 
-    const current = list.beginRefresh()
-    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('2')]))
-    await expect(current()).resolves.toBe(true)
-    expect(list.items.value.map(getFilesItemId)).toEqual(['2'])
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')]))
+    await expect(complete()).resolves.toBe(false)
+    if (!restored) {
+      expect(list.items.value).toBe(previous)
+      expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
+      active.value = true
+    }
+    await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2']))
+    expect(list.items.value[0]).toBe(previous[0])
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+
+    active.value = false
+    active.value = true
+    await nextTick()
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+  })
+
+  it('确认创建后的重查被离开打断时，恢复历史会话后继续重查', async () => {
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1')]))
+    const active = ref(true)
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '0' },
+      page: ref(1),
+      size: ref(20),
+      active,
+    }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
+    const complete = list.beginRefresh()
+    let finishRefresh!: (result: ReturnType<typeof filesRes>) => void
+    vi.mocked(file.getFilesWithFallback).mockReturnValueOnce(new Promise((resolve) => {
+      finishRefresh = resolve
+    }))
+
+    const pending = complete()
+    const signal = vi.mocked(file.getFilesWithFallback).mock.lastCall?.[1]
+    active.value = false
+    expect(signal?.aborted).toBe(true)
+    finishRefresh(filesRes([item('1')]))
+    await expect(pending).resolves.toBe(false)
+
+    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')]))
+    active.value = true
+    await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['1', '2']))
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(3)
   })
 
   it.each(['success', 'failure', 'restored-failure'] as const)('首次请求未完成时离开，原请求 %s 后恢复不发起新请求', async (outcome) => {
@@ -406,6 +483,68 @@ describe('useDriveList', () => {
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
   })
 
+  it.each([false, true])('连续目录排序按意图顺序保存并应用最后一次排序（首次写入失败：%s）', async (fails) => {
+    let persistedOrder = 'user_ptime'
+    vi.mocked(file.getFilesWithFallback).mockImplementation(async (params) => {
+      const effectiveOrder = params.o ?? persistedOrder
+      const order = effectiveOrder === 'file_name' || effectiveOrder === 'file_size' ? effectiveOrder : 'user_ptime'
+      return { ...filesRes([item(order)]), order }
+    })
+    let finishFirst!: () => void
+    let finishLatest!: () => void
+    const latestResponse = new Promise<void>((resolve) => {
+      finishLatest = resolve
+    })
+    const saved = { state: true, code: 0, message: '' }
+    vi.mocked(file.setFilesOrder)
+      .mockImplementationOnce(params => new Promise((resolve, reject) => {
+        finishFirst = () => {
+          if (fails) {
+            reject(new Error('首次保存失败'))
+            return
+          }
+          persistedOrder = params.user_order
+          resolve(saved)
+        }
+      }))
+      .mockImplementationOnce(async (params) => {
+        await latestResponse
+        persistedOrder = params.user_order
+        return saved
+      })
+    const page = ref(2)
+    const list = scope.run(() => useDriveList({
+      source: { area: 'all', cid: '42' },
+      page,
+      size: ref(2),
+    }))!
+    await vi.waitFor(() => expect(list.order.value).toBe('user_ptime'))
+
+    const first = list.changeSort('file_size', 1, 0)
+    const latest = list.changeSort('file_name', 0, 1)
+    const results = Promise.allSettled([first, latest])
+    const writesBeforeFirstFinished = vi.mocked(file.setFilesOrder).mock.calls.length
+    finishFirst()
+    await vi.waitFor(() => expect(file.setFilesOrder).toHaveBeenCalledTimes(2))
+    finishLatest()
+
+    const [firstResult, latestResult] = await results
+    expect(latestResult).toEqual({ status: 'fulfilled', value: true })
+    expect(writesBeforeFirstFinished).toBe(1)
+    expect(firstResult).toEqual({ status: 'fulfilled', value: false })
+    expect(file.setFilesOrder).toHaveBeenNthCalledWith(1, { file_id: '42', user_order: 'file_size', user_asc: 1, fc_mix: 0 })
+    expect(file.setFilesOrder).toHaveBeenNthCalledWith(2, { file_id: '42', user_order: 'file_name', user_asc: 0, fc_mix: 1 })
+    expect(persistedOrder).toBe('file_name')
+    expect(list.order.value).toBe('file_name')
+    expect(list.items.value.map(getFilesItemId)).toEqual(['file_name'])
+    expect(page.value).toBe(1)
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+    expect(file.getFilesWithFallback).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cid: '42', offset: 0, o: 'file_name', asc: 0, fc_mix: 1 }),
+      expect.anything(),
+    )
+  })
+
   it('局部更新名称和星标时保留无关条目且不重新请求列表', async () => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')]))
     const list = scope.run(() => useDriveList({
@@ -464,7 +603,9 @@ describe('useDriveList', () => {
   })
 
   it('操作期间切换目录不更新新视图', async () => {
-    vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1')]))
+    let original = [item('1')]
+    const destination = [item('2')]
+    vi.mocked(file.getFilesWithFallback).mockImplementation(async ({ cid }) => filesRes(cid === '0' ? original : destination))
     const cid = ref('0')
     const list = scope.run(() => useDriveList({
       source: { area: 'all', cid },
@@ -474,9 +615,17 @@ describe('useDriveList', () => {
     await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
     const commit = list.beginMutation()
     cid.value = '10'
+    await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toEqual(['2']))
+    original = []
     await expect(commit([{ id: '1', remove: true }])).resolves.toBe(false)
-    await vi.waitFor(() => expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2))
-    expect(list.items.value).toHaveLength(1)
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(2)
+    expect(list.items.value.map(getFilesItemId)).toEqual(['2'])
+
+    cid.value = '0'
+    await nextTick()
+    await vi.waitFor(() => expect(list.loading.value).toBe(false))
+    expect(file.getFilesWithFallback).toHaveBeenCalledTimes(3)
+    expect(list.items.value).toEqual([])
   })
 
   it.each([

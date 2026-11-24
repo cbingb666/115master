@@ -175,7 +175,7 @@ export function useFileAction() {
           content: res.message,
         })
 
-        await newFolder(pid, dialogRes)
+        return newFolder(pid, dialogRes)
       }
     }
 

@@ -45,7 +45,7 @@ interface UseDriveListOptions {
   page: Ref<number>
   size: Ref<number>
   mode?: Input<DriveListMode>
-  /** 失活后冻结已有结果；首次请求可续接，重新激活不会发起请求。 */
+  /** 失活后冻结已有结果；首次请求可续接，重新激活时补查已确认的变更。 */
   active?: Input<boolean>
   filter?: DriveListFilter
   onSortError?: (cause: unknown) => void
@@ -53,6 +53,28 @@ interface UseDriveListOptions {
 
 function read<T>(value: Input<T> | undefined, fallback: T): T {
   return value === undefined ? fallback : toValue(value)
+}
+
+function directoryKey(request: DriveListRequest) {
+  return JSON.stringify([request.area, request.cid])
+}
+
+const sortWrites = new Map<string, Promise<void>>()
+
+async function saveSort(params: Parameters<typeof drive115.file.setFilesOrder>[0]) {
+  const cid = params.file_id
+  const previous = sortWrites.get(cid)
+  const save = async () => drive115.file.setFilesOrder(params)
+  const write = previous ? previous.then(save) : save()
+  const settled = write.then(() => {}, () => {})
+  sortWrites.set(cid, settled)
+  try {
+    await write
+  }
+  finally {
+    if (sortWrites.get(cid) === settled)
+      sortWrites.delete(cid)
+  }
 }
 
 export function useDriveList(options: UseDriveListOptions) {
@@ -96,8 +118,10 @@ export function useDriveList(options: UseDriveListOptions) {
   let moreController: AbortController | undefined
   let generation = 0
   let activation = 0
+  let sortIntent = 0
   let disposed = false
   const stale = shallowRef<number>()
+  const pendingRevalidations = new Map<string, symbol>()
   let task: Promise<boolean> = Promise.resolve(false)
   let repair: number | undefined
   const previews = new Set<ImagePreviewSource>()
@@ -162,6 +186,10 @@ export function useDriveList(options: UseDriveListOptions) {
     const current = reason === 'move'
       ? { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix }
       : request.value
+    const key = directoryKey(current)
+    const revalidation = pendingRevalidations.get(key)
+    if (revalidation)
+      from = 1
     const currentMode = mode.value
     const token = ++generation
     repair = reason === 'move' ? token : undefined
@@ -201,6 +229,8 @@ export function useDriveList(options: UseDriveListOptions) {
       else
         page.value = reconciled[0]
       stale.value = undefined
+      if (revalidation && pendingRevalidations.get(key) === revalidation)
+        pendingRevalidations.delete(key)
       return true
     }
     catch (cause) {
@@ -221,14 +251,23 @@ export function useDriveList(options: UseDriveListOptions) {
     }
   }
 
-  /** 捕获操作所属视图，异步完成后不把结果写入另一目录。 */
-  function beginMutation() {
+  function captureView() {
     const origin = request.value
     const layout = mode.value
     const session = activation
+    const isCurrent = () => !disposed && enabled.value && session === activation && origin === request.value && layout === mode.value
+    return { origin, layout, isCurrent }
+  }
+
+  /** 捕获操作所属视图，异步完成后不把结果写入另一目录。 */
+  function beginMutation() {
+    const { origin, layout, isCurrent } = captureView()
     return async (changes: DriveListChange[]) => {
-      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
+      if (!isCurrent()) {
+        if (changes.length > 0)
+          void revalidateAfterWrite(origin)
         return false
+      }
       if (changes.length === 0)
         return true
       const updates = new Map(changes.map((change) => {
@@ -300,9 +339,10 @@ export function useDriveList(options: UseDriveListOptions) {
       const overflow = layout === 'pagination' && options.page.value > Math.max(1, pageCount.value)
       if (!overflow && (pending || uncertain || remoteSort || (removed.size > 0 && incomplete) || stale.value !== undefined)) {
         stale.value = Math.min(stale.value ?? Infinity, pending || uncertain || remoteSort ? 1 : affected ?? 1)
-        await load(false, stale.value)
+        if (!await load(false, stale.value) && !isCurrent())
+          void revalidateAfterWrite(origin)
       }
-      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
+      if (!isCurrent())
         return false
       if (layout === 'pagination' && options.page.value > Math.max(1, pageCount.value)) {
         options.page.value = Math.max(1, pageCount.value)
@@ -316,6 +356,14 @@ export function useDriveList(options: UseDriveListOptions) {
   function refresh() {
     task = load(false)
     return task
+  }
+
+  function revalidateAfterWrite(origin: DriveListRequest) {
+    if (disposed)
+      return Promise.resolve(false)
+    const key = directoryKey(origin)
+    pendingRevalidations.set(key, Symbol('accepted drive write'))
+    return enabled.value && key === directoryKey(request.value) ? refresh() : Promise.resolve(false)
   }
 
   /** 同步已确认的目标目录变更，与当前页面的交互资格分开。 */
@@ -369,14 +417,14 @@ export function useDriveList(options: UseDriveListOptions) {
     }
   }
 
-  function beginRefresh() {
-    const origin = request.value
-    const layout = mode.value
-    const session = activation
+  function beginRefresh({ activeOnly = false } = {}) {
+    const { origin, isCurrent } = captureView()
     return async () => {
-      if (disposed || !enabled.value || session !== activation || origin !== request.value || layout !== mode.value)
-        return false
-      return refresh()
+      if (activeOnly)
+        return isCurrent() && await refresh() && isCurrent()
+      const current = isCurrent()
+      const validation = revalidateAfterWrite(origin)
+      return current && await validation && isCurrent()
     }
   }
 
@@ -438,18 +486,19 @@ export function useDriveList(options: UseDriveListOptions) {
       return false
     const origin = request.value
     const session = activation
-    const cid = request.value.cid
-    if (!request.value.search && !request.value.tags) {
+    const intent = ++sortIntent
+    const isCurrent = () => !disposed && enabled.value && session === activation && origin === request.value && intent === sortIntent
+    if (!origin.search && !origin.tags) {
       try {
-        await drive115.file.setFilesOrder({
-          file_id: cid,
+        await saveSort({
+          file_id: origin.cid,
           user_order: order ?? '',
           user_asc: asc ?? 1,
           fc_mix: fcMix ?? 0,
         })
       }
       catch (cause) {
-        if (disposed || !enabled.value || session !== activation || origin !== request.value)
+        if (!isCurrent())
           return false
         if (!options.onSortError)
           throw cause
@@ -457,7 +506,7 @@ export function useDriveList(options: UseDriveListOptions) {
       }
     }
 
-    if (disposed || !enabled.value || session !== activation || origin !== request.value)
+    if (!isCurrent())
       return false
     requested.value = { order, asc, fcMix }
     options.page.value = 1
@@ -466,8 +515,11 @@ export function useDriveList(options: UseDriveListOptions) {
   }
 
   watch(enabled, (value) => {
-    if (value)
+    if (value) {
+      if (pendingRevalidations.has(directoryKey(request.value)))
+        void refresh()
       return
+    }
     activation++
     disposePreviews()
     if (normalized.value === undefined || repair === generation)

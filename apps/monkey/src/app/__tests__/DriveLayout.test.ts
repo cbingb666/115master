@@ -1086,16 +1086,33 @@ it('空白菜单刷新后显示当前目录的最新内容', async () => {
   expect(document.querySelector('[role="menu"][aria-label="目录操作"]')).toBeNull()
 })
 
-it('空白菜单在当前目录新建文件夹并刷新列表', async () => {
+it.each([
+  ['首次成功', false],
+  ['重试成功', true],
+])('空白菜单在当前目录新建文件夹并刷新列表（%s）', async (_scenario, retry) => {
   const root = await mount('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')).not.toBeNull())
   const menu = await contextmenu(root.querySelector('[aria-label="文件内容"]')!)
   menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="new-folder"]')!.click()
   await vi.waitFor(() => expect(document.querySelector('input[placeholder="请输入文件夹名称"]')).not.toBeNull())
-  const input = document.querySelector<HTMLInputElement>('input[placeholder="请输入文件夹名称"]')!
-  input.value = '新建目录'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await nextTick()
+  const submitName = async (name: string) => {
+    const input = document.querySelector<HTMLInputElement>('dialog[open] input[placeholder="请输入文件夹名称"]')!
+    input.value = name
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    ;[...input.closest('dialog')!.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  }
+  if (retry) {
+    api.addFolder.mockResolvedValueOnce({ state: false, message: '名称已存在' })
+    await submitName('已有目录')
+    const alert = await vi.waitFor(() => {
+      const dialog = [...document.querySelectorAll('dialog[open]')].find(dialog => dialog.textContent?.includes('名称已存在'))
+      expect(dialog).toBeDefined()
+      return dialog!
+    })
+    ;[...alert.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+    await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('dialog[open] input[placeholder="请输入文件夹名称"]')?.value).toBe('已有目录'))
+  }
   api.addFolder.mockResolvedValue({ state: true })
   api.getFilesWithFallback.mockResolvedValue({
     state: true,
@@ -1103,8 +1120,7 @@ it('空白菜单在当前目录新建文件夹并刷新列表', async () => {
     count: 1,
     path: [],
   })
-  const dialog = input.closest('dialog')!
-  ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '确认')!.click()
+  await submitName('新建目录')
 
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('新建目录'))
   expect(api.addFolder).toHaveBeenCalledWith({ pid: '42', cname: '新建目录' })

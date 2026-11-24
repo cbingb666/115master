@@ -69,7 +69,7 @@ const Drive = defineComponent({
     const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
     const browser = useFileBrowserDialog()
-    let complete = store.active ? store.beginRefresh() : async () => false
+    let complete = store.active ? store.beginRefresh({ activeOnly: true }) : async () => false
     let batches = new Set(uploads.tasks.value.map(task => task.batch))
     watch(() => store.active, () => {
       batches = new Set(uploads.tasks.value.map(task => task.batch))
@@ -81,7 +81,7 @@ const Drive = defineComponent({
       batches = new Set(tasks.map(task => task.batch))
       // 只有当前访问中新入队的上传重新取得资格；旧任务完成及后退不授权刷新。
       if (queued)
-        complete = store.beginRefresh()
+        complete = store.beginRefresh({ activeOnly: true })
     }, { flush: 'sync' })
     watch(() => store.active, (active) => {
       if (active)
@@ -114,7 +114,7 @@ const Drive = defineComponent({
       event.preventDefault()
       if (uploads.scanning.value)
         return
-      complete = store.beginRefresh()
+      complete = store.beginRefresh({ activeOnly: true })
       uploads.open.value = true
       const entries = uploads.scan(progress => dropped(event.dataTransfer!, progress))
       // The destination picker can remain open while traversal finishes.

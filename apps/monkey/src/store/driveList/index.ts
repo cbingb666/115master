@@ -212,8 +212,8 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     }
   }
 
-  function beginRefresh() {
-    const refresh = list.beginRefresh()
+  function beginRefresh(...args: Parameters<typeof list.beginRefresh>) {
+    const refresh = list.beginRefresh(...args)
     return async () => {
       const applied = await refresh()
       if (applied)
