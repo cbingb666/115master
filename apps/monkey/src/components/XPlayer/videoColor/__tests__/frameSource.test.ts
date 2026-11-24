@@ -184,9 +184,8 @@ describe('createVideoFrameSource', () => {
 
     expect(rafQueue.pendingCount()).toBe(0)
 
-    // AvPlayer emits PLAYING before mutating core.paused to false.
-    emit(EVENTS.PLAYING)
     core.paused = false
+    emit(EVENTS.PLAYING)
     expect(handlers.onPlay).toHaveBeenCalledTimes(1)
     expect(rafQueue.pendingCount()).toBe(1)
 
@@ -195,9 +194,8 @@ describe('createVideoFrameSource', () => {
     expect(frames[0].mediaTime).toBe(4.2)
     expect(rafQueue.pendingCount()).toBe(1)
 
-    // AvPlayer emits PAUSED before mutating core.paused to true.
-    emit(EVENTS.PAUSED)
     core.paused = true
+    emit(EVENTS.PAUSED)
     expect(handlers.onPause).toHaveBeenCalledTimes(1)
     expect(rafQueue.pendingCount()).toBe(0)
 

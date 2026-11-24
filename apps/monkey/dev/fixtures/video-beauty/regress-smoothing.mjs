@@ -142,18 +142,20 @@ async function main() {
         const smoothedBoundary = masked.draw().sample(boundaryPoints)
         const withShiftedExterior = masked.draw({ image: bitmap((x, y) => candidate(x, y, 16)) }).sample(boundaryPoints)
 
-        /** Both sides differ by only ~0.05 in Rec.709 luma code value. */
-        const edgeColors = [[180, 116, 107], [104, 136, 132]]
+        const nearIsoluminantEdgeColors = [[180, 116, 107], [104, 136, 132]]
+        const luma709 = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+        if (Math.abs(luma709(nearIsoluminantEdgeColors[0]) - luma709(nearIsoluminantEdgeColors[1])) > 16)
+          throw new Error('nearIsoluminantEdgeColors must remain near-isoluminant in Rec.709 luma')
         const edgeX = 257
         const edgeGrain = [edgeX - 5, 256]
         const chromaStep = testFrame({ rgbAt(x, y) {
           const grain = x === edgeGrain[0] && y === edgeGrain[1] ? 9 : 0
-          return edgeColors[Number(x >= edgeX)].map(channel => channel + grain)
+          return nearIsoluminantEdgeColors[Number(x >= edgeX)].map(channel => channel + grain)
         } })
         const [leftEdge, rightEdge, filteredEdgeGrain] = chromaStep.draw().sample([[edgeX - 1, 232], [edgeX, 232], edgeGrain])
         const edge = {
-          shift: Math.max(maxChannelError(leftEdge, edgeColors[0]), maxChannelError(rightEdge, edgeColors[1])),
-          grainReduction: 9 - error(filteredEdgeGrain, edgeColors[0]),
+          shift: Math.max(maxChannelError(leftEdge, nearIsoluminantEdgeColors[0]), maxChannelError(rightEdge, nearIsoluminantEdgeColors[1])),
+          grainReduction: 9 - error(filteredEdgeGrain, nearIsoluminantEdgeColors[0]),
         }
 
         const oddSize = { width: 129, height: 95 }

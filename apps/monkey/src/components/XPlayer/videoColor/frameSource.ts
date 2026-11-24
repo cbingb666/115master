@@ -327,12 +327,10 @@ function createCanvasElementSource(
   capabilities: FrameSourceCapabilities,
 ): VideoFrameSource {
   let seeking = false
-  /** AvPlayer emits PLAYING/PAUSED before mutating reactive core.paused; track event state while subscribed. */
-  let eventPaused: boolean | undefined
   let activeScheduleTrailing: ((count?: number) => void) | undefined
 
   function isPaused() {
-    return eventPaused ?? core.paused
+    return core.paused
   }
 
   function getDimensions() {
@@ -364,7 +362,6 @@ function createCanvasElementSource(
     let unsubscribed = false
     let rafId = 0
     let trailingRemaining = 0
-    eventPaused = undefined
 
     function stopRaf() {
       if (rafId) {
@@ -412,21 +409,18 @@ function createCanvasElementSource(
     activeScheduleTrailing = scheduleTrailing
 
     const onPlaying = () => {
-      eventPaused = false
       seeking = false
       handlers.onPlay()
       ensureRaf()
     }
 
     const onPaused = () => {
-      eventPaused = true
       trailingRemaining = 0
       stopRaf()
       handlers.onPause()
     }
 
     const onEnded = () => {
-      eventPaused = true
       trailingRemaining = 0
       stopRaf()
       handlers.onPause()
@@ -488,7 +482,6 @@ function createCanvasElementSource(
       stopRaf()
       if (activeScheduleTrailing === scheduleTrailing)
         activeScheduleTrailing = undefined
-      eventPaused = undefined
       for (const [event, listener] of bindings)
         events.off(event, listener)
       resizeObserver?.disconnect()

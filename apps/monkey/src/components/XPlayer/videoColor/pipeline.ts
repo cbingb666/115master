@@ -96,7 +96,7 @@ interface PendingSeekFrame {
   decoded: boolean
   captured?: CapturedFrame
   timeout?: ReturnType<typeof setTimeout>
-  finish: () => void
+  finish: (options?: { keepCover?: boolean }) => void
 }
 
 interface UnavailableState {
@@ -614,14 +614,21 @@ export function createVideoColorPipeline(
       return
     const cover = createCanvas()
     cover.className = LAYER_CANVAS_CLASS
+    cover.style.backgroundColor = '#000'
     cover.setAttribute('aria-hidden', 'true')
     cover.setAttribute(VIDEO_COLOR_LAYER_ATTR, 'seek-cover' satisfies VideoColorLayerRole)
     cover.width = target.videoWidth
     cover.height = target.videoHeight
-    try {
-      cover.getContext('2d', { alpha: false })?.drawImage(target, 0, 0, cover.width, cover.height)
+    const context = cover.getContext('2d', { alpha: false })
+    if (context) {
+      try {
+        context.drawImage(target, 0, 0, cover.width, cover.height)
+      }
+      catch {
+        context.fillStyle = '#000'
+        context.fillRect(0, 0, cover.width, cover.height)
+      }
     }
-    catch { /* Keep cover opaque until target frame decodes. */ }
     surface.canvas.before(cover)
     seekCover = cover
   }
@@ -1051,7 +1058,7 @@ export function createVideoColorPipeline(
           finish,
         }
 
-        function finish() {
+        function finish(options?: { keepCover?: boolean }) {
           if (finished)
             return
           finished = true
@@ -1063,8 +1070,10 @@ export function createVideoColorPipeline(
           pending.captured = undefined
           if (seekFrame === pending) {
             seekFrame = undefined
-            seekCover?.remove()
-            seekCover = undefined
+            if (!options?.keepCover) {
+              seekCover?.remove()
+              seekCover = undefined
+            }
           }
           signal.removeEventListener('abort', cancel)
           resolve()
@@ -1081,10 +1090,8 @@ export function createVideoColorPipeline(
             surface.canvas.hidden = true
         }
 
-        /** Replace seekFrame before finishing a superseded request so its finish() preserves seekCover. */
-        const superseded = seekFrame
+        seekFrame?.finish({ keepCover: true })
         seekFrame = pending
-        superseded?.finish()
         signal.addEventListener('abort', cancel, { once: true })
         invalidateFrameState()
       })

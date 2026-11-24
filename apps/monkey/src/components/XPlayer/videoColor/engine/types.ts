@@ -9,7 +9,7 @@ export interface SkinMaskInput {
 
 export interface GanResidualInput {
   readonly roi: readonly [x: number, y: number, edge: number]
-  readonly pixels: Float32Array
+  readonly rgbDeltas: Float32Array
   readonly size: number
 }
 

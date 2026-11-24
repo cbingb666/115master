@@ -114,29 +114,28 @@ uniform bool uFlipY;
 uniform float uSharpnessAmount;
 
 void main() {
-  // Bilinear 9-tap separable 5x5 Gaussian kernel for sigma = 1.0.
-  const float W0 = 0.40262;
-  const float W1 = 0.29869;
-  const float OFFSET = 1.18243;
+  const float GAUSSIAN_SIGMA1_CENTER_WEIGHT = 0.40262;
+  const float GAUSSIAN_SIGMA1_PAIR_WEIGHT = 0.29869;
+  const float GAUSSIAN_SIGMA1_PAIR_OFFSET = 1.18243;
 
   vec2 texel = 1.0 / vec2(textureSize(sourceFrame, 0));
   vec2 sampleUv = uFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
-  vec2 d = texel * OFFSET;
+  vec2 d = texel * GAUSSIAN_SIGMA1_PAIR_OFFSET;
 
   vec3 center = texture(sourceFrame, sampleUv).rgb;
-  vec3 blur = center * (W0 * W0)
+  vec3 blur = center * (GAUSSIAN_SIGMA1_CENTER_WEIGHT * GAUSSIAN_SIGMA1_CENTER_WEIGHT)
     + (
       texture(sourceFrame, sampleUv + vec2(d.x, 0.0)).rgb
       + texture(sourceFrame, sampleUv - vec2(d.x, 0.0)).rgb
       + texture(sourceFrame, sampleUv + vec2(0.0, d.y)).rgb
       + texture(sourceFrame, sampleUv - vec2(0.0, d.y)).rgb
-    ) * (W0 * W1)
+    ) * (GAUSSIAN_SIGMA1_CENTER_WEIGHT * GAUSSIAN_SIGMA1_PAIR_WEIGHT)
     + (
       texture(sourceFrame, sampleUv + vec2(d.x, d.y)).rgb
       + texture(sourceFrame, sampleUv + vec2(-d.x, d.y)).rgb
       + texture(sourceFrame, sampleUv + vec2(d.x, -d.y)).rgb
       + texture(sourceFrame, sampleUv + vec2(-d.x, -d.y)).rgb
-    ) * (W1 * W1);
+    ) * (GAUSSIAN_SIGMA1_PAIR_WEIGHT * GAUSSIAN_SIGMA1_PAIR_WEIGHT);
 
   color = vec4(clamp(center + uSharpnessAmount * (center - blur), 0.0, 1.0), 1.0);
 }`

@@ -17,18 +17,18 @@ async function run(session: InferenceSession, rgb: Float32Array) {
         || rgbShape.some((size, axis) => delta.dims[axis] !== size)) {
         throw new Error('GAN 模型未输出预期尺寸的颜色残差')
       }
-      const pixels = new Float32Array(data.length)
+      const rgbDeltas = new Float32Array(data.length)
       for (let index = 0, offset = 0; index < ganPlaneSize; index++, offset += 3) {
         const red = data[index]
         const green = data[index + ganPlaneSize]
         const blue = data[index + 2 * ganPlaneSize]
         if (!Number.isFinite(red) || !Number.isFinite(green) || !Number.isFinite(blue))
           throw new Error('GAN 模型输出了无效的颜色残差')
-        pixels[offset] = red
-        pixels[offset + 1] = green
-        pixels[offset + 2] = blue
+        rgbDeltas[offset] = red
+        rgbDeltas[offset + 1] = green
+        rgbDeltas[offset + 2] = blue
       }
-      return { pixels, inferenceMs }
+      return { rgbDeltas, inferenceMs }
     }
     finally {
       delta?.dispose()
@@ -67,8 +67,8 @@ globalThis.addEventListener('message', async ({ data }: MessageEvent<GanRequest>
     if (!model)
       throw new Error('GAN 模型尚未加载')
     const session = await model
-    const { pixels, inferenceMs } = await run(session, data.rgb)
-    globalThis.postMessage({ kind: 'correction', pixels, inferenceMs } satisfies GanReply, { transfer: [pixels.buffer] })
+    const { rgbDeltas, inferenceMs } = await run(session, data.rgb)
+    globalThis.postMessage({ kind: 'correction', rgbDeltas, inferenceMs } satisfies GanReply, { transfer: [rgbDeltas.buffer] })
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)

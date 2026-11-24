@@ -8,7 +8,12 @@ import type {
   SkinMaskInput,
   VideoColorRenderer,
 } from './types'
-import { boxSource, fitSource, momentsSource } from './guidedFilterShaders'
+import {
+  fitSource,
+  horizontalBoxSource,
+  momentsSource,
+  verticalSupportAverageSource,
+} from './guidedFilterShaders'
 import {
   ganSource,
   guidedSmoothingSource,
@@ -41,13 +46,15 @@ interface PresentationResources {
 
 interface GuidedResources {
   moments: WebGLProgram
-  box: WebGLProgram
+  horizontalBox: WebGLProgram
+  verticalSupportAverage: WebGLProgram
   fit: WebGLProgram
   composite: WebGLProgram
   momentsStep: WebGLUniformLocation | null
-  boxRadius: WebGLUniformLocation | null
-  boxBounds: WebGLUniformLocation | null
-  boxAverage: WebGLUniformLocation | null
+  horizontalBoxRadius: WebGLUniformLocation | null
+  horizontalBoxBounds: WebGLUniformLocation | null
+  verticalAverageRadius: WebGLUniformLocation | null
+  verticalAverageBounds: WebGLUniformLocation | null
   fitRadius: WebGLUniformLocation | null
   fitBounds: WebGLUniformLocation | null
   compositePostColor: PostColorUniforms
@@ -91,7 +98,7 @@ interface SharpnessTarget {
 }
 
 const skinSamplers = ['videoFrame', 'skinMask']
-const gridSamplers = ['gridRgb', 'gridDiagonal', 'gridCross']
+const gridSamplers = ['gridVector', 'gridDiagonal', 'gridCross']
 const firstGridUnit = skinSamplers.length
 const sharpenUnitOffset = firstGridUnit + gridSamplers.length
 
@@ -295,7 +302,8 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     releaseSharpnessTarget()
     if (guided) {
       gl.deleteProgram(guided.moments)
-      gl.deleteProgram(guided.box)
+      gl.deleteProgram(guided.horizontalBox)
+      gl.deleteProgram(guided.verticalSupportAverage)
       gl.deleteProgram(guided.fit)
       gl.deleteProgram(guided.composite)
       guided = undefined
@@ -368,21 +376,25 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     try {
       const moments = makeProgram(gl, vertex, momentsSource, skinSamplers)
       created.push(moments)
-      const box = makeProgram(gl, vertex, boxSource, gridSamplers, firstGridUnit)
-      created.push(box)
+      const horizontalBox = makeProgram(gl, vertex, horizontalBoxSource, gridSamplers, firstGridUnit)
+      created.push(horizontalBox)
+      const verticalSupportAverage = makeProgram(gl, vertex, verticalSupportAverageSource, gridSamplers, firstGridUnit)
+      created.push(verticalSupportAverage)
       const fit = makeProgram(gl, vertex, fitSource, gridSamplers, firstGridUnit)
       created.push(fit)
       const composite = makeProgram(gl, vertex, guidedSmoothingSource, [...skinSamplers, ...gridSamplers])
       created.push(composite)
       guided = {
         moments,
-        box,
+        horizontalBox,
+        verticalSupportAverage,
         fit,
         composite,
         momentsStep: gl.getUniformLocation(moments, 'gridStep'),
-        boxRadius: gl.getUniformLocation(box, 'boxRadius'),
-        boxBounds: gl.getUniformLocation(box, 'gridBounds'),
-        boxAverage: gl.getUniformLocation(box, 'averageCoefficients'),
+        horizontalBoxRadius: gl.getUniformLocation(horizontalBox, 'boxRadius'),
+        horizontalBoxBounds: gl.getUniformLocation(horizontalBox, 'gridBounds'),
+        verticalAverageRadius: gl.getUniformLocation(verticalSupportAverage, 'boxRadius'),
+        verticalAverageBounds: gl.getUniformLocation(verticalSupportAverage, 'gridBounds'),
         fitRadius: gl.getUniformLocation(fit, 'boxRadius'),
         fitBounds: gl.getUniformLocation(fit, 'gridBounds'),
         compositePostColor: locatePostColorUniforms(gl, composite),
@@ -573,12 +585,13 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     const gridHeight = Math.ceil(height / step)
     const { first, second } = ensureGridTargets(gridWidth, gridHeight)
 
-    /** Two box windows and bilinear reconstruction require this margin around the output. */
-    const padding = 2 * radius + 1
-    const gridLeft = Math.max(0, Math.floor(x / step) - padding)
-    const gridTop = Math.max(0, Math.floor(y / step) - padding)
-    const gridRight = Math.min(gridWidth, Math.ceil(rightEdge / step) + padding)
-    const gridBottom = Math.min(gridHeight, Math.ceil(bottomEdge / step) + padding)
+    const twoBoxPassesMargin = 2 * radius
+    const bilinearReconstructionMargin = 1
+    const tileMargin = twoBoxPassesMargin + bilinearReconstructionMargin
+    const gridLeft = Math.max(0, Math.floor(x / step) - tileMargin)
+    const gridTop = Math.max(0, Math.floor(y / step) - tileMargin)
+    const gridRight = Math.min(gridWidth, Math.ceil(rightEdge / step) + tileMargin)
+    const gridBottom = Math.min(gridHeight, Math.ceil(bottomEdge / step) + tileMargin)
 
     gl.viewport(0, 0, gridWidth, gridHeight)
     gl.enable(gl.SCISSOR_TEST)
@@ -592,10 +605,9 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, second.framebuffer)
       bindGridInput(gl, first)
-      gl.useProgram(resources.box)
-      gl.uniform4i(resources.boxBounds, gridLeft, gridTop, gridRight, gridBottom)
-      gl.uniform1i(resources.boxRadius, radius)
-      gl.uniform1i(resources.boxAverage, 0)
+      gl.useProgram(resources.horizontalBox)
+      gl.uniform4i(resources.horizontalBoxBounds, gridLeft, gridTop, gridRight, gridBottom)
+      gl.uniform1i(resources.horizontalBoxRadius, radius)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, first.framebuffer)
@@ -607,12 +619,14 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, second.framebuffer)
       bindGridInput(gl, first)
-      gl.useProgram(resources.box)
+      gl.useProgram(resources.horizontalBox)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, first.framebuffer)
       bindGridInput(gl, second)
-      gl.uniform1i(resources.boxAverage, 1)
+      gl.useProgram(resources.verticalSupportAverage)
+      gl.uniform4i(resources.verticalAverageBounds, gridLeft, gridTop, gridRight, gridBottom)
+      gl.uniform1i(resources.verticalAverageRadius, radius)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, targetFramebuffer)
@@ -640,17 +654,17 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     display709: boolean,
     colorGrade: CompiledColorGrade,
   ) {
-    const { size, pixels, roi: [x, y, edge] } = residual
+    const { size, rgbDeltas, roi: [x, y, edge] } = residual
     if (!(size > 0 && Number.isInteger(size) && size <= maxTextureSize))
       throw new Error('无效的 GAN 残差尺寸')
-    if (pixels.length < size * size * 3)
+    if (rgbDeltas.length < size * size * 3)
       throw new Error('GAN 残差像素数据不足')
 
     const resources = ensureGanResources(size)
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFramebuffer)
     gl.viewport(0, 0, width, height)
     bindTexture(gl, residualUnit, resources.texture!)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RGB, gl.FLOAT, pixels)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RGB, gl.FLOAT, rgbDeltas)
     gl.useProgram(resources.program)
     applyPostColorUniforms(resources.postColor, display709, colorGrade)
     gl.uniform1f(resources.strength, strength)

@@ -55,7 +55,7 @@ function createFakeSkinHandle(version = 1, bounds: NormalizedBounds = [0.25, 0.2
 function createPrediction(tag: number, inferenceMs = 12): GanPrediction {
   return {
     roi: [tag * 10, tag * 5, 128],
-    pixels: new Float32Array([tag * 0.1, 0, -tag * 0.1]),
+    rgbDeltas: new Float32Array([tag * 0.1, 0, -tag * 0.1]),
     size: 256,
     inferenceMs,
   }
@@ -184,7 +184,7 @@ describe('ganSession', () => {
       revision: 1,
       paused: false,
     })
-    expect(reused).toEqual({ roi: pred1.roi, pixels: pred1.pixels, size: pred1.size })
+    expect(reused).toEqual({ roi: pred1.roi, rgbDeltas: pred1.rgbDeltas, size: pred1.size })
     expect(fake.predictCalls).toHaveLength(2)
 
     const expired = session.resolveOrSchedule({
@@ -317,7 +317,7 @@ describe('ganSession', () => {
       revision: 2,
       paused: true,
     })
-    expect(exactHit).toEqual({ roi: pred.roi, pixels: pred.pixels, size: pred.size })
+    expect(exactHit).toEqual({ roi: pred.roi, rgbDeltas: pred.rgbDeltas, size: pred.size })
     expect(fake.predictCalls).toHaveLength(1)
 
     const newSkinVersion = session.resolveOrSchedule({

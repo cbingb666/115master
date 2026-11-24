@@ -131,7 +131,7 @@ export function createGanInference(): GanInferenceClient {
     const reply = await request({ kind: 'predict', rgb }, [rgb.buffer])
     if (reply.kind !== 'correction')
       throw new Error('GAN 推理 Worker 未返回颜色残差')
-    return { roi: [x, y, edge], pixels: reply.pixels, size: ganSize, inferenceMs: reply.inferenceMs }
+    return { roi: [x, y, edge], rgbDeltas: reply.rgbDeltas, size: ganSize, inferenceMs: reply.inferenceMs }
   }
 
   return {

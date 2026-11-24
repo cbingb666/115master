@@ -406,7 +406,7 @@ async function main() {
             strength: 1,
             residual: {
               roi: [faceRegion.x, faceRegion.y, Math.max(faceRegion.width, faceRegion.height)],
-              pixels: ganPixels,
+              rgbDeltas: ganPixels,
               size: ganSize,
             },
           },

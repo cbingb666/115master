@@ -130,7 +130,7 @@ export function createGanSession(
           skinVersion,
           residual: {
             roi: prediction.roi,
-            pixels: prediction.pixels,
+            rgbDeltas: prediction.rgbDeltas,
             size: prediction.size,
           },
         }

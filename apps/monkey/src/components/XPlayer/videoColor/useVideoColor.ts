@@ -198,7 +198,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     const nextSource = createVideoFrameSource(core, ctx.eventMitt, isMacChromium)
     if (!nextSource) {
       clearAttached()
-      // Observe host mutations only while a core exists and its render element has not mounted yet.
       if (!mountObserver && typeof MutationObserver !== 'undefined') {
         mountObserver = new MutationObserver(() => {
           resolveAndAttach()

@@ -167,7 +167,6 @@ function compileSaturation(raw: number): { readonly matrix: Mat3ColumnMajor, rea
   const finalRG = rg * skinProtectionFactor
   const balanceOffset = (mult - 1) * 0.001
 
-  // Column-major order for gl.uniformMatrix3fv(loc, false, matrix).
   return {
     matrix: [
       finalRR,

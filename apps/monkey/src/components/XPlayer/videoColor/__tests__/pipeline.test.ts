@@ -107,7 +107,7 @@ function createFakeSkinHandle(version = 1, mediaTime = 1): SkinHandle {
 function createFakeResidual(): GanResidualInput {
   return {
     roi: [10, 20, 256],
-    pixels: new Float32Array(4 * 4 * 3),
+    rgbDeltas: new Float32Array(4 * 4 * 3),
     size: 4,
   }
 }

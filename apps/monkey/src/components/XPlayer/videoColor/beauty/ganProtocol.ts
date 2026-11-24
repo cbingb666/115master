@@ -7,6 +7,5 @@ export type GanRequest
 
 export type GanReply
   = | { kind: 'ready' }
-    // Interleaved, signed RGB deltas in the input's normalized color space.
-    | { kind: 'correction', pixels: Float32Array<ArrayBuffer>, inferenceMs: number }
+    | { kind: 'correction', rgbDeltas: Float32Array<ArrayBuffer>, inferenceMs: number }
     | { kind: 'error', message: string }

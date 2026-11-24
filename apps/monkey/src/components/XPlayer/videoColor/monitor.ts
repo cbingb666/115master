@@ -25,12 +25,19 @@ export function createVideoColorMonitor(
   }
 
   let disposed = false
+  let timer: ReturnType<typeof globalThis.setInterval> | undefined
   let previous: VideoColorTelemetry | undefined
   let lastPresentedFrames: number | undefined
   let presented = 0
   let processed = 0
   let started = 0
   let droppedAtStart: number | undefined
+
+  function restartTimer() {
+    if (timer !== undefined)
+      globalThis.clearInterval(timer)
+    timer = globalThis.setInterval(() => refresh(true), INTERVAL_MS)
+  }
 
   function average(stage: TelemetryStage, paused: boolean): number | undefined {
     const { count, total } = stages[stage]
@@ -85,10 +92,10 @@ export function createVideoColorMonitor(
     lastPresentedFrames = undefined
     clearWindow(performance.now(), undefined)
     refresh(false)
+    restartTimer()
   }
 
   reset()
-  const timer = globalThis.setInterval(() => refresh(true), INTERVAL_MS)
 
   return {
     recordFrame(presentedFrames?: number) {
@@ -98,7 +105,6 @@ export function createVideoColorMonitor(
         presented += 1
         return
       }
-      // The browser counter includes presented frames even if a busy thread missed their callbacks.
       presented += lastPresentedFrames === undefined ? 1 : Math.max(1, presentedFrames - lastPresentedFrames)
       lastPresentedFrames = presentedFrames
     },
@@ -123,7 +129,10 @@ export function createVideoColorMonitor(
       if (disposed)
         return
       disposed = true
-      globalThis.clearInterval(timer)
+      if (timer !== undefined) {
+        globalThis.clearInterval(timer)
+        timer = undefined
+      }
     },
   }
 }

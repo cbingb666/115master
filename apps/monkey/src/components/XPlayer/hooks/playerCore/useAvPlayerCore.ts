@@ -561,14 +561,14 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         player.on(AVPlayerEvents.PLAYING, () => {
           if (player !== playerRef.value)
             return
-          ctx.eventMitt.emit(EVENTS.PLAYING, ctx)
           state.paused.value = false
+          ctx.eventMitt.emit(EVENTS.PLAYING, ctx)
         })
         player.on(AVPlayerEvents.PAUSED, () => {
           if (player !== playerRef.value || audioRecoveryPauses.has(player))
             return
-          ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
           state.paused.value = true
+          ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
         })
         player.on(AVPlayerEvents.ENDED, () => {
           if (player !== playerRef.value)

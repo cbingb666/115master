@@ -90,7 +90,6 @@ export interface PlayerContext {
   seekFeedback: ReturnType<typeof useSeekFeedback>
   /** 变量 */
   cssVar: ReturnType<typeof useCssVar>
-  /** 视频色彩 */
   videoColor: ReturnType<typeof useVideoColor>
   /** 播放信息面板 */
   playbackInfo: ReturnType<typeof usePlaybackInfo>
@@ -174,11 +173,9 @@ export function usePlayerProvide(
       subtitleSearch.keyword.value = keyword ?? ''
   })
 
-  /** 源 */
   const source = useSources(context)
   context.source = source
 
-  /** 视频色彩 */
   context.videoColor = useVideoColor(context)
 
   /** 控制栏 */
