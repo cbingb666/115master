@@ -41,6 +41,9 @@ coverage
 # Local Claude settings
 .claude/settings.local.json
 
+# Local task checklists
+/.audit/
+
 # Playwright
 .playwright-mcp/
 .playwright-cli/
