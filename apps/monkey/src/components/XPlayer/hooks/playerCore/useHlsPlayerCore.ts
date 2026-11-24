@@ -14,8 +14,10 @@ import { useNativePlayerCore } from './useNativePlayerCore'
 const DEFAULT_CONFIG: Partial<HlsConfig> = {
   // 自动开始加载
   autoStartLoad: true,
-  // 最大缓冲区长度
-  maxBufferLength: 1200,
+  // 保留有限的前后缓冲，并让 hls.js 在配额不足时缩短预加载窗口。
+  maxBufferLength: 15,
+  maxMaxBufferLength: 60,
+  backBufferLength: 15,
   // 低延迟模式
   lowLatencyMode: true,
   // 开始位置

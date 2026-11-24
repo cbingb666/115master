@@ -160,8 +160,11 @@ export default defineComponent({
           'dropped-frames': '视频严重丢帧',
           'playback-failed': '原播放方式不可用',
           'source-unavailable': '所选画质不可用',
+          'buffer-full': '播放缓冲区已满',
         }[recovery.reason]
-        const result = recovery.kind === 'recovered' ? '已切换到其他播放方式' : '仍在使用当前播放方式'
+        const result = recovery.reason === 'buffer-full'
+          ? '已缩短预缓冲并恢复播放'
+          : recovery.kind === 'recovered' ? '已切换到其他播放方式' : '仍在使用当前播放方式'
         items.push({ kind: 'playback', message: `${reason}，${result}`, cause: recovery.cause })
       }
       const subtitleWarning = ctx.subtitles.warning.value

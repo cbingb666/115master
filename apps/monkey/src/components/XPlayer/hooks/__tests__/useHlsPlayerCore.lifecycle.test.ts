@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { HlsConfig } from 'hls.js'
 import type { PlayerContext } from '../usePlayerProvide'
 import Hls from 'hls.js'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -13,7 +14,7 @@ vi.mock('hls.js', () => {
     static ErrorDetails = { AUDIO_TRACK_LOAD_ERROR: 'audioTrackLoadError', AUDIO_TRACK_LOAD_TIMEOUT: 'audioTrackLoadTimeOut' }
     static instances: MockHls[] = []
     listeners = new Map<string, (event: string, data: unknown) => void>()
-    constructor() { MockHls.instances.push(this) }
+    constructor(readonly config: Partial<HlsConfig>) { MockHls.instances.push(this) }
     on(event: string, callback: (event: string, data: unknown) => void) { this.listeners.set(event, callback) }
     off(event: string) { this.listeners.delete(event) }
     loadSource() {}
@@ -36,8 +37,9 @@ it('hLS 只转发一次致命错误并拒绝加载，销毁时取消新加载且
   const core = scope.run(() => useHlsPlayerCore(ctx))!
   try {
     await core.init(document.createElement('div'))
-    const instances = (Hls as unknown as { instances: { listeners: Map<string, (event: string, data: unknown) => void> }[] }).instances
+    const instances = (Hls as unknown as { instances: (Hls & { listeners: Map<string, (event: string, data: unknown) => void> })[] }).instances
     const hls = instances[instances.length - 1]!
+    expect(hls.config).toMatchObject({ maxBufferLength: 15, maxMaxBufferLength: 60, backBufferLength: 15 })
     const handler = hls.listeners.get('error')!
     const emit = (data: unknown) => handler('error', data)
     const loading = core.load('/stream.m3u8', undefined, false)

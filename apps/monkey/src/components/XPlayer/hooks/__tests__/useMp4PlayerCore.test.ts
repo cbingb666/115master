@@ -41,13 +41,13 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function setup() {
+async function setup(reducedBuffer = false) {
   const eventMitt = new EventMitt()
   const errors = vi.fn()
   eventMitt.on(EVENTS.ERROR, errors)
   const ctx = { eventMitt, logger: { error: vi.fn() } } as unknown as PlayerContext
   /** 内核在异步切换后创建，不处于组件的 effect scope 中。 */
-  const core = useMp4PlayerCore(ctx)
+  const core = useMp4PlayerCore(ctx, reducedBuffer)
   cleanups.push(async () => {
     await core.destroy()
   })
@@ -61,6 +61,14 @@ async function setup() {
   })
   return { core, video, errors, container }
 }
+
+it.each([
+  { reducedBuffer: false, ahead: 15, behind: 5 },
+  { reducedBuffer: true, ahead: 6, behind: 3 },
+])('按加载模式限制 MP4 前后缓冲：$ahead / $behind 秒', async ({ reducedBuffer, ahead, behind }) => {
+  await setup(reducedBuffer)
+  expect(boundary.options).toMatchObject({ maxBufferLength: ahead, bufferBehind: behind })
+})
 
 it('异步创建内核无需活动作用域，销毁仍移除播放信息监听', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

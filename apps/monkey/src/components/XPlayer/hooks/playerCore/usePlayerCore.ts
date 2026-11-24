@@ -162,7 +162,7 @@ export function usePlayerCoreDecorator(usePlayerCore:
 export function useSwitchPlayerCore(ctx: PlayerContext) {
   let isSwitching = false
   const logger = ctx.logger.sub('useSwitchPlayerCore')
-  const switchDriver = async (videoType: PlayerCoreType) => {
+  const switchDriver = async (videoType: PlayerCoreType, options?: { reducedMp4Buffer: boolean }) => {
     // 防止重复切换
     if (isSwitching) {
       logger.warn('播放器核心正在切换中，忽略此次请求')
@@ -196,7 +196,7 @@ export function useSwitchPlayerCore(ctx: PlayerContext) {
           ctx.playerCore.value = usePlayerCoreDecorator(useHlsPlayerCore, ctx)
           break
         case PlayerCoreType.Mp4:
-          ctx.playerCore.value = usePlayerCoreDecorator(useMp4PlayerCore, ctx)
+          ctx.playerCore.value = usePlayerCoreDecorator((context: PlayerContext) => useMp4PlayerCore(context, options?.reducedMp4Buffer), ctx)
           break
         case PlayerCoreType.AvPlayer:
           ctx.playerCore.value = usePlayerCoreDecorator(useAvPlayerCore, ctx)

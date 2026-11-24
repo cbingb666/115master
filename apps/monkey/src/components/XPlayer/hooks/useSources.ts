@@ -10,7 +10,7 @@ import { getPlayerCandidates } from './playerCore/candidates'
 import { PlayerCoreType } from './playerCore/types'
 import { VIDEO_CATCH_ERROES } from './playerCore/useCatchVideo'
 
-type RecoveryReason = 'video-track-loss' | 'dropped-frames' | 'playback-failed' | 'source-unavailable'
+type RecoveryReason = 'video-track-loss' | 'dropped-frames' | 'playback-failed' | 'source-unavailable' | 'buffer-full'
 
 type SourceRecovery
   = | { kind: 'switching', reason: RecoveryReason, cause: unknown }
@@ -22,6 +22,17 @@ interface Selection {
   playerCoreType?: PlayerCoreType
   lastTime: number
   paused?: boolean
+}
+
+function isMp4BufferFull(error: unknown) {
+  // xgplayer 会将原始 DOMException 包在 originError 中。
+  for (let depth = 0; depth < 3 && error && typeof error === 'object'; depth++) {
+    const { name, message, originError } = error as { name?: unknown, message?: unknown, originError?: unknown }
+    if (name === 'QuotaExceededError' || (typeof message === 'string' && message.includes('SourceBuffer is full')))
+      return true
+    error = originError
+  }
+  return false
 }
 
 function getRecentSource(sources: VideoSource[], quality: number) {
@@ -63,6 +74,7 @@ export function useSources(ctx: PlayerContext) {
     index: number
     lastTime: number
     paused?: boolean
+    reducedMp4Buffer?: boolean
     core?: Core
     loaded: boolean
     failed: boolean
@@ -85,13 +97,14 @@ export function useSources(ctx: PlayerContext) {
   }
 
   /** 内核切换和销毁串行执行，避免正在切换的驱动丢掉最新一次请求。 */
-  function transition(request: number, type?: PlayerCoreType) {
+  function transition(request: number, type?: PlayerCoreType, reducedMp4Buffer?: boolean) {
     const task = switching.then(async () => {
       if (request !== revision || (disposed && type))
         return
       if (type) {
-        await ctx.driver?.switchDriver(type)
-        return
+        return reducedMp4Buffer
+          ? ctx.driver?.switchDriver(type, { reducedMp4Buffer })
+          : ctx.driver?.switchDriver(type)
       }
       await playerCore.value?.destroy()
     })
@@ -120,7 +133,7 @@ export function useSources(ctx: PlayerContext) {
     return core.canplay || core.manualStart === 'ready' || (core.type === PlayerCoreType.AvPlayer && core.loaded)
   }
 
-  /** 一次用户选择内，每个候选只尝试一次。事件和 load 拒绝共享同一失败入口。 */
+  /** 事件和 load 拒绝共享失败入口。MP4 配额耗尽时允许缩短缓冲重试一次。 */
   function failAttempt(attempt: Attempt, error: unknown): Promise<void> {
     if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
       return Promise.resolve()
@@ -132,7 +145,8 @@ export function useSources(ctx: PlayerContext) {
       return Promise.resolve()
 
     const core = attempt.core
-    const nextIndex = attempt.index + 1
+    const retryMp4 = core?.type === PlayerCoreType.Mp4 && !attempt.reducedMp4Buffer && isMp4BufferFull(error)
+    const nextIndex = retryMp4 ? attempt.index : attempt.index + 1
     if (nextIndex >= attempt.candidates.length && attempt.loaded && error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
       // 丢帧来自视频帧回调，当前核心仍在提交画面。
       feedback.value = { kind: 'degraded', reason: 'dropped-frames', cause: error }
@@ -149,11 +163,15 @@ export function useSources(ctx: PlayerContext) {
       return Promise.resolve()
     }
 
-    const reason = error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS
-      ? 'video-track-loss'
-      : error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED ? 'dropped-frames' : 'playback-failed'
+    let reason: RecoveryReason = 'playback-failed'
+    if (retryMp4)
+      reason = 'buffer-full'
+    else if (error === VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
+      reason = 'video-track-loss'
+    else if (error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
+      reason = 'dropped-frames'
     feedback.value = { kind: 'switching', reason, cause: error }
-    logger.warn('当前视频源播放失败，尝试下一个播放器核心或视频源')
+    logger.warn(retryMp4 ? 'MP4 播放缓冲区已满，缩短缓冲后重试当前视频源' : '当前视频源播放失败，尝试下一个播放器核心或视频源')
 
     const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
     const paused = attempt.loaded
@@ -165,6 +183,7 @@ export function useSources(ctx: PlayerContext) {
       index: nextIndex,
       lastTime,
       paused,
+      reducedMp4Buffer: retryMp4,
       loaded: false,
       failed: false,
     })
@@ -180,7 +199,7 @@ export function useSources(ctx: PlayerContext) {
     current.value = candidate.source
 
     try {
-      await transition(attempt.request, candidate.type)
+      await transition(attempt.request, candidate.type, attempt.reducedMp4Buffer)
       if (!isActive(attempt))
         return
       const core = playerCore.value

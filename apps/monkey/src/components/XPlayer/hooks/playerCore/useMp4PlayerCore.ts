@@ -9,7 +9,7 @@ import { useMp4PlaybackDetails } from './useMp4PlaybackDetails'
 import { useNativePlayerCore } from './useNativePlayerCore'
 
 /** 使用现有 video 和媒体控制，只由 xgplayer-mp4 负责分段加载与 MSE。 */
-export function useMp4PlayerCore(ctx: PlayerContext) {
+export function useMp4PlayerCore(ctx: PlayerContext, reducedBuffer = false) {
   const native = useNativePlayerCore(ctx, fail)
   let mp4: InstanceType<typeof MP4Plugin.MP4> | undefined
   let destroyed = false
@@ -81,6 +81,8 @@ export function useMp4PlayerCore(ctx: PlayerContext) {
       await native.init(container)
       mp4 = new MP4Plugin.MP4({
         media: getVideo(),
+        maxBufferLength: reducedBuffer ? 6 : 15,
+        bufferBehind: reducedBuffer ? 3 : 5,
         preferMMS: true,
         enableWorker: false,
         reqOptions: { credentials: 'include' },

@@ -146,6 +146,27 @@ it.each([
   expect(source.current.value).toEqual(hls)
 })
 
+it.each([true, false])('原画 MP4 缓冲区满后从当前位置缩短缓冲重试一次，暂停状态：%s', async (paused) => {
+  const { ctx, cores, source } = setup()
+  await loaded(cores, 1)
+  cores[0].currentTime = 42
+  cores[0].paused = paused
+  const quota = new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+  const error = Object.assign(new Error('MP4 append failed'), { originError: quota })
+
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await loaded(cores, 2)
+  expect(ctx.driver.switchDriver).toHaveBeenLastCalledWith(PlayerCoreType.Mp4, { reducedMp4Buffer: true })
+  expect(cores[1].load).toHaveBeenCalledWith('/original', 42, !paused)
+  expect(source.recovery.value).toEqual({ kind: 'recovered', reason: 'buffer-full', cause: error })
+
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+  await loaded(cores, 3)
+  expect(cores[2].type).toBe(PlayerCoreType.Native)
+  expect(cores[2].load).toHaveBeenCalledWith('/original', 42, !paused)
+})
+
 it('没有 HLS 时仍尝试 Native，失败后保留错误并停止 loading', async () => {
   const { ctx, cores, source } = setup([original])
   await loaded(cores, 1)
