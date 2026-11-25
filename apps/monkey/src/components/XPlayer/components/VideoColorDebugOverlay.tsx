@@ -9,6 +9,7 @@ import { usePlayerContext } from '../hooks/usePlayerProvide'
 import { segmentationMaskColors } from '../videoColor'
 
 const timingBudgetMs = 33.3
+const GROUP_CARD_CLASS = 'rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))]'
 
 const activeModeLabels: Record<ActiveRenderMode, string> = {
   'sdr-passthrough': 'SDR 直通',
@@ -35,12 +36,12 @@ function timingBarColor(value: number | undefined) {
   if (value === undefined)
     return 'bg-transparent'
   if (value <= 8)
-    return 'bg-success/80'
+    return 'bg-success'
   if (value <= 16.7)
-    return 'bg-info/80'
+    return 'bg-info'
   if (value <= timingBudgetMs)
-    return 'bg-warning/80'
-  return 'bg-error/80'
+    return 'bg-warning'
+  return 'bg-error'
 }
 
 function resolveModeLabel(
@@ -93,25 +94,25 @@ export default defineComponent({
       const modeLabel = resolveModeLabel(status, beautySupported, beautyRequested, beautyMode, ganStatus)
 
       const statusMeta = statusUnavailable
-        ? { label: '不可用', dotClass: 'status-error', textClass: 'text-error' }
+        ? { label: '不可用', dotClass: 'status-error', pillClass: 'bg-error/15 text-error' }
         : recovering
-          ? { label: '恢复中', dotClass: 'status-warning', textClass: 'text-warning' }
+          ? { label: '恢复中', dotClass: 'status-warning', pillClass: 'bg-warning/15 text-warning' }
           : stats?.paused
-            ? { label: '已暂停', dotClass: 'bg-white/40', textClass: 'text-white/60' }
+            ? { label: '已暂停', dotClass: 'bg-base-content/40', pillClass: 'bg-base-content/8 ui-text-muted' }
             : stats?.playbackFps === undefined
-              ? { label: '采样中', dotClass: 'status-warning', textClass: 'text-warning' }
-              : { label: '运行中', dotClass: 'status-success', textClass: 'text-white/75' }
+              ? { label: '采样中', dotClass: 'status-warning', pillClass: 'bg-warning/15 text-warning' }
+              : { label: '运行中', dotClass: 'status-success', pillClass: 'bg-success/12 text-base-content/90' }
 
       const processedFpsClass = stats && stats.playbackFps !== undefined && stats.processedFps !== undefined && stats.playbackFps > 0
         ? stats.processedFps / stats.playbackFps < 0.6
           ? 'text-error'
           : stats.processedFps / stats.playbackFps < 0.85
             ? 'text-warning'
-            : 'text-white'
-        : 'text-white'
+            : 'text-base-content'
+        : 'text-base-content'
 
       const droppedFramesClass = !stats || stats.droppedFrames === undefined || stats.droppedFrames === 0
-        ? 'text-white'
+        ? 'text-base-content'
         : stats.droppedFrames >= 5
           ? 'text-error'
           : 'text-warning'
@@ -134,26 +135,26 @@ export default defineComponent({
         <section
           aria-label="视频色彩调试面板"
           data-theme="dark"
-          class="ui-surface-overlay rounded-field ui-z-raised pointer-events-none absolute top-20 right-4 w-76 max-w-[calc(100%-2rem)] overflow-hidden p-3 text-xs leading-4 tabular-nums select-none sm:right-6 sm:max-w-[calc(100%-3rem)]"
+          class="ui-surface-overlay rounded-field ui-z-raised pointer-events-none absolute top-20 right-4 w-80 max-w-[calc(100%-2rem)] space-y-3 overflow-hidden p-3.5 text-xs leading-4 tabular-nums select-none sm:right-6 sm:max-w-[calc(100%-3rem)]"
         >
-          <header class="pb-2.5">
+          <header class="space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-xs font-semibold tracking-wide text-white">视频色彩调试面板</h2>
-              <span class={['inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium', statusMeta.textClass]}>
-                <span aria-hidden="true" class={['status status-sm', statusMeta.dotClass]} />
+              <h2 class="text-base-content min-w-0 truncate text-sm leading-5 font-semibold">视频色彩调试面板</h2>
+              <span class={['inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium', statusMeta.pillClass]}>
+                <span aria-hidden="true" class={['status status-xs', statusMeta.dotClass]} />
                 {statusMeta.label}
               </span>
             </div>
-            <div class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-white/60">
-              <span class="truncate font-mono text-white/75">{resolution}</span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="ui-text-muted truncate font-mono text-[11px] leading-4">{resolution}</span>
               <div class="flex shrink-0 items-center gap-1.5">
-                <span class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white/80">
+                <span class="bg-base-content/8 text-base-content/85 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] leading-3.5 font-medium">
                   {modeLabel}
                 </span>
                 {beautySupported && (
                   <span class={[
-                    'rounded px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium',
-                    delegate === 'CPU' ? 'bg-warning/15 text-warning' : 'bg-white/10 text-white/85',
+                    'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] leading-3.5 font-medium',
+                    delegate === 'CPU' ? 'bg-warning/15 text-warning' : 'bg-base-content/8 text-base-content/85',
                   ]}
                   >
                     {delegate ?? '—'}
@@ -161,17 +162,20 @@ export default defineComponent({
                 )}
               </div>
             </div>
-            {status.kind === 'unavailable' && (
-              <p class="text-error mt-1.5 text-[11px]">{status.message}</p>
-            )}
           </header>
 
+          {status.kind === 'unavailable' && (
+            <p role="status" class="alert alert-soft alert-error rounded-xl px-3 py-2 text-[11px] leading-4">
+              {status.message}
+            </p>
+          )}
+
           {beautySupported && (
-            <div class="pb-2.5">
+            <div class={[GROUP_CARD_CLASS, 'overflow-hidden']}>
               <div
                 class={[
-                  'relative flex aspect-video max-h-[22vh] w-full items-center justify-center overflow-hidden rounded-lg border',
-                  segmentation ? 'border-white/10 bg-black/40' : beautyUnavailable ? 'border-dashed border-white/10 bg-white/[0.03]' : 'border-white/10',
+                  'relative flex aspect-video max-h-[22vh] w-full items-center justify-center overflow-hidden',
+                  segmentation ? 'bg-black/45' : beautyUnavailable ? 'bg-base-content/[0.02]' : 'bg-black/25',
                 ]}
               >
                 <canvas
@@ -182,17 +186,17 @@ export default defineComponent({
                 {segmentation
                   ? (
                       <>
-                        <span class="absolute top-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] leading-none font-medium text-white/85">
+                        <span class="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] leading-3.5 font-medium text-white/90">
                           语义分割
                         </span>
-                        <span class="absolute top-1.5 right-1.5 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/85">
+                        <span class="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 font-mono text-[10px] leading-3.5 text-white/90">
                           {`${segmentation.mediaTime.toFixed(3)} s`}
                         </span>
                       </>
                     )
                   : beautyUnavailable
                     ? (
-                        <p class="text-error px-3 text-center text-[11px] font-medium">
+                        <p class="text-error px-3 text-center text-xs font-medium">
                           当前画面无法分割
                         </p>
                       )
@@ -205,12 +209,12 @@ export default defineComponent({
                       )}
               </div>
 
-              <ul aria-label="语义分割图例" class="mt-2 grid grid-cols-3 gap-x-2 gap-y-1">
+              <ul aria-label="语义分割图例" class="grid grid-cols-3 gap-x-2 gap-y-1.5 px-3 py-2.5">
                 {segmentationMaskColors.map(({ label, rgb }) => (
-                  <li key={label} class="flex min-w-0 items-center gap-1.5 text-[10px] leading-3.5 text-white/75">
+                  <li key={label} class="ui-text-muted flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
                     <span
                       aria-hidden="true"
-                      class="size-1.5 shrink-0 rounded-full ring-1 ring-white/20"
+                      class="size-2 shrink-0 rounded-full"
                       style={{ backgroundColor: `rgb(${rgb.join(' ')})` }}
                     />
                     <span class="truncate">{label}</span>
@@ -220,59 +224,59 @@ export default defineComponent({
             </div>
           )}
 
-          <div class="space-y-2.5 border-t border-white/10 pt-2.5">
-            <dl class="grid grid-cols-3 gap-1.5">
-              <div class="rounded-lg bg-white/[0.06] px-2 py-1.5">
-                <dt class="text-[10px] leading-3.5 text-white/60">播放帧率</dt>
-                <dd class="mt-1 flex h-3.5 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold text-white">
+          <div class={[GROUP_CARD_CLASS, 'space-y-3.5 p-3']}>
+            <dl class="grid grid-cols-3 gap-2.5">
+              <div class="min-w-0">
+                <dt class="ui-text-muted truncate text-[11px] leading-4">播放帧率</dt>
+                <dd class="text-base-content mt-1.5 flex h-4 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold">
                   {sampling
-                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-12 rounded" />
+                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-11 rounded-md" />
                     : (
                         <>
                           <span>{formatNumber(stats?.playbackFps)}</span>
-                          {stats?.playbackFps !== undefined && <span class="text-[10px] font-normal text-white/50">fps</span>}
+                          {stats?.playbackFps !== undefined && <span class="ui-text-muted text-[10px] font-normal">fps</span>}
                         </>
                       )}
                 </dd>
               </div>
-              <div class="rounded-lg bg-white/[0.06] px-2 py-1.5">
-                <dt class="text-[10px] leading-3.5 text-white/60">处理帧率</dt>
-                <dd class={['mt-1 flex h-3.5 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold', processedFpsClass]}>
+              <div class="min-w-0">
+                <dt class="ui-text-muted truncate text-[11px] leading-4">处理帧率</dt>
+                <dd class={['mt-1.5 flex h-4 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold', processedFpsClass]}>
                   {sampling
-                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-12 rounded" />
+                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-11 rounded-md" />
                     : (
                         <>
                           <span>{formatNumber(stats?.processedFps)}</span>
-                          {stats?.processedFps !== undefined && <span class="text-[10px] font-normal text-white/50">fps</span>}
+                          {stats?.processedFps !== undefined && <span class="ui-text-muted text-[10px] font-normal">fps</span>}
                         </>
                       )}
                 </dd>
               </div>
-              <div class="rounded-lg bg-white/[0.06] px-2 py-1.5">
-                <dt class="text-[10px] leading-3.5 text-white/60">区间丢帧</dt>
-                <dd class={['mt-1 flex h-3.5 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold', droppedFramesClass]}>
+              <div class="min-w-0">
+                <dt class="ui-text-muted truncate text-[11px] leading-4">区间丢帧</dt>
+                <dd class={['mt-1.5 flex h-4 items-baseline gap-0.5 font-mono text-sm leading-none font-semibold', droppedFramesClass]}>
                   {sampling
-                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-10 rounded" />
+                    ? <span aria-hidden="true" class="skeleton block h-3.5 w-10 rounded-md" />
                     : (
                         <>
                           <span>{stats?.droppedFrames === undefined ? '—' : stats.droppedFrames}</span>
-                          {stats?.droppedFrames !== undefined && <span class="text-[10px] font-normal text-white/50">帧</span>}
+                          {stats?.droppedFrames !== undefined && <span class="ui-text-muted text-[10px] font-normal">帧</span>}
                         </>
                       )}
                 </dd>
               </div>
             </dl>
 
-            <dl class="space-y-1.5">
+            <dl class="space-y-2.5">
               {timings.map(({ label, value }) => (
-                <div key={label} class="space-y-1">
+                <div key={label} class="space-y-1.5">
                   <div class="flex items-baseline justify-between gap-3">
-                    <dt class="text-[11px] text-white/70">{label}</dt>
-                    <dd class="font-mono text-[11px] font-medium text-white">
+                    <dt class="ui-text-muted text-[11px] leading-4">{label}</dt>
+                    <dd class="text-base-content font-mono text-[11px] leading-4 font-medium">
                       {formatMs(value)}
                     </dd>
                   </div>
-                  <div aria-hidden="true" class="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                  <div aria-hidden="true" class="bg-base-content/10 h-1 w-full overflow-hidden rounded-full">
                     <div
                       class={['h-full rounded-full transition-[width] duration-200 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', timingBarColor(value)]}
                       style={{ width: timingBarWidth(value) }}
