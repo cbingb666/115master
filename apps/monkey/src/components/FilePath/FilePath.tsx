@@ -253,6 +253,7 @@ export default defineComponent({
       const instance = modal.open({
         surface: 'drawer',
         label: '路径',
+        keepPreviousVisible: true,
         placement: 'bottom',
         size: 'md',
         content: () => (

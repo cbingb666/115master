@@ -9,7 +9,7 @@ import { getFilesItemId } from '@/utils/filesItem'
 import { composeRenamedName, getFileIds, splitRenameName } from './helpers'
 
 /** 文件基础操作（置顶、星标、重命名、新建文件夹） */
-export function useFileAction() {
+export function useFileAction({ keepPreviousVisible = false } = {}) {
   const modal = useAppModal()
 
   /** 置顶批量 */
@@ -110,6 +110,7 @@ export function useFileAction() {
 
     const instance = modal.open({
       label: item.fc === 0 ? '重命名文件夹' : '重命名',
+      keepPreviousVisible,
       immersive: false,
       initialFocus: () => editor.value?.element,
       showConfirm: false,
@@ -152,6 +153,7 @@ export function useFileAction() {
   async function newFolder(pid: string = '0', defaultValue: string = ''): Promise<boolean> {
     const dialogRes = await modal.prompt({
       title: '新建文件夹',
+      keepPreviousVisible,
       inputLabel: '文件夹名称',
       inputClass: 'app-field-soft',
       defaultValue,
@@ -173,6 +175,7 @@ export function useFileAction() {
         await modal.alert({
           title: '提示',
           content: res.message,
+          keepPreviousVisible,
         })
 
         return newFolder(pid, dialogRes)

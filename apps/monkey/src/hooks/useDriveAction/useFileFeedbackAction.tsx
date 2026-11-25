@@ -5,7 +5,10 @@ import { useAppModal } from '@/app/modal'
 import FileFeedback from '@/components/FileFeedback/FileFeedback'
 
 /** 反馈只保存名称快照，不读取文件身份、路径或下载信息。 */
-export function useFileFeedbackAction(active: MaybeRefOrGetter<boolean> = true) {
+export function useFileFeedbackAction(
+  active: MaybeRefOrGetter<boolean> = true,
+  { keepPreviousVisible = false } = {},
+) {
   const modal = useAppModal()
   let current: ModalHandle | undefined
 
@@ -20,6 +23,7 @@ export function useFileFeedbackAction(active: MaybeRefOrGetter<boolean> = true) 
     closeFeedback()
     const handle = modal.open({
       label: '反馈错误',
+      keepPreviousVisible,
       size: 'md',
       history: true,
       immersive: false,

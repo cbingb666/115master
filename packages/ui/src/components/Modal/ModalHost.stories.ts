@@ -1,4 +1,4 @@
-import { Button, Dialog, Drawer } from '@115master/ui'
+import { Button, Dialog, Drawer, useModal, useModalAdapter } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -11,7 +11,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'ModalHost 按真实打开顺序协调一个 Vue 应用内的 Dialog 与 Drawer。新表面进入前挂起并退场当前栈顶，关闭后恢复父表面和焦点；它不提供调用方可操作的公共栈接口。',
+          'ModalHost 按打开顺序协调同一 Vue 应用内的模态表面。新表面默认挂起当前栈顶，也可以通过 keepPreviousVisible 让紧邻的原生模态层留在遮罩后。关闭后恢复上一层及其焦点。',
       },
     },
   },
@@ -169,4 +169,104 @@ MixedStacks.test('coordinates mixed surfaces as a strict LIFO stack with a compl
   await waitFor(() => expect(child).not.toHaveAttribute('open'))
   await waitFor(() => expect(parent).not.toHaveAttribute('open'))
   await waitFor(() => expect(trigger).toHaveFocus())
+})
+
+export const RetainedPreviousSurface = meta.story({
+  name: '保留紧邻的模态背景与焦点',
+  render: () => ({
+    components: { Button, Dialog, Drawer },
+    setup() {
+      const parent = ref(false)
+      const child = ref(false)
+      const keys = ref(0)
+      const viewer = ref<HTMLElement>()
+      const modal = useModal()
+      const adapter = useModalAdapter()
+
+      function confirm() {
+        void modal.confirm({ title: 'Stack confirmation', keepPreviousVisible: true })
+      }
+
+      function openViewer() {
+        const element = viewer.value
+        if (!element)
+          return
+        element.hidden = false
+        adapter.open({
+          element,
+          close: () => {
+            element.hidden = true
+            adapter.settle()
+          },
+        })
+      }
+
+      return { adapter, child, confirm, keys, openViewer, parent, viewer }
+    },
+    template: `
+      <Button @click="parent = true">Open background Drawer</Button>
+      <Drawer v-model:open="parent" label="Background Drawer" @keydown="keys++">
+        <Button @click="child = true">Open nested Dialog</Button>
+        <output data-parent-keys>{{ keys }}</output>
+        <Dialog v-model:open="child" label="Nested Dialog" keep-previous-visible>
+          <div class="flex flex-col gap-2">
+            <Button>Nested action</Button>
+            <Button @click="confirm">Open stack confirmation</Button>
+            <Button @click="openViewer">Open external viewer</Button>
+          </div>
+        </Dialog>
+      </Drawer>
+      <div ref="viewer" role="dialog" aria-label="External viewer" tabindex="-1" hidden>
+        <Button @click="adapter.request">Close external viewer</Button>
+      </div>
+    `,
+  }),
+})
+
+RetainedPreviousSurface.test('retains only the previous surface and restores focus across a native and external stack', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const opener = canvas.getByRole('button', { name: 'Open background Drawer' })
+  await userEvent.click(opener)
+  const parent = await canvas.findByRole('dialog', { name: 'Background Drawer' })
+  const nestedOpener = within(parent).getByRole('button', { name: 'Open nested Dialog' })
+  await userEvent.click(nestedOpener)
+  const nested = await canvas.findByRole('dialog', { name: 'Nested Dialog' })
+  const nestedAction = within(nested).getByRole('button', { name: 'Nested action' })
+  const keys = parent.querySelector('[data-parent-keys]')
+
+  await expect(parent).toBeVisible()
+  await expect(parent).toHaveAttribute('inert')
+  await expect(visibleBackdrops(canvasElement)).toHaveLength(1)
+  nestedAction.focus()
+  nestedOpener.focus()
+  await expect(nestedAction).toHaveFocus()
+  await userEvent.keyboard('x')
+  await expect(keys).toHaveTextContent('0')
+
+  const confirmOpener = within(nested).getByRole('button', { name: 'Open stack confirmation' })
+  await userEvent.click(confirmOpener)
+  await canvas.findByRole('dialog', { name: 'Stack confirmation' })
+  await expect(getComputedStyle(parent).visibility).toBe('hidden')
+  await expect(getComputedStyle(nested).visibility).toBe('visible')
+  await expect(nested).toHaveAttribute('inert')
+  await expect(visibleBackdrops(canvasElement)).toHaveLength(1)
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(confirmOpener).toHaveFocus())
+  await expect(parent).toBeVisible()
+
+  const viewerOpener = within(nested).getByRole('button', { name: 'Open external viewer' })
+  await userEvent.click(viewerOpener)
+  const viewer = await canvas.findByRole('dialog', { name: 'External viewer' })
+  await expect(viewer).toHaveFocus()
+  await expect(visibleBackdrops(canvasElement)).toHaveLength(0)
+  await userEvent.click(within(viewer).getByRole('button', { name: 'Close external viewer' }))
+  await waitFor(() => expect(viewerOpener).toHaveFocus())
+  await expect(parent).toBeVisible()
+  await expect(parent).toHaveAttribute('inert')
+  await expect(visibleBackdrops(canvasElement)).toHaveLength(1)
+
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(nestedOpener).toHaveFocus())
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(opener).toHaveFocus())
 })

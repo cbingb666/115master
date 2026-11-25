@@ -84,6 +84,7 @@ export default defineComponent({
     async function handleResetAll() {
       const confirmed = await modal.confirm({
         title: '重置全部快捷键',
+        keepPreviousVisible: true,
         content: '所有自定义快捷键将恢复为默认设置。',
         confirmText: '恢复默认',
         cancelText: '取消',
@@ -103,12 +104,14 @@ export default defineComponent({
         if (!shortcuts.importPreference(String(event.target?.result))) {
           void modal.alert({
             title: '快捷键导入失败',
+            keepPreviousVisible: true,
             content: '配置文件不是有效的 JSON。',
           })
           return
         }
         void modal.alert({
           title: '快捷键已导入',
+          keepPreviousVisible: true,
         })
       }
       reader.readAsText(file)

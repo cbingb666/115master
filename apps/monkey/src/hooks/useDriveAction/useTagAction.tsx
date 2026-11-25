@@ -72,7 +72,7 @@ export function useTagAction(options: TagActionOptions = {}) {
   async function reportError(e: unknown) {
     const err = Core.toDrive115Error(e)
     if (err.action === 'relogin' || err.action === 'verify') {
-      await modal.alert({ title: '提示', content: err.message })
+      await modal.alert({ title: '提示', content: err.message, keepPreviousVisible: true })
       return
     }
     toast.error(err.message)
@@ -90,7 +90,7 @@ export function useTagAction(options: TagActionOptions = {}) {
   async function reportResult(failed: TagApplyFailure[], nameById: Map<string, string>) {
     const authError = failed.find(f => f.error.action === 'relogin' || f.error.action === 'verify')
     if (authError) {
-      await modal.alert({ title: '提示', content: authError.error.message })
+      await modal.alert({ title: '提示', content: authError.error.message, keepPreviousVisible: true })
       return
     }
     reportBatch(failed.map(f => f.id), nameById)

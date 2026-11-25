@@ -8,6 +8,7 @@ const props = {
     type: Boolean,
     default: false,
   },
+  keepPreviousVisible: Boolean,
   label: {
     type: String,
     default: undefined,
@@ -52,6 +53,7 @@ export const Modal = defineComponent({
       <ModalRoot
         kind="modal"
         open={props.open}
+        keepPreviousVisible={props.keepPreviousVisible}
         closeOnEscape={props.closeOnEscape}
         closeOnBackdrop={props.closeOnBackdrop}
         initialFocus={props.initialFocus}

@@ -167,6 +167,7 @@ const UploadPanel = defineComponent({
         return
       const confirmed = await modal.confirm({
         title: '清空上传任务记录',
+        keepPreviousVisible: true,
         content: () => [
           h('p', `确定清空所有${labels[status]}的上传任务记录吗？`),
           h('p', { class: 'ui-text-muted mt-2 text-sm' }, '此操作不会删除网盘中的文件。'),

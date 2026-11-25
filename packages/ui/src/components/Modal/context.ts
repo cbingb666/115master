@@ -1,9 +1,8 @@
 import type { ComputedRef, InjectionKey } from 'vue'
 import { inject, onBeforeUnmount } from 'vue'
 
-export interface ModalEntry {
+interface ModalLifecycle {
   id: symbol
-  element: HTMLElement
   previous?: HTMLElement
   current: () => HTMLElement | undefined
   focus: () => void
@@ -13,6 +12,11 @@ export interface ModalEntry {
   close?: () => void
 }
 
+export type ModalEntry = ModalLifecycle & (
+  | { kind: 'native', element: HTMLDialogElement, keepPreviousVisible: boolean }
+  | { kind: 'external', element: HTMLElement }
+)
+
 export interface ModalContext {
   active: ComputedRef<boolean>
   activate: (entry: ModalEntry) => void
@@ -21,6 +25,7 @@ export interface ModalContext {
   settle: (id: symbol) => boolean
   element: ComputedRef<HTMLElement | undefined>
   top: (id: symbol) => boolean
+  obscured: (id: symbol) => boolean
 }
 
 export interface ModalMonitor {
@@ -81,6 +86,7 @@ export function useModalAdapter() {
     value.element.addEventListener('focusin', remember)
     value.element.hidden = true
     host.activate({
+      kind: 'external',
       id,
       element: value.element,
       previous: document.activeElement instanceof HTMLElement

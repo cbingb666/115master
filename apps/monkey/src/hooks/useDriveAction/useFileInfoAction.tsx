@@ -11,7 +11,10 @@ import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 
 /** 各文件操作入口共用的只读属性窗口；状态只属于本次打开。 */
-export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
+export function useFileInfoAction(
+  active: MaybeRefOrGetter<boolean> = true,
+  options: { keepPreviousVisible?: () => boolean } = {},
+) {
   const modal = useAppModal()
   let current: { handle: ModalHandle, controller: AbortController } | undefined
 
@@ -136,6 +139,7 @@ export function useFileInfoAction(active: MaybeRefOrGetter<boolean> = true) {
 
     const handle = modal.open({
       title: item.fc === 0 ? '文件夹信息' : '文件信息',
+      keepPreviousVisible: options.keepPreviousVisible?.(),
       size: 'lg',
       inset: false,
       history: true,

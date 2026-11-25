@@ -1,4 +1,8 @@
 @layer components {
+  [data-ui-modal-obscured] {
+    visibility: hidden;
+  }
+
   .ui-modal {
     --ui-modal-duration: 180ms;
 

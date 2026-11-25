@@ -115,6 +115,7 @@ export const ErrorStatusFeedback = defineComponent({
     function show() {
       return modal.confirm({
         title: props.title,
+        keepPreviousVisible: true,
         content: content(props.error),
         confirmText: retry.value,
         cancelText: close.value,

@@ -13,10 +13,16 @@ import { modalHostKey } from './context'
 import { renderModalEntries, useModalServiceHost } from './service'
 
 function available(element: HTMLElement | undefined): element is HTMLElement {
-  return !!element
-    && element.isConnected
-    && !element.matches(':disabled')
-    && !element.closest('[inert]')
+  if (!element?.isConnected || element.matches(':disabled'))
+    return false
+
+  const inert = element.closest('[inert]')
+  if (!inert)
+    return true
+  const dialog = element.closest('dialog:modal')
+
+  // A native modal escapes inertness inherited from outside its own root.
+  return !!dialog && !dialog.contains(inert)
 }
 
 /** Coordinates the native top-layer surfaces owned by one Vue application. */
@@ -39,6 +45,7 @@ export const ModalHost = defineComponent({
       throw new Error('ModalHost cannot be nested inside another ModalHost.')
 
     const entries = shallowReactive<ModalEntry[]>([])
+    const retained = shallowReactive(new Set<symbol>())
     const service = useModalServiceHost(props.service)
     const active = computed(() => entries.length > 0)
     const element = computed(() => entries[entries.length - 1]?.element)
@@ -46,6 +53,14 @@ export const ModalHost = defineComponent({
 
     function schedule(task: () => Promise<void> | void) {
       operation = operation.then(task, task)
+    }
+
+    function background(index: number) {
+      const entry = entries[index]
+      const previous = entries[index - 1]
+
+      if (entry?.kind === 'native' && entry.keepPreviousVisible && previous?.kind === 'native')
+        return previous
     }
 
     function activate(entry: ModalEntry) {
@@ -65,11 +80,22 @@ export const ModalHost = defineComponent({
       if (parent)
         entry.previous = parent.current() ?? entry.previous
       entries.push(entry)
+      const visible = background(entries.length - 1)
+
+      if (visible)
+        retained.add(visible.id)
       schedule(async () => {
-        if (!entries.includes(entry))
+        const index = entries.indexOf(entry)
+
+        if (index === -1)
           return
-        if (parent && entries.includes(parent))
+        if (entry.kind === 'external') {
+          // An invisible native modal still blocks an external viewer's document.
+          await Promise.all(entries.slice(0, index).map(item => item.suspend()))
+        }
+        else if (parent && parent !== visible && entries.includes(parent)) {
           await parent.suspend()
+        }
         if (entries.includes(entry))
           await entry.present()
       })
@@ -106,12 +132,15 @@ export const ModalHost = defineComponent({
         child.previous = entry.previous
 
       entries.splice(index, 1)
+      retained.delete(id)
 
       if (!wasTop)
         return true
 
       const parent = entries[entries.length - 1]
       const expected = parent?.id
+      if (parent)
+        retained.delete(parent.id)
 
       schedule(async () => {
         if (entries[entries.length - 1]?.id !== expected)
@@ -132,6 +161,13 @@ export const ModalHost = defineComponent({
           return
         }
         if (parent) {
+          const visible = background(entries.length - 1)
+          if (visible && parent.kind === 'native' && !parent.element.open) {
+            retained.add(visible.id)
+            await visible.resume()
+            if (entries[entries.length - 1]?.id !== expected)
+              return
+          }
           await parent.resume()
           if (entries[entries.length - 1]?.id !== expected)
             return
@@ -156,6 +192,9 @@ export const ModalHost = defineComponent({
       settle,
       element,
       top: id => entries[entries.length - 1]?.id === id,
+      obscured: id => retained.has(id)
+        && entries[entries.length - 1]?.id !== id
+        && background(entries.length - 1)?.id !== id,
     })
 
     return () => (

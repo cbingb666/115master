@@ -36,6 +36,7 @@ const props = {
     type: Boolean,
     default: false,
   },
+  keepPreviousVisible: Boolean,
   kind: {
     type: String as PropType<ModalKind>,
     required: true,
@@ -203,7 +204,7 @@ export const ModalRoot = defineComponent({
     }
 
     function remember(event: FocusEvent) {
-      if (event.target instanceof HTMLElement)
+      if (top.value && event.target instanceof HTMLElement)
         current = event.target
     }
 
@@ -301,6 +302,8 @@ export const ModalRoot = defineComponent({
     }
 
     async function resume() {
+      if (element.value?.open && (state.value === 'opening' || state.value === 'open'))
+        return
       await enter(false)
     }
 
@@ -319,8 +322,10 @@ export const ModalRoot = defineComponent({
       active = true
       state.value = 'waiting'
       host.activate({
+        kind: 'native',
         id,
         element: target,
+        keepPreviousVisible: props.keepPreviousVisible,
         previous: document.activeElement instanceof HTMLElement
           ? document.activeElement
           : undefined,
@@ -374,11 +379,15 @@ export const ModalRoot = defineComponent({
     }
 
     function captureKeydown(event: KeyboardEvent) {
+      if (!top.value)
+        return
       // Keep the IME key marked through compositionend and its native cancel.
       composingKey = composing || event.isComposing || event.keyCode === 229 || (event.repeat && composingKey)
     }
 
     function keydown(event: KeyboardEvent) {
+      if (!top.value)
+        return
       if (event.key === 'Escape' && composingKey) {
         event.stopPropagation()
         return
@@ -469,12 +478,13 @@ export const ModalRoot = defineComponent({
           'data-ui-modal-root': '',
           'data-ui-modal-state': state.value,
           'data-ui-modal-top': top.value ? '' : undefined,
+          'data-ui-modal-obscured': host.obscured(id) ? '' : undefined,
           'data-ui-modal-backdrop': top.value ? 'true' : 'false',
           [`data-ui-${props.kind}-state`]: state.value,
           'onCancel': cancel,
           'onClose': closed,
           'onPointerdownCapture': (event: PointerEvent) => {
-            outside = event.button === 0 && event.target === event.currentTarget
+            outside = top.value && event.button === 0 && event.target === event.currentTarget
           },
           'onPointerupCapture': (event: PointerEvent) => {
             outside = outside && event.target === event.currentTarget
@@ -484,7 +494,7 @@ export const ModalRoot = defineComponent({
           },
           'onClick': backdrop,
           'onFocusin': remember,
-          'onCompositionstartCapture': () => { composing = true },
+          'onCompositionstartCapture': () => { composing = top.value },
           'onCompositionendCapture': () => { composing = false },
           'onKeydownCapture': captureKeydown,
           'onKeydown': keydown,

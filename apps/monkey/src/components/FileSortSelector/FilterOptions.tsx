@@ -87,7 +87,7 @@ const FilterOptions = defineComponent({
                         size="xs"
                         shape="circle"
                         class="ui-text-muted"
-                        onClick={() => void modal.alert({ title: '星标筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了' })}
+                        onClick={() => void modal.alert({ title: '星标筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了', keepPreviousVisible: true })}
                       >
                         <Icon name={I.QA} size="sm" aria-hidden="true" />
                       </Button>

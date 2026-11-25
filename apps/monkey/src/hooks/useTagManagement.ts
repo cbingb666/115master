@@ -23,6 +23,7 @@ export function useTagManagement() {
     })
     modal.open({
       title: tag ? '编辑标签' : '新建标签',
+      keepPreviousVisible: true,
       content: () => h(TagFormContent, { form }),
       confirmText: tag ? '保存' : '创建',
       cancelText: '取消',
@@ -56,6 +57,7 @@ export function useTagManagement() {
   async function remove(tag: Tag) {
     const confirmed = await modal.confirm({
       title: '删除标签',
+      keepPreviousVisible: true,
       content: `确定删除「${tag.name}」吗？该标签会从所有关联文件移除，且不可恢复。`,
       confirmText: '删除',
       confirmColor: 'error',

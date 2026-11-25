@@ -198,6 +198,7 @@ const OfflineTaskPanel = defineComponent({
       try {
         const confirmed = await modal.confirm({
           title: '移除离线任务',
+          keepPreviousVisible: true,
           content: () => [
             <p>
               确定移除“

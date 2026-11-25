@@ -64,6 +64,8 @@ export interface DialogOptions {
   immersive?: boolean
   /** Automatically reserves content space; disable for layouts that own their spacing. */
   inset?: boolean
+  /** Keeps the previous native modal visible and inert behind this Dialog. */
+  keepPreviousVisible?: boolean
   closeOnEscape?: boolean
   closeOnBackdrop?: boolean
   closeOnSwipe?: boolean
@@ -108,6 +110,8 @@ export interface DrawerOpenOptions {
   placement?: DrawerPlacement
   size?: DrawerSize
   overlayHandle?: boolean
+  /** Keeps the previous native modal visible and inert behind this Drawer. */
+  keepPreviousVisible?: boolean
   closeOnEscape?: boolean
   closeOnBackdrop?: boolean
   closeOnSwipe?: boolean
@@ -594,6 +598,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
         <Drawer
           key={entry.id}
           open={entry.open}
+          keepPreviousVisible={drawer.keepPreviousVisible}
           label={drawer.label}
           placement={drawer.placement}
           size={drawer.size}
@@ -706,6 +711,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
       <Dialog
         key={entry.id}
         open={entry.open}
+        keepPreviousVisible={options.keepPreviousVisible}
         label={options.label}
         size={options.size}
         material={options.material}

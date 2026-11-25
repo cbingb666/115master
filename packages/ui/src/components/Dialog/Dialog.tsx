@@ -48,6 +48,7 @@ const props = {
     type: Boolean,
     default: false,
   },
+  keepPreviousVisible: Boolean,
   title: {
     type: String,
     default: undefined,
@@ -192,6 +193,7 @@ export const Dialog = defineComponent({
       <ModalRoot
         kind="dialog"
         open={props.open}
+        keepPreviousVisible={props.keepPreviousVisible}
         closeOnEscape={props.closeOnEscape}
         closeOnBackdrop={props.closeOnBackdrop}
         initialFocus={props.initialFocus}

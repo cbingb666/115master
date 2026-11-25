@@ -105,6 +105,7 @@ const CachePreferences = defineComponent({
       try {
         const confirmed = await modal.confirm({
           title: group ? `清除${group.label}` : '清除全部缓存',
+          keepPreviousVisible: true,
           content: `将清除${scope}${group?.label ?? '全部缓存'}。后续使用时会重新下载或生成。`,
           confirmText: '清除缓存',
           confirmColor: 'error',

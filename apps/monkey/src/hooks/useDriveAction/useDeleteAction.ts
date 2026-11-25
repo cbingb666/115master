@@ -4,13 +4,14 @@ import { drive115 } from '@/utils/drive115Instance'
 import { getFileIds } from './helpers'
 
 /** 删除操作 */
-export function useDeleteAction() {
+export function useDeleteAction({ keepPreviousVisible = false } = {}) {
   const modal = useAppModal()
 
   /** 删除确认 */
   async function deleteConfirm(count: number) {
     return modal.confirm({
       title: '删除文件',
+      keepPreviousVisible,
       content: `确定删除所选的 ${count} 项吗？`,
       confirmText: '删除',
       confirmColor: 'error',
@@ -38,6 +39,7 @@ export function useDeleteAction() {
     else {
       await modal.alert({
         title: '删除失败',
+        keepPreviousVisible,
         content: res.message,
       })
     }

@@ -25,6 +25,7 @@ const AccountPreferences = defineComponent({
     async function logout() {
       const confirmed = await modal.confirm({
         title: '退出登录',
+        keepPreviousVisible: true,
         content: '确定要退出账号吗？',
         confirmText: '确定',
         cancelText: '取消',

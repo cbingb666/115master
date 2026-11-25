@@ -131,6 +131,7 @@ const SiderContent = defineComponent({
     async function removeShortcut(id: string, name: string) {
       const confirmed = await modal.confirm({
         title: '删除快捷入口',
+        keepPreviousVisible: true,
         content: () => (
           <p>
             确定删除快捷入口“

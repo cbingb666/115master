@@ -139,10 +139,10 @@ const FileBrowserView = defineComponent({
         nf: () => props.onPickFile ? '' : '1',
       },
     })
-    const { newFolder, renameItem } = useFileAction()
-    const { deleteBatch } = useDeleteAction()
-    const { showItemInfo } = useFileInfoAction(() => props.active)
-    const { showFeedback } = useFileFeedbackAction(() => props.active)
+    const { newFolder, renameItem } = useFileAction({ keepPreviousVisible: true })
+    const { deleteBatch } = useDeleteAction({ keepPreviousVisible: true })
+    const { showItemInfo } = useFileInfoAction(() => props.active, { keepPreviousVisible: () => !isMobile.value })
+    const { showFeedback } = useFileFeedbackAction(() => props.active, { keepPreviousVisible: true })
     const contextmenuShow = shallowRef(false)
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
@@ -361,6 +361,7 @@ const FileBrowserView = defineComponent({
       const instance: ReturnType<typeof modal.open> = modal.open({
         surface: 'drawer',
         label: '选择位置',
+        keepPreviousVisible: true,
         placement: 'bottom',
         size: 'lg',
         initialFocus: '[data-file-browser-locations="sheet"] button[aria-current="location"]',
@@ -396,6 +397,7 @@ const FileBrowserView = defineComponent({
       const instance: ReturnType<typeof modal.open> = modal.open({
         surface: 'drawer',
         label: '目录操作',
+        keepPreviousVisible: true,
         placement: 'bottom',
         size: 'md',
         content: () => (

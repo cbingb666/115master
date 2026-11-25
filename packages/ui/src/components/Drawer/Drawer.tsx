@@ -43,6 +43,7 @@ const props = {
     type: Boolean,
     default: false,
   },
+  keepPreviousVisible: Boolean,
   modal: {
     type: Boolean,
     default: true,
@@ -151,6 +152,7 @@ export const Drawer = defineComponent({
         <Root
           kind="drawer"
           open={props.open}
+          keepPreviousVisible={props.modal ? props.keepPreviousVisible : undefined}
           closeOnEscape={props.closeOnEscape}
           closeOnBackdrop={props.closeOnBackdrop}
           initialFocus={props.initialFocus}
