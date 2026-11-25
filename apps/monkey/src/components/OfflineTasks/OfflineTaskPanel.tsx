@@ -222,8 +222,8 @@ const OfflineTaskPanel = defineComponent({
           confirmColor: 'error',
           confirmOnEnter: false,
         })
-        if (confirmed && !blocked.value)
-          await props.onRemove(page, [task.hash])
+        if (confirmed && !blocked.value && await props.onRemove(page, [task.hash]))
+          toast.success('任务已移除')
       }
       finally {
         confirming = false

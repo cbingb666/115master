@@ -282,12 +282,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
       }
       success(result, '无法确认任务移除结果，请刷新后核对')
       dirty = true
-      const refreshed = await load(snapshot.page, true)
-      if (!live(session))
-        return false
-      if (refreshed)
-        notice.value = `已移除 ${selected.length} 条任务，已保存文件保留。`
-      return true
+      await load(snapshot.page, true)
+      return live(session)
     }
     catch (failure) {
       if (live(session)) {
