@@ -30,6 +30,7 @@ export const I = {
   MOVE: 'custom:arrow-forward',
   DRAG_HANDLE: 'custom:drag-handle',
   SHORTCUT: 'ion:navigate-outline',
+  SHORTCUT_FILL: 'ion:navigate',
   KEY_UP: 'ion:arrow-up',
   KEY_DOWN: 'ion:arrow-down',
   KEY_ENTER: 'ion:return-down-back',

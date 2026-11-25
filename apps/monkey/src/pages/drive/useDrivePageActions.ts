@@ -218,7 +218,7 @@ export function useDrivePageActions(
     shortcut: {
       id: 'shortcut',
       label: () => shortcutActive.value ? '取消快捷入口' : '设为快捷入口',
-      leading: actionIcon(I.SHORTCUT),
+      leading: actionIcon(() => shortcutActive.value ? I.SHORTCUT_FILL : I.SHORTCUT),
       tone: () => shortcutActive.value ? 'primary' : 'default',
       visible: computed(() => shortcutItem.value !== undefined),
       onSelect: shortcut,
