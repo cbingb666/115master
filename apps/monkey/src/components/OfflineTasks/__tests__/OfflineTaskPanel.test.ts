@@ -171,29 +171,45 @@ it.each([
   expect(row?.textContent).toContain(speed)
 })
 
-it('shows active status without a progress bar while looking for sources', () => {
-  const row = mountTask({ ...sampleTask, status: 4, move: 0, displayStatus: null }, 'active')
+it.each([
+  { status: 0, displayStatus: 'waiting' },
+  { status: 4, displayStatus: null },
+  { status: 4, displayStatus: 'searching' },
+])('shows active status without a progress bar for status $status with display status $displayStatus', ({ status, displayStatus }) => {
+  const row = mountTask({ ...sampleTask, status, move: 0, displayStatus }, 'active')
+  const badge = row?.querySelector<HTMLElement>('[data-task-status-tone]')
 
-  expect(row?.textContent).toContain('进行中')
+  expect(badge?.textContent?.trim()).toBe('进行中')
+  expect(badge?.dataset.taskStatusTone).toBe('primary')
   expect(row?.querySelector('progress')).toBeNull()
 })
 
 it.each([
-  { status: 1, displayStatus: 'failed', message: '失败', retry: true },
-  { status: 1, displayStatus: 'forbidden', message: '失败', retry: true },
-  { status: 2, displayStatus: 'downloading', message: null, retry: false },
-])('shows $message for status $status with display status $displayStatus', ({ status, displayStatus, message, retry }) => {
+  { status: 1, displayStatus: 'failed', message: '失败', tone: 'error', retry: true },
+  { status: 1, displayStatus: 'forbidden', message: '失败', tone: 'error', retry: true },
+  { status: -1, displayStatus: 'illegal', message: '失败', tone: 'error', retry: true },
+  { status: 2, displayStatus: 'downloading', message: '进行中', tone: 'primary', retry: false },
+  { status: 2, displayStatus: 'partial', message: '已完成', tone: 'success', retry: false },
+])('shows $message for status $status with display status $displayStatus', ({ status, displayStatus, message, tone, retry }) => {
   const row = mountTask({ ...sampleTask, status, displayStatus, displayPercent: 35, move: 1 }, 'all')
+  const badge = row?.querySelector<HTMLElement>('[data-task-status-tone]')
 
-  if (message === null) {
-    expect(row?.querySelector('[data-task-status-tone]')).toBeNull()
-    expect(row?.textContent).not.toMatch(/进行中|已完成|失败|待确认/)
-  }
-  else {
-    expect(row?.textContent).toContain(message)
-  }
+  expect(badge?.textContent?.trim()).toBe(message)
+  expect(badge?.dataset.taskStatusTone).toBe(tone)
   expect(row?.querySelector('progress')).toBeNull()
   expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
+})
+
+it.each([
+  { tab: 'active', message: '进行中', tone: 'primary' },
+  { tab: 'completed', message: '已完成', tone: 'success' },
+  { tab: 'failed', message: '失败', tone: 'error' },
+] as const)('falls back to the $tab tab status when a task has unknown status values', ({ tab, message, tone }) => {
+  const row = mountTask({ ...sampleTask, status: 9, move: 0, displayStatus: 'other' }, tab)
+  const badge = row?.querySelector<HTMLElement>('[data-task-status-tone]')
+
+  expect(badge?.textContent?.trim()).toBe(message)
+  expect(badge?.dataset.taskStatusTone).toBe(tone)
 })
 
 it.each([

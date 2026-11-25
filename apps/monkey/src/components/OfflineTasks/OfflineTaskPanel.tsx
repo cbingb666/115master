@@ -43,14 +43,18 @@ const statusTones: Record<DisplayState, TaskStatusTone> = {
   failed: 'error',
 }
 
-function displayState(task: OfflineTask, state: ReturnType<typeof category>): DisplayState | null {
+function displayState(task: OfflineTask, state: ReturnType<typeof category>, listCategory: OfflineCategory): DisplayState {
   if (state === 'failed')
     return 'failed'
   if (state === 'completed' || (state === 'pending-save' && task.move === 2))
     return 'completed'
   if (state === 'active' || state === 'pending-save')
     return 'active'
-  return null
+  if (listCategory !== 'all')
+    return listCategory
+  if (task.status === 2 && (task.move === 1 || task.move === 2) && task.displayStatus !== 'downloading')
+    return 'completed'
+  return 'active'
 }
 
 function failureReason(task: OfflineTask) {
@@ -284,7 +288,7 @@ const OfflineTaskPanel = defineComponent({
       const folder = directory ? locations.folders.get(directory) : undefined
       const added = addedTime(task.addedAt)
       const state = category(task)
-      const display = displayState(task, state)
+      const display = displayState(task, state, snapshot.value?.category ?? tab.value)
       const progress = task.displayPercent ?? task.percent
       return (
         <article key={task.hash} class={[listRowBackground, 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={task.name}>
@@ -298,14 +302,12 @@ const OfflineTaskPanel = defineComponent({
                   </Button>
                 </Tooltip>
               )}
-              {display && (
-                <TaskStatusBadge
-                  tone={statusTones[display]}
-                  onClick={display === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
-                >
-                  {statusLabels[display]}
-                </TaskStatusBadge>
-              )}
+              <TaskStatusBadge
+                tone={statusTones[display]}
+                onClick={display === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
+              >
+                {statusLabels[display]}
+              </TaskStatusBadge>
               <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
                 <Icon name={I.MORE} size="sm" aria-hidden="true" />
               </Button>

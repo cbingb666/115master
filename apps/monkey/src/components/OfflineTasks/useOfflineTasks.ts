@@ -20,16 +20,12 @@ export interface OfflineTask {
 }
 
 export function offlineTaskCategory(task: OfflineTask): 'active' | 'pending-save' | 'completed' | 'failed' | 'unknown' {
-  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden' || (task.status === 2 && task.move === -1))
+  if (task.displayStatus === 'failed' || task.displayStatus === 'forbidden' || task.status === -1 || (task.status === 2 && task.move === -1))
     return 'failed'
-  if (task.status === 1 && task.displayStatus === 'downloading')
+  if ((task.status === 0 || task.status === 1 || task.status === 4) && (!task.displayStatus || task.displayStatus !== 'finished'))
     return 'active'
   if (task.displayStatus && (task.displayStatus !== 'finished' || task.status !== 2))
     return 'unknown'
-  if (task.status === 1 || task.status === 4)
-    return 'active'
-  if (task.status === -1)
-    return 'failed'
   if (task.status === 2)
     return task.move === 1 ? 'completed' : 'pending-save'
   return 'unknown'
