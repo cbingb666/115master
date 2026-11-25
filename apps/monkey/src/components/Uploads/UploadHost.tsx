@@ -1,9 +1,11 @@
+import type { UploadFeedback } from '@/uploads/presentation'
 import type { UploadEntry } from '@/uploads/queue'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
 import { dropped, picked } from '@/uploads/entries'
@@ -28,13 +30,40 @@ const UploadHost = defineComponent({
     const submitting = ref(false)
     let selection = 0
     let inputSelection = 0
-    const notice = ref('')
+    let feedbackId = 0
+    const panelFeedback = shallowRef<UploadFeedback | null>(null)
+    const dialogFeedback = shallowRef<UploadFeedback | null>(null)
     const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
+    const checkable = computed(() => !uploads.ready.value && !!uploads.error.value)
 
-    watch(uid, value => void uploads.connect(value).catch(fail), { immediate: true })
+    function notify(target: typeof panelFeedback, type: UploadFeedback['type'], message: string) {
+      target.value = { id: ++feedbackId, type, message }
+    }
+
+    watch(uid, (value) => {
+      panelFeedback.value = null
+      dialogFeedback.value = null
+      void uploads.connect(value).catch(fail)
+    }, { immediate: true })
+    watch(uploads.error, (message) => {
+      if (!message)
+        return
+      if (uploadOpen.value)
+        notify(dialogFeedback, 'error', message)
+      else if (uploads.open.value)
+        notify(panelFeedback, 'error', message)
+    }, { immediate: true, flush: 'sync' })
     watch(uploads.open, (value) => {
-      if (value && !uploads.ready.value)
+      if (!value) {
+        panelFeedback.value = null
+        if (uploads.ready.value)
+          uploads.error.value = ''
+        return
+      }
+      if (!uploads.ready.value)
         void uploads.connect(uid.value).catch(fail)
+      else if (uploads.error.value)
+        notify(panelFeedback, 'error', uploads.error.value)
     })
     useEventListener(window, 'beforeunload', (event) => {
       if (!working.value && !uploads.scanning.value && !uploads.tasks.value.some(active))
@@ -50,6 +79,8 @@ const UploadHost = defineComponent({
     }
 
     async function act<T>(action: () => Promise<T>): Promise<{ value: T } | undefined> {
+      if (uploads.ready.value)
+        uploads.error.value = ''
       working.value = true
       try {
         return { value: await action() }
@@ -58,12 +89,19 @@ const UploadHost = defineComponent({
       finally { working.value = false }
     }
 
+    function check() {
+      uploads.error.value = ''
+      return act(() => uploads.connect(uid.value))
+    }
+
     function openUpload() {
       selection++
       entries.value = []
-      notice.value = ''
+      dialogFeedback.value = null
       if (uploads.ready.value)
         uploads.error.value = ''
+      else if (uploads.error.value)
+        notify(dialogFeedback, 'error', uploads.error.value)
       uploadOpen.value = true
     }
 
@@ -75,6 +113,9 @@ const UploadHost = defineComponent({
         selection++
         entries.value = []
         picking.value = false
+        dialogFeedback.value = null
+        if (uploads.ready.value)
+          uploads.error.value = ''
       }
     }
 
@@ -101,6 +142,8 @@ const UploadHost = defineComponent({
     async function chooseFiles() {
       if (busy.value || picking.value)
         return
+      if (uploads.ready.value)
+        uploads.error.value = ''
       const current = selection
       picking.value = true
       try {
@@ -138,6 +181,8 @@ const UploadHost = defineComponent({
     async function drop(event: DragEvent) {
       if (busy.value || picking.value)
         return
+      if (uploads.ready.value)
+        uploads.error.value = ''
       const current = selection
       try {
         const selected = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
@@ -171,34 +216,35 @@ const UploadHost = defineComponent({
     async function restart(id: string, acknowledged?: boolean) {
       const result = await act(() => uploads.restart(id, acknowledged))
       if (result?.value)
-        notice.value = '已创建新的上传任务，目标目录保持不变。'
+        notify(panelFeedback, 'success', '已创建新的上传任务，目标目录保持不变。')
     }
 
     return () => (
       <>
         <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
-          <UploadPanel
-            tasks={uploads.tasks.value}
-            busy={busy.value}
-            ready={uploads.ready.value}
-            error={uploads.error.value}
-            notice={notice.value}
-            onUpload={openUpload}
-            onClose={() => uploads.open.value = false}
-            onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
-            onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
-            onRetry={retry}
-            onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
-            onRestart={restart}
-            onForget={id => act(() => uploads.forget(id))}
-            onClear={status => act(() => uploads.clear(status))}
-            onCheck={() => act(() => uploads.connect(uid.value))}
-            onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
-            onOpen={(cid) => {
-              uploads.open.value = false
-              void router.push(`/drive/${cid}`)
-            }}
-          />
+          <ToastContainer key={uid.value}>
+            <UploadPanel
+              tasks={uploads.tasks.value}
+              busy={busy.value}
+              checkable={checkable.value}
+              feedback={panelFeedback.value}
+              onUpload={openUpload}
+              onClose={() => uploads.open.value = false}
+              onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
+              onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
+              onRetry={retry}
+              onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
+              onRestart={restart}
+              onForget={id => act(() => uploads.forget(id))}
+              onClear={status => act(() => uploads.clear(status))}
+              onCheck={check}
+              onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
+              onOpen={(cid) => {
+                uploads.open.value = false
+                void router.push(`/drive/${cid}`)
+              }}
+            />
+          </ToastContainer>
         </UploadWindow>
         <UploadDialog
           open={uploadOpen.value}
@@ -206,17 +252,17 @@ const UploadHost = defineComponent({
           destination={uploads.label.value}
           customTarget={!!uploads.location.selected.value}
           busy={busy.value || picking.value}
-          ready={uploads.ready.value}
           submitting={submitting.value}
           scanning={uploads.scanning.value}
-          error={uploads.error.value}
+          checkable={checkable.value}
+          feedback={dialogFeedback.value}
           onUpdate:open={closeUpload}
           onFiles={chooseFiles}
           onDrop={drop}
           onTarget={changeTarget}
           onFollow={() => uploads.location.selected.value = null}
           onSubmit={submit}
-          onCheck={() => act(() => uploads.connect(uid.value))}
+          onCheck={check}
         />
         <input ref={files} type="file" multiple class="hidden" aria-label="选择上传文件" onChange={changed} />
       </>

@@ -119,6 +119,8 @@ const Drive = defineComponent({
       const entries = uploads.scan(progress => dropped(event.dataTransfer!, progress))
       // The destination picker can remain open while traversal finishes.
       void entries.catch(() => undefined)
+      if (uploads.ready.value)
+        uploads.error.value = ''
       try {
         const target = await uploadTarget()
         if (!target)

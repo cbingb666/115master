@@ -1,9 +1,26 @@
 import type { PropType } from 'vue'
+import type { UploadFeedback } from '@/uploads/presentation'
 import type { UploadEntry } from '@/uploads/queue'
 import { Button, Dialog } from '@115master/ui'
-import { defineComponent } from 'vue'
+import { defineComponent, watch } from 'vue'
+import { ToastContainer, useToast } from '@/components/Toast'
 import UploadDropzone from './UploadDropzone'
 import UploadForm from './UploadForm'
+
+const UploadDialogToast = defineComponent({
+  name: 'UploadDialogToast',
+  props: {
+    feedback: { type: Object as PropType<UploadFeedback | null>, default: null },
+  },
+  setup(props) {
+    const toast = useToast()
+    watch(() => props.feedback, (feedback) => {
+      if (feedback)
+        toast[feedback.type](feedback.message)
+    }, { immediate: true })
+    return () => null
+  },
+})
 
 const UploadDialog = defineComponent({
   name: 'UploadDialog',
@@ -13,10 +30,10 @@ const UploadDialog = defineComponent({
     destination: { type: String, default: '请选择上传目录' },
     customTarget: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
-    ready: { type: Boolean, default: true },
     submitting: { type: Boolean, default: false },
     scanning: { type: Object as PropType<{ files: number, folders: number } | null>, default: null },
-    error: { type: String, default: '' },
+    checkable: { type: Boolean, default: false },
+    feedback: { type: Object as PropType<UploadFeedback | null>, default: null },
   },
   emits: {
     'update:open': (_open: boolean) => true,
@@ -32,20 +49,17 @@ const UploadDialog = defineComponent({
       <Dialog open={props.open} title="上传" size="lg" closeOnEscape={!props.submitting} closeOnBackdrop={!props.submitting} closeOnSwipe={!props.submitting} onUpdate:open={open => emit('update:open', open)}>
         {{
           default: () => (
-            <UploadDropzone onFiles={event => emit('drop', event)}>
-              <div class="flex flex-col gap-4">
-                <UploadForm entries={props.entries} destination={props.destination} customTarget={props.customTarget} busy={props.busy} onFiles={() => emit('files')} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
-                {props.entries.some(entry => entry.file && !entry.source) && <p class="ui-text-muted text-sm">上传期间请保持当前页面打开。</p>}
-                {props.scanning && <p role="status" class="text-primary text-sm">{`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}</p>}
-                {props.error && (
-                  <p role="alert" class="text-error text-sm break-words">
-                    {props.error}
-                    {' '}
-                    {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
-                  </p>
-                )}
-              </div>
-            </UploadDropzone>
+            <ToastContainer>
+              <UploadDialogToast feedback={props.feedback} />
+              <UploadDropzone onFiles={event => emit('drop', event)}>
+                <div class="flex flex-col gap-4">
+                  <UploadForm entries={props.entries} destination={props.destination} customTarget={props.customTarget} busy={props.busy} onFiles={() => emit('files')} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
+                  {props.entries.some(entry => entry.file && !entry.source) && <p class="ui-text-muted text-sm">上传期间请保持当前页面打开。</p>}
+                  {props.scanning && <p role="status" class="text-primary text-sm">{`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}</p>}
+                  {props.checkable && <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>}
+                </div>
+              </UploadDropzone>
+            </ToastContainer>
           ),
           actions: () => (
             <>

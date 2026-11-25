@@ -14,6 +14,14 @@ const mocks = vi.hoisted(() => ({
   pick: vi.fn<() => Promise<FileBrowserPathSelection | false>>(),
   enqueue: vi.fn<() => Promise<void>>(),
   connect: vi.fn<() => Promise<void>>(),
+  pause: vi.fn<() => Promise<void>>(),
+  resume: vi.fn<() => Promise<void>>(),
+  retry: vi.fn<() => Promise<void>>(),
+  cancel: vi.fn<() => Promise<void>>(),
+  restart: vi.fn<() => Promise<boolean>>(),
+  forget: vi.fn<() => Promise<void>>(),
+  clear: vi.fn<() => Promise<void>>(),
+  authorize: vi.fn<() => Promise<void>>(),
 }))
 
 vi.mock('@/uploads/entries', () => ({ picked: mocks.picked, dropped: mocks.dropped }))
@@ -44,6 +52,14 @@ vi.mock('@/uploads/runtime', async () => {
       },
       enqueue: mocks.enqueue,
       connect: mocks.connect,
+      pause: mocks.pause,
+      resume: mocks.resume,
+      retry: mocks.retry,
+      cancel: mocks.cancel,
+      restart: mocks.restart,
+      forget: mocks.forget,
+      clear: mocks.clear,
+      authorize: mocks.authorize,
     },
   }
 })
@@ -57,6 +73,14 @@ beforeEach(() => {
   mocks.pick.mockResolvedValue(false)
   mocks.enqueue.mockResolvedValue(undefined)
   mocks.connect.mockResolvedValue(undefined)
+  mocks.pause.mockResolvedValue(undefined)
+  mocks.resume.mockResolvedValue(undefined)
+  mocks.retry.mockResolvedValue(undefined)
+  mocks.cancel.mockResolvedValue(undefined)
+  mocks.restart.mockResolvedValue(true)
+  mocks.forget.mockResolvedValue(undefined)
+  mocks.clear.mockResolvedValue(undefined)
+  mocks.authorize.mockResolvedValue(undefined)
   uploads.open.value = true
   uploads.ready.value = true
   uploads.error.value = ''
@@ -263,16 +287,119 @@ it.each(['picker', 'drop'] as const)('ignores a late %s result after cancelling 
   expect(mocks.enqueue).toHaveBeenCalledWith(current, '42', '全部文件 / 工作')
 })
 
-it('keeps the draft after an enqueue failure and allows retrying it', async () => {
+function taskWindow() {
+  const result = document.querySelector<HTMLDialogElement>('dialog[aria-label="上传任务中心"]')
+  if (!result)
+    throw new Error('未找到上传任务窗口')
+  return result
+}
+
+it('keeps the draft after an enqueue failure, shows it in a Toast without duplicating into the task window, and fires again on repeated identical errors', async () => {
   await mount()
   await open()
   const selected = await select('保留的文件.txt')
   mocks.enqueue.mockRejectedValueOnce(new Error('暂时无法创建上传任务'))
   button(dialog(), '上传').click()
-  await vi.waitFor(() => expect(dialog().textContent).toContain('暂时无法创建上传任务'))
+  await vi.waitFor(() => expect(dialog().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1))
+  expect(dialog().querySelector('.ui-z-toast .alert-error')?.textContent).toContain('暂时无法创建上传任务')
+  expect(dialog().querySelector('p[role="alert"]')).toBeNull()
+  expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(0)
   expect(dialog().textContent).toContain('保留的文件.txt')
   expect(button(dialog(), '上传').disabled).toBe(false)
+
+  mocks.enqueue.mockRejectedValueOnce(new Error('暂时无法创建上传任务'))
   button(dialog(), '上传').click()
-  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(dialog().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(2))
+  expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(0)
+
+  button(dialog(), '上传').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledTimes(3))
   expect(mocks.enqueue).toHaveBeenLastCalledWith(selected, '42', '全部文件 / 工作')
+})
+
+it('shows restart success and panel action failures in Toasts and triggers repeated identical messages', async () => {
+  uploads.tasks.value = [
+    { id: 'failed-restart', batch: 'b1', name: '失效.txt', path: '失效.txt', target: '0', size: 10, directory: false, status: 'failed', remedy: 'restart', restartable: true, completed: 0, speed: 0 },
+    { id: 'failed-retry', batch: 'b2', name: '重试.txt', path: '重试.txt', target: '0', size: 10, directory: false, status: 'failed', completed: 0, speed: 0 },
+  ]
+  await mount()
+
+  button(taskWindow(), '重新上传').click()
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(1))
+  expect(taskWindow().querySelector('.ui-z-toast .alert-success')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(taskWindow().querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
+  expect(taskWindow().querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
+
+  button(taskWindow(), '重新上传').click()
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(2))
+
+  mocks.retry.mockRejectedValueOnce(new Error('网络暂时不可用'))
+  taskWindow().querySelector<HTMLButtonElement>('[aria-label="重试 重试.txt"]')!.click()
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1))
+  expect(taskWindow().querySelector('.ui-z-toast .alert-error')?.textContent).toContain('网络暂时不可用')
+  expect(taskWindow().querySelector('[data-app-upload-panel] p[role="alert"]')).toBeNull()
+
+  mocks.retry.mockRejectedValueOnce(new Error('网络暂时不可用'))
+  taskWindow().querySelector<HTMLButtonElement>('[aria-label="重试 重试.txt"]')!.click()
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(2))
+})
+
+it('does not replay stale transient toasts when closing and reopening the upload window or dialog', async () => {
+  uploads.tasks.value = [
+    { id: 'failed-restart', batch: 'b1', name: '失效.txt', path: '失效.txt', target: '0', size: 10, directory: false, status: 'failed', remedy: 'restart', restartable: true, completed: 0, speed: 0 },
+  ]
+  await mount()
+
+  button(taskWindow(), '重新上传').click()
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(1))
+
+  uploads.open.value = false
+  await nextTick()
+  uploads.open.value = true
+  await vi.waitFor(() => expect(taskUploadButton()).not.toBeNull())
+  await nextTick()
+  expect(taskWindow().querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(0)
+  expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(0)
+
+  await open()
+  await select('失败文件.txt')
+  mocks.enqueue.mockRejectedValueOnce(new Error('上传失败'))
+  button(dialog(), '上传').click()
+  await vi.waitFor(() => expect(dialog().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1))
+
+  button(dialog(), '取消').click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).not.toBe('上传'))
+  const reopened = await open()
+  await nextTick()
+  expect(reopened.querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(0)
+})
+
+it('shows readiness failures in Toasts and keeps 重新检查 clickable in both the panel and dialog', async () => {
+  uploads.ready.value = false
+  uploads.error.value = '另一页面正在管理上传。'
+  await mount()
+
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1))
+  expect(taskWindow().querySelector('.ui-z-toast .alert-error')?.textContent).toContain('另一页面正在管理上传。')
+  expect(taskWindow().querySelector('[data-app-upload-panel] p[role="alert"]')).toBeNull()
+
+  const panelCheck = button(taskWindow(), '重新检查')
+  expect(panelCheck.disabled).toBe(false)
+  const callsBefore = mocks.connect.mock.calls.length
+  mocks.connect.mockImplementationOnce(async () => {
+    uploads.error.value = '另一页面正在管理上传。'
+  })
+  panelCheck.click()
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(callsBefore + 1))
+  await vi.waitFor(() => expect(taskWindow().querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(2))
+
+  const upload = await open()
+  await vi.waitFor(() => expect(upload.querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1))
+  expect(upload.querySelector('.ui-z-toast .alert-error')?.textContent).toContain('另一页面正在管理上传。')
+  expect(upload.querySelector('p[role="alert"]')).toBeNull()
+
+  const dialogCheck = button(upload, '重新检查')
+  expect(dialogCheck.disabled).toBe(false)
+  dialogCheck.click()
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(callsBefore + 2))
 })

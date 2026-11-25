@@ -1,5 +1,6 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
+import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
 import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
@@ -7,9 +8,10 @@ import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
 import FileName from '@/components/FileName'
+import { useToast } from '@/components/Toast'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
-import { active, finished, summarize } from '@/uploads/presentation'
+import { active, compareCreatedAtDesc, compareTimeDesc, finished, summarize } from '@/uploads/presentation'
 import './UploadWindow.css'
 
 const labels: Record<TaskStatus, string> = {
@@ -38,9 +40,8 @@ const UploadPanel = defineComponent({
   props: {
     tasks: { type: Array as PropType<readonly UploadTask[]>, required: true },
     busy: { type: Boolean, default: false },
-    ready: { type: Boolean, default: true },
-    error: { type: String, default: '' },
-    notice: { type: String, default: '' },
+    checkable: { type: Boolean, default: false },
+    feedback: { type: Object as PropType<UploadFeedback | null>, default: null },
   },
   emits: {
     upload: () => true,
@@ -58,6 +59,11 @@ const UploadPanel = defineComponent({
   },
   setup(props, { emit }) {
     const modal = useModal()
+    const toast = useToast()
+    watch(() => props.feedback, (feedback) => {
+      if (feedback)
+        toast[feedback.type](feedback.message)
+    }, { immediate: true })
     const panel = ref<HTMLElement>()
     const controls = ref<HTMLElement>()
     const list = ref<HTMLElement>()
@@ -106,26 +112,44 @@ const UploadPanel = defineComponent({
       if (count && !previous)
         selectTab(tabs.find(option => props.tasks.some(option.match))?.id ?? 'active')
     }, { immediate: true })
-    const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))].map((batchId) => {
-      const items = props.tasks.filter(task => task.batch === batchId)
-      const names = [...new Set(items.map(task => task.path.split('/')[0]))]
-      return {
-        id: batchId,
-        items,
-        createdAt: items[0].createdAt,
-        single: items.length === 1 && !items[0].directory,
-        sourceNames: names,
-        name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`,
-        target: items[0].target,
-        destination: items[0].target === '0'
-          ? ALL_FILES_LABEL
-          : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
-        summary: summarize(items),
+    const batches = computed(() => {
+      const grouped = new Map<string, { items: UploadTask[], createdAt?: number, order: number }>()
+      for (const [index, task] of props.tasks.entries()) {
+        const current = grouped.get(task.batch)
+        const time = typeof task.createdAt === 'number' && Number.isFinite(task.createdAt) ? task.createdAt : undefined
+        if (current) {
+          current.items.push(task)
+          current.order = index
+          if (time !== undefined && (current.createdAt === undefined || time > current.createdAt))
+            current.createdAt = time
+        }
+        else {
+          grouped.set(task.batch, { items: [task], createdAt: time, order: index })
+        }
       }
-    }))
+      return [...grouped.entries()].map(([batchId, { items, createdAt, order }]) => {
+        const names = [...new Set(items.map(task => task.path.split('/')[0]))]
+        return {
+          id: batchId,
+          items,
+          createdAt,
+          order,
+          single: items.length === 1 && !items[0].directory,
+          sourceNames: names,
+          name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`,
+          target: items[0].target,
+          destination: items[0].target === '0'
+            ? ALL_FILES_LABEL
+            : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
+          summary: summarize(items),
+        }
+      }).sort(compareCreatedAtDesc)
+    })
     const scoped = computed(() => props.tasks.filter(category.value.match))
     const groups = computed(() => batches.value.map((group) => {
-      const items = group.items.filter(task => scoped.value.includes(task)).sort((a, b) => Number(active(b)) - Number(active(a)))
+      const items = group.items
+        .filter(task => scoped.value.includes(task))
+        .sort((a, b) => compareTimeDesc(a.createdAt, b.createdAt) || Number(active(b)) - Number(active(a)))
       return { ...group, items, visible: items, summary: summarize(items) }
     }).filter(group => group.items.length))
     const pageCount = computed(() => Math.max(1, Math.ceil(groups.value.length / PAGINATION_DEFAULT_PAGE_SIZE)))
@@ -335,14 +359,9 @@ const UploadPanel = defineComponent({
             default: () => (
               <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
                 <div ref={controls} class="flex shrink-0 flex-col gap-4">
-                  {props.error && (
-                    <p role="alert" class="text-error text-sm break-words">
-                      {props.error}
-                      {' '}
-                      {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
-                    </p>
+                  {props.checkable && (
+                    <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>
                   )}
-                  {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
                   <div class="flex min-w-0 flex-col gap-2">
                     <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
                       {tabs.map((option, index) => (
@@ -424,7 +443,7 @@ const UploadPanel = defineComponent({
                                 <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
                                 <FileName name={group.destination.split(' / ').join('/')} directory />
                               </button>
-                              {group.createdAt ? <time class="app-font-time shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
+                              {group.createdAt !== undefined ? <time class="app-font-time shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
                               <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task ? task.size : group.summary.total)}</span>
                             </div>
                             {action && !action.icon && <Button class="self-start sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}

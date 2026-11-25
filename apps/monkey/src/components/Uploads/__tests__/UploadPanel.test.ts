@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, ref } from 'vue'
+import { createApp, h, nextTick, ref, shallowRef } from 'vue'
+import { ToastContainer } from '@/components/Toast'
 import UploadPanel from '../UploadPanel'
 import UploadWindow from '../UploadWindow'
 
@@ -255,12 +257,12 @@ it('paginates by 30 batches, resets on tab switch, clamps on shrinkage, and clea
   expect(nav()).not.toBeNull()
   expect(nav()!.contains(button(host, '清空记录'))).toBe(false)
   expect(host.querySelectorAll('article')).toHaveLength(30)
-  expect(host.querySelector('article')?.textContent).toContain('文件-1.txt')
+  expect(host.querySelector('article')?.textContent).toContain('文件-35.txt')
 
   nextBtn().click()
   await nextTick()
   expect(host.querySelectorAll('article')).toHaveLength(5)
-  expect(host.querySelector('article')?.textContent).toContain('文件-31.txt')
+  expect(host.querySelector('article')?.textContent).toContain('文件-5.txt')
 
   busy.value = true
   await nextTick()
@@ -276,7 +278,7 @@ it('paginates by 30 batches, resets on tab switch, clamps on shrinkage, and clea
   button(host, '已完成 35').click()
   await nextTick()
   expect(host.querySelectorAll('article')).toHaveLength(30)
-  expect(host.querySelector('article')?.textContent).toContain('文件-1.txt')
+  expect(host.querySelector('article')?.textContent).toContain('文件-35.txt')
 
   nextBtn().click()
   await nextTick()
@@ -329,7 +331,7 @@ it('resets scroll and closes inline confirmation when changing page', async () =
   app.mount(host)
   await nextTick()
 
-  host.querySelector<HTMLButtonElement>('[aria-label="取消 目录-1 当前分类的任务"]')!.click()
+  host.querySelector<HTMLButtonElement>('[aria-label="取消 目录-32 当前分类的任务"]')!.click()
   await nextTick()
   expect(host.querySelector('[role="group"][aria-label="取消确认"]')).not.toBeNull()
 
@@ -341,4 +343,93 @@ it('resets scroll and closes inline confirmation when changing page', async () =
   expect(host.querySelector('[role="group"][aria-label="取消确认"]')).toBeNull()
   expect(host.querySelector('[data-app-upload-panel]')?.getAttribute('data-app-upload-scroll')).toBe('panel')
   expect(scrollTarget.scrollTop).toBe(0)
+})
+
+it.each([
+  { label: '进行中', status: 'queued' as const },
+  { label: '已完成', status: 'completed' as const },
+  { label: '已失败', status: 'failed' as const },
+  { label: '已取消', status: 'cancelled' as const },
+])('sorts $label batches newest-first, tie-breaks equal timestamps in reverse order, and places legacy records last', async ({ label, status }) => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 'tie-1', batch: 'tie-1', createdAt: 2000, name: '同刻-1.txt', path: '同刻-1.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+    { id: 'legacy-1', batch: 'legacy-1', name: '旧记录-1.txt', path: '旧记录-1.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+    { id: 'newest', batch: 'newest', createdAt: 3000, name: '最新.txt', path: '最新.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+    { id: 'older', batch: 'older', createdAt: 1000, name: '较早.txt', path: '较早.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+    { id: 'legacy-2', batch: 'legacy-2', name: '旧记录-2.txt', path: '旧记录-2.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+    { id: 'tie-2', batch: 'tie-2', createdAt: 2000, name: '同刻-2.txt', path: '同刻-2.txt', target: '0', size: 1, directory: false, status, completed: 0, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+  button(host, `${label} 6`).click()
+  await nextTick()
+
+  const order = [...host.querySelectorAll('article')].map(article => article.getAttribute('aria-label'))
+  expect(order).toEqual([
+    '上传批次 最新.txt',
+    '上传批次 同刻-2.txt',
+    '上传批次 同刻-1.txt',
+    '上传批次 较早.txt',
+    '上传批次 旧记录-2.txt',
+    '上传批次 旧记录-1.txt',
+  ])
+})
+
+it('shows success and error feedback in Toasts without inline text, and keeps 重新检查 clickable when checkable', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const feedback = shallowRef<UploadFeedback | null>(null)
+  const checkable = ref(true)
+  const check = vi.fn()
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, {
+        tasks: [],
+        busy: true,
+        checkable: checkable.value,
+        feedback: feedback.value,
+        onCheck: check,
+      })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  feedback.value = { id: 1, type: 'error', message: '另一页面正在管理上传' }
+  await nextTick()
+  expect(host.querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1)
+  expect(host.querySelector('.ui-z-toast .alert-error')?.textContent).toContain('另一页面正在管理上传')
+  expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('另一页面正在管理上传')
+  expect(host.querySelector('[data-app-upload-panel] p[role="alert"]')).toBeNull()
+
+  const recheck = button(host, '重新检查')
+  expect(recheck.disabled).toBe(false)
+  recheck.click()
+  expect(check).toHaveBeenCalledOnce()
+
+  checkable.value = false
+  await nextTick()
+  expect([...host.querySelectorAll('button')].find(item => item.textContent?.trim() === '重新检查')).toBeUndefined()
+
+  feedback.value = { id: 2, type: 'success', message: '已创建新的上传任务，目标目录保持不变。' }
+  await nextTick()
+  expect(host.querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(1)
+  expect(host.querySelector('.ui-z-toast .alert-success')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(host.querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
 })

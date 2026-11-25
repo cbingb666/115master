@@ -1,5 +1,27 @@
 import type { UploadTask } from './queue'
 
+export interface UploadFeedback {
+  id: number
+  type: 'success' | 'error'
+  message: string
+}
+
+const validTime = (value?: number): value is number => typeof value === 'number' && Number.isFinite(value)
+
+export function compareTimeDesc(a?: number, b?: number) {
+  if (validTime(a) && validTime(b))
+    return b - a
+  if (validTime(a))
+    return -1
+  if (validTime(b))
+    return 1
+  return 0
+}
+
+export function compareCreatedAtDesc(a: { createdAt?: number, order: number }, b: { createdAt?: number, order: number }) {
+  return compareTimeDesc(a.createdAt, b.createdAt) || b.order - a.order
+}
+
 export const active = (task: UploadTask) => ['queued', 'preparing', 'hashing', 'uploading', 'registering'].includes(task.status)
 export const attention = (task: UploadTask) => ['failed', 'needs-file', 'needs-permission'].includes(task.status)
 export const finished = (task: UploadTask) => ['completed', 'cancelled'].includes(task.status)
