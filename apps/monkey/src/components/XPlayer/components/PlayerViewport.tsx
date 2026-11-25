@@ -116,7 +116,7 @@ export default defineComponent({
           <SubtitlePanel {...{ onKeydown: (event: KeyboardEvent) => event.stopPropagation(), onKeyup: (event: KeyboardEvent) => event.stopPropagation() }} />
         </Drawer>
         <Drawer open={colorPanelOpen.value} modal={false} label="视频色彩" class="x-player-side-drawer" data-app-xplayer-shortcuts="" onUpdate:open={open => !open && videoColor.closePanel()} onClosed={restoreFallbackFocus}>
-          <div class="x-player-settings-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
+          <div class="x-player-settings-surface x-player-color-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
             <MediaPanelHeader title="视频色彩" closeLabel="关闭视频色彩面板" onClose={videoColor.closePanel} />
             <NavigationStack size="sm" fill showHeader={false} title="视频色彩" pageKey="color" closeLabel="关闭视频色彩面板" edgeFade>
               <VideoColorSettings />

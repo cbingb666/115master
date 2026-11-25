@@ -26,7 +26,7 @@
 }
 
 .x-player-control-surface .btn,
-.x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn {
+.x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface)) .btn {
   --btn-bg: transparent;
   --btn-border: transparent;
   --btn-inset: 0 0 oklch(0% 0 0 / 0);
@@ -62,7 +62,8 @@
 
 @media (hover: hover) {
   .x-player-control-surface .btn:hover:not(:disabled),
-  .x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn:hover:not(:disabled, [aria-disabled='true']) {
+  .x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface))
+    .btn:hover:not(:disabled, [aria-disabled='true']) {
     --btn-bg: transparent;
 
     background-color: color-mix(in oklab, currentcolor 10%, transparent);
@@ -82,7 +83,8 @@
 }
 
 .x-player-control-surface .btn:active:not(:disabled),
-.x-player-settings-surface:where(:not(.x-player-subtitle-surface)) .btn:active:not(:disabled, [aria-disabled='true']) {
+.x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface))
+  .btn:active:not(:disabled, [aria-disabled='true']) {
   --btn-bg: transparent;
 
   background-color: color-mix(in oklab, currentcolor 16%, transparent);

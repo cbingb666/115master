@@ -231,3 +231,54 @@ it('支持美颜的内核在人像分组直接展示可用磨皮与模式控件�
     host.remove()
   }
 })
+
+it('所有表单控件通过 label/output 与对应 id 关联，并同步展示滑块数值', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ setup: () => () => h(VideoColorSettings) })
+  app.mount(host)
+  try {
+    const pictureSection = getByRole(host, 'region', { name: '画面调节' })
+    const portraitSection = getByRole(host, 'region', { name: '人像' })
+    const displaySection = getByRole(host, 'region', { name: '显示与调试' })
+
+    const brightness = within(pictureSection).getByLabelText<HTMLInputElement>('亮度')
+    expect(brightness.id).toBeTruthy()
+    expect(pictureSection.querySelector(`label[for="${brightness.id}"]`)?.textContent).toBe('亮度')
+    const brightnessOutput = pictureSection.querySelector<HTMLOutputElement>(`output[for="${brightness.id}"]`)
+    expect(brightnessOutput?.textContent).toBe('0')
+
+    brightness.value = '25'
+    brightness.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(brightnessOutput?.textContent).toBe('25')
+
+    const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
+    expect(smoothing.id).toBeTruthy()
+    expect(portraitSection.querySelector(`label[for="${smoothing.id}"]`)?.textContent).toBe('磨皮')
+    const smoothingOutput = portraitSection.querySelector<HTMLOutputElement>(`output[for="${smoothing.id}"]`)
+    expect(smoothingOutput?.textContent).toBe('0')
+
+    smoothing.value = '60'
+    smoothing.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(smoothingOutput?.textContent).toBe('60')
+
+    const modeSelect = within(portraitSection).getByLabelText<HTMLSelectElement>('磨皮模式')
+    expect(modeSelect.id).toBeTruthy()
+    expect(portraitSection.querySelector(`label[for="${modeSelect.id}"]`)?.textContent).toContain('磨皮模式')
+
+    const hdrGroup = within(displaySection).getByRole('group', { name: 'HDR设置' })
+    const hdrToggle = within(hdrGroup).getByLabelText<HTMLInputElement>('禁用HDR')
+    expect(hdrToggle.id).toBeTruthy()
+    expect(hdrGroup.querySelector(`label[for="${hdrToggle.id}"]`)?.textContent).toBe('禁用HDR')
+
+    const debugToggle = within(displaySection).getByLabelText<HTMLInputElement>('视频色彩调试面板')
+    expect(debugToggle.id).toBeTruthy()
+    expect(displaySection.querySelector(`label[for="${debugToggle.id}"]`)?.textContent).toBe('视频色彩调试面板')
+  }
+  finally {
+    app.unmount()
+    host.remove()
+  }
+})
