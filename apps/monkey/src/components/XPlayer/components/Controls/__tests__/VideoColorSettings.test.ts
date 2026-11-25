@@ -7,9 +7,10 @@ import type {
   ColorGradingKey,
   VideoColorStatus,
 } from '@/components/XPlayer/videoColor'
+import { getAllByRole, getByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, ref, shallowRef } from 'vue'
-import { COLOR_GRADING_SPECS, DEFAULT_COLOR_GRADING } from '@/components/XPlayer/videoColor'
+import { DEFAULT_COLOR_GRADING } from '@/components/XPlayer/videoColor'
 
 const grading = reactive<Record<ColorGradingKey, number>>({ ...DEFAULT_COLOR_GRADING })
 const disabledHDR = ref(false)
@@ -93,45 +94,75 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、9 项调色滑杆、HDR 与统一重置', async () => {
+it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与显示调试，并在不支持美颜时保持美白可用', async () => {
   beautySupported.value = false
   const host = document.createElement('div')
+  document.body.appendChild(host)
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
   app.mount(host)
   try {
-    expect(host.querySelector('input[aria-label="人像美颜（实验）"]')).toBeNull()
+    const regions = getAllByRole(host, 'region')
+    expect(regions.map(region => region.querySelector('h3')?.textContent)).toEqual([
+      '画面调节',
+      '人像',
+      '显示与调试',
+    ])
 
-    const debugToggle = host.querySelector<HTMLInputElement>('input[aria-label="视频色彩调试面板"]')
-    expect(debugToggle).not.toBeNull()
-    debugToggle!.checked = true
-    debugToggle!.dispatchEvent(new Event('change'))
-    expect(setDebugVisible).toHaveBeenCalledWith(true)
+    const pictureSection = getByRole(host, 'region', { name: '画面调节' })
+    const portraitSection = getByRole(host, 'region', { name: '人像' })
+    const displaySection = getByRole(host, 'region', { name: '显示与调试' })
 
-    const gradingInputs = host.querySelectorAll<HTMLInputElement>('input[type="range"]')
-    expect(gradingInputs).toHaveLength(9)
-    expect(host.querySelector('input[aria-label="肤色范围"]')).toBeNull()
+    const pictureSliders = Array.from(
+      pictureSection.querySelectorAll<HTMLInputElement>('input[type="range"]'),
+      input => input.getAttribute('aria-label'),
+    )
+    expect(pictureSliders).toEqual([
+      '亮度',
+      '对比度',
+      '饱和度',
+      '色温',
+      '色调',
+      '高光',
+      '阴影',
+      '锐化',
+    ])
 
-    for (const spec of Object.values(COLOR_GRADING_SPECS))
-      expect(host.querySelector(`input[aria-label="${spec.name}"]`)).not.toBeNull()
+    expect(within(portraitSection).queryByLabelText('人像美颜（实验）')).toBeNull()
+    expect(within(portraitSection).queryByLabelText('磨皮')).toBeNull()
+    expect(portraitSection.querySelector('select')).toBeNull()
 
-    const whitening = host.querySelector<HTMLInputElement>('input[aria-label="美白"]')
-    expect(whitening).not.toBeNull()
-    expect(whitening!.disabled).toBe(false)
-    whitening!.value = '40'
-    whitening!.dispatchEvent(new Event('input'))
+    const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
+    expect(whitening.matches(':disabled')).toBe(false)
+    whitening.value = '40'
+    whitening.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('skinWhitening', 40)
 
-    const brightness = host.querySelector<HTMLInputElement>('input[aria-label="亮度"]')!
+    const displayControls = Array.from(
+      displaySection.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      input => input.getAttribute('aria-label'),
+    )
+    expect(displayControls).toEqual(['禁用HDR', '视频色彩调试面板'])
+
+    const debugToggle = within(displaySection).getByLabelText<HTMLInputElement>('视频色彩调试面板')
+    debugToggle.checked = true
+    debugToggle.dispatchEvent(new Event('change'))
+    expect(setDebugVisible).toHaveBeenCalledWith(true)
+
+    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(9)
+
+    const brightness = within(pictureSection).getByLabelText<HTMLInputElement>('亮度')
     brightness.value = '35'
     brightness.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('brightness', 35)
 
-    const hdrToggle = host.querySelector<HTMLInputElement>('input[aria-label="禁用HDR"]')!
+    const hdrToggle = within(displaySection).getByLabelText<HTMLInputElement>('禁用HDR')
     hdrToggle.checked = true
     hdrToggle.dispatchEvent(new Event('change'))
     expect(setDisabledHDR).toHaveBeenCalledWith(true)
 
-    const resetButton = host.querySelector<HTMLButtonElement>('button[aria-label="重置色彩"]')!
+    const resetButton = getByRole(host, 'button', { name: '重置色彩' }) as HTMLButtonElement
+    expect(regions.some(region => region.contains(resetButton))).toBe(false)
+    expect(displaySection.compareDocumentPosition(resetButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(resetButton.disabled).toBe(true)
 
     isModified.value = true
@@ -142,7 +173,9 @@ it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、
 
     status.value = { kind: 'recovering' }
     await nextTick()
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('正在恢复 WebGL2 色彩渲染')
+    const recoveringAlert = host.querySelector('[role="status"]')!
+    expect(recoveringAlert.textContent).toContain('正在恢复 WebGL2 色彩渲染')
+    expect(recoveringAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     status.value = {
       kind: 'unavailable',
@@ -150,35 +183,54 @@ it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、
       message: '当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画',
     }
     await nextTick()
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画')
+    const unavailableAlert = host.querySelector('[role="status"]')!
+    expect(unavailableAlert.textContent).toContain('当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画')
+    expect(unavailableAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   }
   finally {
     app.unmount()
+    host.remove()
   }
 })
 
-it('支持美颜的内核透传开关、磨皮模式和磨皮强度', async () => {
+it('支持美颜的内核在人像分组展示美颜控件，关闭美颜时禁用磨皮控件但保持美白可用', async () => {
   const host = document.createElement('div')
+  document.body.appendChild(host)
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
   app.mount(host)
   try {
-    const toggle = host.querySelector<HTMLInputElement>('input[aria-label="人像美颜（实验）"]')!
+    const portraitSection = getByRole(host, 'region', { name: '人像' })
+
+    const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
+    const select = portraitSection.querySelector<HTMLSelectElement>('select')!
+    const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
+    expect(select.matches(':disabled')).toBe(true)
+    expect(smoothing.matches(':disabled')).toBe(true)
+    expect(whitening.matches(':disabled')).toBe(false)
+
+    whitening.value = '30'
+    whitening.dispatchEvent(new Event('input'))
+    expect(setGrading).toHaveBeenCalledWith('skinWhitening', 30)
+
+    const toggle = within(portraitSection).getByLabelText<HTMLInputElement>('人像美颜（实验）')
     toggle.checked = true
     toggle.dispatchEvent(new Event('change'))
     expect(setBeautyEnabled).toHaveBeenCalledWith(true)
     await nextTick()
 
-    const select = host.querySelector<HTMLSelectElement>('select')!
+    expect(select.matches(':disabled')).toBe(false)
+    expect(smoothing.matches(':disabled')).toBe(false)
+
     select.value = 'gan'
     select.dispatchEvent(new Event('change'))
     expect(setBeautyMode).toHaveBeenCalledWith('gan')
 
-    const smoothing = host.querySelector<HTMLInputElement>('input[aria-label="磨皮"]')!
     smoothing.value = '75'
     smoothing.dispatchEvent(new Event('input'))
     expect(setBeautySmoothing).toHaveBeenCalledWith(0.75)
   }
   finally {
     app.unmount()
+    host.remove()
   }
 })
