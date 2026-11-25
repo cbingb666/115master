@@ -1,11 +1,11 @@
 import type { Mp4PlaybackDetails } from '../../hooks/playerCore/mp4PlaybackDetails'
 import { Button, Dialog, DialogHeader, scrollbar } from '@115master/ui'
 import { computed, defineComponent, toDisplayString } from 'vue'
-import { getAvPlayerRuntimeItems } from '@/components/XPlayer/hooks/playerCore/avPlayerRuntimeInfo'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 import { formatError } from '@/utils/errorFeedback'
+import { buildKernelInfoGroups } from './kernelInfoGroups'
 import PlaybackOverview from './PlaybackOverview'
 
 /** MP4 编辑列表等元数据包含嵌套 BigInt；单项无法格式化时仍保留面板其余内容。 */
@@ -19,6 +19,10 @@ function formatMetadataValue(value: unknown): string {
   catch {
     return '无法显示此项'
   }
+}
+
+function formatKernelValue(value: unknown): string {
+  return value == null ? String(value) : toDisplayString(value)
 }
 
 export default defineComponent({
@@ -61,68 +65,17 @@ export default defineComponent({
         items[label] = `${numberText(number)} ${unit}`
     }
 
-    /** MP4 与 AvPlayer 保持编码、尺寸、音频、码率、帧率、关键帧的统计顺序。 */
-    const mp4StatsItems = computed(() => {
-      const items: Record<string, string> = {}
-      const details = playbackDetails.value
-      if (!details)
-        return items
-      const { media, playback, network } = details
-      if (media.audioCodec?.trim())
-        items['音频编码'] = media.audioCodec
-      if (media.videoCodec?.trim())
-        items['视频编码'] = media.videoCodec
-      addNumber(items, '宽度', media.width, '像素')
-      addNumber(items, '高度', media.height, '像素')
-      addNumber(items, '声道数', media.channels, '声道')
-      addNumber(items, '音频采样率', media.sampleRate, 'Hz')
-      addNumber(items, '最近请求平均速度（估算）', network.bytesPerSecond === undefined ? undefined : network.bytesPerSecond / 1024, 'KiB/秒', true)
-      addNumber(items, '平均音频码率', media.audioBitrate === undefined ? undefined : media.audioBitrate / 1000, 'kbps')
-      addNumber(items, '平均视频码率', media.videoBitrate === undefined ? undefined : media.videoBitrate / 1000, 'kbps')
-      addNumber(items, '平均帧率', media.averageFramerate, '帧/秒')
-      addNumber(items, '播放帧率（估算）', playback.estimatedFramerate, '帧/秒', true)
-      addNumber(items, '平均关键帧间隔', media.keyframeInterval, '秒')
-      /** AvPlayer 没有对应项的诊断字段接在既有统计顺序之后。 */
-      addNumber(items, '时长', media.duration, '秒')
-      addNumber(items, '播放位置', playback.currentTime, '秒', true)
-      addNumber(items, '当前位置可播放缓冲', playback.bufferedSeconds, '秒', true)
-      const ranges = playback.bufferedRanges?.filter(([start, end]) => nonnegativeNumber(start) !== undefined && positiveNumber(end) !== undefined && end > start)
-      if (ranges?.length)
-        items['已缓冲区间'] = ranges.map(([start, end]) => `${numberText(start)}–${numberText(end)} 秒`).join('；')
-      addNumber(items, '总视频帧数', playback.totalFrames, '帧', true)
-      addNumber(items, '丢帧数', playback.droppedFrames, '帧', true)
-      addNumber(items, '最近请求下载量', network.bytes === undefined ? undefined : network.bytes / 1024, 'KiB', true)
-      addNumber(items, '最近请求耗时', network.durationMs, '毫秒')
-      return items
-    })
+    const coreStats = computed(() => (playerCore.value as unknown as {
+      stats?: Record<string, unknown>
+    } | undefined)?.stats)
 
-    /** 播放信息项目 */
-    const statsItems = computed(() => {
-      if (!playerCore.value)
-        return {}
-
-      const core = playerCore.value as unknown as {
-        stats?: Record<string, unknown>
-      }
-      if (!core.stats)
-        return {}
-
-      const result: Record<string, unknown> = {}
-      for (const key in core.stats) {
-        if (key !== 'audioCurrentTime' && key !== 'videoCurrentTime') {
-          result[key] = core.stats[key]
-        }
-      }
-
-      return result
-    })
-
-    const kernelInfoItems = computed(() => {
+    const kernelInfoGroups = computed(() => {
       const core = playerCore.value
-      const runtime = core?.type === PlayerCoreType.AvPlayer && core.runtimeInfo
-        ? getAvPlayerRuntimeItems(core.runtimeInfo)
-        : {}
-      return { ...runtime, ...(playbackDetails.value ? mp4StatsItems.value : statsItems.value) }
+      return buildKernelInfoGroups({
+        playbackDetails: playbackDetails.value,
+        runtimeInfo: core?.type === PlayerCoreType.AvPlayer ? core.runtimeInfo : undefined,
+        stats: coreStats.value,
+      })
     })
 
     /** ==================== Source 信息 ==================== */
@@ -130,7 +83,7 @@ export default defineComponent({
       const items: Record<string, string> = {}
       const current = source.current.value
       const core = playerCore.value
-      const stats = statsItems.value
+      const stats = coreStats.value ?? {}
       const media = playbackDetails.value?.media
       if (current?.name)
         items['视频源'] = current.name
@@ -258,40 +211,7 @@ export default defineComponent({
       return properties
     }
 
-    // ==================== 内核信息 ====================
-    /** 是否有内核运行信息或统计数据 */
-    const hasKernelInfo = computed(() => Object.keys(kernelInfoItems.value).length > 0)
-
-    /** 是否有音频和视频时间 */
-    const hasAudioVideoTimes = computed(() => {
-      if (!playerCore.value)
-        return false
-
-      const core = playerCore.value as unknown as {
-        stats?: Record<string, unknown>
-      }
-      if (!core.stats)
-        return false
-
-      return 'audioCurrentTime' in core.stats && 'videoCurrentTime' in core.stats
-    })
-
-    /** 音频和视频时间差 */
-    const audioVideoTimeDiff = computed(() => {
-      if (!hasAudioVideoTimes.value || !playerCore.value)
-        return 0
-
-      const core = playerCore.value as unknown as {
-        stats: {
-          audioCurrentTime: number
-          videoCurrentTime: number
-        }
-      }
-
-      return (
-        Number(core.stats.audioCurrentTime) - Number(core.stats.videoCurrentTime)
-      )
-    })
+    const hasKernelInfo = computed(() => kernelInfoGroups.value.length > 0)
 
     const hasFatalError = computed(() => source.fatalError.value !== undefined)
     const errorMessage = computed(() => formatError(source.fatalError.value))
@@ -487,25 +407,28 @@ export default defineComponent({
             ? (
                 <section aria-label="内核信息">
                   <h3 class="text-base-content m-0 mb-3 text-sm font-semibold">内核信息</h3>
-                  <dl class="mt-3 mb-0 space-y-2">
-                    {Object.entries(kernelInfoItems.value).map(([key, value]) => (
-                      <div
-                        key={key}
-                        class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]"
+                  <div class="divide-base-content/10 divide-y">
+                    {kernelInfoGroups.value.map(group => (
+                      <section
+                        key={group.id}
+                        aria-label={group.title}
+                        class="py-3 first:pt-0 last:pb-0"
                       >
-                        <dt class="text-base-content/70 min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{key}</dt>
-                        <dd class="text-base-content m-0 min-w-0 font-mono [overflow-wrap:anywhere] tabular-nums">{toDisplayString(value ?? '未知')}</dd>
-                      </div>
+                        <h4 class="text-base-content m-0 mb-2 font-medium">{group.title}</h4>
+                        <dl class="m-0 space-y-1.5">
+                          {group.entries.map(([key, value]) => (
+                            <div
+                              key={key}
+                              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]"
+                            >
+                              <dt class="text-base-content/70 min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{key}</dt>
+                              <dd class="text-base-content m-0 min-w-0 font-mono [overflow-wrap:anywhere] tabular-nums">{formatKernelValue(value)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
                     ))}
-                    {hasAudioVideoTimes.value
-                      ? (
-                          <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-4 gap-y-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                            <dt class="text-base-content/70 min-w-0 [overflow-wrap:anywhere]">音画时间差（A−V）</dt>
-                            <dd class="text-base-content m-0 min-w-0 font-mono [overflow-wrap:anywhere] tabular-nums">{audioVideoTimeDiff.value}</dd>
-                          </div>
-                        )
-                      : null}
-                  </dl>
+                  </div>
                 </section>
               )
             : null}
