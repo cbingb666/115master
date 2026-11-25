@@ -21,7 +21,7 @@
   .ui-pagination-solid {
     padding: calc(0.25rem - var(--border, 1px));
     border: var(--border, 1px) solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
-    background-color: var(--color-base-200);
+    background-color: var(--ui-surface-subtle-bg);
     box-shadow: 0 1px 3px oklch(0% 0 0 / 0.06);
   }
 

@@ -195,16 +195,16 @@ export default defineComponent({
         >
           <div role="toolbar" aria-label="快捷键配置操作" class="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
             <input ref={fileInputRef} type="file" accept=".json" class="hidden" onChange={handleFileChange} />
-            <Button variant="solid" size="sm" class="sm:rounded-lg" onClick={handleImport}>
+            <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={handleImport}>
               <Icon name={I.IMPORT} size="sm" aria-hidden="true" />
               导入
             </Button>
-            <Button variant="solid" size="sm" class="sm:rounded-lg" onClick={handleExport}>
+            <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={handleExport}>
               <Icon name={I.EXPORT} size="sm" aria-hidden="true" />
               导出
             </Button>
             {shortcuts.hasCustomConfig.value && (
-              <Button variant="solid" size="sm" class="sm:rounded-lg" onClick={handleResetAll}>
+              <Button variant="soft" size="sm" class="sm:rounded-lg" onClick={handleResetAll}>
                 <Icon name={I.RESET_ALL} size="sm" aria-hidden="true" />
                 重置全部
               </Button>

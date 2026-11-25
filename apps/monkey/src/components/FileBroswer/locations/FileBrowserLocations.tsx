@@ -179,13 +179,13 @@ const FileBrowserLocations = defineComponent({
             'shrink-0 px-3 py-4',
             props.variant === 'sheet'
               ? 'w-full bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))]'
-              : 'bg-base-200 border-base-content/10 w-52 border-r',
+              : 'border-base-content/10 w-52 border-r bg-(--ui-surface-subtle-bg)',
           ]}
           data-file-browser-locations={props.variant}
         >
           {props.groups.filter(group => group.items.length > 0 || group.state !== 'ready').map(group => (
             <section key={group.key} class="mb-4 last:mb-0">
-              <h3 class="text-base-content/50 mb-1.5 px-3 text-xs font-medium">
+              <h3 class="ui-text-muted mb-1.5 px-3 text-xs font-medium">
                 {group.label}
               </h3>
               <ul class="flex flex-col gap-0.5">

@@ -59,7 +59,7 @@ export const PreferencesDialog = defineComponent({
         onDismiss={closePreferencesDialog}
       >
         <div class="relative flex min-h-0 flex-col sm:h-full">
-          <div aria-hidden="true" class="bg-base-200 pointer-events-none absolute inset-y-0 left-0 hidden w-44 sm:block" />
+          <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 hidden w-44 bg-(--ui-surface-subtle-bg) sm:block" />
           {desktop.value && (
             <header class="relative flex h-16 shrink-0 items-center justify-between gap-6 px-6">
               <h2 class="text-base-content w-38 shrink-0 text-base font-semibold">偏好设置</h2>
@@ -90,7 +90,6 @@ export const PreferencesDialog = defineComponent({
         open={state.visible.value}
         label={title.value}
         size="lg"
-        material={desktop.value ? 'canvas' : 'panel'}
         inset={false}
         onUpdate:open={update}
         onClosed={closed}

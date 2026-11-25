@@ -31,15 +31,15 @@ export const Materials = meta.story({
           <section aria-label="Surface materials" class="grid gap-6 md:grid-cols-2">
             <article class="ui-surface-canvas grid content-start gap-4 rounded-2xl p-6">
               <h2 class="m-0 text-xl font-semibold">Content canvas</h2>
-              <p class="m-0">设置和目录选择器使用 base-100 背景。</p>
-              <div class="rounded-xl bg-base-200 p-4">Grouped settings or navigation</div>
+              <p class="m-0">需要页面底色的场景使用 base-100 背景。</p>
+              <div class="rounded-xl bg-base-200 p-4">Grouped content or navigation</div>
             </article>
 
             <article class="ui-surface-panel grid content-start gap-4 rounded-2xl p-6">
               <h2 class="m-0 text-xl font-semibold">Task panel</h2>
-              <p class="m-0">Dialog 和 Drawer 默认使用此背景。</p>
-              <div class="flex items-center justify-between gap-3 rounded-xl bg-base-200 p-4">
-                <span>Supporting content</span>
+              <p class="m-0">Dialog 和 Drawer 默认使用此背景，侧边栏或次级底板使用 --ui-surface-subtle-bg。</p>
+              <div class="flex items-center justify-between gap-3 rounded-xl bg-(--ui-surface-subtle-bg) p-4">
+                <span>Sidebar or subtle region</span>
                 <Pill variant="soft">Ready</Pill>
               </div>
               <div class="flex justify-end gap-2">

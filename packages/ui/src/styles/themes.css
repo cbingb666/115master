@@ -14,6 +14,7 @@
   --color-base-200: oklch(22.7% 0.004 286.1);
   --color-base-300: oklch(29.4% 0.004 286.2);
   --ui-surface-neutral-bg: var(--color-base-200);
+  --ui-surface-subtle-bg: var(--color-base-300);
   --ui-modal-backdrop: oklch(0% 0 0 / 0.48);
   --color-base-content: oklch(97.1% 0.003 286.4);
   --color-primary: oklch(62.4% 0.206 255.5);
@@ -53,6 +54,7 @@
   --color-base-200: oklch(97.1% 0.003 286.4);
   --color-base-300: oklch(93.2% 0.007 286.3);
   --ui-surface-neutral-bg: var(--color-base-100);
+  --ui-surface-subtle-bg: var(--color-base-200);
   --ui-modal-backdrop: oklch(0% 0 0 / 0.28);
   --color-base-content: oklch(23.2% 0.004 286.1);
   --color-primary: oklch(56% 0.218 257.4);

@@ -176,7 +176,7 @@ const AccountPreferences = defineComponent({
             <Button
               class="sm:rounded-lg"
               size="sm"
-              variant="solid"
+              variant="soft"
               loading={busy.value}
               onClick={() => logout()}
             >

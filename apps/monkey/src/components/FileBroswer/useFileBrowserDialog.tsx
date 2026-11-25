@@ -102,7 +102,6 @@ export function useFileBrowserDialog() {
         confirmOnEnter: false,
         closeOnBackdrop: true,
         size: 'xl',
-        material: 'canvas',
         inset: false,
         initialFocus: '[data-file-browser-title]',
         actions: () => (

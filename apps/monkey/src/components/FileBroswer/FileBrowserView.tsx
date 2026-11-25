@@ -599,7 +599,7 @@ const FileBrowserView = defineComponent({
         <DialogHeader class="file-browser__header sm:col-span-2">
           <span
             aria-hidden="true"
-            class="bg-base-200 border-base-content/10 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 border-r sm:block"
+            class="border-base-content/10 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 border-r bg-(--ui-surface-subtle-bg) sm:block"
             data-app-file-browser-location-backdrop
           />
           <div
@@ -784,7 +784,7 @@ const FileBrowserView = defineComponent({
                     </Button>
                     <details class="ui-text-muted max-w-full text-xs">
                       <summary class="cursor-pointer text-center">技术详情</summary>
-                      <pre class="bg-base-200 mt-2 max-h-40 overflow-auto rounded-lg p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
+                      <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-(--ui-surface-subtle-bg) p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
                     </details>
                   </div>
                 )
