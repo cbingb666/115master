@@ -205,3 +205,140 @@ it('opens failure details and keeps single-task retry and cancel separate', asyn
   document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click()
   expect(cancel).toHaveBeenCalledExactlyOnceWith('failed')
 })
+
+function makeCompletedBatch(index: number): UploadTask {
+  return {
+    id: `c-${index}`,
+    batch: `batch-${index}`,
+    name: `文件-${index}.txt`,
+    path: `文件-${index}.txt`,
+    target: '0',
+    size: 1,
+    directory: false,
+    status: 'completed',
+    completed: 1,
+    speed: 0,
+  }
+}
+
+it('paginates by 30 batches, resets on tab switch, clamps on shrinkage, and clears the full category', async () => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false } },
+  })
+  const initialRecords: UploadTask[] = [
+    ...Array.from({ length: 35 }, (_, i) => makeCompletedBatch(i + 1)),
+    { id: 'f-1', batch: 'failed-1', name: '失败-1.txt', path: '失败-1.txt', target: '0', size: 1, directory: false, status: 'failed', completed: 0, speed: 0, error: '网络错误' },
+  ]
+  const records = ref(initialRecords)
+  const busy = ref(false)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(UploadPanel, {
+        tasks: records.value,
+        busy: busy.value,
+        onClear: (status: ClearableTaskStatus) => records.value = records.value.filter(task => task.status !== status),
+      }),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const nav = () => host.querySelector('nav[aria-label="上传任务分页"]')
+  const nextBtn = () => nav()!.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!
+  expect(nav()).not.toBeNull()
+  expect(nav()!.contains(button(host, '清空记录'))).toBe(false)
+  expect(host.querySelectorAll('article')).toHaveLength(30)
+  expect(host.querySelector('article')?.textContent).toContain('文件-1.txt')
+
+  nextBtn().click()
+  await nextTick()
+  expect(host.querySelectorAll('article')).toHaveLength(5)
+  expect(host.querySelector('article')?.textContent).toContain('文件-31.txt')
+
+  busy.value = true
+  await nextTick()
+  expect(nav()!.querySelector<HTMLButtonElement>('button[aria-label="上一页"]')!.disabled).toBe(true)
+  busy.value = false
+  await nextTick()
+
+  button(host, '已失败 1').click()
+  await nextTick()
+  expect(nav()).toBeNull()
+  expect(host.querySelectorAll('article')).toHaveLength(1)
+
+  button(host, '已完成 35').click()
+  await nextTick()
+  expect(host.querySelectorAll('article')).toHaveLength(30)
+  expect(host.querySelector('article')?.textContent).toContain('文件-1.txt')
+
+  nextBtn().click()
+  await nextTick()
+  expect(host.querySelectorAll('article')).toHaveLength(5)
+  records.value = records.value.filter((task, idx) => task.status !== 'completed' || idx < 10)
+  await nextTick()
+  expect(nav()).toBeNull()
+  expect(host.querySelectorAll('article')).toHaveLength(10)
+
+  records.value = initialRecords
+  await nextTick()
+  nextBtn().click()
+  await nextTick()
+  expect(host.querySelectorAll('article')).toHaveLength(5)
+
+  button(host, '清空记录').click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
+  button(document.querySelector('dialog[open]')!, '确认清空').click()
+  await vi.waitFor(() => expect(button(host, '已完成 0')).toBeDefined())
+  expect(nav()).toBeNull()
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('暂无已完成')
+  expect(button(host, '已失败 1')).toBeDefined()
+})
+
+it('resets scroll and closes inline confirmation when changing page', async () => {
+  const tasks: UploadTask[] = Array.from({ length: 32 }, (_, i) => ({
+    id: `f-${i + 1}`,
+    batch: `batch-${i + 1}`,
+    name: `目录-${i + 1}`,
+    path: `目录-${i + 1}`,
+    target: '0',
+    root: `root-${i + 1}`,
+    size: 0,
+    directory: true,
+    status: 'queued',
+    completed: 0,
+    speed: 0,
+  }))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(UploadPanel, { tasks }),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  host.querySelector<HTMLButtonElement>('[aria-label="取消 目录-1 当前分类的任务"]')!.click()
+  await nextTick()
+  expect(host.querySelector('[role="group"][aria-label="取消确认"]')).not.toBeNull()
+
+  const scrollTarget = host.querySelector<HTMLElement>('.ui-navigation-stack__content')!
+  scrollTarget.scrollTop = 200
+  host.querySelector<HTMLButtonElement>('nav[aria-label="上传任务分页"] button[aria-label="下一页"]')!.click()
+  await nextTick()
+  await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2))
+  expect(host.querySelector('[role="group"][aria-label="取消确认"]')).toBeNull()
+  expect(host.querySelector('[data-app-upload-panel]')?.getAttribute('data-app-upload-scroll')).toBe('panel')
+  expect(scrollTarget.scrollTop).toBe(0)
+})

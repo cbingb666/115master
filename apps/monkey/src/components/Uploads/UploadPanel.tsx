@@ -1,15 +1,16 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
-import { ActionMenu, Button, Empty, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
 import FileName from '@/components/FileName'
-import { ALL_FILES_LABEL } from '@/constants'
+import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { active, finished, summarize } from '@/uploads/presentation'
+import './UploadWindow.css'
 
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
@@ -42,6 +43,8 @@ const UploadPanel = defineComponent({
     notice: { type: String, default: '' },
   },
   emits: {
+    upload: () => true,
+    close: () => true,
     pause: (_id?: string, _batch?: string, _ids?: string[]) => true,
     resume: (_id?: string, _batch?: string, _ids?: string[]) => true,
     retry: (_id?: string, _batch?: string, _ids?: string[]) => true,
@@ -76,9 +79,24 @@ const UploadPanel = defineComponent({
     })
     const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
     const tab = ref('active')
+    const page = ref(1)
     const overlay = ref<{ kind: 'failure' | 'menu', taskId: string, anchor: HTMLElement }>()
-    watch(tab, () => {
+    const expanded = ref<Record<string, boolean>>({})
+    const id = useId()
+    const cancelling = ref<{ batch: string, ids: string[], other: number } | null>(null)
+    const limit = ref(50)
+    const decision = ref<{ id: string, mode: 'restart' | 'forget' } | null>(null)
+
+    function selectTab(nextTab: string) {
+      tab.value = nextTab
+      page.value = 1
+      limit.value = 50
+    }
+
+    watch([tab, page], () => {
       overlay.value = undefined
+      cancelling.value = null
+      decision.value = null
       const target = independent.value ? list.value : panel.value?.closest('.ui-navigation-stack__content')
       if (target)
         target.scrollTop = 0
@@ -86,13 +104,8 @@ const UploadPanel = defineComponent({
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
     watch(() => props.tasks.length, (count, previous) => {
       if (count && !previous)
-        tab.value = tabs.find(option => props.tasks.some(option.match))?.id ?? 'active'
+        selectTab(tabs.find(option => props.tasks.some(option.match))?.id ?? 'active')
     }, { immediate: true })
-    const expanded = ref<Record<string, boolean>>({})
-    const id = useId()
-    const cancelling = ref<{ batch: string, ids: string[], other: number } | null>(null)
-    const limit = ref(50)
-    const decision = ref<{ id: string, mode: 'restart' | 'forget' } | null>(null)
     const batches = computed(() => [...new Set(props.tasks.map(task => task.batch))].map((batchId) => {
       const items = props.tasks.filter(task => task.batch === batchId)
       const names = [...new Set(items.map(task => task.path.split('/')[0]))]
@@ -115,13 +128,22 @@ const UploadPanel = defineComponent({
       const items = group.items.filter(task => scoped.value.includes(task)).sort((a, b) => Number(active(b)) - Number(active(a)))
       return { ...group, items, visible: items, summary: summarize(items) }
     }).filter(group => group.items.length))
+    const pageCount = computed(() => Math.max(1, Math.ceil(groups.value.length / PAGINATION_DEFAULT_PAGE_SIZE)))
+    const pageGroups = computed(() => groups.value.slice((page.value - 1) * PAGINATION_DEFAULT_PAGE_SIZE, page.value * PAGINATION_DEFAULT_PAGE_SIZE))
+    watch(pageCount, (count) => {
+      if (page.value > count)
+        page.value = count
+    })
     const clearable = computed(() => scoped.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
     const bulk = computed(() => [
       { label: '暂停', name: '全部暂停', ids: scoped.value.filter(active).map(task => task.id), action: 'pause', run: (ids: string[]) => emit('pause', undefined, undefined, ids) },
       { label: '继续', name: '继续已暂停', ids: scoped.value.filter(task => task.status === 'paused').map(task => task.id), action: 'resume', run: (ids: string[]) => emit('resume', undefined, undefined, ids) },
       { label: '重试', name: '重试失败任务', ids: scoped.value.filter(task => task.status === 'failed' && task.remedy !== 'restart' && !task.uncertain).map(task => task.id), action: 'retry', run: (ids: string[]) => emit('retry', undefined, undefined, ids) },
     ] as const)
-    const overlayTask = computed(() => scoped.value.find(task => task.id === overlay.value?.taskId))
+    const overlayTask = computed(() => {
+      const taskId = overlay.value?.taskId
+      return taskId ? pageGroups.value.flatMap(group => group.items).find(task => task.id === taskId) : undefined
+    })
     const menuGroups = computed<ActionMenuGroup[]>(() => {
       const task = overlayTask.value
       if (!task || finished(task))
@@ -163,9 +185,7 @@ const UploadPanel = defineComponent({
       if (target === undefined)
         return
       event.preventDefault()
-      cancelling.value = null
-      tab.value = tabs[target].id
-      limit.value = 50
+      selectTab(tabs[target].id)
       ;(event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
     }
 
@@ -292,201 +312,246 @@ const UploadPanel = defineComponent({
     }
 
     return () => (
-      <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
-        <div ref={controls} class="flex shrink-0 flex-col gap-4">
-          {props.error && (
-            <p role="alert" class="text-error text-sm break-words">
-              {props.error}
-              {' '}
-              {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
-            </p>
-          )}
-          {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
-          <div class="flex min-w-0 flex-col gap-2">
-            <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
-              {tabs.map((option, index) => (
-                <button
-                  id={`${id}-${option.id}`}
-                  key={option.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab.value === option.id}
-                  aria-controls={`${id}-panel`}
-                  tabindex={tab.value === option.id ? 0 : -1}
-                  class={[
-                    'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
-                    tab.value === option.id
-                      ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
-                      : 'ui-text-muted hover:text-base-content',
-                  ]}
-                  onKeydown={event => navigate(event, index)}
-                  onClick={() => {
-                    tab.value = option.id
-                    limit.value = 50
-                    cancelling.value = null
-                  }}
-                >
-                  {option.label}
-                  {' '}
-                  <span class="shrink-0 text-xs font-normal tabular-nums">{props.tasks.filter(option.match).length}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]']} tabindex={0}>
-          {bulk.value.some(({ ids }) => ids.length > 1) && (
-            <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="批量上传操作">
-              {bulk.value.filter(({ ids }) => ids.length > 1).map(({ action, name, ids, label, run }) => (
-                <Button key={action} class="sm:rounded-lg" variant="soft" color={action === 'retry' ? 'primary' : undefined} size="sm" disabled={props.busy} aria-label={name} onClick={() => run(ids)}>{label}</Button>
-              ))}
-            </div>
-          )}
-          {!groups.value.length && <Empty description={`暂无${category.value.label}`} size="lg" class="py-8" />}
-          {groups.value.map((group, index) => {
-            const task = group.single ? group.items[0] : undefined
-            const action = task && quickAction(task)
-            return (
-              <article key={group.id} class={[listRowBackground, 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] px-[var(--upload-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={`上传批次 ${group.name}`}>
-                <div class="flex min-h-8 items-start justify-between gap-2">
-                  {task
-                    ? <h3 dir="auto" class="app-file-name-wrap line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium" title={task.name}>{task.name}</h3>
-                    : (
-                        <button
-                          type="button"
-                          class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded pt-0.5 text-left text-sm leading-5 font-medium"
-                          title={group.name}
-                          aria-expanded={!!expanded.value[group.id]}
-                          aria-controls={`${id}-files-${group.id}`}
-                          aria-label={`${expanded.value[group.id] ? '收起' : '展开'} ${group.name}`}
-                          onClick={() => {
-                            overlay.value = undefined
-                            expanded.value[group.id] = !expanded.value[group.id]
-                          }}
-                        >
-                          {group.sourceNames.length === 1
-                            ? <FileName name={group.name} directory />
-                            : <span class="truncate">{group.name}</span>}
-                          <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
-                        </button>
-                      )}
-                  {task && taskActions(task, action)}
-                </div>
-                <div class="mt-1.5 flex flex-col gap-1.5 text-xs">
-                  {task && taskProgress(task)}
-                  {!task && !group.items.every(finished) && (
-                    <p class="ui-text-muted">
-                      {`已完成 ${group.summary.completed}/${group.summary.count}`}
-                      {group.summary.issues ? ` · 待处理 ${group.summary.issues}` : ''}
+      <div class="relative flex h-full min-h-0 flex-1 flex-col">
+        <NavigationStack
+          title="上传任务"
+          pageKey="uploads"
+          closeLabel="收起上传任务"
+          fill
+          immersive
+          class="app-upload-window h-full"
+          style="--upload-panel-gutter: 1.25rem"
+          onDismiss={() => emit('close')}
+        >
+          {{
+            headerActions: () => (
+              <Tooltip content="上传" placement="bottom">
+                <Button color="primary" variant="soft" shape="circle" size="md" aria-label="上传" onClick={() => emit('upload')}>
+                  <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ),
+            default: () => (
+              <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
+                <div ref={controls} class="flex shrink-0 flex-col gap-4">
+                  {props.error && (
+                    <p role="alert" class="text-error text-sm break-words">
+                      {props.error}
+                      {' '}
+                      {!props.ready && <button type="button" class="underline" onClick={() => emit('check')}>重新检查</button>}
                     </p>
                   )}
-                  {!task && group.items.some(active) && <progress class="progress progress-primary h-1.5 w-full" aria-label={`${group.name} 上传进度`} value={group.summary.percent} max={100} />}
-                  <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
-                    <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 items-center gap-1.5 rounded text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>
-                      <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
-                      <FileName name={group.destination.split(' / ').join('/')} directory />
-                    </button>
-                    {group.createdAt ? <time class="app-font-time shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
-                    <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task ? task.size : group.summary.total)}</span>
-                  </div>
-                  {action && !action.icon && <Button class="self-start sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
-                </div>
-                {group.items.some(task => task.status === 'needs-permission') && (
-                  <div role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-3 rounded-xl border p-3 sm:rounded-lg">
-                    <p class="text-sm font-medium">
-                      {`需要授权读取 ${permissions(group.items).length} 个本地来源`}
-                    </p>
-                    <p class="ui-text-muted mt-1 text-xs">点击来源旁的“继续”，授权后恢复对应任务。</p>
-                    <div class="mt-3 flex flex-col gap-2">
-                      {permissions(group.items).map(source => (
-                        <div key={source.id} class="flex items-center justify-between gap-3">
-                          <span class="app-file-name-wrap min-w-0 text-sm">
-                            来源：
-                            <bdi>{source.name}</bdi>
-                          </span>
-                          <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
-                        </div>
+                  {props.notice && <p role="status" class="text-success text-sm">{props.notice}</p>}
+                  <div class="flex min-w-0 flex-col gap-2">
+                    <div class="tabs tabs-box bg-base-content/[0.03] min-w-0 flex-nowrap overflow-x-auto rounded-xl" role="tablist" aria-label="任务状态">
+                      {tabs.map((option, index) => (
+                        <button
+                          id={`${id}-${option.id}`}
+                          key={option.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={tab.value === option.id}
+                          aria-controls={`${id}-panel`}
+                          tabindex={tab.value === option.id ? 0 : -1}
+                          class={[
+                            'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
+                            tab.value === option.id
+                              ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
+                              : 'ui-text-muted hover:text-base-content',
+                          ]}
+                          onKeydown={event => navigate(event, index)}
+                          onClick={() => selectTab(option.id)}
+                        >
+                          {option.label}
+                          {' '}
+                          <span class="shrink-0 text-xs font-normal tabular-nums">{props.tasks.filter(option.match).length}</span>
+                        </button>
                       ))}
                     </div>
                   </div>
-                )}
-                {(!group.single || group.items.some(task => task.status === 'needs-permission')) && (
-                  <div class="border-base-content/10 mt-3 flex flex-wrap gap-2 border-t pt-3 empty:hidden" role="group" aria-label="本分类操作">
-                    {!group.single && group.items.some(active) && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="暂停本分类任务" onClick={() => emit('pause', undefined, group.id, group.items.map(task => task.id))}>暂停</Button>}
-                    {!group.single && group.items.some(task => task.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="继续本分类已暂停" onClick={() => emit('resume', undefined, group.id, group.items.map(task => task.id))}>继续</Button>}
-                    {!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart') && <Button class="sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => emit('retry', undefined, group.id, group.items.map(task => task.id))}>重试</Button>}
-                    {!group.single && group.items.some(task => !finished(task) && !task.uncertain) && <Button class="sm:rounded-lg" variant="ghost" color="error" size="sm" disabled={props.busy} aria-label={`取消 ${group.name} 当前分类的任务`} onClick={() => ask(group.id)}>取消</Button>}
-                  </div>
-                )}
-                {cancelling.value?.batch === group.id && (
-                  <div id={`${id}-cancel`} tabindex={-1} role="group" aria-label="取消确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-                    <p>{`停止选中的 ${cancelling.value.ids.length} 项任务？`}</p>
-                    {cancelling.value.other > 0 && (
-                      <p class="text-warning">
-                        {`包含其他分类中的 ${cancelling.value.other} 项子任务。`}
-                      </p>
+                </div>
+                <div class={['relative flex min-h-0 flex-col', independent.value && 'flex-1']}>
+                  <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]', independent.value && clearable.value && 'pb-16']} tabindex={0}>
+                    {bulk.value.some(({ ids }) => ids.length > 1) && (
+                      <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="批量上传操作">
+                        {bulk.value.filter(({ ids }) => ids.length > 1).map(({ action, name, ids, label, run }) => (
+                          <Button key={action} class="sm:rounded-lg" variant="soft" color={action === 'retry' ? 'primary' : undefined} size="sm" disabled={props.busy} aria-label={name} onClick={() => run(ids)}>{label}</Button>
+                        ))}
+                      </div>
                     )}
-                    <p class="ui-text-muted">已完成文件将保留在网盘。</p>
-                    <div class="mt-2 flex gap-2">
-                      <Button class="sm:rounded-lg" variant="solid" color="error" size="sm" disabled={props.busy} onClick={() => confirmCancel(group.id)}>确认取消</Button>
-                      <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => cancelling.value = null}>保留任务</Button>
-                    </div>
-                  </div>
-                )}
-                {!group.single && group.items.some(task => task.status === 'needs-file') && (
-                  <p class="text-warning mt-2 text-sm">
-                    {`本批有 ${group.items.filter(task => task.status === 'needs-file').length} 项本地来源不可用，无法继续。可展开查看原因或取消任务。`}
-                  </p>
-                )}
-                {(task || expanded.value[group.id]) && (
-                  <ul id={`${id}-files-${group.id}`} class={['divide-base-content/10 divide-y', !task && 'mt-3']} aria-label="上传文件列表">
-                    {group.visible.slice(0, limit.value).map((item) => {
-                      const action = task ? undefined : quickAction(item)
+                    {!groups.value.length && <Empty description={`暂无${category.value.label}`} size="lg" class="py-8" />}
+                    {pageGroups.value.map((group, index) => {
+                      const task = group.single ? group.items[0] : undefined
+                      const action = task && quickAction(task)
                       return (
-                        <li key={item.id} class={['empty:hidden', !task && 'py-3']}>
-                          {!task && (
-                            <div class="flex min-h-8 items-start justify-between gap-2">
-                              <span dir="auto" class="app-file-name-wrap min-w-0 pt-0.5 text-sm">{item.name}</span>
-                              {taskActions(item, action)}
+                        <article key={group.id} class={[listRowBackground, 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] px-[var(--upload-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={`上传批次 ${group.name}`}>
+                          <div class="flex min-h-8 items-start justify-between gap-2">
+                            {task
+                              ? <h3 dir="auto" class="app-file-name-wrap line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium" title={task.name}>{task.name}</h3>
+                              : (
+                                  <button
+                                    type="button"
+                                    class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded pt-0.5 text-left text-sm leading-5 font-medium"
+                                    title={group.name}
+                                    aria-expanded={!!expanded.value[group.id]}
+                                    aria-controls={`${id}-files-${group.id}`}
+                                    aria-label={`${expanded.value[group.id] ? '收起' : '展开'} ${group.name}`}
+                                    onClick={() => {
+                                      overlay.value = undefined
+                                      expanded.value[group.id] = !expanded.value[group.id]
+                                    }}
+                                  >
+                                    {group.sourceNames.length === 1
+                                      ? <FileName name={group.name} directory />
+                                      : <span class="truncate">{group.name}</span>}
+                                    <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
+                                  </button>
+                                )}
+                            {task && taskActions(task, action)}
+                          </div>
+                          <div class="mt-1.5 flex flex-col gap-1.5 text-xs">
+                            {task && taskProgress(task)}
+                            {!task && !group.items.every(finished) && (
+                              <p class="ui-text-muted">
+                                {`已完成 ${group.summary.completed}/${group.summary.count}`}
+                                {group.summary.issues ? ` · 待处理 ${group.summary.issues}` : ''}
+                              </p>
+                            )}
+                            {!task && group.items.some(active) && <progress class="progress progress-primary h-1.5 w-full" aria-label={`${group.name} 上传进度`} value={group.summary.percent} max={100} />}
+                            <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
+                              <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 items-center gap-1.5 rounded text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>
+                                <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
+                                <FileName name={group.destination.split(' / ').join('/')} directory />
+                              </button>
+                              {group.createdAt ? <time class="app-font-time shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
+                              <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task ? task.size : group.summary.total)}</span>
                             </div>
-                          )}
-                          {item.path !== item.name && (
-                            <p class="ui-text-muted app-file-name-wrap mt-1 text-xs">
-                              原路径：
-                              <bdi>{item.path}</bdi>
-                            </p>
-                          )}
-                          {!task && (taskProgress(item) || (!item.directory && <p class="ui-text-muted mt-1 text-xs tabular-nums">{size(item.size)}</p>))}
-                          {item.status === 'needs-file' && <p class="text-warning mt-2 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
-                          {item.status === 'queued' && item.error && <p class="ui-text-muted mt-2 text-xs">{item.error}</p>}
-                          {action && !action.icon && <Button class="mt-2 sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
-                          {decision.value?.id === item.id && (
-                            <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-                              <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
-                              <div class="mt-2 flex gap-2">
-                                <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(item.id)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
-                                <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
+                            {action && !action.icon && <Button class="self-start sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
+                          </div>
+                          {group.items.some(task => task.status === 'needs-permission') && (
+                            <div role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-3 rounded-xl border p-3 sm:rounded-lg">
+                              <p class="text-sm font-medium">
+                                {`需要授权读取 ${permissions(group.items).length} 个本地来源`}
+                              </p>
+                              <p class="ui-text-muted mt-1 text-xs">点击来源旁的“继续”，授权后恢复对应任务。</p>
+                              <div class="mt-3 flex flex-col gap-2">
+                                {permissions(group.items).map(source => (
+                                  <div key={source.id} class="flex items-center justify-between gap-3">
+                                    <span class="app-file-name-wrap min-w-0 text-sm">
+                                      来源：
+                                      <bdi>{source.name}</bdi>
+                                    </span>
+                                    <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
+                                  </div>
+                                ))}
                               </div>
                             </div>
                           )}
-                        </li>
+                          {(!group.single || group.items.some(task => task.status === 'needs-permission')) && (
+                            <div class="border-base-content/10 mt-3 flex flex-wrap gap-2 border-t pt-3 empty:hidden" role="group" aria-label="本分类操作">
+                              {!group.single && group.items.some(active) && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="暂停本分类任务" onClick={() => emit('pause', undefined, group.id, group.items.map(task => task.id))}>暂停</Button>}
+                              {!group.single && group.items.some(task => task.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="继续本分类已暂停" onClick={() => emit('resume', undefined, group.id, group.items.map(task => task.id))}>继续</Button>}
+                              {!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart') && <Button class="sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => emit('retry', undefined, group.id, group.items.map(task => task.id))}>重试</Button>}
+                              {!group.single && group.items.some(task => !finished(task) && !task.uncertain) && <Button class="sm:rounded-lg" variant="ghost" color="error" size="sm" disabled={props.busy} aria-label={`取消 ${group.name} 当前分类的任务`} onClick={() => ask(group.id)}>取消</Button>}
+                            </div>
+                          )}
+                          {cancelling.value?.batch === group.id && (
+                            <div id={`${id}-cancel`} tabindex={-1} role="group" aria-label="取消确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
+                              <p>{`停止选中的 ${cancelling.value.ids.length} 项任务？`}</p>
+                              {cancelling.value.other > 0 && (
+                                <p class="text-warning">
+                                  {`包含其他分类中的 ${cancelling.value.other} 项子任务。`}
+                                </p>
+                              )}
+                              <p class="ui-text-muted">已完成文件将保留在网盘。</p>
+                              <div class="mt-2 flex gap-2">
+                                <Button class="sm:rounded-lg" variant="solid" color="error" size="sm" disabled={props.busy} onClick={() => confirmCancel(group.id)}>确认取消</Button>
+                                <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => cancelling.value = null}>保留任务</Button>
+                              </div>
+                            </div>
+                          )}
+                          {!group.single && group.items.some(task => task.status === 'needs-file') && (
+                            <p class="text-warning mt-2 text-sm">
+                              {`本批有 ${group.items.filter(task => task.status === 'needs-file').length} 项本地来源不可用，无法继续。可展开查看原因或取消任务。`}
+                            </p>
+                          )}
+                          {(task || expanded.value[group.id]) && (
+                            <ul id={`${id}-files-${group.id}`} class={['divide-base-content/10 divide-y', !task && 'mt-3']} aria-label="上传文件列表">
+                              {group.visible.slice(0, limit.value).map((item) => {
+                                const action = task ? undefined : quickAction(item)
+                                return (
+                                  <li key={item.id} class={['empty:hidden', !task && 'py-3']}>
+                                    {!task && (
+                                      <div class="flex min-h-8 items-start justify-between gap-2">
+                                        <span dir="auto" class="app-file-name-wrap min-w-0 pt-0.5 text-sm">{item.name}</span>
+                                        {taskActions(item, action)}
+                                      </div>
+                                    )}
+                                    {item.path !== item.name && (
+                                      <p class="ui-text-muted app-file-name-wrap mt-1 text-xs">
+                                        原路径：
+                                        <bdi>{item.path}</bdi>
+                                      </p>
+                                    )}
+                                    {!task && (taskProgress(item) || (!item.directory && <p class="ui-text-muted mt-1 text-xs tabular-nums">{size(item.size)}</p>))}
+                                    {item.status === 'needs-file' && <p class="text-warning mt-2 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
+                                    {item.status === 'queued' && item.error && <p class="ui-text-muted mt-2 text-xs">{item.error}</p>}
+                                    {action && !action.icon && <Button class="mt-2 sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
+                                    {decision.value?.id === item.id && (
+                                      <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
+                                        <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
+                                        <div class="mt-2 flex gap-2">
+                                          <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(item.id)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
+                                          <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </li>
+                                )
+                              })}
+                              {group.visible.length > limit.value && <li class="py-2"><Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => limit.value += 50}>显示更多文件</Button></li>}
+                            </ul>
+                          )}
+                        </article>
                       )
                     })}
-                    {group.visible.length > limit.value && <li class="py-2"><Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => limit.value += 50}>显示更多文件</Button></li>}
-                  </ul>
-                )}
-              </article>
-            )
-          })}
-          {clearable.value && (
-            <footer class="border-base-content/10 mt-3 flex items-center justify-between gap-3 border-t pt-2">
-              <span class="ui-text-muted text-xs">
-                {`共 ${scoped.value.length} 条记录`}
-              </span>
-              <Button variant="ghost" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} onClick={clear}>清空记录</Button>
-            </footer>
-          )}
-        </div>
+                  </div>
+                  {clearable.value && (
+                    <div class={['ui-z-raised pointer-events-none flex justify-end', independent.value ? 'absolute right-0 bottom-3' : 'sticky bottom-3 mt-4']}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="ui-surface-floating pointer-events-auto rounded-full px-3.5"
+                        disabled={props.busy}
+                        onClick={clear}
+                      >
+                        清空记录
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            ),
+            actions: pageCount.value > 1
+              ? () => (
+                  <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="上传任务分页">
+                    <Pagination
+                      compact
+                      size="sm"
+                      currentPage={page.value}
+                      pageCount={pageCount.value}
+                      labels={PAGINATION_LABELS}
+                      disabled={props.busy}
+                      onCurrentPageChange={(next: number) => {
+                        if (!props.busy)
+                          page.value = next
+                      }}
+                    />
+                  </nav>
+                )
+              : undefined,
+          }}
+        </NavigationStack>
         <Popup open={overlay.value?.kind === 'failure' && overlayTask.value?.status === 'failed'} anchor={overlay.value?.anchor} placement="top-end" aria-label="错误详情" onUpdate:open={open => !open && overlay.value?.kind === 'failure' && (overlay.value = undefined)}>
           {overlayTask.value?.status === 'failed' && (
             <div class="max-h-[50vh] max-w-[min(18rem,80vw)] space-y-1 overflow-auto px-3 py-2 text-sm wrap-anywhere">
@@ -497,7 +562,7 @@ const UploadPanel = defineComponent({
           )}
         </Popup>
         <ActionMenu open={overlay.value?.kind === 'menu' && menuGroups.value.length > 0} anchor={overlay.value?.anchor} placement="bottom-end" aria-label="上传任务操作" groups={menuGroups.value} onUpdate:open={open => !open && overlay.value?.kind === 'menu' && (overlay.value = undefined)} />
-      </section>
+      </div>
     )
   },
 })

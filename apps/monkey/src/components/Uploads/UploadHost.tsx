@@ -176,13 +176,15 @@ const UploadHost = defineComponent({
 
     return () => (
       <>
-        <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open} onUpload={openUpload}>
+        <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
           <UploadPanel
             tasks={uploads.tasks.value}
             busy={busy.value}
             ready={uploads.ready.value}
             error={uploads.error.value}
             notice={notice.value}
+            onUpload={openUpload}
+            onClose={() => uploads.open.value = false}
             onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
             onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
             onRetry={retry}

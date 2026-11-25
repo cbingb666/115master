@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import UploadPanel from '../UploadPanel'
 import UploadWindow from '../UploadWindow'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -26,9 +27,13 @@ it('shows a visible upload title in the mobile dialog', async () => {
   }))
   const host = document.createElement('div')
   document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
   app = createApp({
-    render: () => h(PopupHost, () => h(ModalHost, null, {
-      default: () => h(UploadWindow, { open: true }, { default: () => h('p', '上传内容') }),
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(UploadWindow, { open: true }, { default: () => h(UploadPanel, { tasks: [] }) }),
     })),
   })
   app.mount(host)

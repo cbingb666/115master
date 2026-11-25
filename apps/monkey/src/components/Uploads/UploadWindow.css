@@ -11,6 +11,10 @@
   text-align: start;
 }
 
+.app-upload-window > .ui-navigation-stack__actions {
+  align-items: center;
+}
+
 /* Uploads provide their own scroll boundary; other NavigationStack slots keep the default. */
 .app-upload-window:has([data-app-upload-panel]) > .ui-navigation-stack__content {
   overflow-y: hidden;
