@@ -64,6 +64,12 @@ async function openFailure() {
   return getByRole(document.body, 'alert')
 }
 
+async function openActionMenu(taskName = sampleTask.name) {
+  document.elementFromPoint ??= () => null
+  fireEvent.click(getByRole(document.body, 'button', { name: `更多操作：${taskName}` }))
+  await nextTick()
+}
+
 it('shows a rejected retry in a Toast and keeps the original task failure reason', async () => {
   const props = shallowReactive<{ mutation?: OfflineMutation }>({})
   mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', props)
@@ -75,7 +81,9 @@ it('shows a rejected retry in a Toast and keeps the original task failure reason
 
 it('shows a toast after the failed task is submitted for retry', async () => {
   mountTask(sampleTask, 'failed')
-  getByRole(document.body, 'button', { name: '重试' }).click()
+  expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
+  await openActionMenu()
+  fireEvent.click(getByRole(document.body, 'menuitem', { name: '重试' }))
   await vi.waitFor(() => expect(document.querySelector('.ui-z-toast .alert-success')?.textContent).toBe('已提交重试'))
   expect(getByRole(document.body, 'region', { name: '离线任务列表' }).textContent).not.toContain('已提交重试')
 })
@@ -93,7 +101,7 @@ it('shows a list failure in a Toast and allows reloading the failed page', async
   expect(onPage).toHaveBeenCalledExactlyOnceWith(2)
 })
 
-it('offers to refresh when a retry result is unknown', () => {
+it('offers to refresh when a retry result is unknown', async () => {
   mountTask(sampleTask, 'failed', {
     mutation: { kind: 'error', uncertain: true, message: '无法确认重试结果' },
   })
@@ -101,7 +109,9 @@ it('offers to refresh when a retry result is unknown', () => {
   expect(queryByRole(document.body, 'alert')).toBeNull()
   expect(document.body.textContent).not.toContain('无法确认重试结果')
   expect(getByRole(document.body, 'button', { name: '刷新任务列表' })).toBeTruthy()
-  expect(getByRole(document.body, 'button', { name: '重试' }).getAttribute('aria-disabled')).toBe('true')
+  expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
+  await openActionMenu()
+  expect(getByRole(document.body, 'menuitem', { name: '重试' }).hasAttribute('disabled')).toBe(true)
 })
 
 it.each([
@@ -190,14 +200,16 @@ it.each([
   { status: -1, displayStatus: 'illegal', message: '失败', tone: 'error', retry: true },
   { status: 2, displayStatus: 'downloading', message: '进行中', tone: 'primary', retry: false },
   { status: 2, displayStatus: 'partial', message: '已完成', tone: 'success', retry: false },
-])('shows $message for status $status with display status $displayStatus', ({ status, displayStatus, message, tone, retry }) => {
+])('shows $message for status $status with display status $displayStatus', async ({ status, displayStatus, message, tone, retry }) => {
   const row = mountTask({ ...sampleTask, status, displayStatus, displayPercent: 35, move: 1 }, 'all')
   const badge = row?.querySelector<HTMLElement>('[data-task-status-tone]')
 
   expect(badge?.textContent?.trim()).toBe(message)
   expect(badge?.dataset.taskStatusTone).toBe(tone)
   expect(row?.querySelector('progress')).toBeNull()
-  expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
+  expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
+  await openActionMenu()
+  expect(!!queryByRole(document.body, 'menuitem', { name: '重试' })).toBe(retry)
 })
 
 it.each([
@@ -224,7 +236,9 @@ it.each([
 
   expect((move === -1 ? await openFailure() : row)?.textContent).toContain(message)
   expect(row?.textContent?.includes('已完成')).toBe(move === 1 || move === 2)
-  expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
+  expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
+  await openActionMenu()
+  expect(!!queryByRole(document.body, 'menuitem', { name: '重试' })).toBe(retry)
   expect(row?.querySelector('progress')).toBeNull()
   expect(row?.textContent?.includes('部分转存')).toBe(move === 2)
 })
@@ -246,14 +260,14 @@ it.each([
   expect(row?.querySelector('button[aria-label="更多操作：演示文件.txt"]')).not.toBeNull()
 })
 
-it('keeps the partial save result visible on a failed task', () => {
+it('keeps the partial save result visible on a failed task without an inline retry button', async () => {
   const row = mountTask({ ...sampleTask, status: -1, move: 2, moveCount: 3, displayStatus: 'failed' }, 'failed')
 
   expect(row?.textContent).toContain('失败')
   expect(row?.textContent).toContain('部分转存（3 个文件）')
-  const retry = getByRole(document.body, 'button', { name: '重试' })
-  expect(retry.textContent?.trim()).toBe('')
-  expect(retry.querySelector('svg')).not.toBeNull()
+  expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
+  await openActionMenu()
+  expect(getByRole(document.body, 'menuitem', { name: '重试' })).toBeTruthy()
 })
 
 const multiPage: OfflinePage = {
@@ -324,7 +338,6 @@ it.each([
   { category: 'completed', task: { ...sampleTask, status: 2, move: 1 }, warnsAboutUnsavedFiles: false },
   { category: 'failed', task: sampleTask, warnsAboutUnsavedFiles: true },
 ] as const)('keeps single-task removal on a one-page $category result', async ({ category, task, warnsAboutUnsavedFiles }) => {
-  document.elementFromPoint ??= () => null
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true
   }
@@ -337,8 +350,7 @@ it.each([
   expect(queryByRole(document.body, 'button', { name: /移除本页/ })).toBeNull()
   expect(document.body.textContent).not.toContain('共 1 条记录')
 
-  fireEvent.click(getByRole(document.body, 'button', { name: `更多操作：${task.name}` }))
-  await nextTick()
+  await openActionMenu(task.name)
   fireEvent.click(getByRole(document.body, 'menuitem', { name: '移除任务' }))
   const dialog = await findByRole(document.body, 'dialog', { name: '移除离线任务' })
   const copy = dialog.textContent ?? ''

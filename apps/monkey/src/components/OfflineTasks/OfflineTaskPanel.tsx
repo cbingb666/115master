@@ -295,13 +295,6 @@ const OfflineTaskPanel = defineComponent({
           <div class="flex items-start justify-between gap-2">
             <h3 dir="auto" class="app-file-name-wrap line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium" title={task.name}>{task.name}</h3>
             <div class="-mr-2 flex shrink-0 items-center gap-1 text-xs">
-              {state === 'failed' && (
-                <Tooltip content="重试">
-                  <Button variant="ghost" shape="circle" size="xs" class="ui-text-muted aria-disabled:opacity-50" aria-label="重试" aria-disabled={blocked.value || undefined} onClick={() => retry(task)}>
-                    <Icon name={I.RESTART} size="xs" aria-hidden="true" />
-                  </Button>
-                </Tooltip>
-              )}
               <TaskStatusBadge
                 tone={statusTones[display]}
                 onClick={display === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
