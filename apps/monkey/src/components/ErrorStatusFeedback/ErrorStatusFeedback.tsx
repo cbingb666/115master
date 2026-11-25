@@ -69,19 +69,14 @@ function content(value: unknown): DialogRenderable {
     return formatError(value) || '未知错误'
 
   return () => (
-    <div class="space-y-3">
+    <div class="flex flex-col gap-2">
       <p class="text-base-content/80 m-0 leading-6">
         {value.message || value.name}
       </p>
       {value.stack && (
-        <details class="text-sm">
-          <summary class="text-base-content/60 cursor-pointer font-medium select-none">
-            技术详情
-          </summary>
-          <pre class="bg-base-200 text-base-content mt-3 max-h-64 overflow-auto rounded-lg p-3 text-xs break-all whitespace-pre-wrap select-text">
-            {value.stack}
-          </pre>
-        </details>
+        <pre class="bg-base-300/50 text-base-content m-0 max-h-64 overflow-auto rounded-lg p-3 text-xs leading-5 break-all whitespace-pre-wrap select-text">
+          {value.stack}
+        </pre>
       )}
     </div>
   )

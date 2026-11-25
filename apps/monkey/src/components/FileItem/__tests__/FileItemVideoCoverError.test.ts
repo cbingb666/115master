@@ -110,8 +110,10 @@ describe('fileItem video cover error', () => {
     expect(mocks.retry).toHaveBeenCalledOnce()
   })
 
-  it('真实异常默认只显示摘要，并折叠技术详情', async () => {
-    mocks.error = new Error('decoder unavailable')
+  it('真实异常在打开弹窗时直接显示摘要和堆栈', async () => {
+    const error = new Error('decoder unavailable')
+    error.stack = 'Error: decoder unavailable\n    at loadVideoCover (cover.ts:10:2)'
+    mocks.error = error
     const root = mountItem()
 
     root.querySelector<HTMLButtonElement>('[data-video-cover-error-action]')?.click()
@@ -125,9 +127,9 @@ describe('fileItem video cover error', () => {
     app.mount(target)
     apps.push(app)
 
-    expect(target.textContent).toContain('decoder unavailable')
-    expect(target.textContent).toContain('技术详情')
-    expect(target.querySelector('details')?.hasAttribute('open')).toBe(false)
+    expect(target.querySelector('p')?.textContent).toBe(error.message)
+    expect(target.textContent).not.toContain('技术详情')
+    expect(target.querySelector('pre')?.textContent).toBe(error.stack)
   })
 })
 
