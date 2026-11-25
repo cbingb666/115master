@@ -1245,7 +1245,7 @@ const Drive = defineComponent({
               {renderBottom()}
             </UploadDropzone>
             {subtitlePreview.previewId.value && (
-              <div class="drive-subtitle-preview ui-z-header" data-app-subtitle-preview>
+              <div class="drive-subtitle-preview ui-z-sheet" data-app-subtitle-preview>
                 <SubtitlePreview
                   items={subtitlePreview.items.value}
                   previewId={subtitlePreview.previewId.value}
