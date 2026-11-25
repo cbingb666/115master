@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsivePanel, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsivePanel, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
@@ -10,11 +10,15 @@ import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
-import segmentedField from '@/styles/segmented-field.module.css'
 import { actionIcon } from '@/utils/action'
 import { drive115 } from '@/utils/drive115Instance'
 import TrashItem from './TrashItem'
 import '../drive/drive.css'
+
+const VIEW_TYPE_OPTIONS = [
+  { value: 'list', label: '列表', icon: I.LIST },
+  { value: 'card', label: '卡片', icon: I.GRID },
+] as const
 
 const TrashContent = defineComponent({
   name: 'TrashContent',
@@ -377,24 +381,21 @@ const TrashContent = defineComponent({
                           <div class="flex min-w-56 flex-col gap-2 p-2">
                             <div class="bg-base-content/5 flex min-h-14 items-center gap-4 rounded-xl px-4">
                               <span class="text-sm">布局</span>
-                              <div class={[segmentedField.track, 'ml-auto grid grid-cols-2 rounded-lg p-1']} role="radiogroup" aria-label="布局">
-                                {([
-                                  { value: 'list', label: '列表', icon: I.LIST },
-                                  { value: 'card', label: '卡片', icon: I.GRID },
-                                ] as const).map(option => (
-                                  <button
-                                    type="button"
-                                    role="radio"
-                                    aria-label={option.label}
-                                    aria-checked={view.value === option.value}
-                                    class={[segmentedField.option, 'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm']}
-                                    onClick={() => view.value = option.value}
-                                  >
-                                    <Icon name={option.icon} aria-hidden="true" />
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
+                              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                                aria-label="布局"
+                                class="ml-auto"
+                                options={VIEW_TYPE_OPTIONS}
+                                modelValue={view.value}
+                                onUpdate:modelValue={value => view.value = value}
+                                v-slots={{
+                                  option: ({ option }) => (
+                                    <span class="flex min-w-14 items-center justify-center gap-1.5">
+                                      <Icon name={option.icon} aria-hidden="true" />
+                                      {option.label}
+                                    </span>
+                                  ),
+                                }}
+                              />
                             </div>
                             <div class="border-base-content/10 border-t" />
                             <Button

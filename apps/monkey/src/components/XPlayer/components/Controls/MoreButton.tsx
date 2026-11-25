@@ -1,5 +1,5 @@
 import type { PopupPlacement } from '@115master/ui'
-import { Button, NavigationStack, Popup } from '@115master/ui'
+import { Button, NavigationStack, Popup, Switch } from '@115master/ui'
 import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, useId, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
@@ -117,13 +117,11 @@ export default defineComponent({
                 </span>
               )}
             </Button>
-            <input
-              type="checkbox"
-              role="switch"
+            <Switch
+              size="sm"
               aria-label="显示字幕"
               title="显示字幕"
-              class="toggle toggle-sm toggle-primary shrink-0"
-              checked={!!ctx.subtitles.current.value || !!ctx.subtitles.pending.value}
+              modelValue={!!ctx.subtitles.current.value || !!ctx.subtitles.pending.value}
               disabled={!ctx.subtitles.hasSubtitles.value && !ctx.subtitles.current.value && !ctx.subtitles.pending.value}
               aria-busy={!ctx.subtitles.current.value && !!ctx.subtitles.pending.value}
               onChange={() => ctx.subtitles.toggleEnabled()}

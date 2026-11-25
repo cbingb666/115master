@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -41,7 +41,6 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
-import segmentedField from '@/styles/segmented-field.module.css'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
@@ -55,6 +54,10 @@ import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
 const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'improve', 'info']
+const VIEW_TYPE_OPTIONS = [
+  { value: 'list', label: '列表', icon: I.LIST },
+  { value: 'card', label: '卡片', icon: I.GRID },
+] as const
 
 const Drive = defineComponent({
   name: 'Drive',
@@ -547,29 +550,21 @@ const Drive = defineComponent({
           {!isSearch.value && (
             <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
               <span class="text-sm">布局</span>
-              <div
-                class={[segmentedField.track, 'ml-auto grid grid-cols-2 rounded-lg p-1']}
-                role="radiogroup"
+              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
                 aria-label="布局"
-              >
-                {([
-                  { icon: I.LIST, name: '列表', value: 'list' as const },
-                  { icon: I.GRID, name: '卡片', value: 'card' as const },
-                ]).map(option => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-label={option.name}
-                    aria-checked={viewType.value === option.value}
-                    class={[segmentedField.option, 'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm']}
-                    onClick={() => viewType.value = option.value}
-                  >
-                    <Icon name={option.icon} aria-hidden="true" />
-                    {option.name}
-                  </button>
-                ))}
-              </div>
+                class="ml-auto"
+                options={VIEW_TYPE_OPTIONS}
+                modelValue={viewType.value}
+                onUpdate:modelValue={value => viewType.value = value}
+                v-slots={{
+                  option: ({ option }) => (
+                    <span class="flex min-w-14 items-center justify-center gap-1.5">
+                      <Icon name={option.icon} aria-hidden="true" />
+                      {option.label}
+                    </span>
+                  ),
+                }}
+              />
             </div>
           )}
         </section>

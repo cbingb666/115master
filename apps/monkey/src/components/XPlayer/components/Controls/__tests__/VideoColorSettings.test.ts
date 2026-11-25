@@ -176,12 +176,12 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     expect(setBeautySmoothing).toHaveBeenCalledWith(0.55)
 
     const displayControls = Array.from(
-      displaySection.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+      within(displaySection).getAllByRole<HTMLInputElement>('switch'),
       input => input.getAttribute('aria-label'),
     )
     expect(displayControls).toEqual(['禁用HDR', '视频色彩调试面板'])
 
-    const debugToggle = within(displaySection).getByLabelText<HTMLInputElement>('视频色彩调试面板')
+    const debugToggle = within(displaySection).getByRole<HTMLInputElement>('switch', { name: '视频色彩调试面板' })
     debugToggle.checked = true
     debugToggle.dispatchEvent(new Event('change'))
     expect(setDebugVisible).toHaveBeenCalledWith(true)
@@ -193,7 +193,7 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     brightness.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('brightness', 35)
 
-    const hdrToggle = within(displaySection).getByLabelText<HTMLInputElement>('禁用HDR')
+    const hdrToggle = within(displaySection).getByRole<HTMLInputElement>('switch', { name: '禁用HDR' })
     hdrToggle.checked = true
     hdrToggle.dispatchEvent(new Event('change'))
     expect(setDisabledHDR).toHaveBeenCalledWith(true)

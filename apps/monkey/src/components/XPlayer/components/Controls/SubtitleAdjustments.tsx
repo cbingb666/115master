@@ -1,13 +1,16 @@
-import type { InputHandle } from '@115master/ui'
+import type { FieldRowSlotProps, InputHandle, SwitchHandle } from '@115master/ui'
 import type { SubtitleAppearance } from '@/components/XPlayer/types'
-import { Button, Input } from '@115master/ui'
+import { Button, FieldGroup, FieldRow, Input, SegmentedControl, SliderRow, Switch } from '@115master/ui'
 import { computed, defineComponent, ref, useId, useTemplateRef, watch, withKeys, withModifiers } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE, SUBTITLE_OUTLINE_STYLES, SUBTITLE_TEXT_COLORS, subtitleBackgroundEnabled, subtitleOutlineEnabled, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
-import segmentedField from '@/styles/segmented-field.module.css'
+import { I, Icon } from '@/icons'
 import SubtitleText from '../Subtitle/SubtitleText'
 import styles from './SubtitleAdjustments.module.css'
-import SubtitleAdjustmentSection from './SubtitleAdjustmentSection'
+
+const groupResetIcon = {
+  resetIcon: () => <Icon name={I.RESET} size="sm" aria-hidden="true" />,
+}
 
 export default defineComponent({
   name: 'SubtitleAdjustments',
@@ -17,7 +20,7 @@ export default defineComponent({
     const { subtitles } = ctx
     const id = useId()
     const delayField = useTemplateRef<InputHandle>('delayField')
-    const unifiedSwitch = useTemplateRef<HTMLInputElement>('unifiedSwitch')
+    const unifiedSwitch = useTemplateRef<SwitchHandle>('unifiedSwitch')
     const defaultAppearance = DEFAULT_SUBTITLE_APPEARANCE
     const appearance = computed(() => ctx.rootProps.subtitleAppearance ?? defaultAppearance)
     const appearanceIsDefault = computed(() => appearance.value.size === defaultAppearance.size
@@ -52,20 +55,18 @@ export default defineComponent({
       unifiedSwitch.value?.focus({ preventScroll: true })
     }
 
-    function changeUnifiedStyle(event: Event) {
-      ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, unifiedStyle: (event.target as HTMLInputElement).checked })
+    function changeUnifiedStyle(unifiedStyle: boolean) {
+      ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, unifiedStyle })
     }
 
-    function changeNumber(key: 'size' | 'position', event: Event) {
-      const value = Number((event.target as HTMLInputElement).value)
+    function changeNumber(key: 'size' | 'position', value: number) {
       if (!Number.isFinite(value))
         return
       const [min, max] = key === 'size' ? [80, 140] : [16, 68]
       ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: Math.min(max, Math.max(min, value)) })
     }
 
-    function changeOpacity(event: Event) {
-      const value = Number((event.target as HTMLInputElement).value)
+    function changeOpacity(value: number) {
       if (!Number.isFinite(value))
         return
       ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, backgroundTransparency: 100 - Math.min(100, Math.max(0, value)) })
@@ -81,15 +82,16 @@ export default defineComponent({
         ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, [key]: value })
     }
 
-    function changeEffect(key: 'backgroundEnabled' | 'outlineEnabled', event: Event) {
+    function changeEffect(key: 'backgroundEnabled' | 'outlineEnabled', enabled: boolean) {
       ctx.rootEmit('update:subtitleAppearance', {
         ...appearance.value,
         backgroundEnabled: subtitleBackgroundEnabled(appearance.value),
         outlineEnabled: subtitleOutlineEnabled(appearance.value),
         outlineStyle: subtitleOutlineStyle(appearance.value),
-        [key]: (event.target as HTMLInputElement).checked,
+        [key]: enabled,
       })
     }
+
     function changeOutlineStyle(outlineStyle: NonNullable<SubtitleAppearance['outlineStyle']>) {
       ctx.rootEmit('update:subtitleAppearance', { ...appearance.value, outlineStyle })
     }
@@ -100,16 +102,17 @@ export default defineComponent({
         aria-label="时间与显示"
         class="space-y-7 py-2"
       >
-        <SubtitleAdjustmentSection
+        <FieldGroup
           title="时间偏移"
           resetLabel="恢复同步"
           resetDisabled={!subtitles.current.value || subtitles.delay.value === 0}
           onReset={resetDelay}
+          v-slots={groupResetIcon}
         >
           {subtitles.current.value
             ? (
                 <div class="flex items-start gap-3 py-3">
-                  <label for={`${id}-delay`} class={[styles.appearanceLabel, 'w-18 shrink-0 py-2']}>字幕时间</label>
+                  <label for={`${id}-delay`} class="text-base-content w-18 shrink-0 py-2 text-sm">字幕时间</label>
                   <div class="min-w-0 flex-1 space-y-2">
                     <div class="flex items-center rounded-lg bg-[var(--ui-field-surface)] p-1">
                       <Button
@@ -172,29 +175,31 @@ export default defineComponent({
             : (
                 <p class="ui-text-muted py-3 text-center text-xs">请先选择字幕</p>
               )}
-        </SubtitleAdjustmentSection>
-        <SubtitleAdjustmentSection
+        </FieldGroup>
+        <FieldGroup
           title="字幕外观"
           resetLabel="恢复显示默认设置"
           resetDisabled={appearanceIsDefault.value}
           onReset={resetAppearance}
+          v-slots={groupResetIcon}
         >
-          <div class="flex items-center gap-3 py-3">
-            <div class="min-w-0 flex-1 space-y-1">
-              <label for={`${id}-unified`} class={[styles.appearanceLabel, 'cursor-pointer']}>统一样式</label>
-              <p id={`${id}-unified-help`} class="ui-text-muted text-xs leading-5">使用下方外观设置，不保留字幕原有的排版和特效。</p>
-            </div>
-            <input
-              id={`${id}-unified`}
-              ref="unifiedSwitch"
-              type="checkbox"
-              role="switch"
-              class="toggle toggle-sm toggle-primary shrink-0"
-              aria-describedby={`${id}-unified-help`}
-              checked={(appearance.value.unifiedStyle ?? defaultAppearance.unifiedStyle)}
-              onChange={changeUnifiedStyle}
-            />
-          </div>
+          <FieldRow
+            label="统一样式"
+            description="使用下方外观设置，不保留字幕原有的排版和特效。"
+          >
+            {{
+              default: ({ id: controlId, describedBy }: FieldRowSlotProps) => (
+                <Switch
+                  id={controlId}
+                  ref="unifiedSwitch"
+                  size="sm"
+                  aria-describedby={describedBy}
+                  modelValue={appearance.value.unifiedStyle ?? defaultAppearance.unifiedStyle}
+                  onUpdate:modelValue={changeUnifiedStyle}
+                />
+              ),
+            }}
+          </FieldRow>
           <div class="py-3">
             <div
               class={[styles.appearancePreview, 'relative h-28 overflow-hidden rounded-lg']}
@@ -208,21 +213,22 @@ export default defineComponent({
               />
             </div>
           </div>
-          <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-            <label for={`${id}-background`} class={[styles.appearanceLabel, 'cursor-pointer']}>背景</label>
-            <input
-              id={`${id}-background`}
-              type="checkbox"
-              role="switch"
-              class="toggle toggle-sm toggle-primary shrink-0"
-              checked={subtitleBackgroundEnabled(appearance.value)}
-              onChange={event => changeEffect('backgroundEnabled', event)}
-            />
-          </div>
+          <FieldRow label="背景">
+            {{
+              default: ({ id: controlId }: FieldRowSlotProps) => (
+                <Switch
+                  id={controlId}
+                  size="sm"
+                  modelValue={subtitleBackgroundEnabled(appearance.value)}
+                  onUpdate:modelValue={enabled => changeEffect('backgroundEnabled', enabled)}
+                />
+              ),
+            }}
+          </FieldRow>
           {subtitleBackgroundEnabled(appearance.value) && (
             <>
               <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-                <label for={`${id}-background-color`} class={styles.appearanceLabel}>背景颜色</label>
+                <label for={`${id}-background-color`} class="text-base-content text-sm">背景颜色</label>
                 <input
                   id={`${id}-background-color`}
                   type="color"
@@ -231,128 +237,95 @@ export default defineComponent({
                   onInput={event => changeColor('backgroundColor', event)}
                 />
               </div>
-              <div class="grid min-h-13 grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-                <label for={`${id}-opacity`} class={styles.appearanceLabel}>背景不透明度</label>
-                <input
-                  id={`${id}-opacity`}
-                  type="range"
-                  min="0"
-                  max="100"
-                  step="5"
-                  aria-label="背景不透明度"
-                  class="range range-xs range-primary w-full"
-                  value={backgroundOpacity.value}
-                  onInput={changeOpacity}
-                />
-                <output class="ui-text-muted text-right text-xs tabular-nums">
-                  {backgroundOpacity.value}
-                  %
-                </output>
-              </div>
+              <SliderRow
+                label="背景不透明度"
+                modelValue={backgroundOpacity.value}
+                min={0}
+                max={100}
+                step={5}
+                formatValue={value => `${value}%`}
+                style={{ '--ui-slider-label-width': '6rem', '--ui-slider-value-width': '3rem' }}
+                onUpdate:modelValue={changeOpacity}
+              />
             </>
           )}
-          <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-            <label for={`${id}-outline`} class={[styles.appearanceLabel, 'cursor-pointer']}>描边</label>
-            <input
-              id={`${id}-outline`}
-              type="checkbox"
-              role="switch"
-              class="toggle toggle-sm toggle-primary shrink-0"
-              checked={subtitleOutlineEnabled(appearance.value)}
-              onChange={event => changeEffect('outlineEnabled', event)}
-            />
-          </div>
+          <FieldRow label="描边">
+            {{
+              default: ({ id: controlId }: FieldRowSlotProps) => (
+                <Switch
+                  id={controlId}
+                  size="sm"
+                  modelValue={subtitleOutlineEnabled(appearance.value)}
+                  onUpdate:modelValue={enabled => changeEffect('outlineEnabled', enabled)}
+                />
+              ),
+            }}
+          </FieldRow>
           {subtitleOutlineEnabled(appearance.value) && (
-            <fieldset class="flex items-start gap-3 py-3">
-              <legend class="sr-only">描边风格</legend>
-              <span aria-hidden="true" class={[styles.appearanceLabel, 'w-18 shrink-0 pt-2']}>描边风格</span>
-              <div class={[segmentedField.track, 'grid flex-1 grid-cols-2 rounded-lg p-1']}>
-                {SUBTITLE_OUTLINE_STYLES.map(option => (
-                  <label key={option.value} class="relative cursor-pointer">
-                    <input
-                      type="radio"
-                      name={`${id}-outline-style`}
-                      class="peer absolute inset-0 size-full cursor-pointer opacity-0"
-                      aria-label={option.label}
-                      checked={subtitleOutlineStyle(appearance.value) === option.value}
-                      onChange={() => changeOutlineStyle(option.value)}
-                    />
-                    <span
-                      class={[segmentedField.option, 'peer-focus-visible:outline-primary block rounded-md px-2 py-1 text-center text-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
-                    >
-                      {option.label}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          <fieldset class="flex items-start gap-3 py-3">
-            <legend class="sr-only">字体颜色</legend>
-            <span aria-hidden="true" class={[styles.appearanceLabel, 'w-18 shrink-0 pt-2']}>字体颜色</span>
-            <div class={[segmentedField.track, 'grid flex-1 grid-cols-2 rounded-lg p-1']}>
-              {SUBTITLE_TEXT_COLORS.map(option => (
-                <label key={option.value} class="relative cursor-pointer">
-                  <input
-                    type="radio"
-                    name={`${id}-text-color`}
-                    class="peer absolute inset-0 size-full cursor-pointer opacity-0"
-                    aria-label={option.label}
-                    checked={(appearance.value.textColor ?? defaultAppearance.textColor).toLowerCase() === option.value}
-                    onChange={() => changeTextColor(option.value)}
+            <FieldRow label="描边风格" htmlFor={false}>
+              {{
+                default: () => (
+                  <SegmentedControl
+                    size="sm"
+                    aria-label="描边风格"
+                    class="w-44 shrink-0 grid-flow-row grid-cols-2"
+                    options={SUBTITLE_OUTLINE_STYLES}
+                    modelValue={subtitleOutlineStyle(appearance.value)}
+                    onUpdate:modelValue={changeOutlineStyle}
                   />
-                  <span
-                    class={[segmentedField.option, 'peer-focus-visible:outline-primary flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-center text-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2']}
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset"
-                      style={{ backgroundColor: option.value }}
-                    />
-                    {option.label}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-            <label for={`${id}-size`} class={styles.appearanceLabel}>字体大小</label>
-            <input
-              id={`${id}-size`}
-              type="range"
-              min="80"
-              max="140"
-              step="10"
-              aria-label="字幕字体大小"
-              class="range range-xs range-primary w-full"
-              value={appearance.value.size}
-              onInput={event => changeNumber('size', event)}
-            />
-            <output class="ui-text-muted text-right text-xs tabular-nums">
-              {appearance.value.size}
-              %
-            </output>
-          </div>
-          <div class="grid min-h-13 grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-3 py-2.5">
-            <label for={`${id}-position`} class={styles.appearanceLabel}>底部距离</label>
-            <input
-              id={`${id}-position`}
-              type="range"
-              min="16"
-              max="68"
-              step="4"
-              aria-label="字幕底部距离"
-              class="range range-xs range-primary w-full"
-              value={appearance.value.position}
-              onInput={event => changeNumber('position', event)}
-            />
-            <output class="ui-text-muted text-right text-xs tabular-nums">
-              {appearance.value.position}
-              {' '}
-              px
-            </output>
-          </div>
-        </SubtitleAdjustmentSection>
+                ),
+              }}
+            </FieldRow>
+          )}
+          <FieldRow label="字体颜色" htmlFor={false}>
+            {{
+              default: () => (
+                <SegmentedControl
+                  size="sm"
+                  aria-label="字体颜色"
+                  class="w-44 shrink-0 grid-flow-row grid-cols-2"
+                  options={SUBTITLE_TEXT_COLORS}
+                  modelValue={(appearance.value.textColor ?? defaultAppearance.textColor).toLowerCase() as typeof SUBTITLE_TEXT_COLORS[number]['value']}
+                  onUpdate:modelValue={changeTextColor}
+                  v-slots={{
+                    option: ({ option }) => (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15 ring-inset"
+                          style={{ backgroundColor: option.value }}
+                        />
+                        {option.label}
+                      </>
+                    ),
+                  }}
+                />
+              ),
+            }}
+          </FieldRow>
+          <SliderRow
+            label="字体大小"
+            ariaLabel="字幕字体大小"
+            modelValue={appearance.value.size}
+            min={80}
+            max={140}
+            step={10}
+            formatValue={value => `${value}%`}
+            style={{ '--ui-slider-label-width': '4.5rem', '--ui-slider-value-width': '3rem' }}
+            onUpdate:modelValue={value => changeNumber('size', value)}
+          />
+          <SliderRow
+            label="底部距离"
+            ariaLabel="字幕底部距离"
+            modelValue={appearance.value.position}
+            min={16}
+            max={68}
+            step={4}
+            formatValue={value => `${value} px`}
+            style={{ '--ui-slider-label-width': '4.5rem', '--ui-slider-value-width': '3rem' }}
+            onUpdate:modelValue={value => changeNumber('position', value)}
+          />
+        </FieldGroup>
       </div>
     )
   },

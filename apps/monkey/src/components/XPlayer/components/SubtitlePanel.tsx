@@ -2,7 +2,7 @@ import type { SubtitleImportHandle } from './Controls/SubtitleImport'
 import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
 import type { SubtitlePreviewHandle } from '@/components/SubtitlePreview/SubtitlePreview'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, NavigationStack, Progress } from '@115master/ui'
+import { Button, NavigationStack, Progress, Switch } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import FileName from '@/components/FileName'
 import MediaPanelHeader from '@/components/MediaPanelHeader'
@@ -238,7 +238,7 @@ export default defineComponent({
                                   ? (
                                       <>
                                         <span role="status" aria-label="字幕显示状态" class="sr-only">{subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭'}</span>
-                                        <input type="checkbox" role="switch" aria-label="显示字幕" title="显示字幕" class="toggle toggle-sm toggle-primary shrink-0" checked={!!subtitles.current.value || !!subtitles.pending.value} aria-busy={!subtitles.current.value && !!subtitles.pending.value} onChange={() => subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()} />
+                                        <Switch size="sm" aria-label="显示字幕" title="显示字幕" modelValue={!!subtitles.current.value || !!subtitles.pending.value} aria-busy={!subtitles.current.value && !!subtitles.pending.value} onChange={() => subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()} />
                                       </>
                                     )
                                   : null}
