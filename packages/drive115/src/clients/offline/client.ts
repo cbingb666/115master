@@ -175,13 +175,9 @@ export class OfflineApiClient extends BaseApiClient {
   async postOfflineTaskDel(data: Req.OfflineTaskDel): Promise<Drive115Response<Res.OfflineTaskDel>> {
     return this.handle<Res.OfflineTaskDel>(
       this.fetchRequest.post(
-        new URL('/web/lixian/', URL_115.NORMAL).href,
+        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
         {
-          params: {
-            ct: 'lixian',
-            ac: 'task_del',
-          },
-          data,
+          data: { ...data, ac: 'task_del' },
           credentials: 'include',
         },
       ).then(r => r.json()),

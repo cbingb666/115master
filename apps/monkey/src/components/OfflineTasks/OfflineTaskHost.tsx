@@ -4,6 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
+import { ToastContainer } from '@/components/Toast'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
@@ -66,36 +67,37 @@ export default defineComponent({
       const uid = account.value
       return (
         <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" overlayHandle class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
-          <OfflineTaskPanel
-            key={uid}
-            open={offlineTasksOpen.value}
-            scrollPosition={scrollPosition}
-            category={tasks.category.value}
-            read={tasks.read.value}
-            mutation={tasks.mutation.value}
-            busy={tasks.busy.value || creating.value}
-            creating={creating.value}
-            notice={tasks.notice.value}
-            onRefresh={tasks.refresh}
-            onPage={tasks.goToPage}
-            onCategory={tasks.setCategory}
-            onRemove={tasks.remove}
-            onRetry={tasks.retry}
-            onSavePosition={(position) => {
-              if (uid === account.value)
-                scrollPosition = position
-            }}
-            onCreate={create}
-            onOpenDirectory={(cid) => {
-              offlineTasksOpen.value = false
-              void router.push(`/drive/${cid}`)
-            }}
-            onClose={() => update(false)}
-            onLogin={() => {
-              update(false)
-              showLogin('请登录后查看离线任务')
-            }}
-          />
+          <ToastContainer key={uid}>
+            <OfflineTaskPanel
+              open={offlineTasksOpen.value}
+              scrollPosition={scrollPosition}
+              category={tasks.category.value}
+              read={tasks.read.value}
+              mutation={tasks.mutation.value}
+              busy={tasks.busy.value || creating.value}
+              creating={creating.value}
+              notice={tasks.notice.value}
+              onRefresh={tasks.refresh}
+              onPage={tasks.goToPage}
+              onCategory={tasks.setCategory}
+              onRemove={tasks.remove}
+              onRetry={tasks.retry}
+              onSavePosition={(position) => {
+                if (uid === account.value)
+                  scrollPosition = position
+              }}
+              onCreate={create}
+              onOpenDirectory={(cid) => {
+                offlineTasksOpen.value = false
+                void router.push(`/drive/${cid}`)
+              }}
+              onClose={() => update(false)}
+              onLogin={() => {
+                update(false)
+                showLogin('请登录后查看离线任务')
+              }}
+            />
+          </ToastContainer>
         </Drawer>
       )
     }

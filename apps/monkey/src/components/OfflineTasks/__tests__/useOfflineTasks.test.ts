@@ -45,8 +45,7 @@ function setup() {
   const enabled = ref(true)
   const offline = {
     getOfflineTaskLists: vi.fn(async (_input?: { page?: number, stat?: 9 | 11 | 12 }): Promise<unknown> => page()),
-    getOfflineSpace: vi.fn(async (): Promise<unknown> => ({ state: true, sign: 'sample-sign', time: 1700000000 })),
-    postOfflineTaskDel: vi.fn(async (_input: { [key: `hash[${number}]`]: string, sign: string, time: number, flag?: 0 | 1 }): Promise<unknown> => ({ state: true })),
+    postOfflineTaskDel: vi.fn(async (_input: { [key: `hash[${number}]`]: string, flag?: 0 | 1 }): Promise<unknown> => ({ state: true })),
     postOfflineTaskRestart: vi.fn(async (_input: { info_hash: string }): Promise<unknown> => ({ state: true })),
   }
   const scope = effectScope()
@@ -141,7 +140,7 @@ it('rejects removal consent from another category snapshot', async () => {
   center.offline.getOfflineTaskLists.mockResolvedValueOnce(page(1, [task('completed', 2, 1)]))
   await center.setCategory('completed')
   expect(await center.remove(old, ['sample-hash'])).toBe(false)
-  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
+  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
 })
 
 it('does not switch categories while an acknowledged removal is pending', async () => {
@@ -297,7 +296,7 @@ it('deduplicates a captured page selection and sends only explicit hashes with f
   const center = setup()
   const accepted = await loaded(center)
   expect(await center.remove(accepted, ['sample-hash', 'sample-hash'])).toBe(true)
-  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledExactlyOnceWith({ 'sign': 'sample-sign', 'time': 1700000000, 'flag': 0, 'hash[0]': 'sample-hash' })
+  expect(center.offline.postOfflineTaskDel).toHaveBeenCalledExactlyOnceWith({ 'flag': 0, 'hash[0]': 'sample-hash' })
 })
 
 it('rejects absent hashes, empty selections and stale confirmation snapshots', async () => {
@@ -307,14 +306,14 @@ it('rejects absent hashes, empty selections and stale confirmation snapshots', a
   expect(await center.remove(old, ['not-on-this-page'])).toBe(false)
   await center.refresh()
   expect(await center.remove(old, ['sample-hash'])).toBe(false)
-  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
+  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
 })
 
-it.each(['close', 'account', 'dispose'])('does not send a deletion after %s while obtaining its signature', async (change) => {
+it.each(['close', 'account', 'dispose'])('ignores a late deletion response after %s', async (change) => {
   const center = setup()
   const accepted = await loaded(center)
-  const signature = deferred<unknown>()
-  center.offline.getOfflineSpace.mockReturnValueOnce(signature.promise)
+  const response = deferred<unknown>()
+  center.offline.postOfflineTaskDel.mockReturnValueOnce(response.promise)
   const removing = center.remove(accepted, ['sample-hash'])
   if (change === 'close')
     center.enabled.value = false
@@ -322,9 +321,10 @@ it.each(['close', 'account', 'dispose'])('does not send a deletion after %s whil
     center.account.value = 'other-account'
   if (change === 'dispose')
     center.scope.stop()
-  signature.resolve({ state: true, sign: 'sample-sign', time: 1700000000 })
+  response.resolve({ state: false, message: '过期操作错误' })
   expect(await removing).toBe(false)
-  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
+  expect(center.mutation.value.kind).not.toBe('error')
+  expect(center.notice.value).toBe('')
 })
 
 it('prevents overlapping deletes even after close and reopen', async () => {
@@ -356,13 +356,13 @@ it('does not retry an uncertain delete until a successful refresh verifies the p
   expect(center.offline.postOfflineTaskDel).toHaveBeenCalledTimes(2)
 })
 
-it('treats invalid signatures as a definite failure without sending a request', async () => {
+it('reports an explicit deletion rejection without requiring a refresh', async () => {
   const center = setup()
   const accepted = await loaded(center)
-  center.offline.getOfflineSpace.mockResolvedValueOnce({ state: true, sign: '', time: 'invalid' })
+  center.offline.postOfflineTaskDel.mockResolvedValueOnce({ state: false, message: '任务不能移除' })
   expect(await center.remove(accepted, ['sample-hash'])).toBe(false)
-  expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: false })
-  expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
+  expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: false, message: '任务不能移除' })
+  expect(await center.remove(accepted, ['sample-hash'])).toBe(true)
 })
 
 it('marks the accepted page stale when deletion succeeds but its reload fails', async () => {
@@ -437,7 +437,6 @@ it('restarts the existing failed task without removing it or resubmitting its so
   expect(await center.retry(snapshot, 'failed-task')).toBe(true)
   expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledExactlyOnceWith({ info_hash: 'failed-task' })
   expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
-  expect(center.offline.getOfflineSpace).not.toHaveBeenCalled()
   expect((await loaded(center)).tasks).toEqual([])
   expect(center.notice.value).toContain('进行中')
 })
@@ -473,7 +472,7 @@ it('allows another retry after server rejection and requires a refresh after a n
   const snapshot = await failedTask(center)
   center.offline.postOfflineTaskRestart.mockResolvedValueOnce({ state: false, message: '示例重试被拒绝' })
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
-  expect(center.mutation.value).toEqual({ kind: 'retry-rejected', hash: 'failed-task', message: '示例重试被拒绝' })
+  expect(center.mutation.value).toEqual({ kind: 'error', uncertain: false, message: '示例重试被拒绝' })
   center.offline.postOfflineTaskRestart.mockRejectedValueOnce(new Error('示例连接中断'))
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
   expect(center.mutation.value).toMatchObject({ kind: 'error', uncertain: true })
@@ -505,8 +504,8 @@ it('marks the page stale when retry succeeds but the reload fails', async () => 
   const snapshot = await failedTask(center)
   center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例刷新失败'))
   expect(await center.retry(snapshot, 'failed-task')).toBe(true)
-  expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot })
-  expect(center.notice.value).toContain('列表尚未更新')
+  expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot, message: '任务操作已提交，但列表刷新失败，请重新加载。' })
+  expect(center.notice.value).toBe('')
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
 })
 

@@ -55,14 +55,12 @@ export type OfflineRead
 export type OfflineMutation
   = | { kind: 'idle' }
     | { kind: 'pending', hashes: readonly string[] }
-    | { kind: 'retry-rejected', hash: string, message: string }
     | { kind: 'error', message: string, uncertain: boolean }
 
 type Client = Drive115['offline']
 
 interface OfflinePort {
   getOfflineTaskLists: (...args: Parameters<Client['getOfflineTaskLists']>) => Promise<unknown>
-  getOfflineSpace: (...args: Parameters<Client['getOfflineSpace']>) => Promise<unknown>
   postOfflineTaskDel: (...args: Parameters<Client['postOfflineTaskDel']>) => Promise<unknown>
   postOfflineTaskRestart: (...args: Parameters<Client['postOfflineTaskRestart']>) => Promise<unknown>
 }
@@ -95,6 +93,8 @@ function text(value: unknown): string | null {
 }
 
 function message(value: unknown, fallback: string): string {
+  if (value instanceof SyntaxError || (value instanceof Core.Drive115Error && value.cause instanceof SyntaxError))
+    return fallback
   if (value instanceof Error && value.message)
     return value.message
   if (isRecord(value))
@@ -214,7 +214,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
       uncertain = false
       if (!afterMutation)
         notice.value = ''
-      if (mutation.value.kind === 'error' || mutation.value.kind === 'retry-rejected')
+      if (mutation.value.kind === 'error')
         mutation.value = { kind: 'idle' }
       return true
     }
@@ -224,7 +224,9 @@ export function useOfflineTasks({ account, enabled, offline }: {
           kind: 'error',
           requestedPage: targetPage,
           previous,
-          message: message(failure, '未能加载离线任务，请重试'),
+          message: afterMutation
+            ? '任务操作已提交，但列表刷新失败，请重新加载。'
+            : message(failure, '未能加载离线任务，请重试'),
           stale: dirty,
         }
       }
@@ -247,7 +249,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     read.value = { kind: 'idle' }
     notice.value = ''
-    if (mutation.value.kind === 'retry-rejected' || (mutation.value.kind === 'error' && !mutation.value.uncertain))
+    if (mutation.value.kind === 'error' && !mutation.value.uncertain)
       mutation.value = { kind: 'idle' }
     await load(1)
   }
@@ -265,21 +267,12 @@ export function useOfflineTasks({ account, enabled, offline }: {
     writing.value = true
     mutation.value = { kind: 'pending', hashes: selected }
     notice.value = ''
-    let sent = false
     let rejected = false
     try {
-      const signature = success(await offline.getOfflineSpace(), '未能授权移除任务，请稍后重试')
-      if (!live(session))
-        return false
-      const sign = text(signature.sign)
-      const time = integer(signature.time)
-      if (sign === null || time === null || time < 0)
-        throw new Error('未能取得有效的任务授权，请稍后重试')
-      const data: Parameters<Client['postOfflineTaskDel']>[0] = { sign, time, flag: 0 }
+      const data: Parameters<Client['postOfflineTaskDel']>[0] = { flag: 0 }
       selected.forEach((hash, index) => {
         data[`hash[${index}]`] = hash
       })
-      sent = true
       const result = await offline.postOfflineTaskDel(data)
       if (!live(session))
         return false
@@ -292,14 +285,13 @@ export function useOfflineTasks({ account, enabled, offline }: {
       const refreshed = await load(snapshot.page, true)
       if (!live(session))
         return false
-      notice.value = refreshed
-        ? `已移除 ${selected.length} 条任务，已保存文件保留。`
-        : '任务已移除，但列表尚未更新。请刷新后继续操作。'
+      if (refreshed)
+        notice.value = `已移除 ${selected.length} 条任务，已保存文件保留。`
       return true
     }
     catch (failure) {
       if (live(session)) {
-        uncertain = sent && !rejected
+        uncertain = !rejected && !(failure instanceof Core.Drive115Error && (failure.action === 'relogin' || failure.action === 'verify'))
         mutation.value = {
           kind: 'error',
           uncertain,
@@ -337,8 +329,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
         return false
       if (isRecord(result) && result.state === false) {
         mutation.value = {
-          kind: 'retry-rejected',
-          hash,
+          kind: 'error',
+          uncertain: false,
           message: message(result, '115 拒绝了重试请求'),
         }
         return false
@@ -348,9 +340,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
       const refreshed = await load(snapshot.page, true)
       if (!live(session))
         return false
-      notice.value = refreshed
-        ? '任务已重新开始，可在进行中查看进度。'
-        : '已提交重试，但列表尚未更新。请刷新后继续操作。'
+      if (refreshed)
+        notice.value = '任务已重新开始，可在进行中查看进度。'
       return true
     }
     catch (failure) {

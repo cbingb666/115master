@@ -6,6 +6,7 @@ import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
+import { useToast } from '@/components/Toast'
 import { PAGINATION_LABELS } from '@/constants'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
@@ -76,11 +77,19 @@ const OfflineTaskPanel = defineComponent({
   },
   setup(props, { emit }) {
     const modal = useModal()
+    const toast = useToast()
+    watch(() => props.read, (read) => {
+      if (props.open && read.kind === 'error')
+        toast.error(read.message)
+    }, { immediate: true })
+    watch(() => props.mutation, (mutation) => {
+      if (props.open && mutation.kind === 'error')
+        toast.error(mutation.message)
+    })
     const tab = computed(() => props.category)
     const menu = ref<{ hash: string, x: number, y: number }>()
     const failurePopup = ref<{ task: OfflineTask, anchor: HTMLElement }>()
     const reason = computed(() => failurePopup.value && failureReason(failurePopup.value.task))
-    const rejection = computed(() => props.mutation.kind === 'retry-rejected' && props.mutation.hash === failurePopup.value?.task.hash ? props.mutation.message : undefined)
     const menuTarget = ref<HTMLElement>()
     const panel = ref<HTMLElement>()
     const controls = ref<HTMLElement>()
@@ -237,19 +246,12 @@ const OfflineTaskPanel = defineComponent({
       return (
         <>
           {props.read.kind === 'error' && (
-            <div role="alert" class="border-error/20 bg-error/5 rounded-xl border px-3 py-2.5 text-sm sm:rounded-lg">
-              <p class="ui-text-error">{props.read.message}</p>
-              {snapshot.value && <p class="ui-text-muted mt-1 text-xs">{props.read.stale ? '列表尚未更新，请刷新后核对。' : `仍显示第 ${snapshot.value.page} 页上次加载的结果。`}</p>}
-              <Button variant="soft" size="sm" class="mt-2 sm:rounded-lg" disabled={props.busy} onClick={() => props.read.kind === 'error' && props.onPage(props.read.requestedPage)}>重新加载</Button>
-            </div>
+            <Button variant="soft" size="sm" class="self-start sm:rounded-lg" disabled={props.busy} onClick={() => props.read.kind === 'error' && props.onPage(props.read.requestedPage)}>重新加载</Button>
           )}
-          {props.mutation.kind === 'error' && (
-            <div role="alert" class="border-error/20 bg-error/5 rounded-xl border px-3 py-2.5 text-sm sm:rounded-lg">
-              <p class="ui-text-error">{props.mutation.message}</p>
-              {props.mutation.uncertain && props.read.kind !== 'error' && <Button variant="soft" size="sm" class="mt-2 sm:rounded-lg" disabled={props.busy} onClick={props.onRefresh}>刷新任务列表</Button>}
-            </div>
+          {props.mutation.kind === 'error' && props.mutation.uncertain && props.read.kind !== 'error' && (
+            <Button variant="soft" size="sm" class="self-start sm:rounded-lg" disabled={props.busy} onClick={props.onRefresh}>刷新任务列表</Button>
           )}
-          {props.notice && <p role="status" class={['text-xs sm:text-sm', stale.value ? 'text-warning' : 'text-success']}>{props.notice}</p>}
+          {props.notice && <p role="status" class="text-success text-xs sm:text-sm">{props.notice}</p>}
         </>
       )
     }
@@ -460,9 +462,7 @@ const OfflineTaskPanel = defineComponent({
         >
           {failurePopup.value && (
             <div class="max-h-[50vh] max-w-[min(18rem,80vw)] space-y-1 overflow-auto px-3 py-2 text-sm wrap-anywhere">
-              {reason.value && <p>{reason.value}</p>}
-              {!reason.value && !rejection.value && <p>未提供失败原因</p>}
-              {rejection.value && <p>{rejection.value}</p>}
+              <p>{reason.value || '未提供失败原因'}</p>
             </div>
           )}
         </Popup>

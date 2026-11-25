@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import type { OfflineCategory, OfflinePage, OfflineTask } from '../useOfflineTasks'
+import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineTask } from '../useOfflineTasks'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, fireEvent, getByRole, queryByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, shallowReactive } from 'vue'
+import { ToastContainer } from '@/components/Toast'
 import OfflineTaskPanel from '../OfflineTaskPanel'
 
 vi.mock('@/utils/drive115Instance', () => ({ drive115: {} }))
@@ -39,7 +40,7 @@ function mountTask(task: OfflineTask, category: OfflineCategory, props: Partial<
     onError: (error) => { throw error },
   })
   app = createApp({
-    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(OfflineTaskPanel, {
+    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(ToastContainer, () => h(OfflineTaskPanel, {
       category,
       read: { kind: 'ready', page: { category, page: 1, pageCount: 1, count: 1, tasks: [task] } },
       mutation: { kind: 'idle' },
@@ -49,7 +50,7 @@ function mountTask(task: OfflineTask, category: OfflineCategory, props: Partial<
       onRemove: async () => true,
       onRetry: async () => true,
       ...props,
-    }))),
+    })))),
   })
   app.mount(host)
   return host.querySelector('article')
@@ -61,21 +62,29 @@ async function openFailure() {
   return getByRole(document.body, 'dialog', { name: '错误详情' })
 }
 
-it('opens the failure and rejected retry in a popup from the status', async () => {
-  const row = mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', {
-    mutation: {
-      kind: 'retry-rejected',
-      hash: sampleTask.hash,
-      message: '此任务无法重试',
-    },
-  })
-  expect(row?.textContent).not.toContain('此任务无法重试')
+it('shows a rejected retry in a Toast and keeps the original task failure reason', async () => {
+  const props = shallowReactive<{ mutation?: OfflineMutation }>({})
+  mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', props)
   const popup = await openFailure()
-  expect(popup.textContent).toContain('资源已失效')
-  expect(popup.textContent).toContain('此任务无法重试')
-  getByRole(document.body, 'button', { name: '失败' }).click()
+  props.mutation = { kind: 'error', uncertain: false, message: '此任务无法重试' }
   await nextTick()
-  expect(queryByRole(document.body, 'dialog', { name: '错误详情' })).toBeNull()
+  expect(document.querySelector('.ui-z-toast .alert-error')?.textContent).toBe('此任务无法重试')
+  expect(popup.textContent).toBe('资源已失效')
+  getByRole(document.body, 'button', { name: '失败' }).click()
+  await vi.waitFor(() => expect(queryByRole(document.body, 'dialog', { name: '错误详情' })).toBeNull())
+})
+
+it('shows a list failure in a Toast and allows reloading the failed page', async () => {
+  const onPage = vi.fn(async () => {})
+  mountTask(sampleTask, 'failed', {
+    read: { kind: 'error', requestedPage: 2, previous: null, message: '未能加载离线任务', stale: false },
+    onPage,
+  })
+  await nextTick()
+  expect(document.querySelector('.ui-z-toast .alert-error')?.textContent).toBe('未能加载离线任务')
+  expect(getByRole(document.body, 'region', { name: '离线任务列表' }).textContent).not.toContain('未能加载离线任务')
+  fireEvent.click(getByRole(document.body, 'button', { name: '重新加载' }))
+  expect(onPage).toHaveBeenCalledExactlyOnceWith(2)
 })
 
 it('offers to refresh when a retry result is unknown', () => {
@@ -83,7 +92,8 @@ it('offers to refresh when a retry result is unknown', () => {
     mutation: { kind: 'error', uncertain: true, message: '无法确认重试结果' },
   })
 
-  expect(getByRole(document.body, 'alert').textContent).toContain('无法确认重试结果')
+  expect(queryByRole(document.body, 'alert')).toBeNull()
+  expect(document.body.textContent).not.toContain('无法确认重试结果')
   expect(getByRole(document.body, 'button', { name: '刷新任务列表' })).toBeTruthy()
   expect(getByRole(document.body, 'button', { name: '重试' }).getAttribute('aria-disabled')).toBe('true')
 })

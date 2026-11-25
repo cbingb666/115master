@@ -7,16 +7,13 @@ let toastId = 0
 /** 生成唯一 ID */
 const generateId = () => `toast-${++toastId}-${Date.now()}`
 
-/** Toast 实例 Map */
-const toastInstances = new Map<string, UseToastInstance>()
-
 /** 创建 Toast 实例 */
 function createToastInstance(
   container: ToastContainerContext,
   id: string,
   options: UseToastOptions,
 ): UseToastInstance {
-  const instance: UseToastInstance = {
+  return {
     id,
     show: () => {
       if (container) {
@@ -31,22 +28,15 @@ function createToastInstance(
     hide: () => {
       if (container) {
         container.updateToast(id, { visible: false })
-        setTimeout(() => {
-          container.removeToast(id)
-          toastInstances.delete(id)
-        }, 300)
+        setTimeout(() => container.removeToast(id), 300)
       }
     },
     destroy: () => {
       if (container) {
         container.removeToast(id)
       }
-      toastInstances.delete(id)
     },
   }
-
-  toastInstances.set(id, instance)
-  return instance
 }
 
 /** 显示 Toast */
@@ -124,7 +114,6 @@ export function useToast(): UseToastHookReturn {
     clear: () => {
       const container = resolveContainer(injected)
       container.clearToasts()
-      toastInstances.clear()
     },
   }
 }

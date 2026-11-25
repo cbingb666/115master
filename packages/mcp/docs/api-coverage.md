@@ -78,7 +78,7 @@
 | `offline.getOfflineTorrent`             | `offline_torrent_info`                        |
 | `offline.postOfflineTorrent`            | 兼容旧调用的别名，对应 `offline_torrent_info` |
 | `offline.postOfflineAddTaskBt`          | `offline_add_torrent`                         |
-| `offline.postOfflineTaskDel`            | `offline_delete_tasks`，签名由服务端取得      |
+| `offline.postOfflineTaskDel`            | `offline_delete_tasks`                        |
 | `offline.postOfflineTaskClear`          | `offline_clear_tasks`，签名由服务端取得       |
 
 ## 标签与账号信息

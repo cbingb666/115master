@@ -57,7 +57,7 @@ export interface OfflineAddTaskBt extends Partial<OfflineSign> {
 }
 
 /** 删除离线任务 */
-export interface OfflineTaskDel extends OfflineSign {
+export interface OfflineTaskDel {
   [key: `hash[${number}]`]: string
   /** 是否同时删除源文件：1 删除，0 保留 */
   flag?: 0 | 1

@@ -246,26 +246,20 @@ describe('offlineApiClient', () => {
   })
 
   describe('postOfflineTaskDel', () => {
-    it('posts to ac=task_del with hash entries and flag', async () => {
+    it('removes tasks through the current cloud download endpoint without deleting saved files', async () => {
       const { client, post } = createClient(
         vi.fn(),
-        vi.fn().mockImplementation(() => jsonResponse({ state: true })),
+        vi.fn().mockImplementation((url, options) => url === 'https://clouddownload.115.com/web/' && options.data.ac === 'task_del'
+          ? jsonResponse({ state: true })
+          : Promise.resolve(new Response('undefined action!'))),
       )
 
-      const res = await client.postOfflineTaskDel({
-        ...SIGN,
-        'hash[0]': 'abc123',
-        'hash[1]': 'def456',
-        'flag': 1,
+      const tasks = { 'hash[0]': 'abc123', 'hash[1]': 'def456', 'flag': 0 } as const
+      await expect(client.postOfflineTaskDel(tasks)).resolves.toMatchObject({ state: true })
+      expect(post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+        data: { ...tasks, ac: 'task_del' },
+        credentials: 'include',
       })
-
-      expect(res.state).toBe(true)
-
-      const options = post.mock.calls[0][1] as { params: Record<string, unknown>, data: Record<string, unknown> }
-      expect(options.params).toEqual({ ct: 'lixian', ac: 'task_del' })
-      expect(options.data['hash[0]']).toBe('abc123')
-      expect(options.data['hash[1]']).toBe('def456')
-      expect(options.data.flag).toBe(1)
     })
   })
 

@@ -102,13 +102,9 @@ export function offlineTools(context: BusinessToolContext) {
         hashes: z.array(nonemptyText).nonempty(),
         flag: bit.default(0).describe('Use 1 to also delete downloaded files'),
       }),
-      async run({ hashes, flag }, signal) {
-        const { drive } = context
-        return drive.offline.postOfflineTaskDel({
-          ...await offlineSign(drive, signal),
-          ...indexed('hash', hashes),
-          flag,
-        })
+      run({ hashes, flag }, signal) {
+        signal?.throwIfAborted()
+        return context.drive.offline.postOfflineTaskDel({ ...indexed('hash', hashes), flag })
       },
     }),
     defineTool({

@@ -101,13 +101,23 @@ it('forwards the resume identifier and cancellation signal to the upload boundar
   expect(upload).toHaveBeenCalledTimes(1)
 })
 
+it('deletes cloud tasks without calling the legacy signature endpoint', async () => {
+  const { request, tool } = setup()
+  await tool('offline_delete_tasks').run({ hashes: ['abc123'], flag: 0 })
+  expect(request.get).not.toHaveBeenCalled()
+  expect(request.post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
+    data: { 'hash[0]': 'abc123', 'flag': 0, 'ac': 'task_del' },
+    credentials: 'include',
+  })
+})
+
 describe('signed cloud download operations', () => {
   it('gets the signature on the server and excludes it from the space result', async () => {
     const { request, tool } = setup()
     request.get.mockImplementation(async () => Response.json({ state: true, sign: 'fixture-sign', time: 1234, data: 5, limit: 1, size: '1 GB' }))
     await expect(tool('offline_space').run({})).resolves.toEqual({ state: true, code: 0, data: 5, limit: 1, size: '1 GB' })
-    await tool('offline_delete_tasks').run({ hashes: ['abc123'] })
-    expect(request.post.mock.lastCall?.[1]?.data).toEqual({ 'hash[0]': 'abc123', 'flag': 0, 'sign': 'fixture-sign', 'time': 1234 })
+    await tool('offline_clear_tasks').run({ flag: 1 })
+    expect(request.post.mock.lastCall?.[1]?.data).toEqual({ flag: 1, sign: 'fixture-sign', time: 1234 })
   })
 
   it('stops before the destructive call if the server did not issue a signature', async () => {
