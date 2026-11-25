@@ -69,6 +69,7 @@ function getDisplayRatio(stream: Stream) {
 
 /** 资源 CDN 地址 */
 const CDN_URL_WASM = import.meta.env.VITE_MEDIA_WASM_BASE_URL || `${CDN_BASE_URL}/npm/@cbingb666/libmedia@${AVPLAYER_VERSION}/wasm`
+const FIRST_FRAME_TIMEOUT_MS = 1500
 
 /** 默认配置 */
 export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
@@ -155,6 +156,11 @@ interface SeekBatch {
   playRequested: boolean
   active?: SeekRequest
   pending?: SeekRequest
+}
+
+interface ToggleBatch {
+  paused: boolean
+  pending?: Promise<void>
 }
 
 /** 获取 wasm 地址 */
@@ -286,7 +292,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const logger = ctx.logger.sub('useAvPlayerCore')
   let seekBatch: SeekBatch | undefined
   let playPending: Promise<void> | undefined
-  let toggleBatch: { paused: boolean, pending?: Promise<void> } | undefined
+  let toggleBatch: ToggleBatch | undefined
+  let preparation: { player: AVPlayer, frameReady: () => void, dispose: () => void } | undefined
+  let awaitingFirstPlay = false
   let resumeSeekTimer: ReturnType<typeof setTimeout> | undefined
   let revision = 0
   let cancelLoad: ((error?: unknown) => void) | undefined
@@ -614,16 +622,18 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           // Libmedia exchanges the viewport axes for 90° and 270° only.
           if (player === playerRef.value && !player.isMSE() && stream && getVideoRotation(stream) === -90)
             player.setRotate(270)
+          if (preparation?.player === player)
+            preparation.frameReady()
         })
 
         player.on(AVPlayerEvents.PLAYED, () => {
-          if (player !== playerRef.value)
+          if (player !== playerRef.value || preparation?.player === player)
             return
           state.paused.value = false
           ctx.eventMitt.emit(EVENTS.PLAYING, ctx)
         })
         player.on(AVPlayerEvents.PAUSED, () => {
-          if (player !== playerRef.value || audioRecoveryPauses.has(player))
+          if (player !== playerRef.value || audioRecoveryPauses.has(player) || preparation?.player === player)
             return
           state.paused.value = true
           ctx.eventMitt.emit(EVENTS.PAUSED, ctx)
@@ -631,6 +641,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         player.on(AVPlayerEvents.ENDED, () => {
           if (player !== playerRef.value)
             return
+          if (preparation?.player === player) {
+            preparation.frameReady()
+            return
+          }
           state.paused.value = true
           ctx.eventMitt.emit(EVENTS.ENDED, ctx)
         })
@@ -642,13 +656,13 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           state.loaded.value = true
         })
         player.on(AVPlayerEvents.SEEKING, () => {
-          if (player !== playerRef.value)
+          if (player !== playerRef.value || preparation?.player === player)
             return
           ctx.eventMitt.emit(EVENTS.SEEKING, ctx)
           state.isLoading.value = true
         })
         player.on(AVPlayerEvents.SEEKED, () => {
-          if (player !== playerRef.value)
+          if (player !== playerRef.value || preparation?.player === player)
             return
           ctx.eventMitt.emit(EVENTS.SEEKED, ctx)
           state.isLoading.value = false
@@ -662,7 +676,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         player.on(AVPlayerEvents.TIME, (pts) => {
           if (player !== playerRef.value)
             return
-          if (seekBatch)
+          if (seekBatch || preparation?.player === player)
             return
           state.currentTime.value = millisecondsToSeconds(Number(pts))
           ctx.eventMitt.emit(EVENTS.TIMEUPDATE, ctx)
@@ -725,11 +739,11 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           resumeCollectStats()
           void collectRuntimeInfo()
 
-          // 设置音量
-          methods.setVolume(state.volume.value)
-
-          // 设置静音
-          methods.setMute(state.muted.value)
+          const prepare = !autoPlay && videoStreams.value.length > 0 && !player.isLive()
+          if (!prepare) {
+            methods.setVolume(state.volume.value)
+            methods.setMute(state.muted.value)
+          }
 
           // 设置播放速率
           methods.setPlaybackRate(state.playbackRate.value)
@@ -756,14 +770,20 @@ export function useAvPlayerCore(ctx: PlayerContext) {
               })
           }
           else {
+            if (prepare) {
+              await prepareFirstFrame(player, request)
+              assertCurrent()
+            }
             state.canplay.value = true
             ctx.eventMitt.emit(EVENTS.CANPLAY, ctx)
           }
         })
         .catch((error) => {
           assertCurrent()
-          state.loadError.value = error
-          ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+          if (state.loadError.value == null) {
+            state.loadError.value = error
+            ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
+          }
           pauseCollectStats()
           throw error
         }), canceled])
@@ -787,6 +807,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         state.paused.value = false
         return
       }
+      if (preparation?.player === player) {
+        await requestToggle(player, false)
+        return
+      }
       await playPlayer(player)
     },
     pause: async () => {
@@ -794,6 +818,12 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       if (seekBatch) {
         seekBatch.paused = true
         state.paused.value = true
+        return
+      }
+      if (preparation?.player === player) {
+        if (toggleBatch)
+          toggleBatch.paused = true
+        await playPending
         return
       }
       await pausePlayer(player)
@@ -810,12 +840,11 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         return seekBatch.paused ? methods.play() : methods.pause()
 
       const status = player.getStatus()
+      if (preparation?.player === player)
+        return requestToggle(player, false)
       if (!canToggle(status) && !(status === AVPlayerStatus.PLAYING && playPending))
         return
-      const batch = { paused: status === AVPlayerStatus.PLAYED || status === AVPlayerStatus.PLAYING, pending: undefined as Promise<void> | undefined }
-      toggleBatch = batch
-      batch.pending = drainToggle(player, batch, revision)
-      return batch.pending
+      return requestToggle(player, status === AVPlayerStatus.PLAYED || status === AVPlayerStatus.PLAYING)
     },
     setPlaybackRate: (rate) => {
       const player = checkPlayer()
@@ -826,18 +855,20 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     setVolume: (volume) => {
       const player = checkPlayer()
       state.volume.value = volume
-      player.setVolume(state.muted.value ? 0 : (volume / 100) * 3)
+      if (preparation?.player !== player)
+        applyVolume(player)
     },
     setMute: (muted) => {
       const player = checkPlayer()
       state.muted.value = muted
-      player.setVolume(muted ? 0 : (state.volume.value / 100) * 3)
+      if (preparation?.player !== player)
+        applyVolume(player)
       if (muted) {
         audioResumeRequest = undefined
         audioResumeWarning.value = undefined
         state.isSuspended.value = false
       }
-      else {
+      else if (!awaitingFirstPlay) {
         void methods.resumeSuspended()
       }
     },
@@ -846,7 +877,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     resumeSuspended: async () => {
       const player = playerRef.value
-      if (!player || state.muted.value)
+      if (!player || state.muted.value || preparation?.player === player)
         return
       const request = revision
       const resume = {}
@@ -929,8 +960,108 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       || status === AVPlayerStatus.PAUSED || status === AVPlayerStatus.ENDED
   }
 
+  function applyVolume(player: AVPlayer) {
+    player.setVolume(state.muted.value ? 0 : (state.volume.value / 100) * 3)
+  }
+
+  function syncStreamSelection(player: AVPlayer) {
+    videoStreamId.value = player.getSelectedVideoStreamId()
+    subtitleStreamId.value = player.getSelectedSubtitleStreamId()
+    void resizeStage()
+    initializeAudioSelection(player)
+  }
+
+  function prepareFirstFrame(player: AVPlayer, request: number) {
+    const stage = containerRef.value
+    const events = new AbortController()
+    let frameReady!: () => void
+    const firstFrame = new Promise<void>((resolve) => {
+      frameReady = resolve
+    })
+    const observeMedia = () => {
+      for (const media of stage?.querySelectorAll<HTMLMediaElement>('video, audio') ?? [])
+        media.muted = true
+      const video = stage?.querySelector('video')
+      if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+        frameReady()
+    }
+    const observer = stage && new MutationObserver(observeMedia)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const current = {
+      player,
+      frameReady,
+      dispose() {
+        clearTimeout(timer)
+        observer?.disconnect()
+        events.abort()
+        frameReady()
+      },
+    }
+    preparation = current
+    state.paused.value = true
+    stage?.addEventListener('loadeddata', observeMedia, { capture: true, signal: events.signal })
+    if (stage)
+      observer?.observe(stage, { childList: true })
+
+    /** Libmedia creates its renderer during play(). Prepare the frame without publishing playback events. */
+    const pending = (async () => {
+      player.setVolume(0, true)
+      observeMedia()
+      await player.play({ audio: true, subtitle: false, video: true })
+      if (preparation !== current)
+        return
+      if (player.getStatus() === AVPlayerStatus.PLAYED) {
+        timer = setTimeout(frameReady, FIRST_FRAME_TIMEOUT_MS)
+        await firstFrame
+        if (preparation !== current)
+          return
+        if (player.getStatus() === AVPlayerStatus.PLAYED)
+          await player.pause()
+      }
+      if (preparation !== current)
+        return
+
+      const resumeTime = lastTime.value
+      if (resumeTime !== null && Number.isFinite(resumeTime) && resumeTime > 0 && !seekBatch && player.getStatus() === AVPlayerStatus.PAUSED) {
+        await player.seek(BigInt(secondsToMilliseconds(resumeTime, 'floor')))
+        if (preparation !== current)
+          return
+        lastTime.value = null
+      }
+      awaitingFirstPlay = true
+      legacyRuntimeInfoReady = true
+      syncStreamSelection(player)
+      await collectRuntimeInfo()
+    })().finally(() => {
+      current.dispose()
+      if (preparation === current) {
+        preparation = undefined
+        if (awaitingFirstPlay && request === revision && playerRef.value === player) {
+          applyVolume(player)
+          for (const media of stage?.querySelectorAll<HTMLMediaElement>('video, audio') ?? [])
+            media.muted = false
+        }
+      }
+      if (playPending === pending)
+        playPending = undefined
+    })
+    playPending = pending
+    return pending
+  }
+
+  function requestToggle(player: AVPlayer, paused: boolean) {
+    if (toggleBatch) {
+      toggleBatch.paused = paused
+      return toggleBatch.pending
+    }
+    const batch: ToggleBatch = { paused }
+    toggleBatch = batch
+    batch.pending = drainToggle(player, batch, revision)
+    return batch.pending
+  }
+
   /** 点击命令串行执行，连续点击只保留最新意图；加载或切流时不越过内核状态机。 */
-  async function drainToggle(player: AVPlayer, batch: { paused: boolean }, request: number) {
+  async function drainToggle(player: AVPlayer, batch: ToggleBatch, request: number) {
     const isCurrent = () => toggleBatch === batch && revision === request && playerRef.value === player
     try {
       if (playPending)
@@ -1000,10 +1131,12 @@ export function useAvPlayerCore(ctx: PlayerContext) {
           isFirstPlay.value = false
         }
 
-        videoStreamId.value = player.getSelectedVideoStreamId()
-        void resizeStage()
-        subtitleStreamId.value = player.getSelectedSubtitleStreamId()
-        initializeAudioSelection(player)
+        syncStreamSelection(player)
+        if (awaitingFirstPlay) {
+          awaitingFirstPlay = false
+          if (player.isSuspended())
+            await methods.resumeSuspended()
+        }
       })
       .finally(() => {
         if (playPending === pending)
@@ -1029,6 +1162,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
   function cancelSeeks() {
     cancelResumeSeek()
+    preparation?.dispose()
+    preparation = undefined
+    awaitingFirstPlay = false
     toggleBatch = undefined
     playPending = undefined
     seekBatch?.active?.resolve()

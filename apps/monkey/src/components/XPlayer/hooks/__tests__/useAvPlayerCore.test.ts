@@ -13,6 +13,7 @@ import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
 const scopes: ReturnType<typeof effectScope>[] = []
 const cores: ReturnType<typeof useAvPlayerCore>[] = []
 const load = vi.fn<() => Promise<void>>()
+const setVolume = vi.fn<(volume: number, force?: boolean) => void>()
 const setPlaybackRate = vi.fn<(rate: number) => void>()
 const getRuntimeInfo = vi.fn<() => Promise<AvPlayerRuntimeInfo>>()
 const getStats = vi.fn<() => { videoCurrentTime: bigint } | undefined>()
@@ -47,6 +48,7 @@ beforeEach(() => {
   playerOptions = undefined
   handlers.clear()
   load.mockReset()
+  setVolume.mockReset()
   setPlaybackRate.mockReset()
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
   getStats.mockReset()
@@ -71,6 +73,7 @@ beforeEach(() => {
       canvas = document.createElement('canvas')
       listeners = {}
       load = load
+      setVolume = setVolume
       setPlaybackRate = setPlaybackRate
       play = play
       pause = pause
@@ -94,7 +97,7 @@ beforeEach(() => {
       getSelectedSubtitleStreamId = () => -1
       isHls = () => false
       isDash = () => false
-      setVolume() {}
+      isLive = () => false
       resize() {}
 
       on(event: string, handler: (value?: number | Error) => void) {
@@ -571,6 +574,57 @@ it('存在可用视频流时不受其他不支持的流影响', async () => {
   playerOptions!.getWasm!('decoder', 0, 0)
 
   await expect(core.load('https://media.example.test/video.avi', undefined, false)).resolves.toBeUndefined()
+})
+
+it.each([false, true])('关闭自动播放时静音准备首帧并响应播放，提前点击为 %s', async (playWhilePreparing) => {
+  load.mockResolvedValue(undefined)
+  getStreams.mockResolvedValue([{ id: 0, mediaType: 'Video', codecparProxy: { codecId: 27, width: 640, height: 360 } } as Stream])
+  const { core, container, eventMitt } = setup()
+  const playing = vi.fn()
+  const timeupdate = vi.fn()
+  eventMitt.on('playing', playing)
+  eventMitt.on('timeupdate', timeupdate)
+  const initialized = core.init(container)
+  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
+  await initialized
+  play.mockImplementation(async () => {
+    getStatus.mockReturnValue(6)
+    handlers.get(playerEvents.PLAYED)?.()
+    handlers.get(playerEvents.TIME)?.(200)
+    handlers.get(playerEvents.FIRST_VIDEO_RENDERED)?.()
+  })
+  const pausing = deferred()
+  const finishPause = deferred()
+  pause.mockImplementation(async () => {
+    pausing.resolve()
+    await finishPause.promise
+    getStatus.mockReturnValue(8)
+    handlers.get(playerEvents.PAUSED)?.()
+  })
+
+  const loading = core.load('/first-frame.mp4', 0, false)
+  await pausing.promise
+  expect(setVolume).toHaveBeenLastCalledWith(0, true)
+  core.setVolume(50)
+  expect(setVolume).toHaveBeenLastCalledWith(0, true)
+  expect(core.paused.value).toBe(true)
+  expect(core.currentTime.value).toBe(0)
+  expect(playing).not.toHaveBeenCalled()
+  expect(timeupdate).not.toHaveBeenCalled()
+
+  const queuedPlay = playWhilePreparing ? core.togglePlay() : undefined
+  finishPause.resolve()
+  await loading
+  expect(setVolume).toHaveBeenLastCalledWith(1.5)
+  expect(core.canplay.value).toBe(true)
+  if (!queuedPlay)
+    expect(core.paused.value).toBe(true)
+
+  await (queuedPlay ?? core.togglePlay())
+  expect(pause).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(false)
+  expect(playing).toHaveBeenCalledOnce()
+  expect(timeupdate).toHaveBeenCalledOnce()
 })
 
 it('销毁播放器后迟到的外部解码器加载不得重新创建渲染实例', async () => {
