@@ -77,6 +77,7 @@ it('normalizes task fields and uses count instead of undocumented total', async 
     hash: 'sample-hash',
     name: '示例任务',
     directoryId: '42',
+    addedAt: 1700000000000,
     size: 1024,
     percent: 25,
     rate: 128,
@@ -204,7 +205,21 @@ it('keeps missing optional metadata unknown and preserves unknown status values'
   await center.refresh()
   const result = await loaded(center)
   expect(result).toMatchObject({ pageCount: null, count: null })
-  expect(result.tasks[0]).toMatchObject({ hash: 'unknown', status: 9, move: 7, size: null, percent: null, directoryId: null })
+  expect(result.tasks[0]).toMatchObject({ hash: 'unknown', status: 9, move: 7, size: null, percent: null, directoryId: null, addedAt: null })
+})
+
+it.each([
+  { raw: '1700000000', expected: 1700000000000 },
+  { raw: 1700000000000, expected: 1700000000000 },
+  { raw: 0, expected: null },
+  { raw: -1, expected: null },
+  { raw: 'invalid', expected: null },
+])('normalizes add_time $raw to $expected', async ({ raw, expected }) => {
+  const center = setup()
+  await loaded(center)
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(1), tasks: [{ ...task('time-task'), add_time: raw }] })
+  await center.refresh()
+  expect((await loaded(center)).tasks[0]?.addedAt).toBe(expected)
 })
 
 it.each([

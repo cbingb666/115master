@@ -7,6 +7,7 @@ export interface OfflineTask {
   hash: string
   name: string
   directoryId: string | null
+  addedAt: number | null
   size: number | null
   percent: number | null
   rate: number | null
@@ -92,6 +93,15 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
 
+function timestamp(value: unknown): number | null {
+  const raw = typeof value === 'string' && value.trim() ? Number(value) : value
+  const number = finite(raw)
+  if (number === null || number <= 0)
+    return null
+  const ms = number < 100000000000 ? number * 1000 : number
+  return Number.isFinite(ms) && ms <= 8640000000000000 ? Math.trunc(ms) : null
+}
+
 function message(value: unknown, fallback: string): string {
   if (value instanceof SyntaxError || (value instanceof Core.Drive115Error && value.cause instanceof SyntaxError))
     return fallback
@@ -119,6 +129,7 @@ function parseTask(value: unknown): OfflineTask {
     hash,
     name: text(value.name) ?? '未命名任务',
     directoryId: text(value.file_id),
+    addedAt: timestamp(value.add_time),
     size: nonnegative(value.size),
     percent: percentage(value.percentDone),
     rate: nonnegative(value.rateDownload),

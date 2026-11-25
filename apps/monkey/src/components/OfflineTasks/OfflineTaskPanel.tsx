@@ -57,6 +57,19 @@ function failureReason(task: OfflineTask) {
   return task.statusText?.trim().replace(/^(?:下载失败|已失败|失败)(?:[：:]\s*|$)/u, '')
 }
 
+function addedTime(value: number | null) {
+  if (value === null || !Number.isFinite(value) || value <= 0)
+    return null
+  const ms = value < 100000000000 ? value * 1000 : value
+  if (!Number.isFinite(ms) || ms > 8640000000000000)
+    return null
+  const text = format.recentDateTime(ms)
+  const full = format.dateTime(ms)
+  if (!text || !full)
+    return null
+  return { text, full, iso: new Date(ms).toISOString() }
+}
+
 export interface OfflineScrollPosition {
   category: OfflineCategory
   page: number
@@ -267,6 +280,7 @@ const OfflineTaskPanel = defineComponent({
     function row(task: OfflineTask, index: number) {
       const directory = task.directoryId
       const folder = directory ? locations.folders.get(directory) : undefined
+      const added = addedTime(task.addedAt)
       const state = category(task)
       const progress = task.displayPercent ?? task.percent
       return (
@@ -304,14 +318,24 @@ const OfflineTaskPanel = defineComponent({
             )}
             {state === 'failed' && task.move === 2 && <p class="ui-text-muted">{task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}</p>}
             {state === 'pending-save' && task.move === 2 && !!task.moveCount && <p class="ui-text-muted">{`已转存 ${task.moveCount} 个文件`}</p>}
-            <div class="flex min-h-5 items-center gap-x-2">
+            <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
               {directory && (
-                <button type="button" class="ui-text-muted hover:text-primary focus-visible:outline-primary inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left transition-colors" title={folder?.path} aria-label={folder?.path} onClick={() => emit('openDirectory', directory)}>
+                <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left transition-colors" title={folder?.path} aria-label={folder?.path} onClick={() => emit('openDirectory', directory)}>
                   <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
                   <span dir="auto" class="truncate">{folder?.name ?? '查看保存目录'}</span>
                 </button>
               )}
-              <span class="ui-text-muted ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task.size)}</span>
+              {added && (
+                <time
+                  class="app-font-time shrink-0 whitespace-nowrap"
+                  datetime={added.iso}
+                  title={`添加时间：${added.full}`}
+                  aria-label={`添加时间：${added.full}`}
+                >
+                  {added.text}
+                </time>
+              )}
+              <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task.size)}</span>
             </div>
           </div>
         </article>

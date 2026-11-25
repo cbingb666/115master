@@ -13,6 +13,7 @@ vi.mock('@/utils/drive115Instance', () => ({ drive115: {} }))
 let app: ReturnType<typeof createApp> | undefined
 
 afterEach(() => {
+  vi.useRealTimers()
   app?.unmount()
   document.body.replaceChildren()
 })
@@ -21,6 +22,7 @@ const sampleTask: OfflineTask = {
   hash: 'sample-task',
   name: '演示文件.txt',
   directoryId: null,
+  addedAt: null,
   size: 0,
   percent: null,
   rate: null,
@@ -318,4 +320,29 @@ it.each([
   expect(copy).toContain(task.name)
   expect(copy).toContain('只移除这条任务记录，已保存到网盘的文件会保留。')
   expect(copy.includes('尚未转存的文件可能无法保存到网盘。')).toBe(warnsAboutUnsavedFiles)
+})
+
+it.each([
+  ['2026-10-11T14:30:00', '14:30'],
+  ['2026-10-10T14:30:00', '昨天 14:30'],
+  ['2026-09-01T14:30:00', '09-01 14:30'],
+  ['2025-09-01T14:30:00', '2025-09-01 14:30'],
+])('shows task added time %s using the file list time format', (date, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-11T16:00:00'))
+  const addedAt = new Date(date).getTime()
+  const row = mountTask({ ...sampleTask, addedAt }, 'all')
+  const time = row?.querySelector('time')
+  const full = date.slice(0, 16).replace('T', ' ')
+
+  expect(time).not.toBeNull()
+  expect(time?.textContent?.trim()).toBe(expected)
+  expect(time?.getAttribute('datetime')).toBe(new Date(date).toISOString())
+  expect(time?.getAttribute('title')).toBe(`添加时间：${full}`)
+  expect(time?.getAttribute('aria-label')).toBe(`添加时间：${full}`)
+})
+
+it('omits added time when the task has no valid timestamp', () => {
+  const row = mountTask({ ...sampleTask, addedAt: null }, 'all')
+  expect(row?.querySelector('time')).toBeNull()
 })
