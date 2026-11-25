@@ -118,7 +118,7 @@ const Playlist = defineComponent({
     function body() {
       if (props.playlist.error) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
             <ErrorStatusFeedback
               error={props.playlist.error}
               title="播放列表错误"
@@ -130,7 +130,7 @@ const Playlist = defineComponent({
 
       if (props.playlist.isLoading || !props.playlist.isReady) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
             <div class="skeleton h-24 w-full rounded-lg" />
           </div>
         )
@@ -151,7 +151,7 @@ const Playlist = defineComponent({
             tabindex={0}
             class={[
               scrollbar(),
-              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4',
+              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4',
             ]}
             onScroll={updateScrollFade}
           >
@@ -185,15 +185,15 @@ const Playlist = defineComponent({
         <div class="app-playlist text-base-content relative box-border flex h-full min-h-0 flex-col">
           <header
             data-app-playlist-header=""
-            class="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(var(--app-playlist-handle-space,0rem)+var(--spacing)*1)] pb-3 sm:pt-6.5 sm:pb-3.5"
+            class="flex h-[calc(var(--spacing)*12+var(--app-playlist-handle-space,0rem))] shrink-0 items-center justify-between gap-3 px-4 pt-[var(--app-playlist-handle-space,0rem)] sm:h-14 sm:pt-0"
           >
             <div class="flex min-w-0 items-center gap-2">
-              <h2 class="truncate text-lg leading-6 font-semibold tracking-tight">播放列表</h2>
+              <h2 class="truncate text-base leading-6 font-semibold tracking-tight">播放列表</h2>
               {count > 0 && (
                 <Pill
                   variant="soft"
                   size="xs"
-                  class="ui-text-muted shrink-0 font-medium tabular-nums"
+                  class="ui-text-muted shrink-0 text-xs font-medium tabular-nums"
                   aria-label={currentIndex.value >= 0 ? `第 ${currentIndex.value + 1} 项，共 ${count} 项` : `共 ${count} 项`}
                 >
                   {currentIndex.value >= 0 ? `${currentIndex.value + 1} / ${count}` : count}
