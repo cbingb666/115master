@@ -4,7 +4,7 @@ import type { PropType, SlotsType } from 'vue'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
-import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
+import { Button, Empty, Input, scrollbar, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FileName from '@/components/FileName'
@@ -12,9 +12,11 @@ import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { Toast } from '@/components/Toast'
 import { I, Icon } from '@/icons'
 import { secondsToMilliseconds } from '@/utils/timebase'
+import { buildCueTextTiming, cueElapsedProgress } from './cueTextTiming'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
 import { subtitleSourceLabel } from './subtitleSourceLabel'
 import { useSubtitlePreviewContent } from './useSubtitlePreviewContent'
+import './SubtitlePreview.css'
 
 export interface SubtitlePreviewHandle {
   captureView: () => { mode: 'cues' | 'raw', scrollTop: number }
@@ -28,6 +30,8 @@ const SubtitlePreview = defineComponent({
     previewId: { type: String, required: true },
     currentId: { type: String as PropType<string | null>, default: null },
     currentTime: Number,
+    playing: { type: Boolean, default: false },
+    playbackRate: { type: Number, default: 1 },
     canApply: { type: Boolean, default: false },
     canSeek: { type: Boolean, default: false },
     backLabel: String,
@@ -92,6 +96,27 @@ const SubtitlePreview = defineComponent({
       parts.push({ text: value.slice(start) })
       return parts
     }
+    function renderActiveCueText(index: number) {
+      return buildCueTextTiming(cues.value[index]!.text, matchesByCue.value.get(index)).map((run, runIndex) => {
+        if (run.kind === 'newline')
+          return '\n'
+        const chars = run.chars.map((char, charIndex) => (
+          <span
+            key={charIndex}
+            class="subtitle-preview-cue-char"
+            style={{
+              '--subtitle-char-start': String(char.start),
+              '--subtitle-char-scale': String(char.scale),
+            }}
+          >
+            {char.text}
+          </span>
+        ))
+        return run.match !== undefined
+          ? <mark key={runIndex} data-match-index={run.match} class={['[background-color:Mark] [color:MarkText]', run.match === matchIndex.value && 'outline-1 outline-current']}>{chars}</mark>
+          : <span key={runIndex}>{chars}</span>
+      })
+    }
     const gap = computed(() => {
       const time = currentMilliseconds.value
       if (props.currentId !== props.previewId || time === undefined || !Number.isFinite(time))
@@ -108,11 +133,11 @@ const SubtitlePreview = defineComponent({
         if (end <= time && (!previous || cue.endSeconds > previous.endSeconds))
           previous = cue
       }
-      return previous && next ? { previous, next, time } : undefined
+      return previous && next ? { previous, next } : undefined
     })
-    const gapBeforeCue = computed(() => gap.value?.next)
-    const gapProgress = computed(() => gap.value
-      ? (gap.value.time - secondsToMilliseconds(gap.value.previous.endSeconds)) / (secondsToMilliseconds(gap.value.next.startSeconds) - secondsToMilliseconds(gap.value.previous.endSeconds)) * 100
+    const gapCue = computed(() => gap.value?.previous)
+    const gapRemaining = computed(() => gap.value && props.currentTime !== undefined
+      ? 1 - cueElapsedProgress(props.currentTime, gap.value.previous.endSeconds, gap.value.next.startSeconds)
       : 0)
     const preferredMode = shallowRef<'cues' | 'raw'>(props.initialView?.mode ?? 'cues')
     let initialView = props.initialView
@@ -120,7 +145,9 @@ const SubtitlePreview = defineComponent({
       get: () => preferredMode.value === 'cues' && cues.value.length ? 'cues' : 'raw',
       set: (value: 'cues' | 'raw') => preferredMode.value = value,
     })
-    const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value && (!!gapBeforeCue.value || cues.value.some(isCurrentCue)))
+    const reducedMotion = useReducedMotion()
+    const hasTimedCue = computed(() => mode.value === 'cues' && props.currentId === props.previewId && currentMilliseconds.value !== undefined && (!!gap.value || cues.value.some(isCurrentCue)))
+    const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value && (!!gapCue.value || cues.value.some(isCurrentCue)))
     const header = ref<MediaPanelHeaderHandle>()
     const content = ref<HTMLElement>()
     const searchButton = ref<InstanceType<typeof Button>>()
@@ -193,6 +220,46 @@ const SubtitlePreview = defineComponent({
         void locateMatch()
       }
     }, { flush: 'post' })
+    watch(
+      [() => props.playing, () => props.currentTime, () => props.playbackRate, hasTimedCue, reducedMotion],
+      ([playing, currentTime, playbackRate, active, reduced], _old, onCleanup) => {
+        if (!playing || reduced || !active || currentTime === undefined || !Number.isFinite(currentTime))
+          return
+        const anchorTime = currentTime
+        const anchorAt = performance.now()
+        const rate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1
+        const maxDrift = Math.max(0.4, 0.4 * rate)
+        let cancelled = false
+        let frameId = 0
+        const tick = (now: number) => {
+          if (cancelled)
+            return
+          const elapsed = Math.max(0, (now - anchorAt) / 1000)
+          const interpolated = anchorTime + Math.min(elapsed * rate, maxDrift)
+          const container = content.value
+          if (container) {
+            for (const row of container.querySelectorAll<HTMLElement>('li[aria-current="time"][data-index]')) {
+              const cue = cues.value[Number(row.dataset.index)]
+              if (cue)
+                row.style.setProperty('--subtitle-cue-progress', String(cueElapsedProgress(interpolated, cue.startSeconds, cue.endSeconds)))
+            }
+            const activeGap = gap.value
+            if (activeGap) {
+              const gapRow = container.querySelector<HTMLElement>('li.subtitle-preview-cue-gap')
+              if (gapRow)
+                gapRow.style.setProperty('--subtitle-gap-remaining', String(1 - cueElapsedProgress(interpolated, activeGap.previous.endSeconds, activeGap.next.startSeconds)))
+            }
+          }
+          frameId = requestAnimationFrame(tick)
+        }
+        frameId = requestAnimationFrame(tick)
+        onCleanup(() => {
+          cancelled = true
+          cancelAnimationFrame(frameId)
+        })
+      },
+      { immediate: true },
+    )
     onMounted(async () => {
       await nextTick()
       header.value?.focusClose()
@@ -366,7 +433,7 @@ const SubtitlePreview = defineComponent({
 
     async function locateCurrent() {
       const container = content.value
-      const gapEntry = gapBeforeCue.value
+      const gapEntry = gapCue.value
       const index = gapEntry ? cues.value.indexOf(gapEntry) : cues.value.findIndex(isCurrentCue)
       if (!canLocateCurrent.value || !container || index < 0)
         return
@@ -385,9 +452,8 @@ const SubtitlePreview = defineComponent({
           await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
         if (revision !== locateRevision || content.value !== container || mode.value !== 'cues')
           return
-        const row = container.querySelector<HTMLElement>(`li[data-index="${index}"]`)
-        const target = gapEntry ? row?.querySelector<HTMLElement>('p[aria-current="time"]') : row
-        if (!target || (gapEntry ? gapBeforeCue.value !== gapEntry : !isCurrentCue(cues.value[index]!)))
+        const target = container.querySelector<HTMLElement>(`li[data-index="${index}"]`)
+        if (!target || (gapEntry ? gapCue.value !== gapEntry : !isCurrentCue(cues.value[index]!)))
           return
         const bounds = container.getBoundingClientRect()
         const scale = bounds.height / container.offsetHeight
@@ -547,10 +613,11 @@ const SubtitlePreview = defineComponent({
                           {virtualRows.value.map((row) => {
                             const cue = cues.value[row.index]!
                             const current = isCurrentCue(cue)
+                            const inGap = gapCue.value === cue
                             return (
-                              <li key={String(row.key)} ref={element => measureCue(element as HTMLElement | null)} data-index={row.index} aria-posinset={row.index + 1} aria-setsize={cues.value.length} class={['group absolute top-0 left-0 flex w-full items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none', current ? 'bg-primary/15 hover:bg-primary/20' : [row.index % 2 === 1 && 'bg-base-content/[0.03]', props.canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10']]} style={{ transform: `translateY(${row.start}px)` }} aria-current={current ? 'time' : undefined}>
+                              <li key={String(row.key)} ref={element => measureCue(element as HTMLElement | null)} data-index={row.index} aria-posinset={row.index + 1} aria-setsize={cues.value.length} class={['group absolute top-0 left-0 flex w-full items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none', current ? 'subtitle-preview-cue-current bg-primary/10 hover:bg-primary/15' : [inGap && 'subtitle-preview-cue-gap', row.index % 2 === 1 && 'bg-base-content/[0.03]', props.canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10']]} style={current ? { 'transform': `translateY(${row.start}px)`, '--subtitle-cue-progress': String(cueElapsedProgress(props.currentTime!, cue.startSeconds, cue.endSeconds)) } : inGap ? { 'transform': `translateY(${row.start}px)`, '--subtitle-gap-remaining': String(gapRemaining.value) } : { transform: `translateY(${row.start}px)` }} aria-current={current ? 'time' : undefined}>
                                 <div class="min-w-0 flex-1 space-y-1.5">
-                                  <span class={['app-font-time block text-xs [overflow-wrap:anywhere]', current ? 'text-primary' : 'ui-text-muted']}>
+                                  <span class="app-font-time ui-text-muted block text-xs [overflow-wrap:anywhere]">
                                     {cue.start}
                                     {' '}
                                     →
@@ -558,13 +625,15 @@ const SubtitlePreview = defineComponent({
                                     {cue.end}
                                   </span>
                                   <span class="block text-sm leading-6 break-words whitespace-pre-wrap select-text">
-                                    {cueParts(row.index).map((part, partIndex) => part.match !== undefined
-                                      ? <mark key={partIndex} data-match-index={part.match} class={['[background-color:Mark] [color:MarkText]', part.match === matchIndex.value && 'outline-1 outline-current']}>{part.text}</mark>
-                                      : <span key={partIndex}>{part.text}</span>)}
+                                    {current
+                                      ? renderActiveCueText(row.index)
+                                      : cueParts(row.index).map((part, partIndex) => part.match !== undefined
+                                          ? <mark key={partIndex} data-match-index={part.match} class={['[background-color:Mark] [color:MarkText]', part.match === matchIndex.value && 'outline-1 outline-current']}>{part.text}</mark>
+                                          : <span key={partIndex}>{part.text}</span>)}
                                   </span>
                                 </div>
                                 {props.canSeek && <Button size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" aria-label={seekLabel(cue.start)} aria-disabled={props.seekDisabled} title={seekLabel(cue.start)} onClick={() => !props.seekDisabled && emit('seek', cue.startSeconds)}>跳转</Button>}
-                                {gapBeforeCue.value === cue && <p role="img" aria-label="播放位置，等待下一句" aria-current="time" class="pointer-events-none absolute inset-x-0 top-0 flex h-1 -translate-y-1/2 items-center"><progress class="progress progress-primary h-1 w-full [--radius-box:0px]" value={gapProgress.value} max={100} aria-hidden="true" /></p>}
+                                {inGap && <span role="img" aria-label="播放位置，等待下一句" aria-current="time" class="subtitle-preview-cue-gap-track"><span class="subtitle-preview-cue-gap-fill" aria-hidden="true" /></span>}
                               </li>
                             )
                           })}

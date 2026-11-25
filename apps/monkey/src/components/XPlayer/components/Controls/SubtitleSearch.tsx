@@ -156,6 +156,8 @@ export default defineComponent({
             previewId={preview}
             currentId={subtitles.current.value?.id}
             currentTime={playerCore.value?.canplay ? playerCore.value.currentTime - subtitles.getDelay(preview) : undefined}
+            playing={Boolean(playerCore.value?.canplay && !playerCore.value.paused && !playerCore.value.isLoading)}
+            playbackRate={playerCore.value?.playbackRate ?? 1}
             canApply={true}
             canSeek={true}
             canReturn={true}

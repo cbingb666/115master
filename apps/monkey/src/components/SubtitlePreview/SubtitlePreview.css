@@ -1,0 +1,100 @@
+@reference '@115master/ui/styles.css';
+
+.subtitle-preview-cue-current::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: var(--color-primary);
+  pointer-events: none;
+}
+
+.subtitle-preview-cue-current .subtitle-preview-cue-char {
+  --subtitle-char-fill: clamp(
+    0%,
+    calc((var(--subtitle-cue-progress, 0) - var(--subtitle-char-start, 0)) * var(--subtitle-char-scale, 1) * 100%),
+    100%
+  );
+
+  background-image: linear-gradient(
+    90deg,
+    var(--color-primary) var(--subtitle-char-fill),
+    color-mix(in oklab, var(--color-base-content) 44%, transparent) var(--subtitle-char-fill)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.subtitle-preview-cue-current .subtitle-preview-cue-char::selection {
+  -webkit-text-fill-color: var(--color-primary-content);
+  background-color: var(--color-primary);
+}
+
+.subtitle-preview-cue-current mark .subtitle-preview-cue-char {
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: MarkText;
+  -webkit-text-fill-color: currentColor;
+}
+
+.subtitle-preview-cue-gap {
+  isolation: isolate;
+  transition: none;
+}
+
+.subtitle-preview-cue-gap::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: color-mix(in oklab, var(--color-primary) 65%, transparent);
+  pointer-events: none;
+}
+
+.subtitle-preview-cue-gap-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: var(--ui-z-under);
+}
+
+.subtitle-preview-cue-gap-fill {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to left,
+    color-mix(in oklab, var(--color-primary) 16%, transparent) 0%,
+    color-mix(in oklab, var(--color-primary) 10%, transparent) 24px,
+    color-mix(in oklab, var(--color-primary) 10%, transparent) 100%
+  );
+  border-inline-end: 1.5px solid color-mix(in oklab, var(--color-primary) 42%, transparent);
+  transform: translateX(calc((var(--subtitle-gap-remaining, 0) - 1) * 100%));
+  will-change: transform;
+}
+
+@variant motion-reduce {
+  .subtitle-preview-cue-current {
+    background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
+  }
+
+  .subtitle-preview-cue-current .subtitle-preview-cue-char {
+    color: var(--color-base-content);
+    -webkit-text-fill-color: currentColor;
+    background-image: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+  }
+
+  .subtitle-preview-cue-gap-fill {
+    transform: none;
+    border-inline-end: 0;
+    background-image: none;
+    background-color: color-mix(in oklab, var(--color-primary) 8%, transparent);
+  }
+}

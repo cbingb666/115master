@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { subtitleEncodingFixtures } from '@/utils/__tests__/fixtures/subtitles/encoding'
@@ -18,6 +19,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   app?.unmount()
+  setMotionPreference('system')
   document.body.replaceChildren()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -123,7 +125,11 @@ it('原生跳转回报提前一微秒时保持高亮，且间隔进度与台词�
     expect(active, `播放时间 ${time}，正文 ${host.textContent}`).toHaveLength(expected ? 1 : 0)
     if (expected)
       expect(active[0].textContent).toContain(expected)
-    expect(!!host.querySelector('p[aria-current="time"]')).toBe(gap)
+    const gapIndicator = host.querySelector('[role="img"][aria-current="time"]')
+    expect(!!gapIndicator).toBe(gap)
+    expect(host.querySelector('progress')).toBeNull()
+    if (gap)
+      expect(gapIndicator?.closest('li')?.textContent).toContain('上一句')
   }
 })
 
@@ -145,29 +151,36 @@ it('台词间隔显示播放位置，跨越重叠台词、前后跳转及关闭�
   })
   app.mount(host)
   await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(4))
-  const position = () => host.querySelector('p[aria-current="time"]')
+  const position = () => host.querySelector<HTMLElement>('[role="img"][aria-current="time"]')
+  const gapRow = () => position()?.closest<HTMLLIElement>('li')
+  const gapRemaining = () => Number(gapRow()?.style.getPropertyValue('--subtitle-gap-remaining'))
   expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
-  expect(position()?.closest('li')?.textContent).toContain('下一句')
-  expect(position()?.querySelector('progress')?.value).toBe(0)
+  expect(host.querySelector('progress')).toBeNull()
+  expect(gapRow()?.textContent).toContain('第一句')
+  expect(gapRemaining()).toBeCloseTo(1, 6)
 
   for (const time of [6, 3.5, 2, 0, 11, undefined]) {
     currentTime.value = time
     await nextTick()
     expect(position()).toBeNull()
+    expect(host.querySelector('li')?.style.getPropertyValue('--subtitle-gap-remaining')).toBe('')
   }
   currentTime.value = 5
   await nextTick()
   expect(position()?.getAttribute('aria-label')).toBe('播放位置，等待下一句')
-  expect(position()?.querySelector('progress')?.value).toBe(50)
+  expect(gapRow()?.textContent).toContain('第一句')
+  expect(gapRemaining()).toBeCloseTo(0.5, 6)
   currentTime.value = 5.5
   await nextTick()
-  expect(position()?.querySelector('progress')?.value).toBe(75)
+  expect(gapRemaining()).toBeCloseTo(0.25, 6)
   currentId.value = null
   await nextTick()
   expect(position()).toBeNull()
+  expect(host.querySelector('li')?.style.getPropertyValue('--subtitle-gap-remaining')).toBe('')
   currentId.value = 'other'
   await nextTick()
   expect(position()).toBeNull()
+  expect(host.querySelector('li')?.style.getPropertyValue('--subtitle-gap-remaining')).toBe('')
 })
 
 it('仅在预览的字幕使用中时自动高亮，启用、切换和关闭后立即更新', async () => {
@@ -521,4 +534,233 @@ it('复制下载链接失败时提示错误且不破坏预览面板', async () =
   host.querySelector<HTMLButtonElement>('header button[aria-label="复制下载链接"]')!.click()
   await vi.waitFor(() => expect(host.textContent).toContain('复制失败，请重试'))
   expect(host.textContent).toContain('正常显示')
+})
+
+it('当前台词渲染逐字填充并按时间更新进度，时间轴保持次级色且非当前行不拆分', async () => {
+  const currentTime = ref(1)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob([
+    '1\n00:00:01,000 --> 00:00:05,000\n第一句台词\n\n2\n00:00:03,000 --> 00:00:07,000\n第二句台词\n\n3\n00:00:08,000 --> 00:00:10,000\n未播放台词',
+  ])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: currentTime.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(3))
+
+  const rows = () => Array.from(host.querySelectorAll<HTMLLIElement>('li'))
+
+  expect(rows()[0]!.classList.contains('subtitle-preview-cue-current')).toBe(true)
+  expect(Number(rows()[0]!.style.getPropertyValue('--subtitle-cue-progress'))).toBeCloseTo(0, 6)
+  expect(rows()[0]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(5)
+  expect(rows()[1]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(0)
+  expect(rows()[2]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(0)
+
+  const timecode = rows()[0]!.querySelector('.app-font-time')!
+  expect(timecode.classList.contains('ui-text-muted')).toBe(true)
+  expect(timecode.classList.contains('text-primary')).toBe(false)
+
+  currentTime.value = 4
+  await nextTick()
+  expect(Number(rows()[0]!.style.getPropertyValue('--subtitle-cue-progress'))).toBeCloseTo(0.75, 6)
+  expect(Number(rows()[1]!.style.getPropertyValue('--subtitle-cue-progress'))).toBeCloseTo(0.25, 6)
+  expect(rows()[0]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(5)
+  expect(rows()[1]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(5)
+  expect(rows()[2]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(0)
+  expect(rows()[1]!.querySelector('.app-font-time')!.classList.contains('text-primary')).toBe(false)
+
+  currentTime.value = 6.9
+  await nextTick()
+  expect(rows()[0]!.classList.contains('subtitle-preview-cue-current')).toBe(false)
+  expect(rows()[0]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(0)
+  expect(rows()[0]!.style.getPropertyValue('--subtitle-cue-progress')).toBe('')
+  expect(Number(rows()[1]!.style.getPropertyValue('--subtitle-cue-progress'))).toBeCloseTo(0.975, 6)
+})
+
+it('激活台词内的搜索命中仍合并为单个 mark 元素', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:05,000\n你好世界，世界和平'])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: 2,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li[aria-current="time"]')).toHaveLength(1))
+
+  host.querySelector<HTMLButtonElement>('button[aria-label="搜索台词"]')!.click()
+  await nextTick()
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="搜索台词"]')!
+  input.value = '世界'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+
+  const marks = host.querySelectorAll<HTMLElement>('li[aria-current="time"] mark[data-match-index]')
+  expect(marks).toHaveLength(2)
+  expect(marks[0]!.getAttribute('data-match-index')).toBe('0')
+  expect(marks[0]!.textContent).toBe('世界')
+  expect(marks[0]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(2)
+  expect(marks[1]!.getAttribute('data-match-index')).toBe('1')
+  expect(marks[1]!.textContent).toBe('世界')
+  expect(marks[1]!.querySelectorAll('.subtitle-preview-cue-char')).toHaveLength(2)
+})
+
+it('播放时通过 rAF 平滑推进进度并按倍速缩放，暂停或减少动画时停止推进', async () => {
+  const currentTime = ref(1)
+  const playing = ref(true)
+  const playbackRate = ref(1)
+  let now = 1000
+  let nextFrameId = 1
+  const frames = new Map<number, FrameRequestCallback>()
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
+    const id = nextFrameId++
+    frames.set(id, callback)
+    return id
+  }))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn((id: number) => {
+    frames.delete(id)
+  }))
+
+  const flushFrame = (deltaMs: number) => {
+    now += deltaMs
+    const pending = [...frames.entries()]
+    frames.clear()
+    for (const [, callback] of pending)
+      callback(now)
+  }
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:05,000\n第一句台词'])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: currentTime.value,
+      playing: playing.value,
+      playbackRate: playbackRate.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelector('li[aria-current="time"]')).not.toBeNull())
+
+  const activeRow = () => host.querySelector<HTMLLIElement>('li[aria-current="time"]')!
+  const progress = () => Number(activeRow().style.getPropertyValue('--subtitle-cue-progress'))
+
+  expect(progress()).toBeCloseTo(0, 6)
+
+  flushFrame(200)
+  expect(progress()).toBeCloseTo(0.05, 6)
+
+  playbackRate.value = 2
+  currentTime.value = 2
+  await nextTick()
+  flushFrame(200)
+  expect(progress()).toBeCloseTo(0.35, 6)
+
+  playing.value = false
+  await nextTick()
+  const pausedProgress = progress()
+  flushFrame(300)
+  expect(progress()).toBeCloseTo(pausedProgress, 6)
+
+  setMotionPreference('reduce')
+  playing.value = true
+  currentTime.value = 2.5
+  await nextTick()
+  expect(progress()).toBeCloseTo(0.375, 6)
+  flushFrame(300)
+  expect(progress()).toBeCloseTo(0.375, 6)
+})
+
+it('台词间隔播放时通过 rAF 平滑递减剩余进度并按倍速缩放，暂停或减少动画时停止', async () => {
+  const currentTime = ref(3)
+  const playing = ref(true)
+  const playbackRate = ref(1)
+  let now = 1000
+  let nextFrameId = 1
+  const frames = new Map<number, FrameRequestCallback>()
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
+    const id = nextFrameId++
+    frames.set(id, callback)
+    return id
+  }))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn((id: number) => {
+    frames.delete(id)
+  }))
+
+  const flushFrame = (deltaMs: number) => {
+    now += deltaMs
+    const pending = [...frames.entries()]
+    frames.clear()
+    for (const [, callback] of pending)
+      callback(now)
+  }
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const items = [{ id: 'test', label: '字幕.srt', format: 'srt' }]
+  const load = async () => new Blob([
+    '1\n00:00:01,000 --> 00:00:03,000\n第一句台词\n\n2\n00:00:07,000 --> 00:00:09,000\n第二句台词',
+  ])
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: 'test',
+      currentId: 'test',
+      currentTime: currentTime.value,
+      playing: playing.value,
+      playbackRate: playbackRate.value,
+      load,
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelector('li.subtitle-preview-cue-gap')).not.toBeNull())
+
+  const gapRow = () => host.querySelector<HTMLLIElement>('li.subtitle-preview-cue-gap')!
+  const remaining = () => Number(gapRow().style.getPropertyValue('--subtitle-gap-remaining'))
+
+  expect(remaining()).toBeCloseTo(1, 6)
+
+  flushFrame(200)
+  expect(remaining()).toBeCloseTo(0.95, 6)
+
+  playbackRate.value = 2
+  currentTime.value = 4
+  await nextTick()
+  flushFrame(200)
+  expect(remaining()).toBeCloseTo(0.65, 6)
+
+  playing.value = false
+  await nextTick()
+  const pausedRemaining = remaining()
+  flushFrame(300)
+  expect(remaining()).toBeCloseTo(pausedRemaining, 6)
+
+  setMotionPreference('reduce')
+  playing.value = true
+  currentTime.value = 5
+  await nextTick()
+  expect(remaining()).toBeCloseTo(0.5, 6)
+  flushFrame(300)
+  expect(remaining()).toBeCloseTo(0.5, 6)
 })
