@@ -9,6 +9,7 @@ export type {
 export {
   COLOR_GRADING_SPECS,
   DEFAULT_COLOR_GRADING,
+  PICTURE_GRADING_KEYS,
 } from './engine'
 export type {
   ColorGradingKey,
@@ -28,5 +29,6 @@ export type {
   VideoColorBeautyHandle,
   VideoColorContext,
   VideoColorDebugHandle,
+  VideoColorGroup,
   VideoColorPreviewHandle,
 } from './useVideoColor'

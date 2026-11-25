@@ -15,14 +15,18 @@ import { computed, onScopeDispose, reactive, readonly, shallowRef, watch } from 
 import { PlayerCoreType } from '../hooks/playerCore/types'
 import {
   clampGradingValue,
+  COLOR_GRADING_SPECS,
   compileColorGrade,
   DEFAULT_COLOR_GRADING,
-  isGradingModified,
+  PICTURE_GRADING_KEYS,
 } from './engine'
 import { createVideoFrameSource, detectMacChromium } from './frameSource'
 import { createVideoColorPipeline } from './pipeline'
 import { createPreviewStylizer } from './previewStylizer'
 
+export type VideoColorGroup = 'picture' | 'portrait' | 'display'
+
+const DEFAULT_BEAUTY_MODE: BeautySmoothingMode = 'guided'
 const DEFAULT_BEAUTY_SMOOTHING = 0
 const SEGMENTATION_OVERLAY_ALPHA = 0.46
 
@@ -35,6 +39,7 @@ export interface VideoColorBeautyHandle {
   readonly delegate: Readonly<Ref<BeautyDelegate | undefined>>
   setMode: (mode: BeautySmoothingMode) => void
   setSmoothing: (smoothing: number) => number
+  resetSmoothing: () => void
 }
 
 export interface VideoColorDebugHandle {
@@ -57,11 +62,14 @@ export interface VideoColorContext {
   readonly grading: ColorGradingValues
   setGrading: (key: ColorGradingKey, value: number) => number
   nudgeGrading: (key: ColorGradingKey, delta: number) => number
+  resetGrading: (key: ColorGradingKey) => void
   readonly disabledHDR: Readonly<Ref<boolean>>
   setDisabledHDR: (enabled: boolean) => void
   toggleDisabledHDR: () => boolean
+  readonly groupModified: ComputedRef<Readonly<Record<VideoColorGroup, boolean>>>
   readonly isModified: ComputedRef<boolean>
   readonly status: Readonly<Ref<VideoColorStatus>>
+  resetGroup: (group: VideoColorGroup) => void
   reset: () => void
   readonly beauty: VideoColorBeautyHandle
   readonly debug: VideoColorDebugHandle
@@ -87,7 +95,7 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 
   const beautyStatus = shallowRef<BeautyStatus>('off')
-  const beautyMode = shallowRef<BeautySmoothingMode>('guided')
+  const beautyMode = shallowRef<BeautySmoothingMode>(DEFAULT_BEAUTY_MODE)
   const beautyGanStatus = shallowRef<BeautyGanStatus>('idle')
   const beautySmoothing = shallowRef(DEFAULT_BEAUTY_SMOOTHING)
   const beautyDelegate = shallowRef<BeautyDelegate | undefined>(undefined)
@@ -100,11 +108,18 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const segmentationInfo = shallowRef<SegmentationDebugInfo | undefined>(undefined)
   const previewRevision = shallowRef(0)
 
+  const groupModified = computed<Readonly<Record<VideoColorGroup, boolean>>>(() => ({
+    picture: PICTURE_GRADING_KEYS.some(key => gradingState[key] !== COLOR_GRADING_SPECS[key].defaultValue),
+    portrait: gradingState.skinWhitening !== DEFAULT_COLOR_GRADING.skinWhitening
+      || beautySmoothing.value !== DEFAULT_BEAUTY_SMOOTHING
+      || beautyMode.value !== DEFAULT_BEAUTY_MODE,
+    display: disabledHDR.value || debugVisible.value,
+  }))
+
   const isModified = computed(() =>
-    isGradingModified(gradingState)
-    || disabledHDR.value
-    || beautyMode.value !== 'guided'
-    || beautySmoothing.value !== DEFAULT_BEAUTY_SMOOTHING,
+    groupModified.value.picture
+    || groupModified.value.portrait
+    || groupModified.value.display,
   )
 
   function paintSegmentationPreview(segmentation: RawSegmentation, info: SegmentationDebugInfo) {
@@ -259,6 +274,10 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     return setGrading(key, gradingState[key] + delta)
   }
 
+  function resetGrading(key: ColorGradingKey) {
+    gradingState[key] = DEFAULT_COLOR_GRADING[key]
+  }
+
   function setDisabledHDR(enabled: boolean) {
     disabledHDR.value = enabled
   }
@@ -269,12 +288,36 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     return next
   }
 
-  function reset() {
-    for (const key of Object.keys(DEFAULT_COLOR_GRADING) as ColorGradingKey[])
-      gradingState[key] = DEFAULT_COLOR_GRADING[key]
-    disabledHDR.value = false
-    beautyMode.value = 'guided'
+  function setDebugVisible(visible: boolean) {
+    debugVisible.value = visible
+    if (!visible)
+      segmentationInfo.value = undefined
+  }
+
+  function resetSmoothing() {
     beautySmoothing.value = DEFAULT_BEAUTY_SMOOTHING
+  }
+
+  function resetGroup(group: VideoColorGroup) {
+    if (group === 'picture') {
+      for (const key of PICTURE_GRADING_KEYS)
+        gradingState[key] = DEFAULT_COLOR_GRADING[key]
+      return
+    }
+    if (group === 'portrait') {
+      gradingState.skinWhitening = DEFAULT_COLOR_GRADING.skinWhitening
+      beautyMode.value = DEFAULT_BEAUTY_MODE
+      beautySmoothing.value = DEFAULT_BEAUTY_SMOOTHING
+      return
+    }
+    disabledHDR.value = false
+    setDebugVisible(false)
+  }
+
+  function reset() {
+    resetGroup('picture')
+    resetGroup('portrait')
+    resetGroup('display')
   }
 
   return {
@@ -288,11 +331,14 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     grading: readonly(gradingState),
     setGrading,
     nudgeGrading,
+    resetGrading,
     disabledHDR: readonly(disabledHDR),
     setDisabledHDR,
     toggleDisabledHDR,
+    groupModified,
     isModified,
     status: readonly(status),
+    resetGroup,
     reset,
     beauty: {
       supported: beautySupported,
@@ -309,17 +355,14 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
         beautySmoothing.value = clamped
         return clamped
       },
+      resetSmoothing,
     },
     debug: {
       visible: readonly(debugVisible),
       snapshot: readonly(debugSnapshot),
       segmentationCanvas,
       segmentationInfo: readonly(segmentationInfo),
-      setVisible(visible: boolean) {
-        debugVisible.value = visible
-        if (!visible)
-          segmentationInfo.value = undefined
-      },
+      setVisible: setDebugVisible,
     },
     preview: {
       revision: readonly(previewRevision),

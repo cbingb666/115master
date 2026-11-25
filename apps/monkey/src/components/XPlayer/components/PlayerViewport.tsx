@@ -1,8 +1,9 @@
-import { Drawer, NavigationStack } from '@115master/ui'
+import { Button, Drawer, NavigationStack, Tooltip } from '@115master/ui'
 import { defineComponent, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
 import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { I, Icon } from '@/icons'
 import VideoColorSettings from './Controls/VideoColorSettings'
 import SubtitlePanel from './SubtitlePanel'
 import './PlayerViewport.css'
@@ -117,7 +118,31 @@ export default defineComponent({
         </Drawer>
         <Drawer open={colorPanelOpen.value} modal={false} label="视频色彩" class="x-player-side-drawer" data-app-xplayer-shortcuts="" onUpdate:open={open => !open && videoColor.closePanel()} onClosed={restoreFallbackFocus}>
           <div class="x-player-settings-surface x-player-color-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
-            <MediaPanelHeader title="视频色彩" closeLabel="关闭视频色彩面板" onClose={videoColor.closePanel} />
+            <MediaPanelHeader
+              title="视频色彩"
+              closeLabel="关闭视频色彩面板"
+              onClose={videoColor.closePanel}
+              v-slots={{
+                'title-actions': () => (
+                  <Tooltip content="全部重置" placement="bottom">
+                    <Button
+                      size="sm"
+                      shape="circle"
+                      variant="ghost"
+                      class="pointer-events-auto shrink-0"
+                      aria-label="全部重置"
+                      aria-disabled={!videoColor.isModified.value || undefined}
+                      onClick={() => {
+                        if (videoColor.isModified.value)
+                          videoColor.reset()
+                      }}
+                    >
+                      <Icon name={I.RESET} size="sm" aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                ),
+              }}
+            />
             <NavigationStack size="sm" fill showHeader={false} title="视频色彩" pageKey="color" closeLabel="关闭视频色彩面板" edgeFade>
               <VideoColorSettings />
             </NavigationStack>

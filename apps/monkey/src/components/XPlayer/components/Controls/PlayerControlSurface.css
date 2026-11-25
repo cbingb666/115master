@@ -158,6 +158,7 @@
 
 .x-player-settings-surface .btn[aria-disabled='true'] {
   cursor: default;
+  translate: none;
 }
 
 .x-player-settings-surface .x-player-subtitle-use[aria-pressed='true'] {

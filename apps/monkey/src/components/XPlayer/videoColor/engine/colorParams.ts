@@ -24,6 +24,10 @@ export type ColorGradingValues = Readonly<Record<ColorGradingKey, number>>
 
 const ALL_GRADING_KEYS = Object.keys(COLOR_GRADING_SPECS) as readonly ColorGradingKey[]
 
+export const PICTURE_GRADING_KEYS: readonly ColorGradingKey[] = Object.freeze(
+  ALL_GRADING_KEYS.filter(key => key !== 'skinWhitening'),
+)
+
 export const DEFAULT_COLOR_GRADING: ColorGradingValues = Object.freeze({
   brightness: COLOR_GRADING_SPECS.brightness.defaultValue,
   contrast: COLOR_GRADING_SPECS.contrast.defaultValue,

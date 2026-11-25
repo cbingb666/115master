@@ -74,3 +74,119 @@ it('accepts and preserves beauty settings before a source supports smoothing and
     scope.stop()
   }
 })
+
+it('按分组追踪修改状态并支持单项、分组与全部重置（含调试面板）', () => {
+  const host = document.createElement('div')
+  const context = {
+    playerCore: shallowRef(undefined),
+    refs: { playerElementRef: shallowRef(host) },
+    rootPropsVm: { disabledHDR: ref(false) },
+    eventMitt: new EventMitt(),
+    logger: { sub: () => ({ warn: vi.fn() }) },
+  } as unknown as PlayerContext
+  const scope = effectScope()
+  try {
+    const videoColor = scope.run(() => useVideoColor(context))!
+
+    expect(videoColor.groupModified.value).toEqual({
+      picture: false,
+      portrait: false,
+      display: false,
+    })
+    expect(videoColor.isModified.value).toBe(false)
+
+    videoColor.setGrading('brightness', 25)
+    videoColor.setGrading('highlights', -30)
+    expect(videoColor.groupModified.value).toEqual({
+      picture: true,
+      portrait: false,
+      display: false,
+    })
+    expect(videoColor.isModified.value).toBe(true)
+
+    videoColor.resetGrading('brightness')
+    expect(videoColor.grading.brightness).toBe(0)
+    expect(videoColor.grading.highlights).toBe(-30)
+    expect(videoColor.groupModified.value.picture).toBe(true)
+
+    videoColor.setGrading('skinWhitening', 45)
+    videoColor.beauty.setSmoothing(0.6)
+    videoColor.beauty.setMode('gan')
+    expect(videoColor.groupModified.value).toEqual({
+      picture: true,
+      portrait: true,
+      display: false,
+    })
+
+    videoColor.beauty.resetSmoothing()
+    expect(videoColor.beauty.smoothing.value).toBe(0)
+    expect(videoColor.grading.skinWhitening).toBe(45)
+    expect(videoColor.beauty.mode.value).toBe('gan')
+    expect(videoColor.groupModified.value.portrait).toBe(true)
+
+    videoColor.debug.setVisible(true)
+    expect(videoColor.groupModified.value).toEqual({
+      picture: true,
+      portrait: true,
+      display: true,
+    })
+
+    videoColor.resetGroup('picture')
+    expect(videoColor.grading.highlights).toBe(0)
+    expect(videoColor.groupModified.value).toEqual({
+      picture: false,
+      portrait: true,
+      display: true,
+    })
+    expect(videoColor.grading.skinWhitening).toBe(45)
+    expect(videoColor.debug.visible.value).toBe(true)
+
+    videoColor.beauty.setSmoothing(0.5)
+    videoColor.resetGroup('portrait')
+    expect(videoColor.grading.skinWhitening).toBe(0)
+    expect(videoColor.beauty.smoothing.value).toBe(0)
+    expect(videoColor.beauty.mode.value).toBe('guided')
+    expect(videoColor.groupModified.value).toEqual({
+      picture: false,
+      portrait: false,
+      display: true,
+    })
+    expect(videoColor.debug.visible.value).toBe(true)
+
+    videoColor.setDisabledHDR(true)
+    videoColor.resetGroup('display')
+    expect(videoColor.disabledHDR.value).toBe(false)
+    expect(videoColor.debug.visible.value).toBe(false)
+    expect(videoColor.groupModified.value).toEqual({
+      picture: false,
+      portrait: false,
+      display: false,
+    })
+    expect(videoColor.isModified.value).toBe(false)
+
+    videoColor.setGrading('contrast', 20)
+    videoColor.setGrading('skinWhitening', 35)
+    videoColor.beauty.setSmoothing(0.4)
+    videoColor.beauty.setMode('gan')
+    videoColor.setDisabledHDR(true)
+    videoColor.debug.setVisible(true)
+    expect(videoColor.isModified.value).toBe(true)
+
+    videoColor.reset()
+    expect(videoColor.grading.contrast).toBe(0)
+    expect(videoColor.grading.skinWhitening).toBe(0)
+    expect(videoColor.beauty.smoothing.value).toBe(0)
+    expect(videoColor.beauty.mode.value).toBe('guided')
+    expect(videoColor.disabledHDR.value).toBe(false)
+    expect(videoColor.debug.visible.value).toBe(false)
+    expect(videoColor.groupModified.value).toEqual({
+      picture: false,
+      portrait: false,
+      display: false,
+    })
+    expect(videoColor.isModified.value).toBe(false)
+  }
+  finally {
+    scope.stop()
+  }
+})

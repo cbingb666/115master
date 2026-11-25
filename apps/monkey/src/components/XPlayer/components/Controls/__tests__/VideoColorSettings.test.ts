@@ -3,30 +3,44 @@
 import type {
   BeautySmoothingMode,
   ColorGradingKey,
+  VideoColorGroup,
   VideoColorStatus,
 } from '@/components/XPlayer/videoColor'
-import { getAllByRole, getByRole, within } from '@testing-library/dom'
+import { getAllByRole, getByRole, queryByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, reactive, ref, shallowRef } from 'vue'
-import { DEFAULT_COLOR_GRADING } from '@/components/XPlayer/videoColor'
+import { computed, createApp, h, nextTick, reactive, ref, shallowRef } from 'vue'
+import { COLOR_GRADING_SPECS, DEFAULT_COLOR_GRADING, PICTURE_GRADING_KEYS } from '@/components/XPlayer/videoColor'
 
 const grading = reactive<Record<ColorGradingKey, number>>({ ...DEFAULT_COLOR_GRADING })
 const disabledHDR = ref(false)
-const isModified = ref(false)
 const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 const beautySupported = ref(true)
 const beautyMode = ref<BeautySmoothingMode>('guided')
 const beautySmoothing = ref(0)
 const debugVisible = ref(false)
 
+const groupModified = computed(() => ({
+  picture: PICTURE_GRADING_KEYS.some(key => grading[key] !== COLOR_GRADING_SPECS[key].defaultValue),
+  portrait: grading.skinWhitening !== DEFAULT_COLOR_GRADING.skinWhitening
+    || beautySmoothing.value !== 0
+    || beautyMode.value !== 'guided',
+  display: disabledHDR.value || debugVisible.value,
+}))
+
+const isModified = computed(() =>
+  groupModified.value.picture || groupModified.value.portrait || groupModified.value.display,
+)
+
 const setGrading = vi.fn((key: ColorGradingKey, value: number) => {
   grading[key] = value
   return value
 })
+const resetGrading = vi.fn((key: ColorGradingKey) => {
+  grading[key] = DEFAULT_COLOR_GRADING[key]
+})
 const setDisabledHDR = vi.fn((enabled: boolean) => {
   disabledHDR.value = enabled
 })
-const reset = vi.fn()
 const setBeautyMode = vi.fn((mode: BeautySmoothingMode) => {
   beautyMode.value = mode
 })
@@ -34,17 +48,43 @@ const setBeautySmoothing = vi.fn((smoothing: number) => {
   beautySmoothing.value = smoothing
   return smoothing
 })
+const resetBeautySmoothing = vi.fn(() => {
+  beautySmoothing.value = 0
+})
 const setDebugVisible = vi.fn((visible: boolean) => {
   debugVisible.value = visible
+})
+const resetGroup = vi.fn((group: VideoColorGroup) => {
+  if (group === 'picture') {
+    for (const key of PICTURE_GRADING_KEYS)
+      grading[key] = DEFAULT_COLOR_GRADING[key]
+    return
+  }
+  if (group === 'portrait') {
+    grading.skinWhitening = DEFAULT_COLOR_GRADING.skinWhitening
+    beautyMode.value = 'guided'
+    beautySmoothing.value = 0
+    return
+  }
+  disabledHDR.value = false
+  debugVisible.value = false
+})
+const reset = vi.fn(() => {
+  resetGroup('picture')
+  resetGroup('portrait')
+  resetGroup('display')
 })
 
 const mockVideoColor = {
   grading,
   setGrading,
+  resetGrading,
   disabledHDR,
   setDisabledHDR,
+  groupModified,
   isModified,
   status,
+  resetGroup,
   reset,
   beauty: {
     supported: beautySupported,
@@ -52,6 +92,7 @@ const mockVideoColor = {
     smoothing: beautySmoothing,
     setMode: setBeautyMode,
     setSmoothing: setBeautySmoothing,
+    resetSmoothing: resetBeautySmoothing,
   },
   debug: {
     visible: debugVisible,
@@ -70,7 +111,6 @@ const { default: VideoColorSettings } = await import('../VideoColorSettings')
 afterEach(() => {
   Object.assign(grading, DEFAULT_COLOR_GRADING)
   disabledHDR.value = false
-  isModified.value = false
   status.value = { kind: 'passthrough' }
   beautySupported.value = true
   beautyMode.value = 'guided'
@@ -158,16 +198,8 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     hdrToggle.dispatchEvent(new Event('change'))
     expect(setDisabledHDR).toHaveBeenCalledWith(true)
 
-    const resetButton = getByRole(host, 'button', { name: '重置色彩' }) as HTMLButtonElement
-    expect(regions.some(region => region.contains(resetButton))).toBe(false)
-    expect(displaySection.compareDocumentPosition(resetButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(resetButton.disabled).toBe(true)
-
-    isModified.value = true
-    await nextTick()
-    expect(resetButton.disabled).toBe(false)
-    resetButton.click()
-    expect(reset).toHaveBeenCalledOnce()
+    expect(queryByRole(host, 'button', { name: '重置色彩' })).toBeNull()
+    expect(queryByRole(host, 'button', { name: '重置' })).toBeNull()
 
     status.value = { kind: 'recovering' }
     await nextTick()
@@ -276,6 +308,125 @@ it('所有表单控件通过 label/output 与对应 id 关联，并同步展示�
     const debugToggle = within(displaySection).getByLabelText<HTMLInputElement>('视频色彩调试面板')
     expect(debugToggle.id).toBeTruthy()
     expect(displaySection.querySelector(`label[for="${debugToggle.id}"]`)?.textContent).toBe('视频色彩调试面板')
+  }
+  finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('支持分组重置按钮状态联动与按分组独立重置', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ setup: () => () => h(VideoColorSettings) })
+  app.mount(host)
+  try {
+    const pictureSection = getByRole(host, 'region', { name: '画面调节' })
+    const portraitSection = getByRole(host, 'region', { name: '人像' })
+    const displaySection = getByRole(host, 'region', { name: '显示与调试' })
+
+    const pictureReset = within(pictureSection).getByRole('button', { name: '重置画面调节' }) as HTMLButtonElement
+    const portraitReset = within(portraitSection).getByRole('button', { name: '重置人像' }) as HTMLButtonElement
+    const displayReset = within(displaySection).getByRole('button', { name: '重置显示与调试' }) as HTMLButtonElement
+
+    expect(pictureReset.disabled).toBe(true)
+    expect(portraitReset.disabled).toBe(true)
+    expect(displayReset.disabled).toBe(true)
+
+    grading.brightness = 30
+    beautyMode.value = 'gan'
+    debugVisible.value = true
+    await nextTick()
+
+    expect(pictureReset.disabled).toBe(false)
+    expect(portraitReset.disabled).toBe(false)
+    expect(displayReset.disabled).toBe(false)
+
+    pictureReset.click()
+    await nextTick()
+    expect(resetGroup).toHaveBeenCalledWith('picture')
+    expect(pictureReset.disabled).toBe(true)
+    expect(portraitReset.disabled).toBe(false)
+    expect(displayReset.disabled).toBe(false)
+
+    portraitReset.click()
+    await nextTick()
+    expect(resetGroup).toHaveBeenCalledWith('portrait')
+    expect(portraitReset.disabled).toBe(true)
+    expect(displayReset.disabled).toBe(false)
+
+    displayReset.click()
+    await nextTick()
+    expect(resetGroup).toHaveBeenCalledWith('display')
+    expect(displayReset.disabled).toBe(true)
+  }
+  finally {
+    app.unmount()
+    host.remove()
+  }
+})
+
+it('滑块修改后展示单项重置按钮，点击重置并恢复焦点到对应滑块，双击滑块也可重置', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const app = createApp({ setup: () => () => h(VideoColorSettings) })
+  app.mount(host)
+  try {
+    const pictureSection = getByRole(host, 'region', { name: '画面调节' })
+    const portraitSection = getByRole(host, 'region', { name: '人像' })
+
+    expect(within(pictureSection).queryByRole('button', { name: '重置亮度' })).toBeNull()
+    expect(within(pictureSection).queryByRole('button', { name: '重置高光' })).toBeNull()
+    expect(within(portraitSection).queryByRole('button', { name: '重置美白' })).toBeNull()
+    expect(within(portraitSection).queryByRole('button', { name: '重置磨皮' })).toBeNull()
+
+    grading.brightness = 25
+    grading.highlights = -20
+    grading.skinWhitening = 40
+    beautySmoothing.value = 0.5
+    await nextTick()
+
+    expect(within(pictureSection).queryByRole('button', { name: '重置对比度' })).toBeNull()
+    const resetBrightness = within(pictureSection).getByRole('button', { name: '重置亮度' }) as HTMLButtonElement
+    const resetHighlights = within(pictureSection).getByRole('button', { name: '重置高光' }) as HTMLButtonElement
+    const resetWhitening = within(portraitSection).getByRole('button', { name: '重置美白' }) as HTMLButtonElement
+    const resetSmoothing = within(portraitSection).getByRole('button', { name: '重置磨皮' }) as HTMLButtonElement
+
+    const brightnessInput = within(pictureSection).getByLabelText<HTMLInputElement>('亮度')
+    const highlightsInput = within(pictureSection).getByLabelText<HTMLInputElement>('高光')
+    const whiteningInput = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
+    const smoothingInput = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
+
+    resetBrightness.focus()
+    resetBrightness.click()
+    await nextTick()
+    expect(resetGrading).toHaveBeenCalledWith('brightness')
+    expect(within(pictureSection).queryByRole('button', { name: '重置亮度' })).toBeNull()
+    expect(document.activeElement).toBe(brightnessInput)
+    expect(resetHighlights.isConnected).toBe(true)
+
+    resetWhitening.focus()
+    resetWhitening.click()
+    await nextTick()
+    expect(resetGrading).toHaveBeenCalledWith('skinWhitening')
+    expect(within(portraitSection).queryByRole('button', { name: '重置美白' })).toBeNull()
+    expect(document.activeElement).toBe(whiteningInput)
+
+    resetSmoothing.focus()
+    resetSmoothing.click()
+    await nextTick()
+    expect(resetBeautySmoothing).toHaveBeenCalledOnce()
+    expect(within(portraitSection).queryByRole('button', { name: '重置磨皮' })).toBeNull()
+    expect(document.activeElement).toBe(smoothingInput)
+
+    highlightsInput.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(resetGrading).toHaveBeenCalledWith('highlights')
+    expect(within(pictureSection).queryByRole('button', { name: '重置高光' })).toBeNull()
+
+    resetGrading.mockClear()
+    highlightsInput.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(resetGrading).not.toHaveBeenCalled()
   }
   finally {
     app.unmount()

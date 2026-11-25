@@ -1,6 +1,6 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import { Button } from '@115master/ui'
-import { defineComponent } from 'vue'
+import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
 
 export default defineComponent({
@@ -21,10 +21,12 @@ export default defineComponent({
   }>,
 
   setup(props, { emit, slots }) {
+    const headingId = useId()
+
     return () => (
-      <section>
+      <section aria-labelledby={headingId}>
         <div class="mb-2 flex items-center justify-between gap-2 px-3">
-          <h3 class="ui-text-muted text-xs font-medium">{props.title}</h3>
+          <h3 id={headingId} class="ui-text-muted text-xs font-medium">{props.title}</h3>
           <Button
             size="sm"
             shape="square"
