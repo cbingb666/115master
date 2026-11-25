@@ -1,14 +1,37 @@
+import type { ActionMenuGroup, ContextMenuPosition } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Api } from '@115master/drive115'
-import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
+import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
+import { actionIcon } from '@/utils/action'
 import { errorFeedback } from '@/utils/errorFeedback'
+import { sameSet } from '@/utils/fileTag'
 import './TagFilterOptions.css'
 
 const { LabelColor } = Api.TagApi.Req
+
+type TagRowMenu = {
+  tagId: string
+  to?: HTMLElement
+} & (
+  | { anchor: HTMLElement, position?: never }
+  | { anchor?: never, position: ContextMenuPosition }
+)
+
+function modalRoot(element: HTMLElement | null) {
+  return element?.closest<HTMLElement>('[data-ui-modal-root]') ?? undefined
+}
+
+function stopEnter(event: KeyboardEvent) {
+  if (event.key === 'Enter')
+    event.stopPropagation()
+}
+
+const menuKeyEvents = { onKeydown: stopEnter }
 
 const TagFilterOptions = defineComponent({
   name: 'TagFilterOptions',
@@ -48,8 +71,21 @@ const TagFilterOptions = defineComponent({
   },
   setup(props, { slots }) {
     const store = useTagStore()
+    const commands = useTagManagement()
     const keyword = ref('')
-    const selected = shallowRef(new Set(props.value))
+    const menu = shallowRef<TagRowMenu>()
+    const menuTag = computed(() => store.tags.find(tag => tag.id === menu.value?.tagId))
+
+    function prune(values: Iterable<string>) {
+      const next = new Set<string>()
+      for (const id of values) {
+        if (!store.deletedIds.has(id))
+          next.add(id)
+      }
+      return next
+    }
+
+    const selected = shallowRef(prune(props.value))
     const header = shallowRef<HTMLElement>()
     const actions = shallowRef<HTMLElement>()
     const height = ref({ header: 0, actions: 0 })
@@ -86,11 +122,70 @@ const TagFilterOptions = defineComponent({
       update(next)
     }
 
+    const tagActions: ActionMenuGroup[] = [
+      [{
+        id: 'edit',
+        label: '编辑',
+        leading: actionIcon(I.RENAME),
+        onSelect: () => {
+          if (menuTag.value)
+            commands.open(menuTag.value)
+        },
+      }],
+      [{
+        id: 'delete',
+        label: '删除',
+        leading: actionIcon(I.DELETE),
+        tone: 'destructive',
+        onSelect: () => {
+          if (menuTag.value)
+            return commands.remove(menuTag.value)
+        },
+      }],
+    ]
+
+    function openMoreMenu(tagId: string, event: MouseEvent) {
+      event.stopPropagation()
+      const target = event.currentTarget as HTMLElement
+      if (menu.value?.tagId === tagId && menu.value.anchor === target) {
+        menu.value = undefined
+        return
+      }
+      menu.value = {
+        tagId,
+        anchor: target,
+        to: modalRoot(target),
+      }
+    }
+
+    function openContextMenu(tagId: string, event: MouseEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      const target = event.currentTarget as HTMLElement
+      menu.value = {
+        tagId,
+        position: { x: event.clientX, y: event.clientY },
+        to: modalRoot(target),
+      }
+    }
+
     onMounted(() => {
       if (store.tags.length === 0 && !store.loading)
         void store.load()
     })
-    watch(() => props.value, value => selected.value = new Set(value))
+    watch(() => props.value, (value, previous) => {
+      const next = prune(value)
+      if (previous && sameSet(prune(previous), next))
+        return
+      selected.value = next
+    })
+    watch(() => store.deletedIds, (deleted) => {
+      if (menu.value && deleted.has(menu.value.tagId))
+        menu.value = undefined
+      if (![...selected.value].some(id => deleted.has(id)))
+        return
+      update(prune(selected.value))
+    })
 
     const renderClear = () => selected.value.size > 0 && (
       <Button class="shrink-0 sm:rounded-lg" variant="soft" size={props.actions ? 'sm' : 'xs'} onClick={() => update(new Set())}>
@@ -182,20 +277,29 @@ const TagFilterOptions = defineComponent({
                       <ul class="-mx-4 flex flex-col gap-0.5">
                         {list.value.map((tag, index) => {
                           const blank = tag.color === LabelColor.Blank
+                          const checked = selected.value.has(tag.id)
+                          const menuOpen = menu.value?.tagId === tag.id
                           return (
-                            <li key={tag.id}>
-                              <label
-                                class={[
-                                  'flex min-h-10 cursor-pointer items-center gap-3 px-6 py-1.5',
-                                  selected.value.has(tag.id)
-                                    ? 'bg-primary/10 hover:bg-primary/15 text-primary'
+                            <li
+                              key={tag.id}
+                              class={[
+                                'group relative flex min-h-10 items-center pr-4 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-1.5',
+                                checked
+                                  ? [
+                                      'text-primary',
+                                      menuOpen ? 'bg-primary/15' : 'bg-primary/10 hover:bg-primary/15',
+                                    ]
+                                  : menuOpen
+                                    ? 'bg-base-content/5 dark:bg-base-content/10'
                                     : [index % 2 === 1 && 'not-hover:bg-base-content/[0.03]', 'hover:bg-base-content/5 dark:hover:bg-base-content/10'],
-                                ]}
-                              >
+                              ]}
+                              onContextmenu={event => openContextMenu(tag.id, event)}
+                            >
+                              <label class="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 py-1.5 pr-2 pl-6 [@media(pointer:coarse)]:min-h-11">
                                 <input
                                   type="checkbox"
                                   class="checkbox checkbox-sm checkbox-primary flex-none"
-                                  checked={selected.value.has(tag.id)}
+                                  checked={checked}
                                   onChange={event => toggle(tag.id, (event.target as HTMLInputElement).checked)}
                                 />
                                 <span
@@ -207,6 +311,23 @@ const TagFilterOptions = defineComponent({
                                 />
                                 <span class="min-w-0 flex-1 truncate text-sm" title={tag.name}>{tag.name}</span>
                               </label>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                shape="circle"
+                                class={[
+                                  'ui-text-muted shrink-0 [@media(pointer:coarse)]:size-11',
+                                  !menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
+                                ]}
+                                aria-label={`更多操作：${tag.name}`}
+                                aria-haspopup="menu"
+                                aria-expanded={menuOpen}
+                                title="更多"
+                                onClick={event => openMoreMenu(tag.id, event)}
+                                {...menuKeyEvents}
+                              >
+                                <Icon name={I.MORE} size="sm" aria-hidden="true" />
+                              </Button>
                             </li>
                           )
                         })}
@@ -241,6 +362,21 @@ const TagFilterOptions = defineComponent({
             </div>
           </div>
         )}
+
+        <ActionMenu
+          aria-label="标签操作"
+          groups={tagActions}
+          open={menu.value !== undefined}
+          anchor={menu.value?.anchor}
+          position={menu.value?.position}
+          placement={menu.value?.anchor ? 'bottom-end' : 'bottom-start'}
+          to={menu.value?.to}
+          {...menuKeyEvents}
+          onUpdate:open={(open) => {
+            if (!open)
+              menu.value = undefined
+          }}
+        />
       </section>
     )
   },

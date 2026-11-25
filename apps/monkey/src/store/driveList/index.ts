@@ -94,7 +94,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   const mode = preference<'pagination' | 'infinite'>(useDriveListMode())
   const viewType = preference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_drive_view_type', 'card'))
   const isSearch = computed(() => nav.area.value === 'search')
-  const tagIds = computed(() => decodeTagIds(query.tags.value))
+  const tagIds = computed(() => decodeTagIds(query.tags.value).filter(id => !labels.deletedIds.has(id)))
   const tagNames = computed(() => tagIds.value.map(id => (
     labels.tags.find(item => item.id === id)?.name ?? id
   )))
@@ -138,7 +138,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       const keyword = query.keyword.value.trim()
       return [virtualPath('0', keyword ? `搜索: ${keyword}` : '搜索')]
     }
-    if (query.tags.value)
+    if (tagIds.value.length > 0)
       return [virtualPath('0', `标签： ${tagNames.value.join('、')}`)]
     if (nav.area.value === 'star')
       return [virtualPath('0', '星标')]
@@ -165,14 +165,15 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   }
 
   function changeTags(ids: readonly string[]) {
-    if (query.star.value === '1' && ids.length > 0)
+    const next = ids.filter(id => !labels.deletedIds.has(id))
+    if (query.star.value === '1' && next.length > 0)
       return Promise.resolve(false)
     selection.clear()
     return router.push({
       query: {
         ...router.currentRoute.value.query,
         page: undefined,
-        tags: encodeTagIds(ids) || undefined,
+        tags: encodeTagIds(next) || undefined,
       },
     })
   }

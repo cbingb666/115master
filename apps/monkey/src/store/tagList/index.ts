@@ -74,9 +74,18 @@ export const useTagStore = defineStore('tagList', () => {
   const error = ref<Core.Drive115Error | null>(null)
   const keyword = ref('')
   const selected = shallowRef<Set<string>>(new Set())
+  const deletedIds = shallowRef<ReadonlySet<string>>(new Set())
 
   /** 请求版本号，丢弃过期加载 */
   let generation = 0
+
+  function restoreDeleted(items: readonly Tag[]) {
+    if (deletedIds.value.size === 0 || !items.some(item => deletedIds.value.has(item.id)))
+      return
+    const next = new Set(deletedIds.value)
+    items.forEach(item => next.delete(item.id))
+    deletedIds.value = next
+  }
 
   const filtered = computed(() => {
     const kw = keyword.value.trim().toLowerCase()
@@ -98,7 +107,7 @@ export const useTagStore = defineStore('tagList', () => {
         return
       if (!res.state)
         throw new Core.Drive115Error(res.message || '加载标签失败', Core.Drive115ErrorCode.Unknown)
-      tags.value = normalizeTags(res.data?.list)
+      tags.value = normalizeTags(res.data?.list).filter(tag => !deletedIds.value.has(tag.id))
     }
     catch (e) {
       if (gen !== generation)
@@ -119,6 +128,7 @@ export const useTagStore = defineStore('tagList', () => {
     const created = normalizeTags(res.data)
     if (created.length > 0) {
       tags.value = [...tags.value, ...created]
+      restoreDeleted(created)
       return
     }
     await load()
@@ -136,6 +146,11 @@ export const useTagStore = defineStore('tagList', () => {
     if (!res.state)
       throw new Core.Drive115Error(res.message || '删除标签失败', Core.Drive115ErrorCode.Unknown)
     tags.value = tags.value.filter(t => t.id !== id)
+    if (!deletedIds.value.has(id)) {
+      const next = new Set(deletedIds.value)
+      next.add(id)
+      deletedIds.value = next
+    }
     // 同步移除选中态：成功删除的项不再可选；批量中失败的项保留选中（便于重试）
     if (selected.value.has(id)) {
       const next = new Set(selected.value)
@@ -216,6 +231,7 @@ export const useTagStore = defineStore('tagList', () => {
     error,
     keyword,
     selected,
+    deletedIds,
     filtered,
     selectedIds,
     selectedCount,

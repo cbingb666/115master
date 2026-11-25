@@ -4,8 +4,8 @@ import { Core } from '@115master/drive115'
 import { Button } from '@115master/ui'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
-import { useToast } from '@/components'
 import TagFilterOptions from '@/components/TagFilterSelector/TagFilterOptions'
+import { useToast } from '@/components/Toast'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
@@ -41,6 +41,13 @@ export function useTagAction(options: TagActionOptions = {}) {
   const commands = useTagManagement()
   const drive = options.onApplied ? undefined : useDriveStore()
   const applyingIds = new Set<string>()
+
+  function fileSnapshots(items: Share.Entity.FilesItem[]): FileTagInput[] {
+    return items.map(item => ({
+      id: getFilesItemId(item),
+      tagIds: (item.fl ?? []).map(tag => tag.id).filter(id => !tagStore.deletedIds.has(id)),
+    }))
+  }
 
   /** 单文件写回；失败抛 `Drive115Error`（经 `handle()` 边界归一，保留 action 分类） */
   async function applyOne(fileId: string, labelIds: string[]) {
@@ -123,7 +130,7 @@ export function useTagAction(options: TagActionOptions = {}) {
       const applied = await commit?.(successful.map(change => ({
         id: change.fileId,
         patch: {
-          fl: change.labelIds.flatMap((id) => {
+          fl: change.labelIds.filter(id => !tagStore.deletedIds.has(id)).flatMap((id) => {
             const tag = tagStore.tags.find(tag => tag.id === id)
             const original = items.find(item => getFilesItemId(item) === change.fileId)?.fl?.find(tag => tag.id === id)
             return tag
@@ -149,12 +156,9 @@ export function useTagAction(options: TagActionOptions = {}) {
 
   /** 投放到标签时仅追加该标签，保留每个文件或文件夹的其他标签。 */
   async function addTag(items: Share.Entity.FilesItem[], tagId: string): Promise<void> {
-    if (!tagId || items.length === 0)
+    if (!tagId || items.length === 0 || tagStore.deletedIds.has(tagId))
       return
-    const files = items.map(item => ({
-      id: getFilesItemId(item),
-      tagIds: (item.fl ?? []).map(tag => tag.id),
-    }))
+    const files = fileSnapshots(items)
     const checked = intersectTagIds(files)
     checked.add(tagId)
     const changes = resolveFileTagChanges(files, checked)
@@ -170,11 +174,7 @@ export function useTagAction(options: TagActionOptions = {}) {
 
   async function tagBatch(items: Share.Entity.FilesItem[]): Promise<void> {
     const commit = drive?.beginMutation()
-    const files: FileTagInput[] = items.map(item => ({
-      id: getFilesItemId(item),
-      tagIds: (item.fl ?? []).map(t => t.id),
-    }))
-    let checked = intersectTagIds(files)
+    let checked = intersectTagIds(fileSnapshots(items))
     const initialIds = [...checked]
     let submitting = false
 
@@ -182,7 +182,9 @@ export function useTagAction(options: TagActionOptions = {}) {
     async function onConfirm(): Promise<false | void> {
       if (submitting)
         return false
-      const changes = resolveFileTagChanges(files, checked)
+      const activeFiles = fileSnapshots(items)
+      const activeChecked = new Set([...checked].filter(id => !tagStore.deletedIds.has(id)))
+      const changes = resolveFileTagChanges(activeFiles, activeChecked)
       if (changes.length === 0)
         return false
       submitting = true

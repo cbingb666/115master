@@ -208,6 +208,30 @@ describe('useTagStore CRUD', () => {
     expect(store.tags.map(t => t.id)).toEqual(['2'])
     expect(tag.deleteLabel).toHaveBeenCalledWith({ id: '1' })
   })
+
+  it('keeps a deleted tag out of a catalog response started before deletion', async () => {
+    const response = listResponse([
+      { id: '1', name: '电影' },
+      { id: '2', name: '音乐' },
+    ])
+    let respond!: (value: typeof response) => void
+    const pending = new Promise<typeof response>((resolve) => {
+      respond = resolve
+    })
+    vi.mocked(tag.getLabels)
+      .mockResolvedValueOnce(response as never)
+      .mockReturnValueOnce(pending as never)
+    vi.mocked(tag.deleteLabel).mockResolvedValue(ok() as never)
+
+    const store = useTagStore()
+    await store.load()
+    const loading = store.load()
+    await store.remove('1')
+    respond(response)
+    await loading
+
+    expect(store.tags.map(tag => tag.id)).toEqual(['2'])
+  })
 })
 
 describe('useTagStore.removeBatch (allSettled 容错)', () => {

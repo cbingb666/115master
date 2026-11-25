@@ -10,6 +10,7 @@ import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import {
   computed,
   defineComponent,
+  inject,
   mergeProps,
   nextTick,
   onBeforeUnmount,
@@ -19,6 +20,7 @@ import {
   Transition,
   watch,
 } from 'vue'
+import { modalHostKey } from '../Modal/context'
 import { useImeComposition } from '../useImeComposition'
 import { usePopupHost } from './context'
 
@@ -129,6 +131,7 @@ export const Popup = defineComponent({
   setup(props, { attrs, emit, slots }) {
     const isComposing = useImeComposition()
     const host = usePopupHost('Popup')
+    const modal = inject(modalHostKey, null)
     const anchor = computed(() => resolve(props.anchor))
     const reference = computed<HTMLElement | VirtualElement | undefined>(() => {
       if (anchor.value)
@@ -169,8 +172,13 @@ export const Popup = defineComponent({
       emit('update:open', false)
     }
 
+    function deferredToModal() {
+      const active = modal?.element.value
+      return !!active && (!popup.value || !active.contains(popup.value))
+    }
+
     function keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !props.closeOnEscape || !props.open || !host.top(id) || isComposing(event))
+      if (event.key !== 'Escape' || !props.closeOnEscape || !props.open || !host.top(id) || deferredToModal() || isComposing(event))
         return
       event.preventDefault()
       event.stopPropagation()
@@ -178,7 +186,7 @@ export const Popup = defineComponent({
     }
 
     function outside(event: Event) {
-      if (!props.closeOnOutside || !props.open || !host.top(id))
+      if (!props.closeOnOutside || !props.open || !host.top(id) || deferredToModal())
         return
       const path = event.composedPath()
 
