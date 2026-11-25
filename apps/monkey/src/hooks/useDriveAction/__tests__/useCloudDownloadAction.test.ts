@@ -8,8 +8,13 @@ import { ToastContainer } from '@/components/Toast'
 import { useCloudDownloadAction } from '../useCloudDownloadAction'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
+const flyToOfflineTaskBadge = vi.hoisted(() => vi.fn())
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
 vi.mock('assjs', () => ({ default: class { destroy() {} } }))
+vi.mock('@/components/OfflineTasks/flyBadge', async original => ({
+  ...await original<typeof import('@/components/OfflineTasks/flyBadge')>(),
+  flyToOfflineTaskBadge,
+}))
 vi.mock('@/utils/drive115Instance', async () => {
   const { Crypto115, Drive115 } = await import('@115master/drive115')
   return { drive115: new Drive115({ fetchRequest: http, proApiRequest: http, crypto115: new Crypto115() }) }
@@ -122,6 +127,7 @@ it('上传种子后选择原清单中的文件并下载到指定目录', async (
     savepath: '测试影片',
     wp_path_id: '42',
   })
+  expect(flyToOfflineTaskBadge).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ count: 1 }))
   expect(document.body.textContent).toContain('成功添加 1 个离线任务')
 })
 
@@ -341,6 +347,7 @@ it('链接任务创建失败时在原离线下载弹窗内提示错误', async (
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
   await vi.waitFor(() => expect(dialog.querySelector(':scope > .ui-z-toast .alert-error')?.textContent).toContain('下载链接已失效'))
+  expect(flyToOfflineTaskBadge).not.toHaveBeenCalled()
   expect(dialog.querySelector('.app-cloud-download [role=alert]')).toBeNull()
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
   expect(document.querySelector('output')?.textContent).toBe('未完成')
@@ -376,6 +383,7 @@ it('部分链接创建失败时仅保留失败链接供重试', async () => {
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
   await vi.waitFor(() => expect(dialog.querySelector('.ui-z-toast .alert-warning')?.textContent).toBe('已添加 1/2 个任务。失败原因：链接格式错误'))
+  expect(flyToOfflineTaskBadge).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ count: 1 }))
   expect(textarea.value).toBe('https://example.com/failed')
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
   button('取消').click()

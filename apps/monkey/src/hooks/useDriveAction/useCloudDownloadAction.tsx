@@ -11,6 +11,7 @@ import {
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
+import { flyToOfflineTaskBadge, resolveOfflineDialogOrigin } from '@/components/OfflineTasks/flyBadge'
 import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
@@ -76,6 +77,7 @@ export function useCloudDownloadAction() {
       const failed = res.result.filter(r => !r.state)
       return {
         kind: 'partial' as const,
+        count: success,
         // r.error_msg: res.result[] 中的项是原始后端数据，未经 normalizeResponse 处理
         message: `已添加 ${success}/${total} 个任务。失败原因：${summarizeErrors(failed.map(r => r.error_msg))}`,
         urls: failed.map(r => r.url),
@@ -103,6 +105,7 @@ export function useCloudDownloadAction() {
     const busy = ref(false)
     const linkError = ref('')
     const notice = shallowRef<CloudDownloadNotice>()
+    const cloudDownloadRef = shallowRef<{ $el?: Element }>()
     function reportError(message: string) {
       notice.value = { type: 'error', message }
     }
@@ -167,6 +170,7 @@ export function useCloudDownloadAction() {
         content: () => (
           <ToastContainer inDialog>
             <CloudDownload
+              ref={cloudDownloadRef}
               disabled={busy.value}
               notice={notice.value}
               linkError={linkError.value}
@@ -228,6 +232,10 @@ export function useCloudDownloadAction() {
                 return false
               completed = true
               notifyOfflineTasksChanged()
+              flyToOfflineTaskBadge({
+                origin: resolveOfflineDialogOrigin(cloudDownloadRef.value?.$el),
+                count: 1,
+              })
               torrent.select()
               notifySuccess('成功添加 1 个离线任务')
               void quota.execute()
@@ -243,6 +251,10 @@ export function useCloudDownloadAction() {
               }
               completed = true
               notifyOfflineTasksChanged()
+              flyToOfflineTaskBadge({
+                origin: resolveOfflineDialogOrigin(cloudDownloadRef.value?.$el),
+                count: result.count,
+              })
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')

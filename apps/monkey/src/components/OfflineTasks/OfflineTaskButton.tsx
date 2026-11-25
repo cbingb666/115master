@@ -16,7 +16,7 @@ export default defineComponent({
     return () => {
       const button = (
         <Tooltip content={summary.value} placement={props.player ? 'top' : 'left'}>
-          <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开离线任务" onClick={() => emit('open')}>
+          <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开离线任务" data-offline-task-button="" onClick={() => emit('open')}>
             <Icon name={I.LINK} class={props.player ? 'size-5' : 'text-xl'} aria-hidden="true" />
             {count.value > 0 && (
               <span
@@ -36,7 +36,7 @@ export default defineComponent({
       )
       return props.player
         ? button
-        : <Pill as="div" variant="floating" size="lg" class="inline-flex p-0"><>{button}</></Pill>
+        : <Pill as="div" variant="floating" size="lg" class="inline-flex p-0" data-offline-task-shell=""><>{button}</></Pill>
     }
   },
 })

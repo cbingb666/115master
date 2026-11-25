@@ -30,6 +30,7 @@ function mountButton(initialCount = 0, player = false) {
 it('shows an in-progress badge only when activeCount > 0 and caps at 99+', async () => {
   const { root, activeCount, onOpen } = mountButton(0)
   const button = root.querySelector<HTMLButtonElement>('button[aria-label="打开离线任务"]')!
+  expect(button.hasAttribute('data-offline-task-button')).toBe(true)
   expect(button.querySelector('[data-task-badge]')).toBeNull()
 
   activeCount.value = 3
