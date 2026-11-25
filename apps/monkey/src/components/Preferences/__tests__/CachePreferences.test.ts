@@ -14,7 +14,13 @@ vi.mock('@/utils/cache/cacheManagement', () => ({
   clearCacheGroup: mocks.clear,
   clearAllCacheGroups: mocks.clearAll,
 }))
-vi.mock('@115master/ui', () => ({ Button: defineComponent({ setup: (_, { slots, attrs }) => () => h('button', attrs, slots.default?.()) }) }))
+vi.mock('@115master/ui', async (importOriginal) => {
+  const ui = await importOriginal<typeof import('@115master/ui')>()
+  return {
+    ...ui,
+    Button: defineComponent({ setup: (_, { slots, attrs }) => () => h('button', attrs, slots.default?.()) }),
+  }
+})
 const { default: CachePreferences } = await import('../CachePreferences')
 let app: ReturnType<typeof createApp>
 const stats = { itemCount: 2, estimatedSize: 0 }

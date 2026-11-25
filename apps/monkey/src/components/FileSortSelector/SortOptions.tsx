@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { Sort } from './FileSortSelector.types'
+import { Switch } from '@115master/ui'
 import { defineComponent, useId } from 'vue'
 import { Icon } from '@/icons'
 import { SORT_OPTIONS } from './config'
@@ -58,12 +59,11 @@ const SortOptions = defineComponent({
           <h3 id={label} class="ui-text-muted text-[0.9375rem] font-semibold">排序</h3>
           <label class="hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 transition-colors ease-[var(--ui-ease-standard)]">
             <span class="text-sm">目录置顶</span>
-            <input
-              class="toggle toggle-primary h-5 w-9"
-              checked={props.fc_mix === 0}
+            <Switch
+              size="sm"
+              modelValue={props.fc_mix === 0}
               tabindex="0"
-              type="checkbox"
-              onChange={handleFcMix}
+              onUpdate:modelValue={handleFcMix}
             />
           </label>
         </header>

@@ -1,13 +1,10 @@
+import type { SelectOption } from '@115master/ui'
 import type { ThemeMode } from '@/utils/theme'
+import { Select } from '@115master/ui'
 import { defineComponent, onScopeDispose, ref } from 'vue'
 import { userSettings } from '@/utils/userSettings'
 
-interface ThemeOption {
-  value: ThemeMode
-  label: string
-}
-
-const OPTIONS: ThemeOption[] = [
+const OPTIONS: readonly SelectOption<ThemeMode>[] = [
   { value: 'system', label: '跟随系统' },
   { value: 'light', label: '浅色' },
   { value: 'dark', label: '深色' },
@@ -15,21 +12,26 @@ const OPTIONS: ThemeOption[] = [
 
 const ThemeToggle = defineComponent({
   name: 'ThemeToggle',
-  setup() {
+  props: {
+    id: {
+      type: String,
+      default: undefined,
+    },
+  },
+  setup(props) {
     const currentMode = ref(userSettings.value.theme)
     onScopeDispose(userSettings.watch('theme', (_, mode) => currentMode.value = mode))
 
     return () => (
-      <select
+      <Select<ThemeMode>
+        id={props.id}
         aria-label="主题"
-        class="app-field-soft select select-sm w-full appearance-none"
-        value={currentMode.value}
-        onChange={event => userSettings.value.theme = (event.target as HTMLSelectElement).value as ThemeMode}
-      >
-        {OPTIONS.map(opt => (
-          <option key={opt.value} value={opt.value}>{opt.label}</option>
-        ))}
-      </select>
+        size="sm"
+        class="w-full"
+        options={OPTIONS}
+        modelValue={currentMode.value}
+        onUpdate:modelValue={mode => userSettings.value.theme = mode}
+      />
     )
   },
 })

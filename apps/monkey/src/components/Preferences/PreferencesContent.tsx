@@ -1,4 +1,4 @@
-import type { ResponsivePanelTrigger } from '@115master/ui'
+import type { FieldRowSlotProps, SelectOption } from '@115master/ui'
 import type { PropType } from 'vue'
 import type {
   PlayerPreferenceSection,
@@ -6,9 +6,10 @@ import type {
   PreferenceSectionRoot,
 } from './sections'
 import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
+import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
-import { Button, Input, ResponsivePanel } from '@115master/ui'
+import { FieldGroup, FieldRow, Input, Select, Switch } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -22,6 +23,7 @@ import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
+import { PreferenceHelp } from './PreferenceHelp'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 
 const ICONS = {
@@ -88,22 +90,16 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
   },
 ]
 
-function renderHelpButton(title: string, text: string) {
-  return (
-    <ResponsivePanel title={title} placement="bottom-start">
-      {{
-        target: (trigger: ResponsivePanelTrigger) => (
-          <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
-            <Icon name={I.QA} size="sm" aria-hidden="true" />
-          </Button>
-        ),
-        default: () => (
-          <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{text}</p>
-        ),
-      }}
-    </ResponsivePanel>
-  )
-}
+const ABOUT_LINKS = [
+  { href: PKG.homepage, title: 'GitHub 主页', icon: I.GITHUB },
+  { href: `${PKG.bugs.url}/new/choose`, title: '提交反馈', icon: I.FEEDBACK, rel: 'noopener noreferrer' },
+  { href: PKG.funding, title: '赞助', icon: I.SPONSOR },
+] as const
+
+const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
+  { value: 'pagination', label: '分页加载' },
+  { value: 'infinite', label: '滚动无限加载' },
+]
 
 function renderToggleRow(row: {
   id: string
@@ -114,22 +110,19 @@ function renderToggleRow(row: {
   onChange: (checked: boolean) => void
 }) {
   return (
-    <div key={row.id} class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
-        <label for={row.id}>{row.label}</label>
-        {renderHelpButton(row.helpTitle, row.helpText)}
-      </div>
-      <input
-        id={row.id}
-        type="checkbox"
-        class="toggle toggle-sm toggle-primary shrink-0"
-        checked={row.checked}
-        onChange={(event) => {
-          if (event.target instanceof HTMLInputElement)
-            row.onChange(event.target.checked)
-        }}
-      />
-    </div>
+    <FieldRow key={row.id} label={row.label} htmlFor={row.id}>
+      {{
+        labelAddon: () => <PreferenceHelp title={row.helpTitle} text={row.helpText} />,
+        default: ({ id }: FieldRowSlotProps) => (
+          <Switch
+            id={id}
+            size="sm"
+            modelValue={row.checked}
+            onUpdate:modelValue={row.onChange}
+          />
+        ),
+      }}
+    </FieldRow>
   )
 }
 
@@ -179,6 +172,14 @@ const PreferencesContent = defineComponent({
 
     function pick(section: PreferenceSection) {
       emit('update:section', section)
+    }
+
+    function renderBrowsingRows(rows: readonly BrowsingToggleRow[]) {
+      return rows.map(row => renderToggleRow({
+        ...row,
+        checked: browsing[row.key].value,
+        onChange: checked => browsing[row.key].value = checked,
+      }))
     }
 
     return () => {
@@ -253,119 +254,79 @@ const PreferencesContent = defineComponent({
           >
             {display.value === 'display' && (
               <div class="flex flex-col gap-7">
-                <section aria-label="显示与浏览">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">显示</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <span class="min-w-0 flex-1">
-                        <span class="text-base-content block text-sm">主题</span>
-                      </span>
+                <FieldGroup title="显示" label="显示与浏览">
+                  <FieldRow label="主题">
+                    {({ id }: FieldRowSlotProps) => (
                       <span class="w-40 max-w-3/5 shrink-0">
-                        <ThemeToggle />
+                        <ThemeToggle id={id} />
                       </span>
-                    </label>
-                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <span class="min-w-0 flex-1">
-                        <span class="text-base-content block text-sm">动画</span>
-                      </span>
+                    )}
+                  </FieldRow>
+                  <FieldRow label="动画">
+                    {({ id }: FieldRowSlotProps) => (
                       <span class="w-40 max-w-3/5 shrink-0">
-                        <MotionPreferenceSelect />
+                        <MotionPreferenceSelect id={id} />
                       </span>
-                    </label>
-                  </div>
-                </section>
-                <section aria-label="文件浏览">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">文件浏览</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <label class="flex min-h-13 items-center justify-between gap-4 py-2.5" for="drive-list-load-mode">
-                      <span class="min-w-0 flex-1">
-                        <span class="text-base-content block text-sm">加载方式</span>
-                      </span>
-                      <select
-                        id="drive-list-load-mode"
+                    )}
+                  </FieldRow>
+                </FieldGroup>
+                <FieldGroup title="文件浏览" label="文件浏览">
+                  <FieldRow label="加载方式" htmlFor="drive-list-load-mode">
+                    {({ id }: FieldRowSlotProps) => (
+                      <Select<DriveListMode>
+                        id={id}
                         aria-label="加载方式"
-                        class="app-field-soft select select-sm w-40 max-w-3/5 shrink-0 appearance-none"
-                        value={mode.value}
-                        onChange={(event) => {
-                          const target = event.currentTarget
-                          if (target instanceof HTMLSelectElement && (target.value === 'pagination' || target.value === 'infinite'))
-                            mode.value = target.value
-                        }}
-                      >
-                        <option value="pagination">分页加载</option>
-                        <option value="infinite">滚动无限加载</option>
-                      </select>
-                    </label>
-                    {DRIVE_BROWSING_ROWS.map(row => renderToggleRow({
-                      ...row,
-                      checked: browsing[row.key].value,
-                      onChange: checked => browsing[row.key].value = checked,
-                    }))}
-                  </div>
-                </section>
-                <section aria-label="官方文件浏览">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">官方文件浏览</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    {OFFICIAL_BROWSING_ROWS.map(row => renderToggleRow({
-                      ...row,
-                      checked: browsing[row.key].value,
-                      onChange: checked => browsing[row.key].value = checked,
-                    }))}
-                  </div>
-                </section>
-                <section aria-label="播放页">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">播放页</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    {PLAYER_BROWSING_ROWS.map(row => renderToggleRow({
-                      ...row,
-                      checked: browsing[row.key].value,
-                      onChange: checked => browsing[row.key].value = checked,
-                    }))}
-                  </div>
-                </section>
+                        size="sm"
+                        class="w-40 max-w-3/5 shrink-0"
+                        options={DRIVE_LIST_MODE_OPTIONS}
+                        modelValue={mode.value}
+                        onUpdate:modelValue={value => mode.value = value}
+                      />
+                    )}
+                  </FieldRow>
+                  {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
+                </FieldGroup>
+                <FieldGroup title="官方文件浏览" label="官方文件浏览">
+                  {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
+                </FieldGroup>
+                <FieldGroup title="播放页" label="播放页">
+                  {renderBrowsingRows(PLAYER_BROWSING_ROWS)}
+                </FieldGroup>
               </div>
             )}
 
             {display.value === 'search' && (
               <div class="flex flex-col gap-7">
-                <section aria-label="搜索历史">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">搜索历史</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
-                        <label for="search-history-limit">保留条数</label>
-                        <ResponsivePanel title="搜索历史帮助" placement="bottom-start">
-                          {{
-                            target: (trigger: ResponsivePanelTrigger) => (
-                              <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
-                                <Icon name={I.QA} size="sm" aria-hidden="true" />
-                              </Button>
-                            ),
-                            default: () => (
-                              <p class="ui-text-muted p-3 text-sm sm:max-w-72">设为 0 不保留搜索历史。减少条数会删除较早的记录。</p>
-                            ),
+                <FieldGroup title="搜索历史" label="搜索历史">
+                  <FieldRow label="保留条数" htmlFor="search-history-limit">
+                    {{
+                      labelAddon: () => (
+                        <PreferenceHelp
+                          title="搜索历史帮助"
+                          text="设为 0 不保留搜索历史。减少条数会删除较早的记录。"
+                        />
+                      ),
+                      default: ({ id }: FieldRowSlotProps) => (
+                        <Input
+                          id={id}
+                          type="number"
+                          min="0"
+                          max={Number.MAX_SAFE_INTEGER}
+                          step="1"
+                          size="sm"
+                          class="w-24 shrink-0"
+                          value={search.limit.value}
+                          onChange={(event) => {
+                            const input = event.target as HTMLInputElement
+                            if (input.value !== '' && input.validity.valid)
+                              search.limit.value = input.valueAsNumber
+                            input.value = String(search.limit.value)
                           }}
-                        </ResponsivePanel>
-                      </div>
-                      <Input
-                        id="search-history-limit"
-                        type="number"
-                        min="0"
-                        max={Number.MAX_SAFE_INTEGER}
-                        step="1"
-                        size="sm"
-                        class="app-field-soft w-24 shrink-0"
-                        value={search.limit.value}
-                        onChange={(event) => {
-                          const input = event.target as HTMLInputElement
-                          if (input.value !== '' && input.validity.valid)
-                            search.limit.value = input.valueAsNumber
-                          input.value = String(search.limit.value)
-                        }}
-                      />
-                    </div>
-                  </div>
-                </section>
+                        />
+                      ),
+                    }}
+                  </FieldRow>
+                </FieldGroup>
               </div>
             )}
 
@@ -400,63 +361,48 @@ const PreferencesContent = defineComponent({
 
             {display.value === 'about' && (
               <div class="flex flex-col gap-7">
-                <section aria-label="应用信息">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">应用</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <span class="text-base-content min-w-0 flex-1 text-sm">{GM_info.script.name}</span>
+                <FieldGroup title="应用" label="应用信息">
+                  <FieldRow label={GM_info.script.name} htmlFor={false}>
+                    {() => (
                       <span class="ui-text-muted shrink-0 text-xs tabular-nums">
                         v
                         {PKG.version}
                       </span>
-                    </div>
-                  </div>
-                </section>
-                <section aria-label="调试">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">调试</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
-                        <label for="debug-mode">调试模式</label>
-                        <ResponsivePanel title="调试模式帮助" placement="bottom-start">
-                          {{
-                            target: (trigger: ResponsivePanelTrigger) => (
-                              <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
-                                <Icon name={I.QA} size="sm" aria-hidden="true" />
-                              </Button>
-                            ),
-                            default: () => (
-                              <p class="ui-text-muted p-3 text-sm sm:max-w-72">开启后在文件列表显示番号提取结果，并在播放器进度条下方显示预览图采样状态。</p>
-                            ),
-                          }}
-                        </ResponsivePanel>
-                      </div>
-                      <input
-                        id="debug-mode"
-                        type="checkbox"
-                        class="toggle toggle-sm toggle-primary shrink-0"
-                        checked={debugMode.value}
-                        onChange={(event) => {
-                          if (event.target instanceof HTMLInputElement)
-                            debugMode.value = event.target.checked
-                        }}
-                      />
-                    </div>
-                  </div>
-                </section>
-                <section aria-label="播放内核">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">播放内核</h3>
-                  <dl class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                    <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
-                      <dt class="text-base-content min-w-0 flex-1 text-sm">Native</dt>
-                      <dd class="ui-text-muted min-w-0 text-right text-xs">
+                    )}
+                  </FieldRow>
+                </FieldGroup>
+                <FieldGroup title="调试" label="调试">
+                  <FieldRow label="调试模式" htmlFor="debug-mode">
+                    {{
+                      labelAddon: () => (
+                        <PreferenceHelp
+                          title="调试模式帮助"
+                          text="开启后在文件列表显示番号提取结果，并在播放器进度条下方显示预览图采样状态。"
+                        />
+                      ),
+                      default: ({ id }: FieldRowSlotProps) => (
+                        <Switch
+                          id={id}
+                          size="sm"
+                          modelValue={debugMode.value}
+                          onUpdate:modelValue={value => debugMode.value = value}
+                        />
+                      ),
+                    }}
+                  </FieldRow>
+                </FieldGroup>
+                <FieldGroup title="播放内核" label="播放内核" as="dl">
+                  <FieldRow label="Native" class="flex-wrap">
+                    {() => (
+                      <span class="ui-text-muted block text-right text-xs">
                         浏览器内置
-                      </dd>
-                    </div>
-                    {playerCoreMetadata.map(core => (
-                      <div key={core.name} class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
-                        <dt class="text-base-content min-w-0 flex-1 text-sm">{core.name}</dt>
-                        <dd class="ui-text-muted max-w-full min-w-0 text-right text-xs">
+                      </span>
+                    )}
+                  </FieldRow>
+                  {playerCoreMetadata.map(core => (
+                    <FieldRow key={core.name} label={core.name} class="flex-wrap">
+                      {() => (
+                        <div class="ui-text-muted max-w-full text-right text-xs">
                           <div class="break-all tabular-nums">
                             v
                             {core.version}
@@ -478,53 +424,29 @@ const PreferencesContent = defineComponent({
                               : <code>{core.commit.slice(0, 7)}</code>}
                           </div>
                           {core.patched && <div class="mt-1">含本地补丁</div>}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-                <section aria-label="相关链接">
-                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">相关链接</h3>
-                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                        </div>
+                      )}
+                    </FieldRow>
+                  ))}
+                </FieldGroup>
+                <FieldGroup title="相关链接" label="相关链接">
+                  {ABOUT_LINKS.map(item => (
                     <a
-                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 rounded-t-xl px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-t-lg"
-                      href={PKG.homepage}
+                      key={item.title}
+                      class="ui-field-action"
+                      href={item.href}
                       target="_blank"
-                      title="GitHub 主页"
+                      rel={'rel' in item ? item.rel : undefined}
+                      title={item.title}
                     >
                       <span class="flex items-center gap-2">
-                        <Icon name={I.GITHUB} class="text-base" aria-hidden="true" />
-                        <span>GitHub 主页</span>
+                        <Icon name={item.icon} class="text-base" aria-hidden="true" />
+                        <span>{item.title}</span>
                       </span>
                       <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
                     </a>
-                    <a
-                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted)"
-                      href={`${PKG.bugs.url}/new/choose`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="提交反馈"
-                    >
-                      <span class="flex items-center gap-2">
-                        <Icon name={I.FEEDBACK} class="text-base" aria-hidden="true" />
-                        <span>提交反馈</span>
-                      </span>
-                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
-                    </a>
-                    <a
-                      class="-mx-3 flex min-h-13 items-center justify-between gap-4 rounded-b-xl px-3 py-2.5 text-sm transition-colors hover:bg-(--ui-field-muted) sm:rounded-b-lg"
-                      href={PKG.funding}
-                      target="_blank"
-                      title="赞助"
-                    >
-                      <span class="flex items-center gap-2">
-                        <Icon name={I.SPONSOR} class="text-base" aria-hidden="true" />
-                        <span>赞助</span>
-                      </span>
-                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
-                    </a>
-                  </div>
-                </section>
+                  ))}
+                </FieldGroup>
               </div>
             )}
           </div>

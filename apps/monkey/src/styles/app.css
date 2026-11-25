@@ -154,12 +154,12 @@
     --ui-scrollbar-track-inset-end: 4rem;
   }
 
-  .app-player-preferences input[type='number'] {
+  .ui-field-group__body input[type='number'] {
     appearance: textfield;
   }
 
-  .app-player-preferences input[type='number']::-webkit-inner-spin-button,
-  .app-player-preferences input[type='number']::-webkit-outer-spin-button {
+  .ui-field-group__body input[type='number']::-webkit-inner-spin-button,
+  .ui-field-group__body input[type='number']::-webkit-outer-spin-button {
     margin: 0;
     appearance: none;
   }

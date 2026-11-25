@@ -1,6 +1,6 @@
 import type { InputHandle } from '@115master/ui'
 import type { ActionKey, ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import { Button, Input } from '@115master/ui'
+import { Button, FieldGroup, Input } from '@115master/ui'
 import { computed, defineComponent, inject, nextTick, shallowRef, Teleport, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import ShortcutsItem from '@/components/XPlayer/components/Shortcuts/components/ShortcutsItem'
@@ -160,22 +160,19 @@ export default defineComponent({
           ]}
         >
           {groups.value.map(group => (
-            <section key={group.key}>
-              <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">{group.name}</h3>
-              <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-                {group.actions.map(action => (
-                  <ShortcutsItem
-                    key={action.key}
-                    actionKey={action.key}
-                    action={action.config}
-                    keyBindings={action.keyBindings}
-                    model={shortcuts}
-                    onUpdate:key-bindings={value => handleActionChange(action.key, () => shortcuts.updateActionKeyBindings(action.key, value))}
-                    onReset={() => handleActionChange(action.key, () => shortcuts.resetActionKeyBindings(action.key))}
-                  />
-                ))}
-              </div>
-            </section>
+            <FieldGroup key={group.key} title={group.name}>
+              {group.actions.map(action => (
+                <ShortcutsItem
+                  key={action.key}
+                  actionKey={action.key}
+                  action={action.config}
+                  keyBindings={action.keyBindings}
+                  model={shortcuts}
+                  onUpdate:key-bindings={value => handleActionChange(action.key, () => shortcuts.updateActionKeyBindings(action.key, value))}
+                  onReset={() => handleActionChange(action.key, () => shortcuts.resetActionKeyBindings(action.key))}
+                />
+              ))}
+            </FieldGroup>
           ))}
 
           {groups.value.length === 0 && (

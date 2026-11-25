@@ -64,14 +64,18 @@ vi.mock('@/icons', () => ({
   },
   Icon: defineComponent({ setup: () => () => h('i') }),
 }))
-vi.mock('@115master/ui', () => ({
-  Button: defineComponent({
-    setup: (_, { slots }) => () => h('button', slots.default?.()),
-  }),
-  Image: defineComponent({
-    setup: (_, { slots }) => () => h('div', slots.fallback?.()),
-  }),
-}))
+vi.mock('@115master/ui', async (importOriginal) => {
+  const ui = await importOriginal<typeof import('@115master/ui')>()
+  return {
+    ...ui,
+    Button: defineComponent({
+      setup: (_, { slots }) => () => h('button', slots.default?.()),
+    }),
+    Image: defineComponent({
+      setup: (_, { slots }) => () => h('div', slots.fallback?.()),
+    }),
+  }
+})
 
 const { default: AccountPreferences } = await import('../AccountPreferences')
 

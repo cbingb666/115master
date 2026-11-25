@@ -1,38 +1,40 @@
-import type { MotionPreference } from '@115master/ui'
+import type { MotionPreference, SelectOption } from '@115master/ui'
+import { Select } from '@115master/ui'
 import { defineComponent, onScopeDispose, ref } from 'vue'
 import { initMotionPreference } from '@/utils/motion'
 import { userSettings } from '@/utils/userSettings'
 
-const options = [
+const options: readonly SelectOption<MotionPreference>[] = [
   { value: 'system', label: '跟随系统' },
   { value: 'reduce', label: '减少动画' },
   { value: 'standard', label: '标准动画' },
-] satisfies { value: MotionPreference, label: string }[]
+]
 
 export const MotionPreferenceSelect = defineComponent({
   name: 'MotionPreferenceSelect',
 
-  setup() {
+  props: {
+    id: {
+      type: String,
+      default: undefined,
+    },
+  },
+
+  setup(props) {
     initMotionPreference()
     const current = ref(userSettings.value.motion)
     onScopeDispose(userSettings.watch('motion', (_, mode) => current.value = mode))
 
     return () => (
-      <select
+      <Select<MotionPreference>
+        id={props.id}
         aria-label="动画"
-        class="app-field-soft select select-sm w-full appearance-none"
-        value={current.value}
-        onChange={(event) => {
-          const target = event.currentTarget
-          if (!(target instanceof HTMLSelectElement))
-            return
-          const selected = options.find(option => option.value === target.value)
-          if (selected)
-            userSettings.value.motion = selected.value
-        }}
-      >
-        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
+        size="sm"
+        class="w-full"
+        options={options}
+        modelValue={current.value}
+        onUpdate:modelValue={mode => userSettings.value.motion = mode}
+      />
     )
   },
 })

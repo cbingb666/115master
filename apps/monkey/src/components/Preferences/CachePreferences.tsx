@@ -1,5 +1,5 @@
 import type { CacheGroupId } from '@/utils/cache/cacheManagement'
-import { Button } from '@115master/ui'
+import { Button, FieldGroup } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -151,56 +151,58 @@ const CachePreferences = defineComponent({
     })
     return () => (
       <div class="flex flex-col gap-7" data-cache-preferences>
-        <section aria-label="缓存概览">
-          <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">缓存概览</h3>
-          <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-            <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
-              <div class="text-base-content min-w-0 flex-1 text-sm">
-                <div>
-                  估算总大小
-                  {incomplete.value && !loading.value ? '（部分）' : ''}
-                </div>
-                <div class="ui-text-muted mt-1 text-xs">{loading.value ? '正在统计…' : `${size(total.value.estimatedSize)} · ${total.value.itemCount} 条`}</div>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <Button size="sm" variant="ghost" shape="circle" disabled={busy.value} onClick={refresh} aria-label="刷新" title="刷新">
-                  <Icon size="sm" name={I.RESTART} aria-hidden="true" />
-                </Button>
-                <Button size="sm" color="error" variant="outline" disabled={busy.value} onClick={() => clear()}>全部清除</Button>
-              </div>
-            </div>
-          </div>
-          {feedback.value && <p role={failed.value ? 'alert' : 'status'} class={[failed.value ? 'text-error' : 'ui-text-muted', 'mt-2 px-3 text-sm']}>{feedback.value}</p>}
-        </section>
-        <section aria-label="缓存分类">
-          <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">缓存分类</h3>
-          <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
-            {groups.map((group) => {
-              const state = states.value[group.id]
-              return (
-                <div key={group.id} class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
-                  <div class="text-base-content min-w-0 flex-1 text-sm">
-                    <div>{group.label}</div>
-                    <div class="ui-text-muted mt-1 text-xs">{group.description}</div>
-                    {loading.value
-                      ? <div class="ui-text-muted mt-1 text-xs">正在统计…</div>
-                      : state?.error
-                        ? <div role="alert" class="text-error mt-1 text-xs">统计失败</div>
-                        : (
-                            <div class="ui-text-muted mt-1 text-xs">
-                              {`约 ${size(state?.stats?.estimatedSize ?? 0)} · ${state?.stats?.itemCount ?? 0} 条`}
-                            </div>
-                          )}
+        <FieldGroup title="缓存概览" label="缓存概览">
+          {{
+            default: () => (
+              <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+                <div class="text-base-content min-w-0 flex-1 text-sm">
+                  <div>
+                    估算总大小
+                    {incomplete.value && !loading.value ? '（部分）' : ''}
                   </div>
-                  <div class="flex gap-2">
-                    {state?.error && !loading.value && <Button size="sm" variant="ghost" disabled={busy.value} onClick={() => retry(group.id)} aria-label={`重试${group.label}统计`}>重试</Button>}
-                    <Button size="sm" variant="ghost" disabled={busy.value} onClick={() => clear(group.id)} aria-label={`清除${group.label}`}>清除</Button>
-                  </div>
+                  <div class="ui-text-muted mt-1 text-xs">{loading.value ? '正在统计…' : `${size(total.value.estimatedSize)} · ${total.value.itemCount} 条`}</div>
                 </div>
-              )
-            })}
-          </div>
-        </section>
+                <div class="flex flex-wrap gap-2">
+                  <Button size="sm" variant="ghost" shape="circle" disabled={busy.value} onClick={refresh} aria-label="刷新" title="刷新">
+                    <Icon size="sm" name={I.RESTART} aria-hidden="true" />
+                  </Button>
+                  <Button size="sm" color="error" variant="outline" disabled={busy.value} onClick={() => clear()}>全部清除</Button>
+                </div>
+              </div>
+            ),
+            footer: () => feedback.value && (
+              <p role={failed.value ? 'alert' : 'status'} class={[failed.value ? 'text-error' : 'ui-text-muted', 'mt-2 px-3 text-sm']}>
+                {feedback.value}
+              </p>
+            ),
+          }}
+        </FieldGroup>
+        <FieldGroup title="缓存分类" label="缓存分类">
+          {groups.map((group) => {
+            const state = states.value[group.id]
+            return (
+              <div key={group.id} class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
+                <div class="text-base-content min-w-0 flex-1 text-sm">
+                  <div>{group.label}</div>
+                  <div class="ui-text-muted mt-1 text-xs">{group.description}</div>
+                  {loading.value
+                    ? <div class="ui-text-muted mt-1 text-xs">正在统计…</div>
+                    : state?.error
+                      ? <div role="alert" class="text-error mt-1 text-xs">统计失败</div>
+                      : (
+                          <div class="ui-text-muted mt-1 text-xs">
+                            {`约 ${size(state?.stats?.estimatedSize ?? 0)} · ${state?.stats?.itemCount ?? 0} 条`}
+                          </div>
+                        )}
+                </div>
+                <div class="flex gap-2">
+                  {state?.error && !loading.value && <Button size="sm" variant="ghost" disabled={busy.value} onClick={() => retry(group.id)} aria-label={`重试${group.label}统计`}>重试</Button>}
+                  <Button size="sm" variant="ghost" disabled={busy.value} onClick={() => clear(group.id)} aria-label={`清除${group.label}`}>清除</Button>
+                </div>
+              </div>
+            )
+          })}
+        </FieldGroup>
       </div>
     )
   },

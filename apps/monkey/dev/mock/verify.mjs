@@ -153,10 +153,10 @@ async function verifyPreferences(page, origin, capture) {
   const officialSection = settings.getByRole('region', { name: '官方文件浏览', exact: true })
   const playerSection = settings.getByRole('region', { name: '播放页', exact: true })
 
-  const driveAvatarToggle = driveSection.getByRole('checkbox', { name: '预览演员头像', exact: true })
-  const officialMovieToggle = officialSection.getByRole('checkbox', { name: '预览影片资料', exact: true })
-  const officialAvatarToggle = officialSection.getByRole('checkbox', { name: '预览演员头像', exact: true })
-  const playerMovieToggle = playerSection.getByRole('checkbox', { name: '展示影片信息', exact: true })
+  const driveAvatarToggle = driveSection.getByRole('switch', { name: '预览演员头像', exact: true })
+  const officialMovieToggle = officialSection.getByRole('switch', { name: '预览影片资料', exact: true })
+  const officialAvatarToggle = officialSection.getByRole('switch', { name: '预览演员头像', exact: true })
+  const playerMovieToggle = playerSection.getByRole('switch', { name: '展示影片信息', exact: true })
 
   assert.equal(await driveAvatarToggle.isChecked(), false, '文件浏览默认关闭预览演员头像')
   assert.equal(await officialMovieToggle.isChecked(), false, '官方文件浏览默认关闭预览影片资料')

@@ -1,6 +1,6 @@
 import type { ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { Button, ResponsivePanel, useModal } from '@115master/ui'
+import { Button, ResponsivePanel, Switch, useModal } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
@@ -93,16 +93,14 @@ const FilterOptions = defineComponent({
                       </Button>
                     )}
               </div>
-              <input
+              <Switch
                 id={`${label}-star`}
-                type="checkbox"
-                role="switch"
+                size="sm"
                 aria-label="仅星标"
                 aria-describedby={props.starDisabled ? `${label}-star-help` : undefined}
-                class="toggle toggle-sm toggle-primary shrink-0"
-                checked={props.star}
+                modelValue={props.star}
                 disabled={props.starDisabled}
-                onChange={event => props.onStar?.((event.target as HTMLInputElement).checked)}
+                onUpdate:modelValue={enabled => props.onStar?.(enabled)}
               />
             </div>
             {props.starDisabled && <p id={`${label}-star-help`} class="ui-text-muted pb-1 text-sm">清除标签筛选后可用</p>}
