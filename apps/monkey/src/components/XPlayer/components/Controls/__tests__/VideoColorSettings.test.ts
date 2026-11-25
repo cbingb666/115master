@@ -114,10 +114,6 @@ it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、
     for (const spec of Object.values(COLOR_GRADING_SPECS))
       expect(host.querySelector(`input[aria-label="${spec.name}"]`)).not.toBeNull()
 
-    const gradingFieldsets = host.querySelectorAll('fieldset')
-    expect(gradingFieldsets).toHaveLength(9)
-    expect(gradingFieldsets[gradingFieldsets.length - 1]!.classList.contains('last:odd:col-span-2')).toBe(true)
-
     const whitening = host.querySelector<HTMLInputElement>('input[aria-label="美白"]')
     expect(whitening).not.toBeNull()
     expect(whitening!.disabled).toBe(false)

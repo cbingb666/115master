@@ -130,7 +130,7 @@ export default defineComponent({
           </label>
           <div class="grid grid-cols-2 gap-x-3 gap-y-3">
             {gradingEntries.map(([key, spec]) => (
-              <fieldset key={key} class="m-0 min-w-0 p-0 last:odd:col-span-2">
+              <fieldset key={key} class="m-0 min-w-0 p-0">
                 <legend class="mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
                   {spec.name}
                   <span class="text-base-content/60 text-xs tabular-nums">{videoColor.grading[key]}</span>
