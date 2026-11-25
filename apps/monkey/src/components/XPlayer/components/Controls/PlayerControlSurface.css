@@ -186,12 +186,11 @@
 }
 
 /* 字幕管理使用一致的设置控件几何，保留图标按钮自身形状。 */
-.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use, .x-player-subtitle-seek) {
+.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use) {
   font-weight: 500;
 }
 
-.x-player-subtitle-surface
-  .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use, .x-player-subtitle-seek, .x-player-subtitle-import) {
+.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use, .x-player-subtitle-import) {
   border-radius: 0.5rem;
 }
 

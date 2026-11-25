@@ -56,7 +56,6 @@ const SubtitlePreview = defineComponent({
     const copyNotice = shallowRef<{ id: number, type: 'success' | 'error', content: string }>()
     let copyNoticeSequence = 0
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
-    const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
     const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
     const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
     const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : secondsToMilliseconds(props.currentTime))
@@ -285,7 +284,7 @@ const SubtitlePreview = defineComponent({
     }
 
     function seekLabel(time: string) {
-      return props.canSeek ? `${seekAction.value}到 ${time}` : undefined
+      return seekEnablesSubtitle.value ? `使用此字幕并从 ${time} 播放` : `从 ${time} 播放`
     }
 
     async function openSearch() {
@@ -615,7 +614,7 @@ const SubtitlePreview = defineComponent({
                             const current = isCurrentCue(cue)
                             const inGap = gapCue.value === cue
                             return (
-                              <li key={String(row.key)} ref={element => measureCue(element as HTMLElement | null)} data-index={row.index} aria-posinset={row.index + 1} aria-setsize={cues.value.length} class={['group absolute top-0 left-0 flex w-full items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none', current ? 'subtitle-preview-cue-current bg-primary/10 hover:bg-primary/15' : [inGap && 'subtitle-preview-cue-gap', row.index % 2 === 1 && 'bg-base-content/[0.03]', props.canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10']]} style={current ? { 'transform': `translateY(${row.start}px)`, '--subtitle-cue-progress': String(cueElapsedProgress(props.currentTime!, cue.startSeconds, cue.endSeconds)) } : inGap ? { 'transform': `translateY(${row.start}px)`, '--subtitle-gap-remaining': String(gapRemaining.value) } : { transform: `translateY(${row.start}px)` }} aria-current={current ? 'time' : undefined}>
+                              <li key={String(row.key)} ref={element => measureCue(element as HTMLElement | null)} data-index={row.index} aria-posinset={row.index + 1} aria-setsize={cues.value.length} class={['group/cue absolute top-0 left-0 flex w-full items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[var(--ui-ease-standard)] motion-reduce:transition-none', current ? 'subtitle-preview-cue-current bg-primary/10 hover:bg-primary/15' : [inGap && 'subtitle-preview-cue-gap', row.index % 2 === 1 && 'bg-base-content/[0.03]', props.canSeek && 'hover:bg-base-content/5 dark:hover:bg-base-content/10']]} style={current ? { 'transform': `translateY(${row.start}px)`, '--subtitle-cue-progress': String(cueElapsedProgress(props.currentTime!, cue.startSeconds, cue.endSeconds)) } : inGap ? { 'transform': `translateY(${row.start}px)`, '--subtitle-gap-remaining': String(gapRemaining.value) } : { transform: `translateY(${row.start}px)` }} aria-current={current ? 'time' : undefined}>
                                 <div class="min-w-0 flex-1 space-y-1.5">
                                   <span class="app-font-time ui-text-muted block text-xs [overflow-wrap:anywhere]">
                                     {cue.start}
@@ -632,7 +631,21 @@ const SubtitlePreview = defineComponent({
                                           : <span key={partIndex}>{part.text}</span>)}
                                   </span>
                                 </div>
-                                {props.canSeek && <Button size="sm" color="primary" variant="solid" class="x-player-subtitle-seek shrink-0 rounded-full group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0" aria-label={seekLabel(cue.start)} aria-disabled={props.seekDisabled} title={seekLabel(cue.start)} onClick={() => !props.seekDisabled && emit('seek', cue.startSeconds)}>跳转</Button>}
+                                {props.canSeek && (
+                                  <Button
+                                    size="sm"
+                                    shape="circle"
+                                    color="primary"
+                                    variant="solid"
+                                    class="pointer-events-none shrink-0 opacity-0 transition-opacity duration-150 ease-[var(--ui-ease-standard)] group-hover/cue:pointer-events-auto group-hover/cue:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 motion-reduce:transition-none"
+                                    aria-label={seekLabel(cue.start)}
+                                    aria-disabled={props.seekDisabled}
+                                    title={seekLabel(cue.start)}
+                                    onClick={() => !props.seekDisabled && emit('seek', cue.startSeconds)}
+                                  >
+                                    <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                                  </Button>
+                                )}
                                 {inGap && <span role="img" aria-label="播放位置，等待下一句" aria-current="time" class="subtitle-preview-cue-gap-track"><span class="subtitle-preview-cue-gap-fill" aria-hidden="true" /></span>}
                               </li>
                             )

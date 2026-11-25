@@ -263,22 +263,23 @@ it('仅在时间轴有当前台词或间隔位置时显示定位当前', async (
   }
 })
 
-it('仅点击跳转按钮请求跳转，操作名称说明是否会启用字幕', async () => {
+it('仅点击台词播放按钮请求播放，操作名称说明是否会启用字幕', async () => {
   const currentId = ref('zh')
+  const canSeek = ref(true)
   const seekDisabled = ref(false)
   const seek = vi.fn()
   const close = vi.fn()
   const host = document.createElement('div')
   document.body.append(host)
   const items = [{ id: 'zh', label: '简体中文', format: 'srt' }, { id: 'en', label: 'English', format: 'srt' }]
-  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\nHello'])
+  const load = async () => new Blob(['1\n00:00:01,000 --> 00:00:03,000\nHello\n\n2\n00:00:04,000 --> 00:00:06,000\nWorld'])
   app = createApp({
     render: () => h(SubtitlePreview, {
       items,
       previewId: 'en',
       currentId: currentId.value,
       canApply: true,
-      canSeek: true,
+      canSeek: canSeek.value,
       seekDisabled: seekDisabled.value,
       load,
       onSeek: seek,
@@ -287,42 +288,50 @@ it('仅点击跳转按钮请求跳转，操作名称说明是否会启用字幕'
     }),
   })
   app.mount(host)
-  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
   const line = [...host.querySelectorAll<HTMLElement>('li *')].find(element => element.textContent === 'Hello')!
   expect(line).toBeDefined()
   line.click()
   expect(seek).not.toHaveBeenCalled()
   expect(currentId.value).toBe('zh')
 
-  const time = host.querySelector<HTMLButtonElement>('li button')!
-  expect(time.textContent).toContain('跳转')
-  expect(time.getAttribute('aria-label')).toBe('使用并跳转到 00:00:01.000')
-  expect(time.title).toBe('使用并跳转到 00:00:01.000')
-  expect(host.textContent).not.toContain('选择台词以使用此字幕并跳转到对应时间。')
-  time.click()
-  expect(seek).toHaveBeenCalledWith(1)
+  const playButton = host.querySelector<HTMLButtonElement>('li button')!
+  expect(playButton.textContent?.trim()).toBe('')
+  expect(playButton.querySelector('svg')).not.toBeNull()
+  expect(playButton.getAttribute('aria-label')).toBe('使用此字幕并从 00:00:01.000 播放')
+  expect(playButton.title).toBe('使用此字幕并从 00:00:01.000 播放')
+  playButton.focus()
+  expect(document.activeElement).toBe(playButton)
+  playButton.click()
+  expect(seek).toHaveBeenCalledExactlyOnceWith(1)
   expect(currentId.value).toBe('zh')
-  expect(time.textContent).not.toContain('Hello')
   expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
   const apply = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === '使用此字幕')!
   apply.click()
   await nextTick()
   expect(currentId.value).toBe('en')
   expect(host.querySelector('h3')?.textContent?.trim()).toBe('English')
-  expect(time.textContent).toContain('跳转')
-  expect(time.textContent).not.toContain('使用并跳转')
-  expect(time.getAttribute('aria-label')).toBe('跳转到 00:00:01.000')
-  expect(time.title).toBe('跳转到 00:00:01.000')
-  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
+  expect(playButton.textContent?.trim()).toBe('')
+  expect(playButton.getAttribute('aria-label')).toBe('从 00:00:01.000 播放')
+  expect(playButton.title).toBe('从 00:00:01.000 播放')
 
   seekDisabled.value = true
   await nextTick()
-  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
+  expect(playButton.getAttribute('aria-disabled')).toBe('true')
+  playButton.click()
+  expect(seek).toHaveBeenCalledOnce()
   seekDisabled.value = false
+  await nextTick()
+
+  canSeek.value = false
+  await nextTick()
+  expect(host.querySelector('li button')).toBeNull()
+  canSeek.value = true
+  await nextTick()
+
   const rawTab = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === '显示原文')!
   rawTab.click()
   await nextTick()
-  expect(host.textContent).not.toContain('选择台词以跳转到对应时间。')
   expect(host.querySelector('aside')).not.toBeNull()
   expect(close).not.toHaveBeenCalled()
 })
@@ -345,7 +354,7 @@ it('播放器可返回字幕列表或单独关闭台词面板', async () => {
   })
   app.mount(host)
   await nextTick()
-  const returnButton = host.querySelector<HTMLButtonElement>('button[aria-label="返回字幕列表"]')
+  const returnButton = host.querySelector<HTMLButtonElement>('button[aria-label="返回"]')
   expect(returnButton).not.toBeNull()
   returnButton!.click()
   expect(back).toHaveBeenCalledOnce()

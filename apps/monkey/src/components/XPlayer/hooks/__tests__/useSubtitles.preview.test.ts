@@ -202,6 +202,7 @@ describe('字幕侧栏', () => {
     await seek
     expect(subtitles.current.value?.id).toBe('zh')
     expect(core.seek).not.toHaveBeenCalled()
+    expect(core.play).not.toHaveBeenCalled()
     expect(subtitles.previewSeeking.value).toBe(false)
   })
 
@@ -296,20 +297,28 @@ describe('字幕预览', () => {
     await expect(subtitles.loadPreview('missing', signal)).rejects.toThrow('字幕不存在')
   })
 
-  it.each([true, false])('跳到字幕的毫秒位置时自动使用这份字幕，并保留原暂停状态：%s', async (paused) => {
+  it.each([true, false])('点击时间轴台词时按顺序启用字幕、跳转到起点并开始播放，初始暂停：%s', async (paused) => {
     const { subtitles, core, onSubtitleChange } = await preview(paused)
     await subtitles.seekPreview(15.125)
-    expect(core.seek).toHaveBeenCalledWith(15.125)
+    expect(core.seek).toHaveBeenCalledExactlyOnceWith(15.125)
+    expect(core.play).toHaveBeenCalledOnce()
+    expect(onSubtitleChange.mock.invocationCallOrder[0]).toBeLessThan(core.seek.mock.invocationCallOrder[0]!)
+    expect(core.seek.mock.invocationCallOrder[0]).toBeLessThan(core.play.mock.invocationCallOrder[0]!)
     expect(core.currentTime).toBe(15.125)
-    expect(core.paused).toBe(paused)
-    expect(core.play).not.toHaveBeenCalled()
+    expect(core.paused).toBe(false)
     expect(core.pause).not.toHaveBeenCalled()
     expect(subtitles.current.value?.id).toBe('en')
     expect(subtitles.previewId.value).toBe('en')
     expect(onSubtitleChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'en' }))
     expect(subtitles.previewSeeking.value).toBe(false)
+
+    core.paused = true
     await subtitles.seekPreview(16)
     expect(onSubtitleChange).toHaveBeenCalledOnce()
+    expect(core.seek).toHaveBeenLastCalledWith(16)
+    expect(core.play).toHaveBeenCalledTimes(2)
+    expect(core.seek.mock.invocationCallOrder[1]).toBeLessThan(core.play.mock.invocationCallOrder[1]!)
+    expect(core.paused).toBe(false)
   })
 
   it('字幕关闭时点击时间轴可启用字幕，并按这份字幕的偏移跳转', async () => {
@@ -336,11 +345,13 @@ describe('字幕预览', () => {
     expect(subtitles.loadError.value).toBeTruthy()
     expect(core.currentTime).toBe(42)
     expect(core.seek).not.toHaveBeenCalled()
+    expect(core.play).not.toHaveBeenCalled()
     expect(subtitles.previewSeeking.value).toBe(false)
     list.value = [chinese, english]
     await subtitles.seekPreview(10)
     expect(subtitles.current.value?.id).toBe('en')
     expect(core.currentTime).toBe(10)
+    expect(core.play).toHaveBeenCalledOnce()
   })
 
   it.each(['close', 'preview', 'source', 'core', 'selection', 'dispose'] as const)('时间轴字幕准备期间%s会取消启用与跳转，忽略迟到结果', async (action) => {
@@ -364,6 +375,7 @@ describe('字幕预览', () => {
     text.resolve('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello')
     await request
     expect(core.seek).not.toHaveBeenCalled()
+    expect(core.play).not.toHaveBeenCalled()
     expect(subtitles.current.value?.id ?? null).toBe(action === 'dispose' ? null : 'zh')
     expect(subtitles.pending.value).toBeNull()
     expect(subtitles.previewSeeking.value).toBe(false)
@@ -458,7 +470,7 @@ describe('字幕预览', () => {
     pending.reject(error)
     await request
     expect(core.loadError).toBeUndefined()
-    expect(subtitles.warning.value).toEqual({ kind: 'seek', message: '无法跳转到这句字幕', cause: error })
+    expect(subtitles.warning.value).toEqual({ kind: 'seek', message: '无法从这句字幕开始播放', cause: error })
     expect(subtitles.previewId.value).toBe('en')
   })
 
@@ -485,19 +497,24 @@ describe('字幕预览', () => {
     core.seek.mockRejectedValueOnce(error)
     await subtitles.seekPreview(10)
     expect(core.loadError).toBeUndefined()
+    expect(core.play).not.toHaveBeenCalled()
     expect(subtitles.warning.value?.cause).toBe(error)
-    expect(logger.error).toHaveBeenCalledWith('字幕跳转失败')
+    expect(logger.error).toHaveBeenCalledWith('字幕时间轴播放失败')
     expect(subtitles.previewSeeking.value).toBe(false)
     await subtitles.seekPreview(20)
     expect(core.currentTime).toBe(20)
+    expect(core.play).toHaveBeenCalledOnce()
     expect(subtitles.warning.value).toBeUndefined()
   })
 
-  it.each(['preview', 'source', 'core'] as const)('旧跳转完成后不暂停已经变化的会话：%s', async (change) => {
+  it.each(['preview', 'source', 'core', 'search', 'selection'] as const)('旧跳转完成后不播放已经变化的会话：%s', async (change) => {
     const { subtitles, core, ctx, source } = await preview(true)
     const pending = deferred()
     core.seek.mockReturnValueOnce(pending.promise)
-    const request = subtitles.seekPreview(10)
+    const active = ref(true)
+    const request = change === 'search'
+      ? subtitles.seekPreview(10, { subtitle: { ...english, id: 'search-stale' }, isCurrent: () => active.value })
+      : subtitles.seekPreview(10)
     await vi.waitFor(() => expect(core.seek).toHaveBeenCalledOnce())
     if (change === 'preview') {
       subtitles.closePreview()
@@ -506,13 +523,21 @@ describe('字幕预览', () => {
     else if (change === 'source') {
       source.value = { name: '其他画质', url: '/other.mp4', type: 'auto', extension: 'mp4', quality: 100 }
     }
+    else if (change === 'search') {
+      active.value = false
+    }
+    else if (change === 'selection') {
+      await subtitles.change(chinese)
+    }
     else {
-      ctx.playerCore.value = { ...core } as unknown as NonNullable<PlayerContext['playerCore']['value']>
+      ctx.playerCore.value = { ...core, play: vi.fn(async () => {}) } as unknown as NonNullable<PlayerContext['playerCore']['value']>
       await nextTick()
     }
     pending.resolve()
     await request
+    expect(core.play).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
+    expect(core.paused).toBe(true)
   })
 
   it('换片后旧跳转的失败与结束不能覆盖新预览的等待状态或错误', async () => {
@@ -524,7 +549,16 @@ describe('字幕预览', () => {
     sources.value = [{ name: '下一集', url: '/next.mp4', type: 'auto', extension: 'mp4', quality: 100 }]
     list.value = [english]
     const newPending = deferred()
-    const nextCore = { ...core, paused: false, loadError: undefined as unknown, seek: vi.fn(() => newPending.promise), pause: vi.fn() }
+    const nextCore = {
+      ...core,
+      paused: true,
+      loadError: undefined as unknown,
+      seek: vi.fn(() => newPending.promise),
+      play: vi.fn(async () => {
+        nextCore.paused = false
+      }),
+      pause: vi.fn(),
+    }
     ctx.playerCore.value = nextCore as unknown as NonNullable<PlayerContext['playerCore']['value']>
     await nextTick()
     subtitles.openPreview(english)
@@ -537,15 +571,18 @@ describe('字幕预览', () => {
     expect(nextCore.loadError).toBeUndefined()
     expect(subtitles.warning.value).toBeUndefined()
     expect(logger.error).not.toHaveBeenCalled()
+    expect(core.play).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
     expect(nextCore.pause).not.toHaveBeenCalled()
     expect(subtitles.previewId.value).toBe('en')
     newPending.resolve()
     await newRequest
+    expect(nextCore.play).toHaveBeenCalledOnce()
+    expect(nextCore.paused).toBe(false)
     expect(subtitles.previewSeeking.value).toBe(false)
   })
 
-  it.each(['resolve', 'reject'] as const)('播放器离开后，未结束的跳转不能再暂停或显示错误：%s', async (outcome) => {
+  it.each(['resolve', 'reject'] as const)('播放器离开后，未结束的跳转不能再播放或显示错误：%s', async (outcome) => {
     const { subtitles, core, scope, logger } = await preview(true)
     const pending = deferred()
     core.seek.mockReturnValueOnce(pending.promise)
@@ -559,7 +596,9 @@ describe('字幕预览', () => {
     else
       pending.reject(new Error('disposed seek failed'))
     await request
+    expect(core.play).not.toHaveBeenCalled()
     expect(core.pause).not.toHaveBeenCalled()
+    expect(core.paused).toBe(true)
     expect(core.loadError).toBeUndefined()
     expect(logger.error).not.toHaveBeenCalled()
     expect(subtitles.previewSeeking.value).toBe(false)

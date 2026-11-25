@@ -134,13 +134,16 @@ export function useSubtitles(ctx: PlayerContext) {
       if (!isCurrent() || !core.canplay || !Number.isFinite(core.duration) || core.duration <= 0)
         return
       await core.seek(Math.max(0, Math.min(time + getDelay(subtitle.id), core.duration)))
+      if (!isCurrent() || seekRequest !== request || current.value?.id !== subtitle.id || !core.canplay)
+        return
+      await core.play()
       if (isCurrent() && warning.value?.kind === 'seek')
         warning.value = undefined
     }
     catch (error) {
       if (isCurrent()) {
-        warning.value = { kind: 'seek', message: '无法跳转到这句字幕', cause: error }
-        ctx.logger.error('字幕跳转失败')
+        warning.value = { kind: 'seek', message: '无法从这句字幕开始播放', cause: error }
+        ctx.logger.error('字幕时间轴播放失败')
       }
     }
     finally {
