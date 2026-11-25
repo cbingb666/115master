@@ -454,3 +454,71 @@ it.each([
   await vi.runAllTimersAsync()
   expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:subtitle-download')
 })
+
+it('字幕内容头部的复制图标跟随当前预览字幕', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const previewId = ref('track-b')
+  const currentId = ref<string | null>('track-a')
+  const items = [
+    { id: 'track-a', label: 'A.srt', format: 'srt', downloadUrl: 'https://example.com/a.srt?token=1' },
+    { id: 'track-b', label: 'B.srt', format: 'srt', downloadUrl: 'http://example.com/b.srt?token=2&lang=zh' },
+    { id: 'track-no-url', label: 'Local.srt', format: 'srt' },
+  ]
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items,
+      previewId: previewId.value,
+      currentId: currentId.value,
+      canApply: true,
+      canReturn: true,
+      load: async () => new Blob(['1\n00:00:01,000 --> 00:00:02,000\n台词']),
+    }, {
+      actions: () => h('button', { 'type': 'button', 'aria-label': '设置', 'title': '设置' }),
+    }),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const header = host.querySelector('header')!
+  const copyButton = () => header.querySelector<HTMLButtonElement>('button[aria-label="复制下载链接"]')
+  expect(copyButton()).not.toBeNull()
+  expect(copyButton()!.title).toBe('复制下载链接')
+  expect(copyButton()!.textContent?.trim()).toBe('')
+  expect(header.querySelector('button[aria-label="设置"]')).not.toBeNull()
+
+  copyButton()!.click()
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('http://example.com/b.srt?token=2&lang=zh'))
+  await vi.waitFor(() => expect(host.textContent).toContain('已复制下载链接'))
+
+  previewId.value = 'track-a'
+  await nextTick()
+  copyButton()!.click()
+  await vi.waitFor(() => expect(writeText).toHaveBeenLastCalledWith('https://example.com/a.srt?token=1'))
+
+  previewId.value = 'track-no-url'
+  await nextTick()
+  expect(copyButton()).toBeNull()
+})
+
+it('复制下载链接失败时提示错误且不破坏预览面板', async () => {
+  vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'a', label: '示例字幕.srt', format: 'srt', downloadUrl: 'https://example.com/sub.srt?k=v' }],
+      previewId: 'a',
+      canApply: true,
+      load: async () => new Blob(['1\n00:00:01,000 --> 00:00:02,000\n正常显示']),
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.textContent).toContain('正常显示'))
+
+  host.querySelector<HTMLButtonElement>('header button[aria-label="复制下载链接"]')!.click()
+  await vi.waitFor(() => expect(host.textContent).toContain('复制失败，请重试'))
+  expect(host.textContent).toContain('正常显示')
+})

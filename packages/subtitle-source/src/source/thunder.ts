@@ -44,6 +44,8 @@ export interface ProcessedThunder {
   title: string
   extraName: string
   score: number
+  /** 原始字幕文件下载地址 */
+  downloadUrl: string
 }
 
 /**
@@ -86,6 +88,7 @@ export class Thunder {
             extraName: item.extra_name,
             score: item.score,
             format: item.ext,
+            downloadUrl: item.url,
           }
         }
         catch {

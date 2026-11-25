@@ -450,3 +450,72 @@ describe('主动在线搜索', () => {
     expect(mocks.thunder).not.toHaveBeenCalled()
   })
 })
+
+describe('原始字幕下载地址元数据', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('115 自动匹配的内嵌与上传字幕保留升级前的原始 HTTP(S) 地址和查询参数，绝不暴露 blob:', async () => {
+    vi.stubGlobal('location', new URL('http://localhost:5261'))
+    const builtInOriginal = 'http://cdn.example.com:80/builtin.srt?token=abc&lang=zh'
+    const uploadOriginal = 'https://cdn.example.com/upload.ass?sig=xyz%2B1'
+    mocks.movies.mockResolvedValue({
+      data: {
+        list: [
+          { sid: 'built-in', title: 'built-in.srt', type: 'srt', url: builtInOriginal },
+          { file_id: 'upload', title: 'upload.ass', type: 'ass', url: uploadOriginal },
+          { file_id: 'blob-sub', title: 'local.srt', type: 'srt', url: 'blob:http://localhost:5261/local-only' },
+        ],
+      },
+    })
+    mocks.get.mockImplementation(async () => {
+      const response = new Response('subtitle')
+      Object.defineProperty(response, 'url', { value: 'https://redirected.example.com/final.srt' })
+      return response
+    })
+    const subtitles = useDataSubtitles()
+
+    await subtitles.execute(0, 'sample-pickcode')
+
+    expect(mocks.get).toHaveBeenCalledWith('https://cdn.example.com/builtin.srt?token=abc&lang=zh')
+    const builtIn = subtitles.state.value.find(item => item.id === 'built-in')
+    const upload = subtitles.state.value.find(item => item.id === 'upload')
+    const blobSub = subtitles.state.value.find(item => item.id === 'blob-sub')
+    expect(builtIn?.url).toBe('https://cdn.example.com/builtin.srt?token=abc&lang=zh')
+    expect(builtIn?.downloadUrl).toBe(builtInOriginal)
+    expect(upload?.downloadUrl).toBe(uploadOriginal)
+    expect(blobSub?.url).toBe('blob:http://localhost:5261/local-only')
+    expect(blobSub?.downloadUrl).toBeUndefined()
+  })
+
+  it('保留在线搜索和缓存中的下载地址，旧缓存缺少地址时仍可用', async () => {
+    const catUrl = 'https://www.subtitlecat.com/subs/fresh-zh.srt?dl=1'
+    const thunderUrl = 'https://thunder.example.com/track.srt?auth=99'
+    mocks.cat.mockResolvedValueOnce([{ ...subtitle('cat-fresh'), targetLanguage: 'zh-CN', downloadUrl: catUrl }])
+    mocks.thunder.mockResolvedValueOnce([
+      { ...subtitle('thunder-ok'), downloadUrl: thunderUrl },
+      { ...subtitle('thunder-blob'), downloadUrl: 'blob:https://example.com/ignored' },
+    ])
+
+    const fresh = await searchOnlineSubtitles('movie', new AbortController().signal)
+
+    expect(fresh.subtitles.find(item => item.id === 'cat-fresh')?.downloadUrl).toBe(catUrl)
+    expect(fresh.subtitles.find(item => item.id === 'thunder-ok')?.downloadUrl).toBe(thunderUrl)
+    expect(fresh.subtitles.find(item => item.id === 'thunder-blob')?.downloadUrl).toBeUndefined()
+    expect(mocks.save).toHaveBeenCalledWith('movie', 'zh-CN', [expect.objectContaining({ id: 'cat-fresh', downloadUrl: catUrl })])
+
+    mocks.cat.mockClear()
+    mocks.cache.mockResolvedValueOnce([
+      { ...subtitle('cat-cached-new'), targetLanguage: 'zh-CN', downloadUrl: 'https://www.subtitlecat.com/subs/cached.srt?v=2' },
+      { ...subtitle('cat-cached-legacy'), targetLanguage: 'zh-CN' },
+    ])
+    mocks.thunder.mockResolvedValueOnce([])
+
+    const cached = await searchOnlineSubtitles('movie', new AbortController().signal)
+
+    expect(mocks.cat).not.toHaveBeenCalled()
+    expect(cached.subtitles.find(item => item.id === 'cat-cached-new')?.downloadUrl).toBe('https://www.subtitlecat.com/subs/cached.srt?v=2')
+    const legacy = cached.subtitles.find(item => item.id === 'cat-cached-legacy')
+    expect(legacy).toBeDefined()
+    expect(legacy?.downloadUrl).toBeUndefined()
+  })
+})

@@ -342,3 +342,27 @@ it('reports an unavailable search page instead of treating it as no matches', as
   const cat = new SubtitleCat({ request: createMockRequest(vi.fn().mockResolvedValue(new Response('unavailable', { status: 503 }))) })
   await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow()
 })
+
+it('retains the resolved subtitle file URL with its query string', async () => {
+  const get = vi.fn<IRequest['get']>(async (url) => {
+    if (url.includes('/index.php?search=')) {
+      return new Response(createSearchHtml([
+        { title: 'Example movie', href: '/subs/example.html', downloads: 42, comment: 'up', originLanguage: 'en' },
+      ]))
+    }
+    if (url === 'https://www.subtitlecat.com/subs/example.html')
+      return new Response(createDownloadHtml('zh-CN', 'example-zh.srt?token=abc&v=2'))
+    if (url === 'https://www.subtitlecat.com/subs/example-zh.srt?token=abc&v=2') {
+      const response = new Response('1\n00:00:01,000 --> 00:00:02,000\n你好\n')
+      Object.defineProperty(response, 'url', { value: 'https://cdn.redirected.example/final.srt' })
+      return response
+    }
+    throw new Error(`unexpected url: ${url}`)
+  })
+  const cat = new SubtitleCat({ request: createMockRequest(get) })
+
+  const result = await cat.fetchSubtitle('Example movie', 'zh-CN')
+
+  expect(result).toHaveLength(1)
+  expect(result[0].downloadUrl).toBe('https://www.subtitlecat.com/subs/example-zh.srt?token=abc&v=2')
+})

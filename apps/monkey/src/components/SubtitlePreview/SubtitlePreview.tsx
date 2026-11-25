@@ -9,6 +9,7 @@ import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FileName from '@/components/FileName'
 import MediaPanelHeader from '@/components/MediaPanelHeader'
+import { Toast } from '@/components/Toast'
 import { I, Icon } from '@/icons'
 import { secondsToMilliseconds } from '@/utils/timebase'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
@@ -48,6 +49,8 @@ const SubtitlePreview = defineComponent({
   }>,
   setup(props, { emit, expose, slots }) {
     const item = computed(() => props.items.find(entry => entry.id === props.previewId))
+    const copyNotice = shallowRef<{ id: number, type: 'success' | 'error', content: string }>()
+    let copyNoticeSequence = 0
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
     const seekAction = computed(() => seekEnablesSubtitle.value ? '使用并跳转' : '跳转')
     const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
@@ -419,9 +422,19 @@ const SubtitlePreview = defineComponent({
       setTimeout(() => URL.revokeObjectURL(href), 1000)
     }
 
+    async function copyDownloadUrl(downloadUrl: string) {
+      try {
+        await navigator.clipboard.writeText(downloadUrl)
+        copyNotice.value = { id: ++copyNoticeSequence, type: 'success', content: '已复制下载链接' }
+      }
+      catch {
+        copyNotice.value = { id: ++copyNoticeSequence, type: 'error', content: '复制失败，请重试' }
+      }
+    }
+
     return () => (
       <aside
-        class="ui-surface-panel flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
+        class="ui-surface-panel relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
         aria-label="字幕预览"
         onCompositionstartCapture={() => { composing = true }}
         onCompositionendCapture={() => { composing = false }}
@@ -436,7 +449,29 @@ const SubtitlePreview = defineComponent({
           backLabel={props.backLabel}
           onBack={() => emit('back')}
           onClose={() => emit('close')}
-          v-slots={{ actions: slots.actions }}
+          v-slots={{
+            actions: () => {
+              const downloadUrl = item.value?.downloadUrl
+              return (
+                <>
+                  {downloadUrl && (
+                    <Button
+                      size="sm"
+                      shape="square"
+                      variant="ghost"
+                      class="ui-text-muted shrink-0"
+                      aria-label="复制下载链接"
+                      title="复制下载链接"
+                      onClick={() => copyDownloadUrl(downloadUrl)}
+                    >
+                      <Icon name={I.COPY} size="sm" aria-hidden="true" />
+                    </Button>
+                  )}
+                  {slots.actions?.()}
+                </>
+              )
+            },
+          }}
         />
         {item.value && (
           <div class="shrink-0 space-y-2 px-4 py-3">
@@ -551,6 +586,19 @@ const SubtitlePreview = defineComponent({
           </Button>
           {props.canApply && <Button size="sm" color="primary" variant="solid" class="rounded-lg" disabled={!blob.value || loading.value || !!error.value || !text.value.trim()} aria-disabled={props.applyPending || props.currentId === props.previewId} aria-busy={props.applyPending} onClick={apply}>{props.applyPending ? '正在启用…' : props.currentId === props.previewId ? '使用中' : props.applyError ? '重试启用' : '使用此字幕'}</Button>}
         </footer>
+        <div role="status" class="ui-z-toast pointer-events-none absolute top-16 right-4 max-w-[calc(100%-2rem)]">
+          {copyNotice.value && (
+            <Toast
+              key={copyNotice.value.id}
+              id={String(copyNotice.value.id)}
+              type={copyNotice.value.type}
+              content={copyNotice.value.content}
+              closable={false}
+              compact
+              onClose={() => copyNotice.value = undefined}
+            />
+          )}
+        </div>
       </aside>
     )
   },

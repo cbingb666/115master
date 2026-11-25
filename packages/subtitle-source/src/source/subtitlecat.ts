@@ -144,13 +144,16 @@ export class SubtitleCat {
     if (!url)
       return undefined
 
-    const blob = await this.getSubtitleBlob(new URL(url, detailUrl).href, signal)
+    const resolvedUrl = new URL(url, detailUrl)
+    const downloadUrl = resolvedUrl.href
+    const blob = await this.getSubtitleBlob(downloadUrl, signal)
 
     return {
       ...item,
       id: md5(JSON.stringify(item)),
       raw: blob,
       format: 'srt',
+      ...((resolvedUrl.protocol === 'http:' || resolvedUrl.protocol === 'https:') && { downloadUrl }),
     } satisfies ProcessedSubtitle
   }
 

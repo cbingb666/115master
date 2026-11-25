@@ -47,7 +47,18 @@ function subtitleLabel(title: string, format: string) {
   return format && title.toLowerCase().endsWith(extension) ? title.slice(0, -extension.length) : title
 }
 
+function resolveNetworkDownloadUrl(value: string | undefined): string | undefined {
+  if (!value)
+    return undefined
+  const trimmed = value.trim()
+  if (!trimmed || !URL.canParse(trimmed))
+    return undefined
+  const url = new URL(trimmed)
+  return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : undefined
+}
+
 function toSubtitle(subtitle: ProcessedSubtitle): Subtitle {
+  const downloadUrl = resolveNetworkDownloadUrl(subtitle.downloadUrl)
   return {
     id: subtitle.id,
     label: subtitle.title,
@@ -56,6 +67,7 @@ function toSubtitle(subtitle: ProcessedSubtitle): Subtitle {
     raw: subtitle.raw,
     format: subtitle.format,
     kind: 'subtitles' as const,
+    ...(downloadUrl && { downloadUrl }),
   }
 }
 
@@ -89,15 +101,19 @@ async function getFromThunder(filename: string, signal?: AbortSignal): Promise<S
   }
   let downloadFailed = false
   const res = await thunder.fetchSubtitle(filename, { signal, onDownloadError: () => downloadFailed = true })
-  const result = await collectSubtitles(res.map(subtitle => ({
-    id: subtitle.id,
-    label: subtitleLabel(subtitle.title, subtitle.format),
-    srclang: 'zh-CN',
-    source: 'Thunder',
-    raw: subtitle.raw,
-    format: subtitle.format,
-    kind: 'subtitles' as const,
-  } satisfies Subtitle)))
+  const result = await collectSubtitles(res.map((subtitle) => {
+    const downloadUrl = resolveNetworkDownloadUrl(subtitle.downloadUrl)
+    return {
+      id: subtitle.id,
+      label: subtitleLabel(subtitle.title, subtitle.format),
+      srclang: 'zh-CN',
+      source: 'Thunder',
+      raw: subtitle.raw,
+      format: subtitle.format,
+      kind: 'subtitles' as const,
+      ...(downloadUrl && { downloadUrl }),
+    } satisfies Subtitle
+  }))
   result.failed ||= downloadFailed
   return result
 }
@@ -121,6 +137,7 @@ export function useDataSubtitles() {
     return collectSubtitles(
       res.data.list.map(async (subtitle) => {
         const url = parseResourceUrl(subtitle.url)
+        const downloadUrl = url.protocol === 'http:' || url.protocol === 'https:' ? subtitle.url : undefined
         if (url.protocol === 'http:' && url.origin !== globalThis.location?.origin)
           url.protocol = 'https:'
         const isUpload = !!subtitle.file_id
@@ -130,6 +147,7 @@ export function useDataSubtitles() {
         return {
           id: isUpload ? subtitle.file_id : subtitle.sid,
           url: url.href,
+          ...(downloadUrl && { downloadUrl }),
           raw: blob,
           label: subtitleLabel(subtitle.title, subtitle.type),
           source: isUpload ? 'Upload' : 'Built-in',

@@ -25,6 +25,7 @@ afterEach(() => {
   app?.unmount()
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   delete (HTMLElement.prototype as unknown as { scrollTo?: unknown }).scrollTo
 })
 
@@ -124,4 +125,29 @@ it('查看 B 时不显示 A 的启用等待或迟到失败，并能从 A 的结�
   await vi.waitFor(() => expect(ctx.subtitles.current.value?.id).toBe('A'))
   expect(row.querySelector('[role="alert"]')).toBeNull()
   expect(document.activeElement).toBe(button('使用 A'))
+})
+
+it('在线搜索预览未应用字幕时复制当前预览项下载地址，无地址时隐藏按钮', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const playing: Subtitle = { ...subtitle('原字幕'), downloadUrl: 'https://example.com/playing.srt' }
+  const withUrl: Subtitle = { ...subtitle('A'), downloadUrl: 'https://example.com/search-a.srt?token=abc' }
+  const withoutUrl: Subtitle = subtitle('B')
+  const { host, ctx, button, submit } = mount(async () => ({ subtitles: [withUrl, withoutUrl], failedSources: [] }))
+  await ctx.subtitles.change(playing)
+  await submit('movie')
+
+  button('查看 A').click()
+  await vi.waitFor(() => expect(host.textContent).toContain('A 的台词'))
+  const copy = host.querySelector<HTMLButtonElement>('header button[aria-label="复制下载链接"]')
+  expect(copy).not.toBeNull()
+  copy!.click()
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('https://example.com/search-a.srt?token=abc'))
+  expect(ctx.subtitles.current.value?.id).toBe('原字幕')
+
+  button('返回搜索结果').click()
+  await nextTick()
+  button('查看 B').click()
+  await vi.waitFor(() => expect(host.textContent).toContain('B 的台词'))
+  expect(host.querySelector('header button[aria-label="复制下载链接"]')).toBeNull()
 })

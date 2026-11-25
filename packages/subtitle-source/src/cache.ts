@@ -11,4 +11,6 @@ export interface ProcessedSubtitle {
   comment: 1 | -1 | 0
   originLanguage: string
   targetLanguage: string
+  /** 原始字幕文件下载地址；旧缓存可能缺省 */
+  downloadUrl?: string
 }

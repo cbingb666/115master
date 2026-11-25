@@ -210,3 +210,25 @@ it('reports download failures while keeping available subtitles and forwards can
   expect(onDownloadError).toHaveBeenCalledOnce()
   expect(get.mock.calls.every(([, options]) => options?.signal === signal)).toBe(true)
 })
+
+it('retains original item.url as downloadUrl including query string and ignores redirect response URL', async () => {
+  const originalUrl = 'https://subtitle.example.com/tracks/demo.srt?auth=xyz&t=123'
+  const get = vi.fn<IRequest['get']>(async (url) => {
+    if (url.includes('/oracle/subtitle')) {
+      return new Response(JSON.stringify({
+        code: 0,
+        result: 'ok',
+        data: [{ gcid: 'a', cid: '1', url: originalUrl, name: 'movie.srt', ext: 'srt', extra_name: '', score: 10 }],
+      }))
+    }
+    const response = new Response('subtitle')
+    Object.defineProperty(response, 'url', { value: 'https://cdn.redirected.example/other.srt' })
+    return response
+  })
+  const thunder = new Thunder({ request: createMockRequest(get) })
+
+  const result = await thunder.fetchSubtitle('movie')
+
+  expect(result).toHaveLength(1)
+  expect(result[0].downloadUrl).toBe(originalUrl)
+})
