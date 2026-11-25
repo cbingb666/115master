@@ -165,45 +165,58 @@ it.each([
     rate,
   }, 'active')
 
-  expect(row?.textContent).toContain('下载中')
+  expect(row?.textContent).toContain('进行中')
   expect(row?.querySelector('progress')?.value ?? null).toBe(value)
   expect(row?.textContent).toContain(value === null ? '进度暂不可用' : `${value}%`)
   expect(row?.textContent).toContain(speed)
 })
 
+it('shows active status without a progress bar while looking for sources', () => {
+  const row = mountTask({ ...sampleTask, status: 4, move: 0, displayStatus: null }, 'active')
+
+  expect(row?.textContent).toContain('进行中')
+  expect(row?.querySelector('progress')).toBeNull()
+})
+
 it.each([
   { status: 1, displayStatus: 'failed', message: '失败', retry: true },
   { status: 1, displayStatus: 'forbidden', message: '失败', retry: true },
-  { status: 2, displayStatus: 'downloading', message: '待确认', retry: false },
+  { status: 2, displayStatus: 'downloading', message: null, retry: false },
 ])('shows $message for status $status with display status $displayStatus', ({ status, displayStatus, message, retry }) => {
   const row = mountTask({ ...sampleTask, status, displayStatus, displayPercent: 35, move: 1 }, 'all')
 
-  expect(row?.textContent).toContain(message)
+  if (message === null) {
+    expect(row?.querySelector('[data-task-status-tone]')).toBeNull()
+    expect(row?.textContent).not.toMatch(/进行中|已完成|失败|待确认/)
+  }
+  else {
+    expect(row?.textContent).toContain(message)
+  }
   expect(row?.querySelector('progress')).toBeNull()
   expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
 })
 
 it.each([
-  { move: 1, message: '完成', retry: false },
-  { move: 0, message: '转存待确认', retry: false },
-  { move: 2, message: '部分转存', retry: false },
-  { move: null, message: '转存待确认', retry: false },
-  { move: 9, message: '转存待确认', retry: false },
+  { move: 1, message: '已完成', retry: false },
+  { move: 0, message: '进行中', retry: false },
+  { move: 2, message: '已完成', retry: false },
+  { move: null, message: '进行中', retry: false },
+  { move: 9, message: '进行中', retry: false },
   { move: -1, message: '网盘空间不足', retry: true },
 ])('handles the save result $move after the download stage ends', async ({ move, message, retry }) => {
   const row = mountTask({ ...sampleTask, status: 2, move, displayStatus: 'finished', displayPercent: 100 }, 'completed')
 
   expect((move === -1 ? await openFailure() : row)?.textContent).toContain(message)
-  expect(row?.textContent?.includes('完成')).toBe(move === 1)
+  expect(row?.textContent?.includes('已完成')).toBe(move === 1 || move === 2)
   expect(!!queryByRole(document.body, 'button', { name: '重试' })).toBe(retry)
   expect(row?.querySelector('progress')).toBeNull()
   expect(row?.textContent?.includes('部分转存')).toBe(move === 2)
 })
 
 it.each([
-  { status: 1, move: 0, displayStatus: 'downloading', message: '下载中', tone: 'primary', tag: 'SPAN' },
-  { status: 2, move: 1, displayStatus: 'finished', message: '完成', tone: 'success', tag: 'SPAN' },
-  { status: 2, move: 2, displayStatus: 'finished', message: '部分转存', tone: 'warning', tag: 'SPAN' },
+  { status: 1, move: 0, displayStatus: 'downloading', message: '进行中', tone: 'primary', tag: 'SPAN' },
+  { status: 2, move: 1, displayStatus: 'finished', message: '已完成', tone: 'success', tag: 'SPAN' },
+  { status: 2, move: 2, displayStatus: 'finished', message: '已完成', tone: 'success', tag: 'SPAN' },
   { status: -1, move: 0, displayStatus: 'failed', message: '失败', tone: 'error', tag: 'BUTTON' },
 ])('shows $message with a unified $tone status badge and a separate action menu', ({ status, move, displayStatus, message, tone, tag }) => {
   const row = mountTask({ ...sampleTask, status, move, displayStatus }, 'all')

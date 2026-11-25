@@ -29,26 +29,28 @@ const emptyDescriptions = {
   failed: '暂无失败任务',
 } satisfies Record<OfflineCategory, string>
 
-function label(task: OfflineTask, state: ReturnType<typeof category>) {
-  if (state === 'failed')
-    return '失败'
-  if (state === 'unknown')
-    return '待确认'
-  if (state === 'pending-save')
-    return task.move === 2 ? '部分转存' : '转存待确认'
-  if (state === 'completed')
-    return '完成'
-  return task.status === 4 ? '寻找资源' : '下载中'
+const statusLabels = {
+  active: '进行中',
+  completed: '已完成',
+  failed: '失败',
+} as const
+
+type DisplayState = keyof typeof statusLabels
+
+const statusTones: Record<DisplayState, TaskStatusTone> = {
+  active: 'primary',
+  completed: 'success',
+  failed: 'error',
 }
 
-function statusTone(state: ReturnType<typeof category>): TaskStatusTone {
+function displayState(task: OfflineTask, state: ReturnType<typeof category>): DisplayState | null {
   if (state === 'failed')
-    return 'error'
-  if (state === 'active')
-    return 'primary'
-  if (state === 'completed')
-    return 'success'
-  return 'warning'
+    return 'failed'
+  if (state === 'completed' || (state === 'pending-save' && task.move === 2))
+    return 'completed'
+  if (state === 'active' || state === 'pending-save')
+    return 'active'
+  return null
 }
 
 function failureReason(task: OfflineTask) {
@@ -282,6 +284,7 @@ const OfflineTaskPanel = defineComponent({
       const folder = directory ? locations.folders.get(directory) : undefined
       const added = addedTime(task.addedAt)
       const state = category(task)
+      const display = displayState(task, state)
       const progress = task.displayPercent ?? task.percent
       return (
         <article key={task.hash} class={[listRowBackground, 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={task.name}>
@@ -295,12 +298,14 @@ const OfflineTaskPanel = defineComponent({
                   </Button>
                 </Tooltip>
               )}
-              <TaskStatusBadge
-                tone={statusTone(state)}
-                onClick={state === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
-              >
-                {label(task, state)}
-              </TaskStatusBadge>
+              {display && (
+                <TaskStatusBadge
+                  tone={statusTones[display]}
+                  onClick={display === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
+                >
+                  {statusLabels[display]}
+                </TaskStatusBadge>
+              )}
               <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
                 <Icon name={I.MORE} size="sm" aria-hidden="true" />
               </Button>
@@ -316,8 +321,9 @@ const OfflineTaskPanel = defineComponent({
                 </div>
               </div>
             )}
-            {state === 'failed' && task.move === 2 && <p class="ui-text-muted">{task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}</p>}
-            {state === 'pending-save' && task.move === 2 && !!task.moveCount && <p class="ui-text-muted">{`已转存 ${task.moveCount} 个文件`}</p>}
+            {task.move === 2 && (state === 'failed' || state === 'pending-save') && (
+              <p class="ui-text-muted">{task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}</p>
+            )}
             <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
               {directory && (
                 <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left transition-colors" title={folder?.path} aria-label={folder?.path} onClick={() => emit('openDirectory', directory)}>
