@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
 import { Core } from '@115master/drive115'
+import { flyBadge, resolveDialogOrigin } from '@115master/ui'
 import { ref, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import {
@@ -11,7 +12,6 @@ import {
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
-import { flyToOfflineTaskBadge, resolveOfflineDialogOrigin } from '@/components/OfflineTasks/flyBadge'
 import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
@@ -105,7 +105,16 @@ export function useCloudDownloadAction() {
     const busy = ref(false)
     const linkError = ref('')
     const notice = shallowRef<CloudDownloadNotice>()
-    const cloudDownloadRef = shallowRef<{ $el?: Element }>()
+    const cloudDownloadRef = shallowRef<{ $el?: Node }>()
+    function flyOfflineBadge(count: number) {
+      flyBadge({
+        origin: resolveDialogOrigin(cloudDownloadRef.value?.$el),
+        target: '[data-offline-task-button]',
+        surface: '[data-offline-task-shell]',
+        badge: '[data-task-badge]',
+        count,
+      })
+    }
     function reportError(message: string) {
       notice.value = { type: 'error', message }
     }
@@ -232,10 +241,7 @@ export function useCloudDownloadAction() {
                 return false
               completed = true
               notifyOfflineTasksChanged()
-              flyToOfflineTaskBadge({
-                origin: resolveOfflineDialogOrigin(cloudDownloadRef.value?.$el),
-                count: 1,
-              })
+              flyOfflineBadge(1)
               torrent.select()
               notifySuccess('成功添加 1 个离线任务')
               void quota.execute()
@@ -251,10 +257,7 @@ export function useCloudDownloadAction() {
               }
               completed = true
               notifyOfflineTasksChanged()
-              flyToOfflineTaskBadge({
-                origin: resolveOfflineDialogOrigin(cloudDownloadRef.value?.$el),
-                count: result.count,
-              })
+              flyOfflineBadge(result.count)
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')

@@ -34,12 +34,17 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'Textarea',
     'Tooltip',
     'Watermark',
+    'bindMotionRoot',
     'createModalService',
+    'flyBadge',
+    'resolveDialogOrigin',
     'scrollbar',
+    'setMotionPreference',
     'useCollectionSelection',
     'useModal',
     'useModalAdapter',
     'useModalMonitor',
     'usePopupMonitor',
+    'useReducedMotion',
   ])
 })

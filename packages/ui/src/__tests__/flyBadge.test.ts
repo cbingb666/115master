@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { flyToOfflineTaskBadge, resolveOfflineDialogOrigin } from '../flyBadge'
+import { flyBadge, resolveDialogOrigin } from '../flyBadge'
+import { setMotionPreference } from '../motion'
 
 interface MockAnimation {
   element: HTMLElement
@@ -40,13 +40,13 @@ function mockRect(element: Element, value: DOMRect) {
 
 function mountTargetButton(options: { withBadge?: boolean, withShell?: boolean, buttonRect?: DOMRect, badgeRect?: DOMRect } = {}) {
   const button = document.createElement('button')
-  button.setAttribute('data-offline-task-button', '')
+  button.setAttribute('data-fly-target', '')
   mockRect(button, options.buttonRect ?? rect(1180, 620, 48, 48))
 
   let badge: HTMLSpanElement | undefined
   if (options.withBadge) {
     badge = document.createElement('span')
-    badge.setAttribute('data-task-badge', '')
+    badge.setAttribute('data-fly-badge-slot', '')
     badge.textContent = '2'
     mockRect(badge, options.badgeRect ?? rect(1212, 616, 20, 20))
     button.append(badge)
@@ -55,7 +55,8 @@ function mountTargetButton(options: { withBadge?: boolean, withShell?: boolean, 
   let shell: HTMLDivElement | undefined
   if (options.withShell) {
     shell = document.createElement('div')
-    shell.setAttribute('data-offline-task-shell', '')
+    shell.setAttribute('data-fly-surface', '')
+    mockRect(shell, rect(1172, 612, 64, 64))
     shell.append(button)
     document.body.append(shell)
   }
@@ -132,14 +133,31 @@ function parseTranslate(frame: Keyframe | undefined) {
 
 it('flies a parabolic badge from origin to the target badge and triggers landing feedback on arrival', () => {
   const { shell, badge } = mountTargetButton({ withBadge: true, withShell: true })
-  const showPopover = vi.fn()
-  const hidePopover = vi.fn()
+  const openPopovers = new Set<HTMLElement>()
+  const showPopover = vi.fn(function (this: HTMLElement) {
+    openPopovers.add(this)
+  })
+  const hidePopover = vi.fn(function (this: HTMLElement) {
+    openPopovers.delete(this)
+  })
+  const nativeMatches = HTMLElement.prototype.matches
+  vi.spyOn(HTMLElement.prototype, 'matches').mockImplementation(function (this: HTMLElement, selector: string) {
+    if (selector === ':popover-open')
+      return openPopovers.has(this)
+    return nativeMatches.call(this, selector)
+  })
   HTMLElement.prototype.showPopover = showPopover
   HTMLElement.prototype.hidePopover = hidePopover
 
-  flyToOfflineTaskBadge({ origin: { x: 640, y: 420 }, count: 3 })
+  flyBadge({
+    origin: { x: 640, y: 420 },
+    target: '[data-fly-target]',
+    surface: '[data-fly-surface]',
+    badge: '[data-fly-badge-slot]',
+    count: 3,
+  })
 
-  const flyer = document.querySelector<HTMLElement>('[data-offline-fly-badge]')
+  const flyer = document.querySelector<HTMLElement>('[data-ui-fly-badge]')
   expect(flyer).not.toBeNull()
   expect(flyer?.textContent).toBe('+3')
   expect(flyer?.getAttribute('popover')).toBe('manual')
@@ -160,7 +178,8 @@ it('flies a parabolic badge from origin to the target badge and triggers landing
   expect(mid.y).toBeLessThan(straightMidY)
 
   flight.finish()
-  expect(document.querySelector('[data-offline-fly-badge]')).toBeNull()
+  expect(hidePopover).toHaveBeenCalledOnce()
+  expect(document.querySelector('[data-ui-fly-badge]')).toBeNull()
   expect(animations).toHaveLength(3)
   expect(animations[1]?.element).toBe(shell)
   expect(animations[2]?.element).toBe(badge)
@@ -169,9 +188,14 @@ it('flies a parabolic badge from origin to the target badge and triggers landing
 it('aims at the top-right badge corner when no badge is rendered yet and caps large counts at 99+', () => {
   mountTargetButton({ withBadge: false, buttonRect: rect(1180, 620, 48, 48) })
 
-  flyToOfflineTaskBadge({ origin: { x: 500, y: 360 }, count: 150 })
+  flyBadge({
+    origin: { x: 500, y: 360 },
+    target: '[data-fly-target]',
+    badge: '[data-fly-badge-slot]',
+    count: 150,
+  })
 
-  const flyer = document.querySelector<HTMLElement>('[data-offline-fly-badge]')
+  const flyer = document.querySelector<HTMLElement>('[data-ui-fly-badge]')
   expect(flyer?.textContent).toBe('99+')
   const end = parseTranslate(animations[0]?.keyframes[animations[0].keyframes.length - 1])
   expect(end).toEqual({ x: 1222, y: 626 })
@@ -181,19 +205,18 @@ it('skips animation when reduced motion is enabled and cancels mid-flight when t
   mountTargetButton({ withBadge: true })
   setMotionPreference('reduce')
 
-  flyToOfflineTaskBadge({ origin: { x: 500, y: 360 }, count: 1 })
-  expect(document.querySelector('[data-offline-fly-badge]')).toBeNull()
+  flyBadge({ origin: { x: 500, y: 360 }, target: '[data-fly-target]', count: 1 })
+  expect(document.querySelector('[data-ui-fly-badge]')).toBeNull()
   expect(animations).toHaveLength(0)
 
   setMotionPreference('standard')
-  flyToOfflineTaskBadge({ origin: { x: 500, y: 360 }, count: 2 })
+  flyBadge({ origin: { x: 500, y: 360 }, target: '[data-fly-target]', count: 2 })
   expect(animations).toHaveLength(1)
-  expect(document.querySelector('[data-offline-fly-badge]')).not.toBeNull()
+  expect(document.querySelector('[data-ui-fly-badge]')).not.toBeNull()
 
   setMotionPreference('reduce')
   expect(animations[0]?.cancel).toHaveBeenCalledOnce()
-  expect(document.querySelector('[data-offline-fly-badge]')).toBeNull()
-  // Cancelled flight does not trigger landing bounce
+  expect(document.querySelector('[data-ui-fly-badge]')).toBeNull()
   expect(animations).toHaveLength(1)
 })
 
@@ -201,21 +224,29 @@ it('skips animation when the target button is hidden or off-screen', () => {
   const wrapper = document.createElement('div')
   wrapper.style.display = 'none'
   const hiddenButton = document.createElement('button')
-  hiddenButton.setAttribute('data-offline-task-button', '')
+  hiddenButton.setAttribute('data-fly-target', '')
   mockRect(hiddenButton, rect(1180, 620, 48, 48))
   wrapper.append(hiddenButton)
   document.body.append(wrapper)
 
-  flyToOfflineTaskBadge({ origin: { x: 500, y: 360 }, count: 1 })
+  flyBadge({ origin: { x: 500, y: 360 }, target: '[data-fly-target]', count: 1 })
   expect(animations).toHaveLength(0)
 
   wrapper.style.display = ''
   mockRect(hiddenButton, rect(1180, -100, 48, 48))
-  flyToOfflineTaskBadge({ origin: { x: 500, y: 360 }, count: 1 })
+  flyBadge({ origin: { x: 500, y: 360 }, target: '[data-fly-target]', count: 1 })
   expect(animations).toHaveLength(0)
 })
 
-it('resolves dialog origin from the confirm button or falls back to dialog panel', () => {
+it('resolves dialog origin from explicit confirm marker, action fallback, dialog panel, and topmost stacked dialog', () => {
+  const baseDialog = document.createElement('dialog')
+  baseDialog.setAttribute('open', '')
+  const basePanel = document.createElement('div')
+  basePanel.setAttribute('data-ui-dialog-panel', '')
+  mockRect(basePanel, rect(100, 100, 400, 300))
+  baseDialog.append(basePanel)
+  document.body.append(baseDialog)
+
   const dialog = document.createElement('dialog')
   dialog.setAttribute('open', '')
   const panel = document.createElement('div')
@@ -227,14 +258,78 @@ it('resolves dialog origin from the confirm button or falls back to dialog panel
   footer.className = 'ui-dialog__actions'
   const cancelBtn = document.createElement('button')
   const confirmBtn = document.createElement('button')
+  confirmBtn.setAttribute('data-ui-dialog-confirm', '')
   mockRect(confirmBtn, rect(820, 500, 100, 40))
   footer.append(cancelBtn, confirmBtn)
   panel.append(content, footer)
   dialog.append(panel)
   document.body.append(dialog)
 
-  expect(resolveOfflineDialogOrigin(content)).toEqual({ x: 870, y: 520 })
+  expect(resolveDialogOrigin(content)).toEqual({ x: 870, y: 520 })
+  expect(resolveDialogOrigin(document.createComment('fragment'))).toEqual({ x: 870, y: 520 })
+
+  confirmBtn.removeAttribute('data-ui-dialog-confirm')
+  expect(resolveDialogOrigin(content)).toEqual({ x: 870, y: 520 })
 
   mockRect(confirmBtn, rect(0, 0, 0, 0))
-  expect(resolveOfflineDialogOrigin(content)).toEqual({ x: 640, y: 360 })
+  expect(resolveDialogOrigin(content)).toEqual({ x: 640, y: 360 })
+})
+
+it('supports direct HTMLElement target, surface, and badge references', () => {
+  const { button, shell, badge } = mountTargetButton({ withBadge: true, withShell: true })
+
+  flyBadge({
+    origin: { x: 400, y: 300 },
+    target: button,
+    surface: shell,
+    badge,
+    count: 1,
+  })
+
+  expect(animations).toHaveLength(1)
+  const end = parseTranslate(animations[0]?.keyframes[animations[0].keyframes.length - 1])
+  expect(end).toEqual({ x: 1222, y: 626 })
+
+  animations[0]!.finish()
+  expect(animations).toHaveLength(3)
+  expect(animations[1]?.element).toBe(shell)
+  expect(animations[2]?.element).toBe(badge)
+})
+
+it('renders custom label and color class on the flying badge', () => {
+  const { button } = mountTargetButton()
+
+  flyBadge({
+    origin: { x: 400, y: 300 },
+    target: button,
+    label: 'NEW',
+    count: 5,
+    color: 'success',
+  })
+
+  const flyer = document.querySelector<HTMLElement>('[data-ui-fly-badge]')
+  expect(flyer?.textContent).toBe('NEW')
+  expect(flyer?.classList.contains('badge-success')).toBe(true)
+  expect(flyer?.classList.contains('badge-primary')).toBe(false)
+})
+
+it('plays landing feedback immediately without spawning a flyer when distance is under 8px', () => {
+  const { button, shell, badge } = mountTargetButton({ withBadge: true, withShell: true })
+
+  flyBadge({
+    origin: { x: 1220, y: 625 },
+    target: button,
+    surface: shell,
+    badge,
+    count: 1,
+  })
+
+  expect(document.querySelector('[data-ui-fly-badge]')).toBeNull()
+  expect(animations).toHaveLength(2)
+  expect(animations[0]?.element).toBe(shell)
+  expect(animations[1]?.element).toBe(badge)
+
+  setMotionPreference('reduce')
+  expect(animations[0]?.cancel).toHaveBeenCalledOnce()
+  expect(animations[1]?.cancel).toHaveBeenCalledOnce()
 })

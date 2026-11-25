@@ -834,6 +834,7 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
                       class="sm:rounded-lg"
                       color={options.confirmColor ?? 'primary'}
                       variant="solid"
+                      data-ui-dialog-confirm=""
                       disabled={!top}
                       loading={entry.pending}
                       onClick={() => void confirm(runtime, entry)}

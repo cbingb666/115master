@@ -173,5 +173,7 @@ export type {
   WatermarkOffset,
   WatermarkProps,
 } from './components/Watermark/Watermark'
+export { flyBadge, resolveDialogOrigin } from './flyBadge'
+export type { FlyBadgeColor, FlyBadgeOptions, FlyBadgePoint } from './flyBadge'
 export { bindMotionRoot, setMotionPreference, useReducedMotion } from './motion'
 export type { MotionPreference } from './motion'
