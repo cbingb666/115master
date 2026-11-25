@@ -3,7 +3,7 @@ import type { UploadTask } from '@/uploads/queue'
 import { Button, Pill, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
-import { current, finished, summarize } from '@/uploads/presentation'
+import { current, summarize } from '@/uploads/presentation'
 
 export default defineComponent({
   name: 'UploadButton',
@@ -17,7 +17,7 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     const totals = computed(() => summarize(props.tasks))
-    const count = computed(() => props.tasks.filter(task => !finished(task)).length)
+    const count = computed(() => totals.value.pending)
     const summary = computed(() => {
       if (props.scanning)
         return `正在读取 · ${props.scanning.files} 个文件 · ${props.scanning.folders} 个文件夹`
@@ -39,10 +39,11 @@ export default defineComponent({
             {(count.value > 0 || !!props.scanning) && (
               <span
                 aria-hidden="true"
+                data-task-badge=""
                 class={[
-                  'badge absolute -top-1 border-0 px-1',
+                  'badge pointer-events-none absolute -top-1 border-0 px-1 tabular-nums',
                   props.player ? 'badge-xs -right-0.5 min-w-4' : 'badge-sm -right-1 min-w-5',
-                  totals.value.issues ? 'badge-warning' : props.player ? 'bg-base-content/15 text-base-content' : 'badge-primary',
+                  props.player ? 'bg-base-content/15 text-base-content' : 'badge-primary',
                 ]}
               >
                 {props.scanning && !count.value ? '…' : count.value > 99 ? '99+' : count.value}

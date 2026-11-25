@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 
-import type { OfflineMutation, OfflineRead } from '../useOfflineTasks'
+import type { OfflineCategory, OfflineMutation, OfflineRead } from '../useOfflineTasks'
 import type { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, reactive, ref, shallowRef } from 'vue'
-import { offlineTasksOpen } from '../runtime'
+import { notifyOfflineTasksChanged, offlineActiveCount, offlineTasksOpen } from '../runtime'
 
 const user = reactive<{ state: { data: { uid: string } } | null }>({ state: null })
 const route = reactive({ name: 'drive' })
 const desktop = ref(true)
+const category = ref<OfflineCategory>('active')
+const activeCount = ref(0)
 const read = shallowRef<OfflineRead>({ kind: 'idle' })
 const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
 const refresh = vi.fn(async () => {})
+const refreshActiveCount = vi.fn(async () => {})
 const createDownload = vi.fn<ReturnType<typeof useCloudDownloadAction>['cloudDownload']>()
 const loginOpenStates: boolean[] = []
 const login = vi.fn(async () => {
@@ -32,11 +35,13 @@ vi.mock('vue-router', () => ({
 vi.mock('@vueuse/core', () => ({ useMediaQuery: () => desktop }))
 vi.mock('../useOfflineTasks', () => ({
   useOfflineTasks: () => ({
-    category: ref('active'),
+    category,
+    activeCount,
     read,
     mutation,
     busy: ref(false),
     refresh,
+    refreshActiveCount,
     goToPage: vi.fn(async () => {}),
     setCategory: vi.fn(async () => {}),
     remove: vi.fn(async () => true),
@@ -75,10 +80,14 @@ beforeEach(() => {
   route.name = 'drive'
   user.state = { data: { uid: 'sample-account' } }
   offlineTasksOpen.value = false
+  offlineActiveCount.value = 0
   desktop.value = true
+  category.value = 'active'
+  activeCount.value = 0
   read.value = { kind: 'idle' }
   mutation.value = { kind: 'idle' }
   refresh.mockClear()
+  refreshActiveCount.mockClear()
   login.mockClear()
   loginOpenStates.length = 0
   createDownload.mockReset().mockResolvedValue(false)
@@ -88,6 +97,7 @@ afterEach(() => {
   app?.unmount()
   app = undefined
   offlineTasksOpen.value = false
+  offlineActiveCount.value = 0
   document.body.replaceChildren()
 })
 
@@ -220,4 +230,37 @@ it.each(['close', 'reopen', 'account'])('does not refresh a different task windo
   await creation.promise
   await nextTick()
   expect(refresh).not.toHaveBeenCalled()
+})
+
+it('syncs activeCount to runtime state, refreshes on external changes, and resets on unmount', async () => {
+  activeCount.value = 3
+  await mount()
+  expect(offlineActiveCount.value).toBe(3)
+
+  activeCount.value = 5
+  await nextTick()
+  expect(offlineActiveCount.value).toBe(5)
+
+  // Open on active tab: skips duplicate background count refresh.
+  notifyOfflineTasksChanged()
+  await nextTick()
+  expect(refreshActiveCount).not.toHaveBeenCalled()
+
+  // Open on non-active tab: refreshes active count.
+  category.value = 'completed'
+  notifyOfflineTasksChanged()
+  await nextTick()
+  expect(refreshActiveCount).toHaveBeenCalledTimes(1)
+
+  // Closed drawer: refreshes active count.
+  offlineTasksOpen.value = false
+  category.value = 'active'
+  await nextTick()
+  notifyOfflineTasksChanged()
+  await nextTick()
+  expect(refreshActiveCount).toHaveBeenCalledTimes(2)
+
+  app?.unmount()
+  app = undefined
+  expect(offlineActiveCount.value).toBe(0)
 })

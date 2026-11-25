@@ -19,7 +19,7 @@ import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowRef, 
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
-import { openOfflineTasks } from '@/components/OfflineTasks/runtime'
+import { offlineActiveCount, openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import UploadButton from '@/components/Uploads/UploadButton'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
@@ -899,7 +899,9 @@ export default defineComponent({
                           path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
                         />
                       )}
-                      {preferences.value.showMagnetDownload && <OfflineTaskButton player onOpen={openOfflineTasks} />}
+                      {preferences.value.showMagnetDownload && (
+                        <OfflineTaskButton player activeCount={offlineActiveCount.value} onOpen={openOfflineTasks} />
+                      )}
                       {preferences.value.showUploadTasks && (
                         <UploadButton
                           tasks={uploads.tasks.value}

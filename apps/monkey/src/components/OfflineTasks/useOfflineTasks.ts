@@ -38,6 +38,7 @@ export function offlineTaskCategory(task: OfflineTask): 'active' | 'pending-save
 export type OfflineCategory = 'active' | 'completed' | 'failed' | 'all'
 
 const filters = { active: 12, completed: 11, failed: 9 } as const
+const ACTIVE_COUNT_POLL_INTERVAL = 15_000
 
 export interface OfflinePage {
   category: OfflineCategory
@@ -167,6 +168,10 @@ function parsePage(value: unknown, requestedPage: number, category: OfflineCateg
   }
 }
 
+function extractActiveCount(page: OfflinePage): number {
+  return page.count ?? page.tasks.length
+}
+
 /** Load tasks per account. Retry and removal share a write lock. Removal keeps files. */
 export function useOfflineTasks({ account, enabled, offline }: {
   account: Readonly<Ref<string>>
@@ -177,11 +182,57 @@ export function useOfflineTasks({ account, enabled, offline }: {
   const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
   const writing = shallowRef(false)
   const category = shallowRef<OfflineCategory>('active')
+  const activeCount = shallowRef(0)
   let epoch = 0
   let request = 0
+  let accountEpoch = 0
+  let activeRequest = 0
+  let activeLoadedAccount = ''
+  let activeDirty = false
+  let pollTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
   let dirty = false
   let uncertain = false
+
+  function clearPoll() {
+    if (pollTimer !== undefined) {
+      clearTimeout(pollTimer)
+      pollTimer = undefined
+    }
+  }
+
+  function schedulePoll() {
+    clearPoll()
+    if (disposed || !account.value || enabled.value || activeCount.value <= 0)
+      return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+      return
+    pollTimer = setTimeout(() => {
+      pollTimer = undefined
+      void refreshActiveCount()
+    }, ACTIVE_COUNT_POLL_INTERVAL)
+  }
+
+  async function refreshActiveCount(): Promise<void> {
+    if (disposed || !account.value)
+      return
+    clearPoll()
+    const uid = account.value
+    const session = accountEpoch
+    const id = ++activeRequest
+    try {
+      const result = parsePage(await offline.getOfflineTaskLists({ page: 1, stat: filters.active }), 1, 'active')
+      if (disposed || session !== accountEpoch || id !== activeRequest || account.value !== uid)
+        return
+      activeCount.value = extractActiveCount(result)
+      activeLoadedAccount = uid
+      activeDirty = false
+      schedulePoll()
+    }
+    catch {
+      // Keep the last known count on background read failure and pause polling until the next trigger.
+    }
+  }
 
   function accepted(): OfflinePage | null {
     const state = read.value
@@ -220,6 +271,12 @@ export function useOfflineTasks({ account, enabled, offline }: {
           throw new Error('离线任务分页信息发生变化，请刷新后重试')
       }
       read.value = { kind: 'ready', page: result }
+      if (result.category === 'active') {
+        ++activeRequest
+        activeCount.value = extractActiveCount(result)
+        activeLoadedAccount = account.value
+        activeDirty = false
+      }
       dirty = false
       uncertain = false
       if (mutation.value.kind === 'error')
@@ -288,7 +345,11 @@ export function useOfflineTasks({ account, enabled, offline }: {
       }
       success(result, '无法确认任务移除结果，请刷新后核对')
       dirty = true
+      if (snapshot.category !== 'active')
+        activeDirty = true
       await load(snapshot.page, true)
+      if (snapshot.category !== 'active' && live(session))
+        void refreshActiveCount()
       return live(session)
     }
     catch (failure) {
@@ -338,7 +399,10 @@ export function useOfflineTasks({ account, enabled, offline }: {
       }
       success(result, '无法确认重试结果，请刷新任务列表查看')
       dirty = true
+      activeDirty = true
       await load(snapshot.page, true)
+      if (live(session))
+        void refreshActiveCount()
       return live(session)
     }
     catch (failure) {
@@ -368,6 +432,12 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     const changedAccount = !previous || uid !== previous[0]
     if (changedAccount) {
+      ++accountEpoch
+      ++activeRequest
+      activeCount.value = 0
+      activeLoadedAccount = ''
+      activeDirty = false
+      clearPoll()
       category.value = 'active'
       read.value = { kind: 'idle' }
       mutation.value = { kind: 'idle' }
@@ -379,14 +449,44 @@ export function useOfflineTasks({ account, enabled, offline }: {
       dirty = true
       mutation.value = { kind: 'idle' }
     }
+    if (open)
+      clearPoll()
     if (uid && open && !writing.value)
       void load(accepted()?.page ?? 1)
   }, { immediate: true, flush: 'sync' })
+
+  watch([account, enabled], ([uid, open]) => {
+    if (disposed || !uid || open) {
+      clearPoll()
+      return
+    }
+    if (activeLoadedAccount !== uid || activeDirty)
+      void refreshActiveCount()
+    else
+      schedulePoll()
+  }, { immediate: true })
+
+  function onVisibilityChange() {
+    if (disposed)
+      return
+    if (document.visibilityState === 'hidden')
+      clearPoll()
+    else if (account.value && !enabled.value && (activeCount.value > 0 || activeDirty))
+      void refreshActiveCount()
+  }
+
+  if (typeof document !== 'undefined')
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
   onScopeDispose(() => {
     disposed = true
     ++epoch
     ++request
+    ++accountEpoch
+    ++activeRequest
+    clearPoll()
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', onVisibilityChange)
   })
 
   return {
@@ -394,7 +494,9 @@ export function useOfflineTasks({ account, enabled, offline }: {
     mutation: computed(() => mutation.value),
     busy: computed(() => writing.value || read.value.kind === 'loading'),
     category: computed(() => category.value),
+    activeCount: computed(() => activeCount.value),
     refresh,
+    refreshActiveCount,
     goToPage,
     setCategory,
     remove,

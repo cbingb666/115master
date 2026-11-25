@@ -9,7 +9,7 @@ import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadA
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import OfflineTaskPanel from './OfflineTaskPanel'
-import { offlineTasksOpen } from './runtime'
+import { offlineActiveCount, offlineTasksOpen, offlineTasksRevision } from './runtime'
 import { useOfflineTasks } from './useOfflineTasks'
 
 export default defineComponent({
@@ -27,6 +27,16 @@ export default defineComponent({
     let creation: AbortController | undefined
     let scrollPosition: OfflineScrollPosition | undefined
 
+    watch(tasks.activeCount, (value) => {
+      offlineActiveCount.value = value
+    }, { immediate: true })
+    watch(offlineTasksRevision, () => {
+      if (!account.value)
+        return
+      if (offlineTasksOpen.value && tasks.category.value === 'active')
+        return
+      void tasks.refreshActiveCount()
+    })
     watch([account, offlineTasksOpen], () => {
       generation++
       creation?.abort()
@@ -40,7 +50,10 @@ export default defineComponent({
       if (previous && value !== previous)
         offlineTasksOpen.value = false
     }, { flush: 'sync' })
-    onBeforeUnmount(() => offlineTasksOpen.value = false)
+    onBeforeUnmount(() => {
+      offlineTasksOpen.value = false
+      offlineActiveCount.value = 0
+    })
 
     async function create(notifySuccess: (message: string) => void) {
       if (creating.value)

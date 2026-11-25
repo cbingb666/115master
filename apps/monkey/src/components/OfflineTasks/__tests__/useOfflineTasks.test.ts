@@ -528,3 +528,83 @@ it('allows another retry after a verification error and keeps the server message
   expect(center.mutation.value).toEqual({ kind: 'error', uncertain: false, message: '示例：请先通过人机验证' })
   expect(await center.retry(snapshot, 'failed-task')).toBe(true)
 })
+
+it('loads activeCount in the background when closed and resets on account change', async () => {
+  const account = ref('')
+  const enabled = ref(false)
+  const offline = {
+    getOfflineTaskLists: vi.fn(async (): Promise<unknown> => ({ ...page(1, [task()], 1), count: 4 })),
+    postOfflineTaskDel: vi.fn(async (): Promise<unknown> => ({ state: true })),
+    postOfflineTaskRestart: vi.fn(async (): Promise<unknown> => ({ state: true })),
+  }
+  const scope = effectScope()
+  scopes.push(scope)
+  const center = scope.run(() => useOfflineTasks({ account, enabled, offline }))!
+  await nextTick()
+  expect(offline.getOfflineTaskLists).not.toHaveBeenCalled()
+  expect(center.activeCount.value).toBe(0)
+
+  account.value = 'account-a'
+  await vi.waitFor(() => expect(center.activeCount.value).toBe(4))
+  expect(offline.getOfflineTaskLists).toHaveBeenCalledExactlyOnceWith({ page: 1, stat: 12 })
+
+  const stale = deferred<unknown>()
+  offline.getOfflineTaskLists.mockReturnValueOnce(stale.promise)
+  const pending = center.refreshActiveCount()
+  account.value = ''
+  expect(center.activeCount.value).toBe(0)
+  stale.resolve({ ...page(1, [task()], 1), count: 9 })
+  await pending
+  expect(center.activeCount.value).toBe(0)
+})
+
+it('polls activeCount while closed and stops when count reaches zero or fails', async () => {
+  vi.useFakeTimers()
+  try {
+    const account = ref('sample-account')
+    const enabled = ref(false)
+    const offline = {
+      getOfflineTaskLists: vi.fn<() => Promise<unknown>>()
+        .mockResolvedValueOnce({ ...page(1, [task()], 1), count: 2 })
+        .mockResolvedValueOnce({ ...page(1, [task()], 1), count: 1 })
+        .mockResolvedValueOnce({ ...page(1, [], 0), count: 0 }),
+      postOfflineTaskDel: vi.fn(async (): Promise<unknown> => ({ state: true })),
+      postOfflineTaskRestart: vi.fn(async (): Promise<unknown> => ({ state: true })),
+    }
+    const scope = effectScope()
+    scopes.push(scope)
+    const center = scope.run(() => useOfflineTasks({ account, enabled, offline }))!
+    await vi.waitFor(() => expect(center.activeCount.value).toBe(2))
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(center.activeCount.value).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(center.activeCount.value).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(offline.getOfflineTaskLists).toHaveBeenCalledTimes(3)
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
+it('updates activeCount after retrying a failed task and removing from all tasks', async () => {
+  const center = setup()
+  const snapshot = await failedTask(center)
+  center.offline.getOfflineTaskLists
+    .mockResolvedValueOnce({ ...page(1, [], 0), count: 0 })
+    .mockResolvedValueOnce({ ...page(1, [task('restarted')], 1), count: 8 })
+  expect(await center.retry(snapshot, 'failed-task')).toBe(true)
+  await vi.waitFor(() => expect(center.activeCount.value).toBe(8))
+
+  center.offline.getOfflineTaskLists.mockResolvedValueOnce({ ...page(1, [task('active-in-all')], 1), count: 5 })
+  await center.setCategory('all')
+  const allPage = await loaded(center)
+  center.offline.getOfflineTaskLists
+    .mockResolvedValueOnce({ ...page(1, [], 0), count: 0 })
+    .mockResolvedValueOnce({ ...page(1, [], 0), count: 0 })
+  expect(await center.remove(allPage, ['active-in-all'])).toBe(true)
+  await vi.waitFor(() => expect(center.activeCount.value).toBe(0))
+})

@@ -11,6 +11,7 @@ import {
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
+import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
@@ -226,6 +227,7 @@ export function useCloudDownloadAction() {
               if (signal?.aborted)
                 return false
               completed = true
+              notifyOfflineTasksChanged()
               torrent.select()
               notifySuccess('成功添加 1 个离线任务')
               void quota.execute()
@@ -240,6 +242,7 @@ export function useCloudDownloadAction() {
                 return false
               }
               completed = true
+              notifyOfflineTasksChanged()
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')
