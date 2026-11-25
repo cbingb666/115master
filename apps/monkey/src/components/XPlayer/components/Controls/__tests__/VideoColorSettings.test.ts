@@ -79,7 +79,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与显示调试，并在不支持美颜时保持美白可用', async () => {
+it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与显示调试，且当前源不支持美颜时磨皮控件仍固定可操作', async () => {
   beautySupported.value = false
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -113,14 +113,27 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     ])
 
     expect(within(portraitSection).queryByLabelText('人像美颜（实验）')).toBeNull()
-    expect(within(portraitSection).queryByLabelText('磨皮')).toBeNull()
-    expect(portraitSection.querySelector('select')).toBeNull()
+    expect(portraitSection.querySelector('[role="status"]')).toBeNull()
 
     const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
+    const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
+    const select = portraitSection.querySelector<HTMLSelectElement>('select')!
     expect(whitening.matches(':disabled')).toBe(false)
+    expect(smoothing.matches(':disabled')).toBe(false)
+    expect(smoothing.value).toBe('0')
+    expect(select.matches(':disabled')).toBe(false)
+
     whitening.value = '40'
     whitening.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('skinWhitening', 40)
+
+    select.value = 'gan'
+    select.dispatchEvent(new Event('change'))
+    expect(setBeautyMode).toHaveBeenCalledWith('gan')
+
+    smoothing.value = '55'
+    smoothing.dispatchEvent(new Event('input'))
+    expect(setBeautySmoothing).toHaveBeenCalledWith(0.55)
 
     const displayControls = Array.from(
       displaySection.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
@@ -133,7 +146,7 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     debugToggle.dispatchEvent(new Event('change'))
     expect(setDebugVisible).toHaveBeenCalledWith(true)
 
-    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(9)
+    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(10)
 
     const brightness = within(pictureSection).getByLabelText<HTMLInputElement>('亮度')
     brightness.value = '35'
@@ -161,6 +174,8 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     const recoveringAlert = host.querySelector('[role="status"]')!
     expect(recoveringAlert.textContent).toContain('正在恢复 WebGL2 色彩渲染')
     expect(recoveringAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(portraitSection).getByLabelText<HTMLInputElement>('磨皮').matches(':disabled')).toBe(false)
+    expect(portraitSection.querySelector<HTMLSelectElement>('select')!.matches(':disabled')).toBe(false)
 
     status.value = {
       kind: 'unavailable',
@@ -171,6 +186,8 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     const unavailableAlert = host.querySelector('[role="status"]')!
     expect(unavailableAlert.textContent).toContain('当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画')
     expect(unavailableAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(portraitSection).getByLabelText<HTMLInputElement>('磨皮').matches(':disabled')).toBe(false)
+    expect(portraitSection.querySelector<HTMLSelectElement>('select')!.matches(':disabled')).toBe(false)
   }
   finally {
     app.unmount()

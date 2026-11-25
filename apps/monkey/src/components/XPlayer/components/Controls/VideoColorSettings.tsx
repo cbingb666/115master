@@ -75,46 +75,42 @@ export default defineComponent({
             </h3>
             <div class="grid grid-cols-2 gap-x-3 gap-y-3">
               {renderGradingSlider('skinWhitening')}
-              {beauty.supported.value && (
-                <fieldset class="m-0 min-w-0 p-0">
-                  <legend class="mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
-                    磨皮
-                    <span class="text-base-content/60 text-xs tabular-nums">{Math.round(beauty.smoothing.value * 100)}</span>
-                  </legend>
-                  <input
-                    type="range"
-                    class="range range-xs range-primary block w-full"
-                    aria-label="磨皮"
-                    min={0}
-                    max={100}
-                    value={Math.round(beauty.smoothing.value * 100)}
-                    onInput={(event) => {
-                      if (event.target instanceof HTMLInputElement)
-                        beauty.setSmoothing(event.target.valueAsNumber / 100)
-                    }}
-                  />
-                </fieldset>
-              )}
-            </div>
-            {beauty.supported.value && (
-              <label class="flex items-center justify-between gap-2 text-xs font-medium">
-                <span>磨皮模式</span>
-                <select
-                  class="select select-xs w-auto shrink-0 appearance-none"
-                  value={beauty.mode.value}
-                  onChange={(event) => {
-                    if (event.target instanceof HTMLSelectElement) {
-                      const mode = event.target.value
-                      if (mode === 'guided' || mode === 'gan')
-                        beauty.setMode(mode)
-                    }
+              <fieldset class="m-0 min-w-0 p-0">
+                <legend class="mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
+                  磨皮
+                  <span class="text-base-content/60 text-xs tabular-nums">{Math.round(beauty.smoothing.value * 100)}</span>
+                </legend>
+                <input
+                  type="range"
+                  class="range range-xs range-primary block w-full"
+                  aria-label="磨皮"
+                  min={0}
+                  max={100}
+                  value={Math.round(beauty.smoothing.value * 100)}
+                  onInput={(event) => {
+                    if (event.target instanceof HTMLInputElement)
+                      beauty.setSmoothing(event.target.valueAsNumber / 100)
                   }}
-                >
-                  <option value="guided">引导滤波</option>
-                  <option value="gan">GAN（实验）</option>
-                </select>
-              </label>
-            )}
+                />
+              </fieldset>
+            </div>
+            <label class="flex items-center justify-between gap-2 text-xs font-medium">
+              <span>磨皮模式</span>
+              <select
+                class="select select-xs w-auto shrink-0 appearance-none"
+                value={beauty.mode.value}
+                onChange={(event) => {
+                  if (event.target instanceof HTMLSelectElement) {
+                    const mode = event.target.value
+                    if (mode === 'guided' || mode === 'gan')
+                      beauty.setMode(mode)
+                  }
+                }}
+              >
+                <option value="guided">引导滤波</option>
+                <option value="gan">GAN（实验）</option>
+              </select>
+            </label>
           </section>
           <section
             aria-labelledby={displayHeadingId}

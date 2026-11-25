@@ -7,7 +7,7 @@ import { EventMitt } from '../../events'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { useVideoColor } from '../useVideoColor'
 
-it('shows default-zero beauty settings only while the attached source supports smoothing and resets to zero', async () => {
+it('accepts and preserves beauty settings before a source supports smoothing and across core switches', async () => {
   const host = document.createElement('div')
   const canvas = document.createElement('canvas')
   const video = document.createElement('video')
@@ -32,20 +32,24 @@ it('shows default-zero beauty settings only while the attached source supports s
     expect(beauty.smoothing.value).toBe(0)
     expect(isModified.value).toBe(false)
 
+    beauty.setSmoothing(0.4)
+    beauty.setMode('gan')
+    expect(beauty.smoothing.value).toBe(0.4)
+    expect(beauty.mode.value).toBe('gan')
+    expect(isModified.value).toBe(true)
+
     host.append(canvas)
     await nextTick()
     expect(beauty.supported.value).toBe(false)
+    expect(beauty.smoothing.value).toBe(0.4)
+    expect(beauty.mode.value).toBe('gan')
 
     core.runtimeInfo = { mode: 'custom', videoRenderer: 'webgpu', workers: { videoRenderer: true } }
     await nextTick()
     expect(beauty.supported.value).toBe(true)
-    expect(beauty.smoothing.value).toBe(0)
-
-    beauty.setSmoothing(0.4)
     expect(beauty.smoothing.value).toBe(0.4)
-    expect(isModified.value).toBe(true)
+    expect(beauty.mode.value).toBe('gan')
 
-    beauty.setMode('gan')
     reset()
     expect(beauty.mode.value).toBe('guided')
     expect(beauty.smoothing.value).toBe(0)
@@ -60,9 +64,11 @@ it('shows default-zero beauty settings only while the attached source supports s
     expect(beauty.supported.value).toBe(true)
     expect(beauty.smoothing.value).toBe(0)
 
+    beauty.setSmoothing(0.65)
     playerCore.value = reactive({ ...core, type: PlayerCoreType.Native })
     await nextTick()
     expect(beauty.supported.value).toBe(false)
+    expect(beauty.smoothing.value).toBe(0.65)
   }
   finally {
     scope.stop()

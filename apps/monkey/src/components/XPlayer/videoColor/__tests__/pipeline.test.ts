@@ -1027,4 +1027,48 @@ describe('videoColorPipeline', () => {
       h.cleanup()
     },
   )
+
+  it('activates pre-configured beauty once source portraitBeauty support becomes available', () => {
+    const h = createHarness()
+    const src = createFakeSource({
+      coreType: PlayerCoreType.AvPlayer,
+      capabilities: { portraitBeauty: false },
+      canvas: document.createElement('canvas'),
+      paused: true,
+    })
+
+    h.pipeline.attach(src.source, h.host)
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    expect(h.renderers).toHaveLength(0)
+    expect(h.trackers).toHaveLength(0)
+    expect(h.ganSessions).toHaveLength(0)
+    expect(h.beautyStatuses).toEqual([])
+
+    ;(src.source.capabilities as { portraitBeauty: boolean }).portraitBeauty = true
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    expect(h.renderers).toHaveLength(1)
+    expect(h.trackers).toHaveLength(1)
+    expect(h.ganSessions).toHaveLength(1)
+    expect(last(h.beautyStatuses)).toBe('loading')
+
+    const tracker = h.trackers[0]
+    const gan = h.ganSessions[0]
+    const renderer = h.renderers[0]
+    const residual = createFakeResidual()
+    tracker.emitReady()
+    gan.setReady()
+    gan.nextResidual = residual
+    tracker.evaluation = { handle: createFakeSkinHandle(1, 1.5), gain: 1 }
+    tracker.emitMask(true, 1.5)
+    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'gan', strength: 0.65, residual })
+    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
+
+    ;(src.source.capabilities as { portraitBeauty: boolean }).portraitBeauty = false
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    expect(last(h.beautyStatuses)).toBe('off')
+    expect(last(h.statuses)).toEqual({ kind: 'passthrough' })
+    expect(renderer.canvas.hidden).toBe(true)
+
+    h.cleanup()
+  })
 })
