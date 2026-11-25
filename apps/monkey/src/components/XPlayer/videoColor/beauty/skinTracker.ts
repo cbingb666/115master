@@ -238,6 +238,7 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
         image,
         playbackRate: Math.max(0.1, input.playbackRate),
         reset: needsReset,
+        immediate: Boolean(input.force),
         skin: needSkinMask,
         debugSegmentation: needDebugSegmentation,
         measurePerformance: input.measurePerformance || needDebugSegmentation,

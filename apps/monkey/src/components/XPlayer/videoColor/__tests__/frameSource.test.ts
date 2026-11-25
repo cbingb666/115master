@@ -107,7 +107,6 @@ describe('createVideoFrameSource', () => {
       colorGrading: true,
       disableHdr: true,
       portraitBeauty: true,
-      seekSync: true,
       matchMacVideoOverlay: false,
     })
 
@@ -116,7 +115,6 @@ describe('createVideoFrameSource', () => {
       colorGrading: true,
       disableHdr: true,
       portraitBeauty: true,
-      seekSync: true,
       matchMacVideoOverlay: true,
     })
 
@@ -128,7 +126,6 @@ describe('createVideoFrameSource', () => {
       colorGrading: true,
       disableHdr: true,
       portraitBeauty: false,
-      seekSync: false,
       matchMacVideoOverlay: false,
     })
 
@@ -137,7 +134,6 @@ describe('createVideoFrameSource', () => {
       colorGrading: true,
       disableHdr: true,
       portraitBeauty: true,
-      seekSync: false,
       matchMacVideoOverlay: false,
     })
   })
@@ -161,7 +157,6 @@ describe('createVideoFrameSource', () => {
       colorGrading: true,
       disableHdr: true,
       portraitBeauty: supported,
-      seekSync: false,
       matchMacVideoOverlay: false,
     })
   })
@@ -172,10 +167,6 @@ describe('createVideoFrameSource', () => {
     const outputLayer = document.createElement('canvas')
     outputLayer.setAttribute(VIDEO_COLOR_LAYER_ATTR, 'output')
     expect(createVideoFrameSource(createBinding(PlayerCoreType.AvPlayer, outputLayer), bus, false)).toBeUndefined()
-
-    const seekCoverLayer = document.createElement('canvas')
-    seekCoverLayer.setAttribute(VIDEO_COLOR_LAYER_ATTR, 'seek-cover')
-    expect(createVideoFrameSource(createBinding(PlayerCoreType.AvPlayer, seekCoverLayer), bus, false)).toBeUndefined()
 
     const throwingCore = createBinding(PlayerCoreType.Native, null, {
       getRenderElement() {

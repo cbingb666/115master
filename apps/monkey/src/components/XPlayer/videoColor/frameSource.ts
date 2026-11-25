@@ -7,7 +7,6 @@ export interface FrameSourceCapabilities {
   readonly colorGrading: boolean
   readonly disableHdr: boolean
   readonly portraitBeauty: boolean
-  readonly seekSync: boolean
   readonly matchMacVideoOverlay: boolean
 }
 
@@ -101,7 +100,6 @@ function resolveCapabilities(core: CoreSourceBinding, isVideo: boolean, isMacChr
         colorGrading: true,
         disableHdr: true,
         portraitBeauty: true,
-        seekSync: true,
         matchMacVideoOverlay: false,
       }
     case PlayerCoreType.Mp4:
@@ -109,7 +107,6 @@ function resolveCapabilities(core: CoreSourceBinding, isVideo: boolean, isMacChr
         colorGrading: true,
         disableHdr: true,
         portraitBeauty: true,
-        seekSync: true,
         matchMacVideoOverlay: isMacChromium,
       }
     case PlayerCoreType.AvPlayer:
@@ -124,7 +121,6 @@ function resolveCapabilities(core: CoreSourceBinding, isVideo: boolean, isMacChr
           return videoRenderer === 'canvas2d'
             || (workers?.videoRenderer === true && (videoRenderer === 'webgl' || videoRenderer === 'webgpu'))
         },
-        seekSync: false,
         matchMacVideoOverlay: false,
       }
     case PlayerCoreType.Native:
@@ -132,7 +128,6 @@ function resolveCapabilities(core: CoreSourceBinding, isVideo: boolean, isMacChr
         colorGrading: true,
         disableHdr: true,
         portraitBeauty: false,
-        seekSync: false,
         matchMacVideoOverlay: false,
       }
   }

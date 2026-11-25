@@ -46,6 +46,8 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   const sources = shallowRef([])
   const isDragging = shallowRef(false)
   const isSeeking = shallowRef(false)
+  const previewRevision = shallowRef(0)
+  const renderSource = vi.fn((img: ImageBitmap) => img as CanvasImageSource)
   const subtitles = { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) }
   const thumbnail = shallowRef<{ getCurrentFrameTime: () => number | null }>()
   const host = document.createElement('div')
@@ -58,7 +60,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
   app = createApp({ render: () => h(Thumbnail, { ...props, ref: thumbnail }) })
-  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, subtitles, source: { list: sources } } as unknown as PlayerContext)
+  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps: { onThumbnailRequest }, subtitles, source: { list: sources }, videoColor: { preview: { revision: previewRevision, renderSource } } } as unknown as PlayerContext)
   app.mount(track)
   async function hover(time: number) {
     Object.assign(props, { visible: true, position: time, time })
@@ -66,7 +68,7 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
     await Promise.resolve()
     await nextTick()
   }
-  return { props, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail }
+  return { props, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail, previewRevision, renderSource }
 }
 
 it.each([false, true])('新图尚未就绪时，画面时间与松手目标仍保留已绘制帧，就绪后当帧立即绘制（拖动：%s）', async (dragging) => {
@@ -585,4 +587,29 @@ it('切换字幕后迟到的旧解码结果不能覆盖新字幕', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(host.textContent).toContain('新字幕')
   expect(host.textContent).not.toContain('旧字幕')
+})
+
+it('悬停与拖动预览都通过视频色彩渲染源绘制，且色彩或磨皮修订更新时实时重绘', async () => {
+  const cached = frame(15)
+  const stylizedHover = document.createElement('canvas')
+  const stylizedDrag = document.createElement('canvas')
+  const { hover, isDragging, previewRevision, renderSource } = mount(async () => cached)
+
+  await hover(15)
+  expect(drawImage).toHaveBeenLastCalledWith(cached.img, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number))
+
+  renderSource.mockReturnValue(stylizedHover)
+  previewRevision.value += 1
+  await nextTick()
+  expect(renderSource).toHaveBeenLastCalledWith(cached.img)
+  expect(drawImage).toHaveBeenLastCalledWith(stylizedHover, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number))
+
+  isDragging.value = true
+  await nextTick()
+  expect(drawImage).toHaveBeenLastCalledWith(stylizedHover, 0, 0, 320, 180)
+
+  renderSource.mockReturnValue(stylizedDrag)
+  previewRevision.value += 1
+  await nextTick()
+  expect(drawImage).toHaveBeenLastCalledWith(stylizedDrag, 0, 0, 320, 180)
 })

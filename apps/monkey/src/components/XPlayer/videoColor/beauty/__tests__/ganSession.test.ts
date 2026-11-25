@@ -507,4 +507,92 @@ describe('ganSession', () => {
     expect(onTimings).not.toHaveBeenCalled()
     expect(onPausedReady).not.toHaveBeenCalled()
   })
+
+  it('supports CanvasImageSource frames with maskPresentationTime and invalidates on backing-size changes', async () => {
+    const fake = createFakeClient()
+    const onPausedReady = vi.fn()
+    const session = createGanSession(
+      { onStatus: vi.fn(), onFallback: vi.fn(), onPausedReady },
+      () => fake.client,
+    )
+    fake.loadDeferred.resolve()
+    await flushMicrotasks()
+
+    const canvas = { width: 1280, height: 720 } as unknown as HTMLCanvasElement
+    const skin = createFakeSkinHandle(1)
+
+    const cold = session.resolveOrSchedule({
+      source: canvas,
+      width: 1280,
+      height: 720,
+      mediaTime: 0.45,
+      maskPresentationTime: 0.1,
+      skinHandle: skin.handle,
+      revision: 1,
+      paused: false,
+    })
+    expect(cold).toBeUndefined()
+    expect(fake.predictCalls).toHaveLength(1)
+    expect(fake.predictCalls[0].frame).toBe(canvas)
+
+    const pred1 = createPrediction(1, 10)
+    fake.predictCalls[0].deferred.resolve(pred1)
+    await flushMicrotasks()
+
+    const acrossStatsBatchJump = session.resolveOrSchedule({
+      source: canvas,
+      width: 1280,
+      height: 720,
+      mediaTime: 1.45,
+      maskPresentationTime: 0.1 + GAN_RESIDUAL_LIFETIME_SEC - 0.05,
+      skinHandle: skin.handle,
+      revision: 1,
+      paused: false,
+    })
+    expect(acrossStatsBatchJump).toEqual({ roi: pred1.roi, rgbDeltas: pred1.rgbDeltas, size: pred1.size })
+
+    const resized = session.resolveOrSchedule({
+      source: canvas,
+      width: 960,
+      height: 540,
+      mediaTime: 1.45,
+      maskPresentationTime: 0.2,
+      skinHandle: skin.handle,
+      revision: 1,
+      paused: false,
+    })
+    expect(resized).toBeUndefined()
+
+    fake.predictCalls[1].deferred.resolve(createPrediction(2, 9))
+    await flushMicrotasks()
+
+    const skinPaused = createFakeSkinHandle(2)
+    expect(session.resolveOrSchedule({
+      source: canvas,
+      width: 960,
+      height: 540,
+      mediaTime: 1.45,
+      maskPresentationTime: 0.25,
+      skinHandle: skinPaused.handle,
+      revision: 1,
+      paused: true,
+    })).toBeUndefined()
+    const predPaused = createPrediction(3, 8)
+    fake.predictCalls[2].deferred.resolve(predPaused)
+    await flushMicrotasks()
+    expect(onPausedReady).toHaveBeenCalledTimes(1)
+
+    expect(session.resolveOrSchedule({
+      source: canvas,
+      width: 960,
+      height: 540,
+      mediaTime: 2.0,
+      maskPresentationTime: 0.25,
+      skinHandle: skinPaused.handle,
+      revision: 1,
+      paused: true,
+    })).toEqual({ roi: predPaused.roi, rgbDeltas: predPaused.rgbDeltas, size: predPaused.size })
+
+    session.dispose()
+  })
 })

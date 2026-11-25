@@ -1,6 +1,6 @@
 export const VIDEO_COLOR_LAYER_ATTR = 'data-video-color-layer' as const
 
-export type VideoColorLayerRole = 'output' | 'seek-cover'
+export type VideoColorLayerRole = 'output'
 
 export type VideoColorUnavailableReason
   = | 'no-webgl2'

@@ -24,7 +24,6 @@ import type {
   VideoColorTelemetry,
   VideoColorUnavailableReason,
 } from './types'
-import { PlayerCoreType } from '../hooks/playerCore/types'
 import { createGanSession, createSkinTracker } from './beauty'
 import { createVideoColorRenderer, NEUTRAL_COLOR_GRADE } from './engine'
 import { createVideoColorMonitor } from './monitor'
@@ -33,8 +32,7 @@ import { VIDEO_COLOR_LAYER_ATTR } from './types'
 export const IDLE_DISPOSE_DELAY_MS = 5000
 export const CONTEXT_LOSS_WINDOW_MS = 10_000
 export const MAX_CONTEXT_LOSSES_IN_WINDOW = 2
-export const SEEK_ANALYSIS_TIMEOUT_MS = 10_000
-const AVPLAYER_PRESENTATION_HANDOFF_TIMEOUT_MS = 750
+export const PRESENTATION_HANDOFF_TIMEOUT_MS = 750
 
 const CROSS_ORIGIN_MESSAGE = '当前视频源跨域受限，无法应用色彩处理，已恢复原画'
 const NO_WEBGL2_MESSAGE = '当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画'
@@ -81,7 +79,6 @@ export interface VideoColorPipeline {
   resetSource: () => void
   reconcile: (desired: PipelineDesiredConfig) => void
   holdSeekPresentation: () => void
-  prepareSeekFrame: (element: HTMLVideoElement, signal: AbortSignal) => Promise<void> | undefined
   dispose: () => void
 }
 
@@ -94,15 +91,13 @@ interface SurfaceState {
   lastUploadedSkinVersion: number
 }
 
-interface PendingSeekFrame {
-  decoded: boolean
-  captured?: CapturedFrame
-  timeout?: ReturnType<typeof setTimeout>
-  finish: (options?: { keepCover?: boolean }) => void
-}
+type PresentationPhase = 'preparing' | 'seeking' | 'sampling'
+type PresentationOrigin = 'pause' | 'seek' | 'resize'
 
-interface AvPlayerPresentationHandoff {
-  phase: 'preparing' | 'seeking' | 'sampling'
+interface PresentationHandoff {
+  phase: PresentationPhase
+  origin: PresentationOrigin
+  readonly heldMode: BeautySmoothingMode
   readonly timeout: ReturnType<typeof setTimeout>
 }
 
@@ -190,9 +185,7 @@ export function createVideoColorPipeline(
 
   let displayedMediaTime: number | undefined
   let lastRenderedGeometry: FrameGeometry | undefined
-  let seekFrame: PendingSeekFrame | undefined
-  let seekCover: HTMLCanvasElement | undefined
-  let avPlayerPresentation: AvPlayerPresentationHandoff | undefined
+  let presentationHandoff: PresentationHandoff | undefined
 
   let emittedStatus: VideoColorStatus = { kind: 'passthrough' }
   let emittedBeautyStatus: BeautyStatus = 'off'
@@ -266,47 +259,58 @@ export function createVideoColorPipeline(
     }, IDLE_DISPOSE_DELAY_MS)
   }
 
-  function clearAvPlayerPresentation() {
-    if (!avPlayerPresentation)
+  function clearPresentation() {
+    if (!presentationHandoff)
       return false
-    globalThis.clearTimeout(avPlayerPresentation.timeout)
-    avPlayerPresentation = undefined
+    globalThis.clearTimeout(presentationHandoff.timeout)
+    presentationHandoff = undefined
     return true
   }
 
-  function cancelAvPlayerPresentation() {
-    if (clearAvPlayerPresentation() && surface)
+  function cancelPresentation() {
+    if (clearPresentation() && surface && !desired.colorGrade.isEffective && !desired.disabledHDR)
       surface.canvas.hidden = true
   }
 
-  function releaseAvPlayerPresentation() {
-    if (clearAvPlayerPresentation() && !paintCurrentFrame() && surface)
+  function releasePresentation() {
+    if (clearPresentation() && !paintCurrentFrame() && surface && !desired.colorGrade.isEffective && !desired.disabledHDR)
       surface.canvas.hidden = true
   }
 
-  function holdAvPlayerPresentation(phase: 'preparing' | 'seeking' | 'sampling') {
+  function holdPresentation(phase: PresentationPhase, origin: PresentationOrigin) {
     const canvas = surface?.canvas
-    if (source?.coreType !== PlayerCoreType.AvPlayer || !wantsBeauty() || !canvas || canvas.hidden || !canvas.dataset.beautySmoothing)
+    const currentMode = canvas?.dataset.beautySmoothing
+    if (
+      !source
+      || !wantsBeauty()
+      || !canvas
+      || canvas.hidden
+      || (currentMode !== 'guided' && currentMode !== 'gan')
+    ) {
       return false
+    }
 
-    const nextPhase = phase === 'sampling' && avPlayerPresentation && avPlayerPresentation.phase !== 'sampling'
-      ? avPlayerPresentation.phase
+    const nextPhase = phase === 'sampling' && presentationHandoff && presentationHandoff.phase !== 'sampling'
+      ? presentationHandoff.phase
       : phase
-    clearAvPlayerPresentation()
-    avPlayerPresentation = {
+    const nextOrigin = presentationHandoff?.origin === 'seek' ? 'seek' : origin
+    const heldMode = presentationHandoff?.heldMode ?? currentMode
+    clearPresentation()
+    presentationHandoff = {
       phase: nextPhase,
-      timeout: globalThis.setTimeout(releaseAvPlayerPresentation, AVPLAYER_PRESENTATION_HANDOFF_TIMEOUT_MS),
+      origin: nextOrigin,
+      heldMode,
+      timeout: globalThis.setTimeout(releasePresentation, PRESENTATION_HANDOFF_TIMEOUT_MS),
     }
     return true
   }
 
-  function blocksAvPlayerFrame() {
-    return avPlayerPresentation !== undefined && avPlayerPresentation.phase !== 'sampling'
+  function blocksPresentationFrame() {
+    return presentationHandoff !== undefined && presentationHandoff.phase !== 'sampling'
   }
 
   function cancelPendingSeek() {
-    seekFrame?.finish()
-    cancelAvPlayerPresentation()
+    cancelPresentation()
   }
 
   function disposeSurface() {
@@ -445,10 +449,6 @@ export function createVideoColorPipeline(
   function invalidateFrameState() {
     displayedMediaTime = undefined
     lastRenderedGeometry = undefined
-    if (seekFrame?.captured) {
-      seekFrame.captured.release()
-      seekFrame.captured = undefined
-    }
     skinTracker?.invalidate()
     ganSession?.invalidate()
     if (surface && !surface.contextLost) {
@@ -461,7 +461,7 @@ export function createVideoColorPipeline(
   }
 
   function beginGeometryHandoff() {
-    holdAvPlayerPresentation('sampling')
+    holdPresentation('sampling', 'resize')
     invalidateFrameState()
   }
 
@@ -481,7 +481,7 @@ export function createVideoColorPipeline(
   }
 
   function drawCapturedFrame(captured: CapturedFrame, mediaTime: number): boolean {
-    if (disposed || !source || !surface || surface.contextLost || !wantsWebGL() || blocksAvPlayerFrame())
+    if (disposed || !source || !surface || surface.contextLost || !wantsWebGL() || blocksPresentationFrame())
       return false
 
     const activeSurface = surface
@@ -495,7 +495,7 @@ export function createVideoColorPipeline(
       if (paused)
         syncPausedAnalysis(captured)
     }
-    const presentation = avPlayerPresentation
+    const presentation = presentationHandoff
     let beautyPass: BeautyPassInput | undefined
 
     try {
@@ -519,10 +519,12 @@ export function createVideoColorPipeline(
             }
             if (desired.beauty.mode === 'gan' && ganSession && ganSession.getStatus() === 'ready') {
               const residual = ganSession.resolveOrSchedule({
+                source: captured.image,
                 videoFrame: captured.videoFrame,
                 width: captured.width,
                 height: captured.height,
                 mediaTime,
+                maskPresentationTime: captured.maskPresentationTime,
                 skinHandle: evaluation.handle,
                 revision: skinTracker.getRevision(),
                 paused,
@@ -542,8 +544,20 @@ export function createVideoColorPipeline(
         activeSurface.lastUploadedSkinVersion = 0
       }
 
-      if (presentation && !beautyPass)
-        return false
+      if (presentation) {
+        if (!beautyPass && (paused || presentation.origin !== 'pause'))
+          return false
+        if (
+          paused
+          && presentation.heldMode === 'gan'
+          && desired.beauty.mode === 'gan'
+          && ganSession?.getStatus() === 'ready'
+          && !ganFallback
+          && beautyPass?.kind !== 'gan'
+        ) {
+          return false
+        }
+      }
 
       const startedAt = monitor ? getNow() : 0
       activeSurface.renderer.draw({
@@ -559,7 +573,7 @@ export function createVideoColorPipeline(
         monitor.recordDraw()
       }
       lastRenderedGeometry = { width: captured.width, height: captured.height }
-      clearAvPlayerPresentation()
+      clearPresentation()
       activeSurface.canvas.hidden = false
       if (beautyPass)
         activeSurface.canvas.dataset.beautySmoothing = beautyPass.kind
@@ -597,67 +611,34 @@ export function createVideoColorPipeline(
     }
   }
 
-  function showSeekTarget(pending: PendingSeekFrame) {
-    let drew = false
-    if (wantsWebGL() && surface && !surface.contextLost) {
-      if (pending.captured) {
-        drew = drawCapturedFrame(pending.captured, pending.captured.mediaTime)
-      }
-      else {
-        drew = paintCurrentFrame()
-      }
-    }
-    if (!drew && surface && !wantsWebGL())
-      surface.canvas.hidden = true
-    pending.finish()
-  }
-
   function syncPausedAnalysis(providedFrame?: CapturedFrame) {
     if (disposed || !source || !skinTracker || !wantsSegmentation())
       return
-    if (!source.isPaused() || source.isSeeking() || seekFrame?.decoded === false || blocksAvPlayerFrame())
+    if (!source.isPaused() || source.isSeeking() || blocksPresentationFrame())
       return
     if (!skinTracker.isReady())
       return
 
-    if (seekFrame && displayedMediaTime === undefined && source.isReady()) {
-      const target = providedFrame ?? captureFrameSafely()
-      if (!target)
+    if (!providedFrame && displayedMediaTime !== undefined) {
+      const maskPresentationTime = source.getMaskPresentationTime?.()
+      const dims = source.getDimensions()
+      if (dims.width <= 0 || dims.height <= 0)
         return
-      if (!providedFrame) {
-        seekFrame.captured?.release()
-        seekFrame.captured = target
-      }
-      displayedMediaTime = target.mediaTime
-      skinTracker.sample({
-        now: getNow(),
-        source: target.image,
-        width: target.width,
-        height: target.height,
-        mediaTime: target.mediaTime,
-        playbackRate: source.getPlaybackRate(),
-        measurePerformance: monitor !== undefined || desired.debugVisible,
-        force: true,
-      })
-      return
+      if (!skinTracker.needsPausedSample(displayedMediaTime, maskPresentationTime, dims.width, dims.height))
+        return
     }
 
-    const mediaTime = providedFrame?.mediaTime ?? displayedMediaTime ?? source.getMediaTime()
-    const maskPresentationTime = providedFrame?.maskPresentationTime ?? source.getMaskPresentationTime?.()
-    const dims = providedFrame
-      ? { width: providedFrame.width, height: providedFrame.height }
-      : source.getDimensions()
-    if (dims.width <= 0 || dims.height <= 0)
-      return
-    if (!skinTracker.needsPausedSample(mediaTime, maskPresentationTime, dims.width, dims.height))
-      return
-
-    const reusable = providedFrame ?? seekFrame?.captured
-    const ownCapture = reusable ? undefined : captureFrameSafely()
-    const frame = reusable ?? ownCapture
+    const ownCapture = providedFrame ? undefined : captureFrameSafely()
+    const frame = providedFrame ?? ownCapture
     if (!frame)
       return
     try {
+      if (frame.width <= 0 || frame.height <= 0)
+        return
+      const mediaTime = frame.mediaTime
+      displayedMediaTime ??= mediaTime
+      if (!skinTracker.needsPausedSample(mediaTime, frame.maskPresentationTime, frame.width, frame.height))
+        return
       skinTracker.sample({
         now: getNow(),
         source: frame.image,
@@ -676,63 +657,21 @@ export function createVideoColorPipeline(
   }
 
   function presentPausedFrame(): boolean {
-    if (disposed || !source || !source.isPaused())
+    if (disposed || !source || !source.isPaused() || source.isSeeking() || !source.isReady())
       return false
-    const pending = seekFrame
-    if (!pending)
-      return paintCurrentFrame()
-
-    if (!pending.decoded || source.isSeeking() || !source.isReady())
-      return false
-    if (wantsBeauty()) {
-      if (displayedMediaTime === undefined || !skinTracker?.isSyncedForMediaTime(displayedMediaTime))
-        return false
-    }
-    showSeekTarget(pending)
-    return true
-  }
-
-  function freezeSeekPicture(target: HTMLVideoElement) {
-    if (!surface || !surface.canvas.hidden || seekCover)
-      return
-    const cover = createCanvas()
-    cover.className = LAYER_CANVAS_CLASS
-    cover.style.backgroundColor = '#000'
-    cover.setAttribute('aria-hidden', 'true')
-    cover.setAttribute(VIDEO_COLOR_LAYER_ATTR, 'seek-cover' satisfies VideoColorLayerRole)
-    cover.width = target.videoWidth
-    cover.height = target.videoHeight
-    const context = cover.getContext('2d', { alpha: false })
-    if (context) {
-      try {
-        context.drawImage(target, 0, 0, cover.width, cover.height)
-      }
-      catch {
-        context.fillStyle = '#000'
-        context.fillRect(0, 0, cover.width, cover.height)
-      }
-    }
-    surface.canvas.before(cover)
-    seekCover = cover
+    return paintCurrentFrame()
   }
 
   function handleCurrentData() {
-    if (seekFrame) {
-      syncPausedAnalysis()
-      presentPausedFrame()
-      return
-    }
+    if (!wantsWebGL())
+      displayedMediaTime = undefined
     presentPausedFrame()
     syncPausedAnalysis()
   }
 
   function handleFrame(tick: FrameTick) {
-    if (disposed || !source || source.isSeeking() || blocksAvPlayerFrame())
+    if (disposed || !source || source.isSeeking() || blocksPresentationFrame())
       return
-    if (seekFrame) {
-      handleCurrentData()
-      return
-    }
 
     const needsDraw = Boolean(wantsWebGL() && surface && !surface.contextLost)
     const needsSample = Boolean(skinTracker && wantsSegmentation())
@@ -749,7 +688,7 @@ export function createVideoColorPipeline(
     try {
       /** A late callback can capture a newer video frame than its original notification. */
       const mediaTime = captured.videoFrame ? captured.mediaTime : tick.mediaTime
-      if (captured.videoFrame && mediaTime < tick.mediaTime - 0.001) {
+      if (captured.videoFrame && tick.presentedFrames !== undefined && mediaTime < tick.mediaTime - 0.001) {
         monitor?.recordFrame(tick.presentedFrames)
         return
       }
@@ -786,27 +725,43 @@ export function createVideoColorPipeline(
     onFrame: handleFrame,
     onSeeking() {
       monitor?.onPlaybackEvent('reset')
-      if (!holdAvPlayerPresentation('seeking') && surface && wantsBeauty() && !source?.capabilities.seekSync)
+      if (!holdPresentation('seeking', 'seek') && surface && wantsBeauty() && !desired.colorGrade.isEffective && !desired.disabledHDR)
         surface.canvas.hidden = true
       invalidateFrameState()
     },
     onSeeked() {
       if (!source || source.isSeeking())
         return
-      const pending = seekFrame
-      if (pending && !pending.decoded) {
-        pending.decoded = true
-        pending.timeout = globalThis.setTimeout(() => {
-          sinks.logWarn?.('跳转后等待美颜首帧超时')
-          showSeekTarget(pending)
-        }, SEEK_ANALYSIS_TIMEOUT_MS)
-      }
-      if (avPlayerPresentation) {
-        avPlayerPresentation.phase = 'sampling'
-        syncPausedAnalysis()
+      if (presentationHandoff) {
+        presentationHandoff.phase = 'sampling'
+        if (source.isPaused()) {
+          syncPausedAnalysis()
+        }
+        else if (skinTracker && wantsSegmentation() && source.isReady()) {
+          const captured = captureFrameSafely()
+          if (captured) {
+            try {
+              displayedMediaTime = captured.mediaTime
+              skinTracker.sample({
+                now: getNow(),
+                source: captured.image,
+                width: captured.width,
+                height: captured.height,
+                mediaTime: captured.mediaTime,
+                maskPresentationTime: captured.maskPresentationTime,
+                playbackRate: source.getPlaybackRate(),
+                measurePerformance: monitor !== undefined || desired.debugVisible,
+                force: true,
+              })
+            }
+            finally {
+              captured.release()
+            }
+          }
+        }
         return
       }
-      if (!pending && !source.isPaused()) {
+      if (!source.isPaused()) {
         paintCurrentFrame()
         return
       }
@@ -815,9 +770,9 @@ export function createVideoColorPipeline(
     onCurrentData: handleCurrentData,
     onPause() {
       monitor?.onPlaybackEvent('pause')
-      if (avPlayerPresentation?.phase === 'preparing')
-        avPlayerPresentation.phase = 'sampling'
-      holdAvPlayerPresentation('sampling')
+      if (presentationHandoff?.phase === 'preparing')
+        presentationHandoff.phase = 'sampling'
+      holdPresentation('sampling', 'pause')
       handleCurrentData()
     },
     onPlay() {
@@ -909,14 +864,17 @@ export function createVideoColorPipeline(
               const pausedTime = displayedMediaTime ?? source.getMediaTime()
               const maskPresentationTime = source.getMaskPresentationTime?.()
               const { width, height } = source.getDimensions()
-              if (avPlayerPresentation?.phase === 'sampling' && !event.hasFace
+              if (presentationHandoff?.phase === 'sampling' && !event.hasFace
                 && (!paused || skinTracker?.isSyncedForMediaTime(pausedTime, maskPresentationTime, width, height))) {
-                releaseAvPlayerPresentation()
+                releasePresentation()
               }
               else if (paused && wantsBeauty()) {
-                if (!avPlayerPresentation && skinTracker?.needsPausedSample(pausedTime, maskPresentationTime, width, height))
-                  holdAvPlayerPresentation('sampling')
+                if (!presentationHandoff && skinTracker?.needsPausedSample(pausedTime, maskPresentationTime, width, height))
+                  holdPresentation('sampling', 'pause')
                 presentPausedFrame()
+              }
+              else if (!paused && presentationHandoff?.phase === 'sampling' && presentationHandoff.origin === 'seek' && event.hasFace && wantsBeauty()) {
+                paintCurrentFrame()
               }
             },
             onSegmentation(segmentation, info) {
@@ -958,8 +916,7 @@ export function createVideoColorPipeline(
 
   function reconcileGanSession() {
     const ganRequested = wantsBeauty() && desired.beauty.mode === 'gan'
-    const useGuidedFallback = ganFallback || source?.element.tagName === 'CANVAS'
-    if (ganRequested && !useGuidedFallback) {
+    if (ganRequested && !ganFallback) {
       if (!ganSession) {
         try {
           ganSession = createGan({
@@ -994,7 +951,7 @@ export function createVideoColorPipeline(
       ganSession.dispose()
       ganSession = undefined
     }
-    emitGanStatus(ganRequested && useGuidedFallback ? 'fallback' : 'idle')
+    emitGanStatus(ganRequested && ganFallback ? 'fallback' : 'idle')
   }
 
   function reconcileSurface(visualChanged: boolean) {
@@ -1047,8 +1004,11 @@ export function createVideoColorPipeline(
       surface.lastUploadedSkinVersion = 0
     }
 
-    if (avPlayerPresentation)
+    if (presentationHandoff) {
+      if (visualChanged && source.isPaused() && desired.beauty.mode === 'guided')
+        presentPausedFrame()
       return
+    }
 
     if (createdNow || visualChanged || clearSkin || surface.canvas.hidden) {
       if (source.isPaused()) {
@@ -1069,7 +1029,7 @@ export function createVideoColorPipeline(
 
   function reconcileInternal(visualChanged: boolean, resetMonitorForModeChange = false) {
     if (!wantsBeauty())
-      cancelAvPlayerPresentation()
+      cancelPresentation()
     reconcileMonitor(resetMonitorForModeChange)
     reconcileSkinTracker()
     reconcileGanSession()
@@ -1151,69 +1111,8 @@ export function createVideoColorPipeline(
     },
 
     holdSeekPresentation() {
-      if (!disposed && !avPlayerPresentation)
-        holdAvPlayerPresentation('preparing')
-    },
-
-    prepareSeekFrame(element, signal) {
-      if (
-        disposed
-        || !source
-        || source.element !== element
-        || !source.capabilities.seekSync
-        || !wantsBeauty()
-        || !surface
-        || surface.contextLost
-        || signal.aborted
-      ) {
-        return undefined
-      }
-
-      freezeSeekPicture(element)
-      return new Promise<void>((resolve) => {
-        let finished = false
-        const pending: PendingSeekFrame = {
-          decoded: false,
-          finish,
-        }
-
-        function finish(options?: { keepCover?: boolean }) {
-          if (finished)
-            return
-          finished = true
-          if (pending.timeout !== undefined) {
-            globalThis.clearTimeout(pending.timeout)
-            pending.timeout = undefined
-          }
-          pending.captured?.release()
-          pending.captured = undefined
-          if (seekFrame === pending) {
-            seekFrame = undefined
-            if (!options?.keepCover) {
-              seekCover?.remove()
-              seekCover = undefined
-            }
-          }
-          signal.removeEventListener('abort', cancel)
-          resolve()
-        }
-
-        function cancel() {
-          const isCurrent = seekFrame === pending
-          finish()
-          if (!isCurrent || disposed || !surface || surface.contextLost)
-            return
-          if (wantsWebGL())
-            paintCurrentFrame()
-          else
-            surface.canvas.hidden = true
-        }
-
-        seekFrame?.finish({ keepCover: true })
-        seekFrame = pending
-        signal.addEventListener('abort', cancel, { once: true })
-        invalidateFrameState()
-      })
+      if (!disposed && !presentationHandoff)
+        holdPresentation('preparing', 'seek')
     },
 
     dispose() {

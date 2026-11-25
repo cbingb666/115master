@@ -222,4 +222,21 @@ describe('skinMaskState', () => {
     expect(state.evaluate(2.0 + MASK_FADE_DURATION_SEC, false).gain).toBeCloseTo(1, 6)
     state.dispose()
   })
+
+  it('preserves playbackGain across non-exact paused evaluations for rapid play-pause toggles', () => {
+    const state = createSkinMaskState()
+    const first = createFakeSkin()
+    const next = createFakeSkin()
+
+    state.install(first.skin, 1.0, 1.0, false, 1)
+    state.evaluate(1.0, false)
+    expect(state.evaluate(1.0 + MASK_FADE_DURATION_SEC, false).gain).toBeCloseTo(1, 6)
+
+    expect(state.evaluate(1.2, true)).toEqual({ handle: undefined, gain: 0 })
+    expect(state.evaluate(1.22, false).gain).toBeCloseTo(1, 6)
+
+    state.install(next.skin, 1.24, 1.24, false, 2)
+    expect(state.evaluate(1.24, false).gain).toBeCloseTo(1, 6)
+    state.dispose()
+  })
 })

@@ -89,8 +89,8 @@ export function createGanInference(): GanInferenceClient {
   function load() {
     if (stopped)
       return Promise.reject(stopped)
-    if (typeof VideoFrame === 'undefined')
-      return Promise.reject(new Error('当前浏览器无法捕获视频帧'))
+    if (typeof OffscreenCanvas === 'undefined')
+      return Promise.reject(new Error('无法创建 GAN 脸部裁剪画布'))
     return loading ??= request({ kind: 'load' }).then((reply) => {
       if (reply.kind !== 'ready')
         throw new Error('GAN 推理 Worker 未确认模型加载')
@@ -103,7 +103,6 @@ export function createGanInference(): GanInferenceClient {
     height: number,
     bounds: NormalizedBounds,
   ): Promise<GanPrediction> {
-    await load()
     if (stopped)
       throw stopped
     if (typeof OffscreenCanvas === 'undefined')
@@ -127,6 +126,10 @@ export function createGanInference(): GanInferenceClient {
       rgb[index + ganPlaneSize] = rgba[offset + 1] / 255
       rgb[index + 2 * ganPlaneSize] = rgba[offset + 2] / 255
     }
+
+    await load()
+    if (stopped)
+      throw stopped
 
     const reply = await request({ kind: 'predict', rgb }, [rgb.buffer])
     if (reply.kind !== 'correction')

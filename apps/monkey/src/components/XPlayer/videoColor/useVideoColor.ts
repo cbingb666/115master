@@ -21,6 +21,7 @@ import {
 } from './engine'
 import { createVideoFrameSource, detectMacChromium } from './frameSource'
 import { createVideoColorPipeline } from './pipeline'
+import { createPreviewStylizer } from './previewStylizer'
 
 const DEFAULT_BEAUTY_SMOOTHING = 0
 const SEGMENTATION_OVERLAY_ALPHA = 0.46
@@ -44,6 +45,11 @@ export interface VideoColorDebugHandle {
   setVisible: (visible: boolean) => void
 }
 
+export interface VideoColorPreviewHandle {
+  readonly revision: Readonly<Ref<number>>
+  renderSource: (image: ImageBitmap) => CanvasImageSource
+}
+
 export interface VideoColorContext {
   readonly panelOpen: Readonly<Ref<boolean>>
   openPanel: () => void
@@ -59,8 +65,8 @@ export interface VideoColorContext {
   reset: () => void
   readonly beauty: VideoColorBeautyHandle
   readonly debug: VideoColorDebugHandle
+  readonly preview: VideoColorPreviewHandle
   holdSeekPresentation: () => void
-  prepareSeekFrame: (element: HTMLVideoElement, signal: AbortSignal) => Promise<void> | undefined
 }
 
 function clampSmoothing(value: number): number {
@@ -92,6 +98,7 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const debugSnapshot = shallowRef<VideoColorTelemetry | undefined>(undefined)
   const segmentationCanvas = shallowRef<HTMLCanvasElement | undefined>(undefined)
   const segmentationInfo = shallowRef<SegmentationDebugInfo | undefined>(undefined)
+  const previewRevision = shallowRef(0)
 
   const isModified = computed(() =>
     isGradingModified(gradingState)
@@ -139,9 +146,18 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     },
   })
 
+  const previewStylizer = createPreviewStylizer({
+    onInvalidate() {
+      previewRevision.value += 1
+    },
+    logWarn(message, error) {
+      logger.warn(message, error)
+    },
+  })
+
   watch(
     [compiledGrade, disabledHDR, panelOpen, beautyMode, beautySmoothing, debugVisible, beautySupported],
-    ([colorGrade, hdrDisabled, isPanelOpen, mode, smoothing, isDebugVisible]) => {
+    ([colorGrade, hdrDisabled, isPanelOpen, mode, smoothing, isDebugVisible, isBeautySupported]) => {
       pipeline.reconcile({
         colorGrade,
         disabledHDR: hdrDisabled,
@@ -151,6 +167,16 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
           smoothing,
         },
         debugVisible: isDebugVisible,
+      })
+      previewStylizer.reconcile({
+        colorGrade,
+        disabledHDR: hdrDisabled,
+        panelOpen: isPanelOpen,
+        beauty: {
+          supported: isBeautySupported,
+          mode,
+          smoothing,
+        },
       })
     },
     { immediate: true },
@@ -214,11 +240,13 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     () => {
       segmentationInfo.value = undefined
       pipeline.resetSource()
+      previewStylizer.resetCache()
     },
   )
 
   onScopeDispose(() => {
     pipeline.dispose()
+    previewStylizer.dispose()
   })
 
   function setGrading(key: ColorGradingKey, value: number): number {
@@ -293,7 +321,10 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
           segmentationInfo.value = undefined
       },
     },
+    preview: {
+      revision: readonly(previewRevision),
+      renderSource: previewStylizer.renderSource,
+    },
     holdSeekPresentation: pipeline.holdSeekPresentation,
-    prepareSeekFrame: pipeline.prepareSeekFrame,
   }
 }

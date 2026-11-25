@@ -193,10 +193,10 @@ export function createSkinMaskState(): SkinMaskState {
       return { gain: 0 }
     if (paused) {
       const gain = age <= FRAME_TIME_TOLERANCE_SEC && active.lossFadeAt === undefined ? 1 : 0
-      if (gain > 0 || active.maskPresentationTime === undefined)
-        active.playbackGain = gain
-      if (gain > 0)
+      if (gain > 0) {
+        active.playbackGain = 1
         active.appearance = undefined
+      }
       return { handle: gain > 0 ? active.handle : undefined, gain }
     }
 

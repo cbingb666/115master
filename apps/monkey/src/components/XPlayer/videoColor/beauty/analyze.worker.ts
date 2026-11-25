@@ -66,14 +66,16 @@ function initialize() {
     const now = performance.now()
     const interval = Math.min(maxGpuSkinIntervalMs, gpuSkinMs * 2)
     let deadline = now
-    if (lastMaskTime !== undefined) {
+    if (!queued.immediate && lastMaskTime !== undefined) {
       const age = (queued.maskPresentationTime ?? queued.mediaTime) - lastMaskTime
       const clockRate = queued.maskPresentationTime === undefined ? queued.playbackRate : 1
       const expiresAt = queued.observedAt + (SKIN_MASK_LIFETIME_SEC - age) * 1000 / clockRate
       deadline = expiresAt - gpuSkinMs - segmentationDeliveryMarginMs
     }
-    const startAt = Math.max(lastSkinStart + skinIntervalMs, Math.min(lastSkinStart + interval, deadline))
-    if (skinTimer && skinTimer.startAt <= startAt)
+    const startAt = queued.immediate
+      ? now
+      : Math.max(lastSkinStart + skinIntervalMs, Math.min(lastSkinStart + interval, deadline))
+    if (!queued.immediate && skinTimer && skinTimer.startAt <= startAt)
       return
     clearTimeout(skinTimer?.handle)
     skinTimer = undefined

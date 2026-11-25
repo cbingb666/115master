@@ -22,7 +22,7 @@ function bitmap() {
   return { width: 64, height: 64, close: vi.fn() } as unknown as ImageBitmap
 }
 
-function setup(mode: 'worker' | 'mse') {
+function setup(mode: 'worker' | 'mse' | 'mp4' | 'hls') {
   let now = 0
   let nextRaf = 0
   const rafs = new Map<number, FrameRequestCallback>()
@@ -49,20 +49,27 @@ function setup(mode: 'worker' | 'mse') {
   const bus = new EventMitt()
   let mediaTime = 0.45
   let seeking = false
+  const coreType = mode === 'mp4'
+    ? PlayerCoreType.Mp4
+    : mode === 'hls'
+      ? PlayerCoreType.Hls
+      : PlayerCoreType.AvPlayer
   const core = {
-    type: PlayerCoreType.AvPlayer,
+    type: coreType,
     paused: true,
     currentTime: mediaTime,
     playbackRate: 1,
     videoWidth: 64,
     videoHeight: 64,
-    runtimeInfo: (mode === 'worker'
-      ? { mode: 'custom', videoRenderer: 'webgl', workers: { videoRenderer: true } }
-      : { mode: 'mse', videoRenderer: 'browser' }) satisfies AvPlayerRuntimeInfo,
+    runtimeInfo: coreType === PlayerCoreType.AvPlayer
+      ? ((mode === 'worker'
+          ? { mode: 'custom', videoRenderer: 'webgl', workers: { videoRenderer: true } }
+          : { mode: 'mse', videoRenderer: 'browser' }) satisfies AvPlayerRuntimeInfo)
+      : undefined,
     getRenderElement: () => element,
     getRenderTime: () => mediaTime,
   }
-  if (mode === 'mse') {
+  if (mode !== 'worker') {
     Object.defineProperties(element, {
       paused: { get: () => core.paused },
       currentTime: { get: () => mediaTime },
@@ -389,7 +396,7 @@ describe('portrait smoothing time on AvPlayer', () => {
     }
   })
 
-  it.each(['worker', 'mse'] as const)('holds smoothed output on %s pause until paused analysis completes or releases on no-face/timeout', (mode) => {
+  it.each(['worker', 'mse', 'mp4', 'hls'] as const)('holds smoothed output on %s pause until paused analysis completes or releases on no-face/timeout', (mode) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const h = setup(mode)
     try {
@@ -401,11 +408,12 @@ describe('portrait smoothing time on AvPlayer', () => {
       const liveSample = h.takeSample()
       expect(h.lastDraw?.beauty?.strength).toBe(0.6)
 
-      if (mode === 'mse')
+      if (mode !== 'worker')
         h.frame(125, 0.58)
       const drawsBeforePause = h.drawCount
       h.setPaused(true, 130)
       const pausedSample = h.takeSample()
+      expect(pausedSample.immediate).toBe(true)
       expect(h.drawCount).toBe(drawsBeforePause)
       expect(h.host.querySelector('canvas')?.hidden).toBe(false)
 
@@ -426,7 +434,7 @@ describe('portrait smoothing time on AvPlayer', () => {
       h.takeSample()
 
       const drawsBeforeSecondPause = h.drawCount
-      if (mode === 'mse')
+      if (mode !== 'worker')
         h.frame(440, 0.88)
       const drawsAtSecondPause = h.drawCount
       h.setPaused(true, 450)
@@ -564,6 +572,53 @@ describe('portrait smoothing time on AvPlayer', () => {
       h.finishSample(seekSample)
       expect(h.drawCount).toBe(draws + 1)
       expect(h.lastDraw).toMatchObject({ width: 500, height: 320, beauty: { strength: 0.8 } })
+    }
+    finally {
+      h.dispose()
+    }
+  })
+
+  it.each(['mp4', 'hls'] as const)('keeps full smoothing across rapid pause-play toggles and VideoFrame timestamp offsets on %s', (mode) => {
+    let frameTimestampUs = 433_333
+    vi.stubGlobal('VideoFrame', class {
+      timestamp = frameTimestampUs
+      close = vi.fn()
+      clone() {
+        return { close: vi.fn() }
+      }
+    })
+    const h = setup(mode)
+    try {
+      h.setSmoothing(0.8)
+      h.startAnalysis()
+      const initialSample = h.takeSample()
+      expect(initialSample.mediaTime).toBeCloseTo(0.433333, 6)
+      h.finishSample(initialSample)
+      expect(h.lastDraw?.beauty?.strength).toBe(0.8)
+
+      h.setPaused(false, 0)
+      frameTimestampUs = 500_000
+      h.frame(60, 0.52)
+      h.finishSample(h.takeSample())
+      expect(h.lastDraw?.beauty?.strength).toBe(0.8)
+
+      frameTimestampUs = 600_000
+      const drawsBeforeRapidToggle = h.drawCount
+      h.setPaused(true, 100)
+      const pausedSample = h.takeSample()
+      expect(pausedSample.immediate).toBe(true)
+      expect(h.drawCount).toBe(drawsBeforeRapidToggle)
+
+      h.setPaused(false, 120)
+      frameTimestampUs = 633_333
+      h.frame(136, 0.65)
+      expect(h.drawCount).toBe(drawsBeforeRapidToggle + 1)
+      expect(h.lastDraw?.beauty?.strength).toBe(0.8)
+
+      h.finishSample(pausedSample)
+      frameTimestampUs = 666_667
+      h.frame(152, 0.68)
+      expect(h.lastDraw?.beauty?.strength).toBe(0.8)
     }
     finally {
       h.dispose()

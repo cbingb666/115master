@@ -21,19 +21,12 @@ export default defineComponent({
     progressBarWidth: { type: Number, required: true },
   },
   setup(props, { expose }) {
-    /** 默认宽度 */
     const DEFAULT_WIDTH = 250
-
-    /** 默认高度 */
     const DEFAULT_HEIGHT = ratioHeight(DEFAULT_WIDTH, 16, 9)
 
-    /** context */
-    const { rootProps, source, refs, progressBar, subtitles } = usePlayerContext()
-
-    /** 绘制缩略图请求 */
+    const { rootProps, source, refs, progressBar, subtitles, videoColor } = usePlayerContext()
     const { onThumbnailRequest } = rootProps
 
-    /** 画布 */
     const thumbnailCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const videoCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const motionElement = shallowRef<HTMLElement | null>(null)
@@ -44,26 +37,20 @@ export default defineComponent({
       return progressBar.isDragging.value || progressBar.isSeeking.value
     })
 
-    /** 容器 */
     const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
-
-    /** 缩略图 */
     const thumb = useThumb()
 
-    /** 是否显示 */
     const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
     const hoverImageVisible = computed(() => boxVisible.value && !captionOnly.value)
     const reducedMotion = useReducedMotion()
     const { isPresented } = usePreviewMotion()
 
-    /** 当前预览是否正在加载 */
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const isCheckingCache = computed(() => boxVisible.value && !thumb.loading.value && !thumb.error.value && thumb.lastHoverTime.value >= 0 && thumb.renderTime.value !== thumb.lastHoverTime.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
     const videoLoading = computed(() => isLoadingPreview.value && !(progressBar.isSeeking.value && videoImage.value))
     const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
-    /** 渲染缩略图 */
     const hoverFrame = useRenderThumbnail(
       thumbnailCanvas,
       hoverImageVisible,
@@ -112,10 +99,8 @@ export default defineComponent({
         videoImage.value = currentImage.value
     })
 
-    /** 处理缩略图更新 */
     const { cancelUpdate } = useThumbnailUpdate(thumb)
 
-    /** 时间与字幕共用实际预览帧的时钟，收起期间保留最后内容。 */
     const previewTime = computed<number>((previous) => {
       if (progressBar.isSeeking.value && previewFrame.value)
         return previewFrame.value.frameTime
@@ -136,9 +121,7 @@ export default defineComponent({
         if (!cancelled)
           subtitleCues.value = parseSubtitlePreview(text, current.format)
       }
-      catch {
-        // 预览只补充字幕文本，读取失败时继续显示时间。
-      }
+      catch {}
     }, { immediate: true })
     const subtitleText = computed(() => {
       const subtitleTime = secondsToMilliseconds(previewTime.value - subtitles.delay.value)
@@ -147,12 +130,10 @@ export default defineComponent({
       return (authoredFormat ? matches : matches.slice(0, 1)).map(cue => cue.text).join(' ').replace(/\s+/g, ' ').trim()
     })
 
-    /** 获取当前缩略图的时间（如果存在且可见） */
     function getCurrentFrameTime(): number | null {
       return boxVisible.value ? previewFrame.value?.frameTime ?? null : null
     }
 
-    /** 只动画透明度和变换，快速进出时直接反转当前进度。 */
     function usePreviewMotion() {
       const isPresented = shallowRef(false)
       const duration = 180
@@ -195,28 +176,15 @@ export default defineComponent({
       return { isPresented }
     }
 
-    /**
-     * 计算缩略图高度
-     * @param width 宽度
-     * @param ratioWidth 比例宽度
-     * @param ratioHeight 比例高度
-     * @returns 高度
-     */
     function ratioHeight(width: number, ratioWidth: number, ratioHeight: number) {
       return (width * ratioHeight) / ratioWidth
     }
 
-    /** 缩略图状态 */
     function useThumb() {
-      /** 最后一次悬停时间 */
       const lastHoverTime = refManualReset(-1)
-      /** 渲染时间 */
       const renderTime = refManualReset(-1)
-      /** 渲染图片 */
       const renderImage = refManualReset<ThumbnailFrame | undefined>(undefined)
-      /** 错误 */
       const error = refManualReset<unknown>(undefined)
-      /** 是否正在加载 */
       const loading = refManualReset(false)
       return {
         lastHoverTime,
@@ -234,7 +202,6 @@ export default defineComponent({
       }
     }
 
-    /** 计算预览容器位移 */
     function usePreviewContainer() {
       const edgeGap = 12
       const borderWidth = 4
@@ -243,7 +210,6 @@ export default defineComponent({
       let measurementFrame: number | undefined
       const viewport = computed(() => progressBar.progressBarWrapperRef.value?.closest<HTMLElement>('[data-app-player-viewport]') ?? refs.rootRef.value)
 
-      /** 仅在显示或容器尺寸变化时读取布局，鼠标移动只使用缓存的边界。 */
       function updateBounds() {
         if (!props.visible)
           return
@@ -291,13 +257,11 @@ export default defineComponent({
       })
 
       const previewTransform = computed<number | undefined>((previous) => {
-        // 收起期间保持原位置，避免父组件重置进度导致动画跳向起点。
         if (!props.visible)
           return previous
         if (!bounds.value)
           return undefined
 
-        /** 悬停按缩略图含边框宽度限位，拖拽按实际标签宽度限位。 */
         const previewWidth = captionOnly.value
           ? measuredPreviewWidth.value || thumbnailContainerSize.value.outerWidth
           : thumbnailContainerSize.value.outerWidth
@@ -312,7 +276,6 @@ export default defineComponent({
       }
     }
 
-    /** 渲染缩略图 */
     function useRenderThumbnail(
       thumbnailCanvas: Ref<HTMLCanvasElement | null>,
       visible: Ref<boolean>,
@@ -323,8 +286,8 @@ export default defineComponent({
       const presentedFrame = shallowRef<ThumbnailFrame>()
       let renderedKind: 'empty' | 'image' = 'empty'
       let renderedImage: ImageBitmap | undefined
+      let renderedRevision = 0
 
-      /** canvas 上下文 */
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
 
       function clearCanvas(preserveFrame = false) {
@@ -333,16 +296,15 @@ export default defineComponent({
           ctx.value?.clearRect(0, 0, canvas.width, canvas.height)
         renderedKind = 'empty'
         renderedImage = undefined
+        renderedRevision = 0
         if (!preserveFrame)
           presentedFrame.value = undefined
       }
 
-      /** 渲染缩略图 */
       function renderThumbnail() {
         const context = ctx.value
         if (!context || !visible.value || !thumbnailCanvas.value) {
           presentedFrame.value = undefined
-          // 保留已绘制的像素供收起动画复用；不增加动画帧或重新上传图片。
           return
         }
         const { width, height } = thumbnailCanvas.value
@@ -352,12 +314,14 @@ export default defineComponent({
         }
 
         const renderImage = image.value
+        const colorRevision = videoColor?.preview.revision.value ?? 0
 
         if (renderImage) {
-          if (renderedKind === 'image' && renderedImage === renderImage.img) {
+          if (renderedKind === 'image' && renderedImage === renderImage.img && renderedRevision === colorRevision) {
             presentedFrame.value = renderImage
             return
           }
+          const stylizedSource = videoColor ? videoColor.preview.renderSource(renderImage.img) : renderImage.img
           context.clearRect(0, 0, width, height)
           const imgWidth = renderImage.img.width
           const imgHeight = renderImage.img.height
@@ -370,7 +334,7 @@ export default defineComponent({
           const dx = (width - resizeWidth) / 2
           const dy = (height - resizeHeight) / 2
           context.drawImage(
-            renderImage.img,
+            stylizedSource,
             dx,
             dy,
             resizeWidth,
@@ -378,6 +342,7 @@ export default defineComponent({
           )
           renderedKind = 'image'
           renderedImage = renderImage.img
+          renderedRevision = colorRevision
           presentedFrame.value = renderImage
           return
         }
@@ -391,12 +356,12 @@ export default defineComponent({
       watch(thumbnailCanvas, () => {
         renderedKind = 'empty'
         renderedImage = undefined
+        renderedRevision = 0
         presentedFrame.value = undefined
       }, { flush: 'sync' })
 
-      /** 在当前帧 DOM 更新后同步绘制，避免快拖时画布滞后于进度条。 */
       watch(
-        [thumbnailCanvas, visible, image, loading, pending],
+        [thumbnailCanvas, visible, image, loading, pending, () => videoColor?.preview.revision.value ?? 0],
         renderThumbnail,
         { flush: 'post', immediate: true },
       )
@@ -404,9 +369,7 @@ export default defineComponent({
       return presentedFrame
     }
 
-    /** 处理缩略图更新 */
     function useThumbnailUpdate(thumb: ReturnType<typeof useThumb>) {
-      /** 防抖时间 */
       const DEBOUNCE_TIME = 50
 
       let lastTimer: number | undefined
@@ -505,7 +468,6 @@ export default defineComponent({
     })
     onUnmounted(cancelUpdate)
 
-    /** 暴露方法供父组件调用 */
     expose({ getCurrentFrameTime, videoPreviewVisible })
     return () => (
       <>

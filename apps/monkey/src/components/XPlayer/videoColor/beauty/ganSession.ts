@@ -14,10 +14,12 @@ export interface GanSessionCallbacks {
 }
 
 export interface GanResolveInput {
+  readonly source?: CanvasImageSource
   readonly videoFrame?: VideoFrame
   readonly width: number
   readonly height: number
   readonly mediaTime: number
+  readonly maskPresentationTime?: number
   readonly skinHandle: SkinHandle
   readonly revision: number
   readonly paused: boolean
@@ -33,7 +35,9 @@ export interface GanSession {
 interface CachedResidual {
   readonly epoch: number
   readonly revision: number
-  readonly mediaTime: number
+  readonly presentTime: number
+  readonly width: number
+  readonly height: number
   readonly skinVersion: number
   readonly residual: GanResidualInput
 }
@@ -86,21 +90,30 @@ export function createGanSession(
     fail(error)
   }
 
-  function schedulePrediction(input: GanResolveInput, videoFrame: VideoFrame) {
+  function schedulePrediction(input: GanResolveInput, presentTime: number) {
     const activeClient = client
     if (!activeClient || pending || disposed || status !== 'ready')
       return
 
-    let clonedFrame: VideoFrame
-    try {
-      clonedFrame = videoFrame.clone()
+    let clonedFrame: VideoFrame | undefined
+    let frameSource: CanvasImageSource | undefined
+    if (input.videoFrame) {
+      try {
+        clonedFrame = input.videoFrame.clone()
+        frameSource = clonedFrame
+      }
+      catch (error) {
+        fail(error)
+        return
+      }
     }
-    catch (error) {
-      fail(error)
+    else {
+      frameSource = input.source
+    }
+    if (!frameSource)
       return
-    }
 
-    const { width, height, mediaTime, skinHandle, revision, paused } = input
+    const { width, height, skinHandle, revision, paused } = input
     const scheduleEpoch = invalidationEpoch
     const skinVersion = skinHandle.version
     const startedAt = performance.now()
@@ -108,15 +121,27 @@ export function createGanSession(
     pending = true
     pausedWaiting = false
 
+    let predictionPromise: Promise<Awaited<ReturnType<GanInferenceClient['predict']>>>
+    try {
+      predictionPromise = activeClient.predict(
+        frameSource,
+        width,
+        height,
+        skinHandle.source.bounds,
+      )
+    }
+    catch (error) {
+      pending = false
+      skinHandle.release()
+      clonedFrame?.close()
+      fail(error)
+      return
+    }
+
     void (async () => {
       let shouldNotifyPaused = false
       try {
-        const prediction = await activeClient.predict(
-          clonedFrame,
-          width,
-          height,
-          skinHandle.source.bounds,
-        )
+        const prediction = await predictionPromise
         if (disposed || status !== 'ready' || client !== activeClient)
           return
         if (scheduleEpoch !== invalidationEpoch || activeRevision !== revision) {
@@ -126,7 +151,9 @@ export function createGanSession(
         cached = {
           epoch: scheduleEpoch,
           revision,
-          mediaTime,
+          presentTime,
+          width,
+          height,
           skinVersion,
           residual: {
             roi: prediction.roi,
@@ -145,7 +172,7 @@ export function createGanSession(
         pending = false
         pausedWaiting = false
         skinHandle.release()
-        clonedFrame.close()
+        clonedFrame?.close()
         if (shouldNotifyPaused && !disposed && status === 'ready')
           callbacks.onPausedReady?.()
       }
@@ -157,32 +184,38 @@ export function createGanSession(
       return undefined
 
     activeRevision = input.revision
+    const presentTime = input.maskPresentationTime ?? input.mediaTime
+    const canSchedule = Boolean(input.videoFrame || input.source)
 
     if (input.paused) {
       if (
         cached
         && cached.epoch === invalidationEpoch
         && cached.revision === input.revision
-        && cached.mediaTime === input.mediaTime
+        && cached.width === input.width
+        && cached.height === input.height
+        && cached.presentTime === presentTime
         && cached.skinVersion === input.skinHandle.version
       ) {
         return cached.residual
       }
-      if (!pending && input.videoFrame)
-        schedulePrediction(input, input.videoFrame)
+      if (!pending && canSchedule)
+        schedulePrediction(input, presentTime)
       else if (pending)
         pausedWaiting = true
       return undefined
     }
 
-    if (!pending && input.videoFrame)
-      schedulePrediction(input, input.videoFrame)
+    if (!pending && canSchedule)
+      schedulePrediction(input, presentTime)
 
     if (
       cached
       && cached.epoch === invalidationEpoch
       && cached.revision === input.revision
-      && Math.abs(input.mediaTime - cached.mediaTime) <= GAN_RESIDUAL_LIFETIME_SEC
+      && cached.width === input.width
+      && cached.height === input.height
+      && Math.abs(presentTime - cached.presentTime) <= GAN_RESIDUAL_LIFETIME_SEC
     ) {
       return cached.residual
     }

@@ -18,6 +18,7 @@ export interface BeautyFrame extends BeautyFrameIdentity {
   image: ImageBitmap
   playbackRate: number
   reset: boolean
+  immediate?: boolean
   skin: boolean
   debugSegmentation: boolean
   measurePerformance: boolean

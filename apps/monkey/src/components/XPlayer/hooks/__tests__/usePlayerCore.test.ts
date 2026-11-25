@@ -29,11 +29,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-/** 媒体解码边界提供独立状态，切换与事件生命周期使用真实实现。 */
 function createCore(type: PlayerCoreType) {
   return {
     ...usePlayerCoreState(),
     type,
+    play: vi.fn(async () => {}),
+    pause: vi.fn(async () => {}),
     setVolume: vi.fn(),
     seek: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
@@ -156,4 +157,15 @@ it('媒体回调属性改变后，销毁仍移除注册时的旧回调并保留�
   expect(callbacks.onCanplay).toHaveBeenCalledOnce()
   expect(replacementCanplay).not.toHaveBeenCalled()
   expect(externalCanplay).toHaveBeenCalledTimes(2)
+})
+
+it.each([PlayerCoreType.Mp4, PlayerCoreType.Hls])('%s 跳转直接转发到底层核心且不触发额外暂停', async (driver) => {
+  const { ctx } = setup()
+  await ctx.driver.switchDriver(driver)
+  const core = ctx.playerCore.value!
+  core.duration = 100
+  core.paused = false
+  await core.seek(42)
+  expect(core.seek).toHaveBeenCalledWith(42)
+  expect(core.pause).not.toHaveBeenCalled()
 })

@@ -28,4 +28,5 @@ export type {
   VideoColorBeautyHandle,
   VideoColorContext,
   VideoColorDebugHandle,
+  VideoColorPreviewHandle,
 } from './useVideoColor'
