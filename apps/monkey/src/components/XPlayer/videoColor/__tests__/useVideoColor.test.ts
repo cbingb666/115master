@@ -7,7 +7,7 @@ import { EventMitt } from '../../events'
 import { PlayerCoreType } from '../../hooks/playerCore/types'
 import { useVideoColor } from '../useVideoColor'
 
-it('shows the default-off beauty settings only while the attached source supports smoothing', async () => {
+it('shows default-zero beauty settings only while the attached source supports smoothing and resets to zero', async () => {
   const host = document.createElement('div')
   const canvas = document.createElement('canvas')
   const video = document.createElement('video')
@@ -26,11 +26,11 @@ it('shows the default-off beauty settings only while the attached source support
   } as unknown as PlayerContext
   const scope = effectScope()
   try {
-    const { beauty } = scope.run(() => useVideoColor(context))!
+    const { beauty, isModified, reset } = scope.run(() => useVideoColor(context))!
     expect(beauty.supported.value).toBe(false)
-    expect(beauty.enabled.value).toBe(false)
     expect(beauty.mode.value).toBe('guided')
-    expect(beauty.smoothing.value).toBe(0.5)
+    expect(beauty.smoothing.value).toBe(0)
+    expect(isModified.value).toBe(false)
 
     host.append(canvas)
     await nextTick()
@@ -39,7 +39,17 @@ it('shows the default-off beauty settings only while the attached source support
     core.runtimeInfo = { mode: 'custom', videoRenderer: 'webgpu', workers: { videoRenderer: true } }
     await nextTick()
     expect(beauty.supported.value).toBe(true)
-    expect(beauty.enabled.value).toBe(false)
+    expect(beauty.smoothing.value).toBe(0)
+
+    beauty.setSmoothing(0.4)
+    expect(beauty.smoothing.value).toBe(0.4)
+    expect(isModified.value).toBe(true)
+
+    beauty.setMode('gan')
+    reset()
+    expect(beauty.mode.value).toBe('guided')
+    expect(beauty.smoothing.value).toBe(0)
+    expect(isModified.value).toBe(false)
 
     core.runtimeInfo = { mode: 'custom', videoRenderer: 'webgpu', workers: { videoRenderer: false } }
     await nextTick()
@@ -48,7 +58,7 @@ it('shows the default-off beauty settings only while the attached source support
     canvas.replaceWith(video)
     await nextTick()
     expect(beauty.supported.value).toBe(true)
-    expect(beauty.enabled.value).toBe(false)
+    expect(beauty.smoothing.value).toBe(0)
 
     playerCore.value = reactive({ ...core, type: PlayerCoreType.Native })
     await nextTick()

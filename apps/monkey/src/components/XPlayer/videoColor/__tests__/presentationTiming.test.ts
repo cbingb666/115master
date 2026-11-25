@@ -100,7 +100,7 @@ function setup(mode: 'worker' | 'mse') {
         colorGrade: NEUTRAL_COLOR_GRADE,
         disabledHDR: false,
         panelOpen: false,
-        beauty: { enabled: true, mode: 'guided', smoothing },
+        beauty: { mode: 'guided', smoothing },
         debugVisible: false,
       })
     },

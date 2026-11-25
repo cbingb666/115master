@@ -487,7 +487,6 @@ function createHarness() {
     skinWhitening?: number
     disabledHDR?: boolean
     panelOpen?: boolean
-    beautyEnabled?: boolean
     beautyMode?: BeautySmoothingMode
     beautySmoothing?: number
     debugVisible?: boolean
@@ -501,9 +500,8 @@ function createHarness() {
       disabledHDR: overrides.disabledHDR ?? false,
       panelOpen: overrides.panelOpen ?? false,
       beauty: {
-        enabled: overrides.beautyEnabled ?? false,
         mode: overrides.beautyMode ?? 'guided',
-        smoothing: overrides.beautySmoothing ?? 0.5,
+        smoothing: overrides.beautySmoothing ?? 0,
       },
       debugVisible: overrides.debugVisible ?? false,
     }
@@ -580,7 +578,7 @@ describe('videoColorPipeline', () => {
       needDebugSegmentation: true,
     })
 
-    h.pipeline.reconcile(h.desiredConfig({ debugVisible: true, beautyEnabled: true }))
+    h.pipeline.reconcile(h.desiredConfig({ debugVisible: true, beautySmoothing: 0.5 }))
     expect(h.trackers).toHaveLength(1)
     expect(tracker.dispose).not.toHaveBeenCalled()
     expect(last(tracker.optionsHistory)).toEqual({
@@ -589,7 +587,7 @@ describe('videoColorPipeline', () => {
     })
     expect(h.renderers).toHaveLength(1)
 
-    h.pipeline.reconcile(h.desiredConfig({ debugVisible: true, beautyEnabled: false }))
+    h.pipeline.reconcile(h.desiredConfig({ debugVisible: true, beautySmoothing: 0 }))
     expect(h.trackers).toHaveLength(1)
     expect(tracker.dispose).not.toHaveBeenCalled()
     expect(last(tracker.optionsHistory)).toEqual({
@@ -611,7 +609,7 @@ describe('videoColorPipeline', () => {
     h.pipeline.reconcile(h.desiredConfig({ disabledHDR: true }))
     expect(h.pipeline.prepareSeekFrame(src.video, new AbortController().signal)).toBeUndefined()
 
-    h.pipeline.reconcile(h.desiredConfig({ brightness: 35, beautyEnabled: true }))
+    h.pipeline.reconcile(h.desiredConfig({ brightness: 35, beautySmoothing: 0.5 }))
     const tracker = h.trackers[0]
     const renderer = h.renderers[0]
     const handle = createFakeSkinHandle(1, 5.0)
@@ -735,7 +733,7 @@ describe('videoColorPipeline', () => {
     const src = createFakeSource({ paused: false })
 
     h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautyEnabled: true }))
+    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautySmoothing: 0.5 }))
     const tracker = h.trackers[0]
     const renderer = h.renderers[0]
 
@@ -751,10 +749,10 @@ describe('videoColorPipeline', () => {
     expect(last(renderer.draws)?.colorGrade.isEffective).toBe(true)
     expect(renderer.canvas.hidden).toBe(false)
 
-    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautyEnabled: false }))
+    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautySmoothing: 0 }))
     expect(last(h.beautyStatuses)).toBe('off')
 
-    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautyEnabled: true }))
+    h.pipeline.reconcile(h.desiredConfig({ brightness: 30, beautySmoothing: 0.5 }))
     expect(h.trackers).toHaveLength(2)
     expect(last(h.beautyStatuses)).toBe('loading')
 
@@ -799,7 +797,7 @@ describe('videoColorPipeline', () => {
     const residual = createFakeResidual()
 
     h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautyMode: 'gan', beautySmoothing: 0.6 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.6 }))
 
     const tracker = h.trackers[0]
     const renderer = h.renderers[0]
@@ -832,6 +830,13 @@ describe('videoColorPipeline', () => {
     expect(last(renderer.draws)?.beauty).toEqual({ kind: 'gan', strength: 0.6, residual })
     expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
 
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0 }))
+    expect(gan.dispose).toHaveBeenCalledTimes(1)
+    expect(tracker.dispose).toHaveBeenCalledTimes(1)
+    expect(last(h.ganStatuses)).toBe('idle')
+    expect(last(h.beautyStatuses)).toBe('off')
+    expect(renderer.canvas.hidden).toBe(true)
+
     h.cleanup()
   })
 
@@ -847,7 +852,7 @@ describe('videoColorPipeline', () => {
     expect(h.renderers).toHaveLength(0)
     expect(h.trackers).toHaveLength(0)
 
-    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautySmoothing: 0.6, skinWhitening: 50 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0.6, skinWhitening: 50 }))
     const tracker = h.trackers[0]
     const renderer = h.renderers[0]
     tracker.emitReady()
@@ -872,7 +877,7 @@ describe('videoColorPipeline', () => {
     tracker.emitMask(true, 10)
     expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-guided' })
 
-    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: false, skinWhitening: 50 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0, skinWhitening: 50 }))
     const draw = last(renderer.draws)
     expect(draw?.beauty).toBeUndefined()
     expect(draw?.colorGrade.skinWhiteningAmount).toBeCloseTo(0.5)
@@ -891,7 +896,7 @@ describe('videoColorPipeline', () => {
       canvas: document.createElement('canvas'),
     })
     h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautyMode: 'gan' }))
+    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.5 }))
     const tracker = h.trackers[0]
     tracker.emitReady()
     tracker.evaluation = { handle: createFakeSkinHandle(), gain: 1 }
@@ -913,7 +918,7 @@ describe('videoColorPipeline', () => {
       })
 
       h.pipeline.attach(src.source, h.host)
-      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 60, beautyEnabled: false, debugVisible: false }))
+      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 60, beautySmoothing: 0, debugVisible: false }))
 
       expect(h.renderers).toHaveLength(1)
       expect(h.trackers).toHaveLength(0)
@@ -950,7 +955,7 @@ describe('videoColorPipeline', () => {
       })
 
       h.pipeline.attach(src.source, h.host)
-      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 75, beautyEnabled: false, debugVisible: false }))
+      h.pipeline.reconcile(h.desiredConfig({ skinWhitening: 75, beautySmoothing: 0, debugVisible: false }))
 
       expect(h.renderers).toHaveLength(1)
       expect(h.trackers).toHaveLength(0)
@@ -979,7 +984,7 @@ describe('videoColorPipeline', () => {
     })
 
     h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautySmoothing: 0.7 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0.7 }))
     const tracker = h.trackers[0]
     const renderer = h.renderers[0]
     tracker.emitReady()

@@ -22,18 +22,16 @@ import {
 import { createVideoFrameSource, detectMacChromium } from './frameSource'
 import { createVideoColorPipeline } from './pipeline'
 
-const DEFAULT_BEAUTY_SMOOTHING = 0.5
+const DEFAULT_BEAUTY_SMOOTHING = 0
 const SEGMENTATION_OVERLAY_ALPHA = 0.46
 
 export interface VideoColorBeautyHandle {
   readonly supported: ComputedRef<boolean>
-  readonly enabled: Readonly<Ref<boolean>>
   readonly status: Readonly<Ref<BeautyStatus>>
   readonly mode: Readonly<Ref<BeautySmoothingMode>>
   readonly ganStatus: Readonly<Ref<BeautyGanStatus>>
   readonly smoothing: Readonly<Ref<number>>
   readonly delegate: Readonly<Ref<BeautyDelegate | undefined>>
-  setEnabled: (enabled: boolean) => void
   setMode: (mode: BeautySmoothingMode) => void
   setSmoothing: (smoothing: number) => number
 }
@@ -82,7 +80,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const disabledHDR = ctx.rootPropsVm.disabledHDR
   const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 
-  const beautyEnabled = shallowRef(false)
   const beautyStatus = shallowRef<BeautyStatus>('off')
   const beautyMode = shallowRef<BeautySmoothingMode>('guided')
   const beautyGanStatus = shallowRef<BeautyGanStatus>('idle')
@@ -99,7 +96,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const isModified = computed(() =>
     isGradingModified(gradingState)
     || disabledHDR.value
-    || beautyEnabled.value
     || beautyMode.value !== 'guided'
     || beautySmoothing.value !== DEFAULT_BEAUTY_SMOOTHING,
   )
@@ -144,14 +140,13 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   })
 
   watch(
-    [compiledGrade, disabledHDR, panelOpen, beautyEnabled, beautyMode, beautySmoothing, debugVisible, beautySupported],
-    ([colorGrade, hdrDisabled, isPanelOpen, isBeautyEnabled, mode, smoothing, isDebugVisible]) => {
+    [compiledGrade, disabledHDR, panelOpen, beautyMode, beautySmoothing, debugVisible, beautySupported],
+    ([colorGrade, hdrDisabled, isPanelOpen, mode, smoothing, isDebugVisible]) => {
       pipeline.reconcile({
         colorGrade,
         disabledHDR: hdrDisabled,
         panelOpen: isPanelOpen,
         beauty: {
-          enabled: isBeautyEnabled,
           mode,
           smoothing,
         },
@@ -250,7 +245,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     for (const key of Object.keys(DEFAULT_COLOR_GRADING) as ColorGradingKey[])
       gradingState[key] = DEFAULT_COLOR_GRADING[key]
     disabledHDR.value = false
-    beautyEnabled.value = false
     beautyMode.value = 'guided'
     beautySmoothing.value = DEFAULT_BEAUTY_SMOOTHING
   }
@@ -274,15 +268,11 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     reset,
     beauty: {
       supported: beautySupported,
-      enabled: readonly(beautyEnabled),
       status: readonly(beautyStatus),
       mode: readonly(beautyMode),
       ganStatus: readonly(beautyGanStatus),
       smoothing: readonly(beautySmoothing),
       delegate: readonly(beautyDelegate),
-      setEnabled(enabled: boolean) {
-        beautyEnabled.value = enabled
-      },
       setMode(mode: BeautySmoothingMode) {
         beautyMode.value = mode
       },

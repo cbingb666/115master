@@ -1,28 +1,9 @@
-import type {
-  BeautyGanStatus,
-  BeautyStatus,
-  ColorGradingKey,
-} from '@/components/XPlayer/videoColor'
+import type { ColorGradingKey } from '@/components/XPlayer/videoColor'
 import { Button } from '@115master/ui'
 import { defineComponent, useId } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { COLOR_GRADING_SPECS } from '@/components/XPlayer/videoColor'
 import { I, Icon } from '@/icons'
-
-const beautyStatusMessages: Record<BeautyStatus, string> = {
-  off: '已关闭',
-  loading: '正在加载人像模型',
-  searching: '等待可用的面部区域',
-  active: '正在处理人脸',
-  unavailable: '无法处理当前画面，已恢复原画',
-}
-
-const ganStatusMessages: Record<BeautyGanStatus, string> = {
-  idle: '',
-  loading: '正在加载 GAN 模型',
-  ready: 'GAN 模型已就绪',
-  fallback: 'GAN 暂不可用，已改用引导滤波',
-}
 
 const PICTURE_GRADING_KEYS = (Object.keys(COLOR_GRADING_SPECS) as ColorGradingKey[])
   .filter(key => key !== 'skinWhitening')
@@ -94,69 +75,45 @@ export default defineComponent({
             </h3>
             <div class="grid grid-cols-2 gap-x-3 gap-y-3">
               {renderGradingSlider('skinWhitening')}
-            </div>
-            {beauty.supported.value && (
-              <fieldset class="m-0 flex min-w-0 flex-col gap-2 p-0">
-                <label class="flex items-center justify-between gap-2 py-1 text-sm">
-                  <span>人像美颜（实验）</span>
+              {beauty.supported.value && (
+                <fieldset class="m-0 min-w-0 p-0">
+                  <legend class="mb-1.5 flex w-full items-center justify-between p-0 text-xs font-medium">
+                    磨皮
+                    <span class="text-base-content/60 text-xs tabular-nums">{Math.round(beauty.smoothing.value * 100)}</span>
+                  </legend>
                   <input
-                    type="checkbox"
-                    class="toggle toggle-primary toggle-sm"
-                    aria-label="人像美颜（实验）"
-                    checked={beauty.enabled.value}
-                    onChange={(event) => {
+                    type="range"
+                    class="range range-xs range-primary block w-full"
+                    aria-label="磨皮"
+                    min={0}
+                    max={100}
+                    value={Math.round(beauty.smoothing.value * 100)}
+                    onInput={(event) => {
                       if (event.target instanceof HTMLInputElement)
-                        beauty.setEnabled(event.target.checked)
+                        beauty.setSmoothing(event.target.valueAsNumber / 100)
                     }}
                   />
-                </label>
-                <p class="ui-text-muted grid text-xs" role="status">
-                  <span aria-hidden="true" class="invisible col-start-1 row-start-1">{beautyStatusMessages.unavailable}</span>
-                  <span class="col-start-1 row-start-1">{beautyStatusMessages[beauty.enabled.value ? beauty.status.value : 'off']}</span>
-                </p>
-                <fieldset disabled={!beauty.enabled.value} class="m-0 flex min-w-0 flex-col gap-2 p-0 disabled:opacity-50">
-                  <div>
-                    <label class="flex items-center justify-between gap-2 text-xs font-medium">
-                      <span>磨皮模式</span>
-                      <select
-                        class="select select-xs w-auto shrink-0 appearance-none"
-                        value={beauty.mode.value}
-                        onChange={(event) => {
-                          if (event.target instanceof HTMLSelectElement) {
-                            const mode = event.target.value
-                            if (mode === 'guided' || mode === 'gan')
-                              beauty.setMode(mode)
-                          }
-                        }}
-                      >
-                        <option value="guided">引导滤波</option>
-                        <option value="gan">GAN（实验）</option>
-                      </select>
-                    </label>
-                    <p class="ui-text-muted text-xs" role="status">
-                      {beauty.enabled.value && beauty.mode.value === 'gan' ? ganStatusMessages[beauty.ganStatus.value] : ''}
-                    </p>
-                  </div>
-                  <label>
-                    <span class="mb-1.5 flex items-center justify-between text-xs font-medium">
-                      磨皮
-                      <span class="ui-text-muted tabular-nums">{Math.round(beauty.smoothing.value * 100)}</span>
-                    </span>
-                    <input
-                      type="range"
-                      class="range range-xs range-primary block w-full"
-                      aria-label="磨皮"
-                      min={0}
-                      max={100}
-                      value={Math.round(beauty.smoothing.value * 100)}
-                      onInput={(event) => {
-                        if (event.target instanceof HTMLInputElement)
-                          beauty.setSmoothing(event.target.valueAsNumber / 100)
-                      }}
-                    />
-                  </label>
                 </fieldset>
-              </fieldset>
+              )}
+            </div>
+            {beauty.supported.value && (
+              <label class="flex items-center justify-between gap-2 text-xs font-medium">
+                <span>磨皮模式</span>
+                <select
+                  class="select select-xs w-auto shrink-0 appearance-none"
+                  value={beauty.mode.value}
+                  onChange={(event) => {
+                    if (event.target instanceof HTMLSelectElement) {
+                      const mode = event.target.value
+                      if (mode === 'guided' || mode === 'gan')
+                        beauty.setMode(mode)
+                    }
+                  }}
+                >
+                  <option value="guided">引导滤波</option>
+                  <option value="gan">GAN（实验）</option>
+                </select>
+              </label>
             )}
           </section>
           <section

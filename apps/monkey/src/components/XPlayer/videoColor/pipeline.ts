@@ -51,7 +51,6 @@ export interface PipelineDesiredConfig {
   readonly disabledHDR: boolean
   readonly panelOpen: boolean
   readonly beauty: {
-    readonly enabled: boolean
     readonly mode: BeautySmoothingMode
     readonly smoothing: number
   }
@@ -169,9 +168,8 @@ export function createVideoColorPipeline(
     disabledHDR: false,
     panelOpen: false,
     beauty: {
-      enabled: false,
       mode: 'guided',
-      smoothing: 0.5,
+      smoothing: 0,
     },
     debugVisible: false,
   }
@@ -224,7 +222,6 @@ export function createVideoColorPipeline(
   function wantsBeauty(): boolean {
     return Boolean(
       source?.capabilities.portraitBeauty
-      && desired.beauty.enabled
       && desired.beauty.smoothing > 0
       && !beautyFailed,
     )
@@ -237,7 +234,7 @@ export function createVideoColorPipeline(
   function wantsSegmentation(): boolean {
     return Boolean(
       source?.capabilities.portraitBeauty
-      && (desired.beauty.enabled || desired.debugVisible)
+      && (desired.beauty.smoothing > 0 || desired.debugVisible)
       && !beautyFailed,
     )
   }
@@ -887,7 +884,7 @@ export function createVideoColorPipeline(
             onReady() {
               if (disposed)
                 return
-              if (desired.beauty.enabled && !beautyFailed && source?.capabilities.portraitBeauty)
+              if (wantsBeauty())
                 emitBeautyStatus('searching')
               syncPausedAnalysis()
             },
@@ -916,7 +913,7 @@ export function createVideoColorPipeline(
                 && (!paused || skinTracker?.isSyncedForMediaTime(pausedTime, maskPresentationTime, width, height))) {
                 releaseAvPlayerPresentation()
               }
-              else if (paused) {
+              else if (paused && wantsBeauty()) {
                 if (!avPlayerPresentation && skinTracker?.needsPausedSample(pausedTime, maskPresentationTime, width, height))
                   holdAvPlayerPresentation('sampling')
                 presentPausedFrame()
@@ -935,7 +932,7 @@ export function createVideoColorPipeline(
         }
       }
       skinTracker.setOptions({
-        needSkinMask: Boolean(desired.beauty.enabled && desired.beauty.smoothing > 0),
+        needSkinMask: desired.beauty.smoothing > 0,
         needDebugSegmentation: desired.debugVisible,
       })
     }
@@ -945,7 +942,7 @@ export function createVideoColorPipeline(
       sinks.onDelegateChange?.(undefined)
     }
 
-    if (!source?.capabilities.portraitBeauty || !desired.beauty.enabled) {
+    if (!source?.capabilities.portraitBeauty || desired.beauty.smoothing <= 0) {
       emitBeautyStatus('off')
     }
     else if (beautyFailed) {
@@ -1136,7 +1133,7 @@ export function createVideoColorPipeline(
       if (disposed)
         return
       const prevDesired = desired
-      if (!nextDesired.beauty.enabled) {
+      if (nextDesired.beauty.smoothing <= 0) {
         beautyFailed = false
         ganFallback = false
       }
@@ -1146,7 +1143,6 @@ export function createVideoColorPipeline(
       desired = nextDesired
       const visualChanged = prevDesired.colorGrade !== nextDesired.colorGrade
         || prevDesired.disabledHDR !== nextDesired.disabledHDR
-        || prevDesired.beauty.enabled !== nextDesired.beauty.enabled
         || prevDesired.beauty.mode !== nextDesired.beauty.mode
         || prevDesired.beauty.smoothing !== nextDesired.beauty.smoothing
       const modeChanged = prevDesired.beauty.mode !== nextDesired.beauty.mode

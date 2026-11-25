@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 
 import type {
-  BeautyGanStatus,
   BeautySmoothingMode,
-  BeautyStatus,
   ColorGradingKey,
   VideoColorStatus,
 } from '@/components/XPlayer/videoColor'
@@ -17,11 +15,8 @@ const disabledHDR = ref(false)
 const isModified = ref(false)
 const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 const beautySupported = ref(true)
-const beautyEnabled = ref(false)
-const beautyStatus = ref<BeautyStatus>('off')
 const beautyMode = ref<BeautySmoothingMode>('guided')
-const beautyGanStatus = ref<BeautyGanStatus>('idle')
-const beautySmoothing = ref(0.5)
+const beautySmoothing = ref(0)
 const debugVisible = ref(false)
 
 const setGrading = vi.fn((key: ColorGradingKey, value: number) => {
@@ -32,9 +27,6 @@ const setDisabledHDR = vi.fn((enabled: boolean) => {
   disabledHDR.value = enabled
 })
 const reset = vi.fn()
-const setBeautyEnabled = vi.fn((enabled: boolean) => {
-  beautyEnabled.value = enabled
-})
 const setBeautyMode = vi.fn((mode: BeautySmoothingMode) => {
   beautyMode.value = mode
 })
@@ -56,12 +48,8 @@ const mockVideoColor = {
   reset,
   beauty: {
     supported: beautySupported,
-    enabled: beautyEnabled,
-    status: beautyStatus,
     mode: beautyMode,
-    ganStatus: beautyGanStatus,
     smoothing: beautySmoothing,
-    setEnabled: setBeautyEnabled,
     setMode: setBeautyMode,
     setSmoothing: setBeautySmoothing,
   },
@@ -85,11 +73,8 @@ afterEach(() => {
   isModified.value = false
   status.value = { kind: 'passthrough' }
   beautySupported.value = true
-  beautyEnabled.value = false
-  beautyStatus.value = 'off'
   beautyMode.value = 'guided'
-  beautyGanStatus.value = 'idle'
-  beautySmoothing.value = 0.5
+  beautySmoothing.value = 0
   debugVisible.value = false
   vi.clearAllMocks()
 })
@@ -193,7 +178,7 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
   }
 })
 
-it('支持美颜的内核在人像分组展示美颜控件，关闭美颜时禁用磨皮控件但保持美白可用', async () => {
+it('支持美颜的内核在人像分组直接展示可用磨皮与模式控件，无美颜开关和运行状态文案', () => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
@@ -201,25 +186,20 @@ it('支持美颜的内核在人像分组展示美颜控件，关闭美颜时禁�
   try {
     const portraitSection = getByRole(host, 'region', { name: '人像' })
 
+    expect(within(portraitSection).queryByLabelText('人像美颜（实验）')).toBeNull()
+    expect(portraitSection.querySelector('[role="status"]')).toBeNull()
+
     const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
     const select = portraitSection.querySelector<HTMLSelectElement>('select')!
     const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
-    expect(select.matches(':disabled')).toBe(true)
-    expect(smoothing.matches(':disabled')).toBe(true)
+    expect(select.matches(':disabled')).toBe(false)
+    expect(smoothing.matches(':disabled')).toBe(false)
+    expect(smoothing.value).toBe('0')
     expect(whitening.matches(':disabled')).toBe(false)
 
     whitening.value = '30'
     whitening.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('skinWhitening', 30)
-
-    const toggle = within(portraitSection).getByLabelText<HTMLInputElement>('人像美颜（实验）')
-    toggle.checked = true
-    toggle.dispatchEvent(new Event('change'))
-    expect(setBeautyEnabled).toHaveBeenCalledWith(true)
-    await nextTick()
-
-    expect(select.matches(':disabled')).toBe(false)
-    expect(smoothing.matches(':disabled')).toBe(false)
 
     select.value = 'gan'
     select.dispatchEvent(new Event('change'))

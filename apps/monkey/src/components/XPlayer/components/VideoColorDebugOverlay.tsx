@@ -46,11 +46,11 @@ function timingBarColor(value: number | undefined) {
 function resolveModeLabel(
   status: VideoColorStatus,
   beautySupported: boolean,
-  beautyEnabled: boolean,
+  beautyRequested: boolean,
   beautyMode: BeautySmoothingMode,
   ganStatus: BeautyGanStatus,
 ): string {
-  if (beautySupported && beautyEnabled) {
+  if (beautySupported && beautyRequested) {
     if (beautyMode === 'gan') {
       if (ganStatus === 'loading')
         return 'GAN 加载中'
@@ -80,17 +80,17 @@ export default defineComponent({
       const segmentation = debug.segmentationInfo.value
       const status = videoColor.status.value
       const beautySupported = beauty.supported.value
-      const beautyEnabled = beauty.enabled.value
+      const beautyRequested = beauty.smoothing.value > 0
       const beautyMode = beauty.mode.value
       const ganStatus = beauty.ganStatus.value
       const delegate = beauty.delegate.value
       const beautyUnavailable = beautySupported && beauty.status.value === 'unavailable'
       const webglUnavailable = status.kind === 'unavailable'
       const recovering = status.kind === 'recovering'
-      const statusUnavailable = webglUnavailable || (beautyEnabled && beautyUnavailable)
-      const showGanMetrics = beautySupported && beautyEnabled && beautyMode === 'gan' && ganStatus !== 'fallback'
+      const statusUnavailable = webglUnavailable || (beautyRequested && beautyUnavailable)
+      const showGanMetrics = beautySupported && beautyRequested && beautyMode === 'gan' && ganStatus !== 'fallback'
 
-      const modeLabel = resolveModeLabel(status, beautySupported, beautyEnabled, beautyMode, ganStatus)
+      const modeLabel = resolveModeLabel(status, beautySupported, beautyRequested, beautyMode, ganStatus)
 
       const statusMeta = statusUnavailable
         ? { label: '不可用', dotClass: 'status-error', textClass: 'text-error' }

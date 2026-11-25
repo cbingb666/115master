@@ -16,7 +16,7 @@ const mockVideoColor = {
   status: shallowRef<VideoColorStatus>({ kind: 'passthrough' }),
   beauty: {
     supported: ref(true),
-    enabled: ref(false),
+    smoothing: ref(0),
     status: ref<BeautyStatus>('off'),
     mode: ref<BeautySmoothingMode>('guided'),
     ganStatus: ref<BeautyGanStatus>('idle'),
@@ -41,7 +41,7 @@ const { default: VideoColorDebugOverlay } = await import('../VideoColorDebugOver
 afterEach(() => {
   mockVideoColor.status.value = { kind: 'passthrough' }
   mockVideoColor.beauty.supported.value = true
-  mockVideoColor.beauty.enabled.value = false
+  mockVideoColor.beauty.smoothing.value = 0
   mockVideoColor.beauty.status.value = 'off'
   mockVideoColor.beauty.mode.value = 'guided'
   mockVideoColor.beauty.ganStatus.value = 'idle'
@@ -81,7 +81,7 @@ it('支持人像美颜的内核按状态展示分割预览、引导滤波、GAN 
     expect(mockVideoColor.debug.segmentationCanvas.value).toBeInstanceOf(HTMLCanvasElement)
 
     mockVideoColor.status.value = { kind: 'active', mode: 'beauty-guided' }
-    mockVideoColor.beauty.enabled.value = true
+    mockVideoColor.beauty.smoothing.value = 0.5
     mockVideoColor.beauty.status.value = 'active'
     mockVideoColor.beauty.delegate.value = 'GPU'
     mockVideoColor.debug.snapshot.value = {
