@@ -56,6 +56,10 @@ export type {
 } from './components/Drawer/Drawer'
 export { Empty } from './components/Empty/Empty'
 export type { EmptyProps, EmptySize } from './components/Empty/Empty'
+export { FieldGroup } from './components/FieldGroup/FieldGroup'
+export type { FieldGroupElement, FieldGroupProps } from './components/FieldGroup/FieldGroup'
+export { FieldRow } from './components/FieldRow/FieldRow'
+export type { FieldRowAlign, FieldRowProps, FieldRowSlotProps } from './components/FieldRow/FieldRow'
 export { FloatingDock } from './components/FloatingDock/FloatingDock'
 export type {
   FloatingDockContentKey,
@@ -169,6 +173,8 @@ export type {
 } from './components/Select/Select'
 export { SelectionHeader } from './components/SelectionHeader/SelectionHeader'
 export type { SelectionHeaderProps } from './components/SelectionHeader/SelectionHeader'
+export { SliderRow } from './components/SliderRow/SliderRow'
+export type { SliderRowProps } from './components/SliderRow/SliderRow'
 export { StatusFeedback } from './components/StatusFeedback/StatusFeedback'
 export type {
   StatusFeedbackProps,

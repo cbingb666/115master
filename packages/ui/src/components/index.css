@@ -2,6 +2,8 @@
 @import './CollectionSelection/CollectionSelection.css';
 @import './Dialog/Dialog.css';
 @import './Dnd/Dnd.css';
+@import './FieldGroup/FieldGroup.css';
+@import './FieldRow/FieldRow.css';
 @import './Modal/Modal.css';
 @import './FloatingDock/FloatingDock.css';
 @import './Input/Input.css';
@@ -13,5 +15,6 @@
 @import './ResponsivePanel/ResponsivePanel.css';
 @import './Scrollbar/Scrollbar.css';
 @import './SegmentedControl/SegmentedControl.css';
+@import './SliderRow/SliderRow.css';
 @import './Tooltip/Tooltip.css';
 @import './Watermark/Watermark.css';

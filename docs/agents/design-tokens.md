@@ -45,7 +45,8 @@
 - 任务面板与通用弹窗（含设置、目录选择器）默认使用 `ui-surface-panel`（背景为 `--ui-surface-neutral-bg`），其中的侧边栏或次级容器使用 `--ui-surface-subtle-bg`（可直接写 `bg-(--ui-surface-subtle-bg)`，浅色主题为 `base-200`，深色主题为较浅的 `base-300`）。需要页面底色的弹窗可选用 `ui-surface-canvas`（背景为主题的 `base-100`）；临时浮层用 `ui-surface-floating`，媒体上的固定深色表面用 `ui-surface-overlay`。
 - 这些材质同时设置背景、文字颜色、边框和阴影，示例见 [Surface Story](../../packages/ui/src/stories/Surface.stories.ts)。Dialog 和 Modal Service 提供 `material` 属性，可选 `canvas` 或 `panel`，默认 `panel`。应用通过该属性选择材质，不覆盖内部材质变量。
 - 普通主题表面的次级正文优先使用 `ui-text-muted`（`--ui-content-muted`），避免重复叠加透明度。媒体表面按其前景契约处理，不能直接套用可能来自亮色主题的次级文字色。
-- `--ui-field-surface` 与 `forms.css` 中的边框、悬停和不可用派生值组成共享表单材质。优先复用 Input、Textarea 和现有 select 样式，避免在页面重新配一套状态色。
+- `--ui-field-surface` 与 `forms.css` 中的边框、悬停、不可用及 `.toggle`、`.range` 派生值组成共享表单材质。表单控件优先复用 `Input`、`Textarea`、`Switch`、`Select` 与 `SegmentedControl`，分组和设置行优先复用 `FieldGroup`、`FieldRow` 与 `SliderRow`，避免在页面重新配一套状态色或重复行结构。
+- `FieldGroup` 在分组卡片内默认将 `--ui-field-border` 与 `--ui-field-border-hover` 设为透明，使内嵌控件无外框，并通过 `.ui-field-action` 提供首尾圆角自适应的整行操作项。`SliderRow` 通过 `--ui-slider-label-width` 与 `--ui-slider-value-width` 对齐同组滑杆。
 - `--ui-modal-backdrop` 是模态遮罩颜色；面板背景与遮罩承担不同职责，不互相替代。共享材质变量的具体作用域以声明位置为准，不将局部 `--ui-surface-*` 当作根级默认值。
 - `--ui-state-hover` 和 `--ui-state-pressed` 是基于控件当前文字颜色的半透明交互层，用于透明背景控件；公共 Button 的 ghost 变体已使用。它们在使用处解析 `currentColor`，因此媒体表面必须先设置可读的前景色。选中状态应与所属控件底板配色，不直接借用这些瞬时状态。
 

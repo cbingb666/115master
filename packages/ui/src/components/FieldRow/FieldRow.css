@@ -1,0 +1,59 @@
+@layer components {
+  .ui-field-row__main,
+  .ui-field-row--dl {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.25rem;
+    padding-block: 0.625rem;
+  }
+
+  .ui-field-row--start {
+    align-items: flex-start;
+  }
+
+  .ui-field-row__label-col {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .ui-field-row__label-line {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .ui-field-row__label,
+  .ui-field-row__term {
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .ui-field-row__label--interactive {
+    cursor: pointer;
+  }
+
+  .ui-field-row__term {
+    display: flex;
+    flex: 1 1 0%;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .ui-field-row__details {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .ui-field-row__description,
+  .ui-field-row__error {
+    margin: 0;
+  }
+}

@@ -1,0 +1,91 @@
+@layer components {
+  .ui-field-group__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .ui-field-group__title {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .ui-field-group__actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    margin-inline-start: auto;
+  }
+
+  .ui-field-group__body {
+    --ui-field-border: transparent;
+    --ui-field-border-hover: transparent;
+    --ui-field-group-radius: 0.75rem;
+
+    margin: 0;
+    padding-inline: 0.75rem;
+    border-radius: var(--ui-field-group-radius);
+    background-color: color-mix(in oklab, var(--ui-field-surface) 50%, var(--ui-surface-bg, var(--color-base-100)));
+  }
+
+  @media (width >= 40rem) {
+    .ui-field-group__body {
+      --ui-field-group-radius: 0.5rem;
+    }
+  }
+
+  .ui-field-group__body > :not([hidden]) ~ :not([hidden]) {
+    border-top: 1px solid color-mix(in oklab, var(--color-base-content) 6%, transparent);
+  }
+
+  .ui-field-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: calc(100% + 1.5rem);
+    min-height: 3.25rem;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    padding-block: 0.625rem;
+    border: 0;
+    background-color: transparent;
+    color: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 150ms var(--ui-ease-standard);
+  }
+
+  .ui-field-action:first-child {
+    border-start-start-radius: var(--ui-field-group-radius, 0.75rem);
+    border-start-end-radius: var(--ui-field-group-radius, 0.75rem);
+  }
+
+  .ui-field-action:last-child {
+    border-end-start-radius: var(--ui-field-group-radius, 0.75rem);
+    border-end-end-radius: var(--ui-field-group-radius, 0.75rem);
+  }
+
+  .ui-field-action:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) {
+    .ui-field-action:hover {
+      background-color: var(--ui-field-muted);
+    }
+  }
+
+  @variant motion-reduce {
+    .ui-field-action {
+      transition: none;
+    }
+  }
+}

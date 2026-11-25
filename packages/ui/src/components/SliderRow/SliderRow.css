@@ -1,0 +1,39 @@
+@layer components {
+  .ui-slider-row {
+    display: grid;
+    grid-template-columns:
+      var(--ui-slider-label-width, 3.5rem)
+      minmax(0, 1fr)
+      var(--ui-slider-value-width, 2.5rem);
+    align-items: center;
+    column-gap: 0.625rem;
+    min-height: 3.25rem;
+    padding-block: 0.625rem;
+  }
+
+  .ui-slider-row--resettable {
+    grid-template-columns:
+      var(--ui-slider-label-width, 3.5rem)
+      minmax(0, 1fr)
+      var(--ui-slider-value-width, 2.5rem)
+      1.75rem;
+  }
+
+  .ui-slider-row__label {
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .ui-slider-row__value {
+    text-align: right;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .ui-slider-row__reset {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
