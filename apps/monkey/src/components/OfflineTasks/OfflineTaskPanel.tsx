@@ -335,39 +335,39 @@ const OfflineTaskPanel = defineComponent({
           onDismiss={() => emit('close')}
         >
           {{
+            titleActions: () => props.read.kind !== 'idle' && (
+              <Tooltip content="刷新" placement="bottom">
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  size="md"
+                  class="ui-text-muted aria-disabled:opacity-50"
+                  aria-label="刷新"
+                  aria-disabled={props.busy || undefined}
+                  onClick={() => !props.busy && props.onRefresh()}
+                >
+                  <Icon name={I.RESTART} size="sm" class="size-4.5!" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+            ),
             headerActions: () => props.read.kind !== 'idle' && (
-              <>
-                <Tooltip content="刷新" placement="bottom">
-                  <Button
-                    variant="ghost"
-                    shape="circle"
-                    size="md"
-                    class="ui-text-muted aria-disabled:opacity-50"
-                    aria-label="刷新"
-                    aria-disabled={props.busy || undefined}
-                    onClick={() => !props.busy && props.onRefresh()}
-                  >
-                    <Icon name={I.RESTART} size="sm" class="size-4.5!" aria-hidden="true" />
-                  </Button>
-                </Tooltip>
-                <Tooltip content="新建下载" placement="bottom">
-                  <Button
-                    color="primary"
-                    variant="soft"
-                    shape="circle"
-                    size="md"
-                    class="aria-disabled:opacity-50"
-                    aria-label="新建下载"
-                    aria-disabled={props.creating || props.mutation.kind === 'pending' || undefined}
-                    onClick={() => {
-                      if (!props.creating && props.mutation.kind !== 'pending')
-                        emit('create')
-                    }}
-                  >
-                    <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
-                  </Button>
-                </Tooltip>
-              </>
+              <Tooltip content="新建下载" placement="bottom">
+                <Button
+                  color="primary"
+                  variant="soft"
+                  shape="circle"
+                  size="md"
+                  class="aria-disabled:opacity-50"
+                  aria-label="新建下载"
+                  aria-disabled={props.creating || props.mutation.kind === 'pending' || undefined}
+                  onClick={() => {
+                    if (!props.creating && props.mutation.kind !== 'pending')
+                      emit('create')
+                  }}
+                >
+                  <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             ),
             default: () => (
               <section

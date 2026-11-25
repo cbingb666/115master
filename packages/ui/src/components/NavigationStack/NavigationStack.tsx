@@ -15,6 +15,7 @@ import {
   watch,
 } from 'vue'
 import { Button } from '../Button/Button'
+import { filled } from '../content'
 import { scrollbar } from '../Scrollbar/Scrollbar'
 
 export type NavigationStackPageKey = string | number
@@ -99,6 +100,7 @@ export const NavigationStack = defineComponent({
 
   slots: Object as SlotsType<{
     default?: () => VNodeChild
+    titleActions?: () => VNodeChild
     headerActions?: () => VNodeChild
     actions?: () => VNodeChild
   }>,
@@ -179,6 +181,8 @@ export const NavigationStack = defineComponent({
       const title = props.title.trim()
       const close = props.closeLabel.trim()
       const back = props.backLabel?.trim()
+      const titleActions = props.showHeader ? slots.titleActions?.() : undefined
+      const hasTitleActions = filled(titleActions)
 
       if (!title)
         throw new Error('NavigationStack requires a non-empty title.')
@@ -220,10 +224,17 @@ export const NavigationStack = defineComponent({
                 </Transition>
               </div>
 
-              <div class="ui-navigation-stack__titles">
-                <Transition name={`ui-navigation-stack-title-${direction.value}`}>
-                  <h2 key={props.pageKey} class="ui-navigation-stack__title">{title}</h2>
-                </Transition>
+              <div class="flex min-w-0 items-center gap-1">
+                <div class={['ui-navigation-stack__titles', !hasTitleActions && 'flex-1']}>
+                  <Transition name={`ui-navigation-stack-title-${direction.value}`}>
+                    <h2 key={props.pageKey} class="ui-navigation-stack__title">{title}</h2>
+                  </Transition>
+                </div>
+                {hasTitleActions && (
+                  <div class="flex shrink-0 items-center gap-1">
+                    {titleActions}
+                  </div>
+                )}
               </div>
 
               <div class="flex items-center justify-end gap-1">
