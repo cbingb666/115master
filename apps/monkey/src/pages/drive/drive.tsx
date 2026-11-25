@@ -3,7 +3,7 @@ import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } 
 import type { PropType } from 'vue'
 import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
@@ -1245,14 +1245,16 @@ const Drive = defineComponent({
               {renderBottom()}
             </UploadDropzone>
             {subtitlePreview.previewId.value && (
-              <div class="drive-subtitle-preview ui-z-sheet" data-app-subtitle-preview>
-                <SubtitlePreview
-                  items={subtitlePreview.items.value}
-                  previewId={subtitlePreview.previewId.value}
-                  load={subtitlePreview.load}
-                  onClose={() => subtitlePreview.close()}
-                />
-              </div>
+              <Teleport to="body">
+                <div class="drive-subtitle-preview ui-z-sheet" data-app-subtitle-preview>
+                  <SubtitlePreview
+                    items={subtitlePreview.items.value}
+                    previewId={subtitlePreview.previewId.value}
+                    load={subtitlePreview.load}
+                    onClose={() => subtitlePreview.close()}
+                  />
+                </div>
+              </Teleport>
             )}
           </Main>
         ) }}
