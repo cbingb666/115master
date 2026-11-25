@@ -2,7 +2,7 @@
 
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { PopupHost } from '@115master/ui'
-import { getByRole } from '@testing-library/dom'
+import { fireEvent, getByRole, waitFor, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { EventMitt } from '@/components/XPlayer/events'
@@ -33,7 +33,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('视频色彩面板标题右侧展示图标全部重置按钮，未修改时 aria-disabled 且点击不触发重置，修改后点击触发 reset', async () => {
+it('打开视频色彩面板时不显示全部重置提示，悬停后显示，修改后可重置', async () => {
   const isModified = ref(false)
   const reset = vi.fn()
   const closePanel = vi.fn()
@@ -75,10 +75,19 @@ it('视频色彩面板标题右侧展示图标全部重置按钮，未修改时 
   app.mount(host)
   await nextTick()
 
+  const panel = getByRole(host, 'dialog', { name: '视频色彩' })
+  await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true))
+  await nextTick()
+  const page = within(document.body)
+  expect(page.queryByRole('tooltip', { name: '全部重置' })).toBeNull()
+
   const resetAllButton = getByRole(host, 'button', { name: '全部重置' }) as HTMLButtonElement
   expect(resetAllButton.textContent?.trim()).toBe('')
   expect(resetAllButton.disabled).toBe(false)
   expect(resetAllButton.getAttribute('aria-disabled')).toBe('true')
+
+  fireEvent.mouseEnter(resetAllButton)
+  expect(await page.findByRole('tooltip', { name: '全部重置' })).toBeTruthy()
 
   resetAllButton.click()
   expect(reset).not.toHaveBeenCalled()

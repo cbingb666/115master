@@ -8,6 +8,8 @@ import VideoColorSettings from './Controls/VideoColorSettings'
 import SubtitlePanel from './SubtitlePanel'
 import './PlayerViewport.css'
 
+const VIDEO_COLOR_CLOSE_LABEL = '关闭视频色彩面板'
+
 export default defineComponent({
   setup(_, { slots }) {
     const { subtitles, videoColor, eventMitt, rootProps, rootPropsVm, modal, popupActive } = usePlayerContext()
@@ -116,11 +118,20 @@ export default defineComponent({
         <Drawer open={subtitles.panelOpen.value} modal={false} label="字幕" class="x-player-side-drawer" data-app-xplayer-shortcuts="" onUpdate:open={open => !open && subtitles.closePanel()} onClosed={restoreFallbackFocus}>
           <SubtitlePanel {...{ onKeydown: (event: KeyboardEvent) => event.stopPropagation(), onKeyup: (event: KeyboardEvent) => event.stopPropagation() }} />
         </Drawer>
-        <Drawer open={colorPanelOpen.value} modal={false} label="视频色彩" class="x-player-side-drawer" data-app-xplayer-shortcuts="" onUpdate:open={open => !open && videoColor.closePanel()} onClosed={restoreFallbackFocus}>
+        <Drawer
+          open={colorPanelOpen.value}
+          modal={false}
+          label="视频色彩"
+          initialFocus={`[aria-label="${VIDEO_COLOR_CLOSE_LABEL}"]`}
+          class="x-player-side-drawer"
+          data-app-xplayer-shortcuts=""
+          onUpdate:open={open => !open && videoColor.closePanel()}
+          onClosed={restoreFallbackFocus}
+        >
           <div class="x-player-settings-surface x-player-color-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
             <MediaPanelHeader
               title="视频色彩"
-              closeLabel="关闭视频色彩面板"
+              closeLabel={VIDEO_COLOR_CLOSE_LABEL}
               onClose={videoColor.closePanel}
               v-slots={{
                 'title-actions': () => (
@@ -143,7 +154,7 @@ export default defineComponent({
                 ),
               }}
             />
-            <NavigationStack size="sm" fill showHeader={false} title="视频色彩" pageKey="color" closeLabel="关闭视频色彩面板" edgeFade>
+            <NavigationStack size="sm" fill showHeader={false} title="视频色彩" pageKey="color" closeLabel={VIDEO_COLOR_CLOSE_LABEL} edgeFade>
               <VideoColorSettings />
             </NavigationStack>
           </div>
