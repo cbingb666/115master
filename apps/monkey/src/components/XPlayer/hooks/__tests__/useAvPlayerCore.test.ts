@@ -15,6 +15,7 @@ const cores: ReturnType<typeof useAvPlayerCore>[] = []
 const load = vi.fn<() => Promise<void>>()
 const setPlaybackRate = vi.fn<(rate: number) => void>()
 const getRuntimeInfo = vi.fn<() => Promise<AvPlayerRuntimeInfo>>()
+const getStats = vi.fn<() => { videoCurrentTime: bigint } | undefined>()
 const getStreams = vi.fn<() => Promise<Stream[]>>()
 const isMSE = vi.fn(() => false)
 const getSelectedAudioStreamId = vi.fn(() => -1)
@@ -25,10 +26,10 @@ const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
 /** 默认处于 AVPlayerStatus.LOADED。 */
 const getStatus = vi.fn(() => 4)
-let playerOptions: AVPlayerOptions | undefined
+let playerOptions: (AVPlayerOptions & { container: HTMLDivElement }) | undefined
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
-  PLAYING: 'avplayer-playing',
+  PLAYED: 'avplayer-played',
   PAUSED: 'avplayer-paused',
   ENDED: 'avplayer-ended',
   LOADED: 'avplayer-loaded',
@@ -37,6 +38,9 @@ const playerEvents = {
   TIMEOUT: 'avplayer-timeout',
   TIME: 'avplayer-time',
   ERROR: 'avplayer-error',
+  PROGRESS: 'avplayer-progress',
+  CHANGED: 'avplayer-changed',
+  FIRST_VIDEO_RENDERED: 'avplayer-first-video-rendered',
 }
 
 beforeEach(() => {
@@ -45,6 +49,7 @@ beforeEach(() => {
   load.mockReset()
   setPlaybackRate.mockReset()
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
+  getStats.mockReset()
   getStreams.mockReset().mockResolvedValue([])
   isMSE.mockReset().mockReturnValue(false)
   getSelectedAudioStreamId.mockReset().mockReturnValue(-1)
@@ -72,6 +77,7 @@ beforeEach(() => {
       getStatus = getStatus
       isMSE = isMSE
       getRuntimeInfo = getRuntimeInfo
+      getStats = getStats
       getStreams = getStreams
       getSelectedAudioStreamId = getSelectedAudioStreamId
       selectAudio = selectAudio
@@ -84,7 +90,6 @@ beforeEach(() => {
 
       hasVideo = () => true
       getDuration = () => 60000n
-      getStats = () => undefined
       getSelectedVideoStreamId = () => 0
       getSelectedSubtitleStreamId = () => -1
       isHls = () => false
@@ -287,10 +292,10 @@ it('能播放视频但没有选中任何音轨时给出提示', async () => {
 })
 
 it.each(['buffering', 'paused', 'media-error', 'stuck'] as const)('切换 MSE 音轨被拒绝后按实际恢复结果处理 %s', async (outcome) => {
-  const { core, container, errors } = await setupAudioTracks()
+  const { core, errors } = await setupAudioTracks()
   await core.load('/tracks.mkv')
   isMSE.mockReturnValue(true)
-  const video = container.appendChild(document.createElement('video'))
+  const video = playerOptions!.container.appendChild(document.createElement('video'))
   const mediaError = { code: 3, message: 'video decoding failed' }
   getStatus.mockReturnValue(6)
   if (outcome === 'paused')
@@ -489,13 +494,15 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(core.getRenderElement()).toBe(container.querySelector('canvas'))
   expect(core.getRenderElement()).not.toBeNull()
 
-  handlers.get(playerEvents.PLAYING)?.()
+  handlers.get(playerEvents.PLAYED)?.()
   expect(core.paused.value).toBe(false)
   expect(onPlaying).toHaveBeenCalledOnce()
   handlers.get(playerEvents.PAUSED)?.()
   expect(core.paused.value).toBe(true)
 
-  handlers.get(playerEvents.PLAYING)?.()
+  handlers.get(playerEvents.PLAYED)?.()
+  expect(core.paused.value).toBe(false)
+  expect(onPlaying).toHaveBeenCalledTimes(2)
   handlers.get(playerEvents.ENDED)?.()
   expect(onEnded).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ eventMitt }))
   expect(core.paused.value).toBe(true)
@@ -509,6 +516,9 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(core.isLoading.value).toBe(false)
   handlers.get(playerEvents.TIME)?.(1250)
   expect(core.currentTime.value).toBe(1.25)
+  expect(core.getRenderTime()).toBe(1.25)
+  getStats.mockReturnValue({ videoCurrentTime: 1300n })
+  expect(core.getRenderTime()).toBe(1.3)
 
   const error = new Error('视频加载失败')
   handlers.get(playerEvents.ERROR)?.(error)

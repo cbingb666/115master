@@ -11,6 +11,7 @@ export interface BeautyFrameIdentity {
   id: number
   sequence: number
   mediaTime: number
+  maskPresentationTime?: number
 }
 
 export interface BeautyFrame extends BeautyFrameIdentity {

@@ -93,13 +93,13 @@ export default defineComponent({
                 </div>
                 <label>
                   <span class="mb-1.5 flex items-center justify-between text-xs font-medium">
-                    保纹理磨皮
+                    磨皮
                     <span class="ui-text-muted tabular-nums">{Math.round(beauty.smoothing.value * 100)}</span>
                   </span>
                   <input
                     type="range"
                     class="range range-xs range-primary block w-full"
-                    aria-label="保纹理磨皮"
+                    aria-label="磨皮"
                     min={0}
                     max={100}
                     value={Math.round(beauty.smoothing.value * 100)}

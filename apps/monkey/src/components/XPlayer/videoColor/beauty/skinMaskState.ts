@@ -4,13 +4,21 @@ import { SKIN_MASK_LIFETIME_SEC } from './types'
 export const MASK_FADE_DURATION_SEC = 0.12
 export const MASK_LOSS_GRACE_SEC = 0.08
 export const INITIAL_MASK_MIN_LIFETIME_SEC = 0.16
+const FRAME_TIME_TOLERANCE_SEC = 0.001
 
 export interface SkinHandle {
   readonly source: SkinMaskInput
   readonly mediaTime: number
   readonly version: number
+  readonly sourceWidth?: number
+  readonly sourceHeight?: number
   retain: () => void
   release: () => void
+}
+
+export interface SkinSourceSize {
+  readonly width: number
+  readonly height: number
 }
 
 export interface SkinInstallResult {
@@ -36,17 +44,24 @@ export interface SkinMaskState {
     presentTime: number,
     paused: boolean,
     sequence: number,
+    maskPresentationTime?: number,
+    sourceSize?: SkinSourceSize,
   ) => SkinInstallResult
-  evaluate: (presentTime: number, paused: boolean) => SkinEvaluation
+  evaluate: (presentTime: number, paused: boolean, continueSmoothing?: boolean) => SkinEvaluation
   invalidate: () => number
   dispose: () => void
 }
 
 interface ActiveSkin {
   readonly handle: SkinHandle
-  gain: number
+  readonly maskPresentationTime?: number
+  playbackGain: number
   lossFadeAt?: number
   appearance?: { from: number, start?: number }
+}
+
+function getSampleTime(active: ActiveSkin) {
+  return active.maskPresentationTime ?? active.handle.mediaTime
 }
 
 function maskFade(progress: number) {
@@ -54,12 +69,19 @@ function maskFade(progress: number) {
   return t * t * (3 - 2 * t)
 }
 
-function createSkinHandle(source: SkinMaskInput, mediaTime: number, version: number): SkinHandle {
+function createSkinHandle(
+  source: SkinMaskInput,
+  mediaTime: number,
+  version: number,
+  sourceSize?: SkinSourceSize,
+): SkinHandle {
   let refCount = 1
   return {
     source,
     mediaTime,
     version,
+    sourceWidth: sourceSize?.width,
+    sourceHeight: sourceSize?.height,
     retain() {
       if (refCount <= 0)
         return
@@ -93,6 +115,8 @@ export function createSkinMaskState(): SkinMaskState {
     presentTime: number,
     paused: boolean,
     sequence: number,
+    maskPresentationTime?: number,
+    sourceSize?: SkinSourceSize,
   ): SkinInstallResult {
     if (sequence <= lastSequence) {
       return {
@@ -103,7 +127,10 @@ export function createSkinMaskState(): SkinMaskState {
       }
     }
     lastSequence = sequence
-    if (presentTime - mediaTime > SKIN_MASK_LIFETIME_SEC) {
+    const sampleTime = maskPresentationTime ?? mediaTime
+    const age = presentTime - sampleTime
+    if (age > SKIN_MASK_LIFETIME_SEC
+      || (maskPresentationTime !== undefined && paused && Math.abs(age) > FRAME_TIME_TOLERANCE_SEC)) {
       return {
         accepted: false,
         changed: false,
@@ -133,23 +160,23 @@ export function createSkinMaskState(): SkinMaskState {
       }
     }
 
-    const previous = active && mediaTime - active.handle.mediaTime <= SKIN_MASK_LIFETIME_SEC ? active : undefined
-    const gain = paused ? 1 : previous?.gain ?? 0
+    const previous = active && sampleTime - getSampleTime(active) <= SKIN_MASK_LIFETIME_SEC ? active : undefined
+    const playbackGain = paused ? 1 : previous?.playbackGain ?? 0
     const preservedAppearance = previous
       && previous.lossFadeAt === undefined
-      && presentTime - previous.handle.mediaTime <= SKIN_MASK_LIFETIME_SEC - MASK_FADE_DURATION_SEC
+      && presentTime - getSampleTime(previous) <= SKIN_MASK_LIFETIME_SEC - MASK_FADE_DURATION_SEC
       ? previous.appearance
       : undefined
-    const appearance = gain === 1
+    const appearance = playbackGain === 1
       ? undefined
       : preservedAppearance
         ? { ...preservedAppearance }
-        : { from: gain }
+        : { from: playbackGain }
 
     const version = ++nextVersion
-    const handle = createSkinHandle(skin, mediaTime, version)
+    const handle = createSkinHandle(skin, mediaTime, version, sourceSize)
     releaseActive()
-    active = { handle, gain, appearance }
+    active = { handle, maskPresentationTime, playbackGain, appearance }
     return {
       accepted: true,
       changed: true,
@@ -158,15 +185,16 @@ export function createSkinMaskState(): SkinMaskState {
     }
   }
 
-  function evaluate(presentTime: number, paused: boolean): SkinEvaluation {
+  function evaluate(presentTime: number, paused: boolean, continueSmoothing = false): SkinEvaluation {
     if (!active)
       return { gain: 0 }
-    const age = presentTime - active.handle.mediaTime
-    if (age < -0.001)
+    const age = presentTime - getSampleTime(active)
+    if (age < -FRAME_TIME_TOLERANCE_SEC)
       return { gain: 0 }
     if (paused) {
-      const gain = age <= 0.001 && active.lossFadeAt === undefined ? 1 : 0
-      active.gain = gain
+      const gain = age <= FRAME_TIME_TOLERANCE_SEC && active.lossFadeAt === undefined ? 1 : 0
+      if (gain > 0 || active.maskPresentationTime === undefined)
+        active.playbackGain = gain
       if (gain > 0)
         active.appearance = undefined
       return { handle: gain > 0 ? active.handle : undefined, gain }
@@ -176,12 +204,20 @@ export function createSkinMaskState(): SkinMaskState {
       ? MASK_FADE_DURATION_SEC
       : active.lossFadeAt + MASK_FADE_DURATION_SEC - presentTime
     const remaining = maskFade(Math.min(SKIN_MASK_LIFETIME_SEC - age, untilLoss) / MASK_FADE_DURATION_SEC)
+    if (continueSmoothing) {
+      if (remaining < 1)
+        return { gain: 0 }
+      active.playbackGain = 1
+      active.appearance = undefined
+      return { handle: active.handle, gain: 1 }
+    }
+
     const appearance = active.appearance
     if (
       !remaining
       || (appearance?.from === 0 && appearance.start === undefined && age > SKIN_MASK_LIFETIME_SEC - INITIAL_MASK_MIN_LIFETIME_SEC)
     ) {
-      active.gain = 0
+      active.playbackGain = 0
       return { gain: 0 }
     }
     let gain = 1
@@ -191,8 +227,8 @@ export function createSkinMaskState(): SkinMaskState {
       if (gain === 1)
         active.appearance = undefined
     }
-    active.gain = remaining * gain
-    return { handle: active.gain > 0 ? active.handle : undefined, gain: active.gain }
+    active.playbackGain = remaining * gain
+    return { handle: active.playbackGain > 0 ? active.handle : undefined, gain: active.playbackGain }
   }
 
   function invalidate() {

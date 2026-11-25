@@ -21,10 +21,10 @@ function initialize() {
   let generation = 0
   let skinWorker: Worker | undefined
   let skinDelegate: BeautyDelegate | undefined
-  let lastMaskMediaTime: number | undefined
+  let lastMaskTime: number | undefined
   let gpuSkinMs = 0
   let lastSkinStart = -Infinity
-  let latestMediaTime = -Infinity
+  let latestSampleTime = -Infinity
   let skinTimer: { handle: ReturnType<typeof setTimeout>, startAt: number } | undefined
   let inFlight: SkinJob | undefined
   let queued: SkinJob | undefined
@@ -33,7 +33,7 @@ function initialize() {
     clearTimeout(skinTimer?.handle)
     skinTimer = undefined
     lastSkinStart = -Infinity
-    lastMaskMediaTime = undefined
+    lastMaskTime = undefined
     generation++
     queued?.image.close()
     queued = undefined
@@ -66,9 +66,10 @@ function initialize() {
     const now = performance.now()
     const interval = Math.min(maxGpuSkinIntervalMs, gpuSkinMs * 2)
     let deadline = now
-    if (lastMaskMediaTime !== undefined) {
-      const age = queued.mediaTime - lastMaskMediaTime
-      const expiresAt = queued.observedAt + (SKIN_MASK_LIFETIME_SEC - age) * 1000 / queued.playbackRate
+    if (lastMaskTime !== undefined) {
+      const age = (queued.maskPresentationTime ?? queued.mediaTime) - lastMaskTime
+      const clockRate = queued.maskPresentationTime === undefined ? queued.playbackRate : 1
+      const expiresAt = queued.observedAt + (SKIN_MASK_LIFETIME_SEC - age) * 1000 / clockRate
       deadline = expiresAt - gpuSkinMs - segmentationDeliveryMarginMs
     }
     const startAt = Math.max(lastSkinStart + skinIntervalMs, Math.min(lastSkinStart + interval, deadline))
@@ -124,20 +125,21 @@ function initialize() {
     try {
       if (!source || source.generation !== generation)
         return
-      const { id, sequence, mediaTime } = source
-      if (source.skin && latestMediaTime - mediaTime <= SKIN_MASK_LIFETIME_SEC)
+      const { id, sequence, mediaTime, maskPresentationTime } = source
+      const sampleTime = maskPresentationTime ?? mediaTime
+      if (source.skin && latestSampleTime - sampleTime <= SKIN_MASK_LIFETIME_SEC)
         skin = data.skin
       const transfer: ImageBitmap[] = []
       if (skin)
         transfer.push(skin.mask)
       if (segmentation)
         transfer.push(segmentation.mask, segmentation.reference)
-      send({ kind: 'mask', id, sequence, mediaTime, skin, segmentation, elapsedMs }, transfer)
+      send({ kind: 'mask', id, sequence, mediaTime, maskPresentationTime, skin, segmentation, elapsedMs }, transfer)
       delivered = true
-      lastMaskMediaTime = skin ? mediaTime : undefined
+      lastMaskTime = skin ? sampleTime : undefined
     }
     catch (error) {
-      lastMaskMediaTime = undefined
+      lastMaskTime = undefined
       reportError(error)
     }
     finally {
@@ -160,7 +162,7 @@ function initialize() {
       resetSkin()
     }
     active = options
-    latestMediaTime = mediaTime
+    latestSampleTime = data.maskPresentationTime ?? mediaTime
     queued?.image.close()
     queued = { ...data, generation, observedAt: performance.now() }
     send({ kind: 'accepted', sequence })

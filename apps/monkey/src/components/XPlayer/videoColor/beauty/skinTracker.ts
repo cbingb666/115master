@@ -1,4 +1,4 @@
-import type { SkinEvaluation, SkinHandle } from './skinMaskState'
+import type { SkinEvaluation, SkinHandle, SkinSourceSize } from './skinMaskState'
 import type { BeautyAnalysis, BeautyDelegate, BeautyFrame, RawSegmentation, SegmentationDebugInfo } from './types'
 import AnalyzeWorker from './analyze.worker?worker&inline'
 import { createSkinMaskState } from './skinMaskState'
@@ -17,6 +17,7 @@ export interface SkinSampleInput {
   readonly width: number
   readonly height: number
   readonly mediaTime: number
+  readonly maskPresentationTime?: number
   readonly playbackRate: number
   readonly measurePerformance: boolean
   readonly force?: boolean
@@ -45,10 +46,10 @@ export interface SkinTrackerCallbacks {
 export interface SkinTracker {
   setOptions: (options: SkinTrackerOptions) => void
   sample: (input: SkinSampleInput) => boolean
-  resolveForRender: (presentTime: number, paused: boolean) => SkinEvaluation
+  resolveForRender: (presentTime: number, paused: boolean, continueSmoothing?: boolean) => SkinEvaluation
   isReady: () => boolean
-  needsPausedSample: (mediaTime: number) => boolean
-  isSyncedForMediaTime: (mediaTime: number) => boolean
+  needsPausedSample: (mediaTime: number, maskPresentationTime?: number, width?: number, height?: number) => boolean
+  isSyncedForMediaTime: (mediaTime: number, maskPresentationTime?: number, width?: number, height?: number) => boolean
   getRevision: () => number
   invalidate: () => number
   dispose: () => void
@@ -72,8 +73,12 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
   let needsReset = true
   let lastSampleAt = -Infinity
   let sampledMediaTime: number | undefined
+  let sampledMaskPresentationTime: number | undefined
+  let sampledWidth: number | undefined
+  let sampledHeight: number | undefined
   let sampledSkin = false
   let sampledDebug = false
+  const sampleSizes = new Map<number, SkinSourceSize>()
   let options: SkinTrackerOptions = {
     needSkinMask: false,
     needDebugSegmentation: false,
@@ -85,6 +90,7 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     disposed = true
     ready = false
     pendingSequence = undefined
+    sampleSizes.clear()
     state.dispose()
     worker.onmessage = null
     worker.onerror = null
@@ -135,8 +141,21 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     try {
       if (!state.accepts(data.id, data.sequence))
         return
+      const sourceSize = sampleSizes.get(data.sequence)
+      for (const seq of sampleSizes.keys()) {
+        if (seq <= data.sequence)
+          sampleSizes.delete(seq)
+      }
       const { presentTime, paused } = callbacks.getPlaybackState()
-      const installResult = state.install(skin, data.mediaTime, presentTime, paused, data.sequence)
+      const installResult = state.install(
+        skin,
+        data.mediaTime,
+        presentTime,
+        paused,
+        data.sequence,
+        data.maskPresentationTime,
+        sourceSize,
+      )
       ownedByState = Boolean(skin && installResult.accepted && installResult.changed)
       callbacks.onMask?.({
         handle: state.getCurrent(),
@@ -206,6 +225,10 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
       const nextSequence = ++sequence
       pendingSequence = nextSequence
       sampledMediaTime = input.mediaTime
+      sampledMaskPresentationTime = input.maskPresentationTime
+      sampledWidth = input.width
+      sampledHeight = input.height
+      sampleSizes.set(nextSequence, { width: input.width, height: input.height })
       lastSampleAt = input.now
       sampledSkin = needSkinMask
       sampledDebug = needDebugSegmentation
@@ -219,6 +242,7 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
         debugSegmentation: needDebugSegmentation,
         measurePerformance: input.measurePerformance || needDebugSegmentation,
         mediaTime: input.mediaTime,
+        maskPresentationTime: input.maskPresentationTime,
       }
       worker.postMessage(frame, [image])
       image = undefined
@@ -236,22 +260,38 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     }
   }
 
-  function needsPausedSample(mediaTime: number) {
+  function needsPausedSample(
+    mediaTime: number,
+    maskPresentationTime?: number,
+    width?: number,
+    height?: number,
+  ) {
     if (disposed || !ready)
       return false
     if (!options.needSkinMask && !options.needDebugSegmentation)
       return false
     return sampledMediaTime !== mediaTime
+      || sampledMaskPresentationTime !== maskPresentationTime
+      || (width !== undefined && height !== undefined && (sampledWidth !== width || sampledHeight !== height))
       || (options.needSkinMask && !sampledSkin)
       || (options.needDebugSegmentation && !sampledDebug)
   }
 
-  function isSyncedForMediaTime(mediaTime: number) {
+  function isSyncedForMediaTime(
+    mediaTime: number,
+    maskPresentationTime?: number,
+    width?: number,
+    height?: number,
+  ) {
     if (disposed)
       return false
     if (!options.needSkinMask && !options.needDebugSegmentation)
       return true
     if (sampledMediaTime !== mediaTime)
+      return false
+    if (sampledMaskPresentationTime !== maskPresentationTime)
+      return false
+    if (width !== undefined && height !== undefined && (sampledWidth !== width || sampledHeight !== height))
       return false
     if (options.needSkinMask && !sampledSkin)
       return false
@@ -265,15 +305,19 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     needsReset = true
     lastSampleAt = -Infinity
     sampledMediaTime = undefined
+    sampledMaskPresentationTime = undefined
+    sampledWidth = undefined
+    sampledHeight = undefined
     sampledSkin = false
     sampledDebug = false
+    sampleSizes.clear()
     return nextRevision
   }
 
   return {
     setOptions,
     sample,
-    resolveForRender: (presentTime, paused) => state.evaluate(presentTime, paused),
+    resolveForRender: state.evaluate,
     isReady: () => !disposed && ready,
     needsPausedSample,
     isSyncedForMediaTime,

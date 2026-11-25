@@ -14,6 +14,21 @@
     height var(--x-player-drawer-duration) var(--ui-ease-exit);
 }
 
+.x-player-viewport :has(> [data-avplayer-stage]) {
+  container-type: size;
+}
+
+[data-avplayer-stage] {
+  width: 100%;
+  height: 100%;
+  flex: none;
+}
+
+[data-avplayer-stage] > :is(.avplayer-canvas, .avplayer-video) {
+  display: block;
+  object-fit: contain;
+}
+
 .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
   height: max(0px, calc(100% - var(--x-player-drawer-height)));
   transition-timing-function: var(--ui-ease-enter);

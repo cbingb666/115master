@@ -6,13 +6,12 @@ import type { Data } from '@libmedia/common'
 import type { AvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { AVPlayerStatus } from '@libmedia/avplayer'
-import { AVCodecID } from '@libmedia/avutil'
-import { useDebounceFn, useElementSize, useIntervalFn } from '@vueuse/core'
+import { AVPlayerProgress, AVPlayerStatus } from '@libmedia/avplayer'
+import { AVCodecID, AVMediaType } from '@libmedia/avutil'
+import { useDebounceFn, useIntervalFn, useResizeObserver } from '@vueuse/core'
 import { get } from 'lodash'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
-import { VIDEO_COLOR_LAYER_ATTR } from '@/components/XPlayer/videoColor'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
 import { millisecondsToSeconds, secondsToMilliseconds } from '@/utils/timebase'
@@ -47,6 +46,25 @@ export interface Stream {
   disposition: int32
   /** 时间基 */
   timeBase: AVRational
+}
+
+function getVideoRotation(stream: Stream) {
+  const matrix: unknown = stream.metadata?.matrix
+  return Array.isArray(matrix) && typeof matrix[0] === 'number' && typeof matrix[3] === 'number'
+    ? -Math.atan2(matrix[3], matrix[0]) * (180 / Math.PI)
+    : 0
+}
+
+function getDisplayRatio(stream: Stream) {
+  const { width, height, sampleAspectRatio } = stream.codecparProxy
+  const sar = sampleAspectRatio && sampleAspectRatio.num > 0 && sampleAspectRatio.den > 0
+    ? sampleAspectRatio.num / sampleAspectRatio.den
+    : 1
+  const displayWidth = Math.floor(width * sar)
+  if (displayWidth <= 0 || height <= 0)
+    return undefined
+
+  return Math.abs(getVideoRotation(stream)) === 90 ? height / displayWidth : displayWidth / height
 }
 
 /** 资源 CDN 地址 */
@@ -277,6 +295,20 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const playerRef = shallowRef<AVPlayer | null>(null)
   /** 容器引用 */
   const containerRef = shallowRef<HTMLDivElement | null>(null)
+  const resizeStage = useDebounceFn(() => {
+    const player = playerRef.value
+    const stage = containerRef.value
+    const canvas = stage?.querySelector('canvas')
+    if (!player || !stage || !canvas)
+      return
+    const { offsetWidth: width, offsetHeight: height } = stage
+    const dpr = window.devicePixelRatio
+    if (width > 0 && height > 0
+      && (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr))) {
+      player.resize(width, height)
+    }
+  }, 30)
+  useResizeObserver(containerRef, resizeStage)
   /** 状态 */
   const state = usePlayerCoreState()
   /** 播放统计数据 */
@@ -363,7 +395,13 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       state.videoWidth.value = stream.codecparProxy.width
       state.videoHeight.value = stream.codecparProxy.height
     }
-  })
+    const stage = containerRef.value
+    if (stage) {
+      const ratio = stream && !playerRef.value?.isMSE() ? getDisplayRatio(stream) : undefined
+      stage.style.width = ratio === undefined ? '' : `min(100cqw, calc(100cqh * ${ratio}))`
+      stage.style.height = ratio === undefined ? '' : `min(100cqh, calc(100cqw / ${ratio}))`
+    }
+  }, { flush: 'sync' })
 
   /** 收集播放统计数据 */
   const { pause: pauseCollectStats, resume: resumeCollectStats }
@@ -547,18 +585,38 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         })
         if (request !== revision)
           throw abortError()
+        const stage = document.createElement('div')
+        stage.dataset.avplayerStage = ''
         const player = new AVPlayer({
           ...DEFAULT_OPTIONS,
           ...ctx.rootProps.avPlayerConfig,
-          container,
+          container: stage,
           getWasm: collectUnsupportWasm(unsupportWasm.value, getWasmUrl),
         })
 
         cancelSeeks()
-        containerRef.value = container
+        container.append(stage)
+        containerRef.value = stage
         playerRef.value = player
 
-        player.on(AVPlayerEvents.PLAYING, () => {
+        player.on(AVPlayerEvents.PROGRESS, (progress, data: unknown) => {
+          if (player === playerRef.value && progress === AVPlayerProgress.LOAD_VIDEO_DECODER
+            && data && typeof data === 'object' && 'id' in data && typeof data.id === 'number') {
+            videoStreamId.value = data.id
+          }
+        })
+        player.on(AVPlayerEvents.CHANGED, (type, id) => {
+          if (player === playerRef.value && type === AVMediaType.AVMEDIA_TYPE_VIDEO)
+            videoStreamId.value = id
+        })
+        player.on(AVPlayerEvents.FIRST_VIDEO_RENDERED, () => {
+          const stream = currentVideoStream.value
+          // Libmedia exchanges the viewport axes for 90° and 270° only.
+          if (player === playerRef.value && !player.isMSE() && stream && getVideoRotation(stream) === -90)
+            player.setRotate(270)
+        })
+
+        player.on(AVPlayerEvents.PLAYED, () => {
           if (player !== playerRef.value)
             return
           state.paused.value = false
@@ -629,6 +687,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       cancelLoad?.()
       const request = ++revision
       resetAudioSelection()
+      videoStreamId.value = null
       state.loadError.value = undefined
       resetRuntimeInfo()
       stats.value = undefined
@@ -712,19 +771,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       cancelLoad = undefined
       // 获取视频时长
       state.duration.value = millisecondsToSeconds(Number(player.getDuration()))
-      /** 获取容器尺寸 */
-      const { width, height } = useElementSize(containerRef.value)
-      /** 防抖调整容器尺寸 */
-      const resizeDebounced = useDebounceFn(() => {
-        if (playerRef.value) {
-          playerRef.value.resize(width.value, height.value)
-        }
-      }, 30)
-      watch([width, height], resizeDebounced)
     },
     getRenderElement: () => {
       return (
-        containerRef.value?.querySelector(`canvas:not([${VIDEO_COLOR_LAYER_ATTR}])`)
+        containerRef.value?.querySelector('canvas')
         ?? containerRef.value?.querySelector('video')
         ?? null
       )
@@ -862,9 +912,15 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       state.reset()
       /** 销毁播放器 */
       const player = playerRef.value
+      const stage = containerRef.value
       playerRef.value = null
-      await player?.destroy()
-      return Promise.resolve()
+      containerRef.value = null
+      try {
+        await player?.destroy()
+      }
+      finally {
+        stage?.remove()
+      }
     },
   }
 
@@ -945,6 +1001,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         }
 
         videoStreamId.value = player.getSelectedVideoStreamId()
+        void resizeStage()
         subtitleStreamId.value = player.getSelectedSubtitleStreamId()
         initializeAudioSelection(player)
       })
@@ -1033,6 +1090,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     subtitleStreamId,
     isSupportStream,
     setAudioStream,
+    getRenderTime: () => {
+      const pts = playerRef.value?.getStats()?.videoCurrentTime
+      return pts === undefined ? state.currentTime.value : millisecondsToSeconds(Number(pts))
+    },
     type: PlayerCoreType.AvPlayer as const,
   }
 }

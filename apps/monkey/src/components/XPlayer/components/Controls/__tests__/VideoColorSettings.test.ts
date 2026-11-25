@@ -161,7 +161,7 @@ it('展示 WebGL 异常与恢复反馈，并在所有内核保留调试开关、
   }
 })
 
-it('支持美颜的内核透传开关、磨皮模式和保纹理磨皮强度', async () => {
+it('支持美颜的内核透传开关、磨皮模式和磨皮强度', async () => {
   const host = document.createElement('div')
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
   app.mount(host)
@@ -177,7 +177,7 @@ it('支持美颜的内核透传开关、磨皮模式和保纹理磨皮强度', a
     select.dispatchEvent(new Event('change'))
     expect(setBeautyMode).toHaveBeenCalledWith('gan')
 
-    const smoothing = host.querySelector<HTMLInputElement>('input[aria-label="保纹理磨皮"]')!
+    const smoothing = host.querySelector<HTMLInputElement>('input[aria-label="磨皮"]')!
     smoothing.value = '75'
     smoothing.dispatchEvent(new Event('input'))
     expect(setBeautySmoothing).toHaveBeenCalledWith(0.75)

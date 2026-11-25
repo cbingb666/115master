@@ -61,6 +61,7 @@ export interface VideoColorContext {
   reset: () => void
   readonly beauty: VideoColorBeautyHandle
   readonly debug: VideoColorDebugHandle
+  holdSeekPresentation: () => void
   prepareSeekFrame: (element: HTMLVideoElement, signal: AbortSignal) => Promise<void> | undefined
 }
 
@@ -87,10 +88,8 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const beautyGanStatus = shallowRef<BeautyGanStatus>('idle')
   const beautySmoothing = shallowRef(DEFAULT_BEAUTY_SMOOTHING)
   const beautyDelegate = shallowRef<BeautyDelegate | undefined>(undefined)
-  const beautySupported = computed(() => {
-    const type = ctx.playerCore.value?.type
-    return type === PlayerCoreType.Hls || type === PlayerCoreType.Mp4
-  })
+  const attachedSource = shallowRef<VideoFrameSource>()
+  const beautySupported = computed(() => attachedSource.value?.capabilities.portraitBeauty ?? false)
 
   const debugVisible = shallowRef(false)
   const debugSnapshot = shallowRef<VideoColorTelemetry | undefined>(undefined)
@@ -145,7 +144,7 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   })
 
   watch(
-    [compiledGrade, disabledHDR, panelOpen, beautyEnabled, beautyMode, beautySmoothing, debugVisible],
+    [compiledGrade, disabledHDR, panelOpen, beautyEnabled, beautyMode, beautySmoothing, debugVisible, beautySupported],
     ([colorGrade, hdrDisabled, isPanelOpen, isBeautyEnabled, mode, smoothing, isDebugVisible]) => {
       pipeline.reconcile({
         colorGrade,
@@ -163,58 +162,27 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   )
 
   let attachedCore: CoreSourceBinding | undefined
-  let attachedElement: HTMLVideoElement | HTMLCanvasElement | undefined
   let attachedHost: HTMLElement | null = null
-  let attachedSource: VideoFrameSource | undefined
-  let mountObserver: MutationObserver | undefined
 
-  function stopMountObserver() {
-    if (!mountObserver)
-      return
-    mountObserver.disconnect()
-    mountObserver = undefined
-  }
-
-  function clearAttached() {
-    if (!attachedSource && !attachedHost && !attachedCore)
-      return
-    attachedCore = undefined
-    attachedElement = undefined
-    attachedHost = null
-    attachedSource = undefined
-    segmentationInfo.value = undefined
-    pipeline.attach(undefined, null)
-  }
-
-  function resolveAndAttach() {
-    const core = ctx.playerCore.value
-    const host = ctx.refs.playerElementRef.value
-    if (!core || !host) {
-      stopMountObserver()
-      clearAttached()
-      return
-    }
-
-    const nextSource = createVideoFrameSource(core, ctx.eventMitt, isMacChromium)
+  function resolveAndAttach(core: CoreSourceBinding | undefined, host: HTMLElement | null) {
+    const nextSource = core && host ? createVideoFrameSource(core, ctx.eventMitt, isMacChromium) : undefined
     if (!nextSource) {
-      clearAttached()
-      if (!mountObserver && typeof MutationObserver !== 'undefined') {
-        mountObserver = new MutationObserver(() => {
-          resolveAndAttach()
-        })
-        mountObserver.observe(host, { childList: true, subtree: true })
-      }
+      if (!attachedSource.value)
+        return
+      attachedCore = undefined
+      attachedHost = null
+      attachedSource.value = undefined
+      segmentationInfo.value = undefined
+      pipeline.attach(undefined, null)
       return
     }
 
-    stopMountObserver()
-    if (attachedCore === core && attachedElement === nextSource.element && attachedHost === host)
+    if (attachedCore === core && attachedSource.value?.element === nextSource.element && attachedHost === host)
       return
 
     attachedCore = core
-    attachedElement = nextSource.element
     attachedHost = host
-    attachedSource = nextSource
+    attachedSource.value = nextSource
     segmentationInfo.value = undefined
     pipeline.attach(nextSource, host)
   }
@@ -226,7 +194,23 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
       () => ctx.playerCore.value?.canplay,
       ctx.refs.playerElementRef,
     ],
-    resolveAndAttach,
+    ([core, , , host], _previous, onCleanup) => {
+      resolveAndAttach(core, host)
+      if (!core || !host || typeof MutationObserver === 'undefined')
+        return
+
+      const mayReplaceRenderElement = core.type === PlayerCoreType.AvPlayer
+      if (attachedSource.value && !mayReplaceRenderElement)
+        return
+
+      const observer = new MutationObserver(() => {
+        resolveAndAttach(core, host)
+        if (attachedSource.value && !mayReplaceRenderElement)
+          observer.disconnect()
+      })
+      observer.observe(host, { childList: true, subtree: true })
+      onCleanup(() => observer.disconnect())
+    },
     { immediate: true, flush: 'post' },
   )
 
@@ -239,7 +223,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   )
 
   onScopeDispose(() => {
-    stopMountObserver()
     pipeline.dispose()
   })
 
@@ -320,6 +303,7 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
           segmentationInfo.value = undefined
       },
     },
+    holdSeekPresentation: pipeline.holdSeekPresentation,
     prepareSeekFrame: pipeline.prepareSeekFrame,
   }
 }

@@ -124,6 +124,7 @@ export function useProgressBar(ctx: PlayerContext) {
     const core = ctx.playerCore.value
     const resume = core && (playback?.core === core ? playback.resume : !core.paused)
     const previousPause = playback?.core === core ? playback?.paused : undefined
+    ctx.videoColor?.holdSeekPresentation()
     playback = core
       ? { core, resume: !!resume, paused: Promise.all([previousPause, core.pause()]).then(() => {}, error => xPlayerLogger.warn('拖动时暂停失败', error)) }
       : undefined

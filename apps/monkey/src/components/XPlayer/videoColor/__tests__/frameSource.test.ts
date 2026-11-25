@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { AvPlayerRuntimeInfo } from '../../hooks/playerCore/avPlayerRuntimeInfo'
 import type { CoreSourceBinding, FrameSourceHandlers, FrameTick, MediaBusEventName, MediaEventBus } from '../frameSource'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EVENTS } from '../../events'
@@ -100,7 +101,6 @@ describe('createVideoFrameSource', () => {
   it('maps capabilities accurately across all four player cores and macOS Chromium', () => {
     const { bus } = createFakeEventBus()
     const video = document.createElement('video')
-    const canvas = document.createElement('canvas')
 
     const hls = createVideoFrameSource(createBinding(PlayerCoreType.Hls, video), bus, true)
     expect(hls?.capabilities).toEqual({
@@ -132,11 +132,35 @@ describe('createVideoFrameSource', () => {
       matchMacVideoOverlay: false,
     })
 
-    const avPlayer = createVideoFrameSource(createBinding(PlayerCoreType.AvPlayer, canvas), bus, true)
+    const avPlayer = createVideoFrameSource(createBinding(PlayerCoreType.AvPlayer, video), bus, true)
     expect(avPlayer?.capabilities).toEqual({
       colorGrading: true,
       disableHdr: true,
-      portraitBeauty: false,
+      portraitBeauty: true,
+      seekSync: false,
+      matchMacVideoOverlay: false,
+    })
+  })
+
+  it.each([
+    { videoRenderer: 'canvas2d', worker: false, supported: true },
+    { videoRenderer: 'webgl', worker: true, supported: true },
+    { videoRenderer: 'webgpu', worker: true, supported: true },
+    { videoRenderer: 'webgl', worker: false, supported: false },
+    { videoRenderer: 'webgpu', worker: false, supported: false },
+    { videoRenderer: 'unknown', worker: true, supported: false },
+  ] as const)('advertises AvPlayer $videoRenderer canvas beauty with worker=$worker as $supported', ({ videoRenderer, worker, supported }) => {
+    const { bus } = createFakeEventBus()
+    const canvas = document.createElement('canvas')
+    const core = { ...createBinding(PlayerCoreType.AvPlayer, canvas), runtimeInfo: undefined as AvPlayerRuntimeInfo | undefined }
+    const source = createVideoFrameSource(core, bus, true)!
+
+    expect(source.capabilities.portraitBeauty).toBe(false)
+    core.runtimeInfo = { mode: 'custom', videoRenderer, workers: { videoRenderer: worker } }
+    expect(source.capabilities).toEqual({
+      colorGrading: true,
+      disableHdr: true,
+      portraitBeauty: supported,
       seekSync: false,
       matchMacVideoOverlay: false,
     })
@@ -161,12 +185,13 @@ describe('createVideoFrameSource', () => {
     expect(createVideoFrameSource(throwingCore, bus, false)).toBeUndefined()
   })
 
-  it('starts and stops AvPlayer canvas rAF on PLAYING and PAUSED, and runs trailing rAF frames on SEEKED', () => {
+  it('starts and stops AvPlayer canvas rAF with playback and waits a frame before presenting a paused seek', () => {
     const rafQueue = createFakeRafQueue()
     const { bus, emit } = createFakeEventBus()
     const canvas = document.createElement('canvas')
     canvas.width = 1920
     canvas.height = 1080
+    let renderTime = 4.25
     const core = {
       type: PlayerCoreType.AvPlayer,
       paused: true,
@@ -175,6 +200,7 @@ describe('createVideoFrameSource', () => {
       videoWidth: 1920,
       videoHeight: 1080,
       getRenderElement: () => canvas,
+      getRenderTime: () => renderTime,
     }
 
     const source = createVideoFrameSource(core, bus, false)
@@ -191,7 +217,7 @@ describe('createVideoFrameSource', () => {
 
     rafQueue.flushNext(16)
     expect(frames).toHaveLength(1)
-    expect(frames[0].mediaTime).toBe(4.2)
+    expect(frames[0].mediaTime).toBe(4.25)
     expect(rafQueue.pendingCount()).toBe(1)
 
     core.paused = true
@@ -205,24 +231,29 @@ describe('createVideoFrameSource', () => {
 
     core.currentTime = 12.5
     emit(EVENTS.SEEKED)
-    expect(source!.isSeeking()).toBe(false)
-    expect(handlers.onSeeked).toHaveBeenCalledTimes(1)
+    emit(EVENTS.PAUSED)
+    expect(source!.isSeeking()).toBe(true)
+    expect(source!.captureCurrentFrame()).toBeUndefined()
+    expect(handlers.onSeeked).not.toHaveBeenCalled()
     expect(rafQueue.pendingCount()).toBe(1)
 
+    renderTime = 12.54
     rafQueue.flushNext(32)
-    expect(frames).toHaveLength(2)
-    expect(frames[1].mediaTime).toBe(12.5)
+    expect(source!.isSeeking()).toBe(false)
+    expect(handlers.onSeeked).toHaveBeenCalledTimes(1)
+    expect(frames).toHaveLength(1)
     expect(rafQueue.pendingCount()).toBe(1)
 
     rafQueue.flushNext(48)
-    expect(frames).toHaveLength(3)
+    expect(frames).toHaveLength(2)
+    expect(frames[1].mediaTime).toBe(12.54)
     expect(rafQueue.pendingCount()).toBe(0)
 
     const captured = source!.captureCurrentFrame()
     expect(captured?.image).toBe(canvas)
     expect(captured?.width).toBe(1920)
     expect(captured?.height).toBe(1080)
-    expect(captured?.mediaTime).toBe(12.5)
+    expect(captured?.mediaTime).toBe(12.54)
 
     unsubscribe()
     emit(EVENTS.PLAYING)
@@ -301,6 +332,81 @@ describe('createVideoFrameSource', () => {
     paused = true
     video.dispatchEvent(new Event('pause'))
     expect(rafQueue.pendingCount()).toBe(0)
+
+    unsubscribe()
+  })
+
+  it('defers canvas onResize until backing dimensions change and skips transparent cleared frames right after resize', () => {
+    let now = 100
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const rafQueue = createFakeRafQueue()
+    const { bus } = createFakeEventBus()
+
+    let transparent = true
+    vi.stubGlobal('OffscreenCanvas', class {
+      width = 8
+      height = 8
+      getContext() {
+        return {
+          clearRect: vi.fn(),
+          drawImage: vi.fn(),
+          getImageData: () => ({
+            data: new Uint8ClampedArray(8 * 8 * 4).fill(transparent ? 0 : 255),
+          }),
+        }
+      }
+    })
+
+    const roCallbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: ResizeObserverCallback) {
+        roCallbacks.push(cb)
+      }
+
+      observe() {}
+      disconnect() {}
+    })
+
+    const canvas = document.createElement('canvas')
+    canvas.width = 1200
+    canvas.height = 800
+    let clientW = 1200
+    let clientH = 800
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => clientW })
+    Object.defineProperty(canvas, 'clientHeight', { configurable: true, get: () => clientH })
+
+    const core = createBinding(PlayerCoreType.AvPlayer, canvas, { paused: true, videoWidth: 1200, videoHeight: 800 })
+    const source = createVideoFrameSource(core, bus, false)!
+    const { handlers } = createHandlers()
+    const unsubscribe = source.subscribe(handlers)
+
+    roCallbacks[0]([{ contentRect: { width: 1200, height: 800 } } as ResizeObserverEntry], {} as ResizeObserver)
+    expect(handlers.onResize).not.toHaveBeenCalled()
+    expect(rafQueue.pendingCount()).toBe(0)
+
+    clientW = 900
+    clientH = 700
+    roCallbacks[0]([{ contentRect: { width: 900, height: 700 } } as ResizeObserverEntry], {} as ResizeObserver)
+    expect(handlers.onResize).not.toHaveBeenCalled()
+    expect(rafQueue.pendingCount()).toBe(1)
+
+    canvas.width = 900
+    canvas.height = 700
+    now = 140
+    expect(source.captureCurrentFrame()).toBeUndefined()
+    rafQueue.flushNext(now)
+    expect(handlers.onResize).not.toHaveBeenCalled()
+    expect(rafQueue.pendingCount()).toBe(1)
+
+    transparent = false
+    now = 156
+    rafQueue.flushNext(now)
+    expect(handlers.onResize).toHaveBeenCalledTimes(1)
+    expect(rafQueue.pendingCount()).toBe(0)
+    expect(source.captureCurrentFrame()).toMatchObject({ width: 900, height: 700 })
+
+    roCallbacks[0]([{ contentRect: { width: 900, height: 700 } } as ResizeObserverEntry], {} as ResizeObserver)
+    expect(handlers.onResize).toHaveBeenCalledTimes(1)
 
     unsubscribe()
   })

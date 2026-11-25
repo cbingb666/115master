@@ -91,7 +91,7 @@ function last<T>(items: readonly T[]): T | undefined {
   return items.length > 0 ? items[items.length - 1] : undefined
 }
 
-function createFakeSkinHandle(version = 1, mediaTime = 1): SkinHandle {
+function createFakeSkinHandle(version = 1, mediaTime = 1, sourceWidth?: number, sourceHeight?: number): SkinHandle {
   return {
     source: {
       mask: { width: 64, height: 64, close: vi.fn() } as unknown as ImageBitmap,
@@ -99,6 +99,8 @@ function createFakeSkinHandle(version = 1, mediaTime = 1): SkinHandle {
     },
     mediaTime,
     version,
+    sourceWidth,
+    sourceHeight,
     retain: vi.fn(),
     release: vi.fn(),
   }
@@ -115,6 +117,7 @@ function createFakeResidual(): GanResidualInput {
 function createFakeSource(options: {
   coreType?: PlayerCoreType
   capabilities?: Partial<FrameSourceCapabilities>
+  canvas?: HTMLCanvasElement
   paused?: boolean
   ready?: boolean
   mediaTime?: number
@@ -146,7 +149,7 @@ function createFakeSource(options: {
 
   const source: VideoFrameSource = {
     coreType: options.coreType ?? PlayerCoreType.Hls,
-    element: video,
+    element: options.canvas ?? video,
     capabilities,
     isReady: () => state.ready && !state.seeking,
     isPaused: () => state.paused,
@@ -162,7 +165,7 @@ function createFakeSource(options: {
         return undefined
       let released = false
       return {
-        image: video,
+        image: options.canvas ?? video,
         width: 1280,
         height: 720,
         mediaTime: state.mediaTime,
@@ -832,6 +835,73 @@ describe('videoColorPipeline', () => {
     h.cleanup()
   })
 
+  it.each(['video', 'canvas'] as const)('smooths AvPlayer %s frames without holding the seek', (tag) => {
+    const h = createHarness()
+    const src = createFakeSource({
+      coreType: PlayerCoreType.AvPlayer,
+      capabilities: { portraitBeauty: true, seekSync: false },
+      canvas: tag === 'canvas' ? document.createElement('canvas') : undefined,
+    })
+    const element = src.source.element
+    h.pipeline.attach(src.source, h.host)
+    expect(h.renderers).toHaveLength(0)
+    expect(h.trackers).toHaveLength(0)
+
+    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautySmoothing: 0.6, skinWhitening: 50 }))
+    const tracker = h.trackers[0]
+    const renderer = h.renderers[0]
+    tracker.emitReady()
+    tracker.evaluation = { handle: createFakeSkinHandle(), gain: 1 }
+    src.emitFrame()
+    expect(last(tracker.samples)?.source).toBe(element)
+    expect(last(renderer.draws)).toMatchObject({ source: element, beauty: { kind: 'guided', strength: 0.6 } })
+    if (tag === 'video')
+      expect(h.pipeline.prepareSeekFrame(src.video, new AbortController().signal)).toBeUndefined()
+
+    src.paused = true
+    src.seeking = true
+    const lastSmoothedDraw = last(renderer.draws)
+    src.activeHandlers?.onSeeking()
+    expect(renderer.canvas.hidden).toBe(false)
+    tracker.evaluation = { gain: 0 }
+    src.mediaTime = 10
+    src.emitSeeked()
+    expect(last(tracker.samples)).toMatchObject({ source: element, mediaTime: 10, force: true })
+    expect(last(renderer.draws)).toBe(lastSmoothedDraw)
+    tracker.evaluation = { handle: createFakeSkinHandle(2, 10), gain: 1 }
+    tracker.emitMask(true, 10)
+    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-guided' })
+
+    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: false, skinWhitening: 50 }))
+    const draw = last(renderer.draws)
+    expect(draw?.beauty).toBeUndefined()
+    expect(draw?.colorGrade.skinWhiteningAmount).toBeCloseTo(0.5)
+    expect(last(h.beautyStatuses)).toBe('off')
+    expect(renderer.canvas.hidden).toBe(false)
+    h.pipeline.reconcile(h.desiredConfig())
+    expect(renderer.canvas.hidden).toBe(true)
+    h.cleanup()
+  })
+
+  it('reports guided fallback instead of loading GAN on an AvPlayer canvas', () => {
+    const h = createHarness()
+    const src = createFakeSource({
+      coreType: PlayerCoreType.AvPlayer,
+      capabilities: { seekSync: false },
+      canvas: document.createElement('canvas'),
+    })
+    h.pipeline.attach(src.source, h.host)
+    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautyMode: 'gan' }))
+    const tracker = h.trackers[0]
+    tracker.emitReady()
+    tracker.evaluation = { handle: createFakeSkinHandle(), gain: 1 }
+    src.emitFrame()
+    expect(last(h.ganStatuses)).toBe('fallback')
+    expect(h.ganSessions).toHaveLength(0)
+    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-guided' })
+    h.cleanup()
+  })
+
   it.each([PlayerCoreType.Hls, PlayerCoreType.Mp4])(
     'runs skinWhitening on %s through WebGL without instantiating MediaPipe or blocking seek',
     (coreType) => {
@@ -898,4 +968,30 @@ describe('videoColorPipeline', () => {
       h.cleanup()
     },
   )
+
+  it('never applies a mask whose source dimensions do not match the captured frame geometry', () => {
+    const h = createHarness()
+    const src = createFakeSource({
+      coreType: PlayerCoreType.AvPlayer,
+      capabilities: { portraitBeauty: true, seekSync: false },
+      canvas: document.createElement('canvas'),
+      paused: false,
+    })
+
+    h.pipeline.attach(src.source, h.host)
+    h.pipeline.reconcile(h.desiredConfig({ beautyEnabled: true, beautySmoothing: 0.7 }))
+    const tracker = h.trackers[0]
+    const renderer = h.renderers[0]
+    tracker.emitReady()
+
+    tracker.evaluation = { handle: createFakeSkinHandle(1, 1.5, 640, 360), gain: 1 }
+    src.emitFrame({ now: 100, mediaTime: 1.5 })
+    expect(last(renderer.draws)?.beauty).toBeUndefined()
+
+    tracker.evaluation = { handle: createFakeSkinHandle(2, 1.6, 1280, 720), gain: 1 }
+    src.emitFrame({ now: 116, mediaTime: 1.6 })
+    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'guided', strength: 0.7 })
+
+    h.cleanup()
+  })
 })

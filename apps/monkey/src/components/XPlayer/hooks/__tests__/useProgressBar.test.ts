@@ -121,6 +121,16 @@ it('松手后保持交接状态，跳转完成并经过绘制帧后再交回视�
   await vi.waitFor(() => expect(progress.isSeeking.value).toBe(false))
 })
 
+it('先冻结画面再请求暂停，防止暂停的未磨皮帧覆盖当前画面', () => {
+  const { ctx, progress, pause } = mountProgress()
+  const holdSeekPresentation = vi.fn()
+  ctx.videoColor = { ...ctx.videoColor, holdSeekPresentation }
+
+  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  expect(pause).toHaveBeenCalledOnce()
+  expect(holdSeekPresentation).toHaveBeenCalledBefore(pause)
+})
+
 it.each([false, true])('按下立即暂停，松开恢复原播放状态（原暂停：%s）', async (paused) => {
   const { progress, pause, play, seek } = mountProgress(paused)
   progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
