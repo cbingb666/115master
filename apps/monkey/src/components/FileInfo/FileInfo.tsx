@@ -4,7 +4,6 @@ import { Button, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import { Toast } from '@/components/Toast'
-import { formatTime } from '@/components/XPlayer/utils/time'
 import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { imageExtension } from './image'
@@ -85,7 +84,7 @@ const FileInfo = defineComponent({
         { label: '大小', value: size.value },
         ...(!folder.value && video
           ? [
-              { label: '视频时长', value: video.loading ? '读取中…' : duration === undefined ? undefined : formatTime(Number(duration)) },
+              { label: '视频时长', value: video.loading ? '读取中…' : duration === undefined ? undefined : format.durationFromSeconds(Number(duration)) },
               { label: '分辨率', value: video.loading ? '读取中…' : Number(width) > 0 && Number(height) > 0 ? `${Number(width)} × ${Number(height)}` : undefined },
             ]
           : []),

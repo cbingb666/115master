@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { expect, it } from 'vitest'
-import { date, dateTime, duration, fileSize, recentDateTime } from './index.ts'
+import { date, dateTime, duration, durationFromSeconds, fileSize, recentDateTime } from './index.ts'
 
 it('dateTime', () => {
   const ms = dayjs('2024-01-15 09:30').valueOf()
@@ -30,6 +30,18 @@ it('duration', () => {
   expect(duration(150)).toBe('2小时 30分钟')
   expect(duration(45)).toBe('45分钟')
   expect(duration(0)).toBe('')
+})
+
+it.each([
+  { seconds: undefined, expected: '--:--' },
+  { seconds: Number.NaN, expected: '--:--' },
+  { seconds: 0, expected: '00:00' },
+  { seconds: 62.5, expected: '01:02' },
+  { seconds: 3599.9996, expected: '59:59' },
+  { seconds: 3600, expected: '01:00:00' },
+  { seconds: 3723.9, expected: '01:02:03' },
+])('durationFromSeconds displays $seconds as $expected', ({ seconds, expected }) => {
+  expect(durationFromSeconds(seconds)).toBe(expected)
 })
 
 it('fileSize', () => {

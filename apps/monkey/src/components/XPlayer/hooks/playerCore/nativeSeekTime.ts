@@ -1,4 +1,4 @@
-import { microsecondsToSeconds, secondsToMicroseconds } from '@/utils/timebase'
+import { time as timeUtils } from '@115master/utils'
 
 const SEEK_GUARD_MICROSECONDS = 2
 
@@ -7,5 +7,5 @@ export function toNativeSeekTime(time: number, duration: number): number {
   const end = Number.isFinite(duration) && duration > 0 ? duration : Number.POSITIVE_INFINITY
   if (time <= 0 || time >= end)
     return Math.min(time, end)
-  return Math.min(microsecondsToSeconds(secondsToMicroseconds(time) + SEEK_GUARD_MICROSECONDS), end)
+  return Math.min(timeUtils.microsecondsToSeconds(timeUtils.secondsToMicroseconds(time) + SEEK_GUARD_MICROSECONDS), end)
 }

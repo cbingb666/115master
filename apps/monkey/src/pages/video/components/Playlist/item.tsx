@@ -4,7 +4,6 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, shallowRef, withModifiers } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import FileName from '@/components/FileName'
-import { formatTime } from '@/components/XPlayer/utils/time'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { I, Icon } from '@/icons'
 
@@ -93,7 +92,7 @@ const PlaylistItem = defineComponent({
                 : <div class="skeleton relative h-full w-full rounded-[inherit]" />}
 
           <div class="ui-surface-overlay app-font-time absolute right-2 bottom-2 rounded-md px-1.5 py-0.5 text-xs font-medium tracking-tight">
-            {formatTime(props.item.play_long)}
+            {format.durationFromSeconds(props.item.play_long)}
           </div>
 
           {!!props.item.m && (

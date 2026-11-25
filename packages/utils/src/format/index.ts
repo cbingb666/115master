@@ -87,6 +87,22 @@ export function duration(minutes?: number) {
   return parts.join(' ')
 }
 
+function padTimePart(value: number): string {
+  return value.toString().padStart(2, '0')
+}
+
+/** 将秒数格式化为 MM:SS 或 HH:MM:SS，缺失时显示 --:--。 */
+export function durationFromSeconds(seconds: number | undefined): string {
+  if (seconds === undefined || Number.isNaN(seconds))
+    return '--:--'
+
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const remainingSeconds = Math.floor(seconds % 60)
+  const hoursPrefix = hours > 0 ? `${padTimePart(hours)}:` : ''
+  return `${hoursPrefix}${padTimePart(minutes)}:${padTimePart(remainingSeconds)}`
+}
+
 /**
  * 格式化文件大小：小于 10 保留至多两位小数，小于 100 保留至多一位，其余取整。
  * @param bytes 字节数

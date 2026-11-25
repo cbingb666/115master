@@ -1,3 +1,4 @@
+import { time as timeUtils } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
@@ -6,7 +7,6 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
 import { parseAssSubtitle } from '@/utils/ass'
 import { decodeSubtitleText } from '@/utils/encoding'
-import { secondsToMilliseconds } from '@/utils/timebase'
 import AssSubtitle from './AssSubtitle'
 import SubtitleText from './SubtitleText'
 
@@ -60,10 +60,10 @@ export default defineComponent({
       const time = playerCore.value?.currentTime
       if (time === undefined)
         return ''
-      const subtitleTime = secondsToMilliseconds(time - subtitles.delay.value)
+      const subtitleTime = timeUtils.secondsToMilliseconds(time - subtitles.delay.value)
       if (!authoredFormat.value)
-        return cues.value.find(cue => secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.end))?.text ?? ''
-      return cues.value.filter(cue => secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.end)).map(cue => cue.text).join('\n')
+        return cues.value.find(cue => timeUtils.secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < timeUtils.secondsToMilliseconds(cue.end))?.text ?? ''
+      return cues.value.filter(cue => timeUtils.secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < timeUtils.secondsToMilliseconds(cue.end)).map(cue => cue.text).join('\n')
     })
 
     watch(() => subtitles.current.value, async (current, _, onCleanup) => {

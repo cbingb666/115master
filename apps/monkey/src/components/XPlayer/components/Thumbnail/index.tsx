@@ -2,16 +2,14 @@ import type { Ref } from 'vue'
 import type { SubtitlePreviewCue } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback, useReducedMotion } from '@115master/ui'
-import { image as imageUtil, number } from '@115master/utils'
+import { format, image as imageUtil, number, time as timeUtils } from '@115master/utils'
 import { refManualReset, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onUnmounted, shallowRef, Teleport, Transition, vShow, watch, withDirectives } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import Loading from '@/components/XPlayer/components/Loading'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { formatTime } from '@/components/XPlayer/utils/time'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { formatError } from '@/utils/errorFeedback'
-import { secondsToMilliseconds } from '@/utils/timebase'
 
 export default defineComponent({
   props: {
@@ -108,7 +106,7 @@ export default defineComponent({
         return previous ?? props.time
       return previewFrame.value?.frameTime ?? props.time
     })
-    const time = computed(() => formatTime(previewTime.value))
+    const time = computed(() => format.durationFromSeconds(previewTime.value))
     const subtitleCues = shallowRef<SubtitlePreviewCue[]>([])
     watch(() => subtitles.current.value, async (current, _, onCleanup) => {
       subtitleCues.value = []
@@ -124,8 +122,8 @@ export default defineComponent({
       catch {}
     }, { immediate: true })
     const subtitleText = computed(() => {
-      const subtitleTime = secondsToMilliseconds(previewTime.value - subtitles.delay.value)
-      const matches = subtitleCues.value.filter(cue => secondsToMilliseconds(cue.startSeconds) <= subtitleTime && subtitleTime < secondsToMilliseconds(cue.endSeconds))
+      const subtitleTime = timeUtils.secondsToMilliseconds(previewTime.value - subtitles.delay.value)
+      const matches = subtitleCues.value.filter(cue => timeUtils.secondsToMilliseconds(cue.startSeconds) <= subtitleTime && subtitleTime < timeUtils.secondsToMilliseconds(cue.endSeconds))
       const authoredFormat = ['ass', 'ssa'].includes(subtitles.current.value?.format.trim().toLowerCase() ?? '')
       return (authoredFormat ? matches : matches.slice(0, 1)).map(cue => cue.text).join(' ').replace(/\s+/g, ' ').trim()
     })

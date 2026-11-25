@@ -6,6 +6,7 @@ import type { Data } from '@libmedia/common'
 import type { AvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
 import type { PlayerCoreMethods } from './types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import { time as timeUtils } from '@115master/utils'
 import { AVPlayerProgress, AVPlayerStatus } from '@libmedia/avplayer'
 import { AVCodecID, AVMediaType } from '@libmedia/avutil'
 import { useDebounceFn, useIntervalFn, useResizeObserver } from '@vueuse/core'
@@ -14,7 +15,6 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
 import { CDN_BASE_URL } from '@/constants'
 import { loadESM } from '@/utils/loadESM'
-import { millisecondsToSeconds, secondsToMilliseconds } from '@/utils/timebase'
 import { readAvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
 import { AVPLAYER_VERSION, getAvPlayerModuleUrl } from './libmedia'
 import { PlayerCoreType } from './types'
@@ -678,7 +678,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
             return
           if (seekBatch || preparation?.player === player)
             return
-          state.currentTime.value = millisecondsToSeconds(Number(pts))
+          state.currentTime.value = timeUtils.millisecondsToSeconds(Number(pts))
           ctx.eventMitt.emit(EVENTS.TIMEUPDATE, ctx)
         })
         player.on(AVPlayerEvents.ERROR, (error) => {
@@ -790,7 +790,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       assertCurrent()
       cancelLoad = undefined
       // 获取视频时长
-      state.duration.value = millisecondsToSeconds(Number(player.getDuration()))
+      state.duration.value = timeUtils.millisecondsToSeconds(Number(player.getDuration()))
     },
     getRenderElement: () => {
       return (
@@ -908,7 +908,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     },
     seek: async (time) => {
       const player = checkPlayer()
-      const timestamp = BigInt(secondsToMilliseconds(time, 'floor'))
+      const timestamp = BigInt(timeUtils.secondsToMilliseconds(time, 'floor'))
       cancelResumeSeek()
       lastTime.value = null
       return new Promise<void>((resolve, reject) => {
@@ -1023,7 +1023,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
       const resumeTime = lastTime.value
       if (resumeTime !== null && Number.isFinite(resumeTime) && resumeTime > 0 && !seekBatch && player.getStatus() === AVPlayerStatus.PAUSED) {
-        await player.seek(BigInt(secondsToMilliseconds(resumeTime, 'floor')))
+        await player.seek(BigInt(timeUtils.secondsToMilliseconds(resumeTime, 'floor')))
         if (preparation !== current)
           return
         lastTime.value = null
@@ -1228,7 +1228,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     setAudioStream,
     getRenderTime: () => {
       const pts = playerRef.value?.getStats()?.videoCurrentTime
-      return pts === undefined ? state.currentTime.value : millisecondsToSeconds(Number(pts))
+      return pts === undefined ? state.currentTime.value : timeUtils.millisecondsToSeconds(Number(pts))
     },
     type: PlayerCoreType.AvPlayer as const,
   }

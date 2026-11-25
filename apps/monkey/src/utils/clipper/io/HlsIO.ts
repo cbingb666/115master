@@ -1,7 +1,7 @@
 import type { Segment as M3U8Segment } from 'm3u8-parser'
 import type { PresentationTimeline } from '../presentationTimeline'
+import { time as timeUtils } from '@115master/utils'
 import { Parser } from 'm3u8-parser'
-import { microsecondsToSeconds, roundTimestamp, secondsToMicroseconds } from '@/utils/timebase'
 import { DemuxerTsNew } from '../demuxerTsNew'
 import { unwrapTimestamp } from '../presentationTimeline'
 import { FetchIO } from './FetchIO'
@@ -78,12 +78,12 @@ export class HlsIO extends FetchIO {
    * @returns 读取到的分片
    */
   readSegment(time: number): Segment {
-    const timestamp = secondsToMicroseconds(time)
+    const timestamp = timeUtils.secondsToMicroseconds(time)
     const last = this.segments[this.segments.length - 1]
-    if (last && timestamp === secondsToMicroseconds(last.endTime))
+    if (last && timestamp === timeUtils.secondsToMicroseconds(last.endTime))
       return last
     const index = this.segments.findIndex(
-      i => secondsToMicroseconds(i.timestamp) <= timestamp && timestamp < secondsToMicroseconds(i.endTime),
+      i => timeUtils.secondsToMicroseconds(i.timestamp) <= timestamp && timestamp < timeUtils.secondsToMicroseconds(i.endTime),
     )
     if (index === -1) {
       throw new Error('时间超出范围')
@@ -131,15 +131,15 @@ export class HlsIO extends FetchIO {
     let fractionalMicroseconds = 0
     const uncalibratedSegments = parser.manifest.segments.map((segment) => {
       const startMicroseconds = endMicroseconds
-      const exactDuration = secondsToMicroseconds(segment.duration, 'none') + fractionalMicroseconds
-      const durationMicroseconds = roundTimestamp(exactDuration)
+      const exactDuration = timeUtils.secondsToMicroseconds(segment.duration, 'none') + fractionalMicroseconds
+      const durationMicroseconds = timeUtils.roundTimestamp(exactDuration)
       fractionalMicroseconds = exactDuration - durationMicroseconds
       endMicroseconds += durationMicroseconds
       return {
         ...segment,
-        duration: microsecondsToSeconds(durationMicroseconds),
-        timestamp: microsecondsToSeconds(startMicroseconds),
-        endTime: microsecondsToSeconds(endMicroseconds),
+        duration: timeUtils.microsecondsToSeconds(durationMicroseconds),
+        timestamp: timeUtils.microsecondsToSeconds(startMicroseconds),
+        endTime: timeUtils.microsecondsToSeconds(endMicroseconds),
         url: new URL(segment.uri, this.info?.url).href,
       }
     })
@@ -156,7 +156,7 @@ export class HlsIO extends FetchIO {
     }
     this.controller.signal.throwIfAborted()
     this.segments = segments
-    this.duration = microsecondsToSeconds(endMicroseconds)
+    this.duration = timeUtils.microsecondsToSeconds(endMicroseconds)
   }
 
   private async readPresentationTimeline(segment: UncalibratedSegment): Promise<PresentationTimeline> {
@@ -183,7 +183,7 @@ export class HlsIO extends FetchIO {
         onAvcFrameData: ({ avcFrame }) => {
           if (avcFrame.pts === undefined || !Number.isFinite(avcFrame.pts))
             return
-          const timestamp = secondsToMicroseconds(avcFrame.pts)
+          const timestamp = timeUtils.secondsToMicroseconds(avcFrame.pts)
           firstTimestamp ??= timestamp
           const unwrapped = unwrapTimestamp(timestamp, firstTimestamp)
           originTimestamp = Math.min(originTimestamp ?? unwrapped, unwrapped)

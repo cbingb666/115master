@@ -3,7 +3,7 @@ import type { ChunkReader } from './io/ChunkIO'
 import type { FetchIO } from './io/FetchIO'
 import type { PresentationTimeline } from './presentationTimeline'
 import type { Logger } from '@/utils/logger'
-import { microsecondsToSeconds, secondsToMicroseconds } from '@/utils/timebase'
+import { time as timeUtils } from '@115master/utils'
 import { DecoderFlowError } from './DecoderFlowError'
 import { DemuxerTsNew } from './demuxerTsNew'
 import { unwrapTimestamp } from './presentationTimeline'
@@ -208,8 +208,8 @@ export class DecoderFlow {
     if (this.stopped || avcFrame.pts === undefined)
       return
     const { time, originTimestamp } = this.options.timeline
-    const reference = originTimestamp + secondsToMicroseconds(this.options.baseTime - time, 'none')
-    const timestamp = unwrapTimestamp(secondsToMicroseconds(avcFrame.pts, 'none'), reference)
+    const reference = originTimestamp + timeUtils.secondsToMicroseconds(this.options.baseTime - time, 'none')
+    const timestamp = unwrapTimestamp(timeUtils.secondsToMicroseconds(avcFrame.pts, 'none'), reference)
     if (!avcFrame.duration)
       return
     this.sampleQueue.push({
@@ -227,7 +227,7 @@ export class DecoderFlow {
       if (this.stopped)
         return
       const { time, originTimestamp } = this.options.timeline
-      const frameTime = microsecondsToSeconds(secondsToMicroseconds(time) + frame.timestamp - originTimestamp)
+      const frameTime = timeUtils.microsecondsToSeconds(timeUtils.secondsToMicroseconds(time) + frame.timestamp - originTimestamp)
       for (const request of this.pending) {
         if (this.options.firstFramePriority || frameTime >= request.time) {
           const result: FrameData = { videoFrame: frame.clone(), frameTime, seekTime: request.time, consumedTime: Date.now() - this.startedAt }

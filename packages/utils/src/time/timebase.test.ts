@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { microsecondsToSeconds, millisecondsToSeconds, roundTimestamp, secondsToMicroseconds, secondsToMilliseconds, secTimebase, timebaseConvert } from '../timebase'
+import { microsecondsToSeconds, millisecondsToSeconds, roundTimestamp, secondsToMicroseconds, secondsToMilliseconds, secTimebase, timebaseConvert } from './index.ts'
 
 it.each([
   { seconds: 0, microseconds: 0 },

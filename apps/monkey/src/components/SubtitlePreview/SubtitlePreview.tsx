@@ -5,13 +5,13 @@ import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
 import { Button, Empty, Input, scrollbar, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FileName from '@/components/FileName'
 import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { Toast } from '@/components/Toast'
 import { I, Icon } from '@/icons'
-import { secondsToMilliseconds } from '@/utils/timebase'
 import { buildCueTextTiming, cueElapsedProgress } from './cueTextTiming'
 import { parseSubtitlePreview } from './parseSubtitlePreview'
 import { subtitleSourceLabel } from './subtitleSourceLabel'
@@ -58,7 +58,7 @@ const SubtitlePreview = defineComponent({
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
     const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load)
     const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
-    const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : secondsToMilliseconds(props.currentTime))
+    const currentMilliseconds = computed(() => props.currentTime === undefined ? undefined : timeUtils.secondsToMilliseconds(props.currentTime))
     const searchOpen = shallowRef(false)
     const query = shallowRef('')
     let composing = false
@@ -123,8 +123,8 @@ const SubtitlePreview = defineComponent({
       let previous: SubtitlePreviewCue | undefined
       let next: SubtitlePreviewCue | undefined
       for (const cue of cues.value) {
-        const start = secondsToMilliseconds(cue.startSeconds)
-        const end = secondsToMilliseconds(cue.endSeconds)
+        const start = timeUtils.secondsToMilliseconds(cue.startSeconds)
+        const end = timeUtils.secondsToMilliseconds(cue.endSeconds)
         if (start <= time && time < end)
           return undefined
         if (start > time && (!next || cue.startSeconds < next.startSeconds))
@@ -280,7 +280,7 @@ const SubtitlePreview = defineComponent({
 
     function isCurrentCue(cue: SubtitlePreviewCue) {
       const time = currentMilliseconds.value
-      return props.currentId === props.previewId && time !== undefined && time >= secondsToMilliseconds(cue.startSeconds) && time < secondsToMilliseconds(cue.endSeconds)
+      return props.currentId === props.previewId && time !== undefined && time >= timeUtils.secondsToMilliseconds(cue.startSeconds) && time < timeUtils.secondsToMilliseconds(cue.endSeconds)
     }
 
     function seekLabel(time: string) {

@@ -1,4 +1,4 @@
-import { secondsToMilliseconds } from '@/utils/timebase'
+import { time as timeUtils } from '@115master/utils'
 
 export interface CueCharTiming {
   text: string
@@ -158,12 +158,12 @@ export function buildCueTextTiming(text: string, matches?: readonly CueMatchRang
 }
 
 export function cueElapsedProgress(currentTimeSeconds: number, startSeconds: number, endSeconds: number): number {
-  const startMs = secondsToMilliseconds(startSeconds)
-  const endMs = secondsToMilliseconds(endSeconds)
+  const startMs = timeUtils.secondsToMilliseconds(startSeconds)
+  const endMs = timeUtils.secondsToMilliseconds(endSeconds)
   const durationMs = endMs - startMs
   if (durationMs <= 0)
     return 1
-  const elapsedMs = secondsToMilliseconds(currentTimeSeconds, 'none') - startMs
+  const elapsedMs = timeUtils.secondsToMilliseconds(currentTimeSeconds, 'none') - startMs
   const progress = elapsedMs / durationMs
   if (!Number.isFinite(progress) || progress <= 0)
     return 0

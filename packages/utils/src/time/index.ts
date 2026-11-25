@@ -1,3 +1,17 @@
+export type { Rational, TimeRounding } from './timebase.ts'
+
+export {
+  microsecondsToSeconds,
+  microsecTimebase,
+  millisecondsToSeconds,
+  millisecTimebase,
+  roundTimestamp,
+  secondsToMicroseconds,
+  secondsToMilliseconds,
+  secTimebase,
+  timebaseConvert,
+} from './timebase.ts'
+
 /**
  * 模糊时间
  * @param time 时间
