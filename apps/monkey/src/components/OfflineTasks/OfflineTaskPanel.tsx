@@ -205,8 +205,8 @@ const OfflineTaskPanel = defineComponent({
               <bdi class="app-file-name-wrap">{task.name}</bdi>
               ”吗？
             </p>,
-            task.move !== 1 && h('p', { class: 'text-warning mt-2 text-sm' }, '部分任务尚未完整转存，移除后将不再显示在任务列表。'),
-            h('p', { class: 'ui-text-muted mt-2 text-sm' }, '已保存到网盘的文件会保留。'),
+            h('p', { class: 'ui-text-muted mt-2 text-sm' }, '只移除这条任务记录，已保存到网盘的文件会保留。'),
+            task.move !== 1 && h('p', { class: 'text-warning mt-2 text-sm' }, '尚未转存的文件可能无法保存到网盘。'),
           ],
           confirmText: '确认移除',
           cancelText: '取消',

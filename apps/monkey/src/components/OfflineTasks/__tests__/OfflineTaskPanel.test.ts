@@ -272,9 +272,9 @@ it.each([
 })
 
 it.each([
-  { category: 'completed', task: { ...sampleTask, status: 2, move: 1 } },
-  { category: 'failed', task: sampleTask },
-] as const)('keeps single-task removal on a one-page $category result', async ({ category, task }) => {
+  { category: 'completed', task: { ...sampleTask, status: 2, move: 1 }, warnsAboutUnsavedFiles: false },
+  { category: 'failed', task: sampleTask, warnsAboutUnsavedFiles: true },
+] as const)('keeps single-task removal on a one-page $category result', async ({ category, task, warnsAboutUnsavedFiles }) => {
   document.elementFromPoint ??= () => null
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true
@@ -292,10 +292,11 @@ it.each([
   await nextTick()
   fireEvent.click(getByRole(document.body, 'menuitem', { name: '移除任务' }))
   const dialog = await findByRole(document.body, 'dialog', { name: '移除离线任务' })
-  expect(dialog.textContent).toContain(task.name)
-  expect(dialog.textContent).toContain('已保存到网盘的文件会保留。')
-  expect(dialog.textContent?.includes('尚未完整转存')).toBe(task.move !== 1)
+  const copy = dialog.textContent ?? ''
   expect(onRemove).not.toHaveBeenCalled()
   fireEvent.click(getByRole(dialog, 'button', { name: '确认移除' }))
   await vi.waitFor(() => expect(onRemove.mock.calls).toEqual([[expect.objectContaining({ category, page: 1 }), [task.hash]]]))
+  expect(copy).toContain(task.name)
+  expect(copy).toContain('只移除这条任务记录，已保存到网盘的文件会保留。')
+  expect(copy.includes('尚未转存的文件可能无法保存到网盘。')).toBe(warnsAboutUnsavedFiles)
 })
