@@ -127,7 +127,7 @@ const Playlist = defineComponent({
           tabindex={0}
           class={[
             scrollbar(),
-            'flex h-[calc(100%-var(--app-playlist-header-height))] h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[var(--app-playlist-header-height)] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]',
+            'flex h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[calc(var(--app-playlist-header-height)-var(--app-playlist-reveal))] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]',
           ]}
         >
           <div class="relative shrink-0" style={{ height: `${list.value.getTotalSize()}px` }}>
@@ -156,16 +156,16 @@ const Playlist = defineComponent({
       const count = props.playlist.state?.data.length ?? 0
 
       return (
-        <div class="text-base-content relative box-border flex h-full flex-col [--app-playlist-header-height:calc(var(--spacing)*16+var(--app-playlist-handle-space,0rem))] [--app-playlist-space:calc(var(--spacing)*4)]">
+        <div class="app-playlist text-base-content relative box-border flex h-full flex-col">
           <div
             data-app-playlist-header
-            class="app-playlist__header ui-z-raised text-base-content absolute inset-x-0 top-0 flex h-(--app-playlist-header-height) flex-shrink-0 items-center justify-between px-(--app-playlist-space) pt-[calc(var(--spacing)*4+var(--app-playlist-handle-space,0rem))] pb-4"
+            class="app-playlist__header ui-z-raised text-base-content absolute inset-x-0 top-0 flex h-(--app-playlist-header-height) flex-shrink-0 items-center justify-between px-(--app-playlist-space) pt-[var(--app-playlist-handle-space,0rem)]"
           >
-            <div class="flex items-center gap-2.5 text-xl font-medium tracking-tight">
-              <Icon name={I.PLAYLIST} class="size-10" />
+            <div class="flex items-center gap-2 text-base font-medium tracking-tight">
+              <Icon name={I.PLAYLIST} class="size-5" />
               播放列表
               {count > 0 && (
-                <span class="text-base-content/70 text-sm tracking-wide">
+                <span class="ui-text-muted text-sm tracking-wide">
                   (
                   {count}
                   )
@@ -179,7 +179,7 @@ const Playlist = defineComponent({
               title="关闭播放列表"
               onClick={() => emit('close')}
             >
-              <Icon name={I.CLOSE} class="size-6" />
+              <Icon name={I.CLOSE} class="size-5" />
             </Button>
           </div>
 

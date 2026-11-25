@@ -61,7 +61,7 @@ const PlaylistItem = defineComponent({
         aria-current={props.active ? 'true' : undefined}
         onClick={withModifiers(() => emit('play', props.item), ['prevent'])}
       >
-        <div class="group/cover relative flex aspect-video w-40 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl before:absolute before:inset-0 before:rounded-[inherit] before:bg-black before:content-[''] sm:w-50 sm:rounded-lg">
+        <div class="group/cover relative flex aspect-video w-(--app-playlist-cover-width) flex-shrink-0 items-center justify-center overflow-hidden rounded-xl before:absolute before:inset-0 before:rounded-[inherit] before:bg-black before:content-[''] sm:rounded-lg">
           {videoCover.error
             ? (
                 <div
@@ -111,7 +111,7 @@ const PlaylistItem = defineComponent({
             </div>
           )}
         </div>
-        <div class="flex min-w-0 flex-1 flex-col justify-between gap-1 px-4">
+        <div class="app-playlist__item-meta flex min-w-0 flex-1 flex-col justify-between gap-1 px-4">
           <div
             class={[
               'text-base-content/90 min-w-0 text-sm leading-5 font-medium',
