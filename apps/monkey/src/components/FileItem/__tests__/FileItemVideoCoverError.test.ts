@@ -131,9 +131,9 @@ describe('fileItem video cover error', () => {
   })
 })
 
-it.each([false, true])('封面实际 loading 为 %s 时才显示骨架', (loading) => {
+it.each([false, true])('封面未就绪且请求执行状态为 %s 时直接显示骨架', (loading) => {
   mocks.error = undefined
   mocks.loading = loading
   const root = mountItem()
-  expect(!!root.querySelector('[data-video-cover-skeleton]')).toBe(loading)
+  expect(root.querySelector('[data-video-cover-skeleton]')).not.toBeNull()
 })
