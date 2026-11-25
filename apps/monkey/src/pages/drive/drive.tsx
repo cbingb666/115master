@@ -69,20 +69,28 @@ const Drive = defineComponent({
     const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
     const browser = useFileBrowserDialog()
-    let complete = store.active ? store.beginRefresh({ activeOnly: true }) : async () => false
-    let batches = new Set(uploads.tasks.value.map(task => task.batch))
-    watch(() => store.active, () => {
-      batches = new Set(uploads.tasks.value.map(task => task.batch))
-    }, { flush: 'sync' })
-    watch(uploads.tasks, (tasks) => {
-      if (!store.active)
-        return
-      const queued = tasks.some(task => !batches.has(task.batch) && task.status === 'queued' && task.target === store.nav.cid)
-      batches = new Set(tasks.map(task => task.batch))
-      // 只有当前访问中新入队的上传重新取得资格；旧任务完成及后退不授权刷新。
-      if (queued)
-        complete = store.beginRefresh({ activeOnly: true })
-    }, { flush: 'sync' })
+    function createVisitUploadRefresh() {
+      let runRefresh = store.active ? store.beginRefresh({ activeOnly: true }) : async () => false
+      let knownBatches = new Set(uploads.tasks.value.map(task => task.batch))
+      const arm = () => {
+        runRefresh = store.beginRefresh({ activeOnly: true })
+      }
+      watch(() => store.active, () => {
+        knownBatches = new Set(uploads.tasks.value.map(task => task.batch))
+      }, { flush: 'sync' })
+      watch(uploads.tasks, (tasks) => {
+        if (!store.active)
+          return
+        const hasNewQueuedBatchForCurrentDir = tasks.some(
+          task => !knownBatches.has(task.batch) && task.status === 'queued' && task.target === store.nav.cid,
+        )
+        knownBatches = new Set(tasks.map(task => task.batch))
+        if (hasNewQueuedBatchForCurrentDir)
+          arm()
+      }, { flush: 'sync' })
+      return { arm, capture: () => runRefresh }
+    }
+    const uploadRefresh = createVisitUploadRefresh()
     watch(() => store.active, (active) => {
       if (active)
         document.title = '115Master'
@@ -114,11 +122,13 @@ const Drive = defineComponent({
       event.preventDefault()
       if (uploads.scanning.value)
         return
-      complete = store.beginRefresh({ activeOnly: true })
+      uploadRefresh.arm()
       uploads.open.value = true
-      const entries = uploads.scan(progress => dropped(event.dataTransfer!, progress))
-      // The destination picker can remain open while traversal finishes.
-      void entries.catch(() => undefined)
+      const pendingScan = uploads.scan(progress => dropped(event.dataTransfer!, progress))
+        .then(
+          entries => ({ ok: true as const, entries }),
+          error => ({ ok: false as const, error }),
+        )
       if (uploads.ready.value)
         uploads.error.value = ''
       try {
@@ -126,9 +136,11 @@ const Drive = defineComponent({
         if (!target)
           return
         uploads.open.value = true
-        const selected = await entries
-        if (selected)
-          await uploads.enqueue(selected, target.cid, target.label)
+        const scan = await pendingScan
+        if (!scan.ok)
+          throw scan.error
+        if (scan.entries)
+          await uploads.enqueue(scan.entries, target.cid, target.label)
       }
       catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
     }
@@ -136,7 +148,7 @@ const Drive = defineComponent({
     const unsubscribe = uploads.onCompleted((cid) => {
       if (!store.active || cid !== store.nav.cid)
         return
-      const update = complete
+      const update = uploadRefresh.capture()
       clearTimeout(refresh)
       refresh = setTimeout(() => {
         if (store.active && cid === store.nav.cid)
@@ -349,7 +361,6 @@ const Drive = defineComponent({
       clearTimeout(refresh)
     }, { flush: 'sync' })
 
-    /** 确认移动后退出多选，取消时保留当前选择 */
     function handleDragMove(cid: string, originItems: Share.Entity.FilesItem[]) {
       return actions.dragMove(cid, originItems, exitSelectMode)
     }
@@ -839,8 +850,8 @@ const Drive = defineComponent({
     function renderHeader(dragging: boolean) {
       if (isSearch.value)
         return renderSearchHeader()
-      // 拖拽期间保留目录导航，提供上级目录投放目标。
-      if (selectMode.value && !dragging) {
+      const preserveFolderDropTargets = dragging
+      if (selectMode.value && !preserveFolderDropTargets) {
         return (
           <SelectionHeader
             class="drive-header"
@@ -1188,7 +1199,6 @@ const Drive = defineComponent({
       )
     }
 
-    // cid 变化时退出选择模式（清空选中 + 复位 Shift 锚点）
     watch(() => store.nav.cid, () => {
       closePathMenu()
       exitSelectMode()

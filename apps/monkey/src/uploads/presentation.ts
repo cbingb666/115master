@@ -25,10 +25,9 @@ export function compareCreatedAtDesc(a: { createdAt?: number, order: number }, b
 export const active = (task: UploadTask) => ['queued', 'preparing', 'hashing', 'uploading', 'registering'].includes(task.status)
 export const attention = (task: UploadTask) => ['failed', 'needs-file', 'needs-permission'].includes(task.status)
 export const finished = (task: UploadTask) => ['completed', 'cancelled'].includes(task.status)
-/** 保留未结束批次中的成功项，排除完整结束的历史批次。 */
 export function current(tasks: readonly UploadTask[]) {
-  const batches = new Set(tasks.filter(task => !finished(task)).map(task => task.batch))
-  return tasks.filter(task => batches.has(task.batch))
+  const unfinishedBatches = new Set(tasks.filter(task => !finished(task)).map(task => task.batch))
+  return tasks.filter(task => unfinishedBatches.has(task.batch))
 }
 export function summarize(tasks: readonly UploadTask[]) {
   const files = tasks.filter(task => !task.directory && task.status !== 'cancelled')

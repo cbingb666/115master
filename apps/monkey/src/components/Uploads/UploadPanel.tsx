@@ -14,6 +14,8 @@ import { I, Icon } from '@/icons'
 import { active, compareCreatedAtDesc, compareTimeDesc, finished, summarize } from '@/uploads/presentation'
 import './UploadWindow.css'
 
+const MIN_LIST_SCROLL_HEIGHT_REM = 6
+
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
   'preparing': '正在准备目录',
@@ -67,21 +69,20 @@ const UploadPanel = defineComponent({
     const panel = ref<HTMLElement>()
     const controls = ref<HTMLElement>()
     const list = ref<HTMLElement>()
-    const independent = ref(false)
+    const listScrollsIndependently = ref(false)
     const container = computed(() => panel.value?.parentElement)
     useResizeObserver([container, controls], () => {
       const parent = container.value
       const fixed = controls.value
       if (!parent || !fixed || !panel.value?.closest('.app-upload-window')) {
-        independent.value = false
+        listScrollsIndependently.value = false
         return
       }
       const style = getComputedStyle(parent)
       const gap = Number.parseFloat(getComputedStyle(panel.value).rowGap)
       const available = parent.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
-      /** Keep two touch-sized rows available; otherwise the whole panel scrolls. */
-      const minimum = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 6
-      independent.value = available >= minimum
+      const twoTouchRows = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * MIN_LIST_SCROLL_HEIGHT_REM
+      listScrollsIndependently.value = available >= twoTouchRows
     })
     const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
     const tab = ref('active')
@@ -103,7 +104,7 @@ const UploadPanel = defineComponent({
       overlay.value = undefined
       cancelling.value = null
       decision.value = null
-      const target = independent.value ? list.value : panel.value?.closest('.ui-navigation-stack__content')
+      const target = listScrollsIndependently.value ? list.value : panel.value?.closest('.ui-navigation-stack__content')
       if (target)
         target.scrollTop = 0
     }, { flush: 'post' })
@@ -357,7 +358,7 @@ const UploadPanel = defineComponent({
               </Tooltip>
             ),
             default: () => (
-              <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}>
+              <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={listScrollsIndependently.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', listScrollsIndependently.value ? 'flex-1' : 'shrink-0']}>
                 <div ref={controls} class="flex shrink-0 flex-col gap-4">
                   {props.checkable && (
                     <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>
@@ -390,8 +391,8 @@ const UploadPanel = defineComponent({
                     </div>
                   </div>
                 </div>
-                <div class={['relative flex min-h-0 flex-col', independent.value && 'flex-1']}>
-                  <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]', independent.value && clearable.value && 'pb-16']} tabindex={0}>
+                <div class={['relative flex min-h-0 flex-col', listScrollsIndependently.value && 'flex-1']}>
+                  <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), listScrollsIndependently.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]', listScrollsIndependently.value && clearable.value && 'pb-16']} tabindex={0}>
                     {bulk.value.some(({ ids }) => ids.length > 1) && (
                       <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="批量上传操作">
                         {bulk.value.filter(({ ids }) => ids.length > 1).map(({ action, name, ids, label, run }) => (
@@ -537,7 +538,7 @@ const UploadPanel = defineComponent({
                     })}
                   </div>
                   {clearable.value && (
-                    <div class={['ui-z-raised pointer-events-none flex justify-end', independent.value ? 'absolute right-0 bottom-3' : 'sticky bottom-3 mt-4']}>
+                    <div class={['ui-z-raised pointer-events-none flex justify-end', listScrollsIndependently.value ? 'absolute right-0 bottom-3' : 'sticky bottom-3 mt-4']}>
                       <Button
                         variant="ghost"
                         size="sm"
