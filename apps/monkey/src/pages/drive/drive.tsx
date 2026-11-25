@@ -1039,7 +1039,7 @@ const Drive = defineComponent({
         return
       return (
         <div class="flex flex-col items-center gap-4">
-          <p class="ui-text-muted text-center text-sm">拖入文件即可上传，或先新建文件夹</p>
+          <p class="ui-text-muted text-center text-sm">拖入文件上传</p>
           <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={actions.newFolder}>新建文件夹</Button>
         </div>
       )
