@@ -65,3 +65,19 @@
     }
   }
 }
+
+[data-ui-dialog-panel]:has(> .ui-dialog__content > .tag-filter--picker) {
+  block-size: 40rem;
+}
+
+.tag-filter--immersive.tag-filter--picker {
+  margin: -1.25rem;
+  inline-size: calc(100% + 2.5rem);
+  block-size: calc(100% + 2.5rem);
+  grid-template-rows: minmax(0, 1fr);
+
+  .tag-filter__list {
+    min-height: 0;
+    max-height: none;
+  }
+}

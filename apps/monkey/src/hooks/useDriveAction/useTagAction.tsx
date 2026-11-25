@@ -1,13 +1,13 @@
 import type { Share } from '@115master/drive115'
-import type { TagPickerState } from '@/components/TagPicker/TagPickerContent'
 import type { FileTagChange, FileTagInput } from '@/utils/fileTag'
 import { Core } from '@115master/drive115'
-import { reactive } from 'vue'
+import { Button } from '@115master/ui'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useToast } from '@/components'
-import TagPickerContent from '@/components/TagPicker/TagPickerContent'
+import TagFilterOptions from '@/components/TagFilterSelector/TagFilterOptions'
 import { useTagManagement } from '@/hooks/useTagManagement'
+import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useTagStore } from '@/store/tagList'
 import { drive115 } from '@/utils/drive115Instance'
@@ -174,26 +174,18 @@ export function useTagAction(options: TagActionOptions = {}) {
       id: getFilesItemId(item),
       tagIds: (item.fl ?? []).map(t => t.id),
     }))
-    const intersection = intersectTagIds(files)
-
-    // 标签目录：打开时若为空先 load；重置搜索词（dialog 内临时态，不进 URL）
-    if (tagStore.tags.length === 0)
-      await tagStore.load()
-    tagStore.setKeyword('')
-
-    const pickerState = reactive<TagPickerState>({
-      checked: new Set(intersection),
-      submitting: false,
-    })
+    let checked = intersectTagIds(files)
+    const initialIds = [...checked]
+    let submitting = false
 
     /** 应用回调：返回 false 阻止关闭（无变化 / 提交中 / 失败时保留 dialog） */
     async function onConfirm(): Promise<false | void> {
-      if (pickerState.submitting)
+      if (submitting)
         return false
-      const changes = resolveFileTagChanges(files, pickerState.checked)
+      const changes = resolveFileTagChanges(files, checked)
       if (changes.length === 0)
         return false
-      pickerState.submitting = true
+      submitting = true
       try {
         await applyChanges(items, changes, commit)
       }
@@ -202,25 +194,40 @@ export function useTagAction(options: TagActionOptions = {}) {
         return false
       }
       finally {
-        pickerState.submitting = false
+        submitting = false
       }
     }
 
     modal.open({
       title: '打标签',
-      size: 'lg',
-      inset: false,
       closeOnBackdrop: true,
       history: true,
       confirmText: '应用',
       cancelText: '取消',
       content: () => (
-        <TagPickerContent
-          state={pickerState}
-          intersection={intersection}
-          onGotoTags={() => router.push('/tags')}
-          onCreateTag={() => commands.open()}
-        />
+        <TagFilterOptions
+          class="tag-filter--picker"
+          value={initialIds}
+          actions={false}
+          clearableSearch
+          onUpdateValue={ids => checked = new Set(ids)}
+          onManage={() => router.push('/tags')}
+        >
+          {{
+            headerActions: () => (
+              <Button
+                class="shrink-0 sm:rounded-lg"
+                variant="soft"
+                size="sm"
+                aria-label="新建标签"
+                title="新建标签"
+                onClick={() => commands.open()}
+              >
+                <Icon name={I.PLUS} size="sm" />
+              </Button>
+            ),
+          }}
+        </TagFilterOptions>
       ),
       onConfirm,
     })

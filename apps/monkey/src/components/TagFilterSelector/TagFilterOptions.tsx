@@ -1,4 +1,4 @@
-import type { PropType } from 'vue'
+import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Api } from '@115master/drive115'
 import { Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
@@ -12,6 +12,9 @@ const { LabelColor } = Api.TagApi.Req
 
 const TagFilterOptions = defineComponent({
   name: 'TagFilterOptions',
+  slots: Object as SlotsType<{
+    headerActions?: () => VNodeChild
+  }>,
   props: {
     value: {
       type: Array as PropType<readonly string[]>,
@@ -37,12 +40,13 @@ const TagFilterOptions = defineComponent({
       type: Boolean,
       default: true,
     },
+    clearableSearch: Boolean,
     onUpdateValue: {
       type: Function as PropType<(ids: string[]) => void>,
       default: undefined,
     },
   },
-  setup(props) {
+  setup(props, { slots }) {
     const store = useTagStore()
     const keyword = ref('')
     const selected = shallowRef(new Set(props.value))
@@ -114,12 +118,31 @@ const TagFilterOptions = defineComponent({
               value={keyword.value}
               placeholder="搜索标签"
               aria-label="搜索标签"
-              onInput={event => keyword.value = (event.target as HTMLInputElement).value}
+              onInput={(event) => {
+                if (event.target instanceof HTMLInputElement)
+                  keyword.value = event.target.value
+              }}
             >
-              {{ prefix: () => <Icon name={I.SEARCH} size="sm" class="ui-text-muted" aria-hidden="true" /> }}
+              {{
+                prefix: () => <Icon name={I.SEARCH} size="sm" class="ui-text-muted" aria-hidden="true" />,
+                suffix: props.clearableSearch && keyword.value
+                  ? () => (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        shape="circle"
+                        aria-label="清除搜索"
+                        title="清除搜索"
+                        onClick={() => keyword.value = ''}
+                      >
+                        <Icon name={I.CLOSE} size="xs" />
+                      </Button>
+                    )
+                  : undefined,
+              }}
             </Input>
           )}
-          {!props.actions && renderClear()}
+          {slots.headerActions ? slots.headerActions() : !props.actions && renderClear()}
         </div>
 
         <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
