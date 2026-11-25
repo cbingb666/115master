@@ -5,6 +5,7 @@ import type {
   PreferenceSection,
   PreferenceSectionRoot,
 } from './sections'
+import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
 import { Button, Input, ResponsivePanel } from '@115master/ui'
@@ -12,6 +13,7 @@ import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import ThemeToggle from '@/components/ThemeToggle'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
@@ -38,6 +40,98 @@ const PLAYER_ICONS = {
 } satisfies Record<PlayerPreferenceSection, IconValue>
 
 const DESKTOP_MQ = '(min-width: 640px)'
+const MOVIE_INFO_HELP = '根据文件命名匹配影片信息\n支持：JavDB、JavBus'
+const ACTRESS_AVATAR_HELP = '根据文件夹名称预览演员头像'
+
+interface BrowsingToggleRow {
+  key: BrowsingPreferenceKey
+  id: string
+  label: string
+  helpTitle: string
+  helpText: string
+}
+
+const DRIVE_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
+  {
+    key: 'showDriveActressAvatar',
+    id: 'pref-drive-actress-avatar',
+    label: '预览演员头像',
+    helpTitle: '文件浏览预览演员头像帮助',
+    helpText: ACTRESS_AVATAR_HELP,
+  },
+]
+
+const OFFICIAL_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
+  {
+    key: 'showOfficialMoviePreview',
+    id: 'pref-official-movie-preview',
+    label: '预览影片资料',
+    helpTitle: '官方文件浏览预览影片资料帮助',
+    helpText: MOVIE_INFO_HELP,
+  },
+  {
+    key: 'showOfficialActressAvatar',
+    id: 'pref-official-actress-avatar',
+    label: '预览演员头像',
+    helpTitle: '官方文件浏览预览演员头像帮助',
+    helpText: ACTRESS_AVATAR_HELP,
+  },
+]
+
+const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
+  {
+    key: 'showPlayerMovieInfo',
+    id: 'pref-player-movie-info',
+    label: '展示影片信息',
+    helpTitle: '播放页展示影片信息帮助',
+    helpText: MOVIE_INFO_HELP,
+  },
+]
+
+function renderHelpButton(title: string, text: string) {
+  return (
+    <ResponsivePanel title={title} placement="bottom-start">
+      {{
+        target: (trigger: ResponsivePanelTrigger) => (
+          <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
+            <Icon name={I.QA} size="sm" aria-hidden="true" />
+          </Button>
+        ),
+        default: () => (
+          <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{text}</p>
+        ),
+      }}
+    </ResponsivePanel>
+  )
+}
+
+function renderToggleRow(row: {
+  id: string
+  label: string
+  helpTitle: string
+  helpText: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <div key={row.id} class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+      <div class="text-base-content flex min-w-0 flex-1 items-center gap-1 text-sm">
+        <label for={row.id}>{row.label}</label>
+        {renderHelpButton(row.helpTitle, row.helpText)}
+      </div>
+      <input
+        id={row.id}
+        type="checkbox"
+        class="toggle toggle-sm toggle-primary shrink-0"
+        checked={row.checked}
+        onChange={(event) => {
+          if (event.target instanceof HTMLInputElement)
+            row.onChange(event.target.checked)
+        }}
+      />
+    </div>
+  )
+}
 
 const PreferencesContent = defineComponent({
   name: 'PreferencesContent',
@@ -56,6 +150,7 @@ const PreferencesContent = defineComponent({
 
   setup(props, { emit }) {
     const mode = useDriveListMode()
+    const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
     const debugMode = useDebugMode()
     const isDesktop = ref(false)
@@ -179,7 +274,7 @@ const PreferencesContent = defineComponent({
                     </label>
                   </div>
                 </section>
-                <section aria-label="文件列表">
+                <section aria-label="文件浏览">
                   <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">文件浏览</h3>
                   <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
                     <label class="flex min-h-13 items-center justify-between gap-4 py-2.5" for="drive-list-load-mode">
@@ -201,6 +296,31 @@ const PreferencesContent = defineComponent({
                         <option value="infinite">滚动无限加载</option>
                       </select>
                     </label>
+                    {DRIVE_BROWSING_ROWS.map(row => renderToggleRow({
+                      ...row,
+                      checked: browsing[row.key].value,
+                      onChange: checked => browsing[row.key].value = checked,
+                    }))}
+                  </div>
+                </section>
+                <section aria-label="官方文件浏览">
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">官方文件浏览</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    {OFFICIAL_BROWSING_ROWS.map(row => renderToggleRow({
+                      ...row,
+                      checked: browsing[row.key].value,
+                      onChange: checked => browsing[row.key].value = checked,
+                    }))}
+                  </div>
+                </section>
+                <section aria-label="播放页">
+                  <h3 class="ui-text-muted mb-2 px-3 text-xs font-medium">播放页</h3>
+                  <div class="divide-base-content/6 divide-y rounded-xl bg-[color-mix(in_oklab,var(--ui-field-surface)_50%,var(--ui-surface-bg,var(--color-base-100)))] px-3 sm:rounded-lg">
+                    {PLAYER_BROWSING_ROWS.map(row => renderToggleRow({
+                      ...row,
+                      checked: browsing[row.key].value,
+                      onChange: checked => browsing[row.key].value = checked,
+                    }))}
                   </div>
                 </section>
               </div>
@@ -314,7 +434,7 @@ const PreferencesContent = defineComponent({
                       <input
                         id="debug-mode"
                         type="checkbox"
-                        class="toggle toggle-sm shrink-0"
+                        class="toggle toggle-sm toggle-primary shrink-0"
                         checked={debugMode.value}
                         onChange={(event) => {
                           if (event.target instanceof HTMLInputElement)

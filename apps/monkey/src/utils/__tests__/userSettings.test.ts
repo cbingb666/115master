@@ -14,7 +14,19 @@ vi.mock('$', () => ({ GM_getValue: mocks.getValue, GM_setValue: mocks.setValue }
 vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
-const defaults = { motion: 'system', theme: 'system', debugMode: false, enableFilelistPreview: true, searchHistoryLimit: 10, searchHistory: [], player: normalizePlayerPreferences() }
+const defaults = {
+  motion: 'system',
+  theme: 'system',
+  debugMode: false,
+  enableFilelistPreview: true,
+  showOfficialMoviePreview: false,
+  showOfficialActressAvatar: false,
+  showDriveActressAvatar: false,
+  showPlayerMovieInfo: false,
+  searchHistoryLimit: 10,
+  searchHistory: [],
+  player: normalizePlayerPreferences(),
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -208,4 +220,150 @@ it.each(['system', 'reduce', 'standard'] as const)('保存并恢复动画偏好 
 it.each([undefined, null, true, 'invalid', {}, []].map(motion => ({ motion })))('缺失或无效动画偏好 $motion 回退到跟随系统', ({ motion }) => {
   localStorage.setItem(storageKey, JSON.stringify({ motion }))
   expect(new UserSettings().value.motion).toBe('system')
+})
+
+describe('browsing and movie display preferences', () => {
+  const instances: UserSettings[] = []
+
+  afterEach(() => {
+    instances.splice(0).forEach(instance => instance.destroy())
+  })
+
+  function createSettings() {
+    const instance = new UserSettings()
+    instances.push(instance)
+    return instance
+  }
+
+  it('uses expected defaults and persists each preference independently across reloads', () => {
+    const tabA = createSettings()
+    const tabB = createSettings()
+    expect(tabA.value).toMatchObject({
+      showOfficialMoviePreview: false,
+      showOfficialActressAvatar: false,
+      showDriveActressAvatar: false,
+      showPlayerMovieInfo: false,
+    })
+
+    tabA.value.showOfficialMoviePreview = true
+    tabB.value.showDriveActressAvatar = true
+    tabA.value.showPlayerMovieInfo = true
+    tabB.value.showOfficialActressAvatar = true
+
+    expect(createSettings().value).toMatchObject({
+      showOfficialMoviePreview: true,
+      showOfficialActressAvatar: true,
+      showDriveActressAvatar: true,
+      showPlayerMovieInfo: true,
+    })
+
+    tabA.value.showOfficialMoviePreview = false
+    expect(createSettings().value).toMatchObject({
+      showOfficialMoviePreview: false,
+      showOfficialActressAvatar: true,
+      showDriveActressAvatar: true,
+      showPlayerMovieInfo: true,
+    })
+  })
+
+  it.each([undefined, null, 'true', 1, {}, []])('invalid browsing preference values %j fall back to defaults', (bad) => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      showOfficialMoviePreview: bad,
+      showOfficialActressAvatar: bad,
+      showDriveActressAvatar: bad,
+      showPlayerMovieInfo: bad,
+    }))
+    expect(createSettings().value).toMatchObject({
+      showOfficialMoviePreview: false,
+      showOfficialActressAvatar: false,
+      showDriveActressAvatar: false,
+      showPlayerMovieInfo: false,
+    })
+  })
+
+  it('syncs targeted browsing and preview keys from storage events without write-back loops', () => {
+    const official = createSettings()
+    const onMovie = vi.fn()
+    const onActress = vi.fn()
+    const onDriveActress = vi.fn()
+    const onPlayer = vi.fn()
+    const onPreview = vi.fn()
+    const onTheme = vi.fn()
+    official.watch('showOfficialMoviePreview', onMovie)
+    official.watch('showOfficialActressAvatar', onActress)
+    official.watch('showDriveActressAvatar', onDriveActress)
+    official.watch('showPlayerMovieInfo', onPlayer)
+    official.watch('enableFilelistPreview', onPreview)
+    official.watch('theme', onTheme)
+
+    const incoming = JSON.stringify({
+      ...defaults,
+      theme: 'dark',
+      enableFilelistPreview: false,
+      showOfficialMoviePreview: true,
+      showOfficialActressAvatar: true,
+      showDriveActressAvatar: true,
+      showPlayerMovieInfo: true,
+    })
+    localStorage.setItem(storageKey, incoming)
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: storageKey,
+      newValue: incoming,
+      storageArea: localStorage,
+    }))
+
+    expect(setItemSpy).not.toHaveBeenCalled()
+    expect(official.value).toMatchObject({
+      enableFilelistPreview: false,
+      showOfficialMoviePreview: true,
+      showOfficialActressAvatar: true,
+      showDriveActressAvatar: true,
+      showPlayerMovieInfo: true,
+    })
+    expect(onPreview).toHaveBeenCalledExactlyOnceWith(true, false)
+    expect(onMovie).toHaveBeenCalledExactlyOnceWith(false, true)
+    expect(onActress).toHaveBeenCalledExactlyOnceWith(false, true)
+    expect(onDriveActress).toHaveBeenCalledExactlyOnceWith(false, true)
+    expect(onPlayer).toHaveBeenCalledExactlyOnceWith(false, true)
+    expect(onTheme).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: storageKey,
+      newValue: incoming,
+      storageArea: localStorage,
+    }))
+    expect(onMovie).toHaveBeenCalledTimes(1)
+
+    official.destroy()
+    localStorage.removeItem(storageKey)
+    window.dispatchEvent(new StorageEvent('storage', { key: storageKey, storageArea: localStorage }))
+    expect(onMovie).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the latest stored preferences when an older event arrives after a local change', () => {
+    const settings = createSettings()
+    const previous = JSON.stringify({ showOfficialMoviePreview: true })
+    localStorage.setItem(storageKey, previous)
+    settings.value.showPlayerMovieInfo = true
+    settings.value.showOfficialMoviePreview = false
+
+    window.dispatchEvent(new StorageEvent('storage', { key: storageKey, newValue: previous, storageArea: localStorage }))
+
+    expect(settings.value.showOfficialMoviePreview).toBe(false)
+    expect(settings.value.showPlayerMovieInfo).toBe(true)
+  })
+
+  it('ignores malformed storage data without corrupting state', () => {
+    const settings = createSettings()
+    settings.value.showOfficialMoviePreview = true
+    localStorage.setItem(storageKey, '{broken')
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: storageKey,
+      newValue: '{broken',
+      storageArea: localStorage,
+    }))
+    expect(settings.value.showOfficialMoviePreview).toBe(true)
+    expect(mocks.warn).toHaveBeenCalled()
+  })
 })

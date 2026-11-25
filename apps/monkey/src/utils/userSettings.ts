@@ -9,6 +9,14 @@ import { normalizePlayerPreferences } from './playerPreferences'
 interface Settings {
   /** 启动文件列表预览 */
   enableFilelistPreview: boolean
+  /** 官方文件浏览预览影片资料 */
+  showOfficialMoviePreview: boolean
+  /** 官方文件浏览预览演员头像 */
+  showOfficialActressAvatar: boolean
+  /** 文件浏览预览演员头像 */
+  showDriveActressAvatar: boolean
+  /** 播放页展示影片信息 */
+  showPlayerMovieInfo: boolean
   /** 主题模式：跟随系统 / 浅色 / 深色 */
   theme: ThemeMode
   motion: MotionPreference
@@ -21,6 +29,10 @@ interface Settings {
 /** 默认设置 */
 const DEFAULT_SETTINGS: Settings = {
   enableFilelistPreview: true,
+  showOfficialMoviePreview: false,
+  showOfficialActressAvatar: false,
+  showDriveActressAvatar: false,
+  showPlayerMovieInfo: false,
   theme: 'system',
   motion: 'system',
   debugMode: false,
@@ -31,6 +43,13 @@ const DEFAULT_SETTINGS: Settings = {
 
 const STORAGE_KEY = '115Master_user_settings'
 const LEGACY_PLAYER_KEY = 'x-player-preferences'
+const SYNCED_STORAGE_KEYS = [
+  'enableFilelistPreview',
+  'showOfficialMoviePreview',
+  'showOfficialActressAvatar',
+  'showDriveActressAvatar',
+  'showPlayerMovieInfo',
+] as const
 
 /** 本地设置由站点共享，只接收已知字段的有效值。 */
 function normalizeSettings(value: unknown): Settings {
@@ -40,6 +59,14 @@ function normalizeSettings(value: unknown): Settings {
 
   if ('enableFilelistPreview' in value && typeof value.enableFilelistPreview === 'boolean')
     settings.enableFilelistPreview = value.enableFilelistPreview
+  if ('showOfficialMoviePreview' in value && typeof value.showOfficialMoviePreview === 'boolean')
+    settings.showOfficialMoviePreview = value.showOfficialMoviePreview
+  if ('showOfficialActressAvatar' in value && typeof value.showOfficialActressAvatar === 'boolean')
+    settings.showOfficialActressAvatar = value.showOfficialActressAvatar
+  if ('showDriveActressAvatar' in value && typeof value.showDriveActressAvatar === 'boolean')
+    settings.showDriveActressAvatar = value.showDriveActressAvatar
+  if ('showPlayerMovieInfo' in value && typeof value.showPlayerMovieInfo === 'boolean')
+    settings.showPlayerMovieInfo = value.showPlayerMovieInfo
   if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
     settings.theme = value.theme
   if ('motion' in value && (value.motion === 'system' || value.motion === 'reduce' || value.motion === 'standard'))
@@ -81,9 +108,22 @@ type AnyWatchTask = WatchTask<keyof Settings>
  */
 export class UserSettings {
   value: Settings
+  private raw: Settings
   private watchTasks: AnyWatchTask[] = []
+
   constructor() {
-    this.value = this.create()
+    this.raw = this.load()
+    this.value = this.create(this.raw)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', this.handleStorage)
+    }
+  }
+
+  /** 释放跨标签页存储监听 */
+  destroy() {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('storage', this.handleStorage)
+    }
   }
 
   /** 监听设置 */
@@ -106,9 +146,40 @@ export class UserSettings {
     }
   }
 
+  private readonly handleStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== STORAGE_KEY)
+      return
+    if (event.storageArea && event.storageArea !== localStorage)
+      return
+
+    let parsed: unknown
+    try {
+      const latest = localStorage.getItem(STORAGE_KEY)
+      parsed = latest === null ? undefined : JSON.parse(latest)
+    }
+    catch (error) {
+      appLogger.warn('同步跨标签页用户设置失败', error)
+      return
+    }
+    const previous = pick(this.raw, SYNCED_STORAGE_KEYS)
+    const next = pick(normalizeSettings(parsed), SYNCED_STORAGE_KEYS)
+    Object.assign(this.raw, next)
+    for (const key of SYNCED_STORAGE_KEYS) {
+      if (previous[key] !== next[key])
+        this.notify(key, previous[key], next[key])
+    }
+  }
+
+  private notify(key: keyof Settings, oldValue: unknown, newValue: unknown) {
+    for (const task of [...this.watchTasks]) {
+      if (task.key === key) {
+        (task.callback as (oldValue: unknown, newValue: unknown) => void)(oldValue, newValue)
+      }
+    }
+  }
+
   /** 创建用户设置 */
-  private create() {
-    const userSettings = this.load()
+  private create(userSettings: Settings) {
     const proxy = new Proxy(userSettings, {
       get: (target, key) => {
         return Reflect.get(target, key)
@@ -126,13 +197,10 @@ export class UserSettings {
         Reflect.set(target, key, newValue)
         this.save(target, key === 'searchHistoryLimit' ? ['searchHistoryLimit', 'searchHistory'] : [key as keyof Settings])
         // 触发相关的watch回调
-        this.watchTasks.forEach((task) => {
-          if (key === 'searchHistoryLimit' && task.key === 'searchHistory')
-            (task.callback as (oldValue: unknown, newValue: unknown) => void)(oldHistory, target.searchHistory)
-          if (task.key === key) {
-            (task.callback as (oldValue: unknown, newValue: unknown) => void)(oldValue, newValue)
-          }
-        })
+        if (key === 'searchHistoryLimit')
+          this.notify('searchHistory', oldHistory, target.searchHistory)
+        if (typeof key === 'string')
+          this.notify(key as keyof Settings, oldValue, newValue)
 
         return true
       },

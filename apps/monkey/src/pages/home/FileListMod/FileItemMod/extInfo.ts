@@ -1,20 +1,20 @@
 import type { App } from 'vue'
 import { bindMotionRoot } from '@115master/ui'
-import { defer } from 'lodash'
 import { createApp } from 'vue'
 import ExtInfo from '@/pages/home/components/ExtInfo'
 import { FileListType, FileType, IvType } from '@/pages/home/types'
 import mainStyles from '@/styles/main.css?inline'
+import { userSettings } from '@/utils/userSettings'
 import { FileItemModBase } from './base'
 
 /**
  * FileItemMod 扩展信息
  */
 export class FileItemModExtInfo extends FileItemModBase {
-  readonly IS_PLUS = true
-  readonly ENABLE_KEY_IN_USER_SETTING = 'enableFilelistPreview'
+  protected override readonly watchSettings = ['enableFilelistPreview', 'showOfficialMoviePreview'] as const
 
   private vueApp: App | null = null
+  private container: HTMLDivElement | null = null
   private disposeMotion: (() => void) | undefined
 
   onLoad() {
@@ -42,6 +42,7 @@ export class FileItemModExtInfo extends FileItemModBase {
     const extInfoContainer = document.createElement('div')
     extInfoContainer.style.width = '100%'
     this.itemNode.append(extInfoContainer)
+    this.container = extInfoContainer
 
     /** 创建 shadow DOM */
     const shadowRoot = extInfoContainer.attachShadow({ mode: 'open' })
@@ -69,9 +70,17 @@ export class FileItemModExtInfo extends FileItemModBase {
 
   onDestroy() {
     this.disposeMotion?.()
-    /** 延迟卸载 Vue，避免阻塞新的文件列表加载 */
-    defer(() => {
-      this.vueApp?.unmount()
-    })
+    this.disposeMotion = undefined
+    const app = this.vueApp
+    this.vueApp = null
+    app?.unmount()
+    this.container?.remove()
+    this.container = null
+    this.itemNode.classList.remove('with-ext-info')
+  }
+
+  protected override isEnabled(): boolean {
+    return userSettings.value.enableFilelistPreview
+      && userSettings.value.showOfficialMoviePreview
   }
 }

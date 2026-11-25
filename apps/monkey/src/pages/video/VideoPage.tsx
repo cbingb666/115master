@@ -24,7 +24,7 @@ import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import UploadButton from '@/components/Uploads/UploadButton'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import XPlayer from '@/components/XPlayer/XPlayer'
-import { PLUS_VERSION } from '@/constants'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useDownloadAction } from '@/hooks/useDriveAction/useDownloadAction'
@@ -76,6 +76,7 @@ export default defineComponent({
     const xplayerRef = ref<XPlayerExposed>()
     /** 偏好设置 */
     const preferences = usePlayerPreferences()
+    const { showPlayerMovieInfo } = useBrowsingPreferences()
     const showPreferences = usePlayerPreferencesDialog()
 
     function openPreferences(tab: SettingsTab) {
@@ -159,6 +160,22 @@ export default defineComponent({
     const fileReady = computed(() => DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
+    const currentMovieCode = computed(() => {
+      if (!fileReady.value || !DataFileInfo.state.file_name)
+        return undefined
+      return movieCode.getAvNumber(DataFileInfo.state.file_name) ?? undefined
+    })
+    watch(
+      [() => showPlayerMovieInfo.value, currentMovieCode],
+      ([enabled, avNumber]) => {
+        if (!enabled || !avNumber) {
+          movieInfo.clear()
+          return
+        }
+        movieInfo.load(avNumber)
+      },
+      { immediate: true, flush: 'sync' },
+    )
     const playlistReady = computed(() => {
       const path = DataPlaylist.state?.path ?? []
       return fileReady.value
@@ -574,10 +591,6 @@ export default defineComponent({
 
           // 设置标题
           useTitle(DataFileInfo.state.file_name || '')
-          // 加载番号信息
-          if (avNumber) {
-            movieInfo.load(avNumber)
-          }
           // 加载字幕
           DataSubtitles.execute(0, pickCode, res.file_name, avNumber ?? '')
 
@@ -726,9 +739,6 @@ export default defineComponent({
               DataVideoSources.clear()
               DataHistory.clear()
               DataSubtitles.clear()
-              if (PLUS_VERSION) {
-                movieInfo.clear()
-              }
             }
 
             await loadData(newPickCode, !oldPickCode, active)
@@ -944,7 +954,7 @@ export default defineComponent({
           </div>
         </div>
         {/* 页面下方内容 */}
-        {PLUS_VERSION && (
+        {showPlayerMovieInfo.value && (
           <div class="bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36">
             {/* 电影信息 */}
             <MovieInfo movieInfo={movieInfo} />

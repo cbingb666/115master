@@ -19,8 +19,6 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "dev:plus": "cross-env VITE_PLUS_VERSION=true turbo run dev",
-    "build:plus": "cross-env VITE_PLUS_VERSION=true turbo run build",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",

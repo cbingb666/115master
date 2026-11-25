@@ -20,12 +20,11 @@ Node >= 22.19，推荐 Node 24（与 CI 一致）；pnpm 9.x。
 ```bash
 pnpm install                       # 安装 workspace 依赖
 pnpm dev                           # 启动应用与 workspace watch build
-pnpm dev:plus                      # VITE_PLUS_VERSION=true
 pnpm exec turbo run build --filter=@115master/ui  # 按包构建，复用缓存
 pnpm storybook:ui                   # UI Foundation，6006
 ```
 
-其他命令见 [package.json](package.json)，包括全包 build / type-check / lint、Storybook 与测试入口、缓存清理。`build:plus` 与 `dev:plus` 均通过 `VITE_PLUS_VERSION=true` 启用 Monkey 的实验功能。`pnpm changeset` 仅由用户执行。
+其他命令见 [package.json](package.json)，包括全包 build / type-check / lint、Storybook 与测试入口、缓存清理。`pnpm changeset` 仅由用户执行。
 
 ## 包边界与文档入口
 

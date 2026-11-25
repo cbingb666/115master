@@ -140,16 +140,73 @@ async function verifyPreviewMedia(page, origin, capture) {
   process.stdout.write('播放器115字幕来源可预览正文并成功启用通过。\n')
 }
 
-async function verifyAll(page, context, origin, capture) {
-  await verifyOrganizeFiles(page, origin, capture)
-
+async function verifyPreferences(page, origin, capture) {
+  await page.goto(`${origin}/`)
   await page.getByRole('button', { name: '偏好设置', exact: true }).click()
   const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
   await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '账号', exact: true }).click()
   await settings.getByText('本地演示账户', { exact: true }).waitFor()
   await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
   await settings.getByRole('combobox', { name: '加载方式', exact: true }).selectOption('pagination')
+
+  const driveSection = settings.getByRole('region', { name: '文件浏览', exact: true })
+  const officialSection = settings.getByRole('region', { name: '官方文件浏览', exact: true })
+  const playerSection = settings.getByRole('region', { name: '播放页', exact: true })
+
+  const driveAvatarToggle = driveSection.getByRole('checkbox', { name: '预览演员头像', exact: true })
+  const officialMovieToggle = officialSection.getByRole('checkbox', { name: '预览影片资料', exact: true })
+  const officialAvatarToggle = officialSection.getByRole('checkbox', { name: '预览演员头像', exact: true })
+  const playerMovieToggle = playerSection.getByRole('checkbox', { name: '展示影片信息', exact: true })
+
+  assert.equal(await driveAvatarToggle.isChecked(), false, '文件浏览默认关闭预览演员头像')
+  assert.equal(await officialMovieToggle.isChecked(), false, '官方文件浏览默认关闭预览影片资料')
+  assert.equal(await officialAvatarToggle.isChecked(), false, '官方文件浏览默认关闭预览演员头像')
+  assert.equal(await playerMovieToggle.isChecked(), false, '播放页默认关闭展示影片信息')
+
+  for (const [section, title, text] of [
+    [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
+    [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
+    [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
+    [playerSection, '播放页展示影片信息帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
+  ]) {
+    const helpBtn = section.getByRole('button', { name: title, exact: true })
+    await helpBtn.click()
+    const copy = page.getByRole('dialog', { name: title, exact: true }).locator('p')
+    await copy.waitFor()
+    assert.equal(await copy.textContent(), text, title)
+    if (text.includes('\n'))
+      assert.equal(await copy.evaluate(element => getComputedStyle(element).whiteSpace), 'pre-line', title)
+    await helpBtn.click()
+  }
+
+  for (const toggle of [driveAvatarToggle, officialMovieToggle, officialAvatarToggle, playerMovieToggle]) {
+    await toggle.check()
+    assert.ok(await toggle.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return style.getPropertyValue('--input-color').trim() === style.getPropertyValue('--color-primary').trim()
+    }), '开启时开关应使用主题主色')
+  }
+  await capture?.('preferences-toggled')
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+
+  await page.reload()
+  await page.getByRole('button', { name: '偏好设置', exact: true }).click()
+  await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
+  assert.equal(await driveAvatarToggle.isChecked(), true, '刷新后应保持文件浏览演员头像开启')
+  assert.equal(await officialMovieToggle.isChecked(), true, '刷新后应保持官方预览影片资料开启')
+  assert.equal(await officialAvatarToggle.isChecked(), true, '刷新后应保持官方预览演员头像开启')
+  assert.equal(await playerMovieToggle.isChecked(), true, '刷新后应保持播放页展示影片信息开启')
+  await driveAvatarToggle.uncheck()
+  await officialMovieToggle.uncheck()
+  await officialAvatarToggle.uncheck()
+  await playerMovieToggle.uncheck()
+  await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  process.stdout.write('偏好设置显示与浏览开关、帮助文案及刷新持久化通过。\n')
+}
+
+async function verifyAll(page, context, origin, capture) {
+  await verifyOrganizeFiles(page, origin, capture)
+  await verifyPreferences(page, origin, capture)
 
   await page.getByRole('button', { name: '打开离线任务', exact: true }).click()
   const offline = page.getByRole('dialog', { name: '离线任务中心', exact: true })
@@ -274,8 +331,8 @@ async function main() {
     },
   })
   const scenario = values.case
-  if (positionals.length > 1 || !['all', 'organize-files', 'preview-media'].includes(scenario))
-    throw new Error('用法：verify:mock [URL] [--case all|organize-files|preview-media] [--output-dir PATH]')
+  if (positionals.length > 1 || !['all', 'organize-files', 'preview-media', 'preferences'].includes(scenario))
+    throw new Error('用法：verify:mock [URL] [--case all|organize-files|preview-media|preferences] [--output-dir PATH]')
 
   const origin = new URL(positionals[0] ?? 'http://127.0.0.1:5261').origin
   const output = values['output-dir'] ?? fileURLToPath(new URL('../../../../output/playwright/', import.meta.url))
@@ -300,6 +357,9 @@ async function main() {
         break
       case 'preview-media':
         await verifyPreviewMedia(page, origin, capture)
+        break
+      case 'preferences':
+        await verifyPreferences(page, origin, capture)
         break
       default:
         await verifyAll(page, context, origin, capture)

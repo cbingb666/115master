@@ -5,7 +5,6 @@ import { GMRequest } from '@/utils/request/gmRequest'
 export enum JAV_SOURCE {
   JAVBUS = 'JavBus',
   JAVDB = 'JavDB',
-  MISSAV = 'MissAV',
 }
 
 /** 导演 */

@@ -1,0 +1,322 @@
+// @vitest-environment jsdom
+
+import type { JavInfo } from '@/utils/jav/jav'
+import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import { JAV_SOURCE } from '@/utils/jav/jav'
+import { userSettings } from '@/utils/userSettings'
+
+const mocks = vi.hoisted(() => ({
+  javDBGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
+  javBusGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
+  subtitlesExecute: vi.fn(),
+  fileInfoExecute: vi.fn(),
+  switchVideo: (_pickCode: string, _fileName: string) => {},
+}))
+
+vi.mock('@115master/utils', async (original) => {
+  const actual = await original<typeof import('@115master/utils')>()
+  return {
+    ...actual,
+    promise: {
+      ...actual.promise,
+      promiseDelay: vi.fn().mockResolvedValue(undefined),
+    },
+  }
+})
+
+vi.mock('@/utils/jav', () => ({
+  Jav: class {},
+  JavDB: class {
+    source = JAV_SOURCE.JAVDB
+    getInfo = mocks.javDBGetInfo
+
+    static getMovieId() {
+      return undefined
+    }
+
+    getSearchUrl(avNumber: string) {
+      return `https://javdb.com/search?q=${avNumber}`
+    }
+  },
+  JavBus: class {
+    source = JAV_SOURCE.JAVBUS
+    getInfo = mocks.javBusGetInfo
+
+    getSearchUrl(avNumber: string) {
+      return `https://www.javbus.com/search/${avNumber}`
+    }
+  },
+}))
+
+vi.mock('@/utils/jav/javDB', () => ({
+  confirmJavDBAvatarMissing: vi.fn().mockResolvedValue(false),
+}))
+
+vi.mock('@115master/ui', async (original) => {
+  const { defineComponent } = await import('vue')
+  return {
+    ...await original<typeof import('@115master/ui')>(),
+    Drawer: defineComponent({ setup: () => () => null }),
+  }
+})
+
+vi.mock('@/components/XPlayer/XPlayer', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      setup(_, { expose }) {
+        expose({ wakeControls: vi.fn() })
+        return () => h('div', { 'data-xplayer-stub': '' })
+      },
+    }),
+  }
+})
+
+vi.mock('../components/MovieInfo/index', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      props: ['movieInfo'],
+      setup(props) {
+        return () => h('section', { 'data-movie-info-panel': '' }, props.movieInfo.sources[0]?.info.state.value?.title ?? 'empty')
+      },
+    }),
+  }
+})
+
+vi.mock('../components/BackButton', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+vi.mock('../components/Playlist', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+vi.mock('../components/MagnetDownload', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+vi.mock('@/components/OfflineTasks/OfflineTaskButton', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+vi.mock('@/components/Uploads/UploadButton', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ setup: () => () => null }) }
+})
+vi.mock('@/components/Preferences', () => ({ usePlayerPreferencesDialog: () => vi.fn() }))
+vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: vi.fn() }) }))
+vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
+vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
+vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: vi.fn() }) }))
+vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
+vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { getFileDownloadUrl: vi.fn() } } }))
+vi.mock('@/utils/logger', () => {
+  const logger: Record<string, unknown> = {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }
+  logger.sub = () => logger
+  return { appLogger: logger }
+})
+vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
+vi.mock('../data/useVideoSource', async () => {
+  const { ref } = await import('vue')
+  return { useDataVideoSources: () => ({ list: ref([]), error: ref(undefined), fetch: vi.fn().mockResolvedValue([]), clear: vi.fn() }) }
+})
+vi.mock('../data/useThumbnails', async () => {
+  const { ref } = await import('vue')
+  return { useDataThumbnails: () => ({ debug: ref(undefined), initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
+})
+vi.mock('../data/useSubtitlesData', () => ({
+  searchOnlineSubtitles: vi.fn(),
+  useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: mocks.subtitlesExecute, clear: vi.fn() }),
+}))
+vi.mock('../data/useDataPlaylist', () => ({
+  useDataPlaylist: () => ({ isReady: false, state: null, execute: vi.fn(), updateItemTime: vi.fn(), updateItemMark: vi.fn(), updateItemTop: vi.fn(), updateItemName: vi.fn() }),
+}))
+vi.mock('../data/useDataHistory', async () => {
+  const { ref } = await import('vue')
+  return { useDataHistory: () => ({ lastTime: ref(0), isinit: ref(true), fetch: vi.fn().mockResolvedValue(undefined), clear: vi.fn(), handleTimeupdate: vi.fn(), handleSeek: vi.fn() }) }
+})
+vi.mock('../data/useDataMark', async () => {
+  const { ref } = await import('vue')
+  return { useMark: () => ({ isMark: ref(false), toggleMark: vi.fn() }) }
+})
+
+const stateHolder = vi.hoisted(() => ({
+  isReady: false,
+  fileState: { parent_id: '42', file_id: '', file_name: '', pick_code: '', width: 1920, height: 1080 },
+  pickCodeRef: undefined as unknown as { value: string },
+  fileNames: new Map<string, string>(),
+}))
+
+vi.mock('../data/useParamsVideoPage', async () => {
+  const { ref } = await import('vue')
+  const pickCode = ref('pc-a')
+  stateHolder.pickCodeRef = pickCode
+  return {
+    useParamsVideoPage: () => ({ pickCode, cid: ref('42') }),
+  }
+})
+
+vi.mock('../data/useDataFileInfo', async () => {
+  const { reactive } = await import('vue')
+  const info = reactive({
+    isReady: false,
+    state: { parent_id: '42', file_id: '', file_name: '', pick_code: '', width: 1920, height: 1080 },
+  })
+  return {
+    useDataFileInfo: () => ({
+      get isReady() {
+        return info.isReady
+      },
+      state: info.state,
+      execute: async (_delay: number, pickCode: string) => {
+        const fileName = stateHolder.fileNames.get(pickCode) ?? `${pickCode}.mp4`
+        mocks.fileInfoExecute(pickCode, fileName)
+        info.isReady = false
+        stateHolder.isReady = false
+        await Promise.resolve()
+        info.state.parent_id = '42'
+        info.state.file_id = pickCode
+        info.state.pick_code = pickCode
+        info.state.file_name = fileName
+        info.isReady = true
+        stateHolder.isReady = true
+        stateHolder.fileState = info.state
+        return { ...info.state }
+      },
+    }),
+  }
+})
+
+const { default: VideoPage } = await import('../VideoPage')
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function makeInfo(source: JAV_SOURCE, avNumber: string, title: string): JavInfo {
+  return {
+    source,
+    baseUrl: source === JAV_SOURCE.JAVDB ? 'https://javdb.com' : 'https://www.javbus.com',
+    detailUrl: `https://example.test/${avNumber}`,
+    searchUrl: `https://example.test/search?q=${avNumber}`,
+    avNumber,
+    title,
+  }
+}
+
+const apps: ReturnType<typeof createApp>[] = []
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  stateHolder.fileNames.clear()
+  stateHolder.fileNames.set('pc-a', 'ABC-123 sample.mp4')
+  stateHolder.fileNames.set('pc-b', 'DEF-456 next.mp4')
+  stateHolder.fileNames.set('pc-plain', 'vacation.mp4')
+  stateHolder.pickCodeRef.value = 'pc-a'
+  stateHolder.isReady = false
+  stateHolder.fileState.file_id = ''
+  stateHolder.fileState.file_name = ''
+  stateHolder.fileState.pick_code = ''
+  userSettings.value.showPlayerMovieInfo = false
+  mocks.javDBGetInfo.mockResolvedValue(undefined)
+  mocks.javBusGetInfo.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  document.body.replaceChildren()
+  localStorage.clear()
+})
+
+function mountVideoPage() {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  const app = createApp({
+    render: () => h(PopupHost, null, {
+      default: () => h(ModalHost, { service }, { default: () => h(VideoPage) }),
+    }),
+  })
+  app.use(createPinia())
+  app.mount(root)
+  apps.push(app)
+  return root
+}
+
+describe('video page movie info preference gating', () => {
+  it('does not fetch movie info or render detail UI when off, while preserving subtitle lookup', async () => {
+    const root = mountVideoPage()
+    await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', 'ABC-123 sample.mp4', 'ABC-123'))
+
+    expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
+    expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
+    expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
+  })
+
+  it('fetches on toggle, drops stale responses on toggle-off and navigation, and skips non-movie files', async () => {
+    const reqA = deferred<JavInfo | undefined>()
+    const reqB = deferred<JavInfo | undefined>()
+    mocks.javDBGetInfo
+      .mockReturnValueOnce(reqA.promise)
+      .mockReturnValueOnce(reqB.promise)
+    mocks.javBusGetInfo.mockResolvedValue(undefined)
+
+    const root = mountVideoPage()
+    await vi.waitFor(() => expect(stateHolder.isReady).toBe(true))
+
+    userSettings.value.showPlayerMovieInfo = true
+    await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123'))
+    expect(mocks.javBusGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123')
+    expect(root.querySelector('[data-movie-info-panel]')).not.toBeNull()
+
+    stateHolder.pickCodeRef.value = 'pc-b'
+    await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenLastCalledWith('DEF-456'))
+
+    reqB.resolve(makeInfo(JAV_SOURCE.JAVDB, 'DEF-456', '影片B标题'))
+    await vi.waitFor(() => expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('影片B标题'))
+
+    reqA.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '过期的影片A'))
+    await Promise.resolve()
+    await nextTick()
+    expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('影片B标题')
+
+    const callsBeforePlain = mocks.javDBGetInfo.mock.calls.length
+    stateHolder.pickCodeRef.value = 'pc-plain'
+    await vi.waitFor(() => expect(stateHolder.fileState.pick_code).toBe('pc-plain'))
+    await nextTick()
+    expect(mocks.javDBGetInfo.mock.calls.length).toBe(callsBeforePlain)
+    expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('empty')
+
+    const reqAfterOff = deferred<JavInfo | undefined>()
+    mocks.javDBGetInfo.mockReturnValueOnce(reqAfterOff.promise)
+    stateHolder.pickCodeRef.value = 'pc-a'
+    await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledTimes(callsBeforePlain + 1))
+
+    userSettings.value.showPlayerMovieInfo = false
+    await nextTick()
+    expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
+
+    reqAfterOff.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '关闭后返回的结果'))
+    await Promise.resolve()
+    await nextTick()
+    expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
+  })
+})

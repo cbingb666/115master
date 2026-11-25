@@ -17,6 +17,8 @@ import 'iconify-icon'
  * 4. 添加预览切换开关
  */
 export class TopHeaderMod extends BaseMod {
+  private stopWatchPreview: (() => void) | undefined
+
   constructor() {
     super()
     this.init()
@@ -29,7 +31,10 @@ export class TopHeaderMod extends BaseMod {
   }
 
   /** 销毁 */
-  destroy() {}
+  destroy() {
+    this.stopWatchPreview?.()
+    this.stopWatchPreview = undefined
+  }
 
   /** 初始化 */
   private init() {
@@ -90,22 +95,22 @@ export class TopHeaderMod extends BaseMod {
 
   /** 创建预览切换开关 */
   private createPreviewSwitchButton() {
-    const value = userSettings.value.enableFilelistPreview
     const button = document.createElement('a')
     button.classList.add('button', 'btn-line', 'master-preview-switch-btn')
-    if (value) {
-      button.classList.add('active')
-    }
+    button.classList.toggle('active', userSettings.value.enableFilelistPreview)
     button.setAttribute('title', '开启文件预览')
     button.href = 'javascript:void(0)'
     button.innerHTML = `
       <iconify-icon class="preview-off" icon="${I.PREVIEW_OFF}" noobserver></iconify-icon>
       <iconify-icon class="preview-on" icon="${I.PREVIEW_ON}" noobserver></iconify-icon>
     `
+    this.stopWatchPreview?.()
+    this.stopWatchPreview = userSettings.watch('enableFilelistPreview', (_, next) => {
+      button.classList.toggle('active', next)
+    })
     button.onclick = () => {
       userSettings.value.enableFilelistPreview
         = !userSettings.value.enableFilelistPreview
-      button.classList.toggle('active')
     }
     return button
   }

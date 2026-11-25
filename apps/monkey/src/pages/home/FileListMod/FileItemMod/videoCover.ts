@@ -1,29 +1,25 @@
 import type { App } from 'vue'
 import { bindMotionRoot } from '@115master/ui'
 import { createApp } from 'vue'
-import { PLUS_VERSION } from '@/constants'
 import ExtVideoCover from '@/pages/home/components/ExtVideoCover'
 import { FileListType, IvType } from '@/pages/home/types'
 import mainStyles from '@/styles/main.css?inline'
+import { userSettings } from '@/utils/userSettings'
 import { FileItemModBase } from './base'
 
 /**
  * FileItemMod 视频封面
  */
 export class FileItemModVideoCover extends FileItemModBase {
-  readonly ENABLE_KEY_IN_USER_SETTING = 'enableFilelistPreview'
+  protected override readonly watchSettings = ['enableFilelistPreview', 'showOfficialMoviePreview'] as const
 
   private vueApp: App | null = null
+  private container: HTMLDivElement | null = null
   private disposeMotion: (() => void) | undefined
 
   onLoad() {
     // 如果文件列表类型为网格，则不加载
     if (this.itemInfo.fileListType === FileListType.grid) {
-      return
-    }
-
-    // 如果有番号并且是Plus版本，则不加载
-    if (this.itemInfo.avNumber && PLUS_VERSION) {
       return
     }
 
@@ -38,6 +34,7 @@ export class FileItemModVideoCover extends FileItemModBase {
     const container = document.createElement('div')
     container.style.width = '100%'
     this.itemNode.append(container)
+    this.container = container
 
     /** 创建 shadow DOM */
     const shadowRoot = container.attachShadow({ mode: 'open' })
@@ -68,6 +65,17 @@ export class FileItemModVideoCover extends FileItemModBase {
 
   onDestroy() {
     this.disposeMotion?.()
-    this.vueApp?.unmount()
+    this.disposeMotion = undefined
+    const app = this.vueApp
+    this.vueApp = null
+    app?.unmount()
+    this.container?.remove()
+    this.container = null
+    this.itemNode.classList.remove('with-ext-video-cover')
+  }
+
+  protected override isEnabled(): boolean {
+    return userSettings.value.enableFilelistPreview
+      && !(this.itemInfo.avNumber && userSettings.value.showOfficialMoviePreview)
   }
 }

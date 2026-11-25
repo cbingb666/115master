@@ -1,25 +1,69 @@
+import type { Ref } from 'vue'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
 import { promise } from '@115master/utils'
-import { useAsyncState } from '@vueuse/core'
+import { getCurrentScope, onScopeDispose, shallowRef } from 'vue'
 import { JavBus, JavDB } from '@/utils/jav'
 import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
 
 export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<CommentPage>
 
+interface MovieInfoState {
+  state: Ref<JavInfo | null | undefined>
+  isLoading: Ref<boolean>
+  isReady: Ref<boolean>
+  error: Ref<unknown>
+  load: (avNumber: string) => Promise<void>
+  clear: () => void
+}
+
 interface MovieInfoSource {
   label: string
-  info: ReturnType<typeof useMovieInfoState>
+  info: MovieInfoState
   getSearchUrl: (avNumber: string) => string
   getCommentLoader?: (detailUrl: string) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
-function useMovieInfoState(getInfo: (avNumber: string) => Promise<JavInfo | undefined>) {
-  return useAsyncState<JavInfo | null | undefined, [avNumber: string]>(
-    getInfo,
-    undefined,
-    { immediate: false },
-  )
+function createMovieInfoState(getInfo: (avNumber: string) => Promise<JavInfo | undefined>): MovieInfoState {
+  const state = shallowRef<JavInfo | null | undefined>(undefined)
+  const isLoading = shallowRef(false)
+  const isReady = shallowRef(false)
+  const error = shallowRef<unknown>(undefined)
+  let requestId = 0
+
+  async function load(avNumber: string) {
+    const id = ++requestId
+    state.value = undefined
+    error.value = undefined
+    isReady.value = false
+    isLoading.value = true
+    try {
+      const result = await getInfo(avNumber)
+      if (id !== requestId)
+        return
+      state.value = result ?? null
+      isReady.value = true
+    }
+    catch (err) {
+      if (id !== requestId)
+        return
+      error.value = err
+    }
+    finally {
+      if (id === requestId)
+        isLoading.value = false
+    }
+  }
+
+  function clear() {
+    requestId++
+    state.value = null
+    error.value = undefined
+    isLoading.value = false
+    isReady.value = false
+  }
+
+  return { state, isLoading, isReady, error, load, clear }
 }
 
 export function useDataMovieInfo() {
@@ -30,7 +74,7 @@ export function useDataMovieInfo() {
     {
       label: javDB.source,
       getSearchUrl: avNumber => javDB.getSearchUrl(avNumber),
-      info: useMovieInfoState(async (avNumber) => {
+      info: createMovieInfoState(async (avNumber) => {
         const info = await javDB.getInfo(avNumber)
         await promise.promiseDelay(1000)
         return info
@@ -45,19 +89,22 @@ export function useDataMovieInfo() {
     {
       label: javBus.source,
       getSearchUrl: avNumber => javBus.getSearchUrl(avNumber),
-      info: useMovieInfoState(avNumber => javBus.getInfo(avNumber)),
+      info: createMovieInfoState(avNumber => javBus.getInfo(avNumber)),
     },
   ]
 
   function load(avNumber: string) {
     for (const { info } of sources)
-      void info.execute(0, avNumber)
+      void info.load(avNumber)
   }
 
   function clear() {
     for (const { info } of sources)
-      info.state.value = null
+      info.clear()
   }
+
+  if (getCurrentScope())
+    onScopeDispose(clear)
 
   return { sources, load, clear }
 }

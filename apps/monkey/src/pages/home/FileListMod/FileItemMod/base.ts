@@ -6,11 +6,12 @@ import { userSettings } from '@/utils/userSettings'
  * 文件列表 Item 修改器基类
  */
 export abstract class FileItemModBase {
-  /** 是否 Plus */
-  readonly IS_PLUS: boolean = false
-  /** 在用户设置中的使能字段 */
-  readonly ENABLE_KEY_IN_USER_SETTING: keyof UserSettings['value'] | undefined
-    = undefined
+  /** 影响当前修改器启用状态的用户设置键 */
+  protected readonly watchSettings: readonly (keyof UserSettings['value'])[] = []
+
+  private active = false
+  private disposed = false
+  private stopWatchers: Array<() => void> = []
 
   /**
    * 构造函数
@@ -24,28 +25,52 @@ export abstract class FileItemModBase {
 
   /** 加载 */
   load() {
-    if (this.ENABLE_KEY_IN_USER_SETTING) {
-      if (userSettings.value[this.ENABLE_KEY_IN_USER_SETTING]) {
-        this.onLoad()
-      }
-      userSettings.watch(this.ENABLE_KEY_IN_USER_SETTING, (_, newValue) => {
-        if (newValue) {
-          this.onLoad()
-        }
-        else {
-          this.destroy()
-        }
-      })
+    if (this.disposed)
+      return
+    this.clearWatchers()
+    for (const key of this.watchSettings) {
+      this.stopWatchers.push(userSettings.watch(key, () => this.syncEnabled()))
     }
-    else {
-      this.onLoad()
-    }
+    this.syncEnabled()
   }
 
   /** 销毁 */
   destroy() {
-    this.onDestroy()
+    if (this.disposed)
+      return
+    this.disposed = true
+    this.clearWatchers()
+    if (this.active) {
+      this.active = false
+      this.onDestroy()
+    }
   }
+
+  /** 当前是否应处于启用状态 */
+  protected isEnabled(): boolean {
+    return true
+  }
+
+  private syncEnabled() {
+    if (this.disposed)
+      return
+    const shouldBeActive = this.isEnabled()
+    if (shouldBeActive === this.active)
+      return
+    if (shouldBeActive) {
+      this.active = true
+      this.onLoad()
+    }
+    else {
+      this.active = false
+      this.onDestroy()
+    }
+  }
+
+  private clearWatchers() {
+    this.stopWatchers.splice(0).forEach(stop => stop())
+  }
+
   /** 加载时 */
   abstract onLoad(): void
   /** 销毁时 */

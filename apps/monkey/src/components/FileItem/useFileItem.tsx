@@ -1,21 +1,12 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeRefOrGetter } from 'vue'
-import { useAsyncState } from '@vueuse/core'
-import { computed, shallowRef, toValue, watch } from 'vue'
+import { computed, shallowRef, toValue } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
+import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 import { openFilesItem, resolveFileLink } from '@/utils/openFilesItem'
-
-interface ActressFaceDBActress {
-  url: string
-  name: string
-  folder: string
-  filename: string
-  timestamp: number
-}
 
 interface UseFileItemOptions {
   data: MaybeRefOrGetter<Share.Entity.FilesItem>
@@ -37,21 +28,7 @@ export function useFileItem(options: UseFileItemOptions) {
   const isVideo = computed(() => data.value.iv === 1)
   const isFolder = computed(() => data.value.fc === 0)
 
-  const actressAsyncState = useAsyncState(async () => {
-    if (!isFolder.value) {
-      return null
-    }
-    await actressFaceDB.init()
-    const actress = await actressFaceDB.findActress(data.value.n.trim())
-    return actress as ActressFaceDBActress | null
-  }, null, {
-    immediate: true,
-  })
-
-  watch(() => data.value.n, () => {
-    if (isFolder.value)
-      void actressAsyncState.execute()
-  })
+  const actressUrl = useActressAvatar(() => isFolder.value ? data.value.n : undefined)
 
   const coverOptions = computed(() => ({
     pickCode: data.value.pc,
@@ -65,10 +42,6 @@ export function useFileItem(options: UseFileItemOptions) {
     : null
 
   const link = computed(() => resolveFileLink(data.value))
-
-  const hasActressCover = computed(() =>
-    actressAsyncState.isReady.value && !!actressAsyncState.state.value,
-  )
 
   const hasVideoCover = computed<boolean>(() =>
     isVideo.value
@@ -104,11 +77,10 @@ export function useFileItem(options: UseFileItemOptions) {
     isVideo,
     isFolder,
     link,
-    hasActressCover,
+    actressUrl,
     hasVideoCover,
     isVideoCoverLoading,
     hasImagePreview,
-    actressAsyncState,
     videoCoverResult,
     open,
     isIconUrl,

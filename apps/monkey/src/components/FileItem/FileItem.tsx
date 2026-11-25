@@ -140,11 +140,10 @@ const FileItem = defineComponent({
       isVideo,
       isFolder,
       link,
-      hasActressCover,
+      actressUrl,
       hasVideoCover,
       isVideoCoverLoading,
       hasImagePreview,
-      actressAsyncState,
       videoCoverResult,
       open,
     } = useFileItem({
@@ -298,7 +297,7 @@ const FileItem = defineComponent({
                 data: props.data,
                 isFolder: isFolder.value,
                 isVideo: isVideo.value,
-                actressUrl: hasActressCover.value ? actressAsyncState.state.value?.url : undefined,
+                actressUrl: actressUrl.value,
                 videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
                 videoCoverLoading: isVideoCoverLoading.value,
                 videoCoverError: videoCoverResult?.videoCover.error,
@@ -310,7 +309,7 @@ const FileItem = defineComponent({
                   data={props.data}
                   isFolder={isFolder.value}
                   isVideo={isVideo.value}
-                  actressUrl={hasActressCover.value ? actressAsyncState.state.value?.url : undefined}
+                  actressUrl={actressUrl.value}
                   videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
                   videoCoverLoading={isVideoCoverLoading.value}
                   videoCoverError={videoCoverResult?.videoCover.error}

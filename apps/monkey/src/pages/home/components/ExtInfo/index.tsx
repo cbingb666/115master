@@ -1,11 +1,10 @@
 import { Empty, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
-import { MissAV } from '@/utils/jav/missAV'
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -18,38 +17,40 @@ export default defineComponent({
   },
 
   setup(props) {
-    const javBus = new JavBus()
     const javDB = new JavDB()
-    const missAV = new MissAV()
+    const javBus = new JavBus()
 
     const extInfoRef = ref<HTMLElement>()
     const extInfoRefVisible = useElementVisibility(extInfoRef, {
       once: true,
     })
 
+    let disposed = false
+    onScopeDispose(() => disposed = true)
+
     const extInfo = useAsyncState(
       async () => {
-        const javs = [javBus, javDB, missAV]
+        const javs = [javDB, javBus]
         for (const jav of javs) {
           const info = await jav.getInfoByCache(props.avNumber)
-          if (info) {
+          if (disposed || info)
             return info
-          }
         }
 
-        for (const [index, jav] of Object.entries(javs)) {
+        for (const [index, jav] of javs.entries()) {
           try {
-            return await jav.getInfo(props.avNumber)
+            const info = await jav.getInfo(props.avNumber)
+            if (disposed || info)
+              return info
           }
           catch (error) {
-            if (Number(index) === javs.length - 1) {
-              if (error instanceof Jav.NotFound) {
-                return null
-              }
+            if (disposed)
+              return null
+            if (index === javs.length - 1 && !(error instanceof Jav.NotFound))
               throw error
-            }
           }
         }
+        return null
       },
       null,
       {

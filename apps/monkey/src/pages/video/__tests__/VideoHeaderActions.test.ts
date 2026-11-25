@@ -134,7 +134,6 @@ vi.mock('@/utils/platform', () => ({
     return state.mac
   },
 }))
-vi.mock(import('@/constants'), async importOriginal => ({ ...await importOriginal(), PLUS_VERSION: false }))
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/action', () => ({ actionIcon: vi.fn() }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))

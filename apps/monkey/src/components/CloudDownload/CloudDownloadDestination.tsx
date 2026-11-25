@@ -1,11 +1,10 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import { useAsyncState } from '@vueuse/core'
-import { computed, defineComponent, watch } from 'vue'
+import { computed, defineComponent } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import FileName from '@/components/FileName'
+import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 
 const CloudDownloadDestination = defineComponent({
   name: 'CloudDownloadDestination',
@@ -30,23 +29,7 @@ const CloudDownloadDestination = defineComponent({
       }
     })
 
-    /** 异步获取女演员封面 */
-    const actressAsyncState = useAsyncState(async () => {
-      const last = pathParts.value.lastPath
-      if (!last?.name) {
-        return null
-      }
-      await actressFaceDB.init()
-      const actress = await actressFaceDB.findActress(last.name.trim())
-      return actress as { url: string } | null
-    }, null, {
-      immediate: true,
-    })
-
-    /** 监听路径变化，重新获取女演员封面 */
-    watch(() => pathParts.value.lastPath?.name, () => {
-      actressAsyncState.execute()
-    })
+    const actressUrl = useActressAvatar(() => pathParts.value.lastPath?.name)
 
     const thumbnailData = computed(() => {
       const last = pathParts.value.lastPath
@@ -65,7 +48,7 @@ const CloudDownloadDestination = defineComponent({
         data,
         isFolder: true,
         isVideo: false,
-        actressUrl: actressAsyncState.isReady.value && actressAsyncState.state.value?.url ? actressAsyncState.state.value.url : undefined,
+        actressUrl: actressUrl.value,
         hasImagePreview: false,
       }
     })

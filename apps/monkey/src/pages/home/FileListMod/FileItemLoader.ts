@@ -1,7 +1,6 @@
 import type { FileItemModBase, FileListMod } from './FileItemMod/base'
 import type { FileItemAttributes, FileListType, ItemInfo } from '@/pages/home/types'
 import { movieCode, time } from '@115master/utils'
-import { PLUS_VERSION } from '@/constants'
 
 /**
  * 文件列表 Item 修改加载器
@@ -66,10 +65,6 @@ export class FileItemModLoader {
   async load() {
     this.mods.forEach((Mod) => {
       const mod = new Mod(this.itemNode, this.itemInfo)
-      // 如果 mod 是 Plus 功能，并且没有 PLUS_VERSION，则不加载
-      if (mod.IS_PLUS && !PLUS_VERSION) {
-        return
-      }
       mod.load()
       this.loadedMods.push(mod)
     })
@@ -77,7 +72,8 @@ export class FileItemModLoader {
 
   /** 销毁 */
   destroy() {
-    this.loadedMods.forEach((mod) => {
+    const mods = this.loadedMods.splice(0)
+    mods.forEach((mod) => {
       mod.destroy()
     })
   }
