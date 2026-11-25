@@ -59,19 +59,23 @@ function mountTask(task: OfflineTask, category: OfflineCategory, props: Partial<
 async function openFailure() {
   getByRole(document.body, 'button', { name: '失败' }).click()
   await nextTick()
-  return getByRole(document.body, 'dialog', { name: '错误详情' })
+  return getByRole(document.body, 'alert')
 }
 
 it('shows a rejected retry in a Toast and keeps the original task failure reason', async () => {
   const props = shallowReactive<{ mutation?: OfflineMutation }>({})
   mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', props)
-  const popup = await openFailure()
+  await openFailure()
   props.mutation = { kind: 'error', uncertain: false, message: '此任务无法重试' }
   await nextTick()
-  expect(document.querySelector('.ui-z-toast .alert-error')?.textContent).toBe('此任务无法重试')
-  expect(popup.textContent).toBe('资源已失效')
-  getByRole(document.body, 'button', { name: '失败' }).click()
-  await vi.waitFor(() => expect(queryByRole(document.body, 'dialog', { name: '错误详情' })).toBeNull())
+  expect([...document.querySelectorAll('.ui-z-toast .alert-error')].map(toast => toast.textContent)).toEqual(['资源已失效', '此任务无法重试'])
+})
+
+it('shows a toast after the failed task is submitted for retry', async () => {
+  mountTask(sampleTask, 'failed')
+  getByRole(document.body, 'button', { name: '重试' }).click()
+  await vi.waitFor(() => expect(document.querySelector('.ui-z-toast .alert-success')?.textContent).toBe('已提交重试'))
+  expect(getByRole(document.body, 'region', { name: '离线任务列表' }).textContent).not.toContain('已提交重试')
 })
 
 it('shows a list failure in a Toast and allows reloading the failed page', async () => {
@@ -107,6 +111,7 @@ it.each([
 ])('shows one failure summary when the server returns $statusText', async ({ statusText, message }) => {
   const row = mountTask({ ...sampleTask, statusText }, 'failed')
   expect((await openFailure()).textContent).toBe(message)
+  expect(queryByRole(document.body, 'dialog', { name: '错误详情' })).toBeNull()
   expect(row?.textContent?.match(/失败/g)).toHaveLength(1)
 })
 

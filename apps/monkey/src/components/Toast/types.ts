@@ -50,6 +50,7 @@ export interface ToastContainerProps {
   maxCount?: number
   /** 容器的 CSS 类名 */
   className?: string
+  inDialog?: boolean
 }
 
 export interface ToastContainerSlots {

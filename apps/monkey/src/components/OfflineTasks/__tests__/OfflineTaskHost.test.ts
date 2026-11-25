@@ -36,7 +36,6 @@ vi.mock('../useOfflineTasks', () => ({
     read,
     mutation,
     busy: ref(false),
-    notice: ref(''),
     refresh,
     goToPage: vi.fn(async () => {}),
     setCategory: vi.fn(async () => {}),

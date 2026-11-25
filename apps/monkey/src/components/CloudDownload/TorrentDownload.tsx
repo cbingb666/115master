@@ -101,7 +101,7 @@ const TorrentDownload = defineComponent({
               )}
             </div>
             {(props.state.phase === 'uploading' || props.state.phase === 'parsing') && <div class="text-primary flex justify-center py-2" role="status" aria-live="polite" aria-label={props.state.phase === 'uploading' ? '正在上传种子' : '正在解析种子'}><span class="loading loading-spinner loading-sm" aria-hidden="true" /></div>}
-            {props.state.phase !== 'uploading' && props.state.phase !== 'parsing' && props.state.error && !props.state.files.length && <button type="button" class="btn btn-primary self-start" disabled={props.disabled} onClick={() => emit('prepare')}>{props.state.uploaded ? '重新解析' : '重试上传'}</button>}
+            {props.state.phase === 'prepare-error' && <button type="button" class="btn btn-primary self-start" disabled={props.disabled} onClick={() => emit('prepare')}>{props.state.uploaded ? '重新解析' : '重试上传'}</button>}
             {!!props.state.files.length && (
               <ul class="flex flex-col gap-0.5" aria-label="种子文件列表">
                 {files.value.map((file, index) => (
@@ -120,7 +120,6 @@ const TorrentDownload = defineComponent({
                 ))}
               </ul>
             )}
-            {props.state.error && <p role="alert" class="text-error text-sm">{props.state.error}</p>}
           </div>
         )
   },

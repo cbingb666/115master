@@ -164,7 +164,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
 }) {
   const read = shallowRef<OfflineRead>({ kind: 'idle' })
   const mutation = shallowRef<OfflineMutation>({ kind: 'idle' })
-  const notice = shallowRef('')
   const writing = shallowRef(false)
   const category = shallowRef<OfflineCategory>('active')
   let epoch = 0
@@ -212,8 +211,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
       read.value = { kind: 'ready', page: result }
       dirty = false
       uncertain = false
-      if (!afterMutation)
-        notice.value = ''
       if (mutation.value.kind === 'error')
         mutation.value = { kind: 'idle' }
       return true
@@ -248,7 +245,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
     category.value = selection
     ++request
     read.value = { kind: 'idle' }
-    notice.value = ''
     if (mutation.value.kind === 'error' && !mutation.value.uncertain)
       mutation.value = { kind: 'idle' }
     await load(1)
@@ -266,7 +262,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     writing.value = true
     mutation.value = { kind: 'pending', hashes: selected }
-    notice.value = ''
     let rejected = false
     try {
       const data: Parameters<Client['postOfflineTaskDel']>[0] = { flag: 0 }
@@ -318,7 +313,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
     ++request
     writing.value = true
     mutation.value = { kind: 'pending', hashes: [hash] }
-    notice.value = ''
     try {
       const result = await offline.postOfflineTaskRestart({ info_hash: hash })
       if (!live(session))
@@ -333,12 +327,8 @@ export function useOfflineTasks({ account, enabled, offline }: {
       }
       success(result, '无法确认重试结果，请刷新任务列表查看')
       dirty = true
-      const refreshed = await load(snapshot.page, true)
-      if (!live(session))
-        return false
-      if (refreshed)
-        notice.value = '任务已重新开始，可在进行中查看进度。'
-      return true
+      await load(snapshot.page, true)
+      return live(session)
     }
     catch (failure) {
       if (live(session)) {
@@ -370,7 +360,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
       category.value = 'active'
       read.value = { kind: 'idle' }
       mutation.value = { kind: 'idle' }
-      notice.value = ''
       dirty = false
       uncertain = false
     }
@@ -393,7 +382,6 @@ export function useOfflineTasks({ account, enabled, offline }: {
     read: computed(() => read.value),
     mutation: computed(() => mutation.value),
     busy: computed(() => writing.value || read.value.kind === 'loading'),
-    notice: computed(() => notice.value),
     category: computed(() => category.value),
     refresh,
     goToPage,

@@ -163,7 +163,7 @@ it('解析失败后复用已上传的种子，重试成功前不提交任务', a
   })
   await mount()
   await select()
-  await vi.waitFor(() => expect(document.body.textContent).toContain('暂时无法解析'))
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] > .ui-z-toast .alert-error')?.textContent).toContain('暂时无法解析'))
   button('重新解析').click()
   await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
   expect(http.request).toHaveBeenCalledOnce()
@@ -340,7 +340,8 @@ it('链接任务创建失败时在原离线下载弹窗内提示错误', async (
   textarea.value = 'https://example.com/expired'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('下载链接已失效'))
+  await vi.waitFor(() => expect(dialog.querySelector(':scope > .ui-z-toast .alert-error')?.textContent).toContain('下载链接已失效'))
+  expect(dialog.querySelector('.app-cloud-download [role=alert]')).toBeNull()
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
   expect(document.querySelector('output')?.textContent).toBe('未完成')
 })
@@ -374,7 +375,7 @@ it('部分链接创建失败时仅保留失败链接供重试', async () => {
   textarea.value = 'https://example.com/created\nhttps://example.com/failed'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('部分任务添加失败：链接格式错误'))
+  await vi.waitFor(() => expect(dialog.querySelector('.ui-z-toast .alert-warning')?.textContent).toBe('已添加 1/2 个任务。失败原因：链接格式错误'))
   expect(textarea.value).toBe('https://example.com/failed')
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
   button('取消').click()
@@ -389,7 +390,7 @@ it('链接请求异常时在原离线下载弹窗内提示错误', async () => {
   textarea.value = 'https://example.com/interrupted'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线任务失败: 网络连接中断'))
+  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线任务失败：网络连接中断'))
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
 })
 

@@ -5,8 +5,7 @@ import { drive115 } from '@/utils/drive115Instance'
 
 export interface TorrentDownloadState {
   filename: string
-  phase: 'idle' | 'uploading' | 'parsing' | 'ready' | 'submitting'
-  error: string
+  phase: 'idle' | 'uploading' | 'parsing' | 'prepare-error' | 'ready' | 'submitting'
   files: Api.OfflineApi.Res.OfflineTorrentFile[]
   selected: number[]
   savepath: string
@@ -14,8 +13,8 @@ export interface TorrentDownloadState {
 }
 
 /** 一次弹窗内的种子上传、解析和提交。 */
-export function useTorrentDownload() {
-  const state = reactive<TorrentDownloadState>({ filename: '', phase: 'idle', error: '', files: [], selected: [], savepath: '', uploaded: '' })
+export function useTorrentDownload({ onError }: { onError: (message: string) => void }) {
+  const state = reactive<TorrentDownloadState>({ filename: '', phase: 'idle', files: [], selected: [], savepath: '', uploaded: '' })
   let file: File | undefined
   let identity: { sha1: string } | undefined
   let hash = ''
@@ -37,15 +36,15 @@ export function useTorrentDownload() {
     identity = undefined
     hash = ''
     uncertain = false
-    Object.assign(state, { filename: '', phase: 'idle', error: '', files: [], selected: [], savepath: '', uploaded: '' })
+    Object.assign(state, { filename: '', phase: 'idle', files: [], selected: [], savepath: '', uploaded: '' })
     if (!value)
       return
     if (!/\.torrent$/i.test(value.name)) {
-      state.error = '请选择 .torrent 种子文件'
+      onError('请选择 .torrent 种子文件')
       return
     }
     if (!value.size) {
-      state.error = '不能上传空文件'
+      onError('不能上传空文件')
       return
     }
     file = value
@@ -59,7 +58,6 @@ export function useTorrentDownload() {
     const source = file
     controller = new AbortController()
     const signal = controller.signal
-    state.error = ''
     try {
       state.phase = 'uploading'
       const user = await drive115.user.getUserAq()
@@ -93,8 +91,8 @@ export function useTorrentDownload() {
     catch (error) {
       if (current !== generation)
         return
-      state.error = Core.toResult(Core.toDrive115Error(error)).message
-      state.phase = 'idle'
+      state.phase = 'prepare-error'
+      onError(Core.toResult(Core.toDrive115Error(error)).message)
     }
   }
 
@@ -102,15 +100,14 @@ export function useTorrentDownload() {
     if (closed || state.phase !== 'ready')
       return false
     if (!state.selected.length) {
-      state.error = '请至少选择一个文件'
+      onError('请至少选择一个文件')
       return false
     }
     const name = state.savepath.trim()
     if (!name || name === '.' || name === '..' || /[/\\]/.test(name)) {
-      state.error = '请输入有效的文件夹名称，不能包含路径分隔符'
+      onError('请输入有效的文件夹名称，不能包含路径分隔符')
       return false
     }
-    state.error = ''
     state.phase = 'submitting'
     const current = generation
     const payload = { info_hash: hash, wanted: state.selected.join(','), savepath: name, wp_path_id: cid }
@@ -148,7 +145,7 @@ export function useTorrentDownload() {
         return false
       const result = Core.toResult(Core.toDrive115Error(error))
       uncertain ||= sent && result.action !== 'verify' && result.action !== 'relogin'
-      state.error = uncertain ? `${result.message}。提交结果未确认，重试前会先核对任务列表。` : result.message
+      onError(uncertain ? `${result.message}。提交结果未确认，重试前会先核对任务列表。` : result.message)
       return false
     }
     finally {

@@ -1,7 +1,7 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
-import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
@@ -61,7 +61,6 @@ const OfflineTaskPanel = defineComponent({
     scrollPosition: { type: Object as PropType<OfflineScrollPosition>, default: undefined },
     busy: { type: Boolean, default: false },
     creating: { type: Boolean, default: false },
-    notice: { type: String, default: '' },
     onRefresh: { type: Function as PropType<() => Promise<void>>, required: true },
     onPage: { type: Function as PropType<(page: number) => Promise<void>>, required: true },
     onCategory: { type: Function as PropType<(category: OfflineCategory) => Promise<void>>, required: true },
@@ -69,7 +68,7 @@ const OfflineTaskPanel = defineComponent({
     onRetry: { type: Function as PropType<(snapshot: OfflinePage, hash: string) => Promise<boolean>>, required: true },
   },
   emits: {
-    create: () => true,
+    create: (_notifySuccess: (message: string) => void) => true,
     openDirectory: (_cid: string) => true,
     close: () => true,
     login: () => true,
@@ -88,8 +87,6 @@ const OfflineTaskPanel = defineComponent({
     })
     const tab = computed(() => props.category)
     const menu = ref<{ hash: string, x: number, y: number }>()
-    const failurePopup = ref<{ task: OfflineTask, anchor: HTMLElement }>()
-    const reason = computed(() => failurePopup.value && failureReason(failurePopup.value.task))
     const menuTarget = ref<HTMLElement>()
     const panel = ref<HTMLElement>()
     const controls = ref<HTMLElement>()
@@ -118,7 +115,6 @@ const OfflineTaskPanel = defineComponent({
     const items = computed(() => snapshot.value?.tasks ?? [])
     const locations = useDriveFolderNames(() => props.read.kind !== 'idle')
     watch(items, (tasks) => {
-      failurePopup.value = undefined
       tasks.forEach(task => task.directoryId && locations.resolve(task.directoryId))
       menu.value = undefined
     }, { immediate: true })
@@ -170,7 +166,8 @@ const OfflineTaskPanel = defineComponent({
       const page = snapshot.value
       if (!page || blocked.value)
         return
-      await props.onRetry(page, task.hash)
+      if (await props.onRetry(page, task.hash))
+        toast.success('已提交重试')
     }
 
     function restoreSavedPosition() {
@@ -251,7 +248,6 @@ const OfflineTaskPanel = defineComponent({
           {props.mutation.kind === 'error' && props.mutation.uncertain && props.read.kind !== 'error' && (
             <Button variant="soft" size="sm" class="self-start sm:rounded-lg" disabled={props.busy} onClick={props.onRefresh}>刷新任务列表</Button>
           )}
-          {props.notice && <p role="status" class="text-success text-xs sm:text-sm">{props.notice}</p>}
         </>
       )
     }
@@ -278,12 +274,7 @@ const OfflineTaskPanel = defineComponent({
                     <button
                       type="button"
                       class="ui-text-error bg-error/10 hover:bg-error/15 focus-visible:outline-primary inline-flex min-h-6 cursor-pointer items-center rounded-md px-1.5 font-medium whitespace-nowrap transition-colors"
-                      aria-haspopup="dialog"
-                      aria-expanded={failurePopup.value?.task.hash === task.hash}
-                      onClick={(event) => {
-                        if (event.currentTarget instanceof HTMLElement)
-                          failurePopup.value = failurePopup.value?.task.hash === task.hash ? undefined : { task, anchor: event.currentTarget }
-                      }}
+                      onClick={() => toast.error(failureReason(task) || '未提供失败原因')}
                     >
                       失败
                     </button>
@@ -362,7 +353,7 @@ const OfflineTaskPanel = defineComponent({
                   aria-disabled={props.creating || props.mutation.kind === 'pending' || undefined}
                   onClick={() => {
                     if (!props.creating && props.mutation.kind !== 'pending')
-                      emit('create')
+                      emit('create', toast.success)
                   }}
                 >
                   <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
@@ -453,19 +444,6 @@ const OfflineTaskPanel = defineComponent({
               : undefined,
           }}
         </NavigationStack>
-        <Popup
-          open={!!failurePopup.value}
-          anchor={failurePopup.value?.anchor}
-          placement="top-end"
-          aria-label="错误详情"
-          onUpdate:open={open => !open && (failurePopup.value = undefined)}
-        >
-          {failurePopup.value && (
-            <div class="max-h-[50vh] max-w-[min(18rem,80vw)] space-y-1 overflow-auto px-3 py-2 text-sm wrap-anywhere">
-              <p>{reason.value || '未提供失败原因'}</p>
-            </div>
-          )}
-        </Popup>
         <ActionMenu
           to={menuTarget.value}
           aria-label="离线任务操作"

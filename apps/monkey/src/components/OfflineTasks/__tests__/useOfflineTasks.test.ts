@@ -324,7 +324,6 @@ it.each(['close', 'account', 'dispose'])('ignores a late deletion response after
   response.resolve({ state: false, message: '过期操作错误' })
   expect(await removing).toBe(false)
   expect(center.mutation.value.kind).not.toBe('error')
-  expect(center.notice.value).toBe('')
 })
 
 it('prevents overlapping deletes even after close and reopen', async () => {
@@ -438,7 +437,6 @@ it('restarts the existing failed task without removing it or resubmitting its so
   expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledExactlyOnceWith({ info_hash: 'failed-task' })
   expect(center.offline.postOfflineTaskDel).not.toHaveBeenCalled()
   expect((await loaded(center)).tasks).toEqual([])
-  expect(center.notice.value).toContain('进行中')
 })
 
 it('rejects retrying active tasks, missing hashes and stale page snapshots', async () => {
@@ -495,7 +493,6 @@ it('blocks retries after reopening until the pending request finishes, and ignor
   center.account.value = 'other-account'
   response.resolve({ state: true })
   expect(await first).toBe(false)
-  expect(center.notice.value).toBe('')
   expect(center.offline.postOfflineTaskRestart).toHaveBeenCalledOnce()
 })
 
@@ -505,7 +502,6 @@ it('marks the page stale when retry succeeds but the reload fails', async () => 
   center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例刷新失败'))
   expect(await center.retry(snapshot, 'failed-task')).toBe(true)
   expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot, message: '任务操作已提交，但列表刷新失败，请重新加载。' })
-  expect(center.notice.value).toBe('')
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
 })
 

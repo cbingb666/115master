@@ -1,6 +1,6 @@
 import type { ToastContainerExpose, ToastContainerProps, ToastContainerSlots, ToastProps } from './types'
-import { computed, defineComponent, ref } from 'vue'
-import { useToastContainerProvide } from './provide'
+import { computed, defineComponent, onMounted, provide, ref, shallowRef, Teleport } from 'vue'
+import { TOAST_CONTAINER_KEY, useToastContainerProvide } from './provide'
 import { Toast } from './Toast'
 
 export const ToastContainer = defineComponent({
@@ -18,10 +18,12 @@ export const ToastContainer = defineComponent({
       type: String,
       default: '',
     },
+    inDialog: Boolean,
   },
   setup(props, { slots }: { slots: ToastContainerSlots }) {
     const toasts = ref<ToastProps[]>([])
     const containerRef = ref<HTMLDivElement>()
+    const dialog = shallowRef<HTMLDialogElement | null>(null)
 
     function addToast(toast: ToastProps) {
       if (props.maxCount > 0 && toasts.value.length >= props.maxCount) {
@@ -67,7 +69,15 @@ export const ToastContainer = defineComponent({
       updateToast,
     }
 
-    useToastContainerProvide(expose)
+    if (props.inDialog) {
+      provide(TOAST_CONTAINER_KEY, expose)
+      onMounted(() => {
+        dialog.value = containerRef.value?.closest('dialog') ?? null
+      })
+    }
+    else {
+      useToastContainerProvide(expose)
+    }
 
     const positionClass = computed(() => {
       const positionMap: Record<NonNullable<ToastContainerProps['position']>, string> = {
@@ -81,9 +91,8 @@ export const ToastContainer = defineComponent({
       return positionMap[props.position ?? 'top-right']
     })
 
-    return () => (
-      <>
-        {slots.default?.()}
+    return () => {
+      const notifications = (
         <div
           ref={containerRef}
           class={`
@@ -102,7 +111,16 @@ export const ToastContainer = defineComponent({
             />
           ))}
         </div>
-      </>
-    )
+      )
+
+      return (
+        <>
+          {slots.default?.()}
+          {props.inDialog
+            ? <Teleport to={dialog.value ?? 'body'} disabled={!dialog.value}>{notifications}</Teleport>
+            : notifications}
+        </>
+      )
+    }
   },
 })

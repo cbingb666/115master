@@ -42,7 +42,7 @@ export default defineComponent({
     }, { flush: 'sync' })
     onBeforeUnmount(() => offlineTasksOpen.value = false)
 
-    async function create() {
+    async function create(notifySuccess: (message: string) => void) {
       if (creating.value)
         return
       const current = generation
@@ -51,7 +51,7 @@ export default defineComponent({
       creating.value = true
       let created = false
       try {
-        created = await action.cloudDownload(undefined, undefined, undefined, controller.signal)
+        created = await action.cloudDownload(undefined, undefined, undefined, controller.signal, notifySuccess)
       }
       finally {
         if (creation === controller)
@@ -76,7 +76,6 @@ export default defineComponent({
               mutation={tasks.mutation.value}
               busy={tasks.busy.value || creating.value}
               creating={creating.value}
-              notice={tasks.notice.value}
               onRefresh={tasks.refresh}
               onPage={tasks.goToPage}
               onCategory={tasks.setCategory}

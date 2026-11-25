@@ -5,6 +5,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, ref } from 'vue'
+import { ToastContainer } from '@/components/Toast'
 import CloudDownload from '../CloudDownload'
 import TorrentDownload from '../TorrentDownload'
 
@@ -60,10 +61,10 @@ async function mount(value = '') {
   apps.push(app)
   service.open({
     title: '离线下载',
-    content: () => h(CloudDownload, {
+    content: () => h(ToastContainer, { inDialog: true }, () => h(CloudDownload, {
       inputValue: input.value,
       onInput: value => input.value = value,
-    }),
+    })),
   })
   await vi.waitFor(() => expect(document.querySelector('dialog[open] textarea')).not.toBeNull())
   return document.querySelector<HTMLDialogElement>('dialog[open]')!
@@ -81,7 +82,6 @@ it('种子文件的全选和清空更新下载选择', async () => {
   const state: TorrentDownloadState = {
     filename: '旅行.torrent',
     phase: 'ready',
-    error: '',
     files: [{ path: '旅行/第一天.jpg', size: 1024, wanted: 1 }],
     selected: [0],
     savepath: '旅行',
@@ -104,7 +104,6 @@ it('种子文件入口打开原生选择，选中后移除种子才能再次选�
   const state: TorrentDownloadState = {
     filename: '',
     phase: 'idle',
-    error: '',
     files: [],
     selected: [],
     savepath: '',
@@ -155,12 +154,12 @@ it.each(['拒绝授权', '不支持剪贴板'])('读取失败时保留原内容�
     vi.stubGlobal('navigator', {})
   const dialog = await mount('https://example.com/original')
   button(dialog, '追加链接').click()
-  await vi.waitFor(() => expect(dialog.textContent).toContain('无法读取剪贴板，请在输入框内粘贴（⌘V / Ctrl+V）'))
+  await vi.waitFor(() => expect(dialog.querySelector('.ui-z-toast .alert-error')?.textContent).toBe('无法读取剪贴板，请手动粘贴'))
+  expect(dialog.querySelector('.app-cloud-download [role=alert]')).toBeNull()
   const textarea = dialog.querySelector('textarea')!
   expect(textarea.value).toBe('https://example.com/original')
   textarea.value = 'https://example.com/manual'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  await vi.waitFor(() => expect(dialog.textContent).not.toContain('无法读取剪贴板'))
   expect(textarea.value).toBe('https://example.com/manual')
 })
 
@@ -171,7 +170,7 @@ it.each([
   read.mockResolvedValue(text)
   const dialog = await mount('https://example.com/original')
   button(dialog, '追加链接').click()
-  await vi.waitFor(() => expect(dialog.textContent).toContain(message))
+  await vi.waitFor(() => expect(dialog.querySelector('.ui-z-toast .alert-error')?.textContent).toBe(message))
   expect(dialog.querySelector('textarea')!.value).toBe('https://example.com/original')
 })
 

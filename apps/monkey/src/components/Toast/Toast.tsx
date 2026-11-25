@@ -137,7 +137,7 @@ export const Toast = defineComponent({
     const currentIcon = computed(() => typeIconMap[props.type ?? 'info'])
 
     return () => (
-      <div class={toastClass.value}>
+      <div class={toastClass.value} role={props.type === 'error' || props.type === 'warning' ? 'alert' : 'status'}>
         <div class={['flex-none shrink-0', props.compact ? 'mr-2 size-4' : 'mr-3 size-7']}>
           {slots.icon
             ? slots.icon()
