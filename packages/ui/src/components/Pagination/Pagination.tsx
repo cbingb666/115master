@@ -60,11 +60,11 @@ function range(start: number, end: number) {
   return Array.from({ length: end - start + 1 }, (_, index) => start + index)
 }
 
-function chevron(next = false) {
+function chevron(next = false, size = 'size-4') {
   return (
     <svg
       aria-hidden="true"
-      class={['size-4 shrink-0', next && 'rotate-180']}
+      class={[size, 'shrink-0', next && 'rotate-180']}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -176,6 +176,8 @@ export const Pagination = defineComponent({
         throw new Error('Pagination requires a non-empty page size label when the selector is enabled.')
 
       const pageSummary = props.compact ? `${props.currentPage} / ${count.value}` : `${props.currentPage}/${count.value}`
+      const selectedPageSize = props.currentPageSize ?? pageSizes.value[0]
+      const formatPageSize = (size: number) => String(props.labels.pageSizeOption?.(size) ?? size)
       const jumpInput = (compact = false) => (
         <Input
           size={props.size}
@@ -189,6 +191,8 @@ export const Pagination = defineComponent({
             props.compact && 'ui-pagination__jump-forced',
           ]}
           aria-label={labels.jumpToPage}
+          title={labels.jumpToPage}
+          data-expanded={jump.value ? '' : undefined}
           placeholder={jumpFocused.value && !props.disabled ? '' : compact ? pageSummary : '…'}
           disabled={props.disabled}
           value={jump.value}
@@ -225,11 +229,11 @@ export const Pagination = defineComponent({
         <div
           class={[
             'ui-pagination inline-flex items-center leading-none font-medium whitespace-nowrap tabular-nums',
-            showPageSize && 'ui-pagination-with-size justify-center gap-2',
+            showPageSize && 'ui-pagination-with-size justify-center gap-1',
             small && 'ui-pagination-sm',
             solid && 'ui-pagination-solid',
-            small ? 'min-h-8 text-xs' : 'min-h-10 text-sm',
-            solid ? 'rounded-2xl bg-base-200 p-1' : small ? 'p-0' : 'p-1.5',
+            small ? 'min-h-8' : 'min-h-10',
+            solid ? 'rounded-full' : small ? 'p-0' : 'p-1.5',
           ]}
           style={{ '--ui-pagination-digits': String(count.value ?? props.currentPage).length }}
           data-ui-pagination=""
@@ -288,29 +292,34 @@ export const Pagination = defineComponent({
             </div>
           )}
           {showPageSize && (
-            <div class="flex shrink-0 items-center gap-2">
+            <div class="flex shrink-0 items-center gap-1">
               <span class="ui-pagination__divider" aria-hidden="true" />
-              <div class="relative inline-flex">
+              <div class="ui-pagination__size-control">
+                <span class="ui-pagination__size-label" aria-hidden="true">
+                  {selectedPageSize !== undefined ? formatPageSize(selectedPageSize) : ''}
+                </span>
+                <span class="ui-pagination__size-chevron ui-text-muted inline-flex items-center -rotate-90" aria-hidden="true">
+                  {chevron(false, 'size-3.5')}
+                </span>
                 <select
                   class="ui-pagination__size"
                   aria-label={props.labels.pageSize}
-                  value={props.currentPageSize}
+                  value={selectedPageSize}
                   disabled={props.disabled}
                   onChange={(event) => {
                     if (props.disabled || !(event.target instanceof HTMLSelectElement))
                       return
                     const size = Number(event.target.value)
-                    if (size !== props.currentPageSize && pageSizes.value.includes(size))
+                    if (size !== selectedPageSize && pageSizes.value.includes(size))
                       props.onCurrentPageSizeChange?.(size)
+                    const current = props.currentPageSize ?? pageSizes.value[0]
+                    event.target.value = current !== undefined ? String(current) : ''
                   }}
                 >
                   {pageSizes.value.map(size => (
-                    <option key={size} value={size}>{props.labels.pageSizeOption?.(size) ?? size}</option>
+                    <option key={size} value={size}>{formatPageSize(size)}</option>
                   ))}
                 </select>
-                <span class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 -rotate-90" aria-hidden="true">
-                  {chevron()}
-                </span>
               </div>
             </div>
           )}

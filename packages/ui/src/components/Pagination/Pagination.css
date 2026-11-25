@@ -2,39 +2,53 @@
   .ui-pagination {
     --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 10);
     --ui-pagination-control-radius: 9999px;
-    --ui-pagination-selected: color-mix(in oklab, var(--color-base-300) 85%, var(--color-base-content));
-    --ui-pagination-selected-hover: color-mix(in oklab, var(--color-base-300) 80%, var(--color-base-content));
-    --ui-pagination-selected-pressed: color-mix(in oklab, var(--color-base-300) 75%, var(--color-base-content));
-    --ui-pagination-hover: color-mix(in oklab, var(--color-base-content) 4%, transparent);
-    --ui-pagination-pressed: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+    --ui-pagination-font-size: 0.875rem;
+    --ui-pagination-selected: color-mix(in oklab, var(--color-primary) 14%, transparent);
+    --ui-pagination-selected-hover: color-mix(in oklab, var(--color-primary) 20%, transparent);
+    --ui-pagination-selected-pressed: color-mix(in oklab, var(--color-primary) 26%, transparent);
+    --ui-pagination-selected-color: color-mix(in oklab, var(--color-primary) 72%, var(--color-base-content));
+    --ui-pagination-hover: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+    --ui-pagination-pressed: color-mix(in oklab, var(--color-base-content) 13%, transparent);
+
+    font-size: var(--ui-pagination-font-size);
   }
 
   .ui-pagination-sm {
     --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 8);
+    --ui-pagination-font-size: 0.8125rem;
   }
 
   .ui-pagination-solid {
-    --ui-pagination-control-radius: 0.625rem;
+    padding: calc(0.25rem - var(--border, 1px));
+    border: var(--border, 1px) solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+    background-color: var(--color-base-200);
+    box-shadow: 0 1px 3px oklch(0% 0 0 / 0.06);
   }
 
   .ui-pagination__button,
   .ui-pagination__jump,
-  .ui-pagination__size {
+  .ui-pagination__size-control {
     border: 0;
     border-radius: var(--ui-pagination-control-radius);
     background-color: transparent;
     box-shadow: none;
   }
 
-  .ui-pagination__button {
+  .ui-pagination .ui-pagination__button {
     width: auto;
     min-width: var(--ui-pagination-control-size);
     padding-inline: 0.5rem;
+    font-size: var(--ui-pagination-font-size);
     font-weight: 500;
+    transition:
+      background-color 150ms var(--ui-ease-standard),
+      color 150ms var(--ui-ease-standard),
+      box-shadow 150ms var(--ui-ease-standard);
   }
 
   .ui-pagination__button[aria-current='page'] {
     background-color: var(--ui-pagination-selected);
+    color: var(--ui-pagination-selected-color);
     font-weight: 600;
   }
 
@@ -44,12 +58,43 @@
   }
 
   .ui-pagination__jump {
-    width: max(calc(var(--ui-pagination-control-size) * 2), calc(var(--ui-pagination-digits) * 1ch + 1.5rem));
+    --ui-field-font-size: var(--ui-pagination-font-size);
+
     flex-shrink: 0;
-    border-radius: 9999px;
     padding-inline: 0.75rem;
+    font-size: var(--ui-pagination-font-size);
     text-align: center;
     outline: none;
+    transition:
+      width 180ms var(--ui-ease-move),
+      padding-inline 180ms var(--ui-ease-move),
+      background-color 150ms var(--ui-ease-standard),
+      color 150ms var(--ui-ease-standard),
+      box-shadow 150ms var(--ui-ease-standard);
+  }
+
+  .ui-pagination__jump:not(.ui-pagination__jump-mobile, .ui-pagination__jump-forced) {
+    width: var(--ui-pagination-control-size);
+    padding-inline: 0.25rem;
+  }
+
+  .ui-pagination__jump:not(.ui-pagination__jump-mobile, .ui-pagination__jump-forced) > input::placeholder {
+    color: var(--ui-content-muted);
+  }
+
+  .ui-pagination__jump:not(.ui-pagination__jump-mobile, .ui-pagination__jump-forced):is(
+      :focus-within,
+      :has(> input[data-expanded])
+    ) {
+    width: max(calc(var(--ui-pagination-control-size) * 1.875), calc(var(--ui-pagination-digits) * 1ch + 1.5rem));
+    padding-inline: 0.5rem;
+    background-color: var(--color-base-100);
+  }
+
+  .ui-pagination__jump:not(.ui-pagination__jump-mobile, .ui-pagination__jump-forced, :focus-within):has(
+      > input[data-expanded]
+    ) {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-base-content) 14%, transparent);
   }
 
   .ui-pagination__jump-mobile {
@@ -63,22 +108,40 @@
     box-shadow: inset 0 0 0 var(--border) var(--ui-field-border);
   }
 
-  .ui-pagination__jump:focus-within,
-  .ui-pagination__size:is(:focus, :open) {
+  .ui-pagination__jump:is(.ui-pagination__jump-mobile, .ui-pagination__jump-forced):focus-within {
     background-color: var(--ui-pagination-hover);
-    outline: 2px solid currentColor;
-    outline-offset: -2px;
+  }
+
+  .ui-pagination__jump:focus-within,
+  .ui-pagination__size-control:has(> .ui-pagination__size:is(:focus, :open)) {
+    outline: 1.5px solid var(--color-primary);
+    outline-offset: -1.5px;
+  }
+
+  .ui-pagination__size-control:has(> .ui-pagination__size:is(:focus, :open)) {
+    background-color: var(--ui-pagination-hover);
   }
 
   .ui-pagination__jump > input {
-    caret-color: currentColor;
+    caret-color: var(--color-primary);
   }
 
   @media (hover: hover) {
     .ui-pagination__button:enabled:hover,
-    .ui-pagination__jump:not(:has(> input:disabled)):hover,
-    .ui-pagination__size:enabled:hover {
+    .ui-pagination__jump:is(.ui-pagination__jump-mobile, .ui-pagination__jump-forced):not(:has(> input:disabled)):hover,
+    .ui-pagination__size-control:has(> .ui-pagination__size:enabled):hover {
       background-color: var(--ui-pagination-hover);
+    }
+
+    .ui-pagination__jump:not(
+        .ui-pagination__jump-mobile,
+        .ui-pagination__jump-forced,
+        :focus-within,
+        :has(> input:disabled),
+        :has(> input[data-expanded])
+      ):hover {
+      background-color: var(--ui-pagination-hover);
+      box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-base-content) 14%, transparent);
     }
 
     .ui-pagination__button[aria-current='page']:enabled:hover {
@@ -86,7 +149,8 @@
     }
   }
 
-  .ui-pagination__button:enabled:active {
+  .ui-pagination__button:enabled:active,
+  .ui-pagination__size-control:has(> .ui-pagination__size:enabled):active {
     background-color: var(--ui-pagination-pressed);
   }
 
@@ -98,18 +162,52 @@
     width: 1px;
     height: calc(var(--ui-pagination-control-size) / 2);
     flex-shrink: 0;
-    background-color: var(--ui-field-border);
+    margin-inline: 0.125rem;
+    background-color: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  }
+
+  .ui-pagination__size-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: var(--ui-pagination-control-size);
+    padding-inline: 0.625rem;
+    font-size: var(--ui-pagination-font-size);
+    cursor: pointer;
+    transition:
+      background-color 150ms var(--ui-ease-standard),
+      color 150ms var(--ui-ease-standard),
+      box-shadow 150ms var(--ui-ease-standard);
+  }
+
+  .ui-pagination__size-control:has(> .ui-pagination__size:disabled) {
+    color: var(--ui-content-muted);
+    cursor: not-allowed;
+  }
+
+  .ui-pagination__size-control:has(> .ui-pagination__size:disabled) .ui-pagination__size-chevron {
+    color: inherit;
   }
 
   .ui-pagination__size {
-    /* Style the closed control while retaining the native option menu. */
+    /* Overlay the native select to hug the selected label while retaining the platform menu. */
     appearance: none;
-    height: var(--ui-pagination-control-size);
-    padding-inline: 0.5rem 1.75rem;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background-color: transparent;
     color: inherit;
     font: inherit;
+    opacity: 0;
     cursor: pointer;
-    outline-offset: -2px;
+  }
+
+  .ui-pagination__size:disabled {
+    cursor: not-allowed;
   }
 
   .ui-pagination__size option {
@@ -120,21 +218,27 @@
   @media (width < 40rem) {
     .ui-pagination-with-size {
       --ui-pagination-control-size: calc(var(--size-field, 0.25rem) * 8);
+      --ui-pagination-font-size: 0.75rem;
     }
 
     .ui-pagination-with-size .ui-pagination__compact {
       gap: 0;
     }
 
-    .ui-pagination-with-size :is(.ui-pagination__button, .ui-pagination__jump, .ui-pagination__size) {
+    .ui-pagination-with-size :is(.ui-pagination__button, .ui-pagination__jump, .ui-pagination__size-control) {
       height: var(--ui-pagination-control-size);
       min-height: var(--ui-pagination-control-size);
-      font-size: 0.75rem;
     }
 
     .ui-pagination-with-size .ui-pagination__jump-mobile {
       width: max(3rem, calc((var(--ui-pagination-digits) * 2 + 1) * 1ch + 1rem));
       padding-inline: 0.5rem;
+    }
+  }
+
+  @variant motion-reduce {
+    .ui-pagination :is(.ui-pagination__button, .ui-pagination__jump, .ui-pagination__size-control) {
+      transition: none;
     }
   }
 
@@ -149,8 +253,26 @@
       color: HighlightText;
     }
 
+    .ui-pagination__size-label,
+    .ui-pagination__size-chevron {
+      display: none;
+    }
+
+    .ui-pagination__size-control {
+      padding-inline: 0;
+    }
+
+    .ui-pagination__size {
+      position: static;
+      width: auto;
+      height: var(--ui-pagination-control-size);
+      padding-inline: 0.5rem;
+      appearance: auto;
+      opacity: 1;
+    }
+
     .ui-pagination__jump:focus-within,
-    .ui-pagination__size:focus {
+    .ui-pagination__size-control:has(> .ui-pagination__size:focus) {
       outline-color: Highlight;
     }
   }

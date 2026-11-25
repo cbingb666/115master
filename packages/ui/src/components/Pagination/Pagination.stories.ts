@@ -72,6 +72,38 @@ export const SolidSmall = Solid.extend({
   args: { size: 'sm', currentPage: 1, total: 1230 },
 })
 
+export const SolidSmallWithPageSize = SolidSmall.extend({
+  name: '紧凑实心工具栏与每页数量',
+  args: {
+    pageSizeOptions: [30, 50, 100, 1000],
+    onCurrentPageSizeChange: fn(),
+  },
+  render: args => ({
+    components: { Pagination },
+    setup() {
+      const page = ref(args.currentPage ?? 1)
+      const size = ref(args.currentPageSize ?? 30)
+      function changeSize(value: number) {
+        size.value = value
+        page.value = 1
+        args.onCurrentPageSizeChange?.(value)
+      }
+      return { args, page, size, changeSize }
+    },
+    template: `
+      <div class="flex min-h-48 items-center justify-center bg-base-100 p-6">
+        <Pagination
+          v-bind="args"
+          :current-page="page"
+          :current-page-size="size"
+          :on-current-page-change="value => page = value"
+          :on-current-page-size-change="changeSize"
+        />
+      </div>
+    `,
+  }),
+})
+
 SolidSmall.test('keeps compact controls inset within the solid surface', async ({ canvasElement }) => {
   const { page } = await import('vitest/browser')
   const viewport = { width: window.innerWidth, height: window.innerHeight }
@@ -94,6 +126,7 @@ SolidSmall.test('keeps compact controls inset within the solid surface', async (
         await expect(jump).toHaveAttribute('placeholder', '1/41')
 
       const bounds = surface.getBoundingClientRect()
+      await expect(bounds.height).toBe(40)
       const controls = [...canvas.getAllByRole('button'), jump]
       await Promise.all(controls.map(async (control) => {
         const rect = control.getBoundingClientRect()
@@ -265,6 +298,46 @@ Behavior.test('filters letters and ignores invalid jump destinations', async ({ 
   }
 })
 
+Behavior.test('expands the desktop inline jump input on focus and collapses on blur', async ({ canvasElement }) => {
+  const { page } = await import('vitest/browser')
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const canvas = within(canvasElement)
+
+  try {
+    await page.viewport(1280, 800)
+    const current = canvas.getByRole('button', { current: 'page' })
+    const jump = canvas.getByRole('textbox', { name: 'Jump to page' })
+    const jumpField = jump.parentElement
+
+    if (!jumpField)
+      throw new Error('Jump input did not render inside its field container')
+
+    const buttonWidth = current.getBoundingClientRect().width
+    const idleWidth = jumpField.getBoundingClientRect().width
+    await expect(Math.abs(idleWidth - buttonWidth)).toBeLessThanOrEqual(1)
+
+    await userEvent.click(jump)
+    await waitFor(() => {
+      expect(jumpField.getBoundingClientRect().width).toBeGreaterThan(idleWidth + 16)
+    })
+
+    await userEvent.tab()
+    await waitFor(() => {
+      expect(Math.abs(jumpField.getBoundingClientRect().width - idleWidth)).toBeLessThanOrEqual(1)
+    })
+
+    await userEvent.click(jump)
+    await userEvent.type(jump, '9')
+    await userEvent.tab()
+    await waitFor(() => {
+      expect(jumpField.getBoundingClientRect().width).toBeGreaterThan(idleWidth + 16)
+    })
+  }
+  finally {
+    await page.viewport(viewport.width, viewport.height)
+  }
+})
+
 export const PageSize = meta.story({
   name: '每页数量',
   args: { pageSizeOptions: [30, 50, 100, 200, 500, 1000] },
@@ -297,14 +370,27 @@ export const PageSize = meta.story({
 PageSize.test('changes page size and keeps the selector available for a single page', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
   const select = canvas.getByRole('combobox', { name: 'Items per page' })
+  const label = canvasElement.querySelector<HTMLElement>('.ui-pagination__size-label')
+  const forcedColors = window.matchMedia('(forced-colors: active)').matches
+  const initialWidth = select.getBoundingClientRect().width
+  await expect(label).toHaveTextContent('30 / page')
   select.focus()
   await expect(select).toHaveFocus()
   await userEvent.selectOptions(select, '100')
   await expect(select).toHaveValue('100')
+  await expect(label).toHaveTextContent('100 / page')
   await expect(canvas.getByRole('button', { name: 'Previous page' })).toBeDisabled()
   await expect(canvas.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  await userEvent.selectOptions(select, '1000')
+  await expect(select).toHaveValue('1000')
+  await expect(label).toHaveTextContent('1000 / page')
+  if (!forcedColors)
+    await expect(select.getBoundingClientRect().width).toBeGreaterThan(initialWidth)
   await userEvent.selectOptions(select, '30')
+  await expect(label).toHaveTextContent('30 / page')
   await expect(canvas.getByRole('button', { name: 'Next page' })).toBeEnabled()
+  if (!forcedColors)
+    await expect(Math.abs(select.getBoundingClientRect().width - initialWidth)).toBeLessThanOrEqual(1)
   const bounds = select.getBoundingClientRect()
   await expect(bounds.left).toBeGreaterThanOrEqual(0)
   await expect(bounds.right).toBeLessThanOrEqual(window.innerWidth)
