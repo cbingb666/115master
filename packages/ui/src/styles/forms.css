@@ -50,14 +50,35 @@
     }
   }
 
+  .toggle {
+    background-color: var(--ui-field-surface);
+  }
+
+  .toggle:checked {
+    background-color: color-mix(in oklab, var(--input-color) 18%, var(--ui-field-surface));
+  }
+
+  .range {
+    --range-bg: color-mix(in oklab, var(--color-primary) 30%, transparent);
+  }
+
+  .range-xs {
+    --range-thumb-size: calc(var(--size-selector, 0.25rem) * 3);
+    --range-p: 0rem;
+  }
+
   @variant motion-reduce {
-    .select:not(.select-ghost) {
+    .select:not(.select-ghost),
+    .toggle,
+    .toggle::before {
       transition: none;
     }
   }
 
   @media (forced-colors: active) {
-    .select:not(.select-ghost):focus {
+    .select:not(.select-ghost):focus,
+    .toggle:focus-visible,
+    .range:focus-visible {
       outline-color: Highlight;
     }
   }

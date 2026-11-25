@@ -12,5 +12,6 @@
 @import './ResponsiveMenu/ResponsiveMenu.css';
 @import './ResponsivePanel/ResponsivePanel.css';
 @import './Scrollbar/Scrollbar.css';
+@import './SegmentedControl/SegmentedControl.css';
 @import './Tooltip/Tooltip.css';
 @import './Watermark/Watermark.css';

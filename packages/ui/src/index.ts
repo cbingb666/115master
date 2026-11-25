@@ -150,6 +150,23 @@ export type {
 } from './components/ResponsivePanel/ResponsivePanel'
 export { scrollbar } from './components/Scrollbar/Scrollbar'
 export type { ScrollbarSize } from './components/Scrollbar/Scrollbar'
+export { SegmentedControl } from './components/SegmentedControl/SegmentedControl'
+export type {
+  SegmentedControlOption,
+  SegmentedControlOptionSlotProps,
+  SegmentedControlProps,
+  SegmentedControlSize,
+  SegmentedControlSlots,
+} from './components/SegmentedControl/SegmentedControl'
+export { Select } from './components/Select/Select'
+export type {
+  SelectHandle,
+  SelectOption,
+  SelectProps,
+  SelectSize,
+  SelectSlots,
+  SelectVariant,
+} from './components/Select/Select'
 export { SelectionHeader } from './components/SelectionHeader/SelectionHeader'
 export type { SelectionHeaderProps } from './components/SelectionHeader/SelectionHeader'
 export { StatusFeedback } from './components/StatusFeedback/StatusFeedback'
@@ -158,6 +175,8 @@ export type {
   StatusFeedbackSize,
   StatusFeedbackStatus,
 } from './components/StatusFeedback/StatusFeedback'
+export { Switch } from './components/Switch/Switch'
+export type { SwitchHandle, SwitchProps, SwitchSize } from './components/Switch/Switch'
 export { Textarea } from './components/Textarea/Textarea'
 export type { TextareaHandle, TextareaProps, TextareaSize } from './components/Textarea/Textarea'
 export { Tooltip } from './components/Tooltip/Tooltip'
