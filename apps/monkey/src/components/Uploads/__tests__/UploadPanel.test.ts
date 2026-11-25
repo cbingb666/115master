@@ -433,3 +433,45 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
   expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
   expect(host.querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
 })
+
+it.each([
+  { status: 'uploading', label: '上传中', tone: 'primary', tag: 'SPAN' },
+  { status: 'completed', instant: true, label: '已完成 · 秒传', tone: 'success', tag: 'SPAN' },
+  { status: 'completed', label: '已完成', tone: 'success', tag: 'SPAN' },
+  { status: 'needs-permission', label: '等待授权', tone: 'warning', tag: 'SPAN' },
+  { status: 'failed', label: '失败', tone: 'error', tag: 'BUTTON' },
+  { status: 'paused', label: '已暂停', tone: 'neutral', tag: 'SPAN' },
+  { status: 'cancelled', label: '已取消', tone: 'neutral', tag: 'SPAN' },
+] as const)('renders $label with a unified $tone status badge', async ({ status, instant, label, tone, tag }) => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const task: UploadTask = {
+    id: status,
+    batch: status,
+    name: `${status}.txt`,
+    path: `${status}.txt`,
+    target: '0',
+    size: 16,
+    directory: false,
+    status,
+    instant,
+    completed: status === 'completed' ? 16 : 0,
+    speed: 0,
+  }
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: [task] })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const badge = host.querySelector<HTMLElement>('article [data-task-status-tone]')
+  expect(badge?.textContent?.trim()).toBe(label)
+  expect(badge?.dataset.taskStatusTone).toBe(tone)
+  expect(badge?.tagName).toBe(tag)
+})

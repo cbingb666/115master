@@ -1,5 +1,6 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
+import type { TaskStatusTone } from '@/components/TaskStatusBadge'
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
 import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
@@ -8,6 +9,7 @@ import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
 import FileName from '@/components/FileName'
+import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
@@ -295,8 +297,21 @@ const UploadPanel = defineComponent({
       return { title: '重试', icon: I.RESTART, run: () => emit('retry', task.id) }
     }
 
+    function statusTone(task: UploadTask): TaskStatusTone {
+      if (task.status === 'failed')
+        return 'error'
+      if (active(task))
+        return 'primary'
+      if (task.status === 'completed')
+        return 'success'
+      if (task.status === 'needs-file' || task.status === 'needs-permission')
+        return 'warning'
+      return 'neutral'
+    }
+
     function taskActions(task: UploadTask, action: ReturnType<typeof quickAction>) {
       const canManage = !finished(task) && (!task.uncertain || !active(task))
+      const failed = task.status === 'failed'
       return (
         <div class={['flex shrink-0 items-center gap-1 text-xs', canManage && '-mr-2']}>
           {action?.icon && (
@@ -306,13 +321,14 @@ const UploadPanel = defineComponent({
               </Button>
             </Tooltip>
           )}
-          {task.status === 'failed'
-            ? (
-                <button type="button" class="ui-text-error bg-error/10 hover:bg-error/15 focus-visible:outline-primary inline-flex min-h-6 cursor-pointer items-center rounded-md px-1.5 font-medium transition-colors" aria-haspopup="dialog" aria-expanded={overlay.value?.kind === 'failure' && overlay.value.taskId === task.id} onClick={event => toggleOverlay('failure', task, event)}>
-                  {task.uncertain ? label(task) : '失败'}
-                </button>
-              )
-            : <span class={active(task) ? 'text-primary font-medium' : 'ui-text-muted'}>{label(task)}</span>}
+          <TaskStatusBadge
+            tone={statusTone(task)}
+            aria-haspopup={failed ? 'dialog' : undefined}
+            aria-expanded={failed ? overlay.value?.kind === 'failure' && overlay.value.taskId === task.id : undefined}
+            onClick={failed ? event => toggleOverlay('failure', task, event) : undefined}
+          >
+            {failed && !task.uncertain ? '失败' : label(task)}
+          </TaskStatusBadge>
           {canManage && (
             <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={overlay.value?.kind === 'menu' && overlay.value.taskId === task.id} onClick={event => toggleOverlay('menu', task, event)}>
               <Icon name={I.MORE} size="sm" aria-hidden="true" />

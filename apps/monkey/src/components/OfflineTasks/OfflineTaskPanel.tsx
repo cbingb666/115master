@@ -1,11 +1,13 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
+import type { TaskStatusTone } from '@/components/TaskStatusBadge'
 import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import { listRowBackground } from '@/components/FileItem/appearance'
+import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { PAGINATION_LABELS } from '@/constants'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
@@ -37,6 +39,16 @@ function label(task: OfflineTask, state: ReturnType<typeof category>) {
   if (state === 'completed')
     return '完成'
   return task.status === 4 ? '寻找资源' : '下载中'
+}
+
+function statusTone(state: ReturnType<typeof category>): TaskStatusTone {
+  if (state === 'failed')
+    return 'error'
+  if (state === 'active')
+    return 'primary'
+  if (state === 'completed')
+    return 'success'
+  return 'warning'
 }
 
 function failureReason(task: OfflineTask) {
@@ -269,17 +281,12 @@ const OfflineTaskPanel = defineComponent({
                   </Button>
                 </Tooltip>
               )}
-              {state === 'failed'
-                ? (
-                    <button
-                      type="button"
-                      class="ui-text-error bg-error/10 hover:bg-error/15 focus-visible:outline-primary inline-flex min-h-6 cursor-pointer items-center rounded-md px-1.5 font-medium whitespace-nowrap transition-colors"
-                      onClick={() => toast.error(failureReason(task) || '未提供失败原因')}
-                    >
-                      失败
-                    </button>
-                  )
-                : <span class={['whitespace-nowrap', state === 'active' ? 'text-primary font-medium' : 'ui-text-muted']}>{label(task, state)}</span>}
+              <TaskStatusBadge
+                tone={statusTone(state)}
+                onClick={state === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
+              >
+                {label(task, state)}
+              </TaskStatusBadge>
               <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
                 <Icon name={I.MORE} size="sm" aria-hidden="true" />
               </Button>

@@ -199,15 +199,18 @@ it.each([
 })
 
 it.each([
-  { status: 1, move: 0, displayStatus: 'downloading', message: '下载中' },
-  { status: 2, move: 1, displayStatus: 'finished', message: '完成' },
-  { status: 2, move: 2, displayStatus: 'finished', message: '部分转存' },
-  { status: -1, move: 0, displayStatus: 'failed', message: '失败' },
-])('shows $message with a non-interactive task name and a separate action menu', ({ status, move, displayStatus, message }) => {
+  { status: 1, move: 0, displayStatus: 'downloading', message: '下载中', tone: 'primary', tag: 'SPAN' },
+  { status: 2, move: 1, displayStatus: 'finished', message: '完成', tone: 'success', tag: 'SPAN' },
+  { status: 2, move: 2, displayStatus: 'finished', message: '部分转存', tone: 'warning', tag: 'SPAN' },
+  { status: -1, move: 0, displayStatus: 'failed', message: '失败', tone: 'error', tag: 'BUTTON' },
+])('shows $message with a unified $tone status badge and a separate action menu', ({ status, move, displayStatus, message, tone, tag }) => {
   const row = mountTask({ ...sampleTask, status, move, displayStatus }, 'all')
+  const badge = row?.querySelector<HTMLElement>('[data-task-status-tone]')
 
   expect(row?.textContent).toContain('演示文件.txt')
-  expect(row?.textContent).toContain(message)
+  expect(badge?.textContent?.trim()).toBe(message)
+  expect(badge?.dataset.taskStatusTone).toBe(tone)
+  expect(badge?.tagName).toBe(tag)
   expect(row?.querySelector('button[aria-label="演示文件.txt"]')).toBeNull()
   expect(row?.querySelector('button[aria-label="更多操作：演示文件.txt"]')).not.toBeNull()
 })
