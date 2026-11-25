@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button, scrollbar, useReducedMotion } from '@115master/ui'
+import { Button, Pill, scrollbar, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
@@ -9,6 +9,8 @@ import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { I, Icon } from '@/icons'
 import PlaylistItem from './item'
 import './index.css'
+
+const FADE_SCROLL_DISTANCE = 16
 
 const Playlist = defineComponent({
   name: 'Playlist',
@@ -34,7 +36,13 @@ const Playlist = defineComponent({
     const reducedMotion = useReducedMotion()
     let smoothTarget: string | undefined
     const margin = shallowRef(0)
+    const fadeOpacity = shallowRef(0)
     const items = computed(() => props.playlist.state?.data ?? [])
+    const currentIndex = computed(() => (
+      props.pickCode
+        ? items.value.findIndex(item => item.pc === props.pickCode)
+        : -1
+    ))
     const list = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
       count: items.value.length,
       getScrollElement: () => content.value ?? null,
@@ -50,8 +58,18 @@ const Playlist = defineComponent({
       margin.value = content.value ? Number.parseFloat(getComputedStyle(content.value).paddingTop) || 0 : 0
     }
 
-    watch(content, updateMargin, { flush: 'post' })
-    useResizeObserver(content, updateMargin)
+    function updateScrollFade() {
+      const scrollTop = content.value?.scrollTop ?? 0
+      fadeOpacity.value = Math.min(1, Math.max(0, scrollTop / FADE_SCROLL_DISTANCE))
+    }
+
+    function syncScrollMetrics() {
+      updateMargin()
+      updateScrollFade()
+    }
+
+    watch(content, syncScrollMetrics, { flush: 'post' })
+    useResizeObserver(content, syncScrollMetrics)
     useEventListener(content, ['scrollend', 'wheel', 'touchstart', 'pointerdown', 'keydown'], () => smoothTarget = undefined)
     watch(reducedMotion, (reduced) => {
       if (!reduced || smoothTarget === undefined)
@@ -62,7 +80,6 @@ const Playlist = defineComponent({
         list.value.scrollToIndex(index, { behavior: 'auto', align: 'center' })
     }, { flush: 'sync' })
 
-    /** 点击播放 */
     function play(item: Share.Entity.FilesItem) {
       if (item.pc === props.pickCode)
         return
@@ -73,7 +90,7 @@ const Playlist = defineComponent({
     /** 按数据索引定位，目标项可能尚未挂载。 */
     async function scroll(withAnimation = true) {
       await nextTick()
-      const index = items.value.findIndex(item => item.pc === props.pickCode)
+      const index = currentIndex.value
       if (index < 0 || !content.value)
         return
       const smooth = withAnimation && !reducedMotion.value
@@ -88,7 +105,7 @@ const Playlist = defineComponent({
     watch(
       () => props.playlist.isReady && !props.playlist.isLoading
         && visible.value
-        && props.playlist.state?.data.some(item => item.pc === props.pickCode)
+        && currentIndex.value >= 0
         ? props.pickCode
         : undefined,
       (current, previous) => {
@@ -101,7 +118,7 @@ const Playlist = defineComponent({
     function body() {
       if (props.playlist.error) {
         return (
-          <div class="flex h-[calc(100%-var(--app-playlist-header-height))] h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[var(--app-playlist-header-height)] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
             <ErrorStatusFeedback
               error={props.playlist.error}
               title="播放列表错误"
@@ -113,75 +130,88 @@ const Playlist = defineComponent({
 
       if (props.playlist.isLoading || !props.playlist.isReady) {
         return (
-          <div class="flex h-[calc(100%-var(--app-playlist-header-height))] h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[var(--app-playlist-header-height)] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4">
             <div class="skeleton h-24 w-full rounded-lg" />
           </div>
         )
       }
 
       return (
-        <div
-          ref={content}
-          role="region"
-          aria-label="播放列表内容"
-          tabindex={0}
-          class={[
-            scrollbar(),
-            'flex h-full flex-col gap-5 overflow-y-auto px-(--app-playlist-space) pt-[calc(var(--app-playlist-header-height)-var(--app-playlist-reveal))] [--ui-scrollbar-track-inset-start:var(--app-playlist-header-height)]',
-          ]}
-        >
-          <div class="relative shrink-0" style={{ height: `${list.value.getTotalSize()}px` }}>
-            {list.value.getVirtualItems().map(row => (
-              <div
-                key={String(row.key)}
-                ref={element => list.value.measureElement(element as HTMLElement | null)}
-                data-index={row.index}
-                class="absolute top-0 left-0 w-full"
-                style={{ transform: `translateY(${row.start - margin.value}px)` }}
-              >
-                <PlaylistItem
-                  item={items.value[row.index]!}
-                  active={items.value[row.index]!.pc === props.pickCode}
-                  onPlay={play}
-                />
-              </div>
-            ))}
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <div
+            aria-hidden="true"
+            data-app-playlist-fade=""
+            class="app-playlist__fade ui-z-raised pointer-events-none absolute inset-x-0 top-0"
+            style={{ opacity: fadeOpacity.value }}
+          />
+          <div
+            ref={content}
+            role="region"
+            aria-label="播放列表内容"
+            tabindex={0}
+            class={[
+              scrollbar(),
+              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4',
+            ]}
+            onScroll={updateScrollFade}
+          >
+            <div class="relative shrink-0" style={{ height: `${list.value.getTotalSize()}px` }}>
+              {list.value.getVirtualItems().map(row => (
+                <div
+                  key={String(row.key)}
+                  ref={element => list.value.measureElement(element as HTMLElement | null)}
+                  data-index={row.index}
+                  class="absolute top-0 left-0 w-full"
+                  style={{ transform: `translateY(${row.start - margin.value}px)` }}
+                >
+                  <PlaylistItem
+                    item={items.value[row.index]!}
+                    active={items.value[row.index]!.pc === props.pickCode}
+                    onPlay={play}
+                  />
+                </div>
+              ))}
+            </div>
+            <div class="divider text-base-content/30 mx-auto w-1/3" />
           </div>
-          <div class="divider text-base-content/30 mx-auto w-1/3" />
         </div>
       )
     }
 
     return () => {
-      const count = props.playlist.state?.data.length ?? 0
+      const count = items.value.length
 
       return (
-        <div class="app-playlist text-base-content relative box-border flex h-full flex-col">
-          <div
-            data-app-playlist-header
-            class="app-playlist__header ui-z-raised text-base-content absolute inset-x-0 top-0 flex h-(--app-playlist-header-height) flex-shrink-0 items-center justify-between px-(--app-playlist-space) pt-[var(--app-playlist-handle-space,0rem)]"
+        <div class="app-playlist text-base-content relative box-border flex h-full min-h-0 flex-col">
+          <header
+            data-app-playlist-header=""
+            class="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(var(--app-playlist-handle-space,0rem)+var(--spacing)*1)] pb-3 sm:pt-6.5 sm:pb-3.5"
           >
-            <div class="flex items-center gap-2 text-base font-medium tracking-tight">
-              <Icon name={I.PLAYLIST} class="size-5" />
-              播放列表
+            <div class="flex min-w-0 items-center gap-2">
+              <h2 class="truncate text-lg leading-6 font-semibold tracking-tight">播放列表</h2>
               {count > 0 && (
-                <span class="ui-text-muted text-sm tracking-wide">
-                  (
-                  {count}
-                  )
-                </span>
+                <Pill
+                  variant="soft"
+                  size="xs"
+                  class="ui-text-muted shrink-0 font-medium tabular-nums"
+                  aria-label={currentIndex.value >= 0 ? `第 ${currentIndex.value + 1} 项，共 ${count} 项` : `共 ${count} 项`}
+                >
+                  {currentIndex.value >= 0 ? `${currentIndex.value + 1} / ${count}` : count}
+                </Pill>
               )}
             </div>
             <Button
               variant="ghost"
               shape="circle"
+              size="sm"
+              class="ui-text-muted hover:text-base-content -me-1.5 shrink-0"
               aria-label="关闭播放列表"
               title="关闭播放列表"
               onClick={() => emit('close')}
             >
-              <Icon name={I.CLOSE} class="size-5" />
+              <Icon name={I.CLOSE} size="md" aria-hidden="true" />
             </Button>
-          </div>
+          </header>
 
           {body()}
         </div>

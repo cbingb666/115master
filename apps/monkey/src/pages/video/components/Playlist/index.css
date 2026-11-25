@@ -1,38 +1,12 @@
 @layer components {
-  .app-playlist {
-    --app-playlist-space: calc(var(--spacing) * 4);
-    --app-playlist-header-height: calc(var(--spacing) * 12 + var(--app-playlist-handle-space, 0rem));
-    --app-playlist-cover-width: calc(var(--spacing) * 40);
-    --app-playlist-reveal: calc(var(--spacing) * 3);
-    --app-playlist-bg: var(--ui-surface-bg, var(--color-base-100));
-    --app-playlist-cover-end: calc(var(--app-playlist-space) + var(--app-playlist-cover-width));
-  }
-
-  @media (width >= 40rem) {
-    .app-playlist {
-      --app-playlist-cover-width: calc(var(--spacing) * 50);
-    }
-  }
-
-  .app-playlist__header::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: var(--ui-z-under);
-    pointer-events: none;
-    background:
-      linear-gradient(var(--app-playlist-bg), var(--app-playlist-bg)) var(--app-playlist-cover-end) 0 /
-        calc(100% - var(--app-playlist-cover-end)) 100% no-repeat,
-      linear-gradient(
-          to bottom,
-          var(--app-playlist-bg) 0,
-          var(--app-playlist-bg) calc(100% - var(--app-playlist-reveal)),
-          transparent 100%
-        )
-        0 0 / 100% 100% no-repeat;
-  }
-
-  .app-playlist [data-index='0'] .app-playlist__item-meta {
-    padding-top: var(--app-playlist-reveal);
+  .app-playlist__fade {
+    height: 1.5rem;
+    background: linear-gradient(
+      to bottom,
+      var(--ui-surface-bg, var(--color-base-100)) 0%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 78%, transparent) 38%,
+      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 30%, transparent) 72%,
+      transparent 100%
+    );
   }
 }
