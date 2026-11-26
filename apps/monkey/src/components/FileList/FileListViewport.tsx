@@ -102,7 +102,7 @@ const FileListViewport = defineComponent({
 
     const options = computed(() => ({
       count: rows.value.length,
-      estimateSize: () => props.viewType === 'list' ? (width.value >= 672 ? 56 : 64) : 320,
+      estimateSize: () => props.viewType === 'list' ? 64 : 320,
       gap: gap.value,
       getItemKey: key,
       overscan: props.viewType === 'list' ? 8 : 3,

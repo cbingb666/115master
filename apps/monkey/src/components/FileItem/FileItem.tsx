@@ -340,7 +340,6 @@ const FileItem = defineComponent({
             class={[
               appearance,
               attrs.class,
-              props.viewType === 'list' && !props.search && !isVideo.value && !hasImagePreview.value && '@min-[42rem]/files:pointer-fine:[--file-thumbnail-size:2.5rem]',
               props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-action]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-action]]:bottom-0',
               props.search && 'file-search-item',
             ]}

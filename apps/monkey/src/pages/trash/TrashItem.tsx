@@ -228,7 +228,6 @@ export default defineComponent({
         class={[
           appearance,
           attrs.class,
-          props.view === 'list' && !props.item.u && '@min-[42rem]/files:pointer-fine:[--file-thumbnail-size:2.5rem]',
           unavailable.value && 'opacity-60',
         ]}
         data-checked={props.selected}
