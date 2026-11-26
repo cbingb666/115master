@@ -87,7 +87,6 @@ export const Content = meta.story({
         </Pill>
         <Pill as="div">
           <span>3 items</span>
-          <span aria-hidden="true">·</span>
           <span>selected</span>
         </Pill>
       </section>

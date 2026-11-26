@@ -23,7 +23,7 @@ export const Materials = meta.story({
       <main class="min-h-screen bg-base-100 p-8 text-base-content max-md:p-4">
         <div class="mx-auto grid max-w-6xl gap-6">
           <header class="grid gap-3 rounded-xl bg-base-200 p-6">
-            <p class="m-0 text-xs font-bold uppercase tracking-wider ui-text-muted">Foundations · Surface</p>
+            <p class="m-0 text-xs font-bold uppercase tracking-wider ui-text-muted">Foundations Surface</p>
             <h1 class="m-0 text-3xl">Opaque surfaces by context</h1>
             <p class="m-0">背景不透明，下方内容不会透出来。</p>
           </header>

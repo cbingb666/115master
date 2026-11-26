@@ -11,7 +11,7 @@ export default defineComponent({
   emits: { open: () => true },
   setup(props, { emit }) {
     const count = computed(() => Number.isFinite(props.activeCount) ? Math.max(0, Math.floor(props.activeCount)) : 0)
-    const summary = computed(() => count.value > 0 ? `离线任务 · 进行中 ${count.value}` : '离线任务')
+    const summary = computed(() => count.value > 0 ? `离线任务 进行中 ${count.value}` : '离线任务')
 
     return () => {
       const button = (

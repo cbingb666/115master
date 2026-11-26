@@ -20,15 +20,15 @@ export default defineComponent({
     const count = computed(() => totals.value.pending)
     const summary = computed(() => {
       if (props.scanning)
-        return `正在读取 · ${props.scanning.files} 个文件 · ${props.scanning.folders} 个文件夹`
+        return `正在读取 ${props.scanning.files} 个文件 ${props.scanning.folders} 个文件夹`
       if (!props.tasks.length)
         return '上传文件与管理任务'
       return [
-        totals.value.pending && `进行中 ${totals.value.pending} · ${summarize(current(props.tasks)).percent}%`,
+        totals.value.pending && `进行中 ${totals.value.pending} ${summarize(current(props.tasks)).percent}%`,
         props.tasks.some(task => task.status === 'paused') && `已暂停 ${props.tasks.filter(task => task.status === 'paused').length}`,
         totals.value.issues && `待处理 ${totals.value.issues}`,
         `已完成 ${totals.value.completed}`,
-      ].filter(Boolean).join(' · ')
+      ].filter(Boolean).join(' ')
     })
 
     return () => {

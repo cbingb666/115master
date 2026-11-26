@@ -142,7 +142,7 @@ export const Sizes = meta.story({
     template: `
       <section aria-label="Input sizes" class="grid w-full max-w-2xl gap-6 p-6">
         <div v-for="example in examples" :key="example.size" :data-ui-input-size="example.size" class="grid gap-2">
-          <label :for="'ui-input-size-' + example.size" class="text-sm font-medium">{{ example.size }} · {{ example.label }}</label>
+          <label :for="'ui-input-size-' + example.size" class="text-sm font-medium">{{ example.size }} {{ example.label }}</label>
           <div class="flex items-center gap-2">
             <Input :id="'ui-input-size-' + example.size" :size="example.size" :placeholder="example.label" class="ui-story-input-surface min-w-0 flex-1">
               <template v-if="example.action" #suffix>

@@ -260,7 +260,7 @@ const UploadPanel = defineComponent({
     function label(task: UploadTask) {
       if (task.uncertain)
         return task.status === 'cancelled' ? '已停止核对' : '上传结果待确认'
-      return task.instant && task.status === 'completed' ? '已完成 · 秒传' : labels[task.status]
+      return task.instant && task.status === 'completed' ? '已完成 秒传' : labels[task.status]
     }
 
     async function decide(task: string, mode: 'restart' | 'forget') {
@@ -479,7 +479,7 @@ const UploadPanel = defineComponent({
                       const hasActive = !task && group.items.some(active)
                       const batchPending = !task && !group.items.every(finished)
                       const batchDetail = batchPending
-                        ? `已完成 ${group.summary.completed}/${group.summary.count}${group.summary.issues ? ` · 待处理 ${group.summary.issues}` : ''}`
+                        ? `已完成 ${group.summary.completed}/${group.summary.count}${group.summary.issues ? ` 待处理 ${group.summary.issues}` : ''}`
                         : undefined
                       return (
                         <TaskItem

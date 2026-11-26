@@ -61,7 +61,7 @@ export const Sizes = meta.story({
     template: `
       <section aria-label="Textarea sizes" class="grid w-full max-w-2xl gap-6 p-6">
         <div v-for="example in examples" :key="example.size" :data-ui-textarea-size="example.size" class="grid gap-2">
-          <h3 class="text-sm font-medium">{{ example.size }} · {{ example.label }}</h3>
+          <h3 class="text-sm font-medium">{{ example.size }} {{ example.label }}</h3>
           <div class="flex items-start gap-2">
             <Textarea :size="example.size" :rows="1" :aria-label="example.label + ' single line'" placeholder="One row" class="ui-story-textarea-single min-w-0 flex-1" />
             <Button :size="example.size" :aria-label="'Apply ' + example.label">Apply</Button>

@@ -221,7 +221,7 @@ const ExtractContent = defineComponent({
             <div class="flex flex-col gap-3 py-8" role="status" aria-live="polite">
               <p class="text-center">
                 {label.value}
-                {props.state.phase !== 'idle' && props.state.phase !== 'checking' && ` · ${props.state.progress}%`}
+                {props.state.phase !== 'idle' && props.state.phase !== 'checking' && ` ${props.state.progress}%`}
               </p>
               <progress class="progress progress-primary w-full" aria-label={label.value} value={props.state.phase === 'checking' || props.state.phase === 'idle' ? undefined : props.state.progress} max={100} />
               <p class="text-base-content/70 text-center text-sm">隐藏窗口会停止进度查询，已提交的云端任务仍会继续。</p>

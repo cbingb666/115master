@@ -87,7 +87,7 @@ export const LayeringScale = meta.story({
     template: `
       <main ref="root" class="min-h-screen bg-[radial-gradient(circle_at_8%_0%,color-mix(in_oklab,var(--color-primary)_13%,transparent),transparent_28rem),var(--color-base-100)] p-[clamp(1.25rem,4vw,3rem)] text-base-content" aria-label="Design Token 层叠尺度">
         <header class="mx-auto mb-8 grid max-w-7xl gap-3 min-[76rem]:pl-0">
-          <p class="m-0 text-xs font-bold uppercase tracking-[0.1em] text-primary">@115master/ui · Design Token</p>
+          <p class="m-0 text-xs font-bold uppercase tracking-[0.1em] text-primary">@115master/ui Design Token</p>
           <h1 class="m-0 text-[clamp(2rem,7vw,4.5rem)] leading-[0.95] tracking-[-0.04em]">层叠尺度</h1>
           <p class="m-0 max-w-3xl text-[1.05rem] leading-[1.7]">
             颜色、圆角与尺寸沿用 daisyUI；UI Token 只为缺失的全局层叠角色补充稳定名称。

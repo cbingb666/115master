@@ -27,7 +27,7 @@ const ExtractActions = defineComponent({
             {props.state.items.length}
             {' '}
             项
-            {props.state.selected.size ? ` · 已选 ${props.state.selected.size} 项` : ''}
+            {props.state.selected.size ? ` 已选 ${props.state.selected.size} 项` : ''}
           </p>
         )}
         <Button variant="ghost" class="max-sm:flex-1 max-sm:basis-0" onClick={() => emit('close')}>

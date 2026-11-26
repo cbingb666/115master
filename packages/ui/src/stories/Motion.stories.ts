@@ -101,7 +101,7 @@ export const Comparison = meta.story({
         <div class="mx-auto grid w-full max-w-6xl gap-6">
         <header class="flex flex-wrap items-end justify-between gap-6 rounded-box border border-base-300 bg-base-200 p-[clamp(1.25rem,4vw,1.75rem)] max-md:items-stretch">
           <div class="min-w-[min(100%,18rem)]">
-            <p class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-base-content/70">Foundations · Motion</p>
+            <p class="m-0 mb-2 text-xs font-bold uppercase tracking-[0.08em] text-base-content/70">Foundations Motion</p>
             <h1 id="ui-motion-comparison-title" class="m-0 text-[clamp(1.75rem,5vw,3rem)] leading-none">语义曲线对比</h1>
             <p class="m-0 mt-3 max-w-2xl leading-[1.6] text-base-content/75">所有轨道使用相同距离与 800ms 时长，仅 timing function 不同。</p>
           </div>

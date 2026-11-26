@@ -167,7 +167,7 @@ const SearchPalette = defineComponent({
                 id: 'current',
                 value: 'current',
                 label: '当前目录',
-                detail: `目录 ${nav.cid.value} · 包含子目录`,
+                detail: `目录 ${nav.cid.value} 包含子目录`,
                 icon: I.FILE_FOLDER,
                 checked: search.filters.value.cid === nav.cid.value,
                 run: () => apply('cid', nav.cid.value),
@@ -229,7 +229,7 @@ const SearchPalette = defineComponent({
             ? [{
                 id: 'search',
                 label: keyword ? `搜索「${keyword}」` : '搜索符合条件的文件',
-                detail: search.filters.value.cid === '0' ? ALL_FILES_LABEL : `目录 ${search.filters.value.cid} · 含子目录`,
+                detail: search.filters.value.cid === '0' ? ALL_FILES_LABEL : `目录 ${search.filters.value.cid} 含子目录`,
                 icon: I.SEARCH,
                 run: () => { void search.submit() },
               }]
@@ -572,7 +572,7 @@ const SearchPalette = defineComponent({
               已选
               {draft.value.length}
               {' '}
-              个 · 同时包含
+              个 同时包含
             </p>
           )}
           <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-y-none', compact.value && 'hidden']}>
@@ -640,7 +640,7 @@ const SearchPalette = defineComponent({
           <div class={['border-base-content/10 flex min-h-10 shrink-0 flex-wrap items-center justify-end px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', (!props.inline || !compact.value) && 'border-t']}>
             <Button
               aria-label={`搜索范围：${scope.value}`}
-              title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录）· 更改搜索范围`}
+              title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录） 更改搜索范围`}
               variant="ghost"
               size="xs"
               class={['mr-auto -ml-2 max-w-40 min-w-0 gap-0 text-xs font-normal', touch.value && 'min-h-11 min-w-11']}

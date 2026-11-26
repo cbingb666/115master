@@ -15,7 +15,7 @@ export default defineComponent({
 
     const muteKey = computed(() => shortcuts.getShortcutsTip('toggleMute'))
     const muteTip = computed(() => `静音${muteKey.value}`)
-    const recoveryTip = computed(() => `恢复音频${muteKey.value ? ` · ${muteKey.value}` : ''}`)
+    const recoveryTip = computed(() => `恢复音频${muteKey.value ? ` ${muteKey.value}` : ''}`)
 
     /** 浏览器挂起音频时，同一个按钮先恢复音频，恢复后再执行静音切换。 */
     async function toggle() {

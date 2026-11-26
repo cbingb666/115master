@@ -104,7 +104,7 @@ export const SemanticColors = meta.story({
       <main class="min-h-screen bg-base-100 p-8 text-base-content max-sm:p-4" aria-label="Theme 语义颜色映射">
         <div class="mx-auto grid max-w-[76rem] gap-6">
         <header class="grid gap-3 rounded-box border border-base-300 bg-base-200 p-6">
-          <p class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-base-content/65">Foundations · Theme</p>
+          <p class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-base-content/65">Foundations Theme</p>
           <h1 class="m-0 text-[clamp(1.75rem,5vw,3rem)] leading-none">同一组语义颜色</h1>
           <p class="m-0 max-w-2xl text-base-content/70">Light 与 Dark 改变视觉取值，不改变颜色角色。</p>
         </header>
@@ -178,7 +178,7 @@ export const Selection = meta.story({
       <main class="min-h-screen bg-base-100 p-8 text-base-content max-sm:p-4" aria-label="Theme 选择规则">
         <div class="mx-auto grid max-w-[76rem] gap-6">
         <header class="grid gap-3 rounded-box border border-base-300 bg-base-200 p-6">
-          <p class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-base-content/65">Foundations · Theme</p>
+          <p class="m-0 text-xs font-bold uppercase tracking-[0.08em] text-base-content/65">Foundations Theme</p>
           <h1 class="m-0 text-[clamp(1.75rem,5vw,3rem)] leading-none">继承与显式选择</h1>
           <p class="m-0 max-w-2xl text-base-content/70">未声明的区域继承当前选择；data-theme 固定局部作用域。</p>
         </header>

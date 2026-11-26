@@ -162,7 +162,7 @@ const CachePreferences = defineComponent({
                   </div>
                   {loading.value
                     ? <div class="mt-1 flex"><Loading variant="text" size="xs" label="正在统计…" /></div>
-                    : <div class="ui-text-muted mt-1 text-xs">{`${size(total.value.estimatedSize)} · ${total.value.itemCount} 条`}</div>}
+                    : <div class="ui-text-muted mt-1 text-xs">{`${size(total.value.estimatedSize)} ${total.value.itemCount} 条`}</div>}
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <Button size="sm" variant="ghost" shape="circle" disabled={busy.value} onClick={refresh} aria-label="刷新" title="刷新">
@@ -193,7 +193,7 @@ const CachePreferences = defineComponent({
                       ? <div role="alert" class="text-error mt-1 text-xs">统计失败</div>
                       : (
                           <div class="ui-text-muted mt-1 text-xs">
-                            {`约 ${size(state?.stats?.estimatedSize ?? 0)} · ${state?.stats?.itemCount ?? 0} 条`}
+                            {`约 ${size(state?.stats?.estimatedSize ?? 0)} ${state?.stats?.itemCount ?? 0} 条`}
                           </div>
                         )}
                 </div>

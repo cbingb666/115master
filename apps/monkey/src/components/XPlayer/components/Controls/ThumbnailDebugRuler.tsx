@@ -48,7 +48,7 @@ export default defineComponent({
               {seconds(props.snapshot.prediction.first)}
               ～
               {seconds(props.snapshot.prediction.last)}
-              s · 中心
+              s 中心
               {' '}
               {seconds(props.snapshot.prediction.center)}
               s

@@ -56,7 +56,7 @@ function resolveModeLabel(
       if (ganStatus === 'loading')
         return 'GAN 加载中'
       if (ganStatus === 'fallback')
-        return '引导滤波 · 回退'
+        return '引导滤波 回退'
       return 'GAN'
     }
     return '引导滤波'
