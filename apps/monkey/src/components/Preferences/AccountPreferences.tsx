@@ -1,4 +1,4 @@
-import { Button, FieldGroup, FieldRow, Image } from '@115master/ui'
+import { Button, FieldGroup, FieldRow, Image, Loading, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { defineComponent, ref } from 'vue'
 import { showLogin } from '@/app/login'
@@ -56,24 +56,35 @@ const AccountPreferences = defineComponent({
         return (
           <div class="flex flex-col gap-7">
             <FieldGroup title="账号信息">
-              <div class="flex min-h-40 flex-col items-center justify-center gap-3 py-5 text-center">
-                {user.isLoading
-                  ? (
-                      <>
-                        <span class="loading loading-spinner loading-md text-primary" />
-                        <p class="ui-text-muted text-sm">正在加载账号信息…</p>
-                      </>
-                    )
-                  : (
-                      <>
-                        <Icon name={I.ERROR} class="text-error text-2xl" aria-hidden="true" />
-                        <p class="ui-text-muted text-sm">
-                          {user.error instanceof Error ? user.error.message : '账号信息加载失败'}
-                        </p>
-                        <Button class="sm:rounded-lg" size="sm" variant="soft" onClick={() => user.execute()}>重新加载</Button>
-                      </>
-                    )}
-              </div>
+              {user.isLoading
+                ? (
+                    <div role="status">
+                      <span class="sr-only">正在加载账号信息…</span>
+                      <div class="divide-base-content/6 divide-y" aria-hidden="true">
+                        <div class="flex min-h-13 items-center gap-3 py-2.5">
+                          <Skeleton shape="circle" class="size-8 shrink-0" />
+                          <Skeleton shape="line" class="h-3.5 w-32" />
+                        </div>
+                        <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                          <Skeleton shape="line" class="h-3.5 w-12" />
+                          <Skeleton shape="line" class="h-3.5 w-24" />
+                        </div>
+                        <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
+                          <Skeleton shape="line" class="h-3.5 w-16" />
+                          <Skeleton shape="line" class="h-3.5 w-20" />
+                        </div>
+                      </div>
+                    </div>
+                  )
+                : (
+                    <div class="flex min-h-40 flex-col items-center justify-center gap-3 py-5 text-center">
+                      <Icon name={I.ERROR} class="text-error text-2xl" aria-hidden="true" />
+                      <p class="ui-text-muted text-sm">
+                        {user.error instanceof Error ? user.error.message : '账号信息加载失败'}
+                      </p>
+                      <Button class="sm:rounded-lg" size="sm" variant="soft" onClick={() => user.execute()}>重新加载</Button>
+                    </div>
+                  )}
             </FieldGroup>
           </div>
         )
@@ -151,7 +162,9 @@ const AccountPreferences = defineComponent({
                 )
               : (
                   <div class="flex min-h-13 items-center justify-between gap-4 py-2.5">
-                    <span class="ui-text-muted text-sm" role="status">{space.isLoading ? '加载中…' : '暂不可用'}</span>
+                    {space.isLoading
+                      ? <Loading variant="text" size="sm" label="加载中…" />
+                      : <span class="ui-text-muted text-sm" role="status">暂不可用</span>}
                     {!space.isLoading && (
                       <Button size="sm" variant="ghost" class="sm:rounded-lg" aria-label="重新加载网盘容量" onClick={() => space.execute()}>
                         重试

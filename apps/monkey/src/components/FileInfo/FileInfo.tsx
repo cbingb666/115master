@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { FileInfoState, FileInfoTarget } from './types'
-import { Button, scrollbar } from '@115master/ui'
+import { Button, Loading, scrollbar } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import { Toast } from '@/components/Toast'
@@ -146,21 +146,21 @@ const FileInfo = defineComponent({
               </div>
             ))}
           </dl>
-          {props.state.loading && <p role="status" class="ui-text-muted text-sm">{folder.value ? '正在读取文件夹信息与统计…' : '正在读取文件信息…'}</p>}
+          {props.state.loading && <div><Loading variant="text" size="sm" label={folder.value ? '正在读取文件夹信息与统计…' : '正在读取文件信息…'} /></div>}
           {props.state.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{props.state.error}</p>
               <Button size="sm" variant="soft" aria-label="重试读取信息" onClick={() => emit('retry')}>重试</Button>
             </div>
           )}
-          {!folder.value && props.state.video?.loading && <p role="status" class="ui-text-muted text-sm">正在读取视频信息…</p>}
+          {!folder.value && props.state.video?.loading && <div><Loading variant="text" size="sm" label="正在读取视频信息…" /></div>}
           {!folder.value && props.state.video?.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{props.state.video.error}</p>
               <Button size="sm" variant="soft" aria-label="重试读取视频信息" onClick={() => emit('retryVideo')}>重试视频信息</Button>
             </div>
           )}
-          {image.value?.loading && <p role="status" class="ui-text-muted text-sm">正在读取图片信息…</p>}
+          {image.value?.loading && <div><Loading variant="text" size="sm" label="正在读取图片信息…" /></div>}
           {image.value?.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{image.value.error}</p>

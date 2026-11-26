@@ -1,5 +1,5 @@
 import type { Mp4PlaybackDetails } from '../../hooks/playerCore/mp4PlaybackDetails'
-import { Button, Dialog, DialogHeader, scrollbar } from '@115master/ui'
+import { Button, Dialog, DialogHeader, Loading, scrollbar } from '@115master/ui'
 import { computed, defineComponent, toDisplayString } from 'vue'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -251,66 +251,60 @@ export default defineComponent({
       return (
         <div
           key="feedback"
+          aria-busy={feedback.kind === 'loading' || undefined}
           class={['min-h-0 flex-1 overflow-y-auto overscroll-y-none px-5 py-6', scrollbar()]}
         >
           <div class="flex min-h-full flex-col items-center justify-center gap-5">
-            <div
-              role={feedback.kind === 'error' ? 'alert' : 'status'}
-              aria-busy={feedback.kind === 'loading' ? true : undefined}
-              class="flex flex-col items-center text-center"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 160 120"
-                fill="none"
-                class="text-base-content/50 mb-5 h-30 w-40"
-              >
-                <rect
-                  x="30"
-                  y="16"
-                  width="108"
-                  height="72"
-                  rx="10"
-                  class="fill-base-content/5 stroke-base-content/15"
-                  stroke-width="2"
-                />
-                <rect
-                  x="18"
-                  y="28"
-                  width="108"
-                  height="72"
-                  rx="10"
-                  class="fill-(--ui-surface-bg)"
-                  stroke="currentColor"
-                  stroke-width="2"
-                />
-                <path d="M18 80h108M40 90h30M52 110h40M72 100v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                <circle cx="72" cy="54" r="18" class="fill-base-content/5" />
-                {feedback.kind === 'empty'
-                  ? (
-                      <path d="m68 46 12 8-12 8V46Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" />
-                    )
-                  : feedback.kind === 'loading'
-                    ? (
-                        <g
-                          key={1}
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                        >
-                          <circle cx="72" cy="54" r="10" />
-                          <path d="M72 48v6l4 3" />
-                        </g>
-                      )
-                    : (
-                        <g key={2} stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                          <path d="M72 44v12M72 63v.5" />
-                        </g>
-                      )}
-              </svg>
-              <h3 class="text-base-content m-0 text-base font-semibold">{feedback.title}</h3>
-              {feedback.description && <p class="text-base-content/70 mt-2 mb-0 max-w-xs text-sm leading-relaxed">{feedback.description}</p>}
-            </div>
+            {feedback.kind === 'loading'
+              ? (
+                  <Loading variant="spinner" size="lg" layout="stack" tone="primary" label="正在加载视频…" />
+                )
+              : (
+                  <div
+                    role={feedback.kind === 'error' ? 'alert' : 'status'}
+                    class="flex flex-col items-center text-center"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 160 120"
+                      fill="none"
+                      class="text-base-content/50 mb-5 h-30 w-40"
+                    >
+                      <rect
+                        x="30"
+                        y="16"
+                        width="108"
+                        height="72"
+                        rx="10"
+                        class="fill-base-content/5 stroke-base-content/15"
+                        stroke-width="2"
+                      />
+                      <rect
+                        x="18"
+                        y="28"
+                        width="108"
+                        height="72"
+                        rx="10"
+                        class="fill-(--ui-surface-bg)"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      />
+                      <path d="M18 80h108M40 90h30M52 110h40M72 100v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                      <circle cx="72" cy="54" r="18" class="fill-base-content/5" />
+                      {feedback.kind === 'empty'
+                        ? (
+                            <path d="m68 46 12 8-12 8V46Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" />
+                          )
+                        : (
+                            <g key={2} stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                              <path d="M72 44v12M72 63v.5" />
+                            </g>
+                          )}
+                    </svg>
+                    <h3 class="text-base-content m-0 text-base font-semibold">{feedback.title}</h3>
+                    {feedback.description && <p class="text-base-content/70 mt-2 mb-0 max-w-xs text-sm leading-relaxed">{feedback.description}</p>}
+                  </div>
+                )}
             {feedback.kind === 'error'
               ? (
                   <details class="w-full max-w-md text-sm">

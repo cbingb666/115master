@@ -1,6 +1,6 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, Empty } from '@115master/ui'
+import { Button, Empty, Loading } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -116,18 +116,26 @@ export default defineComponent({
             aria-label="字幕查找结果"
             class="flex flex-col items-center gap-2 text-center"
           >
-            {pending.value || failedSources.value.length
+            {pending.value
               ? (
-                  <div role={pending.value ? 'status' : 'alert'} class="flex flex-col items-center gap-3 py-6">
-                    {pending.value
-                      ? <span class="loading loading-spinner ui-text-muted size-6 shrink-0" aria-hidden="true" />
-                      : <Icon name={I.SEARCH_EMPTY} size="custom" class="text-error size-10 shrink-0" aria-hidden="true" />}
-                    <p class="text-base leading-6 font-medium">
-                      {subtitles.pending.value ? '正在准备字幕…' : searching.value ? '正在查找字幕…' : '暂时无法获取字幕'}
-                    </p>
+                  <div class="py-6">
+                    <Loading
+                      variant="spinner"
+                      size="md"
+                      layout="stack"
+                      tone="primary"
+                      label={subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…'}
+                    />
                   </div>
                 )
-              : <Empty title="未找到字幕" {...{ role: 'status' }} v-slots={{ icon: () => <Icon name={I.SEARCH_EMPTY} /> }} />}
+              : failedSources.value.length
+                ? (
+                    <div role="alert" class="flex flex-col items-center gap-3 py-6">
+                      <Icon name={I.SEARCH_EMPTY} size="custom" class="text-error size-10 shrink-0" aria-hidden="true" />
+                      <p class="text-base leading-6 font-medium">暂时无法获取字幕</p>
+                    </div>
+                  )
+                : <Empty title="未找到字幕" {...{ role: 'status' }} v-slots={{ icon: () => <Icon name={I.SEARCH_EMPTY} /> }} />}
             {slots['empty-actions'] && (
               <div>{slots['empty-actions']?.()}</div>
             )}

@@ -2,7 +2,7 @@ import type { EmptyLayout } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
-import { Empty, Progress, StatusFeedback } from '@115master/ui'
+import { Empty, Loading, Progress, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
@@ -286,12 +286,9 @@ const FileListViewport = defineComponent({
           </div>
         )}
         {!props.error && !props.loading && !props.empty && props.infinite && (
-          <div ref={sentinel} role="status" aria-label="文件加载状态" aria-live="polite" class="text-base-content/50 flex h-16 items-center justify-center text-xs" data-file-list-sentinel="">
+          <div ref={sentinel} role="status" aria-label="文件加载状态" aria-live="polite" class="ui-text-muted flex h-16 items-center justify-center text-xs" data-file-list-sentinel="">
             {props.loadingMore && (
-              <span class="flex items-center gap-2">
-                <span class="loading loading-spinner loading-sm" aria-hidden="true" />
-                正在加载更多
-              </span>
+              <Loading variant="spinner" size="xs" layout="inline" tone="neutral" announce={false} label="正在加载更多…" />
             )}
             {props.loadMoreError && (
               <button

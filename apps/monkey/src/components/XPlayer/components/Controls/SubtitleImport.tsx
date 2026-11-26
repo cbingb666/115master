@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import { Button } from '@115master/ui'
+import { Button, Loading } from '@115master/ui'
 import { defineComponent, useTemplateRef } from 'vue'
 
 type SubtitleImportAction = 'search' | 'local' | 'drive'
@@ -104,7 +104,9 @@ export default defineComponent({
           )}
         </div>
         {props.busy && (
-          <p role="status" class="ui-text-muted text-xs">正在添加字幕…</p>
+          <div>
+            <Loading variant="text" size="xs" label="正在添加字幕…" />
+          </div>
         )}
         {props.error && (
           <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">{props.error}</p>

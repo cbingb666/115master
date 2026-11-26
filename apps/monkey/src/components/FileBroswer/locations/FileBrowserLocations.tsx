@@ -1,5 +1,6 @@
 import type { ExtractPublicPropTypes, PropType } from 'vue'
 import type { LocationGroup, LocationItem } from './locationCatalog'
+import { Loading } from '@115master/ui'
 import { computed, defineComponent, ref } from 'vue'
 import FileName from '@/components/FileName'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
@@ -214,7 +215,9 @@ const FileBrowserLocations = defineComponent({
                 )}
               </ul>
               {group.state === 'loading' && group.items.length === 0 && (
-                <p class="text-base-content/45 px-3 py-2 text-xs" role="status">正在加载…</p>
+                <div class="px-3 py-2">
+                  <Loading variant="text" size="xs" label="正在加载…" />
+                </div>
               )}
               {(group.state === 'error' || group.state === 'stale') && fault(group)}
             </section>

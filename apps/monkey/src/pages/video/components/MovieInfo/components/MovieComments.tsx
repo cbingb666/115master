@@ -1,5 +1,6 @@
 import type { PropType, VNode } from 'vue'
 import type { LoadMovieComments } from '@/pages/video/data/useDataMovieInfo'
+import { Loading } from '@115master/ui'
 import { format, movieCode } from '@115master/utils'
 import { defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
@@ -140,7 +141,9 @@ export default defineComponent({
           </ul>
         )}
         {(status.value === 'idle' || status.value === 'loading') && (
-          <p class="text-base-content/70 text-sm" role="status">正在加载评论…</p>
+          <div key="loading">
+            <Loading variant="text" size="sm" label="正在加载评论…" />
+          </div>
         )}
         {status.value === 'ready' && <div ref={nextPageTarget} class="h-px" aria-hidden="true" />}
         {status.value === 'error' && (

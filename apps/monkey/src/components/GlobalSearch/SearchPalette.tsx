@@ -2,7 +2,7 @@ import type { InputHandle } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
-import { Button, Dialog, Empty, Input, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
+import { Button, Dialog, Empty, Input, Loading, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -622,7 +622,11 @@ const SearchPalette = defineComponent({
             {tagging.value && tags.error && (
               <div class="p-4"><StatusFeedback status="error" {...errorFeedback(tags.error)} retryLabel="重试加载标签" onRetry={() => tags.load()} /></div>
             )}
-            {tagging.value && tags.loading && <p role="status" class="ui-text-muted p-6 text-center text-sm">正在加载标签…</p>}
+            {tagging.value && tags.loading && (
+              <div class="p-6 text-center">
+                <Loading variant="text" size="sm" label="正在加载标签…" />
+              </div>
+            )}
             {!compact.value && !options.value.length && !(tagging.value && (tags.loading || tags.error)) && (
               <Empty
                 layout="compact"

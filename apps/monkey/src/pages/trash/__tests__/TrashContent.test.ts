@@ -801,6 +801,37 @@ describe('回收站页面', () => {
     expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
   })
 
+  it.each(['card', 'list'] as const)('初次加载%s视图时显示对应布局的占位骨架，加载完成后替换为文件列表', async (view) => {
+    localStorage.setItem('115Master_drive_view_type', view)
+    let finish!: (value: ReturnType<typeof response>) => void
+    api.getRbList.mockImplementationOnce(() => new Promise<ReturnType<typeof response>>((resolve) => {
+      finish = resolve
+    }))
+    const root = mount()
+    const section = root.querySelector('section[aria-label="回收站"]')!
+    expect(section.getAttribute('aria-busy')).toBe('true')
+    const status = root.querySelector('[role="status"]')
+    expect(status?.textContent).toContain('正在加载回收站')
+    const skeletons = root.querySelectorAll('[data-ui-skeleton]')
+    expect(skeletons.length).toBeGreaterThan(0)
+    expect([...skeletons].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+    if (view === 'card') {
+      expect(status?.querySelector('.grid')?.children).toHaveLength(8)
+      expect(status?.querySelectorAll('[data-ui-skeleton].aspect-video')).toHaveLength(8)
+    }
+    else {
+      expect(status?.querySelector('.grid')).toBeNull()
+      expect(status?.querySelectorAll('[data-ui-skeleton].size-14')).toHaveLength(6)
+    }
+    expect(root.querySelector('ul[aria-label="回收站文件"]')).toBeNull()
+    expect(root.textContent).not.toContain('回收站为空')
+
+    finish(response())
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    expect(section.getAttribute('aria-busy')).toBe('false')
+    expect(root.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  })
+
   it('初次加载失败不显示空回收站，重试后可以查看文件', async () => {
     api.getRbList.mockResolvedValueOnce({ state: false, message: '暂时无法读取回收站' })
     const root = mount()

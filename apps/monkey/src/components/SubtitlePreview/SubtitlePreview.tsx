@@ -4,7 +4,7 @@ import type { PropType, SlotsType } from 'vue'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
-import { Button, Empty, Input, scrollbar, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { Button, Empty, Input, Loading, scrollbar, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
@@ -592,9 +592,8 @@ const SubtitlePreview = defineComponent({
         <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value
             ? (
-                <div role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
-                  <span class="loading loading-spinner loading-sm" aria-hidden="true" />
-                  字幕加载中…
+                <div class="flex h-full min-h-24 items-center justify-center py-8">
+                  <Loading variant="spinner" size="md" layout="stack" tone="primary" label="正在加载字幕…" />
                 </div>
               )
             : error.value

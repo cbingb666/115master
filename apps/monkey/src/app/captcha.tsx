@@ -1,6 +1,6 @@
 import type { ModalHandle } from '@115master/ui'
 import type { App, PropType } from 'vue'
-import { bindMotionRoot, Button, Dialog, ModalHost, PopupHost, Tooltip, useReducedMotion } from '@115master/ui'
+import { bindMotionRoot, Button, Dialog, Loading, ModalHost, PopupHost, Skeleton, Tooltip, useReducedMotion } from '@115master/ui'
 import { LayoutGroup, motion, MotionConfig } from 'motion-v'
 import {
   createApp,
@@ -435,22 +435,20 @@ const CaptchaChallenge = defineComponent({
               : (
                   <div
                     class="relative mx-auto w-full max-w-[480px]"
-                    aria-live="polite"
                     data-captcha-loading-layout
                   >
-                    <div class="skeleton aspect-[72/23] w-full rounded-xl" data-captcha-loading-prompt />
-                    <div class="skeleton mt-5 h-20 w-full rounded-xl" data-captcha-loading-selection />
+                    <Skeleton class="aspect-[72/23] w-full rounded-xl" data-captcha-loading-prompt />
+                    <Skeleton class="mt-5 h-20 w-full rounded-xl" data-captcha-loading-selection />
                     <div class="mt-5 grid grid-cols-5 gap-3" data-captcha-loading-candidates>
                       {candidates.map(index => (
-                        <div key={index} class="skeleton aspect-square rounded-lg" />
+                        <Skeleton key={index} class="aspect-square rounded-lg" />
                       ))}
                     </div>
                     <div class="absolute inset-0 grid place-items-center">
                       {loading.value
                         ? (
-                            <div class="bg-base-200 ui-text-muted flex items-center gap-3 rounded-full px-4 py-2 text-sm">
-                              <span class="loading loading-spinner loading-sm text-primary" aria-hidden="true" />
-                              <span>正在加载验证码…</span>
+                            <div class="ui-surface-floating rounded-full px-4 py-2">
+                              <Loading variant="spinner" size="sm" layout="inline" tone="primary" label="正在加载验证码…" />
                             </div>
                           )
                         : <Button color="neutral" size="sm" onClick={() => void refresh()}>重试</Button>}

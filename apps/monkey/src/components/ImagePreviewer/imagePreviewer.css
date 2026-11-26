@@ -250,12 +250,12 @@
 }
 
 .app-image-quality[data-state='loading'] .app-image-quality-preview {
-  animation: app-image-quality-breathe 1600ms var(--ui-ease-standard) infinite;
+  animation: app-image-quality-breathe var(--ui-loading-duration, 1.8s) var(--ui-ease-standard) infinite;
 }
 
 .app-image-quality[data-state='loading'] .app-image-quality-sweep {
   opacity: 1;
-  animation: app-image-quality-sweep 1600ms var(--ui-ease-standard) infinite;
+  animation: app-image-quality-sweep var(--ui-loading-duration, 1.8s) var(--ui-ease-standard) infinite;
 }
 
 .app-image-quality[data-state='original'] .app-image-quality-preview {

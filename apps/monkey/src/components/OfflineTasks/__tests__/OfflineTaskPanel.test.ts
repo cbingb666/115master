@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineTask } from '../useOfflineTasks'
+import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from '../useOfflineTasks'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, fireEvent, getByRole, queryByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -407,4 +407,27 @@ it('preserves zebra striping across rows and isolates destination folders from t
   expect(rows[0].querySelector('[data-task-item-state]')?.contains(rows[0].querySelector('[data-task-item-destination]'))).toBe(false)
   expect(rows[1].querySelector('[data-task-item-destination]')).not.toBeNull()
   expect(rows[2].querySelector('[data-task-item-destination]')).toBeNull()
+})
+
+it('shows decorative row skeletons while announcing initial loading and replaces them with tasks once ready', async () => {
+  const state = shallowReactive<{ read: OfflineRead }>({
+    read: { kind: 'loading', requestedPage: 1, previous: null },
+  })
+  mountTask(sampleTask, 'all', state)
+
+  const panel = getByRole(document.body, 'region', { name: '离线任务列表' })
+  expect(panel.getAttribute('aria-busy')).toBe('true')
+  expect(getByRole(document.body, 'status').textContent).toContain('正在加载第 1 页…')
+  const skeletons = panel.querySelectorAll('[data-ui-skeleton]')
+  expect(skeletons.length).toBeGreaterThan(0)
+  expect([...skeletons].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+  expect(panel.querySelector('article')).toBeNull()
+  expect(panel.textContent).not.toContain('暂无离线任务')
+
+  state.read = { kind: 'ready', page: { category: 'all', page: 1, pageCount: 1, count: 1, tasks: [sampleTask] } }
+  await nextTick()
+
+  expect(panel.getAttribute('aria-busy')).toBe('false')
+  expect(panel.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(panel.textContent).toContain(sampleTask.name)
 })

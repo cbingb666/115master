@@ -3,7 +3,7 @@ import type { ButtonProps } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
-import { Button, Popup, Tooltip } from '@115master/ui'
+import { Button, Popup, Skeleton, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useElementSize, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -178,20 +178,21 @@ export default defineComponent({
     function location() {
       return (
         <>
-          <span
-            aria-hidden="true"
-            class={['shrink-0', props.capsule ? 'size-5' : 'size-6', loading.value && 'bg-base-content/10 rounded-md motion-safe:animate-pulse']}
-          >
-            {!loading.value && <LocationIcon icon={props.icon} avatar={props.avatar} size={props.capsule ? 'md' : 'lg'} />}
-          </span>
+          {loading.value
+            ? <Skeleton shape="block" class={['shrink-0 rounded-md', props.capsule ? 'size-5' : 'size-6']} />
+            : (
+                <span aria-hidden="true" class={['shrink-0', props.capsule ? 'size-5' : 'size-6']}>
+                  <LocationIcon icon={props.icon} avatar={props.avatar} size={props.capsule ? 'md' : 'lg'} />
+                </span>
+              )}
           {loading.value
             ? (
-                <span aria-hidden="true" class="min-w-0 flex-1 motion-safe:animate-pulse">
+                <span aria-hidden="true" class="min-w-0 flex-1">
                   <span class={['flex items-center', props.capsule ? 'h-4' : 'h-5']}>
-                    <span class="bg-base-content/15 h-2.5 w-2/3 rounded-full" />
+                    <Skeleton shape="line" class="h-2.5 w-2/3" />
                   </span>
                   <span class={['flex items-center', props.capsule ? 'h-3.5' : 'h-4']}>
-                    <span class="bg-base-content/10 h-1.5 w-full rounded-full" />
+                    <Skeleton shape="line" class="h-1.5 w-full" />
                   </span>
                 </span>
               )

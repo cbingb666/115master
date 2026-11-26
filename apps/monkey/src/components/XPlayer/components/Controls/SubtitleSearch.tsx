@@ -1,5 +1,5 @@
 import type { InputHandle } from '@115master/ui'
-import { Button, Empty, Input, Progress, scrollbar } from '@115master/ui'
+import { Button, Empty, Input, Loading, Progress, scrollbar } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
 import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -259,12 +259,8 @@ export default defineComponent({
             <div ref="resultsElement" class={[scrollbar('sm'), 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4 pb-4']}>
               {loading.value && initialSearch.value
                 ? (
-                    <div
-                      role="status"
-                      class="ui-text-muted flex min-h-full flex-col items-center justify-center gap-3 text-sm"
-                    >
-                      <span class="loading loading-spinner size-6" aria-hidden="true" />
-                      <span>正在搜索…</span>
+                    <div class="flex min-h-full items-center justify-center py-6">
+                      <Loading variant="spinner" size="md" layout="stack" tone="primary" label="正在搜索…" />
                     </div>
                   )
                 : (

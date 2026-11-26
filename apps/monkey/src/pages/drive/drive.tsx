@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -768,7 +768,7 @@ const Drive = defineComponent({
                 </div>
               )}
               <span role="status" aria-label="搜索状态" aria-live="polite" class="drive-search-status ui-text-muted ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap tabular-nums">
-                {(store.loading || store.refreshing) && <span class="loading loading-spinner size-3" aria-hidden="true" />}
+                {(store.loading || store.refreshing) && <Loading variant="spinner" size="xs" tone="neutral" announce={false} />}
                 {summary.value}
               </span>
             </div>

@@ -1,7 +1,7 @@
 import type { ActionMenuGroup, ContextMenuPosition } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, Empty, Input, scrollbar, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, Input, Loading, scrollbar, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useTagManagement } from '@/hooks/useTagManagement'
@@ -254,8 +254,8 @@ const TagFilterOptions = defineComponent({
               )
             : store.loading
               ? (
-                  <div class="flex items-center justify-center py-6" role="status" aria-label="正在加载标签">
-                    <span class="loading loading-spinner loading-md text-base-content/40" aria-hidden="true" />
+                  <div class="flex items-center justify-center py-6">
+                    <Loading variant="spinner" size="sm" layout="inline" tone="primary" label="正在加载标签…" />
                   </div>
                 )
               : store.tags.length === 0

@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { TorrentDownloadState } from '@/hooks/useDriveAction/useTorrentDownload'
-import { Button, Input } from '@115master/ui'
+import { Button, Input, Loading } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useElementSize } from '@vueuse/core'
 import { computed, defineComponent, ref, watchEffect } from 'vue'
@@ -100,7 +100,17 @@ const TorrentDownload = defineComponent({
                 </div>
               )}
             </div>
-            {(props.state.phase === 'uploading' || props.state.phase === 'parsing') && <div class="text-primary flex justify-center py-2" role="status" aria-live="polite" aria-label={props.state.phase === 'uploading' ? '正在上传种子' : '正在解析种子'}><span class="loading loading-spinner loading-sm" aria-hidden="true" /></div>}
+            {(props.state.phase === 'uploading' || props.state.phase === 'parsing') && (
+              <div class="flex justify-center py-2">
+                <Loading
+                  variant="spinner"
+                  size="sm"
+                  layout="inline"
+                  tone="primary"
+                  label={props.state.phase === 'uploading' ? '正在上传种子…' : '正在解析种子…'}
+                />
+              </div>
+            )}
             {props.state.phase === 'prepare-error' && <button type="button" class="btn btn-primary self-start" disabled={props.disabled} onClick={() => emit('prepare')}>{props.state.uploaded ? '重新解析' : '重试上传'}</button>}
             {!!props.state.files.length && (
               <ul class="flex flex-col gap-0.5" aria-label="种子文件列表">

@@ -9,23 +9,23 @@ const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
   showLogin: vi.fn(),
   user: {
-    state: {
-      state: true,
+    state: null as {
+      state: boolean
       data: {
-        uid: 10001,
-        uname: '10001',
-        face: { face_l: '' },
+        uid: number
+        uname: string
+        face: { face_l: string }
         vip: {
-          is_vip: true,
-          is_global_vip: false,
-          is_forever: false,
-          desc: 'VIP 用户',
-          expire_str: '2031-11-16',
-        },
-      },
-    },
+          is_vip: boolean
+          is_global_vip: boolean
+          is_forever: boolean
+          desc: string
+          expire_str: string
+        }
+      }
+    } | null,
     isLoading: false,
-    error: null,
+    error: null as Error | null,
   },
   space: {
     state: null as {
@@ -85,13 +85,23 @@ beforeEach(() => {
   mocks.confirm.mockReset().mockResolvedValue(false)
   mocks.execute.mockReset()
   mocks.space.execute.mockReset()
-  mocks.user.state.data.vip = {
-    is_vip: true,
-    is_global_vip: false,
-    is_forever: false,
-    desc: 'VIP 用户',
-    expire_str: '2031-11-16',
+  mocks.user.state = {
+    state: true,
+    data: {
+      uid: 10001,
+      uname: '10001',
+      face: { face_l: '' },
+      vip: {
+        is_vip: true,
+        is_global_vip: false,
+        is_forever: false,
+        desc: 'VIP 用户',
+        expire_str: '2031-11-16',
+      },
+    },
   }
+  mocks.user.isLoading = false
+  mocks.user.error = null
   mocks.space.state = {
     state: true,
     data: {
@@ -170,7 +180,7 @@ it.each([
   { name: '会员缺少描述时兜底', isVip: true, global: true, forever: false, desc: ' ', expected: 'VIP 用户' },
   { name: '永久会员缺少描述时兜底', isVip: true, global: true, forever: true, desc: '', expected: '永久会员' },
 ])('会员状态使用$name', ({ isVip, global, forever, desc, expected }) => {
-  Object.assign(mocks.user.state.data.vip, { is_vip: isVip, is_global_vip: global, is_forever: forever, desc })
+  Object.assign(mocks.user.state!.data.vip, { is_vip: isVip, is_global_vip: global, is_forever: forever, desc })
   const root = mount()
   const status = definition(root, '会员状态')
   expect(status).toBe(expected)
@@ -178,6 +188,33 @@ it.each([
     expect(root.textContent).not.toContain('会员到期')
     expect(root.textContent).not.toContain('2031-11-16')
   }
+})
+
+it('账号信息初次加载时展示占位骨架并播报状态，失败后可重试加载', async () => {
+  mocks.user.state = null
+  mocks.user.isLoading = true
+  const loadingRoot = mount()
+  const status = loadingRoot.querySelector('[role="status"]')
+  expect(status?.textContent).toContain('正在加载账号信息…')
+  const skeletons = loadingRoot.querySelectorAll('[data-ui-skeleton]')
+  expect(skeletons.length).toBeGreaterThan(0)
+  expect([...skeletons].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+  expect(loadingRoot.textContent).not.toContain('重新加载')
+
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+
+  mocks.user.isLoading = false
+  mocks.user.error = new Error('网络超时')
+  const errorRoot = mount()
+  expect(errorRoot.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(errorRoot.textContent).toContain('网络超时')
+  const retry = [...errorRoot.querySelectorAll('button')].find(item => item.textContent?.trim() === '重新加载')
+  expect(retry).toBeDefined()
+  retry!.click()
+  await nextTick()
+  expect(mocks.execute).toHaveBeenCalledOnce()
 })
 
 it('展示接口提供的总容量、已用容量和剩余容量', () => {

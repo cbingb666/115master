@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import { Button } from '@115master/ui'
+import { Button, Loading } from '@115master/ui'
 import { format } from '@115master/utils'
 import { GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { computed, defineComponent, ref } from 'vue'
@@ -140,10 +140,7 @@ const UploadTest = defineComponent({
         {/* 进度条 */}
         {status.value === 'uploading' && (
           <div class="flex flex-col gap-2">
-            <div class="flex items-center gap-2 text-sm">
-              <span class="loading loading-spinner loading-sm" />
-              <span class="text-base-content/60">上传中...</span>
-            </div>
+            <Loading variant="spinner" size="sm" layout="inline" tone="primary" label="正在上传…" />
           </div>
         )}
 

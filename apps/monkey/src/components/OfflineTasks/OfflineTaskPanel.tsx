@@ -2,7 +2,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
@@ -465,9 +465,26 @@ const OfflineTaskPanel = defineComponent({
                         class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--offline-panel-gutter,0px)]']}
                       >
                         {props.read.kind === 'loading' && !snapshot.value && (
-                          <div class="flex flex-col items-center justify-center gap-2 py-12" aria-hidden="true">
-                            <span class="loading loading-spinner loading-sm text-primary" />
-                            <p class="ui-text-muted text-sm">正在加载离线任务…</p>
+                          <div class="flex flex-col" aria-hidden="true">
+                            {(['w-3/4', 'w-3/5', 'w-4/5', 'w-1/2'] as const).map((titleWidth, index) => (
+                              <div
+                                key={index}
+                                class={[
+                                  'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3',
+                                  index % 2 === 1 && 'bg-base-content/[0.03]',
+                                ]}
+                              >
+                                <div class="flex items-start justify-between gap-2">
+                                  <Skeleton shape="line" class={['mt-1 h-4', titleWidth]} />
+                                  <Skeleton shape="line" class="h-5 w-14 shrink-0" />
+                                </div>
+                                <div class="mt-2.5 flex items-center gap-3">
+                                  <Skeleton shape="line" class="h-3 w-24" />
+                                  <Skeleton shape="line" class="h-3 w-16" />
+                                  <Skeleton shape="line" class="ml-auto h-3 w-12" />
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         )}
                         {snapshot.value && (

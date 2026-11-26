@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button, Pill, scrollbar, useReducedMotion } from '@115master/ui'
+import { Button, Pill, scrollbar, Skeleton, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
@@ -131,7 +131,7 @@ const Playlist = defineComponent({
       if (props.playlist.isLoading || !props.playlist.isReady) {
         return (
           <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4">
-            <div class="skeleton h-24 w-full rounded-lg" />
+            <Skeleton class="h-24 w-full" />
           </div>
         )
       }

@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { useDataFileInfo } from '@/pages/video/data/useDataFileInfo'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button } from '@115master/ui'
+import { Button, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, toDisplayString } from 'vue'
 import FileName from '@/components/FileName'
@@ -93,7 +93,7 @@ export default defineComponent({
             key={1}
             class="col-span-full grid min-h-8 min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] items-center gap-x-2"
           >
-            <div data-app-video-title-skeleton="" class="skeleton col-span-full h-7 w-80 max-w-full rounded-lg" />
+            <Skeleton data-app-video-title-skeleton="" class="col-span-full h-7 w-80 max-w-full" />
           </div>
         )
       }

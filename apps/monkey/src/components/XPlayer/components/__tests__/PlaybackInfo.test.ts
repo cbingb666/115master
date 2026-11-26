@@ -450,3 +450,23 @@ it('avPlayer 的 stats 仅包含 audioCurrentTime 与 videoCurrentTime 时仅渲
   expect(dt?.classList.contains('font-mono')).toBe(true)
   expect(dt?.classList.contains('text-xs')).toBe(true)
 })
+
+it('视频加载中时显示加载指示并标明忙碌状态，就绪后展示媒体概览', async () => {
+  mockVisible.value = true
+  mockSourceCurrent.value = { name: 'loading.mp4', extension: 'mp4' }
+  mockPlayerCore.value = { type: PlayerCoreType.Mp4, isLoading: true }
+
+  await mountPlaybackInfo()
+
+  const status = document.querySelector('[role="status"]')
+  expect(status?.textContent).toContain('正在加载视频…')
+  expect(status?.hasAttribute('aria-busy')).toBe(false)
+  expect(status?.closest('[aria-busy="true"]')).not.toBeNull()
+  expect(document.querySelector('section[aria-label="媒体概览"]')).toBeNull()
+
+  mockPlayerCore.value = { type: PlayerCoreType.Mp4, isLoading: false, loaded: true }
+  await nextTick()
+
+  expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+  expect(document.querySelector('section[aria-label="媒体概览"]')).not.toBeNull()
+})
