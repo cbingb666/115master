@@ -601,9 +601,8 @@ const SubtitlePreview = defineComponent({
               ? <StatusFeedback status="error" message={error.value} size="sm" class="h-full min-h-24 py-8 [overflow-wrap:anywhere]" retryLabel="重试" onRetry={reload} />
               : !text.value.trim()
                   ? h(Empty, {
-                      description: '字幕没有内容',
-                      size: 'sm',
-                      class: 'h-full min-h-24 py-8',
+                      title: '字幕没有内容',
+                      class: 'h-full min-h-24',
                       ...({ role: 'status' } as Record<string, string>),
                     }, { icon: () => h(Icon, { 'name': I.SUBTITLES, 'aria-hidden': 'true' }) })
                   : mode.value === 'cues'

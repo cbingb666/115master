@@ -55,7 +55,7 @@ export type {
   DrawerSize,
 } from './components/Drawer/Drawer'
 export { Empty } from './components/Empty/Empty'
-export type { EmptyProps, EmptySize } from './components/Empty/Empty'
+export type { EmptyLayout, EmptyProps } from './components/Empty/Empty'
 export { FieldGroup } from './components/FieldGroup/FieldGroup'
 export type { FieldGroupElement, FieldGroupProps } from './components/FieldGroup/FieldGroup'
 export { FieldRow } from './components/FieldRow/FieldRow'

@@ -23,7 +23,7 @@ const categories = [
   { id: 'failed', label: '已失败' },
 ] as const satisfies readonly { id: OfflineCategory, label: string }[]
 
-const emptyDescriptions = {
+const emptyTitles = {
   all: '暂无离线任务',
   active: '暂无进行中的任务',
   completed: '暂无已完成的任务',
@@ -451,8 +451,8 @@ const OfflineTaskPanel = defineComponent({
                 )}
                 {props.read.kind === 'idle'
                   ? (
-                      <Empty description="登录后可查看离线任务" size="lg" class="py-8">
-                        <Button color="primary" variant="soft" size="sm" class="sm:rounded-lg" onClick={() => emit('login')}>登录</Button>
+                      <Empty title="登录后可查看离线任务">
+                        {{ actions: () => <Button color="primary" variant="soft" size="sm" class="sm:rounded-lg" onClick={() => emit('login')}>登录</Button> }}
                       </Empty>
                     )
                   : (
@@ -473,7 +473,7 @@ const OfflineTaskPanel = defineComponent({
                         {snapshot.value && (
                           items.value.length
                             ? <div class="flex flex-col">{items.value.map(row)}</div>
-                            : <Empty description={snapshot.value.count === 0 ? emptyDescriptions[tab.value] : '本页暂无任务'} size="lg" class="py-8" />
+                            : <Empty title={snapshot.value.count === 0 ? emptyTitles[tab.value] : '本页暂无任务'} />
                         )}
                       </div>
                     )}

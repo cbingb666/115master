@@ -88,7 +88,7 @@ export default defineComponent({
       if (!info) {
         return (
           <div class="flex flex-1 items-center justify-center">
-            <Empty description={`未找到番号 [${props.avNumber}] 信息`} size="sm" />
+            <Empty layout="compact" title={`未找到番号 [${props.avNumber}] 信息`} />
           </div>
         )
       }

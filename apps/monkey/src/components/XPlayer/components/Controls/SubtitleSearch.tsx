@@ -369,14 +369,10 @@ export default defineComponent({
                     !loading.value && searchedKeyword.value && !stopped.value && !error.value && !failedSources.value.length
                       ? (
                           <Empty
-                            description="未找到相关字幕"
-                            size="sm"
-                            class="py-10"
+                            title="未找到相关字幕"
+                            description="试试其他关键词"
                             {...{ role: 'status' }}
                             v-slots={{
-                              default: () => (
-                                <p class="ui-text-muted mt-2 text-xs">试试其他关键词</p>
-                              ),
                               icon: () => (
                                 <Icon name={I.SEARCH} aria-hidden="true" />
                               ),

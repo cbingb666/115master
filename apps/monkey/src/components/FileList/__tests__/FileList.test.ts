@@ -80,7 +80,7 @@ it('在空态展示恢复操作，恢复列表后移除空态', async () => {
     setup: () => () => h(FileList, {
       items: [],
       empty: empty.value,
-      emptyDescription: '没有符合条件的文件',
+      emptyTitle: '没有符合条件的文件',
     }, {
       emptyAction: () => h('button', { type: 'button', onClick: () => empty.value = false }, '清除筛选'),
     }),

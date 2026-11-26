@@ -1,6 +1,6 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button } from '@115master/ui'
+import { Button, Empty } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -34,6 +34,7 @@ export default defineComponent({
     let restored = false
     const failedSources = computed(() => rootProps.subtitlesFailedSources?.value ?? [])
     const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
+    const pending = computed(() => !!subtitles.pending.value || searching.value)
 
     async function select(subtitle: Subtitle | null) {
       if (await subtitles.change(subtitle)) {
@@ -113,40 +114,20 @@ export default defineComponent({
           <div
             role="group"
             aria-label="字幕查找结果"
-            class="flex flex-col items-center gap-4 py-6 text-center"
+            class="flex flex-col items-center gap-2 text-center"
           >
-            <div
-              role={!subtitles.pending.value && !searching.value && failedSources.value.length ? 'alert' : 'status'}
-              class="flex flex-col items-center gap-3"
-            >
-              {subtitles.pending.value || searching.value
-                ? (
-                    <span class="loading loading-spinner ui-text-muted size-6 shrink-0" aria-hidden="true" />
-                  )
-                : (
-                    <Icon
-                      name={I.SEARCH_EMPTY}
-                      size="custom"
-                      class={['size-10 shrink-0', failedSources.value.length ? 'text-error' : 'ui-text-muted']}
-                      aria-hidden="true"
-                    />
-                  )}
-              <div class="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
-                {subtitles.pending.value || searching.value
-                  ? (
-                      <p class="text-base leading-6 font-medium">{subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…'}</p>
-                    )
-                  : (
-                      failedSources.value.length
-                        ? (
-                            <p class="text-base leading-6 font-medium">暂时无法获取字幕</p>
-                          )
-                        : (
-                            <p class="text-base leading-6 font-medium">未找到字幕</p>
-                          )
-                    )}
-              </div>
-            </div>
+            {pending.value || failedSources.value.length
+              ? (
+                  <div role={pending.value ? 'status' : 'alert'} class="flex flex-col items-center gap-3 py-6">
+                    {pending.value
+                      ? <span class="loading loading-spinner ui-text-muted size-6 shrink-0" aria-hidden="true" />
+                      : <Icon name={I.SEARCH_EMPTY} size="custom" class="text-error size-10 shrink-0" aria-hidden="true" />}
+                    <p class="text-base leading-6 font-medium">
+                      {subtitles.pending.value ? '正在准备字幕…' : searching.value ? '正在查找字幕…' : '暂时无法获取字幕'}
+                    </p>
+                  </div>
+                )
+              : <Empty title="未找到字幕" {...{ role: 'status' }} v-slots={{ icon: () => <Icon name={I.SEARCH_EMPTY} /> }} />}
             {slots['empty-actions'] && (
               <div>{slots['empty-actions']?.()}</div>
             )}

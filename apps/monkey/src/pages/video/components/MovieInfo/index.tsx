@@ -99,7 +99,7 @@ export default defineComponent({
 
       const details = state.value
       if (!details)
-        return <Empty class="mx-auto my-20" description="未找到影片信息" size="2xl" />
+        return <Empty layout="page" title="未找到影片信息" />
 
       const loadComments = activeSource.value.getCommentLoader?.(details.detailUrl)
 

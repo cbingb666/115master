@@ -260,19 +260,19 @@ const TagFilterOptions = defineComponent({
                 )
               : store.tags.length === 0
                 ? (
-                    <Empty description="暂无标签">
+                    <Empty title="暂无标签">
                       {{
                         icon: () => <Icon name={I.TAG} size="custom" />,
-                        default: () => props.onManage && (
+                        actions: props.onManage && (() => (
                           <Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => props.onManage?.()}>
                             去标签管理
                           </Button>
-                        ),
+                        )),
                       }}
                     </Empty>
                   )
                 : list.value.length === 0
-                  ? <p class="ui-text-muted py-6 text-center text-sm">无匹配标签</p>
+                  ? <Empty layout="compact" title="无匹配标签" />
                   : (
                       <ul class="-mx-4 flex flex-col gap-0.5">
                         {list.value.map((tag, index) => {

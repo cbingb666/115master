@@ -470,7 +470,7 @@ const UploadPanel = defineComponent({
                         ))}
                       </div>
                     )}
-                    {!groups.value.length && <Empty description={`暂无${category.value.label}`} size="lg" class="py-8" />}
+                    {!groups.value.length && <Empty title={`暂无${category.value.label}`} />}
                     {pageGroups.value.map((group, index) => {
                       const task = group.single ? group.items[0] : undefined
                       const action = task && quickAction(task)

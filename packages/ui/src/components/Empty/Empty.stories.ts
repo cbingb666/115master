@@ -1,40 +1,34 @@
-import type { EmptyProps, EmptySize } from '@115master/ui'
+import type { EmptyLayout, EmptyProps } from '@115master/ui'
 import { Button, Empty } from '@115master/ui'
 import preview from '../../../.storybook/preview'
 
-const sizes = [
-  'xs',
-  'sm',
-  'md',
-  'lg',
-  'xl',
-  '2xl',
-] as const satisfies readonly EmptySize[]
-
-const image = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"%3E%3Crect width="100" height="100" rx="22" fill="%235b8def"/%3E%3Cpath d="M27 37h46v31H27z" fill="none" stroke="white" stroke-width="7"/%3E%3Cpath d="M37 37v-8h26v8" fill="none" stroke="white" stroke-width="7"/%3E%3C/svg%3E'
+const layouts = [
+  'page',
+  'panel',
+  'compact',
+] as const satisfies readonly EmptyLayout[]
 
 const meta = preview.meta({
   title: 'UI/Empty',
   component: Empty,
   args: {
-    description: 'No items to display.',
-    image: '',
-    size: 'md',
-    showImage: true,
+    layout: 'panel',
+    title: '暂无文件',
+    description: '拖入文件即可上传，或先新建文件夹',
   } satisfies EmptyProps,
   argTypes: {
-    size: { control: 'inline-radio', options: sizes },
+    layout: { control: 'inline-radio', options: layouts },
   },
   render: args => ({
     components: { Empty },
     setup: () => ({ args }),
-    template: '<div class="p-6"><Empty v-bind="args" /></div>',
+    template: '<Empty v-bind="args" />',
   }),
   parameters: {
     docs: {
       description: {
         component:
-          'Empty 是居中的空状态占位，适合在内容集合没有可展示项目时提供说明与可选操作。调用方拥有文案、操作和自定义图标；装饰图像不承载独立信息。',
+          'Empty 是居中的空状态，继承所在表面与主题。page 用于整页或主内容区，panel 用于面板、列表和卡片，compact 用于下拉、建议列表等短区域且不显示图标。调用方拥有标题、可选说明、装饰图标和操作。',
       },
     },
   },
@@ -45,49 +39,44 @@ export const Default = meta.story({
   name: '默认',
 })
 
-export const Sizes = meta.story({
-  name: '尺寸',
-  parameters: {
-    controls: { disable: true },
-  },
-  render: () => ({
-    components: { Empty },
-    setup: () => ({ sizes }),
-    template: `
-      <div class="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-3">
-        <Empty
-          v-for="size in sizes"
-          :key="size"
-          :size="size"
-          :description="size"
-        />
-      </div>
-    `,
-  }),
-})
-
-export const Content = meta.story({
-  name: '内容',
+export const Layouts = meta.story({
+  name: '布局',
   parameters: {
     controls: { disable: true },
   },
   render: () => ({
     components: { Button, Empty },
-    setup: () => ({ image }),
+    setup: () => ({ layouts }),
     template: `
-      <div class="grid gap-6 p-6 sm:grid-cols-2">
-        <Empty description="No matching records.">
-          <template #icon>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m16 16 4 4" stroke-linecap="round" />
-            </svg>
-          </template>
-          <Button size="sm">Clear filters</Button>
-        </Empty>
-        <Empty :image="image" description="No uploaded files." />
-        <Empty :show-image="false" description="Nothing else to show." />
+      <div class="grid gap-4 p-6 sm:grid-cols-3">
+        <div v-for="layout in layouts" :key="layout" class="bg-base-200 rounded-box">
+          <Empty :layout="layout" :title="layout" description="换个关键词试试">
+            <template #actions>
+              <Button size="sm" variant="soft">修改搜索条件</Button>
+            </template>
+          </Empty>
+        </div>
       </div>
+    `,
+  }),
+})
+
+export const CustomIcon = meta.story({
+  name: '自定义图标',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    components: { Empty },
+    template: `
+      <Empty layout="page" title="没有找到匹配的文件">
+        <template #icon>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m16 16 4 4" stroke-linecap="round" />
+          </svg>
+        </template>
+      </Empty>
     `,
   }),
 })

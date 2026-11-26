@@ -1024,10 +1024,7 @@ const Drive = defineComponent({
       if (store.nav.area !== 'all')
         return
       return (
-        <div class="flex flex-col items-center gap-4">
-          <p class="ui-text-muted text-center text-sm">拖入文件上传</p>
-          <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={actions.newFolder}>新建文件夹</Button>
-        </div>
+        <Button color="primary" size="sm" class="pointer-coarse:min-h-11" onClick={actions.newFolder}>新建文件夹</Button>
       )
     }
 
@@ -1055,19 +1052,20 @@ const Drive = defineComponent({
                 </>
               )
             : (
-                <Empty description="没有找到匹配的文件" size="lg" showImage={!short.value} class="max-w-lg p-0">
+                <Empty
+                  layout={short.value ? 'compact' : 'page'}
+                  title="没有找到匹配的文件"
+                  description={filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}
+                >
                   {{
-                    icon: () => <Icon name={I.SEARCH} aria-hidden="true" />,
-                    default: () => (
-                      <div class="flex flex-col items-center gap-4">
-                        <p class="ui-text-muted text-center text-sm">{filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}</p>
-                        <div class="flex flex-wrap justify-center gap-2">
-                          <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
-                          {store.nav.cid !== '0' && (
-                            <Button variant="ghost" size="sm" class="min-h-11 sm:min-h-8" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
-                          )}
-                        </div>
-                      </div>
+                    icon: () => <Icon name={I.SEARCH_EMPTY} aria-hidden="true" />,
+                    actions: () => (
+                      <>
+                        <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => editSearch()}>修改搜索条件</Button>
+                        {store.nav.cid !== '0' && (
+                          <Button variant="ghost" size="sm" class="pointer-coarse:min-h-11" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
+                        )}
+                      </>
                     ),
                   }}
                 </Empty>
@@ -1093,7 +1091,8 @@ const Drive = defineComponent({
           loadMoreError={store.moreError}
           error={store.error ?? undefined}
           empty={!store.loading && store.total === 0}
-          emptyDescription={onlyStar.value ? '当前目录暂无星标文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
+          emptyTitle={onlyStar.value ? '当前目录暂无星标文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
+          emptyDescription={store.nav.area === 'all' && !filtered.value && !compact.value ? '拖入文件上传' : undefined}
           onLoadMore={store.loadMore}
         >
           {{

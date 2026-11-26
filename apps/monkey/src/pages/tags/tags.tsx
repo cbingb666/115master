@@ -1,5 +1,5 @@
 import type { ActionMenuGroup } from '@115master/ui'
-import { ActionMenu, Button, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
@@ -44,10 +44,6 @@ const Tags = defineComponent({
       store,
       () => listRef.value,
       tag => router.push({ name: 'drive', query: { tags: tag.id } }),
-    )
-
-    const emptyText = computed(() =>
-      store.keyword ? '无匹配标签' : '暂无标签，点击右上角「新建标签」',
     )
 
     async function deleteBatch() {
@@ -234,10 +230,12 @@ const Tags = defineComponent({
       return (
         <div ref={listRef} class="relative flex-1 pb-20">
           {!store.loading && list.length === 0 && (
-            <div class="text-base-content/60 flex flex-col items-center justify-center gap-3 pt-24">
-              <Icon name={I.TAG} class="text-base-content/25 text-6xl" />
-              <span>{emptyText.value}</span>
-            </div>
+            <Empty
+              layout="page"
+              title={store.keyword ? '无匹配标签' : '暂无标签'}
+              description={store.keyword ? undefined : '点击右上角「新建标签」'}
+              v-slots={{ icon: () => <Icon name={I.TAG} size="custom" /> }}
+            />
           )}
           {!store.loading && list.length > 0 && (
             <ul class="grid w-full grid-cols-1 gap-1 pt-2">

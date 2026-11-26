@@ -1,3 +1,4 @@
+import type { EmptyLayout } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
@@ -29,7 +30,9 @@ const FileListViewport = defineComponent({
     onLoadMore: { type: Function as PropType<() => void | Promise<unknown>>, default: () => {} },
     error: { type: [Object, String] as PropType<Error | string | null>, default: null },
     empty: { type: Boolean, default: false },
-    emptyDescription: { type: String, default: '暂无文件' },
+    emptyTitle: { type: String, default: '暂无文件' },
+    emptyDescription: String,
+    emptyLayout: { type: String as PropType<EmptyLayout>, default: 'page' },
     label: { type: String, default: '文件列表' },
     completion: { type: Boolean, default: true },
   },
@@ -263,8 +266,8 @@ const FileListViewport = defineComponent({
         {!props.error && !props.loading && props.empty && (slots.feedback
           ? slots.feedback()
           : (
-              <div class="absolute inset-0 flex justify-center pt-30" data-file-list-empty="">
-                <Empty description={props.emptyDescription} size="xl" v-slots={slots.emptyAction ? { default: slots.emptyAction } : undefined} />
+              <div class="absolute inset-0 flex items-start justify-center pt-8" data-file-list-empty="">
+                <Empty layout={props.emptyLayout} title={props.emptyTitle} description={props.emptyDescription} v-slots={slots.emptyAction ? { actions: slots.emptyAction } : undefined} />
               </div>
             ))}
         {!props.error && !props.loading && !props.empty && (

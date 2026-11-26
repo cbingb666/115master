@@ -2,7 +2,7 @@ import type { InputHandle } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
-import { Button, Dialog, Input, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
+import { Button, Dialog, Empty, Input, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -624,7 +624,12 @@ const SearchPalette = defineComponent({
             )}
             {tagging.value && tags.loading && <p role="status" class="ui-text-muted p-6 text-center text-sm">正在加载标签…</p>}
             {!compact.value && !options.value.length && !(tagging.value && (tags.loading || tags.error)) && (
-              <p role="status" class="ui-text-muted px-5 py-8 text-center text-sm">{tagging.value && !tags.tags.length ? '暂无标签' : '没有匹配项，试试其他关键词'}</p>
+              <Empty
+                layout="compact"
+                title={tagging.value && !tags.tags.length ? '暂无标签' : '没有匹配项'}
+                description={tagging.value && !tags.tags.length ? undefined : '试试其他关键词'}
+                {...{ role: 'status' }}
+              />
             )}
           </div>
           {(error.value || search.error.value) && <p id={`${id}-error`} role="alert" class="text-error px-5 pb-3 text-sm">{error.value || search.error.value}</p>}

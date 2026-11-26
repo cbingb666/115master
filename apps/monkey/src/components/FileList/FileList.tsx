@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { EmptyLayout } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { defineComponent } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -59,9 +60,14 @@ const FileList = defineComponent({
       type: Boolean,
       default: false,
     },
-    emptyDescription: {
+    emptyTitle: {
       type: String,
       default: '暂无文件',
+    },
+    emptyDescription: String,
+    emptyLayout: {
+      type: String as PropType<EmptyLayout>,
+      default: 'page',
     },
   },
   slots: Object as SlotsType<{

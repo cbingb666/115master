@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { VNodeChild } from 'vue'
+import type { EmptyProps } from '../Empty'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h } from 'vue'
 import { Empty } from '../Empty'
@@ -8,15 +9,10 @@ import { Empty } from '../Empty'
 const apps: ReturnType<typeof createApp>[] = []
 
 function mount(
-  props: {
-    description: string
-    image?: string
-    showImage?: boolean
-    class?: string
-  },
+  props: EmptyProps & Record<string, unknown>,
   slots?: {
-    default?: () => VNodeChild
     icon?: () => VNodeChild
+    actions?: () => VNodeChild
   },
 ) {
   const host = document.createElement('div')
@@ -25,7 +21,7 @@ function mount(
   })
   app.mount(host)
   apps.push(app)
-  return host
+  return host.firstElementChild as HTMLElement
 }
 
 afterEach(() => {
@@ -33,37 +29,50 @@ afterEach(() => {
 })
 
 describe('empty', () => {
-  it('renders caller-owned content and forwards root attributes', () => {
-    const host = mount(
-      { description: 'No files', class: 'min-h-40' },
-      { default: () => h('button', 'Upload') },
+  it('groups title and description, renders actions and forwards root attributes', () => {
+    const root = mount(
+      { title: 'No files', description: 'Drop files here', class: 'min-h-40', role: 'status' },
+      { actions: () => h('button', 'Upload') },
     )
-    const root = host.firstElementChild
+    const text = root.querySelectorAll('p')
 
-    expect(root?.hasAttribute('data-ui-empty')).toBe(true)
-    expect(root?.classList).toContain('min-h-40')
-    expect(root?.querySelector('p')?.textContent).toBe('No files')
-    expect(root?.querySelector('button')?.textContent).toBe('Upload')
+    expect(root.hasAttribute('data-ui-empty')).toBe(true)
+    expect(root.dataset.layout).toBe('panel')
+    expect(root.classList).toContain('min-h-40')
+    expect(root.getAttribute('role')).toBe('status')
+    expect([...text].map(p => p.textContent)).toEqual(['No files', 'Drop files here'])
+    expect(text[0]!.parentElement).toBe(text[1]!.parentElement)
+    expect(root.querySelector('button')?.textContent).toBe('Upload')
+  })
+
+  it('omits the description when absent', () => {
+    expect(mount({ title: 'No files' }).querySelectorAll('p')).toHaveLength(1)
+  })
+
+  it('renders a decorative default outline sized by layout', () => {
+    const page = mount({ layout: 'page', title: 'Empty' }).querySelector('[aria-hidden="true"]')
+    const panel = mount({ title: 'Empty' }).querySelector('[aria-hidden="true"]')
+
+    expect(page?.classList).toContain('size-10')
+    expect(page?.querySelector('svg')).not.toBeNull()
+    expect(panel?.classList).toContain('size-6')
   })
 
   it('renders custom icons as decorative content', () => {
-    const host = mount(
-      { description: 'No matches' },
-      { icon: () => h('svg', { 'data-custom-icon': '' }) },
-    )
-    const icon = host.querySelector('[data-custom-icon]')
+    const icon = mount({ title: 'No matches' }, { icon: () => h('svg', { 'data-custom-icon': '' }) })
+      .querySelector('[data-custom-icon]')
 
-    expect(icon).not.toBeNull()
     expect(icon?.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
-  it('gives images decorative semantics and can hide the visual region', () => {
-    const image = mount({ description: 'No uploads', image: 'fixture.svg' })
-      .querySelector('img')
-    const hidden = mount({ description: 'Nothing else', showImage: false })
+  it('keeps compact layouts icon-free while preserving text and actions', () => {
+    const root = mount(
+      { layout: 'compact', title: 'No matches', description: 'Try another keyword' },
+      { icon: () => h('svg', { 'data-custom-icon': '' }), actions: () => h('button', 'Edit') },
+    )
 
-    expect(image?.getAttribute('alt')).toBe('')
-    expect(image?.closest('[aria-hidden="true"]')).not.toBeNull()
-    expect(hidden.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(root.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(root.textContent).toContain('Try another keyword')
+    expect(root.querySelector('button')).not.toBeNull()
   })
 })

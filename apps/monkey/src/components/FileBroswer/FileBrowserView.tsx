@@ -749,6 +749,7 @@ const FileBrowserView = defineComponent({
           </DialogHeader>
           <FileList
             active={props.active}
+            emptyLayout="panel"
             items={explorer.items.value}
             getScrollElement={getScrollElement}
             viewType={viewType.value}

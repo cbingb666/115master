@@ -240,7 +240,8 @@ const ExtractContent = defineComponent({
               class={['min-h-0! shrink-0', view.value === 'list' ? '-mx-4 w-auto! sm:-mx-6' : '']}
               loading={props.state.loading && !props.state.items.length}
               empty={!props.state.items.length}
-              emptyDescription="此目录为空"
+              emptyTitle="此目录为空"
+              emptyLayout="panel"
               infinite={props.state.more || (props.state.loading && !!props.state.items.length)}
               hasMore={props.state.more && !props.picking}
               loadingMore={props.state.loading}

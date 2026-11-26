@@ -413,7 +413,7 @@ const TrashContent = defineComponent({
         )}
         <div ref={list} class="relative flex-1 pt-2 pb-24">
           {loading.value && items.value.length === 0 && <p role="status" class="text-base-content/60 py-20 text-center">正在加载回收站…</p>}
-          {!loading.value && !error.value && items.value.length === 0 && <Empty description="回收站为空" size="xl" class="py-20" />}
+          {!loading.value && !error.value && items.value.length === 0 && <Empty layout="page" title="回收站为空" />}
           {items.value.length > 0 && (
             <ul aria-label="回收站文件" class={view.value === 'card' ? 'grid grid-cols-2 gap-2 px-(--main-content-gutter) sm:grid-cols-4 sm:gap-4 2xl:grid-cols-5' : 'flex flex-col gap-1'}>
               {items.value.map(item => (
