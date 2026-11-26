@@ -439,7 +439,7 @@ const OfflineTaskPanel = defineComponent({
                           aria-controls={`${id}-panel`}
                           tabindex={tab.value === option.id ? 0 : -1}
                           aria-disabled={props.mutation.kind === 'pending' || undefined}
-                          class={['tab min-w-0 rounded-lg px-2 text-xs whitespace-nowrap transition-colors sm:text-sm', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
+                          class={['tab min-w-0 rounded-lg px-2 text-xs whitespace-nowrap transition-colors sm:text-sm pointer-coarse:min-h-11', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
                           onKeydown={event => navigate(event, index)}
                           onClick={() => props.mutation.kind !== 'pending' && props.onCategory(option.id)}
                         >

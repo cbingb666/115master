@@ -445,7 +445,7 @@ const UploadPanel = defineComponent({
                           aria-controls={`${id}-panel`}
                           tabindex={tab.value === option.id ? 0 : -1}
                           class={[
-                            'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm',
+                            'tab flex-1 flex-nowrap gap-1 rounded-lg px-2 text-xs whitespace-nowrap sm:gap-2 sm:text-sm pointer-coarse:min-h-11',
                             tab.value === option.id
                               ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]'
                               : 'ui-text-muted hover:text-base-content',

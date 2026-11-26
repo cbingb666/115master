@@ -33,7 +33,7 @@ const MediaPanelHeader = defineComponent({
     return () => (
       <header class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--ui-surface-border)] px-4">
         {props.canReturn && (
-          <Button size="sm" shape="circle" variant="ghost" class="shrink-0" aria-label={props.backLabel} onClick={() => emit('back')}>
+          <Button size="sm" shape="circle" variant="ghost" class="shrink-0 pointer-coarse:size-11" aria-label={props.backLabel} onClick={() => emit('back')}>
             <Icon name={I.LEFT} size="md" aria-hidden="true" />
           </Button>
         )}
@@ -42,7 +42,7 @@ const MediaPanelHeader = defineComponent({
           {slots['title-actions']?.()}
         </div>
         {slots.actions?.()}
-        <Button ref={closeButton} size="sm" shape="circle" variant="ghost" class="shrink-0" aria-label={props.closeLabel} onClick={() => emit('close')}>
+        <Button ref={closeButton} size="sm" shape="circle" variant="ghost" class="shrink-0 pointer-coarse:size-11" aria-label={props.closeLabel} onClick={() => emit('close')}>
           <Icon name={I.CLOSE} size="md" aria-hidden="true" />
         </Button>
       </header>
