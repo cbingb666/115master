@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
-import type { ActionMenuGroup, InputHandle, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsivePanel, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import type { ActionMenuGroup, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
+import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
@@ -14,11 +14,6 @@ import { actionIcon } from '@/utils/action'
 import { drive115 } from '@/utils/drive115Instance'
 import TrashItem from './TrashItem'
 import '../drive/drive.css'
-
-const VIEW_TYPE_OPTIONS = [
-  { value: 'list', label: '列表', icon: I.LIST },
-  { value: 'card', label: '卡片', icon: I.GRID },
-] as const
 
 const TrashContent = defineComponent({
   name: 'TrashContent',
@@ -361,69 +356,39 @@ const TrashContent = defineComponent({
                   </LocationCapsule>
                 </HeaderStart>
                 <HeaderEnd>
-                  <div class="hidden items-center gap-2 @[480px]:inline-flex">
-                    <Tooltip content="清空回收站">
-                      <Button variant="ghost" shape="circle" color="error" aria-label="清空回收站" disabled={locked.value || total.value === 0} onClick={() => confirm('clear')}>
-                        <Icon name={I.DELETE} class="text-xl" aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
-                    <FileViewType variant="ghost" value={view.value} onUpdateValue={value => view.value = value} />
-                  </div>
-                  <div class="@[480px]:hidden">
-                    <ResponsivePanel title="更多操作">
-                      {{
-                        target: (trigger: ResponsivePanelTrigger) => (
-                          <Button {...trigger} variant="ghost" shape="circle" disabled={locked.value}>
-                            <Icon name={I.MORE} class="text-xl" aria-hidden="true" />
-                          </Button>
-                        ),
-                        default: (panel: ResponsivePanelActions) => (
-                          <div class="flex min-w-56 flex-col gap-2 p-2">
-                            <div class="bg-base-content/5 flex min-h-14 items-center gap-4 rounded-xl px-4">
-                              <span class="text-sm">布局</span>
-                              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
-                                aria-label="布局"
-                                class="ml-auto"
-                                options={VIEW_TYPE_OPTIONS}
-                                modelValue={view.value}
-                                onUpdate:modelValue={value => view.value = value}
-                                v-slots={{
-                                  option: ({ option }) => (
-                                    <span class="flex min-w-14 items-center justify-center gap-1.5">
-                                      <Icon name={option.icon} aria-hidden="true" />
-                                      {option.label}
-                                    </span>
-                                  ),
-                                }}
-                              />
-                            </div>
-                            <div class="border-base-content/10 border-t" />
-                            <Button
-                              variant="ghost"
-                              color="error"
-                              class="justify-start"
-                              disabled={locked.value || total.value === 0}
-                              onClick={() => {
-                                panel.close()
-                                confirm('clear')
-                              }}
-                            >
-                              <Icon name={I.DELETE} aria-hidden="true" />
-                              清空回收站
-                            </Button>
-                          </div>
-                        ),
-                      }}
-                    </ResponsivePanel>
-                  </div>
+                  <FileViewType variant="ghost" value={view.value} onUpdateValue={value => view.value = value} />
+                  <ResponsiveMenu title="更多操作">
+                    {{
+                      target: (trigger: ResponsiveMenuTrigger) => (
+                        <Button {...trigger} variant="ghost" shape="circle" disabled={locked.value}>
+                          <Icon name={I.MORE} class="text-xl" aria-hidden="true" />
+                        </Button>
+                      ),
+                      default: () => (
+                        <li role="none" class={locked.value || total.value === 0 ? 'menu-disabled' : undefined}>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="text-error px-3"
+                            disabled={locked.value || total.value === 0}
+                            onClick={() => confirm('clear')}
+                          >
+                            <Icon name={I.DELETE} class="size-5 shrink-0" aria-hidden="true" />
+                            清空回收站
+                          </button>
+                        </li>
+                      ),
+                    }}
+                  </ResponsiveMenu>
                 </HeaderEnd>
               </Header>
             )}
-        <div class="px-(--main-content-gutter)">
-          <p class="ui-text-muted py-2 text-xs">{`${total.value} 项`}</p>
-          {notice.value && <p role="status" class="ui-text-muted py-2 text-sm">{notice.value}</p>}
-          {error.value && <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />}
-        </div>
+        {(notice.value || error.value) && (
+          <div class="px-(--main-content-gutter)">
+            {notice.value && <p role="status" class="ui-text-muted py-2 text-sm">{notice.value}</p>}
+            {error.value && <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />}
+          </div>
+        )}
         <div ref={list} class="relative flex-1 pt-2 pb-24">
           {loading.value && items.value.length === 0 && <p role="status" class="text-base-content/60 py-20 text-center">正在加载回收站…</p>}
           {!loading.value && !error.value && items.value.length === 0 && <Empty description="回收站为空" size="xl" class="py-20" />}

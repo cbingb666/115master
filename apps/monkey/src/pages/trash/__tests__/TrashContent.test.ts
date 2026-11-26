@@ -80,8 +80,8 @@ async function all() {
 
 async function globalAction(name: string) {
   button('更多操作').click()
-  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).not.toBeNull())
-  button(name, document.querySelector('[role="dialog"][aria-label="更多操作"]')!).click()
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).not.toBeNull())
+  button(name, document.querySelector('[role="menu"][aria-label="更多操作"]')!).click()
 }
 
 async function act(name: string) {
@@ -166,10 +166,10 @@ describe('回收站页面', () => {
     expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
     expect(root.querySelector('[aria-label^="每页数量"]')).toBeNull()
     button('更多操作').click()
-    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).not.toBeNull())
     expect(document.querySelector('select[aria-label="每页数量"]')).toBeNull()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).toBeNull())
     await select('文件1.txt')
     vi.mocked(window.scrollTo).mockClear()
     bottom = 500
@@ -321,7 +321,9 @@ describe('回收站页面', () => {
     expect(root.querySelector('h1')?.textContent).toBe('回收站')
     expect(root.querySelector('[aria-label="文件加载状态"]')).toBeNull()
     expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull()
-    expect(button('清空回收站', root).disabled).toBe(true)
+    expect(root.querySelector('button[aria-label="清空回收站"]')).toBeNull()
+    button('更多操作', root).click()
+    await vi.waitFor(() => expect(button('清空回收站').disabled).toBe(true))
   })
 
   it('先确认删除目标，再读取当前安全密钥状态并进入验证', async () => {
@@ -452,15 +454,40 @@ describe('回收站页面', () => {
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
   })
 
-  it('在头部提供独立的刷新和清空操作', async () => {
+  it('不显示顶部项目计数，并将清空回收站收进更多操作菜单', async () => {
     const root = mount()
     await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    expect(root.textContent).not.toContain('3 项')
     expect(button('刷新回收站', root)).toBeDefined()
-    expect(button('清空回收站', root)).toBeDefined()
+    expect(root.querySelector('button[aria-label="清空回收站"]')).toBeNull()
+    button('更多操作', root).click()
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).not.toBeNull())
+    const menu = document.querySelector('[role="menu"][aria-label="更多操作"]')!
+    expect(menu.getAttribute('data-ui-responsive-menu')).toBe('dropdown')
+    expect(button('清空回收站', menu).disabled).toBe(false)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).toBeNull())
     const size = root.querySelector<HTMLSelectElement>('select[aria-label="每页数量"]')!
     expect(size).not.toBeNull()
     expect([...size.options].map(option => option.value)).toEqual(['30', '50', '100', '200', '500', '1000'])
     expect(api.getRbList).toHaveBeenCalledWith({ aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
+  })
+
+  it('紧凑视口下更多操作以底部抽屉展开并可触发清空回收站', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const root = mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    button('更多操作', root).click()
+    await vi.waitFor(() => expect(document.querySelector('[data-ui-responsive-menu="drawer"]')).not.toBeNull())
+    const menu = document.querySelector('[role="menu"][aria-label="更多操作"]')!
+    button('清空回收站', menu).click()
+    const confirmation = await dialog()
+    expect(confirmation.textContent).toContain('清空回收站')
   })
 
   it('像 Drive 一样在选择时切换顶部状态与底部操作，退出后恢复分页', async () => {
@@ -518,8 +545,8 @@ describe('回收站页面', () => {
     await nextTick()
     expect(button('切换布局，当前列表')).toBeDefined()
     button('更多操作').click()
-    await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="更多操作"]')).not.toBeNull())
-    expect(document.querySelector('[role="dialog"][aria-label="更多操作"] select[aria-label="每页数量"]')).toBeNull()
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).not.toBeNull())
+    expect(document.querySelector('[role="menu"][aria-label="更多操作"] select[aria-label="每页数量"]')).toBeNull()
   })
 
   it('沿用已保存的每页数量翻页', async () => {
@@ -718,7 +745,12 @@ describe('回收站页面', () => {
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('回收站为空'))
     expect(root.querySelector('h1')?.textContent).toBe('回收站')
-    expect(button('清空回收站', root).disabled).toBe(true)
+    expect(root.textContent).not.toContain('0 项')
+    expect(root.querySelector('button[aria-label="清空回收站"]')).toBeNull()
+    button('更多操作', root).click()
+    await vi.waitFor(() => expect(button('清空回收站').disabled).toBe(true))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).toBeNull())
     button('刷新回收站', root).click()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
     expect(root.textContent).not.toContain('回收站为空')
