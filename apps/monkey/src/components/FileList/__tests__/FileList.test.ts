@@ -212,3 +212,208 @@ describe('fileList 加载骨架屏', () => {
     expect(root.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
   })
 })
+
+describe('fileList 视口测量与滚动开销', () => {
+  it('卡片视图在 loading 期间预测量容器内容宽度，加载完成后首帧即按多列渲染', async () => {
+    const observers = new Map<Element, ResizeObserverCallback>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+
+      observe(target: Element) {
+        observers.set(target, this.callback)
+      }
+
+      unobserve(target: Element) {
+        observers.delete(target)
+      }
+
+      disconnect() {
+        observers.clear()
+      }
+    })
+    const loading = shallowRef(true)
+    const items = shallowRef<Share.Entity.FilesItem[]>([])
+    const firstMountLayouts: { index: number, gridTemplateColumns: string, gridColumn: string }[] = []
+    const Probe = defineComponent({
+      props: { index: { type: Number, required: true } },
+      setup(props) {
+        const el = shallowRef<HTMLElement>()
+        onMounted(() => {
+          const cell = el.value?.parentElement
+          const track = cell?.parentElement
+          firstMountLayouts.push({
+            index: props.index,
+            gridTemplateColumns: track?.style.gridTemplateColumns ?? '',
+            gridColumn: cell?.style.gridColumn ?? '',
+          })
+        })
+        return () => h('article', { 'ref': el, 'data-card-probe': String(props.index) }, `item-${props.index}`)
+      },
+    })
+
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileList, {
+        items: items.value,
+        viewType: 'card',
+        loading: loading.value,
+      }, {
+        item: ({ index }: { index: number }) => h(Probe, { index }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+
+    const container = root.firstElementChild as HTMLElement
+    const notify = observers.get(container)
+    expect(notify).toBeDefined()
+    notify!([{ target: container, contentRect: { width: 1100 } } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+
+    items.value = Array.from({ length: 10 }, (_, index) => ({
+      fc: 1,
+      fid: String(index),
+      n: `${index}.mp4`,
+    } as Share.Entity.FilesItem))
+    loading.value = false
+    await nextTick()
+
+    expect(firstMountLayouts.length).toBeGreaterThanOrEqual(5)
+    expect(firstMountLayouts.every(entry => entry.gridTemplateColumns === 'repeat(5, minmax(0, 1fr))')).toBe(true)
+    expect(firstMountLayouts.find(entry => entry.index === 1)?.gridColumn).toBe('2')
+  })
+
+  it('失活时不主动同步读取 scrollTop，恢复后仍保持原滚动位置暂停直到实际滚动', async () => {
+    const active = shallowRef(true)
+    const onLoadMore = vi.fn()
+    const scrollEl = document.createElement('div')
+    let scrollTopValue = 0
+    const scrollTopGetter = vi.fn(() => scrollTopValue)
+    Object.defineProperty(scrollEl, 'scrollTop', {
+      configurable: true,
+      get: scrollTopGetter,
+      set: (value: number) => {
+        scrollTopValue = value
+      },
+    })
+    document.body.appendChild(scrollEl)
+
+    const root = document.createElement('div')
+    scrollEl.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileListViewport, {
+        active: active.value,
+        items: [{ id: '1' }],
+        getKey: (item: { id: string }) => item.id,
+        getScrollElement: () => scrollEl,
+        infinite: true,
+        hasMore: true,
+        onLoadMore,
+      }, {
+        item: ({ item }: { item: { id: string } }) => h('div', item.id),
+        overlay: () => null,
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    await nextTick()
+
+    scrollTopGetter.mockClear()
+    active.value = false
+    await nextTick()
+    expect(scrollTopGetter).not.toHaveBeenCalled()
+
+    active.value = true
+    await nextTick()
+    await nextTick()
+    scrollTopValue = 240
+    scrollEl.dispatchEvent(new Event('scroll'))
+    onLoadMore.mockClear()
+    scrollTopGetter.mockClear()
+
+    active.value = false
+    await nextTick()
+    expect(scrollTopGetter).not.toHaveBeenCalled()
+
+    active.value = true
+    await nextTick()
+    await nextTick()
+    scrollEl.dispatchEvent(new Event('scroll'))
+    expect(onLoadMore).not.toHaveBeenCalled()
+
+    scrollTopValue = 360
+    scrollEl.dispatchEvent(new Event('scroll'))
+    expect(onLoadMore).toHaveBeenCalledTimes(1)
+  })
+
+  it('已在顶部时不重复调用 scrollTo，仅在滚动后重新加载时回到顶部', async () => {
+    const loading = shallowRef(true)
+    const items = shallowRef<{ id: string }[]>([])
+    const scrollEl = document.createElement('div')
+    let scrollTopValue = 0
+    Object.defineProperty(scrollEl, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTopValue,
+      set: (value: number) => {
+        scrollTopValue = value
+      },
+    })
+    const scrollTo = vi.fn((options?: ScrollToOptions) => {
+      scrollTopValue = options?.top ?? 0
+    })
+    Object.defineProperty(scrollEl, 'scrollTo', {
+      configurable: true,
+      value: scrollTo,
+    })
+    document.body.appendChild(scrollEl)
+
+    const root = document.createElement('div')
+    scrollEl.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileListViewport, {
+        items: items.value,
+        getKey: (item: { id: string }) => item.id,
+        getScrollElement: () => scrollEl,
+        loading: loading.value,
+      }, {
+        item: ({ item }: { item: { id: string } }) => h('div', item.id),
+        overlay: () => null,
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    await nextTick()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    items.value = [{ id: '1' }]
+    loading.value = false
+    await nextTick()
+    await nextTick()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    loading.value = true
+    await nextTick()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    loading.value = false
+    await nextTick()
+    await nextTick()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    scrollTopValue = 300
+    scrollEl.dispatchEvent(new Event('scroll'))
+    loading.value = true
+    await nextTick()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' })
+
+    scrollTo.mockClear()
+    loading.value = false
+    await nextTick()
+    await nextTick()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+})

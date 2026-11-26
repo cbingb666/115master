@@ -12,6 +12,8 @@ import { I, Icon } from '@/icons'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
 import AvNumberDebug from './AvNumberDebug'
 
+let htmlParser: HTMLTemplateElement | undefined
+
 function segments(node: Node, matched = false): { text: string, matched: boolean }[] {
   if (node.nodeType === Node.TEXT_NODE)
     return [{ text: node.textContent ?? '', matched }]
@@ -21,6 +23,15 @@ function segments(node: Node, matched = false): { text: string, matched: boolean
   const highlight = matched || ['EM', 'FONT', 'MARK'].includes(node.tagName)
     || (node.tagName === 'SPAN' && Boolean(node.style.color || node.style.background || node.style.backgroundColor))
   return Array.from(node.childNodes).flatMap(child => segments(child, highlight))
+}
+
+function parseHtmlSegments(html: string) {
+  if (!htmlParser || htmlParser.ownerDocument !== document)
+    htmlParser = document.createElement('template')
+  htmlParser.innerHTML = html
+  const parts = Array.from(htmlParser.content.childNodes).flatMap(node => segments(node))
+  htmlParser.content.replaceChildren()
+  return parts
 }
 
 function matches(text: string, keyword: string) {
@@ -74,13 +85,16 @@ const FileItemContent = defineComponent({
       if (props.keyword.trim()) {
         return matches(props.data.n, props.keyword.trim())
       }
-      if (!props.data.ns)
+      const ns = props.data.ns
+      if (!ns)
         return [{ text: props.data.n, matched: false }]
+      if (props.data.n && !ns.includes('<'))
+        return [{ text: props.data.n, matched: false }]
+      if (!props.data.n && !ns.includes('<') && !ns.includes('&'))
+        return [{ text: ns, matched: false }]
 
       /** ns 是服务端展示 HTML；只保留文字和命中范围，不沿用标签样式或属性。 */
-      const template = document.createElement('template')
-      template.innerHTML = props.data.ns
-      return Array.from(template.content.childNodes).flatMap(node => segments(node))
+      return parseHtmlSegments(ns)
     })
     const isStarred = computed(() =>
       props.data.m === 1 || props.data.m === '1',

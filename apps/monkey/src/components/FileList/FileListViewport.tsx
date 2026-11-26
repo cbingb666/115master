@@ -58,6 +58,7 @@ const FileListViewport = defineComponent({
     overlay: () => VNodeChild
   }>,
   setup(props, { slots, attrs }) {
+    const container = ref<HTMLElement>()
     const track = ref<HTMLElement>()
     const sentinel = ref<HTMLElement>()
     const margin = shallowRef(0)
@@ -65,6 +66,7 @@ const FileListViewport = defineComponent({
     const focus = shallowRef<number>()
     const paused = shallowRef(!props.active)
     let offset = 0
+    let lastScrollOffset = 0
     const gap = computed(() => props.viewType === 'list' ? 4 : width.value >= 640 ? 16 : 8)
     /** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
     const columns = computed(() => props.viewType === 'list'
@@ -81,7 +83,7 @@ const FileListViewport = defineComponent({
         return
       }
       paused.value = true
-      offset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
+      offset = lastScrollOffset
     }, { flush: 'sync' })
 
     function key(index: number) {
@@ -98,20 +100,66 @@ const FileListViewport = defineComponent({
       return [...indexes, index].sort((a, b) => a - b)
     }
 
-    function updateMargin() {
-      if (!props.active || !track.value)
-        return
-      const rect = track.value.getBoundingClientRect()
-      width.value = rect.width
-      const scroll = props.getScrollElement?.()
-      if (!scroll) {
-        margin.value = rect.top + window.scrollY
-        return
+    function setWidth(nextWidth: number) {
+      if (nextWidth > 0 && width.value !== nextWidth) {
+        width.value = nextWidth
+        return true
       }
-      margin.value = rect.top
-        - scroll.getBoundingClientRect().top
-        + scroll.scrollTop
-        - scroll.clientTop
+      return false
+    }
+
+    function readContainerMetrics() {
+      const element = container.value
+      if (!element)
+        return null
+      const rect = element.getBoundingClientRect()
+      const boxWidth = element.clientWidth || rect.width
+      if (boxWidth <= 0)
+        return null
+      const style = window.getComputedStyle(element)
+      const paddingLeft = Number.parseFloat(style.paddingLeft) || 0
+      const paddingRight = Number.parseFloat(style.paddingRight) || 0
+      const paddingTop = Number.parseFloat(style.paddingTop) || 0
+      return {
+        width: Math.max(0, boxWidth - paddingLeft - paddingRight),
+        top: rect.top + paddingTop,
+      }
+    }
+
+    function computeMargin(top: number) {
+      const scroll = props.getScrollElement?.()
+      if (!scroll)
+        return top + window.scrollY
+      return top - scroll.getBoundingClientRect().top + scroll.scrollTop - scroll.clientTop
+    }
+
+    function updateMargin() {
+      if (!props.active)
+        return { marginChanged: false, layoutChanged: false }
+      const prevColumns = columns.value
+      const prevGap = gap.value
+
+      let nextMargin: number
+      if (track.value) {
+        const rect = track.value.getBoundingClientRect()
+        setWidth(rect.width)
+        nextMargin = computeMargin(rect.top)
+      }
+      else {
+        const metrics = readContainerMetrics()
+        if (!metrics)
+          return { marginChanged: false, layoutChanged: false }
+        setWidth(metrics.width)
+        nextMargin = computeMargin(metrics.top)
+      }
+
+      const marginChanged = margin.value !== nextMargin
+      if (marginChanged)
+        margin.value = nextMargin
+      return {
+        marginChanged,
+        layoutChanged: marginChanged || columns.value !== prevColumns || gap.value !== prevGap,
+      }
     }
 
     const options = computed(() => ({
@@ -128,11 +176,30 @@ const FileListViewport = defineComponent({
     const windowList = useWindowVirtualizer<HTMLElement>(computed(() => ({
       ...options.value,
       enabled: props.getScrollElement === undefined,
+      scrollToFn: (targetOffset, scrollOptions) => {
+        const top = targetOffset + (scrollOptions.adjustments ?? 0)
+        if (top === 0 && !scrollOptions.adjustments && lastScrollOffset === 0)
+          return
+        if (window.scrollY === top)
+          return
+        window.scrollTo({ top, behavior: scrollOptions.behavior })
+      },
     })))
     const elementList = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
       ...options.value,
       enabled: props.getScrollElement !== undefined,
       getScrollElement: () => props.getScrollElement?.() ?? null,
+      scrollToFn: (targetOffset, scrollOptions, instance) => {
+        const element = instance.scrollElement
+        if (!element)
+          return
+        const top = targetOffset + (scrollOptions.adjustments ?? 0)
+        if (top === 0 && !scrollOptions.adjustments && lastScrollOffset === 0)
+          return
+        if (element.scrollTop === top)
+          return
+        element.scrollTo({ top, behavior: scrollOptions.behavior })
+      },
     })))
     const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
     const visible = computed(() => virtualizer().getVirtualItems())
@@ -160,35 +227,46 @@ const FileListViewport = defineComponent({
     function start() {
       if (!props.active || paused.value)
         return
+      if (lastScrollOffset === 0)
+        return
       const scroll = props.getScrollElement?.()
       if (scroll) {
-        scroll.scrollTo({ top: 0, behavior: 'auto' })
+        if (scroll.scrollTop !== 0)
+          scroll.scrollTo({ top: 0, behavior: 'auto' })
+        lastScrollOffset = 0
         return
       }
-      window.scrollTo({ top: 0, behavior: 'auto' })
+      if (window.scrollY !== 0)
+        window.scrollTo({ top: 0, behavior: 'auto' })
+      lastScrollOffset = 0
     }
 
     async function reset() {
       if (!props.active || paused.value)
         return
-      updateMargin()
-      await nextTick()
-      if (!props.active || paused.value)
-        return
-      virtualizer().measure()
+      const { marginChanged, layoutChanged } = updateMargin()
+      if (layoutChanged) {
+        await nextTick()
+        if (!props.active || paused.value)
+          return
+        if (marginChanged && track.value)
+          virtualizer().measure()
+      }
       start()
     }
 
     watch(() => props.loading, (value, previous) => {
       if (value) {
+        if (props.active && !paused.value)
+          virtualizer().measure()
         start()
         return
       }
       if (previous)
         void reset()
     }, { flush: 'post' })
-    watch([() => props.viewType, columns], () => {
-      if (!props.active)
+    watch([() => props.viewType, columns, gap], () => {
+      if (!props.active || !track.value)
         return
       virtualizer().measure()
     }, { flush: 'post' })
@@ -203,6 +281,13 @@ const FileListViewport = defineComponent({
     }
 
     onMounted(() => void reset().then(checkMore))
+    useResizeObserver(container, (entries) => {
+      if (!props.active)
+        return
+      const nextWidth = entries[0]?.contentRect.width
+      if (nextWidth !== undefined)
+        setWidth(nextWidth)
+    })
     useResizeObserver(track, updateMargin)
     useEventListener(window, 'resize', updateMargin)
     const handleScroll = useThrottleFn(() => {
@@ -212,8 +297,10 @@ const FileListViewport = defineComponent({
     function scroll() {
       if (!props.active)
         return
+      const currentOffset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
+      lastScrollOffset = currentOffset
       if (paused.value) {
-        if ((props.getScrollElement?.()?.scrollTop ?? window.scrollY) === offset)
+        if (currentOffset === offset)
           return
         paused.value = false
         checkMore()
@@ -270,7 +357,7 @@ const FileListViewport = defineComponent({
     onUpdated(measureRows)
 
     return () => (
-      <div class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
+      <div ref={container} class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
         <Progress active={props.loading || props.refreshing} />
         {props.error && (slots.feedback
           ? slots.feedback()

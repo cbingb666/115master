@@ -118,4 +118,51 @@ describe('fileItemContent search names', () => {
     expect(name.title).toBe('<Test-0> & notes.mp4')
     expect(name.querySelector('test-0, img, script, mark')).toBeNull()
   })
+
+  it('skips template HTML parsing for plain filenames when ns has no tags', () => {
+    const createElement = vi.spyOn(document, 'createElement')
+    const innerHtmlSetter = vi.spyOn(Element.prototype, 'innerHTML', 'set')
+    try {
+      const plain = mount('示例文档 001.txt', '示例文档 001.txt')
+      expect(plain.textContent).toBe('示例文档 001.txt')
+      expect(plain.title).toBe('示例文档 001.txt')
+      expect(plain.querySelector('mark')).toBeNull()
+
+      const escaped = mount('Test-0 & notes.mp4', 'Test-0 &amp; notes.mp4')
+      expect(escaped.textContent).toBe('Test-0 & notes.mp4')
+      expect(escaped.title).toBe('Test-0 & notes.mp4')
+      expect(escaped.querySelector('mark')).toBeNull()
+
+      const fallbackPlain = mount('', 'plain-fallback.txt')
+      expect(fallbackPlain.textContent).toBe('plain-fallback.txt')
+      expect(fallbackPlain.title).toBe('plain-fallback.txt')
+
+      const templateCalls = createElement.mock.calls.filter(([tag]) => tag === 'template')
+      expect(templateCalls).toHaveLength(0)
+      expect(innerHtmlSetter).not.toHaveBeenCalled()
+    }
+    finally {
+      createElement.mockRestore()
+      innerHtmlSetter.mockRestore()
+    }
+  })
+
+  it('decodes entity-only ns when n is empty and reuses template across highlighted items', () => {
+    const decoded = mount('', 'Test-0 &amp; notes.mp4')
+    expect(decoded.textContent).toBe('Test-0 & notes.mp4')
+    expect(decoded.title).toBe('Test-0 & notes.mp4')
+
+    const createElement = vi.spyOn(document, 'createElement')
+    try {
+      const first = mount('Alpha.mp4', '<em>Alpha</em>.mp4')
+      const second = mount('Beta.mp4', '<em>Beta</em>.mp4')
+      expect([...first.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('Alpha')
+      expect([...second.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('Beta')
+      const templateCalls = createElement.mock.calls.filter(([tag]) => tag === 'template')
+      expect(templateCalls).toHaveLength(0)
+    }
+    finally {
+      createElement.mockRestore()
+    }
+  })
 })
