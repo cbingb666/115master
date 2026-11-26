@@ -3,6 +3,42 @@
     border-radius: min(var(--radius-box), 1rem);
   }
 
+  .ui-popup[data-ui-popup-placement='bottom'] {
+    transform-origin: top center;
+  }
+
+  .ui-popup[data-ui-popup-placement='bottom-start'],
+  .ui-popup[data-ui-popup-placement='right-start'] {
+    transform-origin: top left;
+  }
+
+  .ui-popup[data-ui-popup-placement='bottom-end'],
+  .ui-popup[data-ui-popup-placement='left-start'] {
+    transform-origin: top right;
+  }
+
+  .ui-popup[data-ui-popup-placement='top'] {
+    transform-origin: bottom center;
+  }
+
+  .ui-popup[data-ui-popup-placement='top-start'],
+  .ui-popup[data-ui-popup-placement='right-end'] {
+    transform-origin: bottom left;
+  }
+
+  .ui-popup[data-ui-popup-placement='top-end'],
+  .ui-popup[data-ui-popup-placement='left-end'] {
+    transform-origin: bottom right;
+  }
+
+  .ui-popup[data-ui-popup-placement='right'] {
+    transform-origin: left center;
+  }
+
+  .ui-popup[data-ui-popup-placement='left'] {
+    transform-origin: right center;
+  }
+
   @media (width >= 40rem) {
     .ui-popup:is(.ui-surface-floating, .ui-surface-overlay, .ui-surface-panel) {
       border-radius: min(var(--radius-box), 0.75rem);

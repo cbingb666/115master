@@ -20,6 +20,7 @@ import {
   Transition,
   watch,
 } from 'vue'
+import { useReducedMotion } from '../../motion'
 import { modalHostKey } from '../Modal/context'
 import { useImeComposition } from '../useImeComposition'
 import { usePopupHost } from './context'
@@ -46,6 +47,7 @@ export interface PopupPoint {
 }
 export type PopupCloseReason = 'escape' | 'outside'
 export type PopupRole = 'dialog' | 'menu' | 'listbox' | 'presentation'
+type PopupPhase = 'closed' | 'open' | 'leaving'
 
 const materials: Record<PopupMaterial, string> = {
   floating: 'ui-surface-floating',
@@ -53,6 +55,15 @@ const materials: Record<PopupMaterial, string> = {
   panel: 'ui-surface-panel',
   none: '',
 }
+
+const defaultTransitionProps = {
+  enterActiveClass: 'transition-[opacity,scale] duration-100 ease-[var(--ui-ease-enter)] motion-reduce:transition-none',
+  enterFromClass: 'opacity-0 scale-95 motion-reduce:scale-100',
+  enterToClass: 'opacity-100 scale-100',
+  leaveActiveClass: 'transition-[opacity,scale] duration-150 ease-[var(--ui-ease-exit)] motion-reduce:transition-none',
+  leaveFromClass: 'opacity-100 scale-100',
+  leaveToClass: 'opacity-0 scale-95 motion-reduce:scale-100',
+} as const
 
 const props = {
   open: {
@@ -74,6 +85,14 @@ const props = {
   gap: {
     type: Number,
     default: 8,
+  },
+  overlap: {
+    type: Boolean,
+    default: false,
+  },
+  transition: {
+    type: String,
+    default: undefined,
   },
   material: {
     type: String as PropType<PopupMaterial>,
@@ -109,6 +128,29 @@ function resolve(value: PopupAnchor | undefined) {
   return value.$el instanceof HTMLElement ? value.$el : undefined
 }
 
+function splitCustomProperties(style: unknown): {
+  vars: Record<string, string> | undefined
+  rest: unknown
+} {
+  if (!style || typeof style !== 'object' || Array.isArray(style))
+    return { vars: undefined, rest: style }
+  let vars: Record<string, string> | undefined
+  let rest: Record<string, unknown> | undefined
+  for (const [key, value] of Object.entries(style as Record<string, unknown>)) {
+    if (key.startsWith('--')) {
+      if (value != null) {
+        vars ??= {}
+        vars[key] = String(value)
+      }
+    }
+    else {
+      rest ??= {}
+      rest[key] = value
+    }
+  }
+  return { vars, rest }
+}
+
 /** A controlled non-modal interactive surface anchored to one element. */
 export const Popup = defineComponent({
   name: 'Popup',
@@ -122,6 +164,7 @@ export const Popup = defineComponent({
     'close': (_reason: PopupCloseReason) => true,
     'opened': () => true,
     'closed': () => true,
+    'afterLeave': () => true,
   },
 
   slots: Object as SlotsType<{
@@ -130,6 +173,7 @@ export const Popup = defineComponent({
 
   setup(props, { attrs, emit, slots }) {
     const isComposing = useImeComposition()
+    const reducedMotion = useReducedMotion()
     const host = usePopupHost('Popup')
     const modal = inject(modalHostKey, null)
     const anchor = computed(() => resolve(props.anchor))
@@ -145,25 +189,57 @@ export const Popup = defineComponent({
     })
     const popup = shallowRef<HTMLElement>()
     const positioner = shallowRef<HTMLElement>()
+    const phase = shallowRef<PopupPhase>(props.open ? 'open' : 'closed')
     const id = Symbol('ui-popup')
     const target = computed(() => {
       if (props.to)
         return props.to
       return anchor.value?.closest<HTMLElement>('[data-ui-modal-root]') ?? host.target.value
     })
-    const middleware = computed(() => [
-      offset(Math.max(0, props.gap)),
-      flip({ padding: 10 }),
-      shift({ padding: 10 }),
-    ])
+    const middleware = computed(() => props.overlap
+      ? [
+          offset(({ rects, placement }) =>
+            placement.startsWith('left') || placement.startsWith('right')
+              ? -rects.reference.width
+              : -rects.reference.height,
+          ),
+          shift({ padding: { top: 0, right: 10, bottom: 10, left: 10 }, crossAxis: true }),
+        ]
+      : [
+          offset(Math.max(0, props.gap)),
+          flip({ padding: 10 }),
+          shift({ padding: 10 }),
+        ])
     const { floatingStyles, placement } = useFloating(reference, positioner, {
-      open: computed(() => props.open),
+      open: computed(() => phase.value !== 'closed'),
       placement: computed(() => props.placement),
       strategy: 'fixed',
       middleware,
       whileElementsMounted: autoUpdate,
     })
     let mounted = false
+    let leavingElement: Element | undefined
+
+    function resolvePreviousFocus() {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && (!positioner.value || !positioner.value.contains(active)))
+        return active
+      return anchor.value
+    }
+
+    function handleBeforeLeave(el: Element) {
+      leavingElement = el
+    }
+
+    function handleAfterLeave(el: Element) {
+      if (leavingElement && el !== leavingElement)
+        return
+      leavingElement = undefined
+      if (phase.value !== 'leaving')
+        return
+      phase.value = 'closed'
+      emit('afterLeave')
+    }
 
     function close(reason: PopupCloseReason) {
       if (!props.open || !host.top(id))
@@ -202,26 +278,56 @@ export const Popup = defineComponent({
     }
 
     watch(() => props.open, (open) => {
-      if (!mounted)
-        return
       if (open) {
-        if (!reference.value)
-          throw new Error('Popup requires an anchor or point while open.')
-        host.activate({
-          id,
-          previous: document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : anchor.value,
-        })
-        void nextTick(() => {
-          popup.value?.focus({ preventScroll: true })
-          emit('opened')
-        })
+        phase.value = 'open'
         return
       }
-      if (host.settle(id))
+      if (mounted && host.settle(id))
         emit('closed')
+      if (phase.value === 'open') {
+        if (!target.value || !popup.value || reducedMotion.value) {
+          leavingElement = undefined
+          phase.value = 'closed'
+          emit('afterLeave')
+        }
+        else {
+          phase.value = 'leaving'
+        }
+      }
+    })
+
+    watch(reducedMotion, (reduced) => {
+      if (reduced && phase.value === 'leaving') {
+        leavingElement = undefined
+        phase.value = 'closed'
+        emit('afterLeave')
+      }
+    })
+
+    watch(() => props.open, (open) => {
+      if (!mounted || !open)
+        return
+      if (!reference.value)
+        throw new Error('Popup requires an anchor or point while open.')
+      host.activate({
+        id,
+        previous: resolvePreviousFocus(),
+      })
+      void nextTick(() => {
+        if (!props.open)
+          return
+        popup.value?.focus({ preventScroll: true })
+        emit('opened')
+      })
     }, { flush: 'post' })
+
+    watch(target, (value) => {
+      if (!value && phase.value === 'leaving') {
+        leavingElement = undefined
+        phase.value = 'closed'
+        emit('afterLeave')
+      }
+    })
 
     onMounted(() => {
       mounted = true
@@ -234,11 +340,13 @@ export const Popup = defineComponent({
           throw new Error('Popup requires an anchor or point while open.')
         host.activate({
           id,
-          previous: document.activeElement instanceof HTMLElement
-            ? document.activeElement
-            : anchor.value,
+          previous: resolvePreviousFocus(),
         })
-        void nextTick(() => popup.value?.focus({ preventScroll: true }))
+        void nextTick(() => {
+          if (!props.open)
+            return
+          popup.value?.focus({ preventScroll: true })
+        })
       }
     })
     onBeforeUnmount(() => {
@@ -249,38 +357,46 @@ export const Popup = defineComponent({
       host.settle(id)
     })
 
-    return () => props.open && target.value && (
-      <Teleport to={target.value}>
-        <div
-          ref={positioner}
-          class="ui-popup__positioner ui-z-menu fixed"
-          data-ui-popup-positioner=""
-          style={floatingStyles.value}
-        >
-          <Transition
-            appear
-            enterActiveClass="transition-[opacity,scale] duration-100 ease-[var(--ui-ease-enter)]"
-            enterFromClass="opacity-0 scale-95 motion-reduce:scale-100"
-            enterToClass="opacity-100 scale-100"
-            leaveActiveClass="transition-[opacity,scale] duration-150 ease-[var(--ui-ease-exit)]"
-            leaveFromClass="opacity-100 scale-100"
-            leaveToClass="opacity-0 scale-95 motion-reduce:scale-100"
+    return () => {
+      if (phase.value === 'closed' || !target.value)
+        return null
+      const { style: attrStyle, ...restAttrs } = attrs
+      const { vars, rest: popupStyle } = splitCustomProperties(attrStyle)
+      return (
+        <Teleport to={target.value}>
+          <div
+            ref={positioner}
+            class={['ui-popup__positioner ui-z-menu fixed', phase.value === 'leaving' && 'pointer-events-none']}
+            inert={phase.value === 'leaving' || undefined}
+            data-ui-popup-positioner=""
+            style={vars ? [floatingStyles.value, vars] : floatingStyles.value}
           >
-            <div
-              {...mergeProps(attrs, {
-                'ref': popup,
-                'role': props.role,
-                'tabindex': attrs.tabindex ?? -1,
-                'class': ['ui-popup', materials[props.material], 'outline-none'],
-                'data-ui-popup': '',
-                'data-ui-popup-placement': placement.value,
-              })}
+            <Transition
+              appear={!reducedMotion.value}
+              css={!reducedMotion.value}
+              {...(props.transition ? { name: props.transition } : defaultTransitionProps)}
+              onBeforeLeave={handleBeforeLeave}
+              onAfterLeave={handleAfterLeave}
             >
-              {slots.default?.()}
-            </div>
-          </Transition>
-        </div>
-      </Teleport>
-    )
+              {props.open && (
+                <div
+                  {...mergeProps(restAttrs, {
+                    'ref': popup,
+                    'role': props.role,
+                    'tabindex': attrs.tabindex ?? -1,
+                    'class': ['ui-popup', materials[props.material], 'outline-none'],
+                    'style': popupStyle,
+                    'data-ui-popup': '',
+                    'data-ui-popup-placement': placement.value,
+                  })}
+                >
+                  {slots.default?.()}
+                </div>
+              )}
+            </Transition>
+          </div>
+        </Teleport>
+      )
+    }
   },
 })

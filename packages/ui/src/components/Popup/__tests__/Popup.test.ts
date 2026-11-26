@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { createModalService, ModalHost, Popup, PopupHost } from '@115master/ui'
+import { createModalService, ModalHost, Popup, PopupHost, setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
@@ -153,5 +153,322 @@ describe('popup with ModalHost', () => {
     expect(menuOpen.value).toBe(false)
     expect(menuClose).toHaveBeenCalledExactlyOnceWith('escape')
     expect(dialog.open).toBe(true)
+  })
+})
+
+describe('popup leave lifecycle, overlap, and custom transitions', () => {
+  function stubPopupTransitionDuration(duration: string) {
+    const original = window.getComputedStyle
+    return vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
+      const style = original.call(window, el, pseudo)
+      if (!el.hasAttribute('data-ui-popup'))
+        return style
+      return new Proxy(style, {
+        get(target, prop) {
+          if (prop === 'transitionDuration')
+            return duration
+          if (prop === 'transitionDelay')
+            return '0s'
+          if (prop === 'animationDuration')
+            return '0s'
+          if (prop === 'animationDelay')
+            return '0s'
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    })
+  }
+
+  it('emits closed immediately, keeps positioner pointer-events-none and inert during leave, and unmounts cleanly on afterLeave', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const events: string[] = []
+    const open = ref(false)
+    const triggerRef = ref<HTMLButtonElement>()
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => [
+            h('button', {
+              ref: triggerRef,
+              type: 'button',
+              onClick: () => open.value = !open.value,
+            }, 'Toggle'),
+            h(Popup, {
+              'open': open.value,
+              'anchor': triggerRef.value,
+              'aria-label': 'Sample panel',
+              'onUpdate:open': (value: boolean) => open.value = value,
+              'onClosed': () => events.push('closed'),
+              'onAfterLeave': () => events.push('afterLeave'),
+            }, {
+              default: () => h('div', 'Panel body'),
+            }),
+          ],
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+
+      const trigger = container.querySelector<HTMLButtonElement>('button')!
+      trigger.focus()
+      open.value = true
+      await vi.waitFor(() => expect(container.querySelector('[data-ui-popup]')).not.toBeNull())
+
+      const popup = container.querySelector<HTMLElement>('[data-ui-popup]')!
+      const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
+      expect(positioner.classList.contains('pointer-events-none')).toBe(false)
+      expect(positioner.hasAttribute('inert')).toBe(false)
+
+      open.value = false
+      await nextTick()
+
+      expect(events).toEqual(['closed'])
+      expect(container.querySelector('[data-ui-popup-positioner]')).toBe(positioner)
+      expect(positioner.classList.contains('pointer-events-none')).toBe(true)
+      expect(positioner.hasAttribute('inert')).toBe(true)
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
+
+      popup.dispatchEvent(new Event('transitionend'))
+      await nextTick()
+
+      expect(events).toEqual(['closed', 'afterLeave'])
+      expect(container.querySelector('[data-ui-popup]')).toBeNull()
+      expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
+    }
+    finally {
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('handles rapid close-then-reopen before leave completes without getting stuck closed', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const afterLeave = vi.fn()
+    const onClose = vi.fn()
+    const open = ref(true)
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => h(Popup, {
+            'open': open.value,
+            'point': { x: 24, y: 24 },
+            'aria-label': 'Morph panel',
+            'onUpdate:open': (value: boolean) => open.value = value,
+            'onClose': onClose,
+            'onAfterLeave': afterLeave,
+          }, {
+            default: () => h('div', 'Live body'),
+          }),
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+      await vi.waitFor(() => expect(container.querySelector('[data-ui-popup]')).not.toBeNull())
+
+      open.value = false
+      await nextTick()
+      expect(container.querySelector('[data-ui-popup-positioner]')?.classList.contains('pointer-events-none')).toBe(true)
+
+      open.value = true
+      await nextTick()
+
+      const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+      expect(positioner).not.toBeNull()
+      expect(positioner!.classList.contains('pointer-events-none')).toBe(false)
+      expect(positioner!.hasAttribute('inert')).toBe(false)
+      expect(container.querySelector('[data-ui-popup]')).not.toBeNull()
+      expect(afterLeave).not.toHaveBeenCalled()
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await nextTick()
+      expect(open.value).toBe(false)
+      expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
+    }
+    finally {
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('positions over the anchor top edge with overlap and applies a custom transition name cleanly', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    const open = ref(false)
+    const anchorRef = ref<HTMLDivElement>()
+    const afterLeave = vi.fn()
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => [
+            h('div', { ref: anchorRef, class: 'anchor-box' }, 'Anchor'),
+            h(Popup, {
+              'open': open.value,
+              'anchor': anchorRef.value,
+              'placement': 'bottom-start',
+              'overlap': true,
+              'material': 'none',
+              'transition': 'custom-morph',
+              'aria-label': 'Overlapping panel',
+              'onUpdate:open': (value: boolean) => open.value = value,
+              'onAfterLeave': afterLeave,
+            }, {
+              default: () => h('div', 'Expanded'),
+            }),
+          ],
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+
+      const anchorEl = container.querySelector<HTMLDivElement>('.anchor-box')!
+      vi.spyOn(anchorEl, 'getBoundingClientRect').mockReturnValue(new DOMRect(48, 120, 180, 42))
+
+      open.value = true
+      await vi.waitFor(() => {
+        const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+        expect(positioner?.style.transform).toBe('translate(48px, 120px)')
+      })
+
+      const popup = container.querySelector<HTMLElement>('[data-ui-popup]')!
+      expect(popup.classList.contains('custom-morph-enter-active')).toBe(true)
+      expect(popup.classList.contains('scale-95')).toBe(false)
+      expect(popup.classList.contains('ui-surface-floating')).toBe(false)
+
+      popup.dispatchEvent(new Event('transitionend'))
+      open.value = false
+      await nextTick()
+
+      expect(popup.classList.contains('custom-morph-leave-active')).toBe(true)
+      await vi.waitFor(() => expect(popup.classList.contains('custom-morph-leave-to')).toBe(true))
+
+      popup.dispatchEvent(new Event('transitionend'))
+      await nextTick()
+
+      expect(afterLeave).toHaveBeenCalledOnce()
+      expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
+    }
+    finally {
+      styleSpy.mockRestore()
+      widthSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+  })
+
+  it('closes immediately without waiting for leave transition when reduced motion is active', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const events: string[] = []
+    const open = ref(true)
+    setMotionPreference('reduce')
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => h(Popup, {
+            'open': open.value,
+            'point': { x: 20, y: 20 },
+            'aria-label': 'Reduced motion panel',
+            'onUpdate:open': (value: boolean) => open.value = value,
+            'onClosed': () => events.push('closed'),
+            'onAfterLeave': () => events.push('afterLeave'),
+          }, {
+            default: () => h('div', 'Body'),
+          }),
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+      await vi.waitFor(() => expect(container.querySelector('[data-ui-popup]')).not.toBeNull())
+
+      open.value = false
+      await nextTick()
+
+      expect(events).toEqual(['closed', 'afterLeave'])
+      expect(container.querySelector('[data-ui-popup]')).toBeNull()
+      expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
+    }
+    finally {
+      setMotionPreference('system')
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('overlaps horizontal placements by anchor width', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    const open = ref(false)
+    const anchorRef = ref<HTMLDivElement>()
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => [
+            h('div', { ref: anchorRef, class: 'anchor-box' }, 'Anchor'),
+            h(Popup, {
+              'open': open.value,
+              'anchor': anchorRef.value,
+              'placement': 'left-start',
+              'overlap': true,
+              'aria-label': 'Horizontal overlap',
+              'onUpdate:open': (value: boolean) => open.value = value,
+            }, {
+              default: () => h('div', 'Side body'),
+            }),
+          ],
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+
+      const anchorEl = container.querySelector<HTMLDivElement>('.anchor-box')!
+      vi.spyOn(anchorEl, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 100, 100, 40))
+
+      open.value = true
+      await vi.waitFor(() => {
+        const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+        expect(positioner?.style.transform).toBe('translate(400px, 100px)')
+      })
+    }
+    finally {
+      widthSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+  })
+
+  it('emits afterLeave when closed before the popup surface mounts', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const open = ref(true)
+    const afterLeave = vi.fn()
+    const app = createApp({
+      setup: () => () => h(PopupHost, null, {
+        default: () => h(Popup, {
+          'open': open.value,
+          'point': { x: 20, y: 20 },
+          'aria-label': 'Early close panel',
+          'onUpdate:open': (value: boolean) => open.value = value,
+          'onAfterLeave': afterLeave,
+        }, {
+          default: () => h('div', 'Body'),
+        }),
+      }),
+    })
+    apps.push(app)
+    app.mount(container)
+    open.value = false
+    await vi.waitFor(() => expect(afterLeave).toHaveBeenCalledOnce())
+    expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
   })
 })
