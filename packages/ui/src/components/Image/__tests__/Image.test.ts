@@ -197,6 +197,7 @@ describe('image', () => {
 
     expect(view.host.firstElementChild?.getAttribute('role')).toBe('img')
     expect(view.host.firstElementChild?.getAttribute('aria-label')).toBe('影片封面加载失败')
+    expect(view.host.querySelector('.ui-image-fallback')?.getAttribute('title')).toBe('影片封面加载失败')
   })
 
   it('disposes loader resources when the source changes and on unmount', async () => {

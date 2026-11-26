@@ -55,49 +55,87 @@ const props = {
 
 export type StatusFeedbackProps = ExtractPublicPropTypes<typeof props>
 
-const colors: Record<StatusFeedbackStatus, string> = {
-  error: 'text-error',
-  warning: 'text-warning',
-  info: 'text-info',
-  success: 'text-success',
-}
-
-const gaps: Record<StatusFeedbackSize, string> = {
-  xs: 'gap-1',
-  sm: 'gap-2',
-  md: 'gap-2',
-  lg: 'gap-2',
-}
-
-const icons: Record<StatusFeedbackSize, string> = {
-  xs: 'text-2xl',
-  sm: 'text-3xl',
-  md: 'text-5xl',
-  lg: 'text-6xl',
-}
-
 const messages: Record<StatusFeedbackSize, string> = {
-  xs: 'text-xs',
-  sm: 'text-sm',
-  md: 'text-base',
-  lg: 'text-lg',
+  xs: 'text-xs leading-tight',
+  sm: 'text-sm leading-snug',
+  md: 'text-base leading-normal',
+  lg: 'text-lg leading-normal',
 }
 
-function StatusIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      class="size-[1em]"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      stroke-width="2"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v5" stroke-linecap="round" />
-      <circle cx="12" cy="16.5" r=".5" fill="currentColor" stroke="none" />
-    </svg>
-  )
+function StatusIcon(status: StatusFeedbackStatus) {
+  switch (status) {
+    case 'error':
+      return (
+        <svg
+          aria-hidden="true"
+          class="size-[1em]"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 8v5" />
+          <circle cx="12" cy="16.5" r=".75" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'warning':
+      return (
+        <svg
+          aria-hidden="true"
+          class="size-[1em]"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M10.29 4.86 2.82 18a2 2 0 0 0 1.71 3h14.94a2 2 0 0 0 1.71-3L13.71 4.86a2 2 0 0 0-3.42 0Z" />
+          <path d="M12 9.5v4.5" />
+          <circle cx="12" cy="17" r=".75" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'info':
+      return (
+        <svg
+          aria-hidden="true"
+          class="size-[1em]"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5" />
+          <circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'success':
+      return (
+        <svg
+          aria-hidden="true"
+          class="size-[1em]"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.5 12.25 2.25 2.25L15.75 9.5" />
+        </svg>
+      )
+    default: {
+      const _exhaustive: never = status
+      return _exhaustive
+    }
+  }
 }
 
 /**
@@ -117,18 +155,12 @@ export const StatusFeedback = defineComponent({
 
   setup(props, { attrs, slots }) {
     const container = computed(() => [
-      'text-base-content/70 flex flex-col items-center justify-center',
-      gaps[props.size],
+      'ui-status-feedback',
       props.padded && 'p-2',
       'animate-in fade-in duration-300 [animation-timing-function:var(--ui-ease-enter)]',
     ])
-    const icon = computed(() => [
-      colors[props.status],
-      icons[props.size],
-      '[&>*]:size-[1em]',
-    ])
     const message = computed(() => [
-      'm-0 text-center font-medium select-text',
+      'ui-status-feedback__message font-medium select-text',
       messages[props.size],
     ])
 
@@ -144,37 +176,54 @@ export const StatusFeedback = defineComponent({
       if (props.onDetail && !detail)
         throw new Error('StatusFeedback requires detailLabel when onDetail is provided.')
 
+      const hasActions = Boolean(props.onDetail || props.onRetry || props.onClose)
+
       return (
         <div
           {...mergeProps(attrs, {
             'class': container.value,
             'role': props.status === 'error' ? 'alert' : 'status',
             'aria-live': props.status === 'error' ? 'assertive' : 'polite',
+            'data-status': props.status,
+            'data-size': props.size,
             'data-ui-status-feedback': '',
           })}
         >
-          <span class={icon.value} aria-hidden="true">
-            {slots.icon?.() ?? <StatusIcon />}
+          <span
+            class="ui-status-feedback__icon"
+            aria-hidden="true"
+            data-ui-status-feedback-icon=""
+          >
+            {slots.icon?.() ?? StatusIcon(props.status)}
           </span>
 
-          <p class={message.value}>{props.message}</p>
+          <p
+            class={message.value}
+            data-ui-status-feedback-message=""
+          >
+            {props.message}
+          </p>
 
-          {props.onDetail && (
-            <Button color={props.status} size="xs" onClick={() => props.onDetail?.()}>
-              {detail}
-            </Button>
-          )}
+          {hasActions && (
+            <div class="flex max-w-full flex-wrap items-center justify-center gap-2">
+              {props.onDetail && (
+                <Button color={props.status} size="xs" onClick={() => props.onDetail?.()}>
+                  {detail}
+                </Button>
+              )}
 
-          {props.onRetry && (
-            <Button color={props.status} size="sm" onClick={() => props.onRetry?.()}>
-              {retry}
-            </Button>
-          )}
+              {props.onRetry && (
+                <Button color={props.status} size="sm" onClick={() => props.onRetry?.()}>
+                  {retry}
+                </Button>
+              )}
 
-          {props.onClose && (
-            <Button color="neutral" size="xs" onClick={() => props.onClose?.()}>
-              {close}
-            </Button>
+              {props.onClose && (
+                <Button color="neutral" size="xs" onClick={() => props.onClose?.()}>
+                  {close}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )

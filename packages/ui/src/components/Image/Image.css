@@ -1,0 +1,46 @@
+@layer components {
+  .ui-image--default-fallback {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ui-image-fallback {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    contain-intrinsic-block-size: 4.5rem;
+    container-type: size;
+    container-name: ui-image-fallback;
+  }
+
+  .ui-image-fallback__feedback {
+    --ui-status-feedback-icon-color: var(--ui-content-error);
+
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0.375rem 0.5rem;
+    background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+  }
+
+  @container ui-image-fallback (width < 7rem) or (height < 4.5rem) {
+    .ui-image-fallback__feedback {
+      --ui-status-feedback-gap: 0;
+      --ui-status-feedback-icon-size: clamp(0.875rem, 34cqmin, 1.5rem);
+
+      padding: 0.25rem;
+    }
+
+    .ui-image-fallback__feedback [data-ui-status-feedback-message] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border-width: 0;
+    }
+  }
+}

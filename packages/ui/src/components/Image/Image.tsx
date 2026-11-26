@@ -39,6 +39,27 @@ export type ImageProps = ExtractPublicPropTypes<typeof imageProps>
 
 type LoadState = 'loading' | 'error' | 'success'
 
+function BrokenImageIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      class="size-[1em]"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M10.3 4H18a2 2 0 0 1 2 2v7.7" />
+      <path d="M20 18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 1-1.73" />
+      <path d="m4 16 4.5-4.5 2.5 2.5" />
+      <path d="m14.5 14.5 1.5-1.5 4 4" />
+      <path d="m3 3 18 18" />
+    </svg>
+  )
+}
+
 /**
  * An application-agnostic image state container. It owns loading, stale
  * request cancellation and resource cleanup while callers own geometry,
@@ -152,24 +173,44 @@ export const Image = defineComponent({
       clear()
     })
 
-    function resolveFallback() {
-      if (!props.fallback)
-        return <StatusFeedback class="h-full w-full" status="error" message="图片加载失败" size="xs" padded={false} />
-      return typeof props.fallback === 'function' ? props.fallback() : props.fallback
+    function resolveFallback(label: string) {
+      if (!props.fallback) {
+        return (
+          <div class="ui-image-fallback h-full w-full rounded-[inherit]" title={label}>
+            <StatusFeedback
+              class="ui-image-fallback__feedback h-full w-full rounded-[inherit]"
+              status="error"
+              message="图片加载失败"
+              size="xs"
+              padded={false}
+            >
+              {{ icon: BrokenImageIcon }}
+            </StatusFeedback>
+          </div>
+        )
+      }
+      return (
+        <div class="h-full w-full">
+          {typeof props.fallback === 'function' ? props.fallback() : props.fallback}
+        </div>
+      )
     }
 
     return () => {
       const fit = props.fit === 'contain' ? 'object-contain' : 'object-cover'
+      const failureLabel = `${props.alt || '图片'}加载失败`
       const label = state.value === 'error'
-        ? `${props.alt || '图片'}加载失败`
+        ? failureLabel
         : !displaySrc.value && props.alt
             ? props.alt
             : undefined
 
+      const defaultFallback = state.value === 'error' && !props.fallback
+
       return (
         <div
           ref={root}
-          class={['relative overflow-hidden', attrs.class]}
+          class={['relative overflow-hidden', defaultFallback && 'ui-image--default-fallback', attrs.class]}
           style={attrs.style as StyleValue}
           role={label ? 'img' : undefined}
           aria-label={label}
@@ -180,7 +221,7 @@ export const Image = defineComponent({
             <div aria-hidden="true" class="skeleton ui-z-cover absolute inset-0 h-full w-full rounded-[inherit]" />
           )}
           {state.value === 'error'
-            ? <div class="h-full w-full">{resolveFallback()}</div>
+            ? resolveFallback(failureLabel)
             : displaySrc.value && (
               <img
                 key={displaySrc.value}

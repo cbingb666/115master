@@ -1,0 +1,76 @@
+@layer components {
+  .ui-status-feedback {
+    --_gap: 0.625rem;
+    --_icon-size: 2.25rem;
+    --_icon-color: var(--color-info);
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ui-status-feedback-gap, var(--_gap));
+    max-width: 100%;
+    min-width: 0;
+    color: var(--ui-content-muted);
+  }
+
+  .ui-status-feedback[data-size='xs'] {
+    --_gap: 0.375rem;
+    --_icon-size: 1.25rem;
+  }
+
+  .ui-status-feedback[data-size='sm'] {
+    --_gap: 0.5rem;
+    --_icon-size: 1.5rem;
+  }
+
+  .ui-status-feedback[data-size='md'] {
+    --_gap: 0.625rem;
+    --_icon-size: 2.25rem;
+  }
+
+  .ui-status-feedback[data-size='lg'] {
+    --_gap: 0.75rem;
+    --_icon-size: 3rem;
+  }
+
+  .ui-status-feedback[data-status='error'] {
+    --_icon-color: var(--color-error);
+  }
+
+  .ui-status-feedback[data-status='warning'] {
+    --_icon-color: var(--color-warning);
+  }
+
+  .ui-status-feedback[data-status='info'] {
+    --_icon-color: var(--color-info);
+  }
+
+  .ui-status-feedback[data-status='success'] {
+    --_icon-color: var(--color-success);
+  }
+
+  .ui-status-feedback__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-status-feedback-icon-color, var(--_icon-color));
+    font-size: var(--ui-status-feedback-icon-size, var(--_icon-size));
+    line-height: 1;
+  }
+
+  .ui-status-feedback__icon > * {
+    width: 1em;
+    height: 1em;
+  }
+
+  .ui-status-feedback__message {
+    margin: 0;
+    max-width: 100%;
+    min-width: 0;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+}

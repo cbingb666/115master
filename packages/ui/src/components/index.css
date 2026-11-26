@@ -7,6 +7,7 @@
 @import './FieldRow/FieldRow.css';
 @import './Modal/Modal.css';
 @import './FloatingDock/FloatingDock.css';
+@import './Image/Image.css';
 @import './Input/Input.css';
 @import './Loading/Loading.css';
 @import './NavigationStack/NavigationStack.css';
@@ -19,5 +20,6 @@
 @import './SegmentedControl/SegmentedControl.css';
 @import './Skeleton/Skeleton.css';
 @import './SliderRow/SliderRow.css';
+@import './StatusFeedback/StatusFeedback.css';
 @import './Tooltip/Tooltip.css';
 @import './Watermark/Watermark.css';
