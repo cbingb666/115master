@@ -9,7 +9,7 @@ import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
-import { FieldGroup, FieldRow, Input, scrollbar, Select, Switch } from '@115master/ui'
+import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -151,7 +151,11 @@ const PreferencesContent = defineComponent({
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
     const debugMode = useDebugMode()
-    const isDesktop = ref(false)
+    const isDesktop = ref(
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(DESKTOP_MQ).matches
+        : false,
+    )
     let mql: MediaQueryList | undefined
 
     onMounted(() => {
@@ -187,70 +191,84 @@ const PreferencesContent = defineComponent({
       }))
     }
 
+    function renderDesktopNav() {
+      return (
+        <div class="app-dialog-sider flex min-h-0 w-44 shrink-0 flex-col">
+          {slots.sidebarHeader?.()}
+          <nav
+            aria-label="偏好设置分类"
+            class={[
+              ...scrollbar('sm'),
+              'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-none px-3 pt-5 pb-4',
+            ]}
+          >
+            {PREFERENCE_SECTIONS.map(section => (
+              <div key={section.id} class="flex flex-col gap-1">
+                <button
+                  type="button"
+                  class={[
+                    'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                    display.value === section.id
+                      ? section.id === 'player'
+                        ? 'text-base-content hover:bg-base-content/5 font-medium'
+                        : 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
+                      : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                  ]}
+                  aria-expanded={section.id === 'player' ? display.value === 'player' : undefined}
+                  aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
+                  onClick={() => pick(section.desktop ?? section.target)}
+                >
+                  <Icon name={ICONS[section.id]} class="text-base" />
+                  <span>{section.label}</span>
+                </button>
+
+                {section.id === 'player' && display.value === 'player' && (
+                  <div class="ml-5 flex flex-col gap-1 pl-3">
+                    {PLAYER_PREFERENCE_SECTIONS.map(child => (
+                      <button
+                        key={child.id}
+                        type="button"
+                        class={[
+                          'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                          props.section?.[0] === 'player' && props.section[1] === child.id
+                            ? 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
+                            : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                        ]}
+                        aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}
+                        onClick={() => pick(child.target)}
+                      >
+                        {child.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </nav>
+        </div>
+      )
+    }
+
+    function renderMobileNav() {
+      return (
+        <nav aria-label="偏好设置分类" class="w-full">
+          <FieldGroup>
+            {PREFERENCE_SECTIONS.map(section => (
+              <ActionRow key={section.id} label={section.label} onClick={() => pick(section.target)}>
+                {{ leading: () => <Icon name={ICONS[section.id]} aria-hidden="true" /> }}
+              </ActionRow>
+            ))}
+          </FieldGroup>
+        </nav>
+      )
+    }
+
     return () => {
       const showMenu = props.section === null
 
       return (
         <div class="relative flex flex-1 flex-col gap-4 sm:min-h-0 sm:flex-row sm:gap-0">
-          <div
-            class={[
-              'sm:app-dialog-sider sm:flex sm:min-h-0 sm:w-44 sm:shrink-0 sm:flex-col',
-              showMenu ? 'w-full' : 'hidden',
-            ]}
-          >
-            {slots.sidebarHeader?.()}
-            <nav
-              aria-label="偏好设置分类"
-              class={[
-                ...scrollbar('sm'),
-                'flex flex-col gap-1 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:px-3 sm:pt-5 sm:pb-4',
-              ]}
-            >
-              {PREFERENCE_SECTIONS.map(section => (
-                <div key={section.id} class="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    class={[
-                      'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
-                      display.value === section.id
-                        ? section.id === 'player' && isDesktop.value
-                          ? 'text-base-content hover:bg-base-content/5 font-medium'
-                          : 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
-                        : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
-                    ]}
-                    aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
-                    aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
-                    onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
-                  >
-                    <Icon name={ICONS[section.id]} class="text-base" />
-                    <span>{section.label}</span>
-                    <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
-                  </button>
-
-                  {section.id === 'player' && display.value === 'player' && isDesktop.value && (
-                    <div class="ml-5 flex flex-col gap-1 pl-3">
-                      {PLAYER_PREFERENCE_SECTIONS.map(child => (
-                        <button
-                          key={child.id}
-                          type="button"
-                          class={[
-                            'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
-                            props.section?.[0] === 'player' && props.section[1] === child.id
-                              ? 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
-                              : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
-                          ]}
-                          aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}
-                          onClick={() => pick(child.target)}
-                        >
-                          {child.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </nav>
-          </div>
+          {isDesktop.value ? renderDesktopNav() : showMenu && renderMobileNav()}
 
           <div
             class={[
@@ -352,19 +370,14 @@ const PreferencesContent = defineComponent({
               )}
 
               {display.value === 'player' && props.section?.length === 1 && !isDesktop.value && (
-                <nav aria-label="播放器偏好分类" class="flex flex-col gap-1">
-                  {PLAYER_PREFERENCE_SECTIONS.map(section => (
-                    <button
-                      key={section.id}
-                      type="button"
-                      class="text-base-content hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]"
-                      onClick={() => pick(section.target)}
-                    >
-                      <Icon name={PLAYER_ICONS[section.id]} class="text-base" />
-                      <span>{section.label}</span>
-                      <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base" />
-                    </button>
-                  ))}
+                <nav aria-label="播放器偏好分类">
+                  <FieldGroup>
+                    {PLAYER_PREFERENCE_SECTIONS.map(section => (
+                      <ActionRow key={section.id} label={section.label} onClick={() => pick(section.target)}>
+                        {{ leading: () => <Icon name={PLAYER_ICONS[section.id]} aria-hidden="true" /> }}
+                      </ActionRow>
+                    ))}
+                  </FieldGroup>
                 </nav>
               )}
 
@@ -446,20 +459,16 @@ const PreferencesContent = defineComponent({
                   </FieldGroup>
                   <FieldGroup title="相关链接" label="相关链接">
                     {ABOUT_LINKS.map(item => (
-                      <a
+                      <ActionRow
                         key={item.title}
-                        class="ui-field-action"
+                        label={item.title}
                         href={item.href}
                         target="_blank"
                         rel={'rel' in item ? item.rel : undefined}
                         title={item.title}
                       >
-                        <span class="flex items-center gap-2">
-                          <Icon name={item.icon} class="text-base" aria-hidden="true" />
-                          <span>{item.title}</span>
-                        </span>
-                        <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
-                      </a>
+                        {{ leading: () => <Icon name={item.icon} aria-hidden="true" /> }}
+                      </ActionRow>
                     ))}
                   </FieldGroup>
                 </div>

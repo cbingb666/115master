@@ -3,6 +3,7 @@
 import { PopupHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import PKG from '@/../package.json'
 import { userSettings } from '@/utils/userSettings'
 import PreferencesContent from '../PreferencesContent'
 
@@ -16,17 +17,40 @@ vi.mock('virtual:player-core-metadata', () => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mountDisplayPreferences() {
+function stubViewport(desktop: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: desktop && query.includes('min-width'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+}
+
+function mountPreferences(props: Record<string, unknown>) {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
     render: () => h(PopupHost, null, {
-      default: () => h(PreferencesContent, { section: ['display'] }),
+      default: () => h(PreferencesContent, props),
     }),
   })
   app.mount(root)
   apps.push(app)
   return root
+}
+
+function mountDisplayPreferences() {
+  return mountPreferences({ section: ['display'] })
+}
+
+function getNav(root: ParentNode, name: string) {
+  const navs = root.querySelectorAll<HTMLElement>(`nav[aria-label="${name}"]`)
+  expect(navs, `nav "${name}"`).toHaveLength(1)
+  return navs[0]!
+}
+
+function rowLabels(container: ParentNode) {
+  return [...container.querySelectorAll('.ui-action-row__label')].map(item => item.textContent)
 }
 
 function getSection(root: ParentNode, name: string) {
@@ -51,12 +75,7 @@ beforeEach(() => {
   userSettings.value.showOfficialActressAvatar = false
   userSettings.value.showDriveActressAvatar = false
   userSettings.value.showPlayerMovieInfo = false
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('min-width'),
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }))
+  stubViewport(true)
 })
 
 afterEach(() => {
@@ -156,5 +175,97 @@ describe('preferences display and browsing toggles', () => {
     expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览影片资料').checked).toBe(true)
     expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览演员头像').checked).toBe(true)
     expect(getCheckboxInSection(getSection(remounted, '播放页'), '展示影片信息').checked).toBe(true)
+  })
+})
+
+describe('preferences navigation rows', () => {
+  it('renders the mobile root menu as ActionRow buttons inside a FieldGroup', () => {
+    stubViewport(false)
+    const onUpdate = vi.fn()
+    const root = mountPreferences({ 'section': null, 'onUpdate:section': onUpdate })
+    const nav = getNav(root, '偏好设置分类')
+
+    expect(nav.querySelector('.ui-field-group')).not.toBeNull()
+    const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '关于'])
+    expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
+
+    rows.forEach(row => row.click())
+    expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
+      ['account'],
+      ['display'],
+      ['search'],
+      ['cache'],
+      ['player'],
+      ['about'],
+    ])
+  })
+
+  it('renders the mobile player submenu as ActionRow buttons inside a FieldGroup', () => {
+    stubViewport(false)
+    const onUpdate = vi.fn()
+    const root = mountPreferences({ 'section': ['player'], 'onUpdate:section': onUpdate })
+
+    expect(root.querySelector('nav[aria-label="偏好设置分类"]')).toBeNull()
+    const nav = getNav(root, '播放器偏好分类')
+    expect(nav.querySelector('.ui-field-group')).not.toBeNull()
+    expect(rowLabels(nav)).toEqual(['播放', '控制栏', '快捷键'])
+
+    nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row').forEach(row => row.click())
+    expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
+      ['player', 'play'],
+      ['player', 'controls'],
+      ['player', 'shortcuts'],
+    ])
+  })
+
+  it('renders about links as ActionRow anchors', () => {
+    const root = mountPreferences({ section: ['about'] })
+    const links = [...getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a.ui-action-row')]
+
+    expect(links.map(link => ({
+      label: link.querySelector('.ui-action-row__label')?.textContent,
+      href: link.getAttribute('href'),
+      target: link.getAttribute('target'),
+      title: link.getAttribute('title'),
+    }))).toEqual([
+      { label: 'GitHub 主页', href: PKG.homepage, target: '_blank', title: 'GitHub 主页' },
+      { label: '提交反馈', href: `${PKG.bugs.url}/new/choose`, target: '_blank', title: '提交反馈' },
+      { label: '赞助', href: PKG.funding, target: '_blank', title: '赞助' },
+    ])
+    expect(links[1]!.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('keeps the desktop sidebar with expanded player child items', () => {
+    const onUpdate = vi.fn()
+    const root = mountPreferences({ 'section': ['player', 'controls'], 'onUpdate:section': onUpdate })
+    const nav = getNav(root, '偏好设置分类')
+
+    expect(nav.querySelector('.ui-action-row')).toBeNull()
+    expect(root.querySelector('nav[aria-label="播放器偏好分类"]')).toBeNull()
+    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
+    expect(buttons.map(button => button.textContent?.trim())).toEqual([
+      '账号',
+      '显示与浏览',
+      '搜索',
+      '缓存空间',
+      '播放器',
+      '播放',
+      '控制栏',
+      '快捷键',
+      '关于',
+    ])
+    const player = buttons[4]!
+    expect(player.getAttribute('aria-expanded')).toBe('true')
+    expect(buttons[6]!.getAttribute('aria-current')).toBe('page')
+
+    buttons[1]!.click()
+    player.click()
+    buttons[7]!.click()
+    expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
+      ['display'],
+      ['player', 'play'],
+      ['player', 'shortcuts'],
+    ])
   })
 })

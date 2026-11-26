@@ -1,5 +1,6 @@
 import type { SelectOption } from '@115master/ui'
 import {
+  ActionRow,
   Button,
   FieldGroup,
   FieldRow,
@@ -32,7 +33,7 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: 'FieldGroup、FieldRow 与 SliderRow 统一承载设置卡片、标签绑定、帮助浮层、描述列表、整行操作链接与滑杆对齐布局。',
+        component: 'FieldGroup、FieldRow、SliderRow 与 ActionRow 统一承载设置卡片、标签绑定、帮助浮层、描述列表、整行操作链接与滑杆对齐布局。',
       },
     },
   },
@@ -43,6 +44,7 @@ export const Overview = meta.story({
   name: '分组与行布局总览',
   render: () => ({
     components: {
+      ActionRow,
       Button,
       FieldGroup,
       FieldRow,
@@ -208,18 +210,14 @@ export const Overview = meta.story({
         </FieldGroup>
 
         <FieldGroup title="相关链接">
-          <a class="ui-field-action" href="#github" @click.prevent>
-            <span>GitHub 主页</span>
-            <span class="ui-text-muted text-xs" aria-hidden="true">›</span>
-          </a>
-          <a class="ui-field-action" href="#feedback" @click.prevent>
-            <span>提交反馈</span>
-            <span class="ui-text-muted text-xs" aria-hidden="true">›</span>
-          </a>
-          <button type="button" class="ui-field-action">
-            <span>赞助支持</span>
-            <span class="ui-text-muted text-xs" aria-hidden="true">›</span>
-          </button>
+          <ActionRow label="GitHub 主页" href="#github" @click.prevent />
+          <ActionRow label="提交反馈" description="在 GitHub Issues 中描述问题。" href="#feedback" @click.prevent />
+          <ActionRow label="赞助支持">
+            <template #trailing>
+              <span class="text-xs">感谢</span>
+            </template>
+          </ActionRow>
+          <ActionRow label="即将推出" disabled />
         </FieldGroup>
       </div>
     `,
@@ -230,6 +228,7 @@ export const Behavior = meta.story({
   name: '边框透明、标签关联、滑杆焦点与动作圆角',
   render: () => ({
     components: {
+      ActionRow,
       Button,
       FieldGroup,
       FieldRow,
@@ -330,15 +329,9 @@ export const Behavior = meta.story({
         </FieldGroup>
 
         <FieldGroup title="操作链接" data-story-action-group>
-          <a class="ui-field-action" href="#first" data-story-action-first @click.prevent>
-            <span>第一项链接</span>
-          </a>
-          <a class="ui-field-action" href="#middle" data-story-action-middle @click.prevent>
-            <span>中间链接</span>
-          </a>
-          <button type="button" class="ui-field-action" data-story-action-last>
-            <span>最后一项操作</span>
-          </button>
+          <ActionRow label="第一项链接" href="#first" data-story-action-first @click.prevent />
+          <ActionRow label="中间链接" href="#middle" data-story-action-middle @click.prevent />
+          <ActionRow label="最后一项操作" data-story-action-last />
         </FieldGroup>
       </div>
     `,

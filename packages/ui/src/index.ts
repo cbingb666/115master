@@ -5,6 +5,8 @@ export type {
   ActionMenuProps,
   ActionMenuTone,
 } from './components/ActionMenu/ActionMenu'
+export { ActionRow } from './components/ActionRow/ActionRow'
+export type { ActionRowProps } from './components/ActionRow/ActionRow'
 export { Button } from './components/Button/Button'
 export type {
   ButtonColor,

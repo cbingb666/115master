@@ -1,5 +1,5 @@
 import type { FieldRowSlotProps } from '@115master/ui'
-import { FieldGroup, FieldRow, SliderRow, Switch } from '@115master/ui'
+import { ActionRow, FieldGroup, FieldRow, SliderRow, Switch } from '@115master/ui'
 import { describe, expect, it, vi } from 'vitest'
 import { createRenderer, defineComponent, h, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -78,9 +78,10 @@ function findAll(node: MockNode, predicate: (item: MockNode) => boolean): MockNo
 }
 
 describe('field layout components (node runtime)', () => {
-  it('imports FieldGroup, FieldRow, and SliderRow without browser globals', () => {
+  it('imports FieldGroup, FieldRow, SliderRow, and ActionRow without browser globals', () => {
     expect(typeof globalThis.window).toBe('undefined')
     expect(typeof globalThis.document).toBe('undefined')
+    expect(ActionRow).toBeDefined()
     expect(FieldGroup).toBeDefined()
     expect(FieldRow).toBeDefined()
     expect(SliderRow).toBeDefined()
@@ -302,5 +303,109 @@ describe('field layout components (node runtime)', () => {
     expect(value.value).toBe(0)
 
     mounted.unmount()
+  })
+
+  it('renders ActionRow as a button with phrasing-only content, slots, description, and a decorative chevron', async () => {
+    const html = await renderToString(h(ActionRow, { label: '账号', description: '登录与退出' }, {
+      leading: () => h('i', { 'aria-hidden': 'true' }, 'icon'),
+      trailing: () => h('span', '已登录'),
+    }))
+    expect(html).toMatch(/^<button type="button" class="ui-action-row"/)
+    expect(html).not.toMatch(/<(div|p)[\s>]/)
+
+    const onClick = vi.fn()
+    const renderer = createNodeRenderer()
+    const mounted = renderer.mount(h(FieldGroup, null, {
+      default: () => h(ActionRow, { label: '账号', description: '登录与退出', onClick }, {
+        leading: () => h('i', { 'aria-hidden': 'true' }, 'icon'),
+        trailing: () => h('span', { 'data-trailing': '' }, '已登录'),
+      }),
+    }))
+    const button = findAll(mounted.root, node => node.type === 'button')[0]!
+    expect(button.props.type).toBe('button')
+    expect(button.props.disabled).toBe(false)
+    const byClass = (name: string) => findAll(button, node => String(node.props.class ?? '').split(' ').includes(name))
+    expect(byClass('ui-action-row__label')[0]!.children).toEqual(['账号'])
+    expect(byClass('ui-action-row__description')[0]!.children).toEqual(['登录与退出'])
+    expect(findAll(byClass('ui-action-row__leading')[0]!, node => node.type === 'i')).toHaveLength(1)
+    expect(findAll(byClass('ui-action-row__trailing')[0]!, node => 'data-trailing' in node.props)).toHaveLength(1)
+    const chevron = byClass('ui-action-row__chevron')[0]!
+    expect(chevron.props['aria-hidden']).toBe('true')
+    expect(findAll(chevron, node => node.type === 'svg')).toHaveLength(1)
+
+    const event = { preventDefault: vi.fn() } as unknown as MouseEvent
+    ;(button.props.onClick as (event: MouseEvent) => void)(event)
+    expect(onClick).toHaveBeenCalledWith(event)
+    mounted.unmount()
+  })
+
+  it('renders ActionRow as a link when href is set and forwards anchor attributes', () => {
+    const onClick = vi.fn()
+    const renderer = createNodeRenderer()
+    const mounted = renderer.mount(h(ActionRow, {
+      label: 'GitHub 主页',
+      href: 'https://example.com',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: 'GitHub 主页',
+      class: 'extra',
+      onClick,
+    }))
+    expect(findAll(mounted.root, node => node.type === 'button')).toHaveLength(0)
+    const link = findAll(mounted.root, node => node.type === 'a')[0]!
+    expect(link.props).toMatchObject({
+      href: 'https://example.com',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      title: 'GitHub 主页',
+    })
+    expect(link.props['aria-disabled']).toBeUndefined()
+    expect(String(link.props.class)).toBe('ui-action-row extra')
+    const event = { preventDefault: vi.fn() } as unknown as MouseEvent
+    ;(link.props.onClick as (event: MouseEvent) => void)(event)
+    expect(onClick).toHaveBeenCalledWith(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    mounted.unmount()
+  })
+
+  it('disables ActionRow buttons natively and links via aria-disabled without forwarding clicks', () => {
+    const onButtonClick = vi.fn()
+    const onLinkClick = vi.fn()
+    const renderer = createNodeRenderer()
+    const mounted = renderer.mount(h('div', [
+      h(ActionRow, { label: '赞助', disabled: true, onClick: onButtonClick }),
+      h(ActionRow, { label: '反馈', href: 'https://example.com', target: '_blank', disabled: true, onClick: onLinkClick }),
+    ]))
+
+    const button = findAll(mounted.root, node => node.type === 'button')[0]!
+    expect(button.props.disabled).toBe(true)
+    ;(button.props.onClick as (event: MouseEvent) => void)({ preventDefault: vi.fn() } as unknown as MouseEvent)
+    expect(onButtonClick).not.toHaveBeenCalled()
+
+    const link = findAll(mounted.root, node => node.type === 'a')[0]!
+    expect(link.props.href).toBeUndefined()
+    expect(link.props['aria-disabled']).toBe('true')
+    expect(link.props.tabindex).toBe(-1)
+    const event = { preventDefault: vi.fn() } as unknown as MouseEvent
+    ;(link.props.onClick as (event: MouseEvent) => void)(event)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(onLinkClick).not.toHaveBeenCalled()
+    mounted.unmount()
+  })
+
+  it('hides the ActionRow chevron with chevron=false and replaces it via the chevronIcon slot', () => {
+    const renderer = createNodeRenderer()
+    const plain = renderer.mount(h(ActionRow, { label: '无箭头', chevron: false }))
+    expect(findAll(plain.root, node => String(node.props.class ?? '').includes('ui-action-row__chevron'))).toHaveLength(0)
+    expect(findAll(plain.root, node => node.type === 'svg')).toHaveLength(0)
+    plain.unmount()
+
+    const custom = renderer.mount(h(ActionRow, { label: '自定义箭头' }, {
+      chevronIcon: () => h('i', { 'data-custom-chevron': '' }),
+    }))
+    const chevron = findAll(custom.root, node => String(node.props.class ?? '').includes('ui-action-row__chevron'))[0]!
+    expect(findAll(chevron, node => 'data-custom-chevron' in node.props)).toHaveLength(1)
+    expect(findAll(chevron, node => node.type === 'svg')).toHaveLength(0)
+    custom.unmount()
   })
 })

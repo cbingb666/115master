@@ -1,0 +1,96 @@
+@layer components {
+  .ui-action-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3.25rem;
+    padding-inline: 0.75rem;
+    padding-block: 0.625rem;
+    border: 0;
+    border-radius: var(--ui-field-group-radius, 0.75rem);
+    background-color: transparent;
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 150ms var(--ui-ease-standard);
+  }
+
+  .ui-field-group__body > .ui-action-row {
+    width: calc(100% + 1.5rem);
+    margin-inline: -0.75rem;
+    border-radius: 0;
+  }
+
+  .ui-field-group__body > .ui-action-row:first-child {
+    border-start-start-radius: var(--ui-field-group-radius, 0.75rem);
+    border-start-end-radius: var(--ui-field-group-radius, 0.75rem);
+  }
+
+  .ui-field-group__body > .ui-action-row:last-child {
+    border-end-start-radius: var(--ui-field-group-radius, 0.75rem);
+    border-end-end-radius: var(--ui-field-group-radius, 0.75rem);
+  }
+
+  .ui-action-row:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .ui-action-row:disabled,
+  .ui-action-row[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  @media (hover: hover) {
+    .ui-action-row:hover:not(:disabled):not([aria-disabled='true']) {
+      background-color: var(--ui-field-muted);
+    }
+  }
+
+  .ui-action-row:active:not(:disabled):not([aria-disabled='true']) {
+    background-color: var(--ui-field-muted);
+  }
+
+  @variant motion-reduce {
+    .ui-action-row {
+      transition: none;
+    }
+  }
+
+  .ui-action-row__leading {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  .ui-action-row__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .ui-action-row__trailing {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+    color: var(--ui-content-muted);
+  }
+
+  .ui-action-row__chevron {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--ui-content-muted);
+  }
+}
