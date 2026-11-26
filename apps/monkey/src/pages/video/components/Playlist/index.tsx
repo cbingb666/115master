@@ -118,7 +118,7 @@ const Playlist = defineComponent({
     function body() {
       if (props.playlist.error) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4">
             <ErrorStatusFeedback
               error={props.playlist.error}
               title="播放列表错误"
@@ -130,7 +130,7 @@ const Playlist = defineComponent({
 
       if (props.playlist.isLoading || !props.playlist.isReady) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4">
+          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4">
             <div class="skeleton h-24 w-full rounded-lg" />
           </div>
         )
@@ -151,7 +151,7 @@ const Playlist = defineComponent({
             tabindex={0}
             class={[
               scrollbar(),
-              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4',
+              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4',
             ]}
             onScroll={updateScrollFade}
           >

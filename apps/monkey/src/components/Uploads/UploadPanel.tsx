@@ -462,7 +462,7 @@ const UploadPanel = defineComponent({
                   </div>
                 </div>
                 <div class={['relative flex min-h-0 flex-col', listScrollsIndependently.value && 'flex-1']}>
-                  <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), listScrollsIndependently.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--upload-panel-gutter,0px)]', listScrollsIndependently.value && clearable.value && 'pb-16']} tabindex={0}>
+                  <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), listScrollsIndependently.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--upload-panel-gutter,0px)]', listScrollsIndependently.value && clearable.value && 'pb-16']} tabindex={0}>
                     {bulk.value.some(({ ids }) => ids.length > 1) && (
                       <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="批量上传操作">
                         {bulk.value.filter(({ ids }) => ids.length > 1).map(({ action, name, ids, label, run }) => (

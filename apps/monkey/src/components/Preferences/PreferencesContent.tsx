@@ -203,7 +203,7 @@ const PreferencesContent = defineComponent({
               aria-label="偏好设置分类"
               class={[
                 ...scrollbar('sm'),
-                'flex flex-col gap-1 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:px-3 sm:pt-5 sm:pb-4',
+                'flex flex-col gap-1 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:px-3 sm:pt-5 sm:pb-4',
               ]}
             >
               {PREFERENCE_SECTIONS.map(section => (
@@ -264,7 +264,7 @@ const PreferencesContent = defineComponent({
                 'flex-1 sm:min-h-0',
                 display.value === 'player'
                   ? 'sm:overflow-hidden'
-                  : 'sm:mr-2 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',
+                  : 'sm:mr-2 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',
               ]}
             >
               {display.value === 'display' && (

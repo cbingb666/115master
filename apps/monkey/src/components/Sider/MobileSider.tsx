@@ -75,7 +75,7 @@ const MobileSider = defineComponent({
             data-ui-mobile-sider
             class={[
               ...scrollbar(),
-              'flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3',
+              'flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-none px-3 pb-3',
             ]}
           >
             {slots.default?.()}

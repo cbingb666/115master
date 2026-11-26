@@ -256,7 +256,7 @@ export default defineComponent({
           </form>
           <div class="relative isolate flex min-h-0 flex-1 flex-col">
             <Progress active={loading.value} placement="container" />
-            <div ref="resultsElement" class={[scrollbar('sm'), 'min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-4']}>
+            <div ref="resultsElement" class={[scrollbar('sm'), 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4 pb-4']}>
               {loading.value && initialSearch.value
                 ? (
                     <div

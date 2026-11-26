@@ -35,7 +35,7 @@ const Visit = defineComponent({
           data-app-drive-active={props.entry.active.value ? 'true' : 'false'}
           aria-hidden={!props.entry.active.value || undefined}
           inert={!props.entry.active.value}
-          class={['absolute inset-0 overflow-y-auto overscroll-contain transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+          class={['absolute inset-0 overflow-y-auto overscroll-y-none transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
         >
           <Drive getScrollElement={() => scroll.value} />
         </div>

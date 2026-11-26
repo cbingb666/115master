@@ -363,7 +363,7 @@ Overflow.test('contains boundary scrolling inside the Dialog', async ({ canvasEl
     throw new Error('Overflow Dialog did not render its content scroller')
 
   await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight)
-  await expect(getComputedStyle(scroller).overscrollBehavior).toBe('contain')
+  await expect(getComputedStyle(scroller).overscrollBehavior).toBe('contain none')
   await expect(dialog).toHaveAttribute('data-ui-dialog-immersive', 'true')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Expand description' }))
   const start = within(dialog).getByRole('link', { name: 'Jump to end' })

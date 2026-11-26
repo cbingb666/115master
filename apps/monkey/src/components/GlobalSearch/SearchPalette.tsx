@@ -575,7 +575,7 @@ const SearchPalette = defineComponent({
               个 · 同时包含
             </p>
           )}
-          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain', compact.value && (props.inline ? 'hidden' : 'invisible')]}>
+          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-y-none', compact.value && (props.inline ? 'hidden' : 'invisible')]}>
             <div id={`${id}-options`} role="listbox" aria-label="搜索候选项" aria-multiselectable={mode.value === 'tags' || undefined} aria-busy={tagging.value && tags.loading}>
               {options.value.map((option, index) => (
                 <div
@@ -702,7 +702,7 @@ const SearchPalette = defineComponent({
                     <div
                       role="region"
                       aria-label="搜索建议"
-                      class={[...scrollbar(), 'min-h-0 overflow-y-auto overscroll-contain']}
+                      class={[...scrollbar(), 'min-h-0 overflow-y-auto overscroll-y-none']}
                       style={{ maxHeight: `${available.value}px` }}
                       onMousedown={(event) => {
                         if (event.button === 0 && event.target instanceof Element && event.target.closest('button, [role="option"]'))

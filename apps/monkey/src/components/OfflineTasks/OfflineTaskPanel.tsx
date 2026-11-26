@@ -462,7 +462,7 @@ const OfflineTaskPanel = defineComponent({
                         role="tabpanel"
                         tabindex={items.value.length ? undefined : 0}
                         aria-labelledby={`${id}-${tab.value}`}
-                        class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-[var(--offline-panel-gutter,0px)]']}
+                        class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--offline-panel-gutter,0px)]']}
                       >
                         {props.read.kind === 'loading' && !snapshot.value && (
                           <div class="flex flex-col items-center justify-center gap-2 py-12" aria-hidden="true">

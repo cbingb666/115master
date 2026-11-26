@@ -184,6 +184,10 @@
     }
   }
 
+  .ui-dialog__content:has([data-file-browser-scroll]) {
+    overflow: hidden;
+  }
+
   @media (width >= 40rem) {
     .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
       left: 13.5rem;

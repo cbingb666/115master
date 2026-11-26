@@ -16,7 +16,7 @@
     max-height: min(calc(35vh + 10rem), 100dvh - 8rem);
     padding-block: var(--tag-filter-header-height) max(0.75rem, var(--tag-filter-actions-height));
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain none;
     scroll-padding-block: var(--tag-filter-header-height) var(--tag-filter-actions-height);
   }
 

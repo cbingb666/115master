@@ -4,7 +4,7 @@
     max-width: calc(100dvw - 1.25rem);
     max-height: calc(100dvh - 1.25rem);
     overflow: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain none;
   }
 
   .ui-responsive-panel__drawer.ui-drawer--bottom .ui-drawer__panel {
@@ -33,6 +33,6 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain none;
   }
 }

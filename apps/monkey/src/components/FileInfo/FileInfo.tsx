@@ -118,7 +118,7 @@ const FileInfo = defineComponent({
     return () => (
       <>
         {props.closable && <Button class="ui-z-cover absolute top-4 right-4" variant="ghost" shape="circle" size="sm" aria-label="关闭" title="关闭" onClick={() => emit('close')}><Icon name={I.CLOSE} aria-hidden="true" /></Button>}
-        <section aria-label="文件属性" aria-busy={props.state.loading || props.state.video?.loading || image.value?.loading} class={[scrollbar('sm'), props.closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]', 'h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]']}>
+        <section aria-label="文件属性" aria-busy={props.state.loading || props.state.video?.loading || image.value?.loading} class={[scrollbar('sm'), props.closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]', 'h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-none [scrollbar-gutter:stable]']}>
           <dl class="divide-base-content/10 divide-y text-sm">
             {rows.value.map(row => (
               <div key={row.label} class="group/info grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-3">

@@ -251,7 +251,7 @@ export default defineComponent({
       return (
         <div
           key="feedback"
-          class={['min-h-0 flex-1 overflow-y-auto px-5 py-6', scrollbar()]}
+          class={['min-h-0 flex-1 overflow-y-auto overscroll-y-none px-5 py-6', scrollbar()]}
         >
           <div class="flex min-h-full flex-col items-center justify-center gap-5">
             <div
@@ -339,7 +339,7 @@ export default defineComponent({
       return (
         <div
           key="details"
-          class={['min-h-0 flex-1 space-y-6 overflow-y-auto px-5 pt-3 pb-5 text-sm select-text', scrollbar()]}
+          class={['min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-y-none px-5 pt-3 pb-5 text-sm select-text', scrollbar()]}
         >
           {hasFatalError.value
             ? (

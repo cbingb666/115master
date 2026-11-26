@@ -158,7 +158,7 @@ const ExtractContent = defineComponent({
 
     return () => (
       <section ref={root} class={['relative flex max-h-[calc(100dvh-1rem)] min-h-0 min-w-0 flex-col', ready.value ? 'h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]' : '']} aria-label="压缩包内容">
-        <div ref={container} class={['relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 sm:px-6', ...scrollbar(), ready.value ? 'pb-36 sm:pb-28' : 'pb-24']} aria-busy={props.state.loading} tabindex={ready.value ? 0 : undefined} aria-label={ready.value ? '压缩包文件浏览' : undefined}>
+        <div ref={container} class={['relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-none px-4 sm:px-6', ...scrollbar(), ready.value ? 'pb-36 sm:pb-28' : 'pb-24']} aria-busy={props.state.loading} tabindex={ready.value ? 0 : undefined} aria-label={ready.value ? '压缩包文件浏览' : undefined}>
           <DialogHeader class="-mx-4 sm:-mx-6">
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6">
               <h2 class="col-span-2 flex h-15 min-w-0 items-center truncate text-lg font-semibold">解压缩</h2>

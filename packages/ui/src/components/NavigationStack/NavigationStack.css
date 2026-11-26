@@ -73,7 +73,7 @@
     margin-block: var(--ui-navigation-stack-content-inset-block, 0px);
     overflow-x: hidden;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: contain none;
     transition: height var(--ui-navigation-stack-page-duration) var(--ui-ease-move);
   }
 

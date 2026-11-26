@@ -368,7 +368,7 @@ const FileBrowserView = defineComponent({
         content: () => (
           <section class="flex min-h-0 flex-1 flex-col">
             <h2 class="px-5 pt-2 pb-3 text-lg font-semibold">选择位置</h2>
-            <div class="min-h-0 flex-1 overflow-y-auto">
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none">
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
                 groups={props.locations.groups.value}
@@ -425,7 +425,7 @@ const FileBrowserView = defineComponent({
                 <Icon name={I.CLOSE} />
               </Button>
             </header>
-            <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {page.value === 'sort'
                 ? (
                     <div class="-mx-4">
@@ -595,7 +595,7 @@ const FileBrowserView = defineComponent({
               {props.title}
             </h2>
             <FileBrowserLocations
-              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto']}
+              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto overscroll-y-none']}
               activeCid={keyword.value ? '' : nav.cid.value}
               groups={props.locations.groups.value}
               avatars={avatars.value}
@@ -609,7 +609,7 @@ const FileBrowserView = defineComponent({
           ref={scrollRef}
           class={[
             ...scrollbar('md', 'native'),
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto',
+            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-none',
           ]}
           data-file-browser-scroll
         >

@@ -1,3 +1,8 @@
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   -webkit-font-smoothing: antialiased;
 }

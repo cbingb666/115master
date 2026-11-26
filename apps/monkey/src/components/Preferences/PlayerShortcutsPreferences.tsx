@@ -155,7 +155,7 @@ export default defineComponent({
         <div
           data-player-shortcuts-content=""
           class={[
-            'flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]',
+            'flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]',
             headerSearchTarget.value && 'sm:pt-6',
           ]}
         >

@@ -589,7 +589,7 @@ const SubtitlePreview = defineComponent({
             <Button size="sm" shape="square" variant="ghost" aria-label="关闭搜索" title="关闭搜索" onClick={closeSearch}><Icon name={I.CLOSE} size="sm" aria-hidden="true" /></Button>
           </div>
         )}
-        <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-contain px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
+        <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value
             ? (
                 <div role="status" class="ui-text-muted flex h-full min-h-24 flex-col items-center justify-center gap-3 py-8 text-sm">
