@@ -153,6 +153,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
   async function newFolder(pid: string = '0', defaultValue: string = ''): Promise<boolean> {
     const dialogRes = await modal.prompt({
       title: '新建文件夹',
+      size: 'sm',
       keepPreviousVisible,
       inputLabel: '文件夹名称',
       inputClass: 'app-field-soft',

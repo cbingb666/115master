@@ -79,7 +79,7 @@ export default defineComponent({
     return () => {
       const uid = account.value
       return (
-        <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" overlayHandle class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+        <Drawer open={offlineTasksOpen.value} label={desktop.value ? '离线任务中心' : '离线任务'} size="md" overlayHandle class="[--ui-drawer-size:28rem] max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
           <ToastContainer key={uid}>
             <OfflineTaskPanel
               open={offlineTasksOpen.value}

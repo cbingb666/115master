@@ -575,7 +575,7 @@ const SearchPalette = defineComponent({
               个 · 同时包含
             </p>
           )}
-          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-y-none', compact.value && (props.inline ? 'hidden' : 'invisible')]}>
+          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-y-none', compact.value && 'hidden']}>
             <div id={`${id}-options`} role="listbox" aria-label="搜索候选项" aria-multiselectable={mode.value === 'tags' || undefined} aria-busy={tagging.value && tags.loading}>
               {options.value.map((option, index) => (
                 <div
@@ -731,7 +731,7 @@ const SearchPalette = defineComponent({
             onKeydown={onKeydown}
             onUpdate:open={open => !open && search.close()}
           >
-            <div class="search-palette-dialog-body flex h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:h-[48dvh] sm:pt-0">
+            <div class="search-palette-dialog-body flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:max-h-[64dvh] sm:pt-0">
               <div class="shrink-0 pb-2">
                 <div class="search-palette-dialog-row group flex h-14 items-center pr-3 pl-5">
                   {renderInput()}

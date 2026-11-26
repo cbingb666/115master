@@ -48,7 +48,7 @@ export default defineComponent({
                     <div
                       data-app-player-header-info=""
                       class={[
-                        'flex w-fit max-w-full min-w-0 items-start gap-2',
+                        'flex w-full max-w-full min-w-0 items-start gap-2 sm:w-fit',
                         controlLayerStyles.headerInfo,
                       ]}
                     >

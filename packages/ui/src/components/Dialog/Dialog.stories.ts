@@ -7,6 +7,7 @@ import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
 const sizes = [
+  'sm',
   'md',
   'lg',
   'xl',

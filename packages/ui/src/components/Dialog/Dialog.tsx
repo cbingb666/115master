@@ -24,7 +24,7 @@ import { ModalRoot } from '../Modal/ModalRoot'
 import { scrollbar } from '../Scrollbar/Scrollbar'
 import { useSheetGesture } from '../Surface/useSheetGesture'
 
-export type DialogSize = 'md' | 'lg' | 'xl' | 'full'
+export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 export type DialogMaterial = 'panel' | 'canvas'
 export type DialogCloseReason
   = | 'confirm'
@@ -37,6 +37,7 @@ export type DialogCloseReason
 export type DialogDismissReason = ModalDismissReason | 'swipe'
 
 const sizes: Record<DialogSize, string> = {
+  sm: 'ui-dialog--sm',
   md: 'ui-dialog--md',
   lg: 'ui-dialog--lg',
   xl: 'ui-dialog--xl',

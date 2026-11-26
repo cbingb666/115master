@@ -264,6 +264,10 @@
       transform: translateY(0) scale(1);
     }
 
+    .ui-dialog--sm .ui-dialog__panel {
+      max-width: 27rem;
+    }
+
     .ui-dialog--md .ui-dialog__panel {
       max-width: 32rem;
     }

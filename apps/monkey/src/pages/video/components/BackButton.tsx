@@ -24,7 +24,7 @@ export default defineComponent({
         variant="ghost"
         shape="circle"
         size="sm"
-        class="text-inherit"
+        class="text-inherit pointer-coarse:size-11"
         aria-label="返回"
         title="返回"
         onClick={back}

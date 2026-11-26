@@ -104,11 +104,11 @@ export default defineComponent({
           class="col-span-full grid min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] gap-x-2"
         >
           <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1">
-            <div class="col-span-full flex min-h-8 min-w-0 items-center gap-2">
+            <div class="col-span-full grid min-h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 sm:flex">
               <h2
                 data-app-video-title=""
                 aria-label={name.value}
-                class={['flex min-w-0 text-base leading-7 font-semibold text-inherit sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
+                class={['col-span-full flex min-w-0 text-base leading-7 font-semibold text-inherit sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
                 title={name.value}
                 onDblclick={rename}
               >
@@ -119,7 +119,7 @@ export default defineComponent({
                 variant="ghost"
                 shape="circle"
                 size="sm"
-                class={['shrink-0', props.starred ? 'text-warning' : 'text-inherit']}
+                class={['hidden shrink-0 sm:inline-flex', props.starred ? 'text-warning' : 'text-inherit']}
                 aria-label={props.starred ? '取消星标' : '星标'}
                 title={props.starred ? '取消星标' : '星标'}
                 aria-pressed={props.starred}
@@ -132,7 +132,7 @@ export default defineComponent({
                 variant="ghost"
                 shape="circle"
                 size="sm"
-                class="shrink-0 text-inherit"
+                class="shrink-0 text-inherit pointer-coarse:size-11"
                 aria-label="更多文件操作"
                 title="更多文件操作"
                 aria-haspopup="menu"

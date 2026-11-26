@@ -19,7 +19,7 @@ const UploadWindow = defineComponent({
     const update = (open: boolean) => emit('update:open', open)
 
     return () => (
-      <Drawer open={props.open} label={desktop.value ? '上传任务中心' : '上传任务'} size="md" overlayHandle class="max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
+      <Drawer open={props.open} label={desktop.value ? '上传任务中心' : '上传任务'} size="md" overlayHandle class="[--ui-drawer-size:28rem] max-sm:[--ui-drawer-size:36rem]" onUpdate:open={update}>
         {slots.default?.()}
       </Drawer>
     )
