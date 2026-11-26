@@ -11,6 +11,7 @@ export default defineComponent({
   props: {
     data: { type: Object as PropType<Parameters<typeof Utils115.getFileIcon>[0]>, required: true },
     fill: Boolean,
+    grab: { type: Boolean, default: true },
     onMouseDown: { type: Function as PropType<(event: MouseEvent) => void>, default: undefined },
   },
   setup(props) {
@@ -24,7 +25,8 @@ export default defineComponent({
         return (
           <Image
             class={[
-              'relative cursor-grab',
+              'relative',
+              props.grab && 'cursor-grab',
               props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%] group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
             ]}
             src={icon}
@@ -39,7 +41,8 @@ export default defineComponent({
       return (
         <div
           class={[
-            'relative cursor-grab',
+            'relative',
+            props.grab && 'cursor-grab',
             !folder && 'object-contain',
             props.fill ? 'h-full w-full' : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
             !folder && !props.fill && 'group-data-[view-type=card]:transition-all group-data-[view-type=card]:ease-[var(--ui-ease-move)]',

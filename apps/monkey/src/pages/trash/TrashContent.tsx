@@ -1,9 +1,11 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
-import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
-import { useEventListener, useMediaQuery, useStorage, useThrottleFn } from '@vueuse/core'
+import type { FileListViewportItem } from '@/components/FileList/FileListViewport'
+import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { useMediaQuery, useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
+import FileListViewport from '@/components/FileList/FileListViewport'
 import FileViewType from '@/components/FileViewType/FileViewType'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
@@ -31,7 +33,6 @@ const TrashContent = defineComponent({
     const error = ref('')
     const loadingMore = ref(false)
     const moreError = ref('')
-    const sentinel = ref<HTMLElement>()
     const hasMore = computed(() => !paginated.value && page.value * size.value < total.value)
     const selected = ref<string[]>([])
     const selectable = computed(() => items.value.filter(item => item.id && item.status !== '-1'))
@@ -193,20 +194,38 @@ const TrashContent = defineComponent({
       }
     }
 
-    function checkMore() {
-      if (locked.value || error.value || loadingMore.value || moreError.value || !hasMore.value || !sentinel.value || modal.active.value)
+    const blankMenu = shallowRef<{ x: number, y: number }>()
+    const blankActions = computed<ActionMenuGroup[]>(() => [
+      [{
+        id: 'refresh',
+        label: '刷新',
+        leading: actionIcon(I.RESTART),
+        disabled: locked.value,
+        onSelect: () => load(),
+      }],
+      [{
+        id: 'select-all',
+        label: '全选',
+        leading: actionIcon(I.SELECT_ALL),
+        disabled: locked.value || selectable.value.length === 0,
+        onSelect: selection.selectAll,
+      }],
+    ])
+
+    function handleBlankContextmenu(event: MouseEvent) {
+      if (event.defaultPrevented || !(event.target instanceof Element)
+        || event.target.closest('[role="listitem"], button, a, input, textarea, select, [contenteditable], [role="menu"]')) {
         return
-      if (sentinel.value.getBoundingClientRect().top <= window.innerHeight + 480)
-        void loadMore()
+      }
+      event.preventDefault()
+      selection.closeMenu()
+      blankMenu.value = { x: event.clientX, y: event.clientY }
     }
 
-    useEventListener(window, 'scroll', useThrottleFn(checkMore, 50), { passive: true })
-    useEventListener(window, 'resize', checkMore)
-    watch(
-      [() => items.value.length, loadingMore, hasMore, locked, () => modal.active.value],
-      () => void nextTick(checkMore),
-      { flush: 'post' },
-    )
+    watch([selection.menu, locked], ([menu, isLocked]) => {
+      if (menu !== null || isLocked)
+        blankMenu.value = undefined
+    }, { flush: 'sync' })
 
     function confirm(action: typeof kind.value, values: Share.Entity.RbItem[] = []) {
       if (locked.value || (action === 'clear' ? total.value === 0 : values.length === 0))
@@ -311,7 +330,6 @@ const TrashContent = defineComponent({
 
     return () => (
       <section class="drive-page flex min-w-0 flex-1 flex-col" aria-label="回收站" aria-busy={locked.value}>
-        <Progress active={locked.value} />
         {selection.active.value
           ? (
               <SelectionHeader
@@ -405,43 +423,79 @@ const TrashContent = defineComponent({
                 </HeaderEnd>
               </Header>
             )}
-        {(notice.value || error.value) && (
+        {(notice.value || (items.value.length > 0 && error.value)) && (
           <div class="px-(--main-content-gutter)">
             {notice.value && <p role="status" class="ui-text-muted py-2 text-sm">{notice.value}</p>}
-            {error.value && <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />}
+            {items.value.length > 0 && error.value && (
+              <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />
+            )}
           </div>
         )}
-        <div ref={list} class="relative flex-1 pt-2 pb-24">
-          {loading.value && items.value.length === 0 && <p role="status" class="text-base-content/60 py-20 text-center">正在加载回收站…</p>}
-          {!loading.value && !error.value && items.value.length === 0 && <Empty layout="page" title="回收站为空" />}
-          {items.value.length > 0 && (
-            <ul aria-label="回收站文件" class={view.value === 'card' ? 'grid grid-cols-2 gap-2 px-(--main-content-gutter) sm:grid-cols-4 sm:gap-4 2xl:grid-cols-5' : 'flex flex-col gap-1'}>
-              {items.value.map(item => (
-                <TrashItem
-                  key={item.id}
-                  item={item}
-                  view={view.value}
-                  selected={selected.value.includes(item.id)}
-                  selecting={selection.active.value}
-                  disabled={locked.value || item.status === '-1' || !item.id}
-                  onToggle={checked => selection.set(item, checked)}
-                  {...(locked.value || item.status === '-1' || !item.id ? {} : selection.itemProps(item))}
+        <div ref={list} class="relative flex flex-1 flex-col" onContextmenu={handleBlankContextmenu}>
+          {loading.value && items.value.length === 0 && (
+            <p role="status" class="text-base-content/60 py-20 text-center">正在加载回收站…</p>
+          )}
+          <FileListViewport
+            class="flex-1 pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!"
+            items={items.value}
+            getKey={(item: Share.Entity.RbItem) => item.id}
+            viewType={view.value}
+            label="回收站文件"
+            loading={loading.value && items.value.length === 0}
+            refreshing={(loading.value && items.value.length > 0) || busy.value}
+            error={items.value.length === 0 ? (error.value || null) : null}
+            empty={!loading.value && !error.value && items.value.length === 0}
+            emptyLayout="page"
+            emptyTitle="回收站为空"
+            infinite={!paginated.value}
+            hasMore={hasMore.value && !error.value && !locked.value && !modal.active.value}
+            completion={!hasMore.value && !error.value}
+            loadingMore={loadingMore.value}
+            loadMoreError={moreError.value || null}
+            onLoadMore={loadMore}
+          >
+            {{
+              error: () => (
+                <StatusFeedback
+                  status="error"
+                  message={error.value}
+                  retryLabel="重试"
+                  onRetry={() => load(attempted.number, attempted.limit)}
                 />
-              ))}
-            </ul>
-          )}
-          {!paginated.value && !loading.value && !error.value && items.value.length > 0 && (
-            <div ref={sentinel} role="status" aria-label="文件加载状态" class="text-base-content/50 flex h-16 items-center justify-center text-xs">
-              {loadingMore.value && (
-                <span class="flex items-center gap-2">
-                  <span class="loading loading-spinner loading-sm" aria-hidden="true" />
-                  正在加载更多
-                </span>
-              )}
-              {moreError.value && <button type="button" class="btn btn-ghost btn-sm" title={moreError.value} onClick={loadMore}>加载失败，点击重试</button>}
-              {!hasMore.value && !loadingMore.value && !moreError.value && `已加载全部 ${items.value.length} 项`}
-            </div>
-          )}
+              ),
+              item: ({ item, index }: { item: FileListViewportItem, index: number }) => {
+                const rbItem = item as Share.Entity.RbItem
+                const canOperate = Boolean(rbItem.id && rbItem.status !== '-1')
+                const itemDisabled = locked.value || !canOperate
+                return (
+                  <TrashItem
+                    key={rbItem.id}
+                    class="data-[view-type=list]:px-(--main-content-gutter)"
+                    item={rbItem}
+                    view={view.value}
+                    index={index}
+                    setsize={items.value.length}
+                    selected={selected.value.includes(rbItem.id)}
+                    selecting={selection.active.value}
+                    disabled={itemDisabled}
+                    menuOpen={selection.menu.value !== null && selection.menu.value.item.id === rbItem.id}
+                    onToggle={checked => selection.set(rbItem, checked)}
+                    onMore={canOperate ? position => !locked.value && selection.openMenu(rbItem, position) : undefined}
+                    {...(itemDisabled ? {} : selection.itemProps(rbItem))}
+                  />
+                )
+              },
+              overlay: () => (
+                <ActionMenu
+                  aria-label="回收站操作"
+                  groups={actions.value}
+                  open={selection.menu.value !== null}
+                  position={selection.menu.value ?? { x: 0, y: 0 }}
+                  onUpdate:open={value => !value && selection.closeMenu()}
+                />
+              ),
+            }}
+          </FileListViewport>
         </div>
         <div class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-(--drive-bottom-gap) left-[var(--sider-width,0px)] flex items-center justify-center" data-app-drive-bottom={bottom.value ?? undefined}>
           <FloatingDock contentKey={bottom.value}>
@@ -466,11 +520,14 @@ const TrashContent = defineComponent({
           </FloatingDock>
         </div>
         <ActionMenu
-          aria-label="回收站操作"
-          groups={actions.value}
-          open={selection.menu.value !== null}
-          position={selection.menu.value ?? { x: 0, y: 0 }}
-          onUpdate:open={value => !value && selection.closeMenu()}
+          aria-label="回收站列表操作"
+          groups={blankActions.value}
+          open={blankMenu.value !== undefined}
+          position={blankMenu.value ?? { x: 0, y: 0 }}
+          onUpdate:open={(value) => {
+            if (!value)
+              blankMenu.value = undefined
+          }}
         />
         <Dialog
           open={open.value}

@@ -286,14 +286,23 @@ const FileListViewport = defineComponent({
           </div>
         )}
         {!props.error && !props.loading && !props.empty && props.infinite && (
-          <div ref={sentinel} aria-live="polite" class="text-base-content/50 flex h-16 items-center justify-center text-xs" data-file-list-sentinel="">
+          <div ref={sentinel} role="status" aria-label="文件加载状态" aria-live="polite" class="text-base-content/50 flex h-16 items-center justify-center text-xs" data-file-list-sentinel="">
             {props.loadingMore && (
               <span class="flex items-center gap-2">
                 <span class="loading loading-spinner loading-sm" aria-hidden="true" />
                 正在加载更多
               </span>
             )}
-            {props.loadMoreError && <button type="button" class="btn btn-ghost btn-sm" onClick={props.onLoadMore}>加载失败，点击重试</button>}
+            {props.loadMoreError && (
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                title={typeof props.loadMoreError === 'string' ? props.loadMoreError : props.loadMoreError.message}
+                onClick={props.onLoadMore}
+              >
+                加载失败，点击重试
+              </button>
+            )}
             {props.completion && !props.hasMore && !props.loadingMore && !props.loadMoreError && (
               <>
                 {`已加载全部 ${props.items.length} 项`}

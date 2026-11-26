@@ -60,7 +60,7 @@ function checkbox(name: string) {
 }
 
 function row(name: string) {
-  const target = [...document.querySelectorAll<HTMLElement>('ul[aria-label="回收站文件"] > li')]
+  const target = [...document.querySelectorAll<HTMLElement>('[role="list"][aria-label="回收站文件"] [role="listitem"]')]
     .find(item => item.textContent?.includes(name))
   if (!target)
     throw new Error(`未找到文件：${name}`)
@@ -125,11 +125,17 @@ beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
   bottom = 10000
-  const rectangle = HTMLElement.prototype.getBoundingClientRect
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.stubGlobal('innerHeight', 4000)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100)
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     return this.getAttribute('aria-label') === '文件加载状态'
       ? new DOMRect(0, bottom, 100, 64)
-      : rectangle.call(this)
+      : new DOMRect(0, 0, 1024, 100)
   })
   vi.stubGlobal('scrollTo', vi.fn())
   document.elementFromPoint ??= () => document.body
@@ -176,7 +182,7 @@ describe('回收站页面', () => {
     window.dispatchEvent(new Event('scroll'))
     await vi.waitFor(() => expect(row('文件32.txt')).toBeDefined())
     expect(api.getRbList).toHaveBeenLastCalledWith({ aid: 7, cid: 0, offset: 30, limit: 30, format: 'json' })
-    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(32)
+    expect(root.querySelectorAll('[role="list"][aria-label="回收站文件"] [role="listitem"]')).toHaveLength(32)
     expect(checkbox('选择 文件1.txt').checked).toBe(true)
     expect(window.scrollTo).not.toHaveBeenCalled()
     expect(root.textContent).toContain('已加载全部 32 项')
@@ -192,7 +198,7 @@ describe('回收站页面', () => {
     bottom = 500
     window.dispatchEvent(new Event('scroll'))
     await vi.waitFor(() => expect(button('加载失败，点击重试')).toBeDefined())
-    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(30)
+    expect(root.querySelectorAll('[role="list"][aria-label="回收站文件"] [role="listitem"]')).toHaveLength(30)
     expect(checkbox('选择 文件1.txt').checked).toBe(true)
     expect(api.getRbList).toHaveBeenCalledTimes(2)
     button('加载失败，点击重试').click()
@@ -242,7 +248,7 @@ describe('回收站页面', () => {
     finish(response(batch(31, 1), '31'))
     await Promise.resolve()
     await nextTick()
-    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(30)
+    expect(root.querySelectorAll('[role="list"][aria-label="回收站文件"] [role="listitem"]')).toHaveLength(30)
     expect(root.textContent).not.toContain('文件31.txt')
     expect(root.querySelector('[aria-label="文件加载状态"]')).toBeNull()
   })
@@ -294,7 +300,7 @@ describe('回收站页面', () => {
     api.getRbList.mockClear()
     button('确认还原', confirmation).click()
     await vi.waitFor(() => expect(root.textContent).not.toContain('文件1.txt'))
-    expect(root.querySelectorAll('ul[aria-label="回收站文件"] > li')).toHaveLength(34)
+    expect(root.querySelectorAll('[role="list"][aria-label="回收站文件"] [role="listitem"]')).toHaveLength(34)
     expect(row('文件31.txt')).toBeDefined()
     expect(row('文件35.txt')).toBeDefined()
     expect(api.getRbList).toHaveBeenNthCalledWith(1, { aid: 7, cid: 0, offset: 0, limit: 30, format: 'json' })
@@ -500,7 +506,7 @@ describe('回收站页面', () => {
     expect(button('退出多选').textContent).toContain('1 项')
     expect(button('还原')).toBeDefined()
     await vi.waitFor(() => expect(root.querySelector('[aria-label="回收站分页"]')).toBeNull())
-    expect(row('旅行笔记.txt').querySelector('button')).toBeNull()
+    expect([...row('旅行笔记.txt').querySelectorAll('button')].map(item => item.getAttribute('aria-label') ?? item.textContent?.trim())).toEqual(['更多操作：旅行笔记.txt'])
     button('全选').click()
     await nextTick()
     expect(button('退出多选').textContent).toContain('2 项')
@@ -896,5 +902,106 @@ describe('回收站页面', () => {
     button('重试').click()
     await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
     expect(api.restoreRbFiles).toHaveBeenCalledOnce()
+  })
+
+  it('单条目的更多操作入口打开菜单、选中该项并可触发还原或彻底删除', async () => {
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    const trigger = button('更多操作：旅行笔记.txt', row('旅行笔记.txt'))
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+    trigger.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站操作"]')).not.toBeNull())
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
+
+    const menu = document.querySelector('[role="menu"][aria-label="回收站操作"]')!
+    button('还原', menu).click()
+    const restoreDialog = await dialog()
+    expect(restoreDialog.textContent).toContain('将 1 项还原')
+    expect(restoreDialog.textContent).toContain('旅行笔记.txt')
+    button('取消', restoreDialog).click()
+    await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+
+    trigger.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站操作"]')).not.toBeNull())
+    button('彻底删除', document.querySelector('[role="menu"][aria-label="回收站操作"]')!).click()
+    const deleteDialog = await dialog()
+    expect(deleteDialog.textContent).toContain('将彻底删除 1 项')
+    expect(deleteDialog.textContent).toContain('旅行笔记.txt')
+  })
+
+  it('还原中的条目不提供更多操作入口且禁用复选框', async () => {
+    mount()
+    await vi.waitFor(() => expect(row('正在还原的目录')).toBeDefined())
+    const restoringRow = row('正在还原的目录')
+    expect(restoringRow.querySelector('button[aria-label^="更多操作"]')).toBeNull()
+    expect(checkbox('选择 正在还原的目录').disabled).toBe(true)
+    expect(checkbox('选择 正在还原的目录').tabIndex).toBe(-1)
+  })
+
+  it('桌面端列表预留悬停选择空间，卡片与列表条目同步外观与选择状态属性', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('hover: hover') || query.includes('min-width') || query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    localStorage.setItem('115Master_drive_view_type', 'list')
+    mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+
+    const first = row('旅行笔记.txt')
+    const second = row('旅行照片')
+    expect(first.dataset.viewType).toBe('list')
+    expect(first.dataset.stripe).toBe('odd')
+    expect(second.dataset.stripe).toBe('even')
+    expect(first.dataset.selectionSpace).toBe('true')
+    expect(first.dataset.selectMode).toBe('false')
+    expect(first.dataset.checked).toBe('false')
+
+    await select('旅行笔记.txt')
+    expect(first.dataset.selectMode).toBe('true')
+    expect(first.dataset.checked).toBe('true')
+    expect(second.dataset.selectMode).toBe('true')
+    expect(second.dataset.checked).toBe('false')
+
+    button('退出多选').click()
+    await nextTick()
+    button('切换布局，当前列表').click()
+    await nextTick()
+    const cardFirst = row('旅行笔记.txt')
+    expect(cardFirst.dataset.viewType).toBe('card')
+    expect(cardFirst.dataset.selectionSpace).toBeUndefined()
+  })
+
+  it('带有缩略图链接的回收站条目渲染图片预览', async () => {
+    api.getRbList.mockResolvedValueOnce(response([
+      { ...files[0]!, id: 'rb-img', file_name: '海边.jpg', ico: 'jpg', u: 'https://example.test/thumb.jpg' },
+    ]))
+    mount()
+    await vi.waitFor(() => expect(row('海边.jpg')).toBeDefined())
+    await vi.waitFor(() => expect(row('海边.jpg').querySelector<HTMLImageElement>('img')?.getAttribute('src')).toBe('https://example.test/thumb.jpg'))
+  })
+
+  it('空白区域右键打开回收站列表菜单并支持刷新与全选', async () => {
+    const root = mount()
+    await vi.waitFor(() => expect(row('旅行笔记.txt')).toBeDefined())
+    const listContainer = root.querySelector<HTMLElement>('[role="list"][aria-label="回收站文件"]')!
+    listContainer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 90 }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站列表操作"]')).not.toBeNull())
+
+    const blankMenu = document.querySelector('[role="menu"][aria-label="回收站列表操作"]')!
+    button('全选', blankMenu).click()
+    await nextTick()
+    expect(button('退出多选').textContent).toContain('2 项')
+    expect(checkbox('选择 旅行笔记.txt').checked).toBe(true)
+    expect(checkbox('选择 旅行照片').checked).toBe(true)
+
+    api.getRbList.mockClear()
+    listContainer.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 90 }))
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站列表操作"]')).not.toBeNull())
+    button('刷新', document.querySelector('[role="menu"][aria-label="回收站列表操作"]')!).click()
+    await vi.waitFor(() => expect(api.getRbList).toHaveBeenCalledOnce())
   })
 })

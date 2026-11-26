@@ -25,6 +25,10 @@ const FileItemCheckbox = defineComponent({
       type: Boolean,
       required: true,
     },
+    disabled: {
+      type: Boolean,
+      default: false,
+    },
     pathSelect: {
       type: Boolean,
       required: true,
@@ -46,8 +50,8 @@ const FileItemCheckbox = defineComponent({
     const modal = useModalMonitor()
 
     function handleCheckboxKeyDown(e: KeyboardEvent) {
-      // 如果页面有打开的对话框，则不处理键盘事件
-      if (modal.active.value) {
+      // 如果页面有打开的对话框或当前项禁用，则不处理键盘事件
+      if (props.disabled || modal.active.value) {
         return
       }
 
@@ -66,7 +70,7 @@ const FileItemCheckbox = defineComponent({
       <label class={[
         `
           group-data-[view-type=card]:ui-z-cover
-          group-data-[view-type=list]:ui-z-cover cursor-pointer
+          group-data-[view-type=list]:ui-z-cover
           group-data-[view-type=card]:absolute group-data-[view-type=card]:top-3
           group-data-[view-type=card]:left-3 group-data-[view-type=card]:flex
           group-data-[view-type=card]:items-center group-data-[view-type=list]:absolute
@@ -74,15 +78,16 @@ const FileItemCheckbox = defineComponent({
           group-data-[view-type=list]:flex group-data-[view-type=list]:w-9
           group-data-[view-type=list]:-translate-y-1/2 group-data-[view-type=list]:items-center
         `,
+        props.disabled ? 'cursor-default' : 'cursor-pointer',
         props.animate
           ? 'group-data-[view-type=list]:transition-transform group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-[var(--ui-ease-move)] motion-reduce:group-data-[view-type=list]:transition-none'
           : '',
-        props.selectMode || props.hoverSelect
+        props.selectMode || (!props.disabled && props.hoverSelect)
           ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]'
           : 'group-data-[view-type=list]:-translate-x-9',
-        !props.selectMode && 'pointer-events-none',
-        !props.selectMode && (props.hoverSelect || props.viewType === 'card') && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
-        props.hoverSelect && !props.selectMode && 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
+        (props.disabled || !props.selectMode) && 'pointer-events-none',
+        !props.disabled && !props.selectMode && (props.hoverSelect || props.viewType === 'card') && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
+        !props.disabled && props.hoverSelect && !props.selectMode && 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
       ]}
       >
         <input
@@ -100,7 +105,7 @@ const FileItemCheckbox = defineComponent({
             props.selectMode
               ? 'group-data-[view-type=card]:opacity-100'
               : 'group-data-[view-type=card]:opacity-0',
-            !props.selectMode && props.viewType === 'card' && 'group-data-[view-type=card]:group-hover:opacity-100 group-data-[view-type=card]:group-has-[:focus-visible]:opacity-100',
+            !props.disabled && !props.selectMode && props.viewType === 'card' && 'group-data-[view-type=card]:group-hover:opacity-100 group-data-[view-type=card]:group-has-[:focus-visible]:opacity-100',
             !props.checked && `
               group-data-[view-type=card]:border-base-content/50
               group-data-[view-type=card]:bg-base-200
@@ -110,10 +115,13 @@ const FileItemCheckbox = defineComponent({
           ]}
           v-show={!props.pathSelect}
           checked={props.checked}
-          tabindex={props.selectMode || props.hoverSelect || props.viewType === 'card' ? 0 : -1}
+          disabled={props.disabled}
+          tabindex={!props.disabled && (props.selectMode || props.hoverSelect || props.viewType === 'card') ? 0 : -1}
           type="checkbox"
           aria-label={`选择 ${props.name}`}
           onInput={(e) => {
+            if (props.disabled)
+              return
             props.onChecked?.((e.target as HTMLInputElement).checked)
           }}
           onKeydown={handleCheckboxKeyDown}
