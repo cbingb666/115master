@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
-import { Button, createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { Button, createModalService, DndRoot, ModalHost, PopupHost, setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import FilePath from '../FilePath'
@@ -179,7 +179,7 @@ describe('filePath', () => {
     expect(capsule.getAttribute('aria-hidden')).toBeNull()
   })
 
-  it('navigates on ancestor click and freezes the leaving list until afterLeave completes', async () => {
+  it('defers ancestor navigation until afterLeave completes and keeps the leaving list frozen', async () => {
     const styleSpy = stubPanelTransitionDuration('0.2s')
     const onNavigate = vi.fn()
     const { container, path } = mountFilePath({ capsule: true, onNavigate })
@@ -198,24 +198,113 @@ describe('filePath', () => {
       expect(positioner.style.getPropertyValue('--app-file-path-collapsed-w')).toBe('260px')
       expect(positioner.style.getPropertyValue('--app-file-path-expanded-w')).toBe('352px')
 
-      rectSpy.mockReturnValue(new DOMRect(32, 16, 180, 42))
       const ancestor = [...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="目录层级"] button')]
         .find(button => button.textContent === '工作文档')!
       ancestor.click()
-      path.value = SAMPLE_PATH.slice(0, 2)
       await nextTick()
 
-      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10')
+      expect(onNavigate).not.toHaveBeenCalled()
       expect(capsule.classList.contains('app-file-path-origin--hidden')).toBe(false)
       expect(capsule.hasAttribute('inert')).toBe(false)
       expect(positioner.hasAttribute('inert')).toBe(true)
+      expect(document.querySelectorAll('nav[aria-label="目录层级"] li')).toHaveLength(3)
+
+      rectSpy.mockReturnValue(new DOMRect(32, 16, 180, 42))
+      path.value = SAMPLE_PATH.slice(0, 2)
+      await nextTick()
       expect(document.querySelectorAll('nav[aria-label="目录层级"] li')).toHaveLength(3)
       expect(positioner.style.getPropertyValue('--app-file-path-collapsed-w')).toBe('180px')
 
       popup.dispatchEvent(new Event('transitionend'))
       await vi.waitFor(() => expect(document.querySelector('[data-ui-popup]')).toBeNull())
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10')
     }
     finally {
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('cancels pending ancestor navigation if the desktop panel reopens mid-leave', async () => {
+    const styleSpy = stubPanelTransitionDuration('0.2s')
+    const onNavigate = vi.fn()
+    const { container } = mountFilePath({ capsule: true, onNavigate })
+
+    try {
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="查看路径，当前：季度汇报"]')!
+      trigger.click()
+      await vi.waitFor(() => expect(document.querySelector('nav[aria-label="目录层级"]')).not.toBeNull())
+
+      const ancestor = [...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="目录层级"] button')]
+        .find(button => button.textContent === '工作文档')!
+      ancestor.click()
+      await nextTick()
+      expect(onNavigate).not.toHaveBeenCalled()
+
+      trigger.click()
+      await nextTick()
+
+      const collapse = document.querySelector<HTMLButtonElement>('button[aria-label="收起路径"]')!
+      collapse.click()
+      await nextTick()
+      const popup = document.querySelector<HTMLElement>('[data-ui-popup]')!
+      popup.dispatchEvent(new Event('transitionend'))
+      await vi.waitFor(() => expect(document.querySelector('[data-ui-popup]')).toBeNull())
+      expect(onNavigate).not.toHaveBeenCalled()
+    }
+    finally {
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('clears pending ancestor navigation when the back button is clicked mid-leave', async () => {
+    const styleSpy = stubPanelTransitionDuration('0.2s')
+    const onNavigate = vi.fn()
+    const { container } = mountFilePath({ capsule: true, parent: '10', onNavigate })
+
+    try {
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="查看路径，当前：季度汇报"]')!
+      trigger.click()
+      await vi.waitFor(() => expect(document.querySelector('nav[aria-label="目录层级"]')).not.toBeNull())
+
+      const rootItem = [...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="目录层级"] button')]
+        .find(button => button.textContent === '全部文件')!
+      rootItem.click()
+      await nextTick()
+      expect(onNavigate).not.toHaveBeenCalled()
+
+      const backButton = container.querySelector<HTMLButtonElement>('button[aria-label="返回上级目录"]')!
+      backButton.click()
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10')
+
+      const popup = document.querySelector<HTMLElement>('[data-ui-popup]')!
+      popup.dispatchEvent(new Event('transitionend'))
+      await vi.waitFor(() => expect(document.querySelector('[data-ui-popup]')).toBeNull())
+      expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10')
+    }
+    finally {
+      styleSpy.mockRestore()
+    }
+  })
+
+  it('navigates immediately on desktop ancestor click when reduced motion is active', async () => {
+    const styleSpy = stubPanelTransitionDuration('0.2s')
+    const onNavigate = vi.fn()
+    setMotionPreference('reduce')
+    const { container } = mountFilePath({ capsule: true, onNavigate })
+
+    try {
+      const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="查看路径，当前：季度汇报"]')!
+      trigger.click()
+      await vi.waitFor(() => expect(document.querySelector('nav[aria-label="目录层级"]')).not.toBeNull())
+
+      const ancestor = [...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="目录层级"] button')]
+        .find(button => button.textContent === '工作文档')!
+      ancestor.click()
+      await vi.waitFor(() => expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10'))
+      expect(document.querySelector('[data-ui-popup]')).toBeNull()
+    }
+    finally {
+      setMotionPreference('system')
       styleSpy.mockRestore()
     }
   })

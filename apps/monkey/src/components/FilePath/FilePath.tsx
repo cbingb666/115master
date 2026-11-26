@@ -94,6 +94,7 @@ export default defineComponent({
     })
     const panelPhase = shallowRef<PanelPhase>('closed')
     const snapshot = shallowRef<PanelSnapshot>()
+    let pendingNavigateCid: string | undefined
     const baseId = useId()
     const desktopId = `file-path-panel-${baseId}`
     const mobileId = `file-path-sheet-${baseId}`
@@ -158,6 +159,7 @@ export default defineComponent({
     function openDesktop() {
       if (!hasHierarchy.value || mobile.value)
         return
+      pendingNavigateCid = undefined
       snapshot.value = measureSnapshot()
       panelPhase.value = 'open'
     }
@@ -169,11 +171,24 @@ export default defineComponent({
       refreshLeaveGeometry()
     }
 
+    function navigateDesktop(cid: string) {
+      if (panelPhase.value !== 'open') {
+        props.onNavigate(cid)
+        return
+      }
+      pendingNavigateCid = cid
+      close()
+    }
+
     function handleAfterLeave() {
       if (panelPhase.value !== 'leaving')
         return
       panelPhase.value = 'closed'
       snapshot.value = undefined
+      const cid = pendingNavigateCid
+      pendingNavigateCid = undefined
+      if (cid !== undefined)
+        props.onNavigate(cid)
     }
 
     function handlePanelKeydown(event: KeyboardEvent) {
@@ -231,7 +246,10 @@ export default defineComponent({
       if (rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom)
         openDesktop()
     })
-    onBeforeUnmount(() => sheet.value?.close())
+    onBeforeUnmount(() => {
+      pendingNavigateCid = undefined
+      sheet.value?.close()
+    })
 
     const current = computed(() => props.path[props.path.length - 1]?.name ?? props.fallback ?? '正在加载目录…')
 
@@ -301,6 +319,11 @@ export default defineComponent({
                     rowPadding,
                   ]}
                   onClick={() => {
+                    if (mode === 'desktop') {
+                      navigateDesktop(item.cid)
+                      return
+                    }
+                    pendingNavigateCid = undefined
                     dismiss()
                     props.onNavigate(item.cid)
                   }}
@@ -354,7 +377,12 @@ export default defineComponent({
             class="data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary shrink-0 data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"
             data-drop-zone={hovering}
             disabled={props.parent === undefined}
-            onClick={() => props.parent !== undefined && props.onNavigate(props.parent)}
+            onClick={() => {
+              if (props.parent === undefined)
+                return
+              pendingNavigateCid = undefined
+              props.onNavigate(props.parent)
+            }}
           >
             <Icon class="text-xl" name={I.LEFT} />
           </Button>
