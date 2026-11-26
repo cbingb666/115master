@@ -7,8 +7,8 @@ import { ActionMenu, Button, Empty, NavigationStack, Pagination, Popup, scrollba
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
-import { listRowBackground } from '@/components/FileItem/appearance'
 import FileName from '@/components/FileName'
+import { TASK_ITEM_ACTION_BUTTON_CLASS, TASK_ITEM_TITLE_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
@@ -38,6 +38,22 @@ const tabs = [
   { id: 'failed', label: '已失败', match: (task: UploadTask) => task.status === 'failed' },
   { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
 ]
+
+function batchStatus(items: readonly UploadTask[]): { label: string, tone: TaskStatusTone } {
+  if (items.some(active))
+    return { label: '上传中', tone: 'primary' }
+  if (items.some(task => task.status === 'needs-permission'))
+    return { label: '等待授权', tone: 'warning' }
+  if (items.some(task => task.status === 'needs-file'))
+    return { label: '本地来源不可用', tone: 'warning' }
+  if (items.some(task => task.status === 'paused'))
+    return { label: '已暂停', tone: 'neutral' }
+  if (items.every(task => task.status === 'completed'))
+    return { label: '已完成', tone: 'success' }
+  if (items.some(task => task.status === 'failed'))
+    return { label: '失败', tone: 'error' }
+  return { label: '已取消', tone: 'neutral' }
+}
 
 const UploadPanel = defineComponent({
   name: 'UploadPanel',
@@ -309,45 +325,83 @@ const UploadPanel = defineComponent({
       return 'neutral'
     }
 
-    function taskActions(task: UploadTask, action: ReturnType<typeof quickAction>) {
-      const canManage = !finished(task) && (!task.uncertain || !active(task))
+    function taskBadge(task: UploadTask) {
       const failed = task.status === 'failed'
       return (
-        <div class={['flex shrink-0 items-center gap-1 text-xs', canManage && '-mr-2']}>
+        <TaskStatusBadge
+          tone={statusTone(task)}
+          aria-haspopup={failed ? 'dialog' : undefined}
+          aria-expanded={failed ? overlay.value?.kind === 'failure' && overlay.value.taskId === task.id : undefined}
+          onClick={failed ? event => toggleOverlay('failure', task, event) : undefined}
+        >
+          {failed && !task.uncertain ? '失败' : label(task)}
+        </TaskStatusBadge>
+      )
+    }
+
+    function taskHeaderActions(task: UploadTask, action: ReturnType<typeof quickAction>) {
+      const canManage = !finished(task) && (!task.uncertain || !active(task))
+      if (!action?.icon && !canManage)
+        return null
+      return (
+        <>
           {action?.icon && (
             <Tooltip content={action.title}>
-              <Button variant="ghost" shape="circle" size="xs" class="ui-text-muted" disabled={props.busy} aria-label={`${action.title} ${task.name}`} onClick={action.run}>
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="xs"
+                class={TASK_ITEM_ACTION_BUTTON_CLASS}
+                disabled={props.busy}
+                aria-label={`${action.title} ${task.name}`}
+                onClick={action.run}
+              >
                 <Icon name={action.icon} size="xs" aria-hidden="true" />
               </Button>
             </Tooltip>
           )}
-          <TaskStatusBadge
-            tone={statusTone(task)}
-            aria-haspopup={failed ? 'dialog' : undefined}
-            aria-expanded={failed ? overlay.value?.kind === 'failure' && overlay.value.taskId === task.id : undefined}
-            onClick={failed ? event => toggleOverlay('failure', task, event) : undefined}
-          >
-            {failed && !task.uncertain ? '失败' : label(task)}
-          </TaskStatusBadge>
           {canManage && (
-            <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={overlay.value?.kind === 'menu' && overlay.value.taskId === task.id} onClick={event => toggleOverlay('menu', task, event)}>
+            <Button
+              variant="ghost"
+              shape="circle"
+              size="xs"
+              class={TASK_ITEM_ACTION_BUTTON_CLASS}
+              aria-label={`更多操作：${task.name}`}
+              aria-haspopup="menu"
+              aria-expanded={overlay.value?.kind === 'menu' && overlay.value.taskId === task.id}
+              onClick={event => toggleOverlay('menu', task, event)}
+            >
               <Icon name={I.MORE} size="sm" aria-hidden="true" />
             </Button>
           )}
-        </div>
+        </>
       )
     }
 
-    function taskProgress(task: UploadTask) {
+    function taskTransfer(task: UploadTask) {
       if (task.directory || !['hashing', 'uploading', 'paused'].includes(task.status))
         return null
       const bytes = task.status === 'hashing' ? task.preparedBytes ?? 0 : task.completed
+      const percent = task.size > 0 ? Math.min(100, Math.floor(bytes / task.size * 100)) : 0
+      return {
+        bytes,
+        max: Math.max(1, task.size),
+        tone: (task.status === 'paused' ? 'neutral' : 'primary') as 'primary' | 'neutral',
+        percentText: task.size > 0 ? `${percent}%` : undefined,
+        volumeText: `${size(bytes)} / ${size(task.size)}`,
+        speed: task.status === 'uploading' && task.speed > 0 ? `${size(task.speed)}/s` : undefined,
+      }
+    }
+
+    function renderDecisionConfirm(taskId: string) {
+      if (decision.value?.id !== taskId)
+        return null
       return (
-        <div class="flex flex-col gap-1">
-          <progress class="progress progress-primary h-1.5 w-full" aria-label={`${labels[task.status]} ${task.name}`} value={bytes} max={Math.max(1, task.size)} />
-          <div class="ui-text-muted flex flex-wrap justify-between gap-x-2 text-xs tabular-nums">
-            <span>{`${size(bytes)} / ${size(task.size)}`}</span>
-            {task.status === 'uploading' && task.speed > 0 && <span>{`${size(task.speed)}/s`}</span>}
+        <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-2.5 rounded-lg p-3 text-sm">
+          <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
+          <div class="mt-2 flex gap-2">
+            <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(taskId)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
+            <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
           </div>
         </div>
       )
@@ -362,7 +416,7 @@ const UploadPanel = defineComponent({
           fill
           immersive
           class="app-upload-window h-full"
-          style="--upload-panel-gutter: 1.25rem"
+          style="--upload-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
           onDismiss={() => emit('close')}
         >
           {{
@@ -420,15 +474,36 @@ const UploadPanel = defineComponent({
                     {pageGroups.value.map((group, index) => {
                       const task = group.single ? group.items[0] : undefined
                       const action = task && quickAction(task)
+                      const transfer = task ? taskTransfer(task) : null
+                      const batchState = !task ? batchStatus(group.items) : undefined
+                      const hasActive = !task && group.items.some(active)
+                      const batchPending = !task && !group.items.every(finished)
+                      const batchDetail = batchPending
+                        ? `已完成 ${group.summary.completed}/${group.summary.count}${group.summary.issues ? ` · 待处理 ${group.summary.issues}` : ''}`
+                        : undefined
                       return (
-                        <article key={group.id} class={[listRowBackground, 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] px-[var(--upload-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={`上传批次 ${group.name}`}>
-                          <div class="flex min-h-8 items-start justify-between gap-2">
-                            {task
-                              ? <h3 dir="auto" class="app-file-name-wrap line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium" title={task.name}>{task.name}</h3>
+                        <TaskItem
+                          key={group.id}
+                          stripe={index % 2 === 1 ? 'even' : 'odd'}
+                          ariaLabel={`上传批次 ${group.name}`}
+                          progressText={task
+                            ? transfer?.percentText
+                            : (hasActive ? `${group.summary.percent}%` : undefined)}
+                          speedText={task
+                            ? transfer?.speed
+                            : (group.summary.speed > 0 ? `${size(group.summary.speed)}/s` : undefined)}
+                          detailText={task ? undefined : batchDetail}
+                          sizeText={task
+                            ? (transfer ? transfer.volumeText : size(task.size))
+                            : size(group.summary.total)}
+                        >
+                          {{
+                            title: () => task
+                              ? <h3 dir="auto" class={TASK_ITEM_TITLE_CLASS} title={task.name}>{task.name}</h3>
                               : (
                                   <button
                                     type="button"
-                                    class="hover:text-primary focus-visible:outline-primary flex min-w-0 flex-1 items-center gap-1 rounded pt-0.5 text-left text-sm leading-5 font-medium"
+                                    class="hover:text-primary focus-visible:outline-primary text-base-content flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 rounded text-left text-sm leading-5 font-medium transition-colors"
                                     title={group.name}
                                     aria-expanded={!!expanded.value[group.id]}
                                     aria-controls={`${id}-files-${group.id}`}
@@ -439,117 +514,176 @@ const UploadPanel = defineComponent({
                                     }}
                                   >
                                     {group.sourceNames.length === 1
-                                      ? <FileName name={group.name} directory />
-                                      : <span class="truncate">{group.name}</span>}
-                                    <Icon name={I.RIGHT} size="xs" class={['ui-text-muted shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
+                                      ? <FileName name={group.name} directory lines={2} title={false} />
+                                      : <span class="app-file-name-wrap line-clamp-2 min-w-0">{group.name}</span>}
+                                    <Icon name={I.RIGHT} size="xs" class={['ui-text-muted mt-1 shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
                                   </button>
-                                )}
-                            {task && taskActions(task, action)}
-                          </div>
-                          <div class="mt-1.5 flex flex-col gap-1.5 text-xs">
-                            {task && taskProgress(task)}
-                            {!task && !group.items.every(finished) && (
-                              <p class="ui-text-muted">
-                                {`已完成 ${group.summary.completed}/${group.summary.count}`}
-                                {group.summary.issues ? ` · 待处理 ${group.summary.issues}` : ''}
-                              </p>
-                            )}
-                            {!task && group.items.some(active) && <progress class="progress progress-primary h-1.5 w-full" aria-label={`${group.name} 上传进度`} value={group.summary.percent} max={100} />}
-                            <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
-                              <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 items-center gap-1.5 rounded text-left transition-colors" title={group.destination} onClick={() => emit('open', group.target)}>
-                                <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
-                                <FileName name={group.destination.split(' / ').join('/')} directory />
-                              </button>
-                              {group.createdAt !== undefined ? <time class="app-font-time shrink-0" datetime={new Date(group.createdAt).toISOString()} title={`创建时间：${format.dateTime(group.createdAt)}`}>{format.recentDateTime(group.createdAt)}</time> : null}
-                              <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task ? task.size : group.summary.total)}</span>
-                            </div>
-                            {action && !action.icon && <Button class="self-start sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
-                          </div>
-                          {group.items.some(task => task.status === 'needs-permission') && (
-                            <div role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-3 rounded-xl border p-3 sm:rounded-lg">
-                              <p class="text-sm font-medium">
-                                {`需要授权读取 ${permissions(group.items).length} 个本地来源`}
-                              </p>
-                              <p class="ui-text-muted mt-1 text-xs">点击来源旁的“继续”，授权后恢复对应任务。</p>
-                              <div class="mt-3 flex flex-col gap-2">
-                                {permissions(group.items).map(source => (
-                                  <div key={source.id} class="flex items-center justify-between gap-3">
-                                    <span class="app-file-name-wrap min-w-0 text-sm">
-                                      来源：
-                                      <bdi>{source.name}</bdi>
-                                    </span>
-                                    <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
+                                ),
+                            actions: () => task ? taskHeaderActions(task, action) : null,
+                            progress: () => task
+                              ? transfer && (
+                                <TaskItemProgress
+                                  value={transfer.bytes}
+                                  max={transfer.max}
+                                  ariaLabel={`${labels[task.status]} ${task.name}`}
+                                  tone={transfer.tone}
+                                />
+                              )
+                              : hasActive && (
+                                <TaskItemProgress
+                                  value={group.summary.percent}
+                                  max={100}
+                                  ariaLabel={`${group.name} 上传进度`}
+                                  tone="primary"
+                                />
+                              ),
+                            status: () => task
+                              ? taskBadge(task)
+                              : batchState && <TaskStatusBadge tone={batchState.tone}>{batchState.label}</TaskStatusBadge>,
+                            destination: () => (
+                              <TaskItemDestination title={group.destination} onClick={() => emit('open', group.target)}>
+                                <FileName name={group.destination.split(' / ').join('/')} directory title={false} />
+                              </TaskItemDestination>
+                            ),
+                            time: () => group.createdAt !== undefined
+                              ? (
+                                  <time
+                                    class="app-font-time shrink-0 whitespace-nowrap"
+                                    datetime={new Date(group.createdAt).toISOString()}
+                                    title={`创建时间：${format.dateTime(group.createdAt)}`}
+                                  >
+                                    {format.recentDateTime(group.createdAt)}
+                                  </time>
+                                )
+                              : null,
+                            default: () => (
+                              <>
+                                {action && !action.icon && (
+                                  <div class="mt-2">
+                                    <Button class="sm:rounded-lg" variant="soft" color="primary" size="xs" disabled={props.busy} onClick={action.run}>{action.title}</Button>
                                   </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          {(!group.single || group.items.some(task => task.status === 'needs-permission')) && (
-                            <div class="border-base-content/10 mt-3 flex flex-wrap gap-2 border-t pt-3 empty:hidden" role="group" aria-label="本分类操作">
-                              {!group.single && group.items.some(active) && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="暂停本分类任务" onClick={() => emit('pause', undefined, group.id, group.items.map(task => task.id))}>暂停</Button>}
-                              {!group.single && group.items.some(task => task.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="sm" disabled={props.busy} aria-label="继续本分类已暂停" onClick={() => emit('resume', undefined, group.id, group.items.map(task => task.id))}>继续</Button>}
-                              {!group.single && group.items.some(task => task.status === 'failed' && task.remedy !== 'restart') && <Button class="sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => emit('retry', undefined, group.id, group.items.map(task => task.id))}>重试</Button>}
-                              {!group.single && group.items.some(task => !finished(task) && !task.uncertain) && <Button class="sm:rounded-lg" variant="ghost" color="error" size="sm" disabled={props.busy} aria-label={`取消 ${group.name} 当前分类的任务`} onClick={() => ask(group.id)}>取消</Button>}
-                            </div>
-                          )}
-                          {cancelling.value?.batch === group.id && (
-                            <div id={`${id}-cancel`} tabindex={-1} role="group" aria-label="取消确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-                              <p>{`停止选中的 ${cancelling.value.ids.length} 项任务？`}</p>
-                              {cancelling.value.other > 0 && (
-                                <p class="text-warning">
-                                  {`包含其他分类中的 ${cancelling.value.other} 项子任务。`}
-                                </p>
-                              )}
-                              <p class="ui-text-muted">已完成文件将保留在网盘。</p>
-                              <div class="mt-2 flex gap-2">
-                                <Button class="sm:rounded-lg" variant="solid" color="error" size="sm" disabled={props.busy} onClick={() => confirmCancel(group.id)}>确认取消</Button>
-                                <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => cancelling.value = null}>保留任务</Button>
-                              </div>
-                            </div>
-                          )}
-                          {!group.single && group.items.some(task => task.status === 'needs-file') && (
-                            <p class="text-warning mt-2 text-sm">
-                              {`本批有 ${group.items.filter(task => task.status === 'needs-file').length} 项本地来源不可用，无法继续。可展开查看原因或取消任务。`}
-                            </p>
-                          )}
-                          {(task || expanded.value[group.id]) && (
-                            <ul id={`${id}-files-${group.id}`} class={['divide-base-content/10 divide-y', !task && 'mt-3']} aria-label="上传文件列表">
-                              {group.visible.slice(0, limit.value).map((item) => {
-                                const action = task ? undefined : quickAction(item)
-                                return (
-                                  <li key={item.id} class={['empty:hidden', !task && 'py-3']}>
-                                    {!task && (
-                                      <div class="flex min-h-8 items-start justify-between gap-2">
-                                        <span dir="auto" class="app-file-name-wrap min-w-0 pt-0.5 text-sm">{item.name}</span>
-                                        {taskActions(item, action)}
-                                      </div>
-                                    )}
-                                    {item.path !== item.name && (
-                                      <p class="ui-text-muted app-file-name-wrap mt-1 text-xs">
-                                        原路径：
-                                        <bdi>{item.path}</bdi>
+                                )}
+                                {group.items.some(item => item.status === 'needs-permission') && (
+                                  <div role="group" aria-label="恢复上传授权" class="border-primary/20 bg-primary/5 mt-2.5 rounded-xl border p-3 sm:rounded-lg">
+                                    <p class="text-sm font-medium">
+                                      {`需要授权读取 ${permissions(group.items).length} 个本地来源`}
+                                    </p>
+                                    <p class="ui-text-muted mt-1 text-xs">点击来源旁的“继续”，授权后恢复对应任务。</p>
+                                    <div class="mt-3 flex flex-col gap-2">
+                                      {permissions(group.items).map(source => (
+                                        <div key={source.id} class="flex items-center justify-between gap-3">
+                                          <span class="app-file-name-wrap min-w-0 text-sm">
+                                            来源：
+                                            <bdi>{source.name}</bdi>
+                                          </span>
+                                          <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {!group.single && (
+                                  <div class="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden" role="group" aria-label="本分类操作">
+                                    {group.items.some(active) && <Button class="sm:rounded-lg" variant="soft" size="xs" disabled={props.busy} aria-label="暂停本分类任务" onClick={() => emit('pause', undefined, group.id, group.items.map(item => item.id))}>暂停</Button>}
+                                    {group.items.some(item => item.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="xs" disabled={props.busy} aria-label="继续本分类已暂停" onClick={() => emit('resume', undefined, group.id, group.items.map(item => item.id))}>继续</Button>}
+                                    {group.items.some(item => item.status === 'failed' && item.remedy !== 'restart') && <Button class="sm:rounded-lg" variant="soft" color="primary" size="xs" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => emit('retry', undefined, group.id, group.items.map(item => item.id))}>重试</Button>}
+                                    {group.items.some(item => !finished(item) && !item.uncertain) && <Button class="sm:rounded-lg" variant="ghost" color="error" size="xs" disabled={props.busy} aria-label={`取消 ${group.name} 当前分类的任务`} onClick={() => ask(group.id)}>取消</Button>}
+                                  </div>
+                                )}
+                                {cancelling.value?.batch === group.id && (
+                                  <div id={`${id}-cancel`} tabindex={-1} role="group" aria-label="取消确认" class="bg-base-200 mt-2.5 rounded-lg p-3 text-sm">
+                                    <p>{`停止选中的 ${cancelling.value.ids.length} 项任务？`}</p>
+                                    {cancelling.value.other > 0 && (
+                                      <p class="text-warning">
+                                        {`包含其他分类中的 ${cancelling.value.other} 项子任务。`}
                                       </p>
                                     )}
-                                    {!task && (taskProgress(item) || (!item.directory && <p class="ui-text-muted mt-1 text-xs tabular-nums">{size(item.size)}</p>))}
-                                    {item.status === 'needs-file' && <p class="text-warning mt-2 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
-                                    {item.status === 'queued' && item.error && <p class="ui-text-muted mt-2 text-xs">{item.error}</p>}
-                                    {action && !action.icon && <Button class="mt-2 sm:rounded-lg" variant="soft" color="primary" size="sm" disabled={props.busy} onClick={action.run}>{action.title}</Button>}
-                                    {decision.value?.id === item.id && (
-                                      <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-3 rounded-lg p-3 text-sm">
-                                        <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
-                                        <div class="mt-2 flex gap-2">
-                                          <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(item.id)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
-                                          <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
-                                        </div>
-                                      </div>
+                                    <p class="ui-text-muted">已完成文件将保留在网盘。</p>
+                                    <div class="mt-2 flex gap-2">
+                                      <Button class="sm:rounded-lg" variant="solid" color="error" size="sm" disabled={props.busy} onClick={() => confirmCancel(group.id)}>确认取消</Button>
+                                      <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => cancelling.value = null}>保留任务</Button>
+                                    </div>
+                                  </div>
+                                )}
+                                {!group.single && group.items.some(item => item.status === 'needs-file') && (
+                                  <p class="text-warning mt-2 text-sm">
+                                    {`本批有 ${group.items.filter(item => item.status === 'needs-file').length} 项本地来源不可用，无法继续。可展开查看原因或取消任务。`}
+                                  </p>
+                                )}
+                                {task && (
+                                  <>
+                                    {task.path !== task.name && (
+                                      <p class="ui-text-muted app-file-name-wrap mt-1.5 text-xs">
+                                        原路径：
+                                        <bdi>{task.path}</bdi>
+                                      </p>
                                     )}
-                                  </li>
-                                )
-                              })}
-                              {group.visible.length > limit.value && <li class="py-2"><Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => limit.value += 50}>显示更多文件</Button></li>}
-                            </ul>
-                          )}
-                        </article>
+                                    {task.status === 'needs-file' && <p class="text-warning mt-1.5 text-xs">{task.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
+                                    {task.status === 'queued' && task.error && <p class="ui-text-muted mt-1.5 text-xs">{task.error}</p>}
+                                    {renderDecisionConfirm(task.id)}
+                                  </>
+                                )}
+                                {!task && expanded.value[group.id] && (
+                                  <ul id={`${id}-files-${group.id}`} class="border-base-content/10 divide-base-content/[0.06] mt-2.5 divide-y border-l-2 pl-3" aria-label="上传文件列表">
+                                    {group.visible.slice(0, limit.value).map((item) => {
+                                      const itemAction = quickAction(item)
+                                      const itemHeaderActions = taskHeaderActions(item, itemAction)
+                                      const itemTransfer = taskTransfer(item)
+                                      return (
+                                        <li key={item.id} class="py-2 first:pt-0.5 last:pb-0.5">
+                                          <div class="flex items-start justify-between gap-2">
+                                            <span dir="auto" class="app-file-name-wrap min-w-0 flex-1 text-sm leading-5">{item.name}</span>
+                                            {itemHeaderActions && (
+                                              <div class="-mt-0.5 -mr-1.5 flex shrink-0 items-center gap-0.5">
+                                                {itemHeaderActions}
+                                              </div>
+                                            )}
+                                          </div>
+                                          {item.path !== item.name && (
+                                            <p class="text-base-content/55 app-file-name-wrap mt-0.5 text-xs">
+                                              原路径：
+                                              <bdi>{item.path}</bdi>
+                                            </p>
+                                          )}
+                                          {itemTransfer && (
+                                            <TaskItemProgress
+                                              value={itemTransfer.bytes}
+                                              max={itemTransfer.max}
+                                              ariaLabel={`${labels[item.status]} ${item.name}`}
+                                              tone={itemTransfer.tone}
+                                              compact
+                                            />
+                                          )}
+                                          <div class={['flex min-h-5 items-center gap-x-2 text-xs tabular-nums', itemTransfer ? 'mt-1.5' : 'mt-2']}>
+                                            {taskBadge(item)}
+                                            {itemTransfer?.percentText && (
+                                              <span class="app-font-file-size text-base-content/80 shrink-0 font-medium whitespace-nowrap">{itemTransfer.percentText}</span>
+                                            )}
+                                            {itemTransfer?.speed && (
+                                              <span class="app-font-file-size shrink-0 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--color-primary)_72%,var(--color-base-content))]">{itemTransfer.speed}</span>
+                                            )}
+                                            {(itemTransfer || !item.directory) && (
+                                              <span class="app-font-file-size ui-text-muted ml-auto shrink-0 whitespace-nowrap">{itemTransfer ? itemTransfer.volumeText : size(item.size)}</span>
+                                            )}
+                                          </div>
+                                          {item.status === 'needs-file' && <p class="text-warning mt-1.5 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
+                                          {item.status === 'queued' && item.error && <p class="ui-text-muted mt-1.5 text-xs">{item.error}</p>}
+                                          {itemAction && !itemAction.icon && (
+                                            <div class="mt-2">
+                                              <Button class="sm:rounded-lg" variant="soft" color="primary" size="xs" disabled={props.busy} onClick={itemAction.run}>{itemAction.title}</Button>
+                                            </div>
+                                          )}
+                                          {renderDecisionConfirm(item.id)}
+                                        </li>
+                                      )
+                                    })}
+                                    {group.visible.length > limit.value && <li class="py-2"><Button class="sm:rounded-lg" variant="ghost" size="sm" onClick={() => limit.value += 50}>显示更多文件</Button></li>}
+                                  </ul>
+                                )}
+                              </>
+                            ),
+                          }}
+                        </TaskItem>
                       )
                     })}
                   </div>

@@ -475,3 +475,108 @@ it.each([
   expect(badge?.dataset.taskStatusTone).toBe(tone)
   expect(badge?.tagName).toBe(tag)
 })
+
+it('preserves zebra striping and isolates long upload destinations from the status footer', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 't1', batch: 'b1', createdAt: 3000, name: '一.txt', path: '一.txt', target: '42', destination: '根目录 / 2026年度超长项目归档文件夹 / 设计评审终版', size: 10, directory: false, status: 'completed', completed: 10, speed: 0 },
+    { id: 't2', batch: 'b2', createdAt: 2000, name: '二.txt', path: '二.txt', target: '0', size: 20, directory: false, status: 'completed', completed: 20, speed: 0 },
+    { id: 't3', batch: 'b3', name: '旧记录.txt', path: '旧记录.txt', target: '0', size: 30, directory: false, status: 'completed', completed: 30, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const rows = [...host.querySelectorAll('article')]
+  expect(rows.map(row => row.getAttribute('data-view-type'))).toEqual(['list', 'list', 'list'])
+  expect(rows.map(row => row.getAttribute('data-stripe'))).toEqual(['odd', 'even', 'odd'])
+
+  const dest = rows[0].querySelector('[data-task-item-destination]')
+  const state = rows[0].querySelector('[data-task-item-state]')
+  expect(dest).not.toBeNull()
+  expect(state).not.toBeNull()
+  expect(state?.contains(dest)).toBe(false)
+  expect(dest?.textContent).toBe('全部文件/2026年度超长项目归档文件夹/设计评审终版')
+  expect(rows[2].querySelector('time')).toBeNull()
+})
+
+it('renders batch status badges, telemetry, and expanded sub-file rows consistently', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 'u1', batch: 'album', createdAt: 2000, name: 'a.jpg', path: '相册/a.jpg', target: '0', size: 200, directory: false, status: 'uploading', completed: 100, speed: 1024 },
+    { id: 'u2', batch: 'album', createdAt: 2000, name: 'b.jpg', path: '相册/b.jpg', target: '0', size: 200, directory: false, status: 'completed', completed: 200, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const row = host.querySelector('article')!
+  const badge = row.querySelector<HTMLElement>('[data-task-status-tone]')!
+  expect(badge.textContent?.trim()).toBe('上传中')
+  expect(badge.dataset.taskStatusTone).toBe('primary')
+
+  const progress = row.querySelector<HTMLProgressElement>('progress[aria-label="相册 上传进度"]')!
+  expect(progress.classList.contains('progress-primary')).toBe(true)
+  expect(progress.value).toBe(50)
+  expect(row.textContent).toContain('50%')
+  expect(row.textContent).toContain('已完成 0/1')
+  expect(row.textContent).toContain('1 KB/s')
+
+  row.querySelector<HTMLButtonElement>('button[aria-label="展开 相册"]')!.click()
+  await nextTick()
+  const subItems = row.querySelectorAll('ul[aria-label="上传文件列表"] > li')
+  expect(subItems).toHaveLength(1)
+  expect(subItems[0].querySelector('[data-task-status-tone="primary"]')?.textContent?.trim()).toBe('上传中')
+  expect(subItems[0].textContent).toContain('50%')
+  expect(subItems[0].textContent).toContain('100 B / 200 B')
+})
+
+it('uses neutral progress tone for paused uploads and primary progress tone for active uploads', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 'active-1', batch: 'active-1', createdAt: 2000, name: '进行中.bin', path: '进行中.bin', target: '0', size: 1000, directory: false, status: 'uploading', completed: 500, speed: 2048 },
+    { id: 'paused-1', batch: 'paused-1', createdAt: 1000, name: '已暂停.bin', path: '已暂停.bin', target: '0', size: 1000, directory: false, status: 'paused', completed: 400, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const activeBar = host.querySelector<HTMLProgressElement>('progress[aria-label="上传中 进行中.bin"]')!
+  expect(activeBar.classList.contains('progress-primary')).toBe(true)
+  expect(host.textContent).toContain('50%')
+  expect(host.textContent).toContain('500 B / 1000 B')
+  expect(host.textContent).toContain('2 KB/s')
+
+  const pausedBar = host.querySelector<HTMLProgressElement>('progress[aria-label="已暂停 已暂停.bin"]')!
+  expect(pausedBar.classList.contains('progress-primary')).toBe(false)
+  expect(pausedBar.classList.contains('text-base-content/35')).toBe(true)
+  expect(host.textContent).toContain('40%')
+  expect(host.textContent).toContain('400 B / 1000 B')
+})

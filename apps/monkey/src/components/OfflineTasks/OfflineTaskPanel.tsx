@@ -6,7 +6,8 @@ import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrol
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
-import { listRowBackground } from '@/components/FileItem/appearance'
+import FileName from '@/components/FileName'
+import { TASK_ITEM_ACTION_BUTTON_CLASS, TASK_ITEM_TITLE_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { PAGINATION_LABELS } from '@/constants'
@@ -290,56 +291,79 @@ const OfflineTaskPanel = defineComponent({
       const state = category(task)
       const display = displayState(task, state, snapshot.value?.category ?? tab.value)
       const progress = task.displayPercent ?? task.percent
+      const downloading = state === 'active' && task.status === 1
+      const sizeLabel = size(task.size)
       return (
-        <article key={task.hash} class={[listRowBackground, 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3 transition-colors']} data-view-type="list" data-stripe={index % 2 === 1 ? 'even' : 'odd'} aria-label={task.name}>
-          <div class="flex items-start justify-between gap-2">
-            <h3 dir="auto" class="app-file-name-wrap line-clamp-2 min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium" title={task.name}>{task.name}</h3>
-            <div class="-mr-2 flex shrink-0 items-center gap-1 text-xs">
+        <TaskItem
+          key={task.hash}
+          stripe={index % 2 === 1 ? 'even' : 'odd'}
+          ariaLabel={task.name}
+          progressText={downloading ? (progress === null ? '进度暂不可用' : `${progress}%`) : undefined}
+          speedText={downloading ? rate(task.rate) : undefined}
+          speedTone={downloading && task.rate !== null && task.rate > 0 ? 'primary' : 'neutral'}
+          sizeText={sizeLabel}
+        >
+          {{
+            title: () => (
+              <h3 dir="auto" class={TASK_ITEM_TITLE_CLASS} title={task.name}>{task.name}</h3>
+            ),
+            actions: () => (
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="xs"
+                class={TASK_ITEM_ACTION_BUTTON_CLASS}
+                aria-label={`更多操作：${task.name}`}
+                aria-haspopup="menu"
+                aria-expanded={menu.value?.hash === task.hash}
+                onClick={event => openMenu(task, event)}
+              >
+                <Icon name={I.MORE} size="sm" aria-hidden="true" />
+              </Button>
+            ),
+            progress: () => downloading && (
+              <TaskItemProgress
+                value={progress}
+                max={100}
+                ariaLabel={`${task.name} 下载进度`}
+              />
+            ),
+            status: () => (
               <TaskStatusBadge
                 tone={statusTones[display]}
                 onClick={display === 'failed' ? () => toast.error(failureReason(task) || '未提供失败原因') : undefined}
               >
                 {statusLabels[display]}
               </TaskStatusBadge>
-              <Button variant="ghost" shape="circle" size="sm" class="ui-text-muted" aria-label={`更多操作：${task.name}`} aria-haspopup="menu" aria-expanded={menu.value?.hash === task.hash} onClick={event => openMenu(task, event)}>
-                <Icon name={I.MORE} size="sm" aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-          <div class="mt-1.5 flex flex-col gap-1.5 text-xs">
-            {state === 'active' && task.status === 1 && (
-              <div class="flex flex-col gap-1">
-                {progress !== null && <progress class="progress progress-primary h-1.5 w-full" aria-label={`${task.name} 下载进度`} value={progress} max={100} />}
-                <div class="ui-text-muted flex flex-wrap justify-between gap-x-2 tabular-nums">
-                  <span>{progress === null ? '进度暂不可用' : `${progress}%`}</span>
-                  <span>{rate(task.rate)}</span>
-                </div>
-              </div>
-            )}
-            {task.move === 2 && (state === 'failed' || state === 'pending-save') && (
-              <p class="ui-text-muted">{task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}</p>
-            )}
-            <div class="ui-text-muted flex min-h-5 items-center gap-x-2">
-              {directory && (
-                <button type="button" class="hover:text-primary focus-visible:outline-primary inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded text-left transition-colors" title={folder?.path} aria-label={folder?.path} onClick={() => emit('openDirectory', directory)}>
-                  <Icon name={I.OPEN_FOLDER} size="xs" class="shrink-0" aria-hidden="true" />
-                  <span dir="auto" class="truncate">{folder?.name ?? '查看保存目录'}</span>
-                </button>
-              )}
-              {added && (
-                <time
-                  class="app-font-time shrink-0 whitespace-nowrap"
-                  datetime={added.iso}
-                  title={`添加时间：${added.full}`}
-                  aria-label={`添加时间：${added.full}`}
-                >
-                  {added.text}
-                </time>
-              )}
-              <span class="ml-auto shrink-0 whitespace-nowrap tabular-nums">{size(task.size)}</span>
-            </div>
-          </div>
-        </article>
+            ),
+            destination: () => directory && (
+              <TaskItemDestination
+                title={folder?.path}
+                ariaLabel={folder?.path}
+                onClick={() => emit('openDirectory', directory)}
+              >
+                {folder
+                  ? <FileName name={folder.name} directory title={false} />
+                  : <span dir="auto" class="truncate">查看保存目录</span>}
+              </TaskItemDestination>
+            ),
+            time: () => added && (
+              <time
+                class="app-font-time shrink-0 whitespace-nowrap"
+                datetime={added.iso}
+                title={`添加时间：${added.full}`}
+                aria-label={`添加时间：${added.full}`}
+              >
+                {added.text}
+              </time>
+            ),
+            default: () => task.move === 2 && (state === 'failed' || state === 'pending-save') && (
+              <p class="ui-text-muted mt-1.5 text-xs">
+                {task.moveCount ? `部分转存（${task.moveCount} 个文件）` : '部分转存'}
+              </p>
+            ),
+          }}
+        </TaskItem>
       )
     }
 
@@ -354,7 +378,7 @@ const OfflineTaskPanel = defineComponent({
           fill
           immersive
           class="app-offline-window h-full"
-          style="--offline-panel-gutter: 1.25rem"
+          style="--offline-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
           onDismiss={() => emit('close')}
         >
           {{

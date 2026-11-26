@@ -387,3 +387,24 @@ it('omits added time when the task has no valid timestamp', () => {
   const row = mountTask({ ...sampleTask, addedAt: null }, 'all')
   expect(row?.querySelector('time')).toBeNull()
 })
+
+it('preserves zebra striping across rows and isolates destination folders from the status footer', () => {
+  const now = new Date('2026-10-11T14:30:00').getTime()
+  const tasks: OfflineTask[] = [
+    { ...sampleTask, hash: 'both', name: '有目录有时间.txt', directoryId: '10', addedAt: now, status: 2, move: 1 },
+    { ...sampleTask, hash: 'dir-only', name: '仅目录.txt', directoryId: '10', addedAt: null, status: 2, move: 1 },
+    { ...sampleTask, hash: 'time-only', name: '仅时间.txt', directoryId: null, addedAt: now, status: 2, move: 1 },
+  ]
+  mountTask(tasks[0], 'all', {
+    read: { kind: 'ready', page: { category: 'all', page: 1, pageCount: 1, count: tasks.length, tasks } },
+  })
+
+  const rows = [...document.querySelectorAll('article')]
+  expect(rows.map(row => row.getAttribute('data-view-type'))).toEqual(['list', 'list', 'list'])
+  expect(rows.map(row => row.getAttribute('data-stripe'))).toEqual(['odd', 'even', 'odd'])
+
+  expect(rows[0].querySelector('[data-task-item-destination]')).not.toBeNull()
+  expect(rows[0].querySelector('[data-task-item-state]')?.contains(rows[0].querySelector('[data-task-item-destination]'))).toBe(false)
+  expect(rows[1].querySelector('[data-task-item-destination]')).not.toBeNull()
+  expect(rows[2].querySelector('[data-task-item-destination]')).toBeNull()
+})
