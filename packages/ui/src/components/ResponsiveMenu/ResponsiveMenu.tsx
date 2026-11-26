@@ -13,6 +13,7 @@ import {
   watch,
 } from 'vue'
 import { Drawer } from '../Drawer/Drawer'
+import { FieldGroup } from '../FieldGroup/FieldGroup'
 import { Popup } from '../Popup/Popup'
 
 export interface ResponsiveMenuTrigger {
@@ -170,7 +171,7 @@ export const ResponsiveMenu = defineComponent({
                   ref={menu}
                   id={id}
                   aria-label={props.title}
-                  class="ui-menu menu min-w-44 p-1.5 outline-none"
+                  class="ui-menu menu min-w-44 p-1.5 outline-none [--menu-active-bg:color-mix(in_oklab,var(--color-base-content)_14%,transparent)] [--menu-active-fg:currentColor]"
                   data-ui-responsive-menu="dropdown"
                   role="menu"
                   tabindex={-1}
@@ -187,21 +188,29 @@ export const ResponsiveMenu = defineComponent({
                 label={props.title}
                 placement="bottom"
                 size="sm"
+                initialFocus={() => menu.value}
                 class="ui-responsive-menu__drawer"
                 data-ui-responsive-menu="drawer"
                 onUpdate:open={value => open.value = value}
               >
                 <section class="ui-responsive-menu__sheet">
                   <h2 class="ui-responsive-menu__title">{props.title}</h2>
-                  <ul
-                    id={id}
-                    aria-label={props.title}
-                    class="ui-responsive-menu__items ui-menu menu w-full! flex-nowrap!"
-                    role="menu"
-                    onClick={select}
-                  >
-                    {slots.default?.()}
-                  </ul>
+                  <div class="ui-responsive-menu__content">
+                    <FieldGroup class="w-full">
+                      <ul
+                        ref={menu}
+                        id={id}
+                        aria-label={props.title}
+                        class="ui-responsive-menu__items outline-none"
+                        role="menu"
+                        tabindex={-1}
+                        onClick={select}
+                        onKeydown={keydown}
+                      >
+                        {slots.default?.()}
+                      </ul>
+                    </FieldGroup>
+                  </div>
                 </section>
               </Drawer>
             )}

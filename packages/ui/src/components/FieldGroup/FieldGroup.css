@@ -77,8 +77,15 @@
     outline-offset: -2px;
   }
 
+  .ui-field-action:disabled,
+  .ui-field-action[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
   @media (hover: hover) {
-    .ui-field-action:hover {
+    .ui-field-action:hover:not(:disabled, [aria-disabled='true']) {
       background-color: var(--ui-field-muted);
     }
   }

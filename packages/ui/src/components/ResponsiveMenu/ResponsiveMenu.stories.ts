@@ -77,19 +77,18 @@ Default.test('switches surfaces by viewport and preserves dismissal, focus and s
 
     await expect(drawer).toHaveAttribute('data-ui-responsive-menu', 'drawer')
     await expect(drawer).toHaveAttribute('data-ui-drawer-placement', 'bottom')
-    await waitFor(async () => {
-      await expect(rename).toHaveFocus()
-    })
+    await expect(drawer.querySelector('.ui-field-group')).not.toBeNull()
   }
   else {
     await expect(menu).toHaveAttribute('data-ui-responsive-menu', 'dropdown')
     await expect(menu.closest('[data-ui-popup-host]')).not.toBeNull()
-    await waitFor(async () => {
-      await expect(menu).toHaveFocus()
-    })
-    await userEvent.keyboard('{ArrowDown}')
-    await expect(rename).toHaveFocus()
   }
+
+  await waitFor(async () => {
+    await expect(menu).toHaveFocus()
+  })
+  await userEvent.keyboard('{ArrowDown}')
+  await expect(rename).toHaveFocus()
 
   await userEvent.keyboard('{Escape}')
   await waitFor(async () => {
