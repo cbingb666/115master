@@ -271,13 +271,13 @@ export default defineComponent({
           {index > 0 && (
             <span
               aria-hidden="true"
-              class={['bg-base-content/14 pointer-events-none absolute top-0 h-[9px] w-px -translate-x-1/2 sm:h-[7px]', railOffset]}
+              class={['bg-base-content/14 pointer-events-none absolute -top-0.5 h-[11px] w-px -translate-x-1/2 sm:h-[9px]', railOffset]}
             />
           )}
           {!isCurrent && (
             <span
               aria-hidden="true"
-              class={['bg-base-content/14 pointer-events-none absolute top-[35px] bottom-0 w-px -translate-x-1/2 sm:top-[33px]', railOffset]}
+              class={['bg-base-content/14 pointer-events-none absolute top-[35px] -bottom-0.5 w-px -translate-x-1/2 sm:top-[33px]', railOffset]}
             />
           )}
           {isCurrent
@@ -323,7 +323,7 @@ export default defineComponent({
             : 'w-full p-2'}
         >
           <nav aria-label="目录层级">
-            <ol class="space-y-0">
+            <ol class="flex flex-col gap-1">
               {items.map((item, index) => props.onDragMove && index < items.length - 1
                 ? (
                     <FileDndTarget
