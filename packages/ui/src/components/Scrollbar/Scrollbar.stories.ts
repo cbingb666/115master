@@ -1,6 +1,6 @@
 import type { ScrollbarSize } from '@115master/ui'
 import { scrollbar } from '@115master/ui'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import preview from '../../../.storybook/preview'
 
 const sizes = ['xs', 'sm', 'md', 'lg', 'xl'] as const satisfies readonly ScrollbarSize[]
@@ -20,12 +20,12 @@ const meta = preview.type<{
     rendering: {
       control: 'inline-radio',
       options: ['styled', 'native'],
-      description: 'native 使用标准滚动条样式，支持独立合成；宽度和轨道几何由浏览器决定。',
+      description: '回退到浏览器滚动条时，native 使用标准 CSS 交由浏览器决定轨道尺寸。',
     },
     size: {
       control: 'inline-radio',
       options: sizes,
-      description: '原生滚动条沿滚动轴占用的视觉尺寸。',
+      description: '覆盖式滚动条的厚度。',
     },
   },
   render: args => ({
@@ -56,7 +56,7 @@ const meta = preview.type<{
     docs: {
       description: {
         component:
-          'Scrollbar 保留浏览器原生滚动交互，并为单个滚动容器或整个子树提供主题感知的沉浸式轨道；它只负责样式，不提供自定义拖拽实现。',
+          '覆盖式滚动条在悬停或滚动时显示。滑块可拖动，内容保留浏览器原生滚动行为和完整的可用尺寸。',
       },
     },
   },
@@ -68,7 +68,7 @@ export const Default = meta.story({
 })
 
 export const Native = Default.extend({
-  name: '原生绘制',
+  name: '原生回退样式',
   args: { rendering: 'native' },
 })
 
@@ -159,6 +159,25 @@ export const OverflowAxes = meta.story({
       </main>
     `,
   }),
+})
+
+OverflowAxes.test('covers the content without reducing the scroll viewport on either axis', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const vertical = canvas.getByRole('region', { name: 'Vertical scrolling' })
+  const horizontal = canvas.getByRole('region', { name: 'Horizontal scrolling' })
+
+  await expect(vertical.clientWidth).toBe(vertical.offsetWidth - 2)
+  await expect(horizontal.clientHeight).toBe(horizontal.offsetHeight - 2)
+
+  for (const [scroller, axis] of [[vertical, 'y'], [horizontal, 'x']] as const) {
+    scroller.focus({ preventScroll: true })
+    const thumb = scroller.ownerDocument.querySelector(`[data-ui-scrollbar-track="${axis}"] > div`)
+    await expect(thumb).toBeVisible()
+    const position = axis === 'y' ? 'top' : 'left'
+    const start = thumb?.getBoundingClientRect()[position] ?? 0
+    scroller.scrollTo({ left: scroller.scrollWidth, top: scroller.scrollHeight, behavior: 'instant' })
+    await waitFor(() => expect(thumb?.getBoundingClientRect()[position]).toBeGreaterThan(start))
+  }
 })
 
 export const ApplicationScope = meta.story({
@@ -291,12 +310,15 @@ TrackInsets.test('keeps compact track ends and clears floating controls', async 
   const floating = canvas.getByRole('region', { name: 'Scrolling below floating content' })
 
   await expect(regular.scrollHeight).toBeGreaterThan(regular.clientHeight)
-  await expect(getComputedStyle(regular, '::-webkit-scrollbar-track').marginTop).toBe('8px')
-  await expect(getComputedStyle(regular, '::-webkit-scrollbar-track').marginBottom).toBe('8px')
-  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').marginTop).toBe('64px')
-  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').marginBottom).toBe('64px')
-  await expect(getComputedStyle(floating, '::-webkit-scrollbar').backgroundColor).toBe('rgba(0, 0, 0, 0)')
-  await expect(getComputedStyle(floating, '::-webkit-scrollbar-track').backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  for (const [scroller, inset] of [[regular, 8], [floating, 64]] as const) {
+    scroller.focus({ preventScroll: true })
+    const track = scroller.ownerDocument.querySelector('[data-ui-scrollbar-track="y"]')
+    await expect(track).toBeVisible()
+    const rect = scroller.getBoundingClientRect()
+    const bounds = track?.getBoundingClientRect()
+    await expect(bounds?.top).toBeCloseTo(rect.top + scroller.clientTop + inset)
+    await expect(bounds?.bottom).toBeCloseTo(rect.top + scroller.clientTop + scroller.clientHeight - inset)
+  }
 
   floating.scrollTop = floating.scrollHeight
   await expect(floating.scrollTop + floating.clientHeight).toBe(floating.scrollHeight)

@@ -1,9 +1,13 @@
 import type { ProtectedOperation } from '../src/protectedOperations.ts'
 import { LoginView } from '@115master/login-ui'
+import { installOverlayScrollbars } from '@115master/ui'
 import { createApp, defineComponent, onMounted, ref } from 'vue'
 import { adapter } from './authAdapter.ts'
 import { OperationView } from './OperationView.tsx'
 import './style.css'
+
+const stopOverlayScrollbars = installOverlayScrollbars(document)
+import.meta.hot?.dispose(stopOverlayScrollbars)
 
 createApp(defineComponent({
   setup() {

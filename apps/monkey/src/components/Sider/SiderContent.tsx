@@ -320,6 +320,7 @@ const SiderContent = defineComponent({
           ref={viewport}
           class="-mr-2 min-h-0 flex-1 overflow-y-auto overscroll-y-none pr-2 [--sider-mask-size:min(var(--sider-row-height),50%)] [--sider-row-height:2.75rem] [scrollbar-width:none] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
           style={{ maskImage: mask.value }}
+          data-ui-scrollbar-hidden=""
           role="region"
           aria-label="快捷入口和标签"
           tabindex={0}

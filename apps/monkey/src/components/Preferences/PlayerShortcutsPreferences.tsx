@@ -121,7 +121,7 @@ export default defineComponent({
     return () => (
       <div class="relative flex min-h-0 flex-1 flex-col sm:h-full" data-player-shortcuts-preferences="">
         <Teleport to={headerSearchTarget.value ?? undefined} disabled={!headerSearchTarget.value}>
-          <div class={['min-w-0', !headerSearchTarget.value && 'shrink-0 pb-5 sm:pt-6 sm:pr-[calc(1.5rem+var(--ui-scrollbar-size,0.5rem))] sm:pl-6']}>
+          <div class={['min-w-0', !headerSearchTarget.value && 'shrink-0 pb-5 sm:pt-6 sm:pr-6 sm:pl-6']}>
             <Input
               ref={searchInputRef}
               modelValue={searchQuery.value}
@@ -155,7 +155,7 @@ export default defineComponent({
         <div
           data-player-shortcuts-content=""
           class={[
-            'flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pr-4 sm:pb-28 sm:pl-6 sm:[scrollbar-gutter:stable]',
+            'flex flex-col gap-7 pb-4 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pr-4 sm:pb-28 sm:pl-6',
             headerSearchTarget.value && 'sm:pt-6',
           ]}
         >

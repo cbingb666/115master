@@ -92,6 +92,7 @@ const ActionBar = defineComponent({
               ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
               : ['gap-3', ...scrollbar('xs')],
           ]}
+          data-ui-scrollbar-hidden={props.variant === 'solid' ? '' : undefined}
           onFocusin={focus}
         >
           {barGroups.value.map((group, index) => (

@@ -152,6 +152,7 @@ export type {
   ResponsivePanelProps,
   ResponsivePanelTrigger,
 } from './components/ResponsivePanel/ResponsivePanel'
+export { installOverlayScrollbars } from './components/Scrollbar/overlayScrollbars'
 export { scrollbar } from './components/Scrollbar/Scrollbar'
 export type { ScrollbarSize } from './components/Scrollbar/Scrollbar'
 export { SegmentedControl } from './components/SegmentedControl/SegmentedControl'

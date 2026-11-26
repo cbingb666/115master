@@ -373,11 +373,14 @@ Overflow.test('contains boundary scrolling inside the Dialog', async ({ canvasEl
   await waitFor(() => {
     expect(start.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
     expect(start.getBoundingClientRect().left).toBeCloseTo(title.getBoundingClientRect().left, 0)
-    const track = getComputedStyle(scroller, '::-webkit-scrollbar-track')
-    expect(scroller.getBoundingClientRect().top + Number.parseFloat(track.marginTop)).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
-    expect(scroller.getBoundingClientRect().bottom - Number.parseFloat(track.marginBottom)).toBeLessThanOrEqual(actions.getBoundingClientRect().top)
+    const track = dialog.querySelector('[data-ui-scrollbar-track="y"]')
+    expect(track).toBeVisible()
+    expect(track?.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
+    expect(track?.getBoundingClientRect().bottom).toBeLessThanOrEqual(actions.getBoundingClientRect().top)
   })
-  await Promise.all(dialog.getAnimations({ subtree: true }).map(animation => animation.finished))
+  await Promise.all(dialog.getAnimations({ subtree: true })
+    .filter(animation => animation.timeline === document.timeline)
+    .map(animation => animation.finished))
   const position = title.getBoundingClientRect().top
   await waitFor(() => {
     scroller.scrollTop = scroller.scrollHeight

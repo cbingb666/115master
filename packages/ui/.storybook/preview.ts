@@ -1,10 +1,15 @@
-import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, installOverlayScrollbars, ModalHost, PopupHost } from '@115master/ui'
 import addonA11y from '@storybook/addon-a11y'
 import addonDocs from '@storybook/addon-docs'
 import addonVitest from '@storybook/addon-vitest'
 import { definePreview } from '@storybook/vue3-vite'
 import { computed } from 'vue'
 import '@115master/ui/styles.css'
+
+if (typeof document !== 'undefined') {
+  const stopOverlayScrollbars = installOverlayScrollbars(document)
+  import.meta.hot?.dispose(stopOverlayScrollbars)
+}
 
 const preview = definePreview({
   addons: [

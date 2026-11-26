@@ -8,13 +8,6 @@
     --ui-scrollbar-track-inset-end: max(0.5rem, var(--ui-dialog-actions-height, 0px));
   }
 
-  @supports (scrollbar-gutter: stable) and selector(::-webkit-scrollbar) {
-    .ui-dialog__content:has(> .app-cloud-download) {
-      scrollbar-gutter: stable;
-      padding-inline-end: calc(1.25rem - var(--ui-scrollbar-size));
-    }
-  }
-
   .ui-dialog__content:has(> .app-cloud-download-with-torrent) {
     isolation: isolate;
     padding-block-start: 0;
@@ -82,8 +75,8 @@
   }
 
   @media (height <= 30rem) {
-    .ui-dialog__content:has(> .app-cloud-download-with-torrent)::-webkit-scrollbar-thumb:vertical {
-      min-height: 0.75rem;
+    .ui-dialog__content:has(> .app-cloud-download-with-torrent) {
+      --ui-scrollbar-min-thumb-size: 0.75rem;
     }
   }
 }

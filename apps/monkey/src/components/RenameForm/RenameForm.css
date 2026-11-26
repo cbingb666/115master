@@ -118,10 +118,6 @@
   overflow-wrap: anywhere;
   word-break: normal;
   tab-size: 4;
-  /* Keep text wrapping and selection geometry identical when scrollbars appear. */
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-base-content) 30%, transparent) transparent;
 }
 
 .rename-editor__control.ui-field {

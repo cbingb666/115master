@@ -1,4 +1,4 @@
-import { scrollbar } from '@115master/ui'
+import { installOverlayScrollbars, scrollbar } from '@115master/ui'
 import { createApp, defineAsyncComponent } from 'vue'
 import { router } from '@/app/router'
 import logoSvgUrl from '@/assets/logo.svg?url'
@@ -21,6 +21,8 @@ export async function createMasterApp() {
     })
   }
   document.head.append(style)
+  const stopOverlayScrollbars = installOverlayScrollbars(document)
+  import.meta.hot?.dispose(stopOverlayScrollbars)
 
   // 用持久化的主题模式驱动 theme.ts，再由 theme.ts 把 data-theme 写到 #my-app
   setThemeMode(userSettings.value.theme)

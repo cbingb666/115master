@@ -9,11 +9,9 @@ const sizes: Record<ScrollbarSize, string> = {
 }
 
 /**
- * Returns the UI-owned native scrollbar classes for a scroll container.
- * Applying them to a root container also styles scrollable descendants.
- * Native rendering uses standard CSS so the thumb can follow compositor scrolling.
- * Its geometry is browser-owned: xs/sm/md are thin, lg/xl use the system width,
- * and custom track insets do not apply.
+ * Sets the scrollbar size for a container and its scrollable descendants.
+ * With overlay scrollbars installed, both rendering options use the overlay.
+ * The native fallback uses standard CSS and browser-owned track geometry.
  */
 export function scrollbar(size: ScrollbarSize = 'md', rendering: 'styled' | 'native' = 'styled') {
   if (rendering === 'native')

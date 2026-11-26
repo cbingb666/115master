@@ -81,7 +81,7 @@ const PlayerPreferences = defineComponent({
     return () => (
       <div class="flex min-h-0 flex-1 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class="flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
+          <div class="flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6">
             <FieldGroup title="控制">
               <FieldRow label="自动播放">
                 {{
@@ -254,7 +254,7 @@ const PlayerPreferences = defineComponent({
         )}
 
         {props.tab === 'controls' && (
-          <div class="flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
+          <div class="flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6">
             <FieldGroup label="控制栏">
               <FieldRow label="进度条布局">
                 {({ id }: FieldRowSlotProps) => (

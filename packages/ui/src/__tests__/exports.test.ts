@@ -43,6 +43,7 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'bindMotionRoot',
     'createModalService',
     'flyBadge',
+    'installOverlayScrollbars',
     'resolveDialogOrigin',
     'scrollbar',
     'setMotionPreference',
