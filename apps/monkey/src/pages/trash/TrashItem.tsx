@@ -25,10 +25,12 @@ export default defineComponent({
         data-checked={props.selected}
         data-view-type={props.view}
       >
-        <label class={[
-          'ui-z-cover absolute flex items-center transition duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:top-3 group-data-[view-type=card]:left-3 group-data-[view-type=list]:top-1/2 group-data-[view-type=list]:left-0 group-data-[view-type=list]:w-9 group-data-[view-type=list]:-translate-y-1/2 motion-reduce:transition-none',
-          props.selecting ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]' : 'pointer-events-none group-data-[view-type=card]:opacity-0 group-data-[view-type=list]:-translate-x-9',
-        ]}
+        <label
+          key={props.view}
+          class={[
+            'ui-z-cover absolute flex items-center transition duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:top-3 group-data-[view-type=card]:left-3 group-data-[view-type=list]:top-1/2 group-data-[view-type=list]:left-0 group-data-[view-type=list]:w-9 group-data-[view-type=list]:-translate-y-1/2 motion-reduce:transition-none',
+            props.selecting ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]' : 'pointer-events-none group-data-[view-type=card]:opacity-0 group-data-[view-type=list]:-translate-x-9',
+          ]}
         >
           <input
             type="checkbox"
