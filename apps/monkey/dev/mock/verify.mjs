@@ -210,9 +210,9 @@ async function verifyAll(page, context, origin, capture) {
 
   await page.getByRole('button', { name: '打开离线任务', exact: true }).click()
   const offline = page.getByRole('dialog', { name: '离线任务中心', exact: true })
-  await offline.getByRole('button', { name: '下载中的演示任务.mp4', exact: true }).waitFor()
+  await offline.getByRole('article', { name: '下载中的演示任务.mp4', exact: true }).waitFor()
   await offline.getByRole('tab', { name: '已失败', exact: true }).click()
-  await offline.getByRole('button', { name: '失败的演示任务.mp4', exact: true }).waitFor()
+  await offline.getByRole('article', { name: '失败的演示任务.mp4', exact: true }).waitFor()
   await offline.getByRole('button', { name: '收起离线任务', exact: true }).click()
 
   await page.getByRole('button', { name: '打开上传任务', exact: true }).click()
@@ -267,7 +267,7 @@ async function verifyAll(page, context, origin, capture) {
   assert.equal(newTasks.length, 1, '含逗号URL应只生成一个离线任务')
   assert.equal(newTasks[0].url, commaUrl, '离线任务应完整保留URL')
   assert.equal(afterOffline.files.length - beforeOffline.files.length, 1, '含逗号URL应只生成一个文件')
-  await offline.getByRole('button', { name: newTasks[0].name, exact: true }).waitFor()
+  await offline.getByRole('article', { name: newTasks[0].name, exact: true }).waitFor()
   await offline.getByRole('button', { name: '收起离线任务', exact: true }).click()
   process.stdout.write('真实离线下载界面的逗号URL单任务通过。\n')
 

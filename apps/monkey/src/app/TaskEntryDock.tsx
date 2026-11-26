@@ -51,7 +51,7 @@ export default defineComponent({
           ? (
               <Pill as="div" variant="floating" size="lg" class="inline-flex p-0">
                 <Button aria-label="打开任务" aria-haspopup="dialog" aria-expanded={picking.value} aria-controls={pickerId} variant="ghost" size="lg" shape="circle" class="relative" onClick={() => picking.value = true}>
-                  <Icon name={I.LIST} class="text-xl" aria-hidden="true" />
+                  <Icon name={I.INVERT} class="text-xl" aria-hidden="true" />
                   {(activeCount.value > 0 || uploads.scanning.value) && (
                     <span aria-hidden="true" class="badge badge-sm badge-primary pointer-events-none absolute -top-1 -right-1 min-w-5 border-0 px-1 tabular-nums">
                       {activeCount.value > 99 ? '99+' : activeCount.value || '…'}
