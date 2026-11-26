@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -26,6 +26,7 @@ import {
   TagFilterSelector,
   useFilePreview,
   useFileSelection,
+  VIEW_TYPE_OPTIONS,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FileName from '@/components/FileName'
@@ -55,10 +56,6 @@ import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
 const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'improve', 'info']
-const VIEW_TYPE_OPTIONS = [
-  { value: 'list', label: '列表', icon: I.LIST },
-  { value: 'card', label: '卡片', icon: I.GRID },
-] as const
 
 const Drive = defineComponent({
   name: 'Drive',
@@ -480,98 +477,93 @@ const Drive = defineComponent({
 
       return (
         <section
-          class="w-full"
+          class="w-full space-y-3"
           role="group"
           aria-label="更多操作设置"
         >
           {isSearch.value && (
-            <button
-              type="button"
-              aria-label={`排序，当前${sort.value.name}`}
-              class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left"
-              onClick={() => more.value = 'sort'}
-            >
-              <Icon class="ui-text-muted text-lg" name={I.SORT} aria-hidden="true" />
-              <span class="flex-1 text-sm">排序</span>
-              <span class="ui-text-muted text-sm">{sort.value.name}</span>
-              <Icon class="ui-text-muted" name={I.RIGHT} aria-hidden="true" />
-            </button>
-          )}
-          {!isSearch.value && (
-            <div class="bg-base-content/5 overflow-hidden rounded-xl">
-              <button
-                type="button"
-                aria-disabled={directoryStar.value}
-                aria-label={directoryStar.value ? '标签筛选，关闭星标筛选后可用' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
-                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                onClick={() => {
-                  if (directoryStar.value)
-                    return
-                  tagDraft.value = [...store.tagIds]
-                  more.value = 'tags'
-                }}
-              >
-                <Icon class="text-base-content/70 text-lg" name={I.TAG} />
-                <span class="flex-1 text-sm">
-                  标签筛选
-                  {directoryStar.value && <span class="ui-text-muted mt-1 block text-xs">关闭星标筛选后可用</span>}
-                </span>
-                <span class="text-base-content/50 text-sm">
-                  {store.tagIds.length > 0 ? `已选 ${store.tagIds.length} 个` : '未选择'}
-                </span>
-                <Icon class="text-base-content/40" name={I.RIGHT} />
-              </button>
-              <div class="border-base-content/10 mx-3 border-t" />
-              <button
-                type="button"
+            <FieldGroup>
+              <ActionRow
+                label="排序"
                 aria-label={`排序，当前${sort.value.name}`}
-                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                 onClick={() => more.value = 'sort'}
               >
-                <Icon class="text-base-content/70 text-lg" name={I.SORT} />
-                <span class="flex-1 text-sm">排序</span>
-                <span class="text-base-content/50 text-sm">{sort.value.name}</span>
-                <Icon class="text-base-content/40" name={I.RIGHT} />
-              </button>
-              <div class="border-base-content/10 mx-3 border-t" />
-              <button
-                type="button"
-                aria-label={`筛选，当前${filterSummary.value}`}
-                class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
-                onClick={() => more.value = 'filter'}
-              >
-                <Icon class="text-base-content/70 text-lg" name={store.query.type ? filter.value.icon : I.FILTER} />
-                <span class="flex-1 text-sm">筛选</span>
-                <span class="ui-text-muted text-sm">{filterSummary.value}</span>
-                <Icon class="text-base-content/40" name={I.RIGHT} />
-              </button>
-            </div>
-          )}
-
-          {!isSearch.value && (
-            <div class="bg-base-content/5 mt-3 flex min-h-14 items-center gap-3 rounded-xl px-3">
-              <span class="text-sm">布局</span>
-              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
-                aria-label="布局"
-                class="ml-auto"
-                options={VIEW_TYPE_OPTIONS}
-                modelValue={viewType.value}
-                onUpdate:modelValue={value => viewType.value = value}
-                v-slots={{
-                  option: ({ option }) => (
-                    <span class="flex min-w-14 items-center justify-center gap-1.5">
-                      <Icon name={option.icon} aria-hidden="true" />
-                      {option.label}
-                    </span>
-                  ),
+                {{
+                  leading: () => <Icon class="ui-text-muted text-lg" name={I.SORT} aria-hidden="true" />,
+                  trailing: () => sort.value.name,
                 }}
-              />
-            </div>
+              </ActionRow>
+            </FieldGroup>
+          )}
+          {!isSearch.value && (
+            <>
+              <FieldGroup>
+                <ActionRow
+                  label="标签筛选"
+                  description={directoryStar.value ? '关闭星标筛选后可用' : undefined}
+                  disabled={directoryStar.value}
+                  aria-label={directoryStar.value ? '标签筛选，关闭星标筛选后可用' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
+                  onClick={() => {
+                    if (directoryStar.value)
+                      return
+                    tagDraft.value = [...store.tagIds]
+                    more.value = 'tags'
+                  }}
+                >
+                  {{
+                    leading: () => <Icon class="ui-text-muted text-lg" name={I.TAG} aria-hidden="true" />,
+                    trailing: () => store.tagIds.length > 0 ? `已选 ${store.tagIds.length} 个` : '未选择',
+                  }}
+                </ActionRow>
+                <ActionRow
+                  label="排序"
+                  aria-label={`排序，当前${sort.value.name}`}
+                  onClick={() => more.value = 'sort'}
+                >
+                  {{
+                    leading: () => <Icon class="ui-text-muted text-lg" name={I.SORT} aria-hidden="true" />,
+                    trailing: () => sort.value.name,
+                  }}
+                </ActionRow>
+                <ActionRow
+                  label="筛选"
+                  aria-label={`筛选，当前${filterSummary.value}`}
+                  onClick={() => more.value = 'filter'}
+                >
+                  {{
+                    leading: () => <Icon class="ui-text-muted text-lg" name={store.query.type ? filter.value.icon : I.FILTER} aria-hidden="true" />,
+                    trailing: () => filterSummary.value,
+                  }}
+                </ActionRow>
+              </FieldGroup>
+
+              <FieldGroup>
+                <FieldRow label="布局" htmlFor={false}>
+                  {{
+                    default: () => (
+                      <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                        aria-label="布局"
+                        class="shrink-0"
+                        options={VIEW_TYPE_OPTIONS}
+                        modelValue={viewType.value}
+                        onUpdate:modelValue={value => viewType.value = value}
+                        v-slots={{
+                          option: ({ option }) => (
+                            <span class="flex min-w-14 items-center justify-center gap-1.5">
+                              <Icon name={option.icon} aria-hidden="true" />
+                              {option.label}
+                            </span>
+                          ),
+                        }}
+                      />
+                    ),
+                  }}
+                </FieldRow>
+              </FieldGroup>
+            </>
           )}
           {compact.value && paginated.value && (
-            <div class="mt-3">
-              <FilePageSizeField value={store.query.size} onChange={store.changeSize} />
-            </div>
+            <FilePageSizeField value={store.query.size} onChange={store.changeSize} />
           )}
         </section>
       )

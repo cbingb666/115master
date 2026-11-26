@@ -1,5 +1,12 @@
+import type { FieldRowSlotProps } from '@115master/ui'
+import { FieldGroup, FieldRow, Select } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+
+const PAGE_SIZE_OPTIONS = PAGINATION_PAGE_SIZE_OPTIONS.map(size => ({
+  value: size,
+  label: PAGINATION_LABELS.pageSizeOption(size),
+}))
 
 export default defineComponent({
   name: 'FilePageSizeField',
@@ -11,18 +18,22 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     return () => (
-      <label class="bg-base-content/5 flex min-h-14 items-center justify-between gap-3 rounded-xl px-3 text-sm">
-        <span>{PAGINATION_LABELS.pageSize}</span>
-        <select
-          class="select select-sm app-field-soft w-auto pointer-coarse:min-h-11"
-          value={props.value}
-          onChange={event => emit('change', Number((event.currentTarget as HTMLSelectElement).value))}
-        >
-          {PAGINATION_PAGE_SIZE_OPTIONS.map(size => (
-            <option key={size} value={size}>{PAGINATION_LABELS.pageSizeOption(size)}</option>
-          ))}
-        </select>
-      </label>
+      <FieldGroup>
+        <FieldRow label={PAGINATION_LABELS.pageSize}>
+          {{
+            default: ({ id }: FieldRowSlotProps) => (
+              <Select<number>
+                id={id}
+                size="sm"
+                class="w-auto shrink-0 pointer-coarse:min-h-11"
+                options={PAGE_SIZE_OPTIONS}
+                modelValue={props.value}
+                onUpdate:modelValue={size => emit('change', size)}
+              />
+            ),
+          }}
+        </FieldRow>
+      </FieldGroup>
     )
   },
 })

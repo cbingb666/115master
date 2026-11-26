@@ -7,19 +7,19 @@ import { I, Icon } from '@/icons'
 
 export type ViewType = 'list' | 'card'
 
-const VIEW_TYPE_OPTIONS = [
+export const VIEW_TYPE_OPTIONS = [
   {
-    name: '列表',
-    value: 'list' as ViewType,
+    value: 'list',
+    label: '列表',
     icon: I.LIST,
   },
   {
-    name: '卡片',
-    value: 'card' as ViewType,
+    value: 'card',
+    label: '卡片',
     icon: I.GRID,
   },
-]
-const VIEW_TYPE_VALUES = VIEW_TYPE_OPTIONS.map(option => option.value)
+] as const
+const VIEW_TYPE_VALUES: ViewType[] = VIEW_TYPE_OPTIONS.map(option => option.value)
 
 const FileViewType = defineComponent({
   name: 'FileViewType',
@@ -62,9 +62,9 @@ const FileViewType = defineComponent({
     }
 
     return () => (
-      <Tooltip content={currentOption.value.name}>
+      <Tooltip content={currentOption.value.label}>
         <Button
-          aria-label={`切换布局，当前${currentOption.value.name}`}
+          aria-label={`切换布局，当前${currentOption.value.label}`}
           variant={props.variant}
           shape="circle"
           onClick={handleCycle}

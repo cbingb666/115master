@@ -4,7 +4,7 @@ import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
-import { ActionMenu, Button, DialogHeader, Input, scrollbar, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, ActionRow, Button, DialogHeader, FieldGroup, FieldRow, Input, scrollbar, SegmentedControl, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -18,6 +18,7 @@ import {
   FileViewType,
   SORT_OPTIONS,
   SortOptions,
+  VIEW_TYPE_OPTIONS,
 } from '@/components'
 import { useActivePreference } from '@/hooks/useActivePreference'
 import { useActressAvatar, useActressAvatars } from '@/hooks/useActressAvatar'
@@ -442,11 +443,10 @@ const FileBrowserView = defineComponent({
                   )
                 : (
                     <div class="space-y-3">
-                      <div class="bg-base-content/5 overflow-hidden rounded-xl">
-                        <button
-                          type="button"
-                          aria-label="新建文件夹"
-                          class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
+                      <FieldGroup>
+                        <ActionRow
+                          label="新建文件夹"
+                          chevron={false}
                           onClick={() => {
                             const session = activation
                             instance.close()
@@ -456,53 +456,45 @@ const FileBrowserView = defineComponent({
                             })
                           }}
                         >
-                          <Icon class="text-base-content/70 text-lg" name={I.NEW_FOLDER} />
-                          <span class="flex-1 text-sm">新建文件夹</span>
-                        </button>
-                        <div class="border-base-content/10 mx-3 border-t" />
-                        <button
-                          type="button"
+                          {{
+                            leading: () => <Icon class="ui-text-muted text-lg" name={I.NEW_FOLDER} aria-hidden="true" />,
+                          }}
+                        </ActionRow>
+                        <ActionRow
+                          label="排序"
                           aria-label={`排序，当前${currentSort.value.name}`}
-                          class="hover:bg-base-content/5 flex min-h-12 w-full items-center gap-3 px-3 text-left"
                           onClick={() => page.value = 'sort'}
                         >
-                          <Icon class="text-base-content/70 text-lg" name={I.SORT} />
-                          <span class="flex-1 text-sm">排序</span>
-                          <span class="text-base-content/50 text-sm">{currentSort.value.name}</span>
-                          <Icon class="text-base-content/40" name={I.RIGHT} />
-                        </button>
-                      </div>
+                          {{
+                            leading: () => <Icon class="ui-text-muted text-lg" name={I.SORT} aria-hidden="true" />,
+                            trailing: () => currentSort.value.name,
+                          }}
+                        </ActionRow>
+                      </FieldGroup>
 
-                      <div class="bg-base-content/5 flex min-h-14 items-center gap-3 rounded-xl px-3">
-                        <span class="text-sm">布局</span>
-                        <div
-                          class="bg-base-content/10 ml-auto grid grid-cols-2 rounded-lg p-1"
-                          role="radiogroup"
-                          aria-label="布局"
-                        >
-                          {([
-                            { icon: I.LIST, name: '列表', value: 'list' as const },
-                            { icon: I.GRID, name: '卡片', value: 'card' as const },
-                          ]).map(option => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              role="radio"
-                              aria-label={option.name}
-                              aria-checked={viewType.value === option.value}
-                              class={{
-                                'flex min-h-9 min-w-16 items-center justify-center gap-1.5 rounded-md px-2 text-sm': true,
-                                'bg-base-100 hover:bg-base-200 text-primary shadow-sm': viewType.value === option.value,
-                                'text-base-content/60 hover:bg-base-content/5': viewType.value !== option.value,
-                              }}
-                              onClick={() => viewType.value = option.value}
-                            >
-                              <Icon name={option.icon} />
-                              {option.name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                      <FieldGroup>
+                        <FieldRow label="布局" htmlFor={false}>
+                          {{
+                            default: () => (
+                              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                                aria-label="布局"
+                                class="shrink-0"
+                                options={VIEW_TYPE_OPTIONS}
+                                modelValue={viewType.value}
+                                onUpdate:modelValue={value => viewType.value = value}
+                                v-slots={{
+                                  option: ({ option }) => (
+                                    <span class="flex min-w-14 items-center justify-center gap-1.5">
+                                      <Icon name={option.icon} aria-hidden="true" />
+                                      {option.label}
+                                    </span>
+                                  ),
+                                }}
+                              />
+                            ),
+                          }}
+                        </FieldRow>
+                      </FieldGroup>
                     </div>
                   )}
             </div>
