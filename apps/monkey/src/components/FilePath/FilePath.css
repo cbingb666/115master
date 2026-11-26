@@ -1,0 +1,181 @@
+@reference '@115master/ui/styles.css';
+
+.app-file-path-origin--hidden {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 60ms var(--ui-ease-exit) 55ms;
+}
+
+.app-file-path-panel {
+  width: var(--app-file-path-expanded-w, 22rem);
+  max-width: calc(100dvw - 2rem);
+  box-shadow:
+    0 2px 8px oklch(0% 0 0 / 0.08),
+    0 12px 32px oklch(0% 0 0 / 0.16);
+}
+
+.app-file-path-panel__body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.app-file-path-panel__content {
+  width: calc(var(--app-file-path-expanded-w, 22rem) - var(--border, 1px) * 2);
+  min-width: 100%;
+}
+
+.app-file-path-panel__chevron {
+  transform: translateX(0) rotate(180deg);
+}
+
+.app-file-path-panel__divider {
+  opacity: 1;
+}
+
+.app-file-path-item {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.app-file-path-panel.app-file-path-morph-enter-active {
+  transition:
+    width 280ms var(--ui-ease-settle),
+    box-shadow 280ms var(--ui-ease-settle),
+    opacity 65ms var(--ui-ease-standard),
+    background-color 180ms var(--ui-ease-standard),
+    border-color 180ms var(--ui-ease-standard);
+  will-change: width, opacity;
+}
+
+.app-file-path-panel.app-file-path-morph-enter-from {
+  width: var(--app-file-path-collapsed-w, 12rem);
+  opacity: 0;
+  box-shadow:
+    0 0 0 oklch(0% 0 0 / 0),
+    0 0 0 oklch(0% 0 0 / 0);
+}
+
+.app-file-path-panel.app-file-path-panel--plain.app-file-path-morph-enter-from {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__body {
+  transition: grid-template-rows 280ms var(--ui-ease-settle);
+}
+
+.app-file-path-panel.app-file-path-morph-enter-from .app-file-path-panel__body {
+  grid-template-rows: 0fr;
+}
+
+.app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__chevron {
+  transition: transform 280ms var(--ui-ease-settle);
+}
+
+.app-file-path-panel.app-file-path-morph-enter-from .app-file-path-panel__chevron {
+  transform: translateX(var(--app-file-path-chevron-shift, 0px)) rotate(0deg);
+}
+
+.app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__divider {
+  transition: opacity 180ms var(--ui-ease-standard) 50ms;
+}
+
+.app-file-path-panel.app-file-path-morph-enter-from .app-file-path-panel__divider {
+  opacity: 0;
+}
+
+.app-file-path-panel.app-file-path-morph-enter-active .app-file-path-item {
+  transition:
+    opacity 135ms var(--ui-ease-standard) calc(35ms + min(var(--app-file-path-item-index, 0), 5) * 22ms),
+    transform 135ms var(--ui-ease-settle) calc(35ms + min(var(--app-file-path-item-index, 0), 5) * 22ms);
+}
+
+.app-file-path-panel.app-file-path-morph-enter-from .app-file-path-item {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-active {
+  transition:
+    width 200ms var(--ui-ease-standard),
+    box-shadow 200ms var(--ui-ease-standard),
+    opacity 60ms var(--ui-ease-exit) 140ms,
+    background-color 160ms var(--ui-ease-exit) 40ms,
+    border-color 160ms var(--ui-ease-exit) 40ms;
+  will-change: width, opacity;
+}
+
+.app-file-path-panel.app-file-path-morph-leave-to {
+  width: var(--app-file-path-collapsed-w, 12rem);
+  opacity: 0;
+  box-shadow:
+    0 0 0 oklch(0% 0 0 / 0),
+    0 0 0 oklch(0% 0 0 / 0);
+}
+
+.app-file-path-panel.app-file-path-panel--plain.app-file-path-morph-leave-to {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__body {
+  transition: grid-template-rows 200ms var(--ui-ease-standard);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-to .app-file-path-panel__body {
+  grid-template-rows: 0fr;
+}
+
+.app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__chevron {
+  transition: transform 200ms var(--ui-ease-move);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-to .app-file-path-panel__chevron {
+  transform: translateX(var(--app-file-path-chevron-shift, 0px)) rotate(0deg);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__divider {
+  transition: opacity 100ms var(--ui-ease-exit);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-to .app-file-path-panel__divider {
+  opacity: 0;
+}
+
+.app-file-path-panel.app-file-path-morph-leave-active .app-file-path-item {
+  transition:
+    opacity 100ms var(--ui-ease-exit),
+    transform 100ms var(--ui-ease-exit);
+}
+
+.app-file-path-panel.app-file-path-morph-leave-to .app-file-path-item {
+  opacity: 0;
+  transform: translateY(-2px);
+}
+
+@variant motion-reduce {
+  .app-file-path-origin--hidden,
+  .app-file-path-panel,
+  .app-file-path-panel.app-file-path-morph-enter-active,
+  .app-file-path-panel.app-file-path-morph-leave-active,
+  .app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__body,
+  .app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__body,
+  .app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__chevron,
+  .app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__chevron,
+  .app-file-path-panel.app-file-path-morph-enter-active .app-file-path-panel__divider,
+  .app-file-path-panel.app-file-path-morph-leave-active .app-file-path-panel__divider,
+  .app-file-path-panel.app-file-path-morph-enter-active .app-file-path-item,
+  .app-file-path-panel.app-file-path-morph-leave-active .app-file-path-item {
+    transition: none;
+    will-change: auto;
+  }
+
+  .app-file-path-panel.app-file-path-morph-enter-from .app-file-path-item,
+  .app-file-path-panel.app-file-path-morph-leave-to .app-file-path-item {
+    transform: none;
+  }
+
+  .app-file-path-panel .app-file-path-panel__chevron {
+    transform: rotate(180deg);
+  }
+}
