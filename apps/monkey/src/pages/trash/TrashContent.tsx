@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
 import { ActionMenu, Button, Dialog, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pagination, Progress, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
-import { useEventListener, useStorage, useThrottleFn } from '@vueuse/core'
+import { useEventListener, useMediaQuery, useStorage, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileViewType from '@/components/FileViewType/FileViewType'
@@ -25,6 +25,7 @@ const TrashContent = defineComponent({
     const size = ref(preference.value)
     const mode = useDriveListMode()
     const paginated = computed(() => mode.value === 'pagination')
+    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const view = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
     const loading = ref(true)
     const error = ref('')
@@ -86,7 +87,7 @@ const TrashContent = defineComponent({
         onSelect: () => confirm('delete', chosen.value),
       },
     ]])
-    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && total.value > 0 ? 'pagination' : null)
+    const bottom = computed(() => selection.active.value ? 'actions' : paginated.value && total.value > (compact.value ? size.value : 0) ? 'pagination' : null)
     let generation = 0
     let disposed = false
     let verification = 0
@@ -360,23 +361,44 @@ const TrashContent = defineComponent({
                   <ResponsiveMenu title="更多操作">
                     {{
                       target: (trigger: ResponsiveMenuTrigger) => (
-                        <Button {...trigger} variant="ghost" shape="circle" disabled={locked.value}>
+                        <Button {...trigger} variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" disabled={locked.value}>
                           <Icon name={I.MORE} class="text-xl" aria-hidden="true" />
                         </Button>
                       ),
                       default: () => (
-                        <li role="none" class={locked.value || total.value === 0 ? 'menu-disabled' : undefined}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            class="text-error px-3"
-                            disabled={locked.value || total.value === 0}
-                            onClick={() => confirm('clear')}
-                          >
-                            <Icon name={I.DELETE} class="size-5 shrink-0" aria-hidden="true" />
-                            清空回收站
-                          </button>
-                        </li>
+                        <>
+                          {compact.value && paginated.value && total.value <= size.value && (
+                            <>
+                              <li role="presentation" class="ui-text-muted px-3 py-2 text-xs">每页数量</li>
+                              {PAGINATION_PAGE_SIZE_OPTIONS.map(limit => (
+                                <li key={limit} role="none">
+                                  <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={size.value === limit}
+                                    class="min-h-11 px-3"
+                                    onClick={() => load(1, limit)}
+                                  >
+                                    {PAGINATION_LABELS.pageSizeOption(limit)}
+                                    {size.value === limit && <Icon name={I.APPLY} size="sm" aria-hidden="true" />}
+                                  </button>
+                                </li>
+                              ))}
+                            </>
+                          )}
+                          <li role="none" class={locked.value || total.value === 0 ? 'menu-disabled' : undefined}>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              class="text-error px-3"
+                              disabled={locked.value || total.value === 0}
+                              onClick={() => confirm('clear')}
+                            >
+                              <Icon name={I.DELETE} class="size-5 shrink-0" aria-hidden="true" />
+                              清空回收站
+                            </button>
+                          </li>
+                        </>
                       ),
                     }}
                   </ResponsiveMenu>

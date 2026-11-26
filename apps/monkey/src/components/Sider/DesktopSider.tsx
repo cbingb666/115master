@@ -16,7 +16,7 @@ const DesktopSider = defineComponent({
           bg-base-200
           border-base-content/10
           ui-z-header
-          app-compact:hidden
+          app-sider-collapsed:hidden
           fixed top-2
           bottom-2 left-2
           flex

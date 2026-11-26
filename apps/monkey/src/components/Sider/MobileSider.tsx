@@ -36,7 +36,8 @@ const MobileSider = defineComponent({
     const route = useRoute()
     watch(() => route.fullPath, close)
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
-    watch(compact, (value) => {
+    const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
+    watch(collapsed, (value) => {
       if (!value)
         close()
     })
@@ -47,7 +48,7 @@ const MobileSider = defineComponent({
           as="div"
           variant="floating"
           size="lg"
-          class="ui-z-fab app-compact:inline-flex fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] hidden p-0"
+          class="ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0"
         >
           <Button
             variant="ghost"
@@ -64,10 +65,10 @@ const MobileSider = defineComponent({
         <Drawer
           open={isOpen.value}
           label="导航菜单"
-          placement="bottom"
+          placement={compact.value ? 'bottom' : 'start'}
           size="lg"
-          class="app-compact:open:flex hidden"
-          style="--ui-drawer-size: min(80dvh, 44rem)"
+          class="app-sider-collapsed:open:flex hidden"
+          style={{ '--ui-drawer-size': compact.value ? 'min(80dvh, 44rem)' : '18rem' }}
           onUpdate:open={value => isOpen.value = value}
           onClosed={closed}
         >

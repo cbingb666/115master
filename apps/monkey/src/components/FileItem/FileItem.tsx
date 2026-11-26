@@ -210,12 +210,12 @@ const FileItem = defineComponent({
 
     function more() {
       return props.onMore && (
-        <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end pl-2'}>
+        <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end'}>
           <Button
             variant={props.viewType === 'card' ? 'solid' : 'ghost'}
             size={props.viewType === 'card' ? 'xs' : 'sm'}
             shape="circle"
-            class={!props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100'}
+            class={['pointer-coarse:size-11', !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100']}
             aria-label={`更多操作：${props.data.n}`}
             aria-haspopup="menu"
             aria-expanded={props.menuOpen}
@@ -340,6 +340,7 @@ const FileItem = defineComponent({
             class={[
               appearance,
               attrs.class,
+              props.viewType === 'list' && !props.search && !isVideo.value && !hasImagePreview.value && '@min-[42rem]/files:pointer-fine:[--file-thumbnail-size:2.5rem]',
               props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-action]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-action]]:bottom-0',
               props.search && 'file-search-item',
             ]}
@@ -436,9 +437,10 @@ const FileItem = defineComponent({
             group-data-[view-type=card]:min-w-0 group-data-[view-type=card]:flex-1
             group-data-[view-type=card]:flex-col group-data-[view-type=list]:flex
             group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1
-            group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-4
+            group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-2
             group-data-[view-type=list]:py-1
-            focus:outline-none focus-visible:outline-2
+            focus:outline-none
+            focus-visible:outline-2 @min-[42rem]/files:group-data-[view-type=list]:gap-4
           `,
                       inViewport.value
                         ? 'group-data-[view-type=list]:transition-[padding-left] group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-out motion-reduce:transition-none'

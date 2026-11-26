@@ -9,11 +9,7 @@ const Layout = defineComponent({
   setup: (_, { slots }) => {
     return () => (
       <div
-        class="
-          app-compact:[--sider-width:0]
-          min-h-screen
-          [--sider-width:calc(var(--spacing)*64)]
-        "
+        class="app-sider-space min-h-screen"
       >
         {slots.default?.()}
       </div>

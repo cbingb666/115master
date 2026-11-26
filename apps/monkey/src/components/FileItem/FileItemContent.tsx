@@ -186,8 +186,10 @@ const FileItemContent = defineComponent({
                 {slots.location?.()}
                 {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && <span class="file-search-tags text-xs">{tags()}</span>}
               </div>
-              {filesize('file-search-size text-xs')}
-              {timestamp('file-search-time text-right text-xs')}
+              <div class="file-search-meta">
+                {filesize('file-search-size text-xs')}
+                {timestamp('file-search-time text-xs')}
+              </div>
             </>
           )
         : (
@@ -213,9 +215,8 @@ const FileItemContent = defineComponent({
           group-data-[view-type=card]:grid-cols-[1fr_auto]
           group-data-[view-type=card]:grid-rows-[auto_1fr_auto]
           group-data-[view-type=card]:gap-x-1 group-data-[view-type=card]:gap-y-0.5 group-data-[view-type=card]:p-3
-          group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-col
-          group-data-[view-type=list]:items-center group-data-[view-type=list]:gap-4
-          sm:group-data-[view-type=list]:flex sm:group-data-[view-type=list]:flex-row
+          group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-col
+          @min-[42rem]/files:group-data-[view-type=list]:flex-row @min-[42rem]/files:group-data-[view-type=list]:items-center @min-[42rem]/files:group-data-[view-type=list]:gap-4
         "
           >
             <div class="contents group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1 group-data-[view-type=list]:flex-col">
@@ -241,14 +242,14 @@ const FileItemContent = defineComponent({
               class="
             hidden
             group-data-[view-type=list]:flex group-data-[view-type=list]:flex-wrap
-            group-data-[view-type=list]:items-center group-data-[view-type=list]:justify-between
+            group-data-[view-type=list]:items-center
             group-data-[view-type=list]:gap-x-3 group-data-[view-type=list]:gap-y-0.5
-            sm:group-data-[view-type=list]:grid sm:group-data-[view-type=list]:shrink-0
-            sm:group-data-[view-type=list]:grid-cols-[6rem_9rem] sm:group-data-[view-type=list]:gap-x-4
+            @min-[42rem]/files:group-data-[view-type=list]:grid @min-[42rem]/files:group-data-[view-type=list]:shrink-0
+            @min-[42rem]/files:group-data-[view-type=list]:grid-cols-[6rem_9rem] @min-[42rem]/files:group-data-[view-type=list]:gap-x-4
           "
             >
-              {filesize('shrink-0 group-data-[view-type=list]:text-xs sm:group-data-[view-type=list]:text-sm')}
-              {timestamp('ml-auto truncate text-right whitespace-nowrap group-data-[view-type=list]:text-xs sm:group-data-[view-type=list]:w-full sm:group-data-[view-type=list]:text-sm')}
+              {props.data.s ? filesize('shrink-0 group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-1 @min-[42rem]/files:group-data-[view-type=list]:text-sm') : null}
+              {timestamp('truncate whitespace-nowrap group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-2 @min-[42rem]/files:group-data-[view-type=list]:w-full @min-[42rem]/files:group-data-[view-type=list]:text-right @min-[42rem]/files:group-data-[view-type=list]:text-sm')}
             </div>
           </div>
         )

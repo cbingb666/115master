@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, Pill, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, Button, Dialog, DndMonitor, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -29,6 +29,7 @@ import {
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FileName from '@/components/FileName'
+import FilePageSizeField from '@/components/FilePageSizeField'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -567,6 +568,11 @@ const Drive = defineComponent({
               />
             </div>
           )}
+          {compact.value && paginated.value && (
+            <div class="mt-3">
+              <FilePageSizeField value={store.query.size} onChange={store.changeSize} />
+            </div>
+          )}
         </section>
       )
     }
@@ -643,7 +649,7 @@ const Drive = defineComponent({
           aria-haspopup="dialog"
           variant="ghost"
           shape="circle"
-          class={isSearch.value ? 'size-10' : 'size-11 sm:size-10'}
+          class={compact.value ? 'size-11' : 'size-10 pointer-coarse:size-11'}
           onClick={() => {
             more.value = 'menu'
             moreOpen.value = true
@@ -819,26 +825,13 @@ const Drive = defineComponent({
       )
     }
 
-    function renderSearchButton(floating = false) {
+    function renderSearchButton() {
       return (
-        <Tooltip content={searchTooltip.value} placement={floating ? 'left' : undefined}>
-          <Button aria-label="搜索" variant="ghost" size={floating ? 'lg' : undefined} shape="circle" onClick={search.open}>
+        <Tooltip content={searchTooltip.value}>
+          <Button aria-label="搜索" variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={search.open}>
             <Icon class="text-xl" name={I.SEARCH} />
           </Button>
         </Tooltip>
-      )
-    }
-
-    function renderCompactActions() {
-      return (
-        <>
-          <Pill as="div" variant="floating" size="lg" class="drive-compact-search ui-z-fab fixed p-0">
-            {renderSearchButton(true)}
-          </Pill>
-          <Pill as="div" variant="floating" size="lg" class="ui-z-fab fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-[max(1rem,env(safe-area-inset-left))] p-0">
-            <FileNewFolderButton variant="ghost" size="lg" onClick={actions.newFolder} />
-          </Pill>
-        </>
       )
     }
 
@@ -872,14 +865,12 @@ const Drive = defineComponent({
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
+            {renderSearchButton()}
+            <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
             {compact.value
               ? renderMoreTarget()
               : (
                   <>
-                    {renderSearchButton()}
-                    <div class="inline-flex">
-                      <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
-                    </div>
                     <div class="hidden @[480px]:inline-flex">
                       <TagFilterSelector disabledReason={directoryStar.value ? '关闭星标筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
                     </div>
@@ -1156,7 +1147,7 @@ const Drive = defineComponent({
     const bottomMode = computed(() => {
       if (selectMode.value && store.selection.count > 0)
         return 'actions'
-      if (paginated.value && paginationState.value.total > 0)
+      if (paginated.value && paginationState.value.total > (compact.value ? store.query.size : 0))
         return 'pagination'
       return null
     })
@@ -1214,7 +1205,6 @@ const Drive = defineComponent({
               onFiles={dropFiles}
             >
               {renderHeader(store.active && active)}
-              {store.active && compact.value && !isSearch.value && (!selectMode.value || active) && renderCompactActions()}
               {renderMoreDialog()}
               <ActionMenu
                 aria-label="文件操作"

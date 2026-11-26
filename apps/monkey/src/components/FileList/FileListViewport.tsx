@@ -99,7 +99,7 @@ const FileListViewport = defineComponent({
 
     const options = computed(() => ({
       count: rows.value.length,
-      estimateSize: () => props.viewType === 'list' ? 64 : 320,
+      estimateSize: () => props.viewType === 'list' ? (width.value >= 672 ? 56 : 64) : 320,
       gap: gap.value,
       getItemKey: key,
       overscan: props.viewType === 'list' ? 8 : 3,
@@ -268,7 +268,7 @@ const FileListViewport = defineComponent({
               </div>
             ))}
         {!props.error && !props.loading && !props.empty && (
-          <div aria-label={props.label} class="relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
+          <div aria-label={props.label} class="@container/files relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
             <div ref={track} class="relative grid w-full items-stretch" style={{ columnGap: `${gap.value}px`, gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`, gridTemplateRows: tracks.value }}>
               {visible.value.map((row, index) => (
                 <div key={`row:${row.key}`} ref={value => measure(value as MaybeElement)} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />

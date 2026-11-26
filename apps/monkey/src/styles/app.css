@@ -4,6 +4,24 @@
   }
 }
 
+@custom-variant app-sider-collapsed {
+  @media (width < 56rem), ((pointer: coarse) and (height <= 30rem)) {
+    @slot;
+  }
+}
+
+@utility app-sider-space {
+  --sider-width: 16rem;
+
+  @media (width < 56rem) {
+    --sider-width: 4rem;
+  }
+
+  @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+    --sider-width: 0px;
+  }
+}
+
 @utility app-font-time {
   font-feature-settings: 'case' 1;
   font-variant-numeric: tabular-nums;
