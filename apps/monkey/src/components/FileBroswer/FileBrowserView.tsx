@@ -588,250 +588,250 @@ const FileBrowserView = defineComponent({
     }
 
     return () => (
-      <div
-        ref={scrollRef}
-        class={[
-          ...scrollbar('md', 'native'),
-          'relative grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-y-auto sm:grid-cols-[13rem_minmax(0,1fr)]',
-        ]}
-        data-file-browser-scroll
-      >
-        <DialogHeader class="file-browser__header sm:col-span-2">
-          <span
-            aria-hidden="true"
-            class="border-base-content/10 pointer-events-none absolute inset-y-0 left-0 z-0 hidden w-52 border-r bg-(--ui-surface-subtle-bg) sm:block"
-            data-app-file-browser-location-backdrop
-          />
-          <div
-            class="relative flex min-h-15 items-center sm:grid sm:grid-cols-[13rem_minmax(0,1fr)]"
-            data-file-browser-header-row
-          >
-            <h2
-              tabindex={-1}
-              data-file-browser-title
-              class={[
-                'ui-z-raised flex h-15 min-w-0 flex-1 items-center truncate px-6 text-base font-medium sm:col-start-1 sm:w-full',
-                isMobile.value && searchExpanded.value && 'hidden',
-              ]}
-            >
+      <div class="relative flex h-full min-h-0 flex-col sm:flex-row">
+        {!isMobile.value && (
+          <aside class="app-dialog-sider hidden min-h-0 w-52 shrink-0 flex-col sm:flex">
+            <h2 tabindex={-1} data-file-browser-title class="flex h-11 shrink-0 items-center truncate px-6 text-base font-medium">
               {props.title}
             </h2>
-
-            <div
-              class={[
-                'ui-z-raised flex h-15 min-w-0 items-center gap-4 px-6 sm:col-start-2',
-                isMobile.value && searchExpanded.value ? 'flex-1' : 'shrink-0',
-              ]}
-              data-file-browser-toolbar
-            >
-              {!isMobile.value && trail()}
+            <FileBrowserLocations
+              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto']}
+              activeCid={keyword.value ? '' : nav.cid.value}
+              groups={props.locations.groups.value}
+              avatars={avatars.value}
+              variant="rail"
+              onOpen={handleClickLocation}
+              onRetry={key => void props.locations.retry(key)}
+            />
+          </aside>
+        )}
+        <div
+          ref={scrollRef}
+          class={[
+            ...scrollbar('md', 'native'),
+            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto',
+          ]}
+          data-file-browser-scroll
+        >
+          <DialogHeader class="file-browser__header">
+            <div class="relative flex min-h-15 items-center" data-file-browser-header-row>
+              {isMobile.value && (
+                <h2
+                  tabindex={-1}
+                  data-file-browser-title
+                  class={[
+                    'ui-z-raised flex h-15 min-w-0 flex-1 items-center truncate px-6 text-base font-medium',
+                    searchExpanded.value && 'hidden',
+                  ]}
+                >
+                  {props.title}
+                </h2>
+              )}
 
               <div
                 class={[
-                  'ml-auto flex min-w-0 items-center gap-2',
-                  searchExpanded.value ? 'flex-1' : 'shrink-0',
+                  'ui-z-raised flex h-15 min-w-0 items-center gap-4 px-6',
+                  !isMobile.value || searchExpanded.value ? 'flex-1' : 'shrink-0',
                 ]}
+                data-file-browser-toolbar
               >
-                {showSearchBox.value && (
-                  <Input
-                    ref={searchInputRef}
-                    size="md"
-                    shape="pill"
-                    class={[
-                      'min-w-0',
-                      isMobile.value ? 'flex-1' : 'w-sm max-w-[60vw]',
-                    ]}
-                    value={keywordInput.value}
-                    type="text"
-                    placeholder={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
-                    aria-label={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
-                    onInput={e => keywordInput.value = (e.target as HTMLInputElement).value}
-                    onKeyup={(e: KeyboardEvent) => {
-                      if (!props.active || e.key !== 'Enter')
-                        return
-                      keyword.value = keywordInput.value
-                      if (props.keyword)
-                        props.keyword.value = keywordInput.value
-                    }}
-                  >
-                    {{
-                      prefix: () => <Icon class="ui-text-muted text-xl" name={I.SEARCH} aria-hidden="true" />,
-                      suffix: () => keywordInput.value && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          shape="circle"
-                          title="清空搜索"
-                          onClick={clearKeyword}
-                        >
-                          <Icon class="ui-text-muted text-base" name={I.CLOSE} aria-hidden="true" />
-                        </Button>
-                      ),
-                    }}
-                  </Input>
-                )}
+                {!isMobile.value && trail()}
 
-                {searchExpanded.value && (
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    class="shrink-0"
-                    onClick={collapseSearch}
-                  >
-                    取消
-                  </Button>
-                )}
-
-                {!searchExpanded.value && (
-                  <Tooltip content="搜索">
-                    <Button
-                      aria-label="搜索"
-                      variant="ghost"
-                      shape="circle"
-                      class="shrink-0"
-                      onClick={expandSearch}
+                <div
+                  class={[
+                    'ml-auto flex min-w-0 items-center gap-2',
+                    searchExpanded.value ? 'flex-1' : 'shrink-0',
+                  ]}
+                >
+                  {showSearchBox.value && (
+                    <Input
+                      ref={searchInputRef}
+                      size="md"
+                      shape="pill"
+                      class={[
+                        'min-w-0',
+                        isMobile.value ? 'flex-1' : 'w-sm max-w-[60vw]',
+                      ]}
+                      value={keywordInput.value}
+                      type="text"
+                      placeholder={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
+                      aria-label={props.onPickFile ? '搜索文件或目录' : '搜索目录'}
+                      onInput={e => keywordInput.value = (e.target as HTMLInputElement).value}
+                      onKeyup={(e: KeyboardEvent) => {
+                        if (!props.active || e.key !== 'Enter')
+                          return
+                        keyword.value = keywordInput.value
+                        if (props.keyword)
+                          props.keyword.value = keywordInput.value
+                      }}
                     >
-                      <Icon class="text-xl" name={I.SEARCH} />
-                    </Button>
-                  </Tooltip>
-                )}
-
-                {showActions.value && (
-                  isMobile.value
-                    ? (
-                        <Tooltip content="更多操作">
+                      {{
+                        prefix: () => <Icon class="ui-text-muted text-xl" name={I.SEARCH} aria-hidden="true" />,
+                        suffix: () => keywordInput.value && (
                           <Button
-                            aria-label="更多操作"
-                            aria-haspopup="dialog"
                             variant="ghost"
+                            size="xs"
                             shape="circle"
-                            class="shrink-0"
-                            onClick={openTools}
+                            title="清空搜索"
+                            onClick={clearKeyword}
                           >
-                            <Icon class="text-xl" name={I.MORE} />
+                            <Icon class="ui-text-muted text-base" name={I.CLOSE} aria-hidden="true" />
                           </Button>
-                        </Tooltip>
-                      )
-                    : (
-                        <div key={menus.value} class="ui-z-elevated relative flex shrink-0 items-center gap-2">
-                          <FileNewFolderButton variant="ghost" onClick={handleNewFolder} />
-                          <FileSortSelector
-                            variant="ghost"
-                            asc={explorer.asc.value || 0}
-                            fc_mix={explorer.fcMix.value || 0}
-                            order={explorer.order.value || 'user_ptime'}
-                            onSort={handleSort}
-                          />
-                          <FileViewType
-                            variant="ghost"
-                            value={viewType.value}
-                            onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
-                          />
-                        </div>
-                      )
-                )}
+                        ),
+                      }}
+                    </Input>
+                  )}
+
+                  {searchExpanded.value && (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      class="shrink-0"
+                      onClick={collapseSearch}
+                    >
+                      取消
+                    </Button>
+                  )}
+
+                  {!searchExpanded.value && (
+                    <Tooltip content="搜索">
+                      <Button
+                        aria-label="搜索"
+                        variant="ghost"
+                        shape="circle"
+                        class="shrink-0"
+                        onClick={expandSearch}
+                      >
+                        <Icon class="text-xl" name={I.SEARCH} />
+                      </Button>
+                    </Tooltip>
+                  )}
+
+                  {showActions.value && (
+                    isMobile.value
+                      ? (
+                          <Tooltip content="更多操作">
+                            <Button
+                              aria-label="更多操作"
+                              aria-haspopup="dialog"
+                              variant="ghost"
+                              shape="circle"
+                              class="shrink-0"
+                              onClick={openTools}
+                            >
+                              <Icon class="text-xl" name={I.MORE} />
+                            </Button>
+                          </Tooltip>
+                        )
+                      : (
+                          <div key={menus.value} class="ui-z-elevated relative flex shrink-0 items-center gap-2">
+                            <FileNewFolderButton variant="ghost" onClick={handleNewFolder} />
+                            <FileSortSelector
+                              variant="ghost"
+                              asc={explorer.asc.value || 0}
+                              fc_mix={explorer.fcMix.value || 0}
+                              order={explorer.order.value || 'user_ptime'}
+                              onSort={handleSort}
+                            />
+                            <FileViewType
+                              variant="ghost"
+                              value={viewType.value}
+                              onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
+                            />
+                          </div>
+                        )
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          {isMobile.value && trail()}
-        </DialogHeader>
-
-        <FileBrowserLocations
-          class="ui-z-raised hidden overflow-y-auto sm:sticky sm:top-[calc(var(--ui-dialog-handle-size)+3.75rem)] sm:col-start-1 sm:row-start-2 sm:block sm:h-full"
-          activeCid={keyword.value ? '' : nav.cid.value}
-          groups={props.locations.groups.value}
-          avatars={avatars.value}
-          variant="rail"
-          onOpen={handleClickLocation}
-          onRetry={key => void props.locations.retry(key)}
-        />
-        <FileList
-          active={props.active}
-          items={explorer.items.value}
-          getScrollElement={getScrollElement}
-          viewType={viewType.value}
-          class="
-            file-browser__list
-            min-h-0! min-w-0
-            data-[view-type=card]:gap-3!
-            data-[view-type=card]:px-7
-            sm:col-start-2
-            sm:row-start-2
-            [&>[data-file-list-empty]]:items-center
-            [&>[data-file-list-empty]]:pt-0
-            [&>[role=list]]:pt-4
-            [&>[role=list]]:pb-48
-            lg:[&>[role=list]]:pb-36
-          "
-          loading={explorer.loading.value}
-          refreshing={explorer.refreshing.value}
-          infinite={!paginated.value}
-          hasMore={explorer.hasMore.value}
-          loadingMore={explorer.loadingMore.value}
-          loadMoreError={explorer.moreError.value}
-          onLoadMore={explorer.loadMore}
-          error={explorer.error.value ?? null}
-          empty={!explorer.loading.value && explorer.items.value.length === 0}
-        >
-          {{
-            error: props.onPickFile
-              ? ({ error }: { error: Error | string }) => (
-                  <div class="flex max-w-full flex-col items-center gap-3">
-                    <StatusFeedback status="error" size="sm" message="文件列表加载失败，请重试。" />
-                    <Button size="sm" color="primary" variant="solid" disabled={!props.active || explorer.loading.value || explorer.refreshing.value} onClick={() => props.active && void explorer.refresh()}>
-                      重试
-                    </Button>
-                    <details class="ui-text-muted max-w-full text-xs">
-                      <summary class="cursor-pointer text-center">技术详情</summary>
-                      <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-(--ui-surface-subtle-bg) p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
-                    </details>
-                  </div>
-                )
-              : undefined,
-            item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
-              <FileItem
-                class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
-                aria-disabled={disabledFile(item) || undefined}
-                aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
-                key={getFilesItemId(item)}
-                data={item}
-                keyword={keyword.value}
-                index={index}
-                setsize={explorer.items.value.length}
-                pathSelect={true}
-                disabled={disabledFile(item)}
-                viewType={viewType.value}
-                cid={source.cid.value}
-                order={explorer.order.value}
-                asc={explorer.asc.value}
-                onClick={() => handleClickItem(item)}
-                onRename={props.active && !props.onPickFile ? handleRename : undefined}
-                onContextmenu={(e: MouseEvent) => {
-                  if (!disabledFile(item))
-                    handleContextmenu(item, e)
-                }}
-                menuOpen={contextmenuShow.value && contextmenuItem.value === item}
-                onMore={disabledFile(item) ? undefined : position => openMenu(item, position)}
-              >
-                {{
-                  thumbnail: (thumbnailProps: ThumbnailProps) => (
-                    <FileItemThumbnail {...thumbnailProps} />
-                  ),
-                }}
-              </FileItem>
-            ),
-            overlay: () => (
-              <ActionMenu
-                aria-label="文件操作"
-                groups={contextmenuActions.value}
-                open={contextmenuShow.value}
-                position={contextmenuPosition.value}
-                onUpdate:open={open => contextmenuShow.value = open}
-              />
-            ),
-          }}
-        </FileList>
+            {isMobile.value && trail()}
+          </DialogHeader>
+          <FileList
+            active={props.active}
+            items={explorer.items.value}
+            getScrollElement={getScrollElement}
+            viewType={viewType.value}
+            class="
+              file-browser__list
+              min-h-0! min-w-0 flex-1
+              data-[view-type=card]:gap-3!
+              data-[view-type=card]:px-7
+              [&>[data-file-list-empty]]:items-center
+              [&>[data-file-list-empty]]:pt-0
+              [&>[role=list]]:pt-4
+              [&>[role=list]]:pb-48
+              lg:[&>[role=list]]:pb-36
+            "
+            loading={explorer.loading.value}
+            refreshing={explorer.refreshing.value}
+            infinite={!paginated.value}
+            hasMore={explorer.hasMore.value}
+            loadingMore={explorer.loadingMore.value}
+            loadMoreError={explorer.moreError.value}
+            onLoadMore={explorer.loadMore}
+            error={explorer.error.value ?? null}
+            empty={!explorer.loading.value && explorer.items.value.length === 0}
+          >
+            {{
+              error: props.onPickFile
+                ? ({ error }: { error: Error | string }) => (
+                    <div class="flex max-w-full flex-col items-center gap-3">
+                      <StatusFeedback status="error" size="sm" message="文件列表加载失败，请重试。" />
+                      <Button size="sm" color="primary" variant="solid" disabled={!props.active || explorer.loading.value || explorer.refreshing.value} onClick={() => props.active && void explorer.refresh()}>
+                        重试
+                      </Button>
+                      <details class="ui-text-muted max-w-full text-xs">
+                        <summary class="cursor-pointer text-center">技术详情</summary>
+                        <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-(--ui-surface-subtle-bg) p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
+                      </details>
+                    </div>
+                  )
+                : undefined,
+              item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
+                <FileItem
+                  class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
+                  aria-disabled={disabledFile(item) || undefined}
+                  aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
+                  key={getFilesItemId(item)}
+                  data={item}
+                  keyword={keyword.value}
+                  index={index}
+                  setsize={explorer.items.value.length}
+                  pathSelect={true}
+                  disabled={disabledFile(item)}
+                  viewType={viewType.value}
+                  cid={source.cid.value}
+                  order={explorer.order.value}
+                  asc={explorer.asc.value}
+                  onClick={() => handleClickItem(item)}
+                  onRename={props.active && !props.onPickFile ? handleRename : undefined}
+                  onContextmenu={(e: MouseEvent) => {
+                    if (!disabledFile(item))
+                      handleContextmenu(item, e)
+                  }}
+                  menuOpen={contextmenuShow.value && contextmenuItem.value === item}
+                  onMore={disabledFile(item) ? undefined : position => openMenu(item, position)}
+                >
+                  {{
+                    thumbnail: (thumbnailProps: ThumbnailProps) => (
+                      <FileItemThumbnail {...thumbnailProps} />
+                    ),
+                  }}
+                </FileItem>
+              ),
+              overlay: () => (
+                <ActionMenu
+                  aria-label="文件操作"
+                  groups={contextmenuActions.value}
+                  open={contextmenuShow.value}
+                  position={contextmenuPosition.value}
+                  onUpdate:open={open => contextmenuShow.value = open}
+                />
+              ),
+            }}
+          </FileList>
+        </div>
       </div>
     )
   },

@@ -1,5 +1,5 @@
 import type { FieldRowSlotProps, SelectOption } from '@115master/ui'
-import type { PropType } from 'vue'
+import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type {
   PlayerPreferenceSection,
   PreferenceSection,
@@ -9,7 +9,7 @@ import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
 import { GM_info } from '$'
-import { FieldGroup, FieldRow, Input, Select, Switch } from '@115master/ui'
+import { FieldGroup, FieldRow, Input, scrollbar, Select, Switch } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -141,7 +141,12 @@ const PreferencesContent = defineComponent({
     'loggedOut': () => true,
   },
 
-  setup(props, { emit }) {
+  slots: Object as SlotsType<{
+    sidebarHeader?: () => VNodeChild
+    header?: () => VNodeChild
+  }>,
+
+  setup(props, { emit, slots }) {
     const mode = useDriveListMode()
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
@@ -187,268 +192,279 @@ const PreferencesContent = defineComponent({
 
       return (
         <div class="relative flex flex-col gap-4 sm:min-h-0 sm:flex-1 sm:flex-row sm:gap-0">
-          {/* 桌面端:始终显示左侧菜单,移动端:仅在 menu 层级显示 */}
-          <nav
-            aria-label="偏好设置分类"
-            class={[
-              'flex shrink-0 flex-col gap-1 sm:min-h-0 sm:w-44 sm:overflow-y-auto sm:px-3 sm:py-5',
-              showMenu
-                ? 'w-full'
-                : 'hidden sm:flex',
-            ]}
-          >
-            {PREFERENCE_SECTIONS.map(section => (
-              <div key={section.id} class="flex flex-col gap-1">
-                <button
-                  type="button"
-                  class={[
-                    'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
-                    display.value === section.id
-                      ? section.id === 'player' && isDesktop.value
-                        ? 'text-base-content hover:bg-base-content/5 font-medium'
-                        : 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
-                      : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
-                  ]}
-                  aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
-                  aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
-                  onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
-                >
-                  <Icon name={ICONS[section.id]} class="text-base" />
-                  <span>{section.label}</span>
-                  <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
-                </button>
-
-                {section.id === 'player' && display.value === 'player' && isDesktop.value && (
-                  <div class="ml-5 flex flex-col gap-1 pl-3">
-                    {PLAYER_PREFERENCE_SECTIONS.map(child => (
-                      <button
-                        key={child.id}
-                        type="button"
-                        class={[
-                          'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
-                          props.section?.[0] === 'player' && props.section[1] === child.id
-                            ? 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
-                            : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
-                        ]}
-                        aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}
-                        onClick={() => pick(child.target)}
-                      >
-                        {child.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </nav>
-
-          {/* 移动端 menu 层级不可见、section 层级显示;桌面端反之 */}
           <div
             class={[
-              'flex-1 sm:min-h-0',
-              display.value === 'player'
-                ? 'sm:overflow-hidden'
-                : 'sm:mr-2 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',
-              showMenu ? 'hidden sm:block' : 'block',
+              'sm:app-dialog-sider sm:flex sm:min-h-0 sm:w-44 sm:shrink-0 sm:flex-col',
+              showMenu ? 'w-full' : 'hidden',
             ]}
           >
-            {display.value === 'display' && (
-              <div class="flex flex-col gap-7">
-                <FieldGroup title="显示" label="显示与浏览">
-                  <FieldRow label="主题">
-                    {({ id }: FieldRowSlotProps) => (
-                      <span class="w-40 max-w-3/5 shrink-0">
-                        <ThemeToggle id={id} />
-                      </span>
-                    )}
-                  </FieldRow>
-                  <FieldRow label="动画">
-                    {({ id }: FieldRowSlotProps) => (
-                      <span class="w-40 max-w-3/5 shrink-0">
-                        <MotionPreferenceSelect id={id} />
-                      </span>
-                    )}
-                  </FieldRow>
-                </FieldGroup>
-                <FieldGroup title="文件浏览" label="文件浏览">
-                  <FieldRow label="加载方式" htmlFor="drive-list-load-mode">
-                    {({ id }: FieldRowSlotProps) => (
-                      <Select<DriveListMode>
-                        id={id}
-                        aria-label="加载方式"
-                        size="sm"
-                        class="w-40 max-w-3/5 shrink-0"
-                        options={DRIVE_LIST_MODE_OPTIONS}
-                        modelValue={mode.value}
-                        onUpdate:modelValue={value => mode.value = value}
-                      />
-                    )}
-                  </FieldRow>
-                  {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
-                </FieldGroup>
-                <FieldGroup title="官方文件浏览" label="官方文件浏览">
-                  {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
-                </FieldGroup>
-                <FieldGroup title="播放页" label="播放页">
-                  {renderBrowsingRows(PLAYER_BROWSING_ROWS)}
-                </FieldGroup>
-              </div>
-            )}
-
-            {display.value === 'search' && (
-              <div class="flex flex-col gap-7">
-                <FieldGroup title="搜索历史" label="搜索历史">
-                  <FieldRow label="保留条数" htmlFor="search-history-limit">
-                    {{
-                      labelAddon: () => (
-                        <PreferenceHelp
-                          title="搜索历史帮助"
-                          text="设为 0 不保留搜索历史。减少条数会删除较早的记录。"
-                        />
-                      ),
-                      default: ({ id }: FieldRowSlotProps) => (
-                        <Input
-                          id={id}
-                          type="number"
-                          min="0"
-                          max={Number.MAX_SAFE_INTEGER}
-                          step="1"
-                          size="sm"
-                          class="w-24 shrink-0"
-                          value={search.limit.value}
-                          onChange={(event) => {
-                            const input = event.target as HTMLInputElement
-                            if (input.value !== '' && input.validity.valid)
-                              search.limit.value = input.valueAsNumber
-                            input.value = String(search.limit.value)
-                          }}
-                        />
-                      ),
-                    }}
-                  </FieldRow>
-                </FieldGroup>
-              </div>
-            )}
-
-            {display.value === 'cache' && <CachePreferences />}
-
-            {display.value === 'account' && (
-              <AccountPreferences onLoggedOut={() => emit('loggedOut')} />
-            )}
-
-            {display.value === 'player' && props.section?.length === 1 && !isDesktop.value && (
-              <nav aria-label="播放器偏好分类" class="flex flex-col gap-1">
-                {PLAYER_PREFERENCE_SECTIONS.map(section => (
+            {slots.sidebarHeader?.()}
+            <nav
+              aria-label="偏好设置分类"
+              class={[
+                ...scrollbar('sm'),
+                'flex flex-col gap-1 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:px-3 sm:pt-5 sm:pb-4',
+              ]}
+            >
+              {PREFERENCE_SECTIONS.map(section => (
+                <div key={section.id} class="flex flex-col gap-1">
                   <button
-                    key={section.id}
                     type="button"
-                    class="text-base-content hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]"
-                    onClick={() => pick(section.target)}
+                    class={[
+                      'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                      display.value === section.id
+                        ? section.id === 'player' && isDesktop.value
+                          ? 'text-base-content hover:bg-base-content/5 font-medium'
+                          : 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
+                        : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                    ]}
+                    aria-expanded={section.id === 'player' ? display.value === 'player' && isDesktop.value : undefined}
+                    aria-current={display.value === section.id && section.id !== 'player' ? 'page' : undefined}
+                    onClick={() => pick(isDesktop.value ? (section.desktop ?? section.target) : section.target)}
                   >
-                    <Icon name={PLAYER_ICONS[section.id]} class="text-base" />
+                    <Icon name={ICONS[section.id]} class="text-base" />
                     <span>{section.label}</span>
-                    <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base" />
+                    <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base sm:hidden" />
                   </button>
-                ))}
-              </nav>
-            )}
 
-            {display.value === 'player' && (props.section?.length !== 1 || isDesktop.value) && (
-              <PlayerPreferences
-                tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
-              />
-            )}
+                  {section.id === 'player' && display.value === 'player' && isDesktop.value && (
+                    <div class="ml-5 flex flex-col gap-1 pl-3">
+                      {PLAYER_PREFERENCE_SECTIONS.map(child => (
+                        <button
+                          key={child.id}
+                          type="button"
+                          class={[
+                            'cursor-pointer rounded-lg px-3 py-1.5 text-left text-sm transition-colors ease-[var(--ui-ease-standard)]',
+                            props.section?.[0] === 'player' && props.section[1] === child.id
+                              ? 'bg-base-content/10 hover:bg-base-content/15 text-base-content font-medium'
+                              : 'text-base-content/60 hover:bg-base-content/5 hover:text-base-content',
+                          ]}
+                          aria-current={props.section?.[0] === 'player' && props.section[1] === child.id ? 'page' : undefined}
+                          onClick={() => pick(child.target)}
+                        >
+                          {child.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </nav>
+          </div>
 
-            {display.value === 'about' && (
-              <div class="flex flex-col gap-7">
-                <FieldGroup title="应用" label="应用信息">
-                  <FieldRow label={GM_info.script.name} htmlFor={false}>
-                    {() => (
-                      <span class="ui-text-muted shrink-0 text-xs tabular-nums">
-                        v
-                        {PKG.version}
-                      </span>
-                    )}
-                  </FieldRow>
-                </FieldGroup>
-                <FieldGroup title="调试" label="调试">
-                  <FieldRow label="调试模式" htmlFor="debug-mode">
-                    {{
-                      labelAddon: () => (
-                        <PreferenceHelp
-                          title="调试模式帮助"
-                          text="开启后在文件列表显示番号提取结果，并在播放器进度条下方显示预览图采样状态。"
-                        />
-                      ),
-                      default: ({ id }: FieldRowSlotProps) => (
-                        <Switch
-                          id={id}
-                          size="sm"
-                          modelValue={debugMode.value}
-                          onUpdate:modelValue={value => debugMode.value = value}
-                        />
-                      ),
-                    }}
-                  </FieldRow>
-                </FieldGroup>
-                <FieldGroup title="播放内核" label="播放内核" as="dl">
-                  <FieldRow label="Native" class="flex-wrap">
-                    {() => (
-                      <span class="ui-text-muted block text-right text-xs">
-                        浏览器内置
-                      </span>
-                    )}
-                  </FieldRow>
-                  {playerCoreMetadata.map(core => (
-                    <FieldRow key={core.name} label={core.name} class="flex-wrap">
-                      {() => (
-                        <div class="ui-text-muted max-w-full text-right text-xs">
-                          <div class="break-all tabular-nums">
-                            v
-                            {core.version}
-                          </div>
-                          <div class="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-1">
-                            <span>{core.upstream ? '上游提交' : 'Commit'}</span>
-                            {core.commitUrl
-                              ? (
-                                  <a
-                                    class="link font-mono"
-                                    href={core.commitUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    aria-label={`${core.name} ${core.upstream ? '上游提交' : 'Commit'} ${core.commit.slice(0, 7)}`}
-                                  >
-                                    {core.commit.slice(0, 7)}
-                                  </a>
-                                )
-                              : <code>{core.commit.slice(0, 7)}</code>}
-                          </div>
-                          {core.patched && <div class="mt-1">含本地补丁</div>}
-                        </div>
+          <div
+            class={[
+              'min-w-0 flex-1 flex-col sm:flex sm:min-h-0',
+              showMenu ? 'hidden' : 'flex',
+            ]}
+          >
+            {slots.header?.()}
+            <div
+              class={[
+                'flex-1 sm:min-h-0',
+                display.value === 'player'
+                  ? 'sm:overflow-hidden'
+                  : 'sm:mr-2 sm:overflow-y-auto sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',
+              ]}
+            >
+              {display.value === 'display' && (
+                <div class="flex flex-col gap-7">
+                  <FieldGroup title="显示" label="显示与浏览">
+                    <FieldRow label="主题">
+                      {({ id }: FieldRowSlotProps) => (
+                        <span class="w-40 max-w-3/5 shrink-0">
+                          <ThemeToggle id={id} />
+                        </span>
                       )}
                     </FieldRow>
-                  ))}
-                </FieldGroup>
-                <FieldGroup title="相关链接" label="相关链接">
-                  {ABOUT_LINKS.map(item => (
-                    <a
-                      key={item.title}
-                      class="ui-field-action"
-                      href={item.href}
-                      target="_blank"
-                      rel={'rel' in item ? item.rel : undefined}
-                      title={item.title}
+                    <FieldRow label="动画">
+                      {({ id }: FieldRowSlotProps) => (
+                        <span class="w-40 max-w-3/5 shrink-0">
+                          <MotionPreferenceSelect id={id} />
+                        </span>
+                      )}
+                    </FieldRow>
+                  </FieldGroup>
+                  <FieldGroup title="文件浏览" label="文件浏览">
+                    <FieldRow label="加载方式" htmlFor="drive-list-load-mode">
+                      {({ id }: FieldRowSlotProps) => (
+                        <Select<DriveListMode>
+                          id={id}
+                          aria-label="加载方式"
+                          size="sm"
+                          class="w-40 max-w-3/5 shrink-0"
+                          options={DRIVE_LIST_MODE_OPTIONS}
+                          modelValue={mode.value}
+                          onUpdate:modelValue={value => mode.value = value}
+                        />
+                      )}
+                    </FieldRow>
+                    {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
+                  </FieldGroup>
+                  <FieldGroup title="官方文件浏览" label="官方文件浏览">
+                    {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
+                  </FieldGroup>
+                  <FieldGroup title="播放页" label="播放页">
+                    {renderBrowsingRows(PLAYER_BROWSING_ROWS)}
+                  </FieldGroup>
+                </div>
+              )}
+
+              {display.value === 'search' && (
+                <div class="flex flex-col gap-7">
+                  <FieldGroup title="搜索历史" label="搜索历史">
+                    <FieldRow label="保留条数" htmlFor="search-history-limit">
+                      {{
+                        labelAddon: () => (
+                          <PreferenceHelp
+                            title="搜索历史帮助"
+                            text="设为 0 不保留搜索历史。减少条数会删除较早的记录。"
+                          />
+                        ),
+                        default: ({ id }: FieldRowSlotProps) => (
+                          <Input
+                            id={id}
+                            type="number"
+                            min="0"
+                            max={Number.MAX_SAFE_INTEGER}
+                            step="1"
+                            size="sm"
+                            class="w-24 shrink-0"
+                            value={search.limit.value}
+                            onChange={(event) => {
+                              const input = event.target as HTMLInputElement
+                              if (input.value !== '' && input.validity.valid)
+                                search.limit.value = input.valueAsNumber
+                              input.value = String(search.limit.value)
+                            }}
+                          />
+                        ),
+                      }}
+                    </FieldRow>
+                  </FieldGroup>
+                </div>
+              )}
+
+              {display.value === 'cache' && <CachePreferences />}
+
+              {display.value === 'account' && (
+                <AccountPreferences onLoggedOut={() => emit('loggedOut')} />
+              )}
+
+              {display.value === 'player' && props.section?.length === 1 && !isDesktop.value && (
+                <nav aria-label="播放器偏好分类" class="flex flex-col gap-1">
+                  {PLAYER_PREFERENCE_SECTIONS.map(section => (
+                    <button
+                      key={section.id}
+                      type="button"
+                      class="text-base-content hover:bg-base-content/5 flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ease-[var(--ui-ease-standard)]"
+                      onClick={() => pick(section.target)}
                     >
-                      <span class="flex items-center gap-2">
-                        <Icon name={item.icon} class="text-base" aria-hidden="true" />
-                        <span>{item.title}</span>
-                      </span>
-                      <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
-                    </a>
+                      <Icon name={PLAYER_ICONS[section.id]} class="text-base" />
+                      <span>{section.label}</span>
+                      <Icon name={I.RIGHT} class="text-base-content/40 ml-auto text-base" />
+                    </button>
                   ))}
-                </FieldGroup>
-              </div>
-            )}
+                </nav>
+              )}
+
+              {display.value === 'player' && (props.section?.length !== 1 || isDesktop.value) && (
+                <PlayerPreferences
+                  tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
+                />
+              )}
+
+              {display.value === 'about' && (
+                <div class="flex flex-col gap-7">
+                  <FieldGroup title="应用" label="应用信息">
+                    <FieldRow label={GM_info.script.name} htmlFor={false}>
+                      {() => (
+                        <span class="ui-text-muted shrink-0 text-xs tabular-nums">
+                          v
+                          {PKG.version}
+                        </span>
+                      )}
+                    </FieldRow>
+                  </FieldGroup>
+                  <FieldGroup title="调试" label="调试">
+                    <FieldRow label="调试模式" htmlFor="debug-mode">
+                      {{
+                        labelAddon: () => (
+                          <PreferenceHelp
+                            title="调试模式帮助"
+                            text="开启后在文件列表显示番号提取结果，并在播放器进度条下方显示预览图采样状态。"
+                          />
+                        ),
+                        default: ({ id }: FieldRowSlotProps) => (
+                          <Switch
+                            id={id}
+                            size="sm"
+                            modelValue={debugMode.value}
+                            onUpdate:modelValue={value => debugMode.value = value}
+                          />
+                        ),
+                      }}
+                    </FieldRow>
+                  </FieldGroup>
+                  <FieldGroup title="播放内核" label="播放内核" as="dl">
+                    <FieldRow label="Native" class="flex-wrap">
+                      {() => (
+                        <span class="ui-text-muted block text-right text-xs">
+                          浏览器内置
+                        </span>
+                      )}
+                    </FieldRow>
+                    {playerCoreMetadata.map(core => (
+                      <FieldRow key={core.name} label={core.name} class="flex-wrap">
+                        {() => (
+                          <div class="ui-text-muted max-w-full text-right text-xs">
+                            <div class="break-all tabular-nums">
+                              v
+                              {core.version}
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-1">
+                              <span>{core.upstream ? '上游提交' : 'Commit'}</span>
+                              {core.commitUrl
+                                ? (
+                                    <a
+                                      class="link font-mono"
+                                      href={core.commitUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`${core.name} ${core.upstream ? '上游提交' : 'Commit'} ${core.commit.slice(0, 7)}`}
+                                    >
+                                      {core.commit.slice(0, 7)}
+                                    </a>
+                                  )
+                                : <code>{core.commit.slice(0, 7)}</code>}
+                            </div>
+                            {core.patched && <div class="mt-1">含本地补丁</div>}
+                          </div>
+                        )}
+                      </FieldRow>
+                    ))}
+                  </FieldGroup>
+                  <FieldGroup title="相关链接" label="相关链接">
+                    {ABOUT_LINKS.map(item => (
+                      <a
+                        key={item.title}
+                        class="ui-field-action"
+                        href={item.href}
+                        target="_blank"
+                        rel={'rel' in item ? item.rel : undefined}
+                        title={item.title}
+                      >
+                        <span class="flex items-center gap-2">
+                          <Icon name={item.icon} class="text-base" aria-hidden="true" />
+                          <span>{item.title}</span>
+                        </span>
+                        <Icon name={I.RIGHT} class="ui-text-muted text-base" aria-hidden="true" />
+                      </a>
+                    ))}
+                  </FieldGroup>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )

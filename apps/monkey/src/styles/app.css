@@ -39,6 +39,15 @@
   --ui-field-border-hover: transparent;
 }
 
+@utility app-dialog-sider {
+  margin-block: calc(var(--spacing) * 2);
+  margin-inline-start: calc(var(--spacing) * 2);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: var(--border) solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  background-color: var(--ui-surface-subtle-bg);
+}
+
 @utility app-field-choice {
   background-color: var(--ui-field-surface);
 
@@ -177,7 +186,7 @@
 
   @media (width >= 40rem) {
     .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
-      left: 13rem;
+      left: 13.5rem;
     }
 
     .app-preferences-dialog {
@@ -192,7 +201,7 @@
 
     .app-preferences-dialog .ui-navigation-stack__page {
       block-size: 100%;
-      /* 桌面头部独立占行，留白与滚动交给下方各分栏。 */
+      /* 桌面布局由各分栏管理留白和滚动。 */
       padding: 0 !important;
     }
   }

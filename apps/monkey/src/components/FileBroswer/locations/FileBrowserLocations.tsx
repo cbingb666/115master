@@ -176,10 +176,10 @@ const FileBrowserLocations = defineComponent({
         <nav
           aria-label="位置"
           class={[
-            'shrink-0 px-3 py-4',
+            'shrink-0 px-3',
             props.variant === 'sheet'
-              ? 'w-full bg-transparent pb-[max(1rem,env(safe-area-inset-bottom))]'
-              : 'border-base-content/10 w-52 border-r bg-(--ui-surface-subtle-bg)',
+              ? 'w-full bg-transparent py-4 pb-[max(1rem,env(safe-area-inset-bottom))]'
+              : 'w-full bg-transparent pt-2 pb-4',
           ]}
           data-file-browser-locations={props.variant}
         >

@@ -59,26 +59,31 @@ export const PreferencesDialog = defineComponent({
         onDismiss={closePreferencesDialog}
       >
         <div class="relative flex min-h-0 flex-col sm:h-full">
-          <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 hidden w-44 bg-(--ui-surface-subtle-bg) sm:block" />
-          {desktop.value && (
-            <header class="relative flex h-16 shrink-0 items-center justify-between gap-6 px-6">
-              <h2 class="text-base-content w-38 shrink-0 text-base font-semibold">偏好设置</h2>
-              {showShortcutSearch.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
-              <Button
-                variant="ghost"
-                shape="circle"
-                size="sm"
-                aria-label="关闭偏好设置"
-                onClick={closePreferencesDialog}
-              >
-                <Icon name={I.CLOSE} class="size-5" aria-hidden="true" />
-              </Button>
-            </header>
-          )}
           <PreferencesContent
             section={state.section.value}
             onUpdate:section={selectPreferenceSection}
             onLoggedOut={closePreferencesDialog}
+            v-slots={desktop.value
+              ? {
+                  sidebarHeader: () => (
+                    <h2 class="text-base-content flex h-12 shrink-0 items-center px-6 text-base font-semibold">偏好设置</h2>
+                  ),
+                  header: () => (
+                    <header class="relative flex h-16 shrink-0 items-center justify-end gap-4 px-6">
+                      {showShortcutSearch.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
+                      <Button
+                        variant="ghost"
+                        shape="circle"
+                        size="sm"
+                        aria-label="关闭偏好设置"
+                        onClick={closePreferencesDialog}
+                      >
+                        <Icon name={I.CLOSE} class="size-5" aria-hidden="true" />
+                      </Button>
+                    </header>
+                  ),
+                }
+              : {}}
           />
         </div>
       </NavigationStack>
