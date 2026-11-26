@@ -61,14 +61,63 @@ it('keeps unknown counts distinct from zero and does not treat missing paths as 
   expect(host.querySelector('[aria-label="复制完整路径"]')).toBeNull()
 })
 
-it('shows folder loading immediately and exposes retry after an error', () => {
+function rowValueCell(host: HTMLElement, label: string) {
+  const dt = Array.from(host.querySelectorAll('dl dt')).find(node => node.textContent === label)
+  return dt?.nextElementSibling as HTMLElement | null
+}
+
+it('shows folder loading skeletons immediately and exposes retry after an error', () => {
   const pending = mount({ item: { id: '2', n: '旅行', fc: 0 }, state: { loading: true } })
-  expect(pending.textContent).toContain('正在读取文件夹信息与统计…')
+  expect(pending.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+  const status = pending.querySelector('[role="status"].sr-only')
+  expect(status?.textContent).toBe('正在读取文件夹信息与统计…')
+  expect(pending.querySelector('[data-app-file-info-field="名称"]')?.textContent).toBe('旅行')
+  expect(pending.querySelector('[data-app-file-info-field="类型"]')?.textContent).toBe('文件夹')
+  expect(pending.querySelector('[data-app-file-info-field="文件夹 ID"]')?.textContent).toBe('2')
+  for (const label of ['大小', '所在位置', '完整路径', '文件数', '文件夹数', '创建时间', '修改时间', '上次打开时间', '提取码']) {
+    const skeleton = rowValueCell(pending, label)?.querySelector('[data-ui-skeleton]')
+    expect(skeleton?.getAttribute('data-shape')).toBe('line')
+    expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+  }
+  expect(pending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(9)
+  expect(pending.querySelector('[aria-label="复制完整路径"]')).toBeNull()
+  expect(pending.querySelector('[aria-label="复制提取码"]')).toBeNull()
+  expect(pending.textContent).not.toContain('SHA1')
   const retry = vi.fn()
   const host = mount({ item, state: { loading: false, error: '文件不存在' }, onRetry: retry })
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
   expect(host.textContent).toContain('文件不存在')
   host.querySelector<HTMLButtonElement>('[aria-label="重试读取信息"]')!.click()
   expect(retry).toHaveBeenCalledOnce()
+})
+
+it('shows file primary loading skeletons matching ordinary, video, and image rows', () => {
+  const ordinary = mount({ item, state: { loading: true } })
+  expect(ordinary.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+  expect(ordinary.querySelector('[role="status"].sr-only')?.textContent).toBe('正在读取文件信息…')
+  expect(ordinary.querySelector('[data-app-file-info-field="名称"]')?.textContent).toBe('旅行.txt')
+  expect(ordinary.querySelector('[data-app-file-info-field="类型"]')?.textContent).toBe('TXT 文件')
+  expect(ordinary.querySelector('[data-app-file-info-field="文件 ID"]')?.textContent).toBe('9007199254740993')
+  for (const label of ['大小', '所在位置', '完整路径', '创建时间', '修改时间', '上次打开时间', '提取码', 'SHA1']) {
+    const skeleton = rowValueCell(ordinary, label)?.querySelector('[data-ui-skeleton]')
+    expect(skeleton?.getAttribute('data-shape')).toBe('line')
+    expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+  }
+  expect(ordinary.querySelectorAll('[data-ui-skeleton]')).toHaveLength(8)
+  expect(ordinary.querySelector('[aria-label="复制完整路径"]')).toBeNull()
+  expect(ordinary.querySelector('[aria-label="复制提取码"]')).toBeNull()
+  expect(ordinary.querySelector('[aria-label="复制 SHA1"]')).toBeNull()
+  expect(ordinary.textContent).not.toContain('像素尺寸')
+  expect(ordinary.textContent).not.toContain('视频时长')
+
+  const videoPending = mount({ item: { id: '3', n: '旅行.mp4', fc: 1, ico: 'mp4', iv: 1 }, state: { loading: true, video: { loading: false } } })
+  expect(rowValueCell(videoPending, '视频时长')?.querySelector('[data-ui-skeleton]')).not.toBeNull()
+  expect(rowValueCell(videoPending, '分辨率')?.querySelector('[data-ui-skeleton]')).not.toBeNull()
+  expect(videoPending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(10)
+
+  const imagePending = mount({ item: { id: '4', n: '照片.jpg', fc: 1, ico: 'jpg' }, state: { loading: true, image: { loading: false } } })
+  expect(rowValueCell(imagePending, '像素尺寸')?.querySelector('[data-ui-skeleton]')).not.toBeNull()
+  expect(imagePending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(9)
 })
 
 it('reports clipboard failure without closing the information', async () => {
@@ -101,15 +150,57 @@ it.each([
   expect(host.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('未知')
 })
 
-it('keeps basic attributes visible during video loading and retryable failure', () => {
+it('keeps basic attributes visible with inline skeletons during video loading and retryable failure', () => {
   const pending = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: true } } })
-  expect(pending.textContent).toContain('正在读取视频信息…')
+  expect(pending.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+  expect(pending.querySelector('[role="status"].sr-only')?.textContent).toBe('正在读取视频信息…')
   expect(pending.textContent).toContain('旅行.txt')
+  expect(pending.textContent).not.toContain('读取中…')
+  for (const label of ['视频时长', '分辨率']) {
+    const skeleton = rowValueCell(pending, label)?.querySelector('[data-ui-skeleton]')
+    expect(skeleton?.getAttribute('data-shape')).toBe('line')
+    expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+  }
+  expect(pending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(2)
+
+  const resolved = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: false, data: { play_long: 90, width: 1920, height: 1080 } } } })
+  expect(resolved.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(resolved.querySelector('[data-app-file-info-field="视频时长"]')?.textContent).toBe('01:30')
+  expect(resolved.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('1920 × 1080')
+
   const retry = vi.fn()
   const failed = mount({ item, state: { loading: false, data: { file_category: 1 }, video: { loading: false, error: '视频信息暂时不可用' } }, onRetryVideo: retry })
+  expect(failed.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
   expect(failed.textContent).toContain('旅行.txt')
   expect(failed.textContent).toContain('视频信息暂时不可用')
   failed.querySelector<HTMLButtonElement>('[aria-label="重试读取视频信息"]')!.click()
+  expect(retry).toHaveBeenCalledOnce()
+})
+
+it('shows inline skeleton during image loading and resolves to dimensions or retryable error', () => {
+  const imageItem = { id: '4', n: '照片.jpg', fc: 1 as const, ico: 'jpg' }
+  const pending = mount({ item: imageItem, state: { loading: false, data: { file_category: 1, file_size: '2048' }, image: { loading: true } } })
+  expect(pending.querySelector('section')?.getAttribute('aria-busy')).toBe('true')
+  expect(pending.querySelector('[role="status"].sr-only')?.textContent).toBe('正在读取图片信息…')
+  expect(pending.textContent).toContain('照片.jpg')
+  expect(pending.textContent).toContain('2 KB')
+  expect(pending.textContent).not.toContain('读取中…')
+  const skeleton = rowValueCell(pending, '像素尺寸')?.querySelector('[data-ui-skeleton]')
+  expect(skeleton?.getAttribute('data-shape')).toBe('line')
+  expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
+  expect(pending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(1)
+
+  const resolved = mount({ item: imageItem, state: { loading: false, data: { file_category: 1, file_size: '2048' }, image: { loading: false, data: { width: 1920, height: 1080 } } } })
+  expect(resolved.querySelector('section')?.getAttribute('aria-busy')).toBe('false')
+  expect(resolved.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(resolved.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('1920 × 1080 px')
+
+  const retry = vi.fn()
+  const failed = mount({ item: imageItem, state: { loading: false, data: { file_category: 1 }, image: { loading: false, error: '无法读取原图' } }, onRetryImage: retry })
+  expect(failed.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(failed.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  expect(failed.textContent).toContain('无法读取原图')
+  failed.querySelector<HTMLButtonElement>('[aria-label="重试读取图片信息"]')!.click()
   expect(retry).toHaveBeenCalledOnce()
 })
 

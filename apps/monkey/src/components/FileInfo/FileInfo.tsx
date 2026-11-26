@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { FileInfoState, FileInfoTarget } from './types'
-import { Button, Loading, scrollbar } from '@115master/ui'
+import { Button, scrollbar, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, h, ref } from 'vue'
 import { Toast } from '@/components/Toast'
@@ -61,31 +61,74 @@ const FileInfo = defineComponent({
       return value !== undefined && String(value).trim() && Number.isFinite(Number(value)) && Number(value) >= 0 ? String(value) : undefined
     }
 
-    const rows = computed(() => {
+    interface FileInfoRow {
+      label: string
+      value?: string
+      copy?: string
+      skeleton?: string
+    }
+
+    const rows = computed<FileInfoRow[]>(() => {
       const data = props.state.data
       const video = props.state.video
       const duration = count(video?.data?.play_long)
       const width = count(video?.data?.width)
       const height = count(video?.data?.height)
-      const baseRows: { label: string, value?: string, copy?: string }[] = [
+      const baseRows: FileInfoRow[] = [
         { label: '名称', value: name.value, copy: '名称' },
         { label: '类型', value: fileType.value },
       ]
-      if (!data)
-        return baseRows
+      if (!data) {
+        if (!props.state.loading)
+          return baseRows
+        return [
+          ...baseRows,
+          ...(image.value ? [{ label: '像素尺寸', skeleton: 'w-24' }] : []),
+          { label: '大小', skeleton: folder.value ? 'w-24' : 'w-36' },
+          ...(!folder.value && video
+            ? [
+                { label: '视频时长', skeleton: 'w-16' },
+                { label: '分辨率', skeleton: 'w-24' },
+              ]
+            : []),
+          { label: '所在位置', skeleton: 'w-2/5' },
+          { label: '完整路径', skeleton: 'w-4/5' },
+          ...(folder.value
+            ? [
+                { label: '文件数', skeleton: 'w-12' },
+                { label: '文件夹数', skeleton: 'w-10' },
+              ]
+            : []),
+          { label: '创建时间', skeleton: 'w-36' },
+          { label: '修改时间', skeleton: 'w-36' },
+          { label: '上次打开时间', skeleton: 'w-36' },
+          { label: folder.value ? '文件夹 ID' : '文件 ID', value: props.item.id, copy: 'ID' },
+          { label: '提取码', skeleton: 'w-28' },
+          ...(!folder.value ? [{ label: 'SHA1', skeleton: 'w-5/6' }] : []),
+        ]
+      }
       return [
         ...baseRows,
         ...(image.value
           ? [{
               label: '像素尺寸',
-              value: image.value.loading ? '读取中…' : imageSize.value,
+              value: image.value.loading ? undefined : imageSize.value,
+              skeleton: image.value.loading ? 'w-24' : undefined,
             }]
           : []),
         { label: '大小', value: size.value },
         ...(!folder.value && video
           ? [
-              { label: '视频时长', value: video.loading ? '读取中…' : duration === undefined ? undefined : format.durationFromSeconds(Number(duration)) },
-              { label: '分辨率', value: video.loading ? '读取中…' : Number(width) > 0 && Number(height) > 0 ? `${Number(width)} × ${Number(height)}` : undefined },
+              {
+                label: '视频时长',
+                value: video.loading ? undefined : duration === undefined ? undefined : format.durationFromSeconds(Number(duration)),
+                skeleton: video.loading ? 'w-16' : undefined,
+              },
+              {
+                label: '分辨率',
+                value: video.loading ? undefined : Number(width) > 0 && Number(height) > 0 ? `${Number(width)} × ${Number(height)}` : undefined,
+                skeleton: video.loading ? 'w-24' : undefined,
+              },
             ]
           : []),
         { label: '所在位置', value: location.value },
@@ -119,25 +162,34 @@ const FileInfo = defineComponent({
       <>
         {props.closable && <Button class="ui-z-cover absolute top-4 right-4" variant="ghost" shape="circle" size="sm" aria-label="关闭" title="关闭" onClick={() => emit('close')}><Icon name={I.CLOSE} aria-hidden="true" /></Button>}
         <section aria-label="文件属性" aria-busy={props.state.loading || props.state.video?.loading || image.value?.loading} class={[scrollbar('sm'), props.closable && 'scroll-pt-20 scroll-pb-5 px-5 pt-20 pb-5 [--ui-scrollbar-track-inset-end:1.25rem] [--ui-scrollbar-track-inset-start:5rem]', 'h-[min(42rem,80dvh)] min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-y-none']}>
+          {props.state.loading && <span role="status" class="sr-only">{folder.value ? '正在读取文件夹信息与统计…' : '正在读取文件信息…'}</span>}
+          {!folder.value && props.state.video?.loading && <span role="status" class="sr-only">正在读取视频信息…</span>}
+          {image.value?.loading && <span role="status" class="sr-only">正在读取图片信息…</span>}
           <dl class="divide-base-content/10 divide-y text-sm">
             {rows.value.map(row => (
               <div key={row.label} class="group/info grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-3">
                 <dt class="ui-text-muted pt-1">{row.label}</dt>
                 <dd class="min-w-0 py-1 wrap-anywhere">
-                  {row.label === '所在位置' && location.value !== undefined
+                  {row.skeleton
                     ? (
-                        <span data-app-file-info-field={row.label}>
-                          <button type="button" class="link" aria-label={`进入${ALL_FILES_LABEL}`} onClick={() => emit('navigate', '0')}>/</button>
-                          {locationPaths.value.map((path, index) => (
-                            <span key={path.file_id}>
-                              {index > 0 && '/'}
-                              <button type="button" dir="auto" class="link app-file-name-wrap max-w-full text-start" onClick={() => emit('navigate', path.file_id)}>{path.file_name}</button>
-                            </span>
-                          ))}
+                        <span class="flex h-5 items-center">
+                          <Skeleton shape="line" aria-hidden="true" class={['h-3.5 max-w-full', row.skeleton]} />
                         </span>
                       )
-                    : <span data-app-file-info-field={row.label} dir="auto" class="app-file-name-wrap">{row.value ?? '未知'}</span>}
-                  {row.copy && row.value && (
+                    : row.label === '所在位置' && location.value !== undefined
+                      ? (
+                          <span data-app-file-info-field={row.label}>
+                            <button type="button" class="link" aria-label={`进入${ALL_FILES_LABEL}`} onClick={() => emit('navigate', '0')}>/</button>
+                            {locationPaths.value.map((path, index) => (
+                              <span key={path.file_id}>
+                                {index > 0 && '/'}
+                                <button type="button" dir="auto" class="link app-file-name-wrap max-w-full text-start" onClick={() => emit('navigate', path.file_id)}>{path.file_name}</button>
+                              </span>
+                            ))}
+                          </span>
+                        )
+                      : <span data-app-file-info-field={row.label} dir="auto" class="app-file-name-wrap">{row.value ?? '未知'}</span>}
+                  {!row.skeleton && row.copy && row.value && (
                     <Button class="pointer-events-none ml-2 align-middle opacity-0 group-hover/info:pointer-events-auto group-hover/info:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" size="xs" variant="ghost" shape="circle" aria-label={`复制${row.copy}`} onClick={() => copy(row.copy!, row.value!)}>
                       <Icon name={I.COPY} size="sm" class="ui-text-muted" aria-hidden="true" />
                     </Button>
@@ -146,21 +198,18 @@ const FileInfo = defineComponent({
               </div>
             ))}
           </dl>
-          {props.state.loading && <div><Loading variant="text" size="sm" label={folder.value ? '正在读取文件夹信息与统计…' : '正在读取文件信息…'} /></div>}
           {props.state.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{props.state.error}</p>
               <Button size="sm" variant="soft" aria-label="重试读取信息" onClick={() => emit('retry')}>重试</Button>
             </div>
           )}
-          {!folder.value && props.state.video?.loading && <div><Loading variant="text" size="sm" label="正在读取视频信息…" /></div>}
           {!folder.value && props.state.video?.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{props.state.video.error}</p>
               <Button size="sm" variant="soft" aria-label="重试读取视频信息" onClick={() => emit('retryVideo')}>重试视频信息</Button>
             </div>
           )}
-          {image.value?.loading && <div><Loading variant="text" size="sm" label="正在读取图片信息…" /></div>}
           {image.value?.error && (
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{image.value.error}</p>
