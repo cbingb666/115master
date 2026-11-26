@@ -4,7 +4,7 @@ import type { PropType, SlotsType } from 'vue'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
 import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
-import { Button, Empty, Input, Loading, scrollbar, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { Button, Empty, Input, scrollbar, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
@@ -17,6 +17,16 @@ import { parseSubtitlePreview } from './parseSubtitlePreview'
 import { subtitleSourceLabel } from './subtitleSourceLabel'
 import { useSubtitlePreviewContent } from './useSubtitlePreviewContent'
 import './SubtitlePreview.css'
+
+const SKELETON_CUE_ROWS: readonly (readonly string[])[] = [
+  ['w-5/6', 'w-2/3'],
+  ['w-3/4'],
+  ['w-11/12', 'w-1/2'],
+  ['w-4/5', 'w-3/5'],
+  ['w-2/3'],
+  ['w-5/6', 'w-7/12'],
+  ['w-3/4', 'w-2/5'],
+]
 
 export interface SubtitlePreviewHandle {
   captureView: () => { mode: 'cues' | 'raw', scrollTop: number }
@@ -592,8 +602,23 @@ const SubtitlePreview = defineComponent({
         <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value
             ? (
-                <div class="flex h-full min-h-24 items-center justify-center py-8">
-                  <Loading variant="spinner" size="md" layout="stack" tone="primary" label="正在加载字幕…" />
+                <div role="status">
+                  <span class="sr-only">正在加载字幕…</span>
+                  <div class="-mx-4" aria-hidden="true">
+                    {SKELETON_CUE_ROWS.map((lines, index) => (
+                      <div
+                        key={index}
+                        class={['space-y-2 px-4 py-3', index % 2 === 1 && 'bg-base-content/[0.03]']}
+                      >
+                        <Skeleton shape="line" class="h-3 w-36" />
+                        <div class="space-y-1.5">
+                          {lines.map((width, lineIndex) => (
+                            <Skeleton key={lineIndex} shape="line" class={['h-4', width]} />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )
             : error.value

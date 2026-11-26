@@ -773,3 +773,50 @@ it('台词间隔播放时通过 rAF 平滑递减剩余进度并按倍速缩放�
   flushFrame(300)
   expect(remaining()).toBeCloseTo(0.5, 6)
 })
+
+it('加载字幕内容时展示多行时间轴骨架屏并在加载完成后替换为真实台词', async () => {
+  let resolveLoad!: (blob: Blob) => void
+  const load = () => new Promise<Blob>((resolve) => {
+    resolveLoad = resolve
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'loading-test', label: '示例字幕.srt', format: 'srt' }],
+      previewId: 'loading-test',
+      load,
+    }),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const region = host.querySelector<HTMLElement>('[role="region"][aria-label="字幕正文"]')!
+  expect(region).not.toBeNull()
+  expect(region.getAttribute('aria-busy')).toBe('true')
+
+  const status = region.querySelector<HTMLElement>('[role="status"]')!
+  expect(status).not.toBeNull()
+  expect(status.textContent?.trim()).toBe('正在加载字幕…')
+
+  const skeletonList = status.querySelector<HTMLElement>('[aria-hidden="true"]')!
+  expect(skeletonList).not.toBeNull()
+  const skeletonRows = [...skeletonList.children]
+  expect(skeletonRows).toHaveLength(7)
+  skeletonRows.forEach((row, index) => {
+    const placeholders = row.querySelectorAll('[data-ui-skeleton]')
+    expect(placeholders.length).toBeGreaterThanOrEqual(2)
+    expect(placeholders.length).toBeLessThanOrEqual(3)
+    expect(row.classList.contains('bg-base-content/[0.03]')).toBe(index % 2 === 1)
+  })
+  expect(region.querySelectorAll('li')).toHaveLength(0)
+
+  resolveLoad(new Blob(['1\n00:00:01,000 --> 00:00:03,000\n第一句台词\n\n2\n00:00:04,000 --> 00:00:06,000\n第二句台词']))
+  await vi.waitFor(() => expect(region.querySelectorAll('li')).toHaveLength(2))
+
+  expect(region.getAttribute('aria-busy')).toBe('false')
+  expect(region.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(region.querySelector('[role="status"]')).toBeNull()
+  expect(region.textContent).toContain('第一句台词')
+  expect(region.textContent).toContain('第二句台词')
+})
