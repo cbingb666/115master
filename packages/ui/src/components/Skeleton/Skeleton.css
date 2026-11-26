@@ -1,0 +1,12 @@
+/* Low-specificity defaults in utilities beat daisyUI's `.skeleton` layer while
+ * letting any caller utility (`rounded-md`, `rounded-xl`, `inline-block`) win. */
+@layer utilities {
+  :where(.ui-skeleton) {
+    display: block;
+    border-radius: 0.5rem;
+  }
+
+  :where(.ui-skeleton[data-shape='line'], .ui-skeleton[data-shape='circle']) {
+    border-radius: 9999px;
+  }
+}

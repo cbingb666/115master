@@ -1,0 +1,56 @@
+/* One tonal palette and cadence for skeletons, shimmer text and spinners.
+ * Resolve at each theme boundary so nested theme previews recalculate. */
+:root,
+[data-theme] {
+  --ui-loading-duration: 1.8s;
+  --ui-loading-angle: 105deg;
+  --ui-loading-surface: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  --ui-loading-sheen: color-mix(in oklab, var(--color-base-100) 70%, transparent);
+  --ui-loading-track: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  --ui-loading-text-base: var(--ui-content-muted);
+  --ui-loading-text-highlight: var(--color-base-content);
+}
+
+[data-theme='dark'] {
+  --ui-loading-surface: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  --ui-loading-sheen: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+  --ui-loading-track: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  --ui-loading-text-base: color-mix(in oklab, var(--ui-content-muted) 86%, var(--color-base-200));
+  --ui-loading-text-highlight: var(--color-base-content);
+}
+
+/* Mirrors daisyUI's `prefersdark` selector for roots without an explicit theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ui-loading-surface: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+    --ui-loading-sheen: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+    --ui-loading-track: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+    --ui-loading-text-base: color-mix(in oklab, var(--ui-content-muted) 86%, var(--color-base-200));
+    --ui-loading-text-highlight: var(--color-base-content);
+  }
+}
+
+/* motion.css owns the skeleton animation; this layer owns its tone. */
+@layer utilities {
+  :where(:root, [data-theme], [data-ui-image]) .skeleton:not(.skeleton-text) {
+    background-color: var(--ui-loading-surface);
+    background-image: linear-gradient(
+      var(--ui-loading-angle),
+      transparent 0% 35%,
+      var(--ui-loading-sheen) 50%,
+      transparent 65% 100%
+    );
+
+    @variant motion-reduce {
+      background-image: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :where(:root, [data-theme], [data-ui-image]) .skeleton:not(.skeleton-text),
+    :where(.ui-skeleton) {
+      border: 1px solid GrayText;
+      background-image: none;
+    }
+  }
+}

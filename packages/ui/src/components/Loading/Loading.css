@@ -1,0 +1,72 @@
+/* Spinner and shimmer text share the palette and cadence from styles/loading.css. */
+@keyframes ui-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-loading-text-pulse {
+  0%,
+  100% {
+    color: var(--ui-content-muted);
+  }
+
+  50% {
+    color: var(--color-base-content);
+  }
+}
+
+@layer components {
+  .ui-loading-ring-track {
+    stroke: var(--ui-loading-track);
+  }
+
+  [data-tone='neutral'] .ui-loading-ring-track {
+    stroke: color-mix(in oklab, currentColor 20%, transparent);
+  }
+
+  .ui-loading-ring {
+    @variant motion-safe {
+      animation: ui-loading-spin 0.85s var(--ui-ease-linear) infinite;
+      transform-origin: center;
+    }
+
+    @variant motion-reduce {
+      @apply ui-loading-feedback;
+    }
+  }
+
+  .ui-loading-text {
+    color: var(--ui-content-muted);
+
+    @variant motion-safe {
+      color: transparent;
+      background-image: linear-gradient(
+        var(--ui-loading-angle),
+        var(--ui-loading-text-base) 0% 35%,
+        var(--ui-loading-text-highlight) 50%,
+        var(--ui-loading-text-base) 65% 100%
+      );
+      background-size: 200% auto;
+      background-position-x: -50%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      animation: skeleton var(--ui-loading-duration, 1.8s) ease-in-out infinite;
+      will-change: background-position;
+    }
+
+    @variant motion-reduce {
+      color: var(--ui-content-muted);
+      background-image: none;
+      animation: ui-loading-text-pulse 2s var(--ui-ease-standard) infinite;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-loading-text {
+      color: CanvasText;
+      background-image: none;
+      animation: none;
+    }
+  }
+}

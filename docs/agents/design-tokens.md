@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | daisyUI 主题 | 语义颜色、圆角、控件尺寸基准、边框与效果参数 | [themes.css](../../packages/ui/src/styles/themes.css)、[Theme Story](../../packages/ui/src/stories/Theme.stories.ts) |
 | Tailwind 基础尺度 | 间距、排版、布局与响应式工具类 | 统一样式入口导入的 Tailwind 默认主题；不另建同义尺度 |
-| UI 跨组件语义 | 动效曲线、层叠、次级正文、共享表面与表单材质 | [tokens.css](../../packages/ui/src/styles/tokens.css)、[surface.css](../../packages/ui/src/styles/surface.css)、[forms.css](../../packages/ui/src/styles/forms.css) |
+| UI 跨组件语义 | 动效曲线、层叠、次级正文、共享表面、表单材质与加载反馈 | [tokens.css](../../packages/ui/src/styles/tokens.css)、[surface.css](../../packages/ui/src/styles/surface.css)、[forms.css](../../packages/ui/src/styles/forms.css)、[loading.css](../../packages/ui/src/styles/loading.css) |
 | 组件局部参数 | 尺寸计算、内部状态与动画编排 | 对应组件实现与 Stories；不默认作为跨组件契约 |
 
 `--ui-*` 是项目命名空间，不代表其中所有变量都是公共 Token。普通 CSS 变量也不会自动生成 Tailwind 工具类；例如 `ui-text-muted` 和 `ui-z-*` 在 `tokens.css` 中显式定义，其他变量可在 CSS 中用 `var(...)` 引用。

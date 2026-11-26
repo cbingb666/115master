@@ -1,7 +1,12 @@
 /* Explicit application choices cover the root itself and its descendants.
    Uninitialized consumers continue to follow the operating system. */
 @custom-variant motion-reduce {
-  &:where([data-ui-motion='reduce'], [data-ui-motion='reduce'] *) {
+  &:where([data-ui-motion='reduce'], [data-ui-motion='reduce'] *):not(
+      :where(
+        [data-ui-motion='reduce'] [data-ui-motion='standard'],
+        [data-ui-motion='reduce'] [data-ui-motion='standard'] *
+      )
+    ) {
     @slot;
   }
 
@@ -13,7 +18,12 @@
 }
 
 @custom-variant motion-safe {
-  &:where([data-ui-motion='standard'], [data-ui-motion='standard'] *) {
+  &:where([data-ui-motion='standard'], [data-ui-motion='standard'] *):not(
+      :where(
+        [data-ui-motion='standard'] [data-ui-motion='reduce'],
+        [data-ui-motion='standard'] [data-ui-motion='reduce'] *
+      )
+    ) {
     @slot;
   }
 
@@ -69,9 +79,9 @@
     }
   }
 
-  :where([data-theme], [data-ui-image]) .skeleton {
+  :where(:root, [data-theme], [data-ui-image]) .skeleton {
     @variant motion-safe {
-      animation: skeleton 1.8s ease-in-out infinite;
+      animation: skeleton var(--ui-loading-duration, 1.8s) ease-in-out infinite;
     }
 
     @variant motion-reduce {

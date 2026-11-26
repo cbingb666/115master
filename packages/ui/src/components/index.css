@@ -8,6 +8,7 @@
 @import './Modal/Modal.css';
 @import './FloatingDock/FloatingDock.css';
 @import './Input/Input.css';
+@import './Loading/Loading.css';
 @import './NavigationStack/NavigationStack.css';
 @import './Pill/Pill.css';
 @import './Pagination/Pagination.css';
@@ -16,6 +17,7 @@
 @import './ResponsivePanel/ResponsivePanel.css';
 @import './Scrollbar/Scrollbar.css';
 @import './SegmentedControl/SegmentedControl.css';
+@import './Skeleton/Skeleton.css';
 @import './SliderRow/SliderRow.css';
 @import './Tooltip/Tooltip.css';
 @import './Watermark/Watermark.css';
