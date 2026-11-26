@@ -4,7 +4,7 @@ import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { Tag } from '@/store/tagList'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, DndMonitor, DndSource } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, DndSource, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver, useScroll, useStorage } from '@vueuse/core'
 import { computed, defineComponent, onBeforeMount, onBeforeUnmount, ref, useId } from 'vue'
@@ -29,6 +29,8 @@ import LocationIcon from '../LocationIcon/LocationIcon'
 const { LabelColor } = Api.TagApi.Req
 const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm font-normal [@media(pointer:coarse)]:pr-12'
 const groupToggleClass = 'hover:bg-base-content/5 flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium sm:h-9 [@media(pointer:coarse)]:h-11'
+const spaceCardClass = 'bg-base-300 mt-4 mb-2 flex flex-none flex-col gap-2 rounded-xl p-3 [@media(height<=44rem)]:mt-2'
+const tagSkeletonWidths = ['w-16', 'w-24', 'w-20', 'w-14'] as const
 
 interface ShortcutDrag {
   id: string
@@ -464,45 +466,61 @@ const SiderContent = defineComponent({
                 </h2>
               </div>
               <div id={tagsId} hidden={!tagsExpanded.value} class="pt-1 pb-3 pl-4">
-                <ul class="flex w-full flex-col gap-0.5">
-                  {tags.tags.map(tag => (
-                    <li key={tag.id} class="group relative" onContextmenu={event => openTagMenu(tag, event)}>
-                      <FileDndTarget onDrop={files => props.onDragTag(tag.id, files)}>
-                        {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
-                          <div ref={targetProps.ref}>
-                            <RouterLink
-                              class={[
-                                rowClass,
-                                'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
-                                activeTag.value === tag.id ? 'bg-primary/10 group-hover:bg-primary/15 text-primary font-medium' : 'group-hover:bg-base-content/5',
-                                activeTag.value !== tag.id && context.value?.tag.id === tag.id && 'bg-base-content/5',
-                              ]}
-                              activeClass=""
-                              exactActiveClass=""
-                              ariaCurrentValue="false"
-                              aria-current={activeTag.value === tag.id ? 'page' : undefined}
-                              data-drop-zone={hovering}
-                              title={tag.name}
-                              to={{ name: 'drive', query: { tags: tag.id } }}
-                            >
-                              <span aria-hidden="true" class="flex size-5 flex-none items-center justify-center">
-                                <span
-                                  class={[
-                                    'size-2.5 rounded-full',
-                                    tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
-                                  ]}
-                                  style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
-                                />
-                              </span>
-                              <span class="min-w-0 truncate">{tag.name}</span>
-                            </RouterLink>
-                            {more(tag.name, context.value?.tag.id === tag.id, event => openTagMenu(tag, event))}
+                {tags.loading && tags.tags.length === 0
+                  ? (
+                      <div role="status" class="flex w-full flex-col gap-0.5">
+                        <span class="sr-only">正在加载标签…</span>
+                        {tagSkeletonWidths.map((width, index) => (
+                          <div key={index} aria-hidden="true" class={rowClass}>
+                            <span class="flex size-5 flex-none items-center justify-center">
+                              <Skeleton shape="circle" class="size-2.5" />
+                            </span>
+                            <Skeleton shape="line" class={['h-3.5', width]} />
                           </div>
-                        ) }}
-                      </FileDndTarget>
-                    </li>
-                  ))}
-                </ul>
+                        ))}
+                      </div>
+                    )
+                  : (
+                      <ul class="flex w-full flex-col gap-0.5">
+                        {tags.tags.map(tag => (
+                          <li key={tag.id} class="group relative" onContextmenu={event => openTagMenu(tag, event)}>
+                            <FileDndTarget onDrop={files => props.onDragTag(tag.id, files)}>
+                              {{ default: ({ targetProps, hovering }: { targetProps: FileDndTargetBindings, hovering: boolean }) => (
+                                <div ref={targetProps.ref}>
+                                  <RouterLink
+                                    class={[
+                                      rowClass,
+                                      'data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset',
+                                      activeTag.value === tag.id ? 'bg-primary/10 group-hover:bg-primary/15 text-primary font-medium' : 'group-hover:bg-base-content/5',
+                                      activeTag.value !== tag.id && context.value?.tag.id === tag.id && 'bg-base-content/5',
+                                    ]}
+                                    activeClass=""
+                                    exactActiveClass=""
+                                    ariaCurrentValue="false"
+                                    aria-current={activeTag.value === tag.id ? 'page' : undefined}
+                                    data-drop-zone={hovering}
+                                    title={tag.name}
+                                    to={{ name: 'drive', query: { tags: tag.id } }}
+                                  >
+                                    <span aria-hidden="true" class="flex size-5 flex-none items-center justify-center">
+                                      <span
+                                        class={[
+                                          'size-2.5 rounded-full',
+                                          tag.color === LabelColor.Blank ? 'border-base-content/30 bg-base-content/5 border' : '',
+                                        ]}
+                                        style={tag.color === LabelColor.Blank ? undefined : { backgroundColor: tag.color }}
+                                      />
+                                    </span>
+                                    <span class="min-w-0 truncate">{tag.name}</span>
+                                  </RouterLink>
+                                  {more(tag.name, context.value?.tag.id === tag.id, event => openTagMenu(tag, event))}
+                                </div>
+                              ) }}
+                            </FileDndTarget>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -517,26 +535,38 @@ const SiderContent = defineComponent({
             </nav>
           </div>
         </div>
-        <div
-          class="bg-base-300 mt-4 mb-2 flex flex-none flex-col gap-2 rounded-xl p-3 [@media(height<=44rem)]:mt-2"
-          role="group"
-          aria-label="存储空间"
-          v-show={spaceInfo.state?.state === true}
-        >
-          <div class="ui-text-muted flex items-baseline justify-between gap-2 text-xs">
-            <span>
-              已用
-              {' '}
-              <span class="text-base-content">{format.fileSize(spaceInfo?.state?.data?.space_info?.all_use?.size ?? 0)}</span>
-            </span>
-            <span>
-              共
-              {' '}
-              {format.fileSize(spaceInfo?.state?.data?.space_info?.all_total?.size ?? 0)}
-            </span>
-          </div>
-          <progress class="progress text-base-content/40 h-1 w-full" aria-label="容量使用情况" max={100} value={percent.value} />
-        </div>
+        {spaceInfo.state?.state === true
+          ? (
+              <div
+                class={spaceCardClass}
+                role="group"
+                aria-label="存储空间"
+              >
+                <div class="ui-text-muted flex items-baseline justify-between gap-2 text-xs">
+                  <span>
+                    已用
+                    {' '}
+                    <span class="text-base-content">{format.fileSize(spaceInfo?.state?.data?.space_info?.all_use?.size ?? 0)}</span>
+                  </span>
+                  <span>
+                    共
+                    {' '}
+                    {format.fileSize(spaceInfo?.state?.data?.space_info?.all_total?.size ?? 0)}
+                  </span>
+                </div>
+                <progress class="progress text-base-content/40 h-1 w-full" aria-label="容量使用情况" max={100} value={percent.value} />
+              </div>
+            )
+          : spaceInfo.isLoading && (
+            <div class={spaceCardClass} role="status">
+              <span class="sr-only">正在加载存储空间…</span>
+              <div aria-hidden="true" class="flex h-4 items-center justify-between gap-2">
+                <Skeleton shape="line" class="h-3 w-20" />
+                <Skeleton shape="line" class="h-3 w-14" />
+              </div>
+              <Skeleton shape="line" class="h-1 w-full" />
+            </div>
+          )}
         <ActionMenu
           aria-label="快捷入口操作"
           groups={shortcutActions}
