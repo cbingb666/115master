@@ -12,6 +12,15 @@ import './index.css'
 
 const FADE_SCROLL_DISTANCE = 16
 
+const PLAYLIST_SKELETON_ROWS = [
+  ['w-full', 'w-3/4'],
+  ['w-5/6', 'w-2/3'],
+  ['w-11/12', 'w-3/5'],
+  ['w-4/5', 'w-1/2'],
+  ['w-full', 'w-2/3'],
+  ['w-5/6', 'w-3/4'],
+] as const
+
 const Playlist = defineComponent({
   name: 'Playlist',
 
@@ -130,8 +139,23 @@ const Playlist = defineComponent({
 
       if (props.playlist.isLoading || !props.playlist.isReady) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4">
-            <Skeleton class="h-24 w-full" />
+          <div
+            role="status"
+            class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4"
+          >
+            <span class="sr-only">正在加载播放列表…</span>
+            {PLAYLIST_SKELETON_ROWS.map((titleWidths, index) => (
+              <div key={index} aria-hidden="true" class="flex shrink-0">
+                <Skeleton class="aspect-video w-40 shrink-0 rounded-xl sm:w-50 sm:rounded-lg" />
+                <div class="flex min-w-0 flex-1 flex-col justify-between gap-2 px-4 py-0.5">
+                  <div class="flex flex-col gap-1.5">
+                    <Skeleton shape="line" class={['h-3.5', titleWidths[0]]} />
+                    <Skeleton shape="line" class={['h-3.5', titleWidths[1]]} />
+                  </div>
+                  <Skeleton shape="line" class="h-3 w-16" />
+                </div>
+              </div>
+            ))}
           </div>
         )
       }

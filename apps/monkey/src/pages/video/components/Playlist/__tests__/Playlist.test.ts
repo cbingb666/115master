@@ -35,11 +35,15 @@ function makeItems(codes: string[]): Share.Entity.FilesItem[] {
   }) as unknown as Share.Entity.FilesItem)
 }
 
-function makePlaylist(items: Share.Entity.FilesItem[]): PlaylistData {
+function makePlaylist(
+  items: Share.Entity.FilesItem[],
+  overrides: Partial<Pick<PlaylistData, 'isReady' | 'isLoading' | 'error'>> = {},
+): PlaylistData {
   return reactive({
     isReady: true,
     isLoading: false,
     error: null,
+    ...overrides,
     state: {
       path: [{ cid: '42', name: '视频' }],
       data: items,
@@ -54,12 +58,13 @@ function makePlaylist(items: Share.Entity.FilesItem[]): PlaylistData {
 
 async function mountPlaylist(options: {
   items: Share.Entity.FilesItem[]
+  playlist?: PlaylistData
   pickCode?: string
   onClose?: () => void
 }) {
   const root = document.createElement('div')
   document.body.append(root)
-  const playlist = makePlaylist(options.items)
+  const playlist = options.playlist ?? makePlaylist(options.items)
   const app = createApp({
     render: () => h(Playlist, {
       playlist,
@@ -182,5 +187,44 @@ describe('playlist header', () => {
     region!.dispatchEvent(new Event('scroll'))
     await nextTick()
     expect(fade!.style.opacity).toBe('0')
+  })
+})
+
+describe('playlist loading skeleton', () => {
+  it.each([
+    { label: 'isLoading is true', isLoading: true, isReady: true },
+    { label: 'isReady is false', isLoading: false, isReady: false },
+    { label: 'isLoading is true and isReady is false', isLoading: true, isReady: false },
+  ])('renders 6 structured skeleton rows when $label and removes them once ready', async ({ isLoading, isReady }) => {
+    const playlist = makePlaylist([], { isLoading, isReady })
+    const root = await mountPlaylist({
+      items: [],
+      playlist,
+      pickCode: 'A',
+    })
+
+    const status = root.querySelector('[role="status"]')
+    expect(status).not.toBeNull()
+    expect(status!.querySelector('.sr-only')?.textContent).toBe('正在加载播放列表…')
+
+    const rows = [...status!.children].filter(el => el.getAttribute('aria-hidden') === 'true')
+    expect(rows).toHaveLength(6)
+    for (const row of rows) {
+      expect(row.querySelectorAll('[data-ui-skeleton][data-shape="block"].aspect-video')).toHaveLength(1)
+      expect(row.querySelectorAll('[data-ui-skeleton][data-shape="line"]')).toHaveLength(3)
+      const rowSkeletons = [...row.querySelectorAll('[data-ui-skeleton]')]
+      expect(rowSkeletons.every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+    }
+    expect(status!.querySelectorAll('[data-ui-skeleton]')).toHaveLength(24)
+    expect(root.querySelector('[role="region"][aria-label="播放列表内容"]')).toBeNull()
+
+    playlist.state.data = makeItems(['A', 'B'])
+    playlist.isLoading = false
+    playlist.isReady = true
+    await nextTick()
+
+    expect(root.querySelector('[role="status"]')).toBeNull()
+    expect(root.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+    expect(root.querySelector('[role="region"][aria-label="播放列表内容"]')).not.toBeNull()
   })
 })
