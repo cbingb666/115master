@@ -1,6 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { antfu } from '@antfu/eslint-config'
 
+const NO_MIDDOT_JSX_SEPARATOR_MESSAGE = '禁止在 JSX 中使用独立的 · 分隔符节点，改用间距、排版层级或对齐区分信息。'
+
 export const baseConfig = antfu({
   formatters: true,
   vue: true,
@@ -16,6 +18,15 @@ export const baseConfig = antfu({
     'no-restricted-syntax': ['error', 'TSEnumDeclaration[const=true]', 'TSExportAssignment', {
       selector: 'ExportAllDeclaration[exported=null]',
       message: '显式列出导出成员，或使用 export * as namespace。',
+    }, {
+      selector: 'JSXText[value=/^\\s*·\\s*$/]',
+      message: NO_MIDDOT_JSX_SEPARATOR_MESSAGE,
+    }, {
+      selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > :matches(Literal[value=/^\\s*·\\s*$/], TemplateLiteral[expressions.length=0][quasis.0.value.cooked=/^\\s*·\\s*$/])',
+      message: NO_MIDDOT_JSX_SEPARATOR_MESSAGE,
+    }, {
+      selector: ':matches(JSXElement, JSXFragment) > JSXExpressionContainer > :matches(LogicalExpression, ConditionalExpression) > :matches(Literal[value=/^\\s*·\\s*$/], TemplateLiteral[expressions.length=0][quasis.0.value.cooked=/^\\s*·\\s*$/])',
+      message: NO_MIDDOT_JSX_SEPARATOR_MESSAGE,
     }],
     /** 使用数字属性而不是数字方法 */
     'unicorn/prefer-number-properties': 'off',
