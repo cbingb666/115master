@@ -119,7 +119,7 @@ export default defineComponent({
     }
 
     return () => (
-      <div class="relative flex min-h-0 flex-col sm:h-full" data-player-shortcuts-preferences="">
+      <div class="relative flex min-h-0 flex-1 flex-col sm:h-full" data-player-shortcuts-preferences="">
         <Teleport to={headerSearchTarget.value ?? undefined} disabled={!headerSearchTarget.value}>
           <div class={['min-w-0', !headerSearchTarget.value && 'shrink-0 pb-5 sm:pt-6 sm:pr-[calc(1.5rem+var(--ui-scrollbar-size,0.5rem))] sm:pl-6']}>
             <Input

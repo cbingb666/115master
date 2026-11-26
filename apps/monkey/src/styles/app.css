@@ -180,7 +180,10 @@
     }
 
     .app-preferences-dialog .ui-navigation-stack__page {
+      display: flex;
+      flex-direction: column;
       padding-block-start: calc(4.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
+      padding-block-end: max(1.25rem, env(safe-area-inset-bottom)) !important;
     }
   }
 

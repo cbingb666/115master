@@ -191,7 +191,7 @@ const PreferencesContent = defineComponent({
       const showMenu = props.section === null
 
       return (
-        <div class="relative flex flex-col gap-4 sm:min-h-0 sm:flex-1 sm:flex-row sm:gap-0">
+        <div class="relative flex flex-1 flex-col gap-4 sm:min-h-0 sm:flex-row sm:gap-0">
           <div
             class={[
               'sm:app-dialog-sider sm:flex sm:min-h-0 sm:w-44 sm:shrink-0 sm:flex-col',
@@ -261,7 +261,7 @@ const PreferencesContent = defineComponent({
             {slots.header?.()}
             <div
               class={[
-                'flex-1 sm:min-h-0',
+                'flex flex-1 flex-col sm:block sm:min-h-0',
                 display.value === 'player'
                   ? 'sm:overflow-hidden'
                   : 'sm:mr-2 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]',

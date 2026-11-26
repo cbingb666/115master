@@ -58,7 +58,7 @@ export const PreferencesDialog = defineComponent({
         onBack={() => selectPreferenceSection(parent.value)}
         onDismiss={closePreferencesDialog}
       >
-        <div class="relative flex min-h-0 flex-col sm:h-full">
+        <div class="relative flex min-h-0 flex-1 flex-col sm:h-full">
           <PreferencesContent
             section={state.section.value}
             onUpdate:section={selectPreferenceSection}

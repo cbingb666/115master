@@ -93,7 +93,7 @@ const AccountPreferences = defineComponent({
         && [capacity.all_total, capacity.all_use, capacity.all_remain].every(item => item && isNonNegativeNumber(item.size))
 
       return (
-        <div class="flex min-h-full flex-col gap-7" data-account-preferences>
+        <div class="flex min-h-full flex-1 flex-col gap-7" data-account-preferences>
           <FieldGroup title="账号信息" as="dl">
             <FieldRow label="账号" srOnlyLabel>
               {() => (
@@ -161,9 +161,14 @@ const AccountPreferences = defineComponent({
                 )}
           </FieldGroup>
 
-          <section class="mt-auto flex justify-end pt-4">
+          <section class="mt-auto flex flex-col gap-3 pt-4 sm:items-end">
+            {error.value && (
+              <div class="bg-error/10 text-error w-full rounded-xl px-3 py-2 text-sm sm:rounded-lg" role="alert">
+                {error.value}
+              </div>
+            )}
             <Button
-              class="sm:rounded-lg"
+              class="max-sm:btn-md w-full sm:w-auto sm:rounded-lg"
               size="sm"
               variant="soft"
               loading={busy.value}
@@ -173,12 +178,6 @@ const AccountPreferences = defineComponent({
               退出登录
             </Button>
           </section>
-
-          {error.value && (
-            <div class="bg-error/10 text-error rounded-lg px-3 py-2 text-sm" role="alert">
-              {error.value}
-            </div>
-          )}
         </div>
       )
     }

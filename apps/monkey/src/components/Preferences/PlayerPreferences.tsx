@@ -79,7 +79,7 @@ const PlayerPreferences = defineComponent({
     const countdownError = ref(false)
 
     return () => (
-      <div class="flex min-h-0 flex-col sm:h-full">
+      <div class="flex min-h-0 flex-1 flex-col sm:h-full">
         {props.tab === 'play' && (
           <div class="flex flex-col gap-7 sm:mr-2 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6 sm:[scrollbar-gutter:stable]">
             <FieldGroup title="控制">
