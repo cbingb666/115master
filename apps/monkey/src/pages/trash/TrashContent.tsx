@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
 import type { FileListViewportItem } from '@/components/FileList/FileListViewport'
-import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, Skeleton, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useMediaQuery, useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
@@ -432,60 +432,13 @@ const TrashContent = defineComponent({
           </div>
         )}
         <div ref={list} class="relative flex flex-1 flex-col" onContextmenu={handleBlankContextmenu}>
-          {loading.value && items.value.length === 0 && (
-            <div role="status" class="pt-2 pb-20">
-              <span class="sr-only">正在加载回收站…</span>
-              {view.value === 'card'
-                ? (
-                    <div aria-hidden="true" class="grid grid-cols-2 gap-2 px-(--main-content-gutter) sm:grid-cols-4 sm:gap-4 2xl:grid-cols-5">
-                      {([
-                        ['w-4/5', 'w-3/5', 'w-2/5'],
-                        ['w-3/4', 'w-1/2', 'w-1/3'],
-                        ['w-5/6', 'w-2/3', 'w-1/2'],
-                        ['w-2/3', 'w-1/2', 'w-2/5'],
-                        ['w-4/5', 'w-3/5', 'w-1/3'],
-                        ['w-3/5', 'w-2/5', 'w-1/2'],
-                        ['w-5/6', 'w-1/2', 'w-2/5'],
-                        ['w-3/4', 'w-3/5', 'w-1/3'],
-                      ] as const).map((widths, index) => (
-                        <div key={index} class="flex min-w-0 flex-col overflow-hidden rounded-lg">
-                          <Skeleton class="aspect-video w-full" />
-                          <div class="flex flex-col gap-2 p-3">
-                            <Skeleton shape="line" class={['h-3.5', widths[0]]} />
-                            <Skeleton shape="line" class={['h-3', widths[1]]} />
-                            <Skeleton shape="line" class={['h-3', widths[2]]} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                : (
-                    <div aria-hidden="true" class="flex flex-col gap-1">
-                      {(['w-2/5', 'w-1/2', 'w-1/3', 'w-3/5', 'w-2/5', 'w-1/2'] as const).map((titleWidth, index) => (
-                        <div key={index} class={['@container flex items-center gap-3 px-(--main-content-gutter) py-1', index % 2 === 1 && 'bg-base-content/[0.03]']}>
-                          <Skeleton class="size-14 shrink-0" />
-                          <div class="flex min-w-0 flex-1 flex-col gap-2 @[560px]:flex-row @[560px]:items-center @[560px]:gap-4">
-                            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                              <Skeleton shape="line" class={['h-3.5', titleWidth]} />
-                              <Skeleton shape="line" class="h-3 w-1/3 max-w-44" />
-                            </div>
-                            <div class="flex shrink-0 items-center gap-x-4">
-                              <Skeleton shape="line" class="h-3 w-14" />
-                              <Skeleton shape="line" class="h-3 w-28" />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-            </div>
-          )}
           <FileListViewport
             class="flex-1 pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!"
             items={items.value}
             getKey={(item: Share.Entity.RbItem) => item.id}
             viewType={view.value}
             label="回收站文件"
+            loadingLabel="正在加载回收站…"
             loading={loading.value && items.value.length === 0}
             refreshing={(loading.value && items.value.length > 0) || busy.value}
             error={items.value.length === 0 ? (error.value || null) : null}

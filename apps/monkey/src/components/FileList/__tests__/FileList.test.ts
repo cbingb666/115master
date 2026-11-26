@@ -3,6 +3,7 @@ import type { Share } from '@115master/drive115'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, onMounted, shallowRef } from 'vue'
 import FileList from '../FileList'
+import FileListViewport from '../FileListViewport'
 
 const apps: ReturnType<typeof createApp>[] = []
 
@@ -126,4 +127,88 @@ it('挂载列表时在条目内容全部写入后测量行高', async () => {
 
   expect(measured.length).toBeGreaterThan(0)
   measured.forEach(({ rows, items }) => expect(items).toBe(rows))
+})
+
+describe('fileList 加载骨架屏', () => {
+  it.each(['card', 'list'] as const)('%s 视图在 loading 期间渲染对应骨架屏，加载完成后替换为文件列表', async (viewType) => {
+    const loading = shallowRef(true)
+    const items = shallowRef<Share.Entity.FilesItem[]>([])
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileList, {
+        items: items.value,
+        viewType,
+        loading: loading.value,
+      }, {
+        item: ({ item }: { item: Share.Entity.FilesItem }) => h('article', { 'data-file-row': '' }, item.n),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+
+    const status = root.querySelector('[role="status"]')
+    expect(status?.textContent).toContain('正在加载文件列表…')
+    expect(root.querySelector('[role="list"]')).toBeNull()
+    const skeletons = status?.querySelectorAll('[data-ui-skeleton]') ?? []
+    expect(skeletons.length).toBeGreaterThan(0)
+    expect([...skeletons].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+
+    if (viewType === 'card') {
+      const grid = status?.querySelector('.grid')
+      expect(grid?.children).toHaveLength(8)
+      expect(status?.querySelectorAll('[data-ui-skeleton].aspect-video')).toHaveLength(8)
+      expect(status?.querySelectorAll('[data-ui-skeleton][data-shape="line"]')).toHaveLength(24)
+    }
+    else {
+      expect(status?.querySelector('.grid')).toBeNull()
+      expect(status?.querySelectorAll('[data-ui-skeleton].size-14')).toHaveLength(6)
+      const listContainer = status?.querySelector('[aria-hidden="true"]')
+      expect(listContainer?.children).toHaveLength(6)
+      expect(listContainer?.children[0]?.className).not.toContain('bg-base-content/[0.03]')
+      expect(listContainer?.children[1]?.className).toContain('bg-base-content/[0.03]')
+    }
+
+    items.value = [{ fc: 1, fid: '1', n: '示例.mp4' } as Share.Entity.FilesItem]
+    loading.value = false
+    await nextTick()
+
+    expect(root.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+    expect(root.querySelector('[role="status"]')).toBeNull()
+    expect(root.querySelector('[role="list"]')).not.toBeNull()
+    expect(root.textContent).toContain('示例.mp4')
+  })
+
+  it('支持自定义 loadingLabel 与显式 columns，且错误态下不渲染骨架屏', async () => {
+    const error = shallowRef<string | null>(null)
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileListViewport, {
+        items: [],
+        getKey: (item: { id: string }) => item.id,
+        viewType: 'card',
+        columns: 3,
+        loading: true,
+        loadingLabel: '正在加载压缩包目录…',
+        error: error.value,
+      }, {
+        item: () => null,
+        overlay: () => null,
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+
+    const status = root.querySelector('[role="status"]')
+    expect(status?.textContent).toContain('正在加载压缩包目录…')
+    const grid = status?.querySelector<HTMLElement>('.grid')
+    expect(grid?.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
+
+    error.value = '网络异常'
+    await nextTick()
+    expect(root.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  })
 })

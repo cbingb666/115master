@@ -28,6 +28,7 @@ const FileList = defineComponent({
       type: Boolean,
       default: false,
     },
+    loadingLabel: String,
     refreshing: {
       type: Boolean,
       default: false,
