@@ -218,7 +218,7 @@ describe('playlist loading skeleton', () => {
     expect(status!.querySelectorAll('[data-ui-skeleton]')).toHaveLength(24)
     expect(root.querySelector('[role="region"][aria-label="播放列表内容"]')).toBeNull()
 
-    playlist.state.data = makeItems(['A', 'B'])
+    playlist.state!.data = makeItems(['A', 'B'])
     playlist.isLoading = false
     playlist.isReady = true
     await nextTick()
