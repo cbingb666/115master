@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import { router } from '@/app/router'
 import { actressFaceDB } from '@/utils/actressFaceDB'
+import { userSettings } from '@/utils/userSettings'
 import FileItem from '../FileItem'
 
 vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
@@ -128,6 +129,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  userSettings.value.showDriveActressAvatar = false
   vi.clearAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -207,6 +209,7 @@ describe('fileItem', () => {
   })
 
   it.each(['list', 'card'] as const)('%s 结果保留演员目录头像，普通目录和失效头像不显示路径图标', async (viewType) => {
+    userSettings.value.showDriveActressAvatar = true
     const viewport = mockIntersectionObserver()
     vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
     const root = mountItem({
@@ -387,7 +390,7 @@ describe('fileItem', () => {
       viewType,
     })
 
-    expect(root.querySelector('mark')?.textContent).toBe('Test-0')
+    expect([...root.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('Test-0')
     expect(root.querySelector('[title="Test-0-3600.mp4"]')?.textContent).toBe('Test-0-3600.mp4')
   })
 

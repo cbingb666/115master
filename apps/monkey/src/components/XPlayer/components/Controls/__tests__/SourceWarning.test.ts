@@ -2,7 +2,7 @@
 
 import type { PlayerWarning } from '../SourceWarning'
 import { PopupHost } from '@115master/ui'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import SourceWarning from '../SourceWarning'
 
@@ -32,7 +32,8 @@ it('点击警告按钮后可同时查看播放恢复、字幕和音频问题', a
   expect(button.getAttribute('aria-expanded')).toBe('true')
   button.click()
   await nextTick()
-  expect(host.textContent).not.toContain('已切换到其他播放方式')
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  await vi.waitFor(() => expect(host.textContent).not.toContain('已切换到其他播放方式'))
   warnings.value = []
   await nextTick()
   expect(host.querySelector('button')).toBeNull()

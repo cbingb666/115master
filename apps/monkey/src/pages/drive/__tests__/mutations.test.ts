@@ -66,7 +66,8 @@ vi.mock('@/app/router', () => ({
 vi.mock('@vueuse/router', () => ({
   useRouteQuery: (_key: string, defaultValue: unknown) => ref(defaultValue),
 }))
-vi.mock('@vueuse/core', () => ({
+vi.mock('@vueuse/core', async original => ({
+  ...await original<typeof import('@vueuse/core')>(),
   useStorage: (key: string, defaultValue: unknown) => ref(
     key === '115Master_drive_list_load_mode'
       ? storage.mode
@@ -236,7 +237,7 @@ describe('文件列表操作的局部更新', () => {
     vi.mocked(drive115.tag.setFileLabels).mockResolvedValue({ state: false } as never)
     await select('tag')
     const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1]![0]
-    dialog.content().props.state.checked.add('tag')
+    dialog.content().props.onUpdateValue(['tag'])
     await dialog.onConfirm()
     expect(store.items).toBe(original)
     expect(store.selection.values).toEqual(selected)
@@ -251,7 +252,7 @@ describe('文件列表操作的局部更新', () => {
     vi.mocked(drive115.tag.setFileLabels).mockImplementation(async id => ({ state: id === 'a' }) as never)
     await select('tag')
     const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1]![0]
-    dialog.content().props.state.checked.add('tag')
+    dialog.content().props.onUpdateValue(['tag'])
     await dialog.onConfirm()
     expect(store.items[0]?.fl).toEqual([expect.objectContaining({ id: 'tag', name: '标签' })])
     expect(store.items[1]).toBe(failed)

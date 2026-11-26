@@ -14,6 +14,7 @@ import {
   isVNode,
   onBeforeUnmount,
   onMounted,
+  onUpdated,
   shallowRef,
   Teleport,
   useId,
@@ -138,8 +139,12 @@ export const Tooltip = defineComponent({
       return Math.max(0, value)
     }
 
+    function isDisabled() {
+      return Boolean(reference.value?.matches(':disabled'))
+    }
+
     function show() {
-      if (!content.value)
+      if (!content.value || isDisabled())
         return
       cancelOpen()
       cancelClose()
@@ -147,7 +152,7 @@ export const Tooltip = defineComponent({
     }
 
     function showLater() {
-      if (!content.value)
+      if (!content.value || isDisabled())
         return
       cancelClose()
       cancelOpen()
@@ -174,6 +179,12 @@ export const Tooltip = defineComponent({
       }, duration(props.closeDelay))
     }
 
+    function outside(event: Event) {
+      if (reference.value && event.composedPath().includes(reference.value))
+        return
+      hide()
+    }
+
     function keydown(event: KeyboardEvent) {
       if (event.key !== 'Escape' || isComposing(event))
         return
@@ -186,6 +197,8 @@ export const Tooltip = defineComponent({
       if (listening)
         return
       document.addEventListener('keydown', keydown, true)
+      document.addEventListener('pointerdown', outside, true)
+      document.addEventListener('click', outside, true)
       listening = true
     }
 
@@ -193,6 +206,8 @@ export const Tooltip = defineComponent({
       if (!listening)
         return
       document.removeEventListener('keydown', keydown, true)
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('click', outside, true)
       listening = false
     }
 
@@ -262,6 +277,10 @@ export const Tooltip = defineComponent({
       mounted.value = true
       if (visible.value)
         listen()
+    })
+    onUpdated(() => {
+      if (visible.value && (!reference.value?.isConnected || isDisabled()))
+        hide()
     })
     onBeforeUnmount(() => {
       cancelOpen()

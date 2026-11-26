@@ -53,7 +53,7 @@ it('网盘容量请求失败时保留错误和诊断、不上报全局异常，�
   })
   expect(store.state).toBeNull()
   expect(mocks.reportError).not.toHaveBeenCalled()
-  expect(mocks.warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure)
+  expect(mocks.warn).toHaveBeenCalledExactlyOnceWith('网盘容量加载失败')
 
   await store.execute()
 

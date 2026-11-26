@@ -6,6 +6,8 @@ export const DEFAULT_SUBTITLE_APPEARANCE = {
   size: 100,
   position: 48,
   style: 'outline',
+  backgroundEnabled: false,
+  outlineEnabled: true,
   outlineStyle: 'classic',
   backgroundTransparency: 50,
   textColor: '#ffffff',

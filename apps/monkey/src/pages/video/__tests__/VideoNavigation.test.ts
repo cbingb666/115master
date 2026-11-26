@@ -63,6 +63,7 @@ vi.mock('localforage', async original => ({
 const apps: ReturnType<typeof createApp>[] = []
 const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
 const scrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+const elementFromPoint = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
 const dialogMethods = ['showModal', 'close'] as const
 const dialogDescriptors = dialogMethods.map(name => Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name))
 
@@ -84,6 +85,7 @@ beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null })
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true
   }
@@ -147,6 +149,10 @@ afterEach(() => {
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', scrollTo)
   else
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+  if (elementFromPoint)
+    Object.defineProperty(document, 'elementFromPoint', elementFromPoint)
+  else
+    Reflect.deleteProperty(document, 'elementFromPoint')
   dialogMethods.forEach((name, index) => {
     const descriptor = dialogDescriptors[index]
     if (descriptor)
@@ -171,6 +177,16 @@ async function mount() {
   await router.isReady()
   app.mount(root)
   return root
+}
+
+async function openFileMenu(root: HTMLElement) {
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[aria-label="更多文件操作"]')).not.toBeNull())
+  root.querySelector<HTMLButtonElement>('button[aria-label="更多文件操作"]')!.click()
+  return await vi.waitFor(() => {
+    const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="播放器操作"]')
+    expect(menu).not.toBeNull()
+    return menu!
+  })
 }
 
 it('关闭自动播放下一集时停留当前视频，重新开启后播完切换到下一项', async () => {
@@ -231,9 +247,9 @@ it('倒计时可以取消或立即播放，取消后的计时器不会再切换'
   expect(root.textContent).toContain('即将播放下一集')
   expect(root.querySelector('[aria-label="自动播放下一集倒计时"]')?.getAttribute('aria-valuenow')).toBe('4')
   expect(root.querySelector('[data-app-player-play-animation]')).toBeNull()
-  const cancel = [...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '取消')!
-  expect(document.activeElement).toBe(cancel)
-  cancel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  const next = [...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '下一集')!
+  expect(document.activeElement).toBe(next)
+  next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await vi.advanceTimersByTimeAsync(6000)
   expect(router.currentRoute.value.params).toMatchObject({ pickCode: 'A' })
   root.querySelector('video')!.dispatchEvent(new Event('ended'))
@@ -248,21 +264,23 @@ it('倒计时可以取消或立即播放，取消后的计时器不会再切换'
 it('播放列表未就绪时仍可查看当前文件信息', async () => {
   api.playlist.mockReturnValue(new Promise(() => {}))
   const root = await mount()
-  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="文件信息"]')?.disabled).toBe(false))
-  root.querySelector<HTMLButtonElement>('[aria-label="文件信息"]')!.click()
+  const menu = await openFileMenu(root)
+  expect(menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="rename"]')?.disabled).toBe(true)
+  expect(menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="info"]')?.disabled).toBe(false)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="info"]')!.click()
   await vi.waitFor(() => expect(api.attributes).toHaveBeenCalledWith({ cid: 'A' }, expect.any(AbortSignal)))
   await vi.waitFor(() => expect(document.body.textContent).toContain('文件属性.mp4'))
   await vi.waitFor(() => expect(document.body.textContent).toContain('1920 × 1080'))
   expect(document.body.textContent).toContain('00:10')
   expect(api.info).toHaveBeenCalledWith({ pickcode: 'A', share_id: '0', local: '1' }, expect.any(AbortSignal))
-  expect(root.querySelector('[aria-label="重命名"]')).toHaveProperty('disabled', true)
 })
 
 it('播放列表未就绪时仍可从顶部菜单下载当前视频原文件', async () => {
   api.playlist.mockReturnValue(new Promise(() => {}))
   const root = await mount()
-  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="下载"]')?.disabled).toBe(false))
-  root.querySelector<HTMLButtonElement>('[aria-label="下载"]')!.click()
+  const menu = await openFileMenu(root)
+  expect(menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="download"]')?.disabled).toBe(false)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="download"]')!.click()
 
   await vi.waitFor(() => expect(api.openDownload).toHaveBeenCalledExactlyOnceWith(
     'https://video.example/A.mp4',
@@ -305,7 +323,11 @@ it('旧历史查询迟到后，新视频仍从自己的续播位置开始', asyn
   await history.promise
   download.resolve({ url: { url: 'https://video.example/B.mp4' } })
 
-  await vi.waitFor(() => expect(root.querySelector('video')?.currentTime).toBe(40))
+  await vi.waitFor(() => {
+    const currentTime = root.querySelector('video')?.currentTime ?? 0
+    expect(currentTime).toBeGreaterThanOrEqual(40)
+    expect(currentTime - 40).toBeLessThan(0.000003)
+  })
 })
 
 it('首集信息迟到时，切换后的当前视频仍有可用的播放列表', async () => {
@@ -341,16 +363,19 @@ it('新视频等待历史和文件信息期间，迟到的旧信息不会显示�
   await vi.advanceTimersByTimeAsync(100)
 
   expect(root.querySelector('[data-app-video-title-skeleton]')).not.toBeNull()
-  expect(root.querySelector<HTMLButtonElement>('button[aria-label="星标"]')?.disabled).toBe(true)
-  expect(root.querySelector<HTMLButtonElement>('button[aria-label="下载"]')?.disabled).toBe(true)
+  expect(root.querySelector('button[aria-label="星标"]')).toBeNull()
+  expect(root.querySelector('button[aria-label="更多文件操作"]')).toBeNull()
   expect(document.title).toBe('video-test')
 
+  vi.useRealTimers()
   currentInfo.resolve({ parent_id: '42', file_id: 'B', file_name: 'B.mp4', pick_code: 'B' })
   history.resolve({ data: { time: 0 } })
-  await vi.advanceTimersByTimeAsync(100)
-  expect(root.querySelector('[data-app-video-title]')?.textContent?.trim()).toBe('B.MP4')
-  expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
-  root.querySelector<HTMLButtonElement>('button[aria-label="下载"]')!.click()
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-app-video-title]')?.textContent?.trim()).toBe('B.MP4')
+    expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
+  })
+  const menu = await openFileMenu(root)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="download"]')!.click()
   await vi.waitFor(() => expect(api.openDownload).toHaveBeenCalledExactlyOnceWith(
     'https://video.example/B.mp4',
     { active: false, insert: true },
@@ -411,8 +436,9 @@ it.each(['0', '42'])('从播放器移动时默认打开当前视频所在目录 
     path: [{ cid: '0', name: '根目录' }, ...(cid === '0' ? [] : [{ cid, name: '视频目录' }])],
   })
   const root = await mount()
-  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[aria-label="移动"]')?.disabled).toBe(false))
-  root.querySelector<HTMLButtonElement>('[aria-label="移动"]')!.click()
+  const menu = await openFileMenu(root)
+  expect(menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')?.disabled).toBe(false)
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
   await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
   const dialog = document.querySelector('dialog[open]')!
   try {

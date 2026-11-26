@@ -46,7 +46,7 @@ it('为已有播放器偏好补充字幕显示默认值', async () => {
   const preferences = usePlayerPreferences()
 
   expect(preferences.value.volume).toBe(35)
-  expect(preferences.value.subtitleAppearance).toEqual({ size: 100, position: 48, style: 'outline', outlineStyle: 'classic', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true })
+  expect(preferences.value.subtitleAppearance).toEqual({ size: 100, position: 48, style: 'outline', backgroundEnabled: false, outlineEnabled: true, outlineStyle: 'classic', backgroundTransparency: 50, textColor: '#ffffff', backgroundColor: '#000000', unifiedStyle: true })
 })
 
 it('保存字幕显示偏好供其他视频使用', async () => {

@@ -26,7 +26,17 @@ vi.mock('@/utils/cache', () => ({
     set: environment.cacheSet,
   },
 }))
-vi.mock('@/utils/clipper/demuxerTsNew', () => ({ DemuxerTsNew: class {} }))
+vi.mock('@/utils/clipper/demuxerTsNew', () => ({
+  DemuxerTsNew: class {
+    constructor(private options: { onAvcFrameData?: (data: { avcFrame: { pts: number } }) => void }) {}
+
+    push() {
+      this.options.onAvcFrameData?.({ avcFrame: { pts: 0 } })
+    }
+
+    destroy() {}
+  },
+}))
 vi.mock('@/utils/drive115Instance', async () => {
   const { Crypto115, Drive115 } = await import('@115master/drive115')
   const { FetchRequest } = await import('@115master/shared')
@@ -163,6 +173,10 @@ describe('封面加载的网络等待与任务生命周期', () => {
       pending
         .filter(request => request.url === 'https://example.test/media.m3u8')
         .forEach(request => request.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n')))
+      await vi.waitFor(() => expect(pending.filter(request => request.url === 'https://example.test/0.ts')).toHaveLength(3))
+      pending
+        .filter(request => request.url === 'https://example.test/0.ts')
+        .forEach(request => request.resolve(new Response(new Uint8Array([0]))))
       await vi.waitFor(() => expect(cacheReleases).toHaveLength(3))
 
       expect(items.slice(0, 3).every(item => item.videoCover.isReady)).toBe(true)
@@ -247,6 +261,8 @@ describe('封面加载的网络等待与任务生命周期', () => {
     pending[0]!.resolve(master())
     await flush()
     pending[1]!.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n'))
+    await flush()
+    pending[2]!.resolve(new Response(new Uint8Array([0])))
     await done
     expect(item.videoCover.isReady).toBe(true)
     expect(item.videoCover.error).toBeUndefined()

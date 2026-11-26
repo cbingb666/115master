@@ -72,9 +72,20 @@ describe('useMoveAction dragMove', () => {
 
     expect(mocks.confirm).toHaveBeenCalledWith({
       title: '确认移动',
-      content: '确定将“电影.mp4”移动到目标文件夹吗？',
+      content: expect.any(Function),
       confirmText: '移动',
     })
+    const { content } = mocks.confirm.mock.calls[0]![0] as { content: () => VNodeChild }
+    const element = document.createElement('div')
+    const app = createApp({ render: content })
+    app.mount(element)
+    try {
+      expect(element.textContent).toBe('确定将“电影.mp4”移动到目标文件夹吗？')
+      expect(element.querySelector('bdi.app-file-name-wrap')?.textContent).toBe('电影.mp4')
+    }
+    finally {
+      app.unmount()
+    }
     expect(onConfirm).not.toHaveBeenCalled()
     expect(mocks.moveFiles).not.toHaveBeenCalled()
   })
