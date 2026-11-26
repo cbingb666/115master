@@ -14,10 +14,14 @@ import { tryOnUnmounted, useWindowSize } from '@vueuse/core'
 import { chain } from 'lodash'
 import { computed, shallowRef, watch } from 'vue'
 import { resolveThumbnailProfile } from '@/components/XPlayer/thumbnailQuality'
-import { FRIENDLY_ERROR_MESSAGE } from '@/constants'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
 import { getPredictionRegion, nextPredictionIndex, predictPreviewTime } from './thumbnailPrediction'
+
+export type ThumbnailAvailability
+  = | { kind: 'idle' }
+    | { kind: 'available' }
+    | { kind: 'unsupported', reason: 'untranscoded' }
 
 const BUFFER_CONCURRENCY = 3
 const MAX_BATCH_SAMPLES = 4
@@ -206,6 +210,7 @@ export function useDataThumbnails(
 
   /** 初始化缩略图生成器 */
   const isInited = shallowRef(false)
+  const availability = shallowRef<ThumbnailAvailability>({ kind: 'idle' })
 
   /** 是否已准备全片后台预加载队列 */
   const isAutoBufferExecuted = shallowRef(false)
@@ -308,8 +313,10 @@ export function useDataThumbnails(
       isInited.value = false
       const source = findPreviewHLS(sources)
       if (!source) {
-        throw FRIENDLY_ERROR_MESSAGE.CANNOT_VIDEO_COVER_WITHOUT_TRANSCODING
+        availability.value = { kind: 'unsupported', reason: 'untranscoded' }
+        return
       }
+      availability.value = { kind: 'available' }
       clipper = new M3U8ClipperNew({
         url: source.url,
       })
@@ -486,7 +493,7 @@ export function useDataThumbnails(
   }
 
   function observePreview(id: string, observation: ThumbnailPreview) {
-    if (id !== currentId.value)
+    if (id !== currentId.value || availability.value.kind === 'unsupported')
       return
     if (observation.kind === 'leave') {
       preview = { kind: 'idle' }
@@ -639,6 +646,8 @@ export function useDataThumbnails(
       await initializePromise
     if (signal?.aborted || session !== generation || currentId.value !== id)
       return
+    if (availability.value.kind !== 'available')
+      return
     if (state.value.error)
       throw state.value.error
     const target = sampleTimes[sampleIndex(time)]!
@@ -676,7 +685,7 @@ export function useDataThumbnails(
   }
 
   const autoBuffer = async (id: string) => {
-    if (id !== currentId.value || isAutoBufferExecuted.value)
+    if (id !== currentId.value || isAutoBufferExecuted.value || availability.value.kind === 'unsupported')
       return
     const session = generation
     isAutoBufferExecuted.value = true
@@ -691,7 +700,7 @@ export function useDataThumbnails(
   }
 
   watch(previewProfile, () => {
-    if (!lastInitialization)
+    if (!lastInitialization || availability.value.kind === 'unsupported')
       return
     const args = lastInitialization
     const initialized = initialize(...args)
@@ -725,6 +734,8 @@ export function useDataThumbnails(
     clipper?.destroy()
     releaseCache()
     isInited.value = false
+    availability.value = { kind: 'idle' }
+    state.value.error = undefined
     isAutoBufferExecuted.value = false
     wakeScheduler()
   }
@@ -735,6 +746,7 @@ export function useDataThumbnails(
 
   return {
     debug,
+    availability,
     isInited,
     isAutoBufferExecuted,
     initialize,

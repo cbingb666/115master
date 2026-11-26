@@ -205,7 +205,7 @@ vi.mock('../data/useVideoSource', async () => {
 })
 vi.mock('../data/useThumbnails', async () => {
   const { shallowRef } = await import('vue')
-  return { useDataThumbnails: () => ({ debug: shallowRef(undefined), initialize: state.initializeThumbnails, autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
+  return { useDataThumbnails: () => ({ debug: shallowRef(undefined), availability: shallowRef({ kind: 'idle' }), initialize: state.initializeThumbnails, autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
 })
 // 文件操作用例不进入网盘字幕选择器。
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))

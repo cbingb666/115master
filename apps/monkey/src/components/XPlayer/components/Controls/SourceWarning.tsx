@@ -6,15 +6,16 @@ import { formatError } from '@/utils/errorFeedback'
 import PlayerControlSurface from './PlayerControlSurface'
 
 export interface PlayerWarning {
-  kind: 'playback' | 'subtitle' | 'audio'
+  kind: 'playback' | 'subtitle' | 'audio' | 'thumbnail'
   message: string
-  cause: unknown
+  cause?: unknown
 }
 
 const heading: Record<PlayerWarning['kind'], string> = {
   playback: '播放',
   subtitle: '字幕',
   audio: '音频',
+  thumbnail: '预览图',
 }
 
 export default defineComponent({

@@ -985,3 +985,42 @@ it('同点缓存命中不会取消尚待交付的前台结果', async () => {
   expect(cached?.frameTime).toBe(21)
   expect((await first)?.frameTime).toBe(21)
 })
+
+it('未转码视频仅标记预览不可用，不构造采样器也不报错，切回转码源或销毁后恢复状态', async () => {
+  const untranscoded: VideoSource[] = [{
+    name: 'Ultra',
+    type: 'auto',
+    extension: 'mp4',
+    quality: 99999,
+    url: 'https://example.test/original.mp4',
+  }]
+  clipperUrls.length = 0
+  seeks.length = 0
+
+  await data.initialize('raw-video', untranscoded, 2)
+  expect(data.availability.value).toEqual({ kind: 'unsupported', reason: 'untranscoded' })
+  expect(data.isInited.value).toBe(false)
+  expect(clipperUrls).toEqual([])
+
+  expect(await data.onThumbnailRequest({ id: 'raw-video', time: 10, type: 'Cache', isLast: false })).toBeUndefined()
+  expect(await data.onThumbnailRequest({ id: 'raw-video', time: 10, type: 'Must', isLast: true })).toBeUndefined()
+
+  data.observePreview('raw-video', { kind: 'observe', time: 20, observedAt: 0 })
+  await data.autoBuffer('raw-video')
+  await flush()
+  expect(data.isAutoBufferExecuted.value).toBe(false)
+  expect(seeks).toHaveLength(0)
+
+  preferences.value = { ...preferences.value, thumbnailQuality: 'low' }
+  await flush()
+  expect(data.availability.value).toEqual({ kind: 'unsupported', reason: 'untranscoded' })
+  expect(clipperUrls).toEqual([])
+
+  await data.initialize('transcoded-video', source, 2)
+  expect(data.availability.value).toEqual({ kind: 'available' })
+  expect(data.isInited.value).toBe(true)
+  expect(clipperUrls).toEqual(['https://example.test/video.m3u8'])
+
+  data.destory()
+  expect(data.availability.value).toEqual({ kind: 'idle' })
+})

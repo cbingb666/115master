@@ -528,6 +528,11 @@ export default defineComponent({
       preferences.value.showPlaylist = !preferences.value.showPlaylist
     }
 
+    const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
+    const thumbnailWarning = computed(() => thumbnailUnsupported.value
+      ? { message: '视频未转码，不支持悬停与拖拽预览图' }
+      : undefined)
+
     /** 缩略图请求 */
     function onThumbnailRequest(
       o: Parameters<ThumbnailRequest>[0],
@@ -815,9 +820,10 @@ export default defineComponent({
               contextMenuGroups={contextActions}
               hasPrevious={hasPrevious.value}
               hasNext={hasNext.value}
-              onThumbnailRequest={onThumbnailRequest}
-              onThumbnailPreview={onThumbnailPreview}
+              onThumbnailRequest={thumbnailUnsupported.value ? undefined : onThumbnailRequest}
+              onThumbnailPreview={thumbnailUnsupported.value ? undefined : onThumbnailPreview}
               thumbnailDebug={DataThumbnails.debug.value}
+              thumbnailWarning={thumbnailWarning.value}
               onSubtitleChange={handleSubtitleChange}
               onTimeupdate={handleTimeupdate}
               onSeeking={handleSeek}

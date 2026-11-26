@@ -79,6 +79,7 @@ export default defineComponent({
     onThumbnailRequest: Function as PropType<XPlayerProps['onThumbnailRequest']>,
     onThumbnailPreview: Function as PropType<XPlayerProps['onThumbnailPreview']>,
     thumbnailDebug: Object as PropType<XPlayerProps['thumbnailDebug']>,
+    thumbnailWarning: Object as PropType<XPlayerProps['thumbnailWarning']>,
     onSubtitleChange: Function as PropType<XPlayerProps['onSubtitleChange']>,
     onCanplay: Function as PropType<XPlayerProps['onCanplay']>,
     onTimeupdate: Function as PropType<XPlayerProps['onTimeupdate']>,
@@ -173,6 +174,8 @@ export default defineComponent({
       const core = playerCore.value
       if (source.fatalError.value === undefined && source.current.value && recovery?.kind !== 'switching' && core && 'audioWarning' in core && core.audioWarning)
         items.push({ ...core.audioWarning, kind: 'audio' })
+      if (source.fatalError.value === undefined && props.thumbnailWarning)
+        items.push({ ...props.thumbnailWarning, kind: 'thumbnail' })
       return items
     })
 

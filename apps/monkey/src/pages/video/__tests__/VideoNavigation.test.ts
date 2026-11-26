@@ -453,3 +453,79 @@ it.each(['0', '42'])('从播放器移动时默认打开当前视频所在目录 
     await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false))
   }
 })
+
+it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览图警告且悬停与拖动不显示缩略图，切到转码视频后清除警告', async (hlsMode) => {
+  if (hlsMode === 'empty')
+    api.hls.mockResolvedValueOnce([])
+  else
+    api.hls.mockRejectedValueOnce(new Error('m3u8 不可用'))
+  api.hls.mockResolvedValueOnce([{ url: 'https://video.example/B.m3u8', quality: 1080 }])
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })))
+
+  const resizeListeners: { target: Element, callback: ResizeObserverCallback, observer: ResizeObserver }[] = []
+  vi.stubGlobal('ResizeObserver', class implements ResizeObserver {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(target: Element) {
+      resizeListeners.push({ target, callback: this.callback, observer: this })
+    }
+
+    unobserve() {}
+    disconnect() {}
+  })
+
+  const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
+  root.querySelector('video')!.dispatchEvent(new Event('canplay'))
+
+  const warningButton = await vi.waitFor(() => {
+    const button = root.querySelector<HTMLButtonElement>('button[aria-label="查看播放警告"]')
+    expect(button).not.toBeNull()
+    return button!
+  })
+  warningButton.click()
+  await vi.waitFor(() => {
+    expect(root.textContent).toContain('预览图')
+    expect(root.textContent).toContain('视频未转码，不支持悬停与拖拽预览图')
+  })
+
+  const viewport = root.querySelector<HTMLElement>('[data-app-player-viewport]')!
+  const track = root.querySelector<HTMLElement>('[data-canplay="true"]:not([aria-hidden="true"]) [data-app-player-progress-track]')!
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
+  for (const listener of resizeListeners) {
+    if (listener.target === track) {
+      listener.callback([
+        {
+          target: track,
+          contentRect: new DOMRect(0, 0, 1000, 24),
+          contentBoxSize: [{ inlineSize: 1000, blockSize: 24 }],
+          borderBoxSize: [{ inlineSize: 1000, blockSize: 24 }],
+        } as unknown as ResizeObserverEntry,
+      ], listener.observer)
+    }
+  }
+
+  track.dispatchEvent(new MouseEvent('mouseenter', { clientX: 532, bubbles: true }))
+  await vi.waitFor(() => {
+    const caption = root.querySelector('[data-app-player-preview-caption]')
+    expect(caption?.textContent).toContain('02:30')
+    expect(caption?.closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe('false')
+  })
+  expect(root.querySelector('[data-app-player-thumbnail] canvas')).toBeNull()
+  expect(root.querySelector('[aria-label="预览加载中"]')).toBeNull()
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+
+  track.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 282, bubbles: true }))
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('01:15')
+  })
+  expect(root.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(root.querySelector('[data-app-player-thumbnail] canvas')).toBeNull()
+  expect(root.querySelector('[aria-label="预览加载中"]')).toBeNull()
+  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 282, bubbles: true }))
+  track.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }))
+
+  await router.push('/video/B')
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+  await vi.waitFor(() => expect(root.querySelector('button[aria-label="查看播放警告"]')).toBeNull())
+})

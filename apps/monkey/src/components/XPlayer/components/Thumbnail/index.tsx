@@ -23,13 +23,15 @@ export default defineComponent({
     const DEFAULT_HEIGHT = ratioHeight(DEFAULT_WIDTH, 16, 9)
 
     const { rootProps, source, refs, progressBar, subtitles, videoColor } = usePlayerContext()
-    const { onThumbnailRequest } = rootProps
+    const hasThumbnailRequest = computed(() => Boolean(rootProps.onThumbnailRequest))
 
     const thumbnailCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const videoCanvas = shallowRef<HTMLCanvasElement | null>(null)
     const motionElement = shallowRef<HTMLElement | null>(null)
     const videoPreviewHost = computed(() => refs.rootRef.value?.querySelector<HTMLElement>('[data-app-player-scrub-preview-host]'))
     const captionOnly = computed<boolean>((previous) => {
+      if (!hasThumbnailRequest.value)
+        return true
       if (!props.visible)
         return previous ?? false
       return progressBar.isDragging.value || progressBar.isSeeking.value
@@ -48,7 +50,7 @@ export default defineComponent({
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const videoImage = shallowRef<ThumbnailFrame>()
     const videoLoading = computed(() => isLoadingPreview.value && !(progressBar.isSeeking.value && videoImage.value))
-    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && !!onThumbnailRequest && (!!videoImage.value || videoLoading.value))
+    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && hasThumbnailRequest.value && (!!videoImage.value || videoLoading.value))
     const hoverFrame = useRenderThumbnail(
       thumbnailCanvas,
       hoverImageVisible,
@@ -391,7 +393,7 @@ export default defineComponent({
         const signal = controller!.signal
         const isCurrent = () => !signal.aborted && requestRevision === revision
         try {
-          const cacheImage = await onThumbnailRequest?.({ type: 'Cache', time: hoverTime, isLast, signal })
+          const cacheImage = await rootProps.onThumbnailRequest?.({ type: 'Cache', time: hoverTime, isLast, signal })
           if (!isCurrent())
             return
           if (cacheImage) {
@@ -406,7 +408,7 @@ export default defineComponent({
           thumb.loading.value = true
           if (!isLast)
             return
-          const newImage = await onThumbnailRequest?.({ type: 'Must', time: hoverTime, isLast, signal })
+          const newImage = await rootProps.onThumbnailRequest?.({ type: 'Must', time: hoverTime, isLast, signal })
           if (!isCurrent())
             return
           thumb.loading.reset()
@@ -425,14 +427,14 @@ export default defineComponent({
       }
 
       watch(
-        () => [props.visible, props.time, progressBar.isDragging.value] as const,
-        ([, , dragging], previous) => {
+        () => [props.visible, props.time, progressBar.isDragging.value, hasThumbnailRequest.value] as const,
+        ([, , dragging, enabled], previous) => {
           clearTimer()
           if (dragging || dragging !== previous?.[2])
             cancelUpdate()
           if (!dragging)
             revision++
-          if (!onThumbnailRequest || !props.visible || props.time < 0) {
+          if (!enabled || !props.visible || props.time < 0) {
             cancelUpdate()
             thumb.reset()
             return
@@ -458,11 +460,17 @@ export default defineComponent({
       return { cancelUpdate }
     }
 
-    watch(source.list, () => {
+    function resetPreview() {
       cancelUpdate()
       thumb.reset()
       videoImage.value = undefined
       dragStartFrame.value = undefined
+    }
+
+    watch(source.list, resetPreview)
+    watch(hasThumbnailRequest, (enabled) => {
+      if (!enabled)
+        resetPreview()
     })
     onUnmounted(cancelUpdate)
 
@@ -487,13 +495,15 @@ export default defineComponent({
         )}
         <div class="pointer-events-none absolute -top-2 left-0" aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
           <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
-            <div v-show={hoverImageVisible.value} data-theme="dark" class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-              <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
-              {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
-              <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
-                {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}
-              </Transition>
-            </div>
+            {hasThumbnailRequest.value && (
+              <div v-show={hoverImageVisible.value} data-theme="dark" class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
+                <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+                {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
+                <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
+                  {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}
+                </Transition>
+              </div>
+            )}
             <div class="flex w-full justify-center text-sm text-white select-none">
               <div class="inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 whitespace-nowrap shadow-sm" data-app-player-preview-caption="">
                 <span class="app-font-time shrink-0">{time.value}</span>

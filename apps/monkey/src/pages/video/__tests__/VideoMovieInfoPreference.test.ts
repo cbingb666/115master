@@ -132,7 +132,7 @@ vi.mock('../data/useVideoSource', async () => {
 })
 vi.mock('../data/useThumbnails', async () => {
   const { ref } = await import('vue')
-  return { useDataThumbnails: () => ({ debug: ref(undefined), initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
+  return { useDataThumbnails: () => ({ debug: ref(undefined), availability: ref({ kind: 'idle' }), initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destory: vi.fn() }) }
 })
 vi.mock('../data/useSubtitlesData', () => ({
   searchOnlineSubtitles: vi.fn(),

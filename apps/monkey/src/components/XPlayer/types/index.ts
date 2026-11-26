@@ -3,6 +3,7 @@ import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { HlsConfig } from 'hls.js'
 import type { RequireAtLeastOne } from 'type-fest'
 import type { Ref } from 'vue'
+import type { PlayerWarning } from '@/components/XPlayer/components/Controls/SourceWarning'
 import type { ShortcutsExt, ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -241,6 +242,7 @@ export interface XPlayerProps {
   onThumbnailRequest?: ThumbnailRequest
   onThumbnailPreview?: (preview: ThumbnailPreview) => void
   thumbnailDebug?: ThumbnailDebugSnapshot
+  thumbnailWarning?: Omit<PlayerWarning, 'kind'>
   /** 字幕改变 */
   onSubtitleChange?: (subtitle: Subtitle | null) => void
   /** 播放器可播放 */

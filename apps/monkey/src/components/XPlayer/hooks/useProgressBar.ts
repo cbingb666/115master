@@ -63,12 +63,10 @@ export function useProgressBar(ctx: PlayerContext) {
     ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
   })
 
-  if (ctx.rootProps.onThumbnailPreview) {
-    watch(ctx.rootProps.sources, () => {
-      cancelPointerFrame()
-      ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
-    }, { flush: 'sync' })
-  }
+  watch(ctx.rootProps.sources, () => {
+    cancelPointerFrame()
+    ctx.rootProps.onThumbnailPreview?.({ kind: 'leave' })
+  }, { flush: 'sync' })
 
   function cancelPointerFrame() {
     if (pointerFrame !== undefined)

@@ -9,7 +9,7 @@ import SourceWarning from '../SourceWarning'
 const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => apps.splice(0).forEach(app => app.unmount()))
 
-it('点击警告按钮后可同时查看播放恢复、字幕和音频问题', async () => {
+it('点击警告按钮后可同时查看播放恢复、字幕、音频和预览图问题', async () => {
   const warnings = ref<PlayerWarning[]>([])
   const host = document.createElement('div')
   const app = createApp({ setup: () => () => h(PopupHost, null, { default: () => h(SourceWarning, { warnings: warnings.value }) }) })
@@ -25,10 +25,20 @@ it('点击警告按钮后可同时查看播放恢复、字幕和音频问题', a
   await nextTick()
   await nextTick()
   expect(host.textContent).toContain('已切换到其他播放方式')
-  warnings.value = [...warnings.value, { kind: 'subtitle', message: '字幕渲染失败', cause: undefined }, { kind: 'audio', message: '音轨切换失败', cause: undefined }]
+  warnings.value = [
+    ...warnings.value,
+    { kind: 'subtitle', message: '字幕渲染失败', cause: undefined },
+    { kind: 'audio', message: '音轨切换失败', cause: undefined },
+    { kind: 'thumbnail', message: '视频未转码，不支持悬停与拖拽预览图' },
+  ]
   await nextTick()
   expect(host.textContent).toContain('字幕渲染失败')
   expect(host.textContent).toContain('音轨切换失败')
+  expect(host.textContent).toContain('预览图')
+  expect(host.textContent).toContain('视频未转码，不支持悬停与拖拽预览图')
+  const items = [...host.querySelectorAll('li')]
+  expect(items).toHaveLength(4)
+  expect(items[3]?.querySelectorAll('p')).toHaveLength(2)
   expect(button.getAttribute('aria-expanded')).toBe('true')
   button.click()
   await nextTick()
