@@ -130,3 +130,28 @@ it('preserves the finishing sweep across preference changes and cancels it when 
   expect(scheduled.size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('skips forced reflow on leave after an animation frame has painted', async () => {
+  const active = ref(true)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const app = createApp({ render: () => h(Progress, { active: active.value }) })
+  apps.push(app)
+  app.mount(container)
+  const bar = container.querySelector<HTMLElement>('[data-ui-progress-bar]')!
+  const reflow = vi.spyOn(bar, 'getBoundingClientRect')
+
+  advanceFrame(100)
+  active.value = false
+  await nextTick()
+  expect(reflow).not.toHaveBeenCalled()
+  expect(bar.style.transform).toBe('translate3d(300%, 0, 0)')
+
+  active.value = true
+  await nextTick()
+  await nextTick()
+  active.value = false
+  await nextTick()
+  expect(reflow).toHaveBeenCalledTimes(1)
+  expect(bar.style.transform).toBe('translate3d(300%, 0, 0)')
+})

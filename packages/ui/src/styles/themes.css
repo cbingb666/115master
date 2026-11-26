@@ -1,6 +1,6 @@
 @plugin "daisyui" {
   themes: false;
-  exclude: scrollbar, loading;
+  exclude: scrollbar, loading, modal, drawer, rootscrolllock, rootscrollgutter;
 }
 
 @plugin './loading.mjs';

@@ -73,7 +73,8 @@ export const Progress = defineComponent({
       stop()
       clearTimeout(timer.value)
       if (bar.value) {
-        bar.value.getBoundingClientRect()
+        if (base.value === 0)
+          bar.value.getBoundingClientRect()
         bar.value.style.transition = `transform ${finishDuration}ms var(--ui-ease-settle)`
         bar.value.style.transform = 'translate3d(300%, 0, 0)'
       }

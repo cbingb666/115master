@@ -35,13 +35,38 @@ export function installOverlayScrollbars(doc: Document) {
     overlay.append(track)
     return { axis, track, thumb }
   })
+  const observedChildren = new Set<Element>()
   const resize = new ResizeObserver(scheduleUpdate)
-  const mutations = new MutationObserver(scheduleUpdate)
+  const mutations = new MutationObserver((records) => {
+    if (active && records.some(record => record.type === 'childList' && record.target === active))
+      syncObservedChildren(active)
+    scheduleUpdate()
+  })
+
+  function syncObservedChildren(target: HTMLElement) {
+    const next = new Set<Element>()
+    for (const child of target.children) {
+      if (child === overlay)
+        continue
+      next.add(child)
+      if (!observedChildren.has(child)) {
+        resize.observe(child)
+        observedChildren.add(child)
+      }
+    }
+    for (const child of observedChildren) {
+      if (!next.has(child)) {
+        resize.unobserve(child)
+        observedChildren.delete(child)
+      }
+    }
+  }
 
   function clear() {
     win.clearTimeout(hideTimer)
     win.cancelAnimationFrame(frame)
     frame = 0
+    observedChildren.clear()
     resize.disconnect()
     mutations.disconnect()
     active?.removeAttribute('data-ui-scrollbar-active')
@@ -58,13 +83,13 @@ export function installOverlayScrollbars(doc: Document) {
   function update() {
     frame = 0
     const target = active
-    if (!target?.isConnected || !target.getClientRects().length) {
+    if (!target?.isConnected || !target.getClientRects().length || target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]')) {
       clear()
       return
     }
 
     const style = getComputedStyle(target)
-    if (style.visibility === 'hidden' || target.closest('[inert]')) {
+    if (style.visibility === 'hidden') {
       clear()
       return
     }
@@ -107,9 +132,11 @@ export function installOverlayScrollbars(doc: Document) {
   }
 
   function canShow(target: HTMLElement) {
+    if (target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]'))
+      return false
     const x = scrollRange(target, 'x')
     const y = scrollRange(target, 'y')
-    if ((x <= 0 && y <= 0) || target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]'))
+    if (x <= 0 && y <= 0)
       return false
     const style = getComputedStyle(target)
     return (x > 0 && allowsScrollbars(style.overflowX, target === root))
@@ -118,6 +145,11 @@ export function installOverlayScrollbars(doc: Document) {
 
   function closestScroller(start: EventTarget | null) {
     for (let node = start instanceof Element ? start : null; node; node = node.parentElement) {
+      if (active && node === active) {
+        if (canShow(active))
+          return active
+        continue
+      }
       if (node instanceof HTMLElement && canShow(node))
         return node
     }
@@ -130,6 +162,10 @@ export function installOverlayScrollbars(doc: Document) {
   }
 
   function reveal(target: HTMLElement) {
+    if (!target.isConnected || !target.getClientRects().length || target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]')) {
+      clear()
+      return
+    }
     if (target !== active) {
       clear()
       active = target
@@ -140,9 +176,10 @@ export function installOverlayScrollbars(doc: Document) {
       parent.prepend(overlay)
       overlay.showPopover()
       resize.observe(target, { box: 'border-box' })
-      mutations.observe(target, { childList: true, subtree: true, characterData: true })
+      syncObservedChildren(target)
+      mutations.observe(target, { childList: true, attributes: true, attributeFilter: ['inert'] })
       if (target.parentElement)
-        mutations.observe(target.parentElement, { attributes: true, attributeFilter: ['class', 'style'] })
+        mutations.observe(target.parentElement, { attributes: true, attributeFilter: ['class', 'style', 'inert'] })
       update()
     }
     hideIfIdle()

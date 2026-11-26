@@ -332,6 +332,7 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
       userSelect = host.value.style.userSelect
       host.value.style.userSelect = 'none'
     }
+    scroll.value = host.value ? scroller(host.value) : undefined
     update()
     frame = requestAnimationFrame(autoScroll)
   }
@@ -361,6 +362,7 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     if (!selecting.value)
       return
     selecting.value = false
+    scroll.value = undefined
     cancelAnimationFrame(frame)
     frame = 0
     if (host.value)
@@ -486,10 +488,11 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
 
   watchEffect(() => {
     const container = options.container()
-    if (!container)
+    if (!container) {
+      scroll.value = undefined
       return
+    }
     host.value = container
-    scroll.value = scroller(container)
     if (!box.value) {
       box.value = document.createElement('div')
       box.value.className = 'ui-collection-selection-box'
@@ -512,6 +515,7 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     clearPress()
     clearSwallow()
     cancelAnimationFrame(frame)
+    scroll.value = undefined
     if (host.value)
       host.value.style.userSelect = userSelect
     box.value?.remove()

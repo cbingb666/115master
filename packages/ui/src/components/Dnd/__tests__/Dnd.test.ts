@@ -138,6 +138,40 @@ describe('dndSource', () => {
     await nextTick()
     expect(root.querySelector('#monitor')?.getAttribute('data-active')).toBe('false')
   })
+
+  it('拖拽激活时在根节点标记 data-ui-dnd-active，并在释放、取消和卸载时移除', async () => {
+    const root = mount()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+
+    start(root, 100, 100)
+    document.dispatchEvent(pointer('pointermove', 103, 100))
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+
+    document.dispatchEvent(pointer('pointermove', 150, 150))
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(true)
+
+    document.dispatchEvent(pointer('pointerup', 150, 150))
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+
+    start(root, 100, 100)
+    document.dispatchEvent(pointer('pointermove', 150, 150))
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(true)
+
+    document.dispatchEvent(pointer('pointercancel', 150, 150))
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+
+    start(root, 100, 100)
+    document.dispatchEvent(pointer('pointermove', 150, 150))
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(true)
+
+    apps.pop()?.unmount()
+    expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+  })
 })
 
 describe('dndTarget', () => {

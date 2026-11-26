@@ -292,4 +292,23 @@ describe('useCollectionSelection', () => {
     view.container().dispatchEvent(pointer('pointerup', { clientX: 10, clientY: 10 }))
     expect(view.selected.value.size).toBe(0)
   })
+
+  it('defers scroll container getComputedStyle lookup until marquee selection begins', async () => {
+    vi.useFakeTimers()
+    const computedStyle = vi.spyOn(window, 'getComputedStyle')
+    const view = setup()
+    await nextTick()
+    expect(computedStyle).not.toHaveBeenCalled()
+
+    view.container().getBoundingClientRect = () => bounds(0, 100, 600, 500)
+    view.container().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 300, clientY: 110 }))
+    view.container().dispatchEvent(new MouseEvent('mousemove', { bubbles: true, button: 0, clientX: 304, clientY: 114 }))
+    expect(computedStyle).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(20)
+    view.container().dispatchEvent(new MouseEvent('mousemove', { bubbles: true, button: 0, clientX: 300, clientY: 200 }))
+    expect(computedStyle).toHaveBeenCalled()
+
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+  })
 })
