@@ -7,6 +7,7 @@ const variants = [
   'plain',
   'soft',
   'floating',
+  'overlay',
 ] as const satisfies readonly PillVariant[]
 
 const sizes = [

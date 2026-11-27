@@ -8,6 +8,7 @@ const apps: ReturnType<typeof createApp>[] = []
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -27,6 +28,31 @@ describe('floatingDock', () => {
     apps.push(app)
 
     expect(host.querySelector('[data-ui-floating-dock]')).toBeNull()
+  })
+
+  it('keeps the default surface interactive', () => {
+    const host = document.createElement('div')
+    const app = createApp(FloatingDock, { contentKey: 'actions' })
+    app.mount(host)
+    apps.push(app)
+
+    expect(host.querySelector('[data-ui-floating-dock]')?.classList.contains('pointer-events-auto')).toBe(true)
+  })
+
+  it('supports an overlay surface that passes pointer events through', () => {
+    const host = document.createElement('div')
+    const app = createApp(FloatingDock, {
+      contentKey: 'volume',
+      variant: 'overlay',
+      interactive: false,
+    })
+    app.mount(host)
+    apps.push(app)
+
+    const surface = host.querySelector('[data-ui-floating-dock]')
+    expect(surface?.classList.contains('ui-surface-overlay')).toBe(true)
+    expect(surface?.classList.contains('pointer-events-none')).toBe(true)
+    expect(surface?.classList.contains('pointer-events-auto')).toBe(false)
   })
 
   it('keeps one continuous surface while keyed content changes', async () => {
@@ -53,7 +79,8 @@ describe('floatingDock', () => {
     expect(host.textContent).toContain('pagination')
   })
 
-  it('tracks keyed content dimensions on the continuous surface', async () => {
+  it('measures content and starts each separate appearance at its natural size', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] })
     let callback: ResizeObserverCallback = () => {}
     let target: Element | undefined
 
@@ -71,11 +98,12 @@ describe('floatingDock', () => {
     })
 
     const host = document.createElement('div')
+    const key = ref<string | null>('actions')
     const app = createApp({
       setup: () => () => h(
         FloatingDock,
-        { contentKey: 'actions' },
-        { default: () => h('div', 'Actions') },
+        { contentKey: key.value },
+        { default: () => h('div', key.value ?? '') },
       ),
     })
     app.mount(host)
@@ -97,5 +125,17 @@ describe('floatingDock', () => {
 
     expect(host.querySelector<HTMLElement>('[data-ui-floating-dock]')?.style.height).toBe('48px')
     expect(host.querySelector<HTMLElement>('[data-ui-floating-dock]')?.style.width).toBe('120px')
+
+    key.value = null
+    await nextTick()
+    await vi.runAllTimersAsync()
+    expect(host.querySelector('[data-ui-floating-dock]')).toBeNull()
+
+    key.value = 'pagination'
+    await nextTick()
+    const surface = host.querySelector<HTMLElement>('[data-ui-floating-dock]')
+    expect(surface?.textContent).toBe('pagination')
+    expect(surface?.style.height).toBe('')
+    expect(surface?.style.width).toBe('')
   })
 })

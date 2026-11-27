@@ -79,6 +79,7 @@ export { FloatingDock } from './components/FloatingDock/FloatingDock'
 export type {
   FloatingDockContentKey,
   FloatingDockProps,
+  FloatingDockVariant,
 } from './components/FloatingDock/FloatingDock'
 export { Header } from './components/Header/Header'
 export type { HeaderProps } from './components/Header/Header'

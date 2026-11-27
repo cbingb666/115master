@@ -1,9 +1,9 @@
-import type { FloatingDockContentKey, FloatingDockProps } from '@115master/ui'
+import type { FloatingDockContentKey, FloatingDockVariant } from '@115master/ui'
 import { FloatingDock } from '@115master/ui'
 import preview from '../../../.storybook/preview'
 
 const keys = [null, 'compact', 'wide'] as const satisfies readonly (FloatingDockContentKey | null)[]
-const variants = ['plain', 'floating'] as const satisfies readonly FloatingDockProps['variant'][]
+const variants = ['plain', 'floating', 'overlay'] as const satisfies readonly FloatingDockVariant[]
 
 const meta = preview.meta({
   title: 'UI/FloatingDock',
@@ -11,6 +11,7 @@ const meta = preview.meta({
   args: {
     contentKey: null,
     variant: 'floating',
+    interactive: true,
   },
   argTypes: {
     contentKey: {
@@ -21,7 +22,11 @@ const meta = preview.meta({
     variant: {
       control: 'select',
       options: variants,
-      description: '默认不透明浮动表面；plain 用于页面已有材质的底部区域。',
+      description: 'floating 是默认浮动材质，plain 由页面提供材质，overlay 是媒体上的固定深色材质。',
+    },
+    interactive: {
+      control: 'boolean',
+      description: '关闭时允许指针事件穿过浮层。',
     },
   },
   render: args => ({
@@ -37,7 +42,7 @@ const meta = preview.meta({
               class="flex items-center gap-3 px-5 py-3"
             >
               <span class="font-medium">较宽的操作内容</span>
-              <span class="text-sm text-base-content/60">3 项可用</span>
+              <span class="text-sm opacity-60">3 项可用</span>
             </div>
             <div v-else class="px-4 py-3 font-medium">紧凑内容</div>
           </FloatingDock>
@@ -49,7 +54,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          '底部浮动控件的连续表面：contentKey 控制显隐和内容身份，组件统一处理内容淡入淡出与 ResizeObserver 几何过渡；默认使用不透明浮动表面，plain 由页面拥有材质，页面始终负责定位和背景羽化。',
+          'contentKey 控制浮层的显隐和内容身份。组件处理内容淡入淡出与尺寸过渡，页面负责定位。',
       },
     },
   },
@@ -71,5 +76,13 @@ export const Plain = Visible.extend({
   name: '页面承载材质',
   args: {
     variant: 'plain',
+  },
+})
+
+export const Overlay = Visible.extend({
+  name: '媒体提示',
+  args: {
+    variant: 'overlay',
+    interactive: false,
   },
 })

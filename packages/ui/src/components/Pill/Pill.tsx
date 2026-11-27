@@ -12,6 +12,7 @@ export type PillVariant
   = | 'plain'
     | 'soft'
     | 'floating'
+    | 'overlay'
 
 export type PillSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 
@@ -37,6 +38,7 @@ const variants: Record<PillVariant, string> = {
   plain: '',
   soft: 'ui-pill-soft',
   floating: 'ui-surface-floating',
+  overlay: 'ui-surface-overlay',
 }
 
 const sizes: Record<PillSize, string> = {

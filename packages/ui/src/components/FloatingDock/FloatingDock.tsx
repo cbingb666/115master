@@ -15,6 +15,7 @@ import {
 import { Pill } from '../Pill/Pill'
 
 export type FloatingDockContentKey = string | number
+export type FloatingDockVariant = 'plain' | 'floating' | 'overlay'
 
 const props = {
   contentKey: {
@@ -22,17 +23,20 @@ const props = {
     default: null,
   },
   variant: {
-    type: String as PropType<'plain' | 'floating'>,
+    type: String as PropType<FloatingDockVariant>,
     default: 'floating',
+  },
+  interactive: {
+    type: Boolean,
+    default: true,
   },
 } as const
 
 export type FloatingDockProps = ExtractPublicPropTypes<typeof props>
 
 /**
- * A continuous surface for bottom-of-page controls whose content can appear,
- * disappear, or change size. An opaque floating surface is the default; plain lets the
- * page own the material as well as placement and backdrop.
+ * A continuous surface whose content can appear, disappear, or change size.
+ * The caller owns placement and can choose the material and pointer behavior.
  */
 export const FloatingDock = defineComponent({
   name: 'FloatingDock',
@@ -75,14 +79,17 @@ export const FloatingDock = defineComponent({
       : undefined)
 
     return () => (
-      <Transition name="ui-floating-dock">
+      <Transition name="ui-floating-dock" onAfterLeave={() => { size.value = undefined }}>
         {props.contentKey !== null && (
           <Pill
             key="surface"
             as="div"
             variant={props.variant}
             size="md"
-            class="ui-floating-dock pointer-events-auto box-content grid min-h-0 grid-cols-1 overflow-hidden p-0"
+            class={[
+              'ui-floating-dock box-content grid min-h-0 grid-cols-1 overflow-hidden p-0',
+              props.interactive ? 'pointer-events-auto' : 'pointer-events-none',
+            ]}
             style={style.value}
             data-ui-floating-dock=""
           >
