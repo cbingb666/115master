@@ -72,6 +72,7 @@ export function useMoveAction() {
     items: Share.Entity.FilesItem[],
     task: BackgroundTaskHandle,
     onProgress: (progress: number) => void,
+    retry?: () => void | Promise<void>,
   ): Promise<boolean> {
     const fileIds = getFileIds(items)
     const fids = Object.fromEntries(
@@ -87,7 +88,7 @@ export function useMoveAction() {
       })
     }
     catch (error) {
-      task.fail(error)
+      task.fail(error, { retry })
       return false
     }
 
@@ -100,19 +101,14 @@ export function useMoveAction() {
         }
       }
       catch {
-        task.fail('移动超时，请稍后刷新确认')
-        toast.error('移动超时，请稍后刷新确认')
+        task.fail('移动超时，请稍后刷新确认', { retry })
         return false
       }
-      task.fail('移动未完成，请稍后刷新确认')
+      task.fail('移动未完成，请稍后刷新确认', { retry })
       return false
     }
 
-    task.fail(res.message || '移动失败')
-    await modal.alert({
-      title: '提示',
-      content: res.message,
-    })
+    task.fail(res.message || '移动失败', { retry })
     return false
   }
 
@@ -122,10 +118,15 @@ export function useMoveAction() {
       kind: 'move',
       title: formatMoveTitle('移动', items),
       initialProgress: { type: 'percent', percent: 0 },
+      delayShowMs: 250,
     })
+    const retry = async () => {
+      task.dismiss()
+      await moveCore(pid, items)
+    }
     const success = await executeMove(pid, items, task, (percent) => {
       task.setProgress({ type: 'percent', percent })
-    })
+    }, retry)
     if (success) {
       task.succeed('移动完成', {
         action: createDestinationAction(task, pid),
@@ -135,11 +136,16 @@ export function useMoveAction() {
   }
 
   /** 移动批量 */
-  async function moveBatch(defaultPid: string, items: Share.Entity.FilesItem[]): Promise<{ success: boolean, pid: string }> {
+  async function moveBatch(
+    defaultPid: string,
+    items: Share.Entity.FilesItem[],
+    onConfirm?: () => void,
+  ): Promise<{ success: boolean, pid: string }> {
     const pid = await moveDialog(defaultPid, items)
     if (!pid) {
       return { success: false, pid: '' }
     }
+    onConfirm?.()
     const success = await moveCore(pid, items)
     return { success, pid }
   }
@@ -175,6 +181,7 @@ export function useMoveAction() {
     items: Share.Entity.FilesItem[],
     prevLevelId: string,
     folder?: Pick<Share.Entity.PathItem, 'cid' | 'name'>,
+    onConfirm?: () => void,
   ): Promise<{ success: boolean, removed: boolean }> {
     if (!items.length)
       return { success: false, removed: false }
@@ -212,7 +219,17 @@ export function useMoveAction() {
     if (!confirmed)
       return { success: false, removed: false }
 
+    onConfirm?.()
     const willRemove = !disabled && remove.value && !!folder
+    return executeImprove(items, prevLevelId, folder, willRemove)
+  }
+
+  async function executeImprove(
+    items: Share.Entity.FilesItem[],
+    prevLevelId: string,
+    folder: Pick<Share.Entity.PathItem, 'cid' | 'name'> | undefined,
+    willRemove: boolean,
+  ): Promise<{ success: boolean, removed: boolean }> {
     const improveSteps = ['移动文件到上级目录', '删除原文件夹'] as const
     const task = backgroundTasks.create({
       kind: 'improve',
@@ -221,18 +238,23 @@ export function useMoveAction() {
         ? { type: 'steps', current: 0, steps: improveSteps, stepPercent: 0 }
         : { type: 'percent', percent: 0 },
       stage: willRemove ? improveSteps[0] : undefined,
+      delayShowMs: 250,
     })
+    const retry = async () => {
+      task.dismiss()
+      await executeImprove(items, prevLevelId, folder, willRemove)
+    }
 
     const moveOk = await executeMove(prevLevelId, items, task, (percent) => {
       if (willRemove)
         task.setProgress({ type: 'steps', current: 0, steps: improveSteps, stepPercent: percent }, improveSteps[0])
       else
         task.setProgress({ type: 'percent', percent })
-    })
+    }, retry)
     if (!moveOk)
       return { success: false, removed: false }
 
-    if (!willRemove) {
+    if (!willRemove || !folder) {
       task.succeed('已提到上级目录', {
         action: createDestinationAction(task, prevLevelId),
       })

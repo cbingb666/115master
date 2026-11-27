@@ -115,4 +115,5 @@ export interface BackgroundTaskStore {
   dismiss: (id: string) => void
   clearFinished: () => void
   clearAll: () => void
+  setAutoDismissPaused: (paused: boolean) => void
 }

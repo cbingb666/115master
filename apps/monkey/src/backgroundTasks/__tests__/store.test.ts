@@ -214,4 +214,25 @@ describe('createBackgroundTaskStore', () => {
       message: '致命错误',
     })
   })
+
+  it('暂停自动消失期间保留已完成任务，恢复后按剩余时间收起', () => {
+    let now = 1000
+    const store = createBackgroundTaskStore({ now: () => now })
+    const task = store.create({ kind: 'move', title: '移动文件' })
+    task.succeed('移动完成', { autoDismissMs: 4000 })
+
+    now = 3000
+    vi.advanceTimersByTime(2000)
+    store.setAutoDismissPaused(true)
+
+    now = 30_000
+    vi.advanceTimersByTime(27_000)
+    expect(store.visibleTasks.value).toHaveLength(1)
+
+    store.setAutoDismissPaused(false)
+    vi.advanceTimersByTime(1999)
+    expect(store.visibleTasks.value).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(store.visibleTasks.value).toHaveLength(0)
+  })
 })

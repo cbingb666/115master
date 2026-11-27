@@ -22,13 +22,8 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
     })
   }
 
-  /** 删除批量 */
-  async function deleteBatch(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
-    const confirm = await deleteConfirm(items.length)
-    if (!confirm) {
-      return false
-    }
-
+  /** 执行删除请求并同步后台任务 */
+  async function executeDelete(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
     const fileIds = getFileIds(items)
     const fids = Object.fromEntries(
       fileIds.map((val, index) => [`fid[${index}]`, val]),
@@ -40,9 +35,13 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
       kind: 'delete',
       title,
       initialProgress: { type: 'indeterminate' },
-      stage: items.length === 1 ? '正在移入回收站' : `正在删除 ${items.length} 项`,
+      stage: '移入回收站',
       delayShowMs: 300,
     })
+    const retry = async () => {
+      task.dismiss()
+      await executeDelete(pid, items)
+    }
 
     let res: Awaited<ReturnType<typeof drive115.file.deleteFiles>>
     try {
@@ -52,7 +51,7 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
       })
     }
     catch (error) {
-      task.fail(error)
+      task.fail(error, { retry })
       return false
     }
 
@@ -72,14 +71,22 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
       return true
     }
 
-    task.fail(res.message || '删除失败')
-    await modal.alert({
-      title: '删除失败',
-      keepPreviousVisible,
-      content: res.message,
-    })
-
+    task.fail(res.message || '删除失败', { retry })
     return false
+  }
+
+  /** 删除批量 */
+  async function deleteBatch(
+    pid: string,
+    items: Share.Entity.FilesItem[],
+    onConfirm?: () => void,
+  ): Promise<boolean> {
+    const confirm = await deleteConfirm(items.length)
+    if (!confirm) {
+      return false
+    }
+    onConfirm?.()
+    return executeDelete(pid, items)
   }
 
   return {

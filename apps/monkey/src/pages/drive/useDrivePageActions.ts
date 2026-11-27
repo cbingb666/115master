@@ -21,12 +21,17 @@ interface ActionSource {
   afterRemove?: (parent: string) => void | Promise<unknown>
 }
 
+interface ActionOptions {
+  onConfirmed?: () => void
+}
+
 /** Drive 页面操作：绑定当前目录与选择态，并按操作结果更新受影响的列表条目。 */
 export function useDrivePageActions(
   store: DriveStore,
   action: DriveAction,
   shortcuts: ShortcutStore,
   source?: ActionSource,
+  options?: ActionOptions,
 ) {
   const values = computed(() => source ? source.values() : store.selection.values)
   const parent = computed(() => source ? source.parent() : store.nav.cid)
@@ -58,7 +63,9 @@ export function useDrivePageActions(
     const items = [...values.value]
     const cid = parent.value
     const commit = store.beginMutation()
-    const res = await action.moveBatch(store.nav.cid, items)
+    const res = options?.onConfirmed
+      ? await action.moveBatch(store.nav.cid, items, options.onConfirmed)
+      : await action.moveBatch(store.nav.cid, items)
     if (res.success) {
       const applied = await commit(items.map(item => ({ id: getFilesItemId(item), destination: res.pid })))
       if (applied && res.pid !== cid)
@@ -71,7 +78,10 @@ export function useDrivePageActions(
     const cid = parent.value
     const destination = previous.value ?? '0'
     const commit = store.beginMutation()
-    const result = await action.improve(items, destination, store.path.find(folder => folder.cid === cid))
+    const folder = store.path.find(item => item.cid === cid)
+    const result = options?.onConfirmed
+      ? await action.improve(items, destination, folder, options.onConfirmed)
+      : await action.improve(items, destination, folder)
     if (result.removed) {
       if (!await commit([]))
         return
@@ -103,7 +113,10 @@ export function useDrivePageActions(
     const cid = parent.value
     const items = [...values.value]
     const commit = store.beginMutation()
-    if (!await action.deleteBatch(cid, items))
+    const ok = options?.onConfirmed
+      ? await action.deleteBatch(cid, items, options.onConfirmed)
+      : await action.deleteBatch(cid, items)
+    if (!ok)
       return
     if (await commit(items.map(item => ({ id: getFilesItemId(item), remove: true }))))
       await source?.afterRemove?.(cid)

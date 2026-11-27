@@ -88,21 +88,24 @@ describe('useDeleteAction', () => {
     })
   })
 
-  it('接口返回 state=false 时标记任务失败并弹窗提示', async () => {
+  it('接口返回 state=false 时标记任务失败、不重复弹窗且支持一键重试', async () => {
     mocks.deleteFiles.mockResolvedValueOnce({ state: false, message: '目录被锁定' })
 
     await expect(useDeleteAction().deleteBatch('0', [item('1', 'a.mp4')])).resolves.toBe(false)
 
-    expect(mocks.alert).toHaveBeenCalledWith({
-      title: '删除失败',
-      keepPreviousVisible: false,
-      content: '目录被锁定',
-    })
+    expect(mocks.alert).not.toHaveBeenCalled()
     expect(backgroundTasks.visibleTasks.value).toHaveLength(1)
-    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+    const state = backgroundTasks.visibleTasks.value[0]?.state
+    expect(state).toMatchObject({
       status: 'failed',
       message: '目录被锁定',
     })
+    if (state?.status === 'failed') {
+      expect(state.retry).toBeTypeOf('function')
+      mocks.deleteFiles.mockResolvedValueOnce({ state: true })
+      await state.retry?.()
+    }
+    expect(mocks.deleteFiles).toHaveBeenCalledTimes(2)
   })
 
   it('捕获网络异常与登录态失效异常，标记清晰错误且不重复弹阻塞窗', async () => {

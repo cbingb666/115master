@@ -56,7 +56,9 @@ export default defineComponent({
     const route = hasInjectionContext() ? inject(routeLocationKey, undefined) : undefined
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const drawerOpen = ref(false)
+    const hovered = ref(false)
     const now = ref(Date.now())
+    const trayRootRef = shallowRef<HTMLElement>()
     const contentRef = shallowRef<HTMLElement>()
     const surfaceSize = shallowRef<{ width: number, height: number }>()
     let observer: ResizeObserver | undefined
@@ -148,6 +150,27 @@ export default defineComponent({
         drawerOpen.value = false
     })
 
+    watch(
+      () => store.value.expanded.value || hovered.value || drawerOpen.value,
+      (paused) => {
+        store.value.setAutoDismissPaused(paused)
+      },
+      { immediate: true },
+    )
+
+    useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && store.value.expanded.value && !compact.value)
+        store.value.expanded.value = false
+    })
+
+    useEventListener(document, 'pointerdown', (event: PointerEvent) => {
+      if (!store.value.expanded.value || compact.value)
+        return
+      const target = event.target
+      if (target instanceof Node && trayRootRef.value && !trayRootRef.value.contains(target))
+        store.value.expanded.value = false
+    })
+
     useEventListener(window, 'beforeunload', (event) => {
       if (!hasRunning.value)
         return
@@ -158,6 +181,7 @@ export default defineComponent({
     onBeforeUnmount(() => {
       stopTicker()
       observer?.disconnect()
+      store.value.setAutoDismissPaused(false)
     })
 
     function renderBreathDot() {
@@ -202,7 +226,7 @@ export default defineComponent({
 
         const compactPositionClass = isVideo.value
           ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
-          : 'ui-z-fab fixed right-[calc(max(1rem,env(safe-area-inset-right))+4.25rem)] bottom-[calc(9rem+env(safe-area-inset-bottom))]'
+          : 'ui-z-fab fixed left-[max(1rem,env(safe-area-inset-left))] bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
 
         return (
           <div
@@ -213,7 +237,7 @@ export default defineComponent({
             data-background-task-tray=""
             data-tray-mode="compact"
           >
-            <Pill as="div" variant="floating" size="md" class="inline-flex max-w-[calc(100vw-6.5rem)] p-0">
+            <Pill as="div" variant="floating" size="md" class="inline-flex max-w-[calc(100vw-6rem)] p-0">
               <Button
                 variant="ghost"
                 size="sm"
@@ -235,6 +259,7 @@ export default defineComponent({
               label="后台任务"
               placement="bottom"
               size="sm"
+              class="app-bg-task-drawer"
               onUpdate:open={value => drawerOpen.value = value}
             >
               <section class="flex max-h-[70dvh] flex-col pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -273,8 +298,10 @@ export default defineComponent({
 
       const isExpanded = store.value.expanded.value
       const desktopPositionClass = isVideo.value
-        ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
-        : 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))]'
+        ? 'ui-z-fab app-bg-task-host fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+        : isExpanded
+          ? 'ui-z-fab app-bg-task-host fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
+          : 'ui-z-fab app-bg-task-host fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))]'
 
       return (
         <div
@@ -285,11 +312,14 @@ export default defineComponent({
           <Transition name="app-bg-task-tray">
             {list.length > 0 && (
               <div
+                ref={trayRootRef}
                 role="region"
                 aria-label="后台任务"
                 class="pointer-events-auto"
                 data-background-task-tray=""
                 data-tray-mode={isExpanded ? 'expanded' : 'collapsed'}
+                onPointerenter={() => hovered.value = true}
+                onPointerleave={() => hovered.value = false}
               >
                 <div
                   class={[

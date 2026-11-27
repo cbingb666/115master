@@ -57,6 +57,8 @@ const ActionBar = defineComponent({
     }
 
     function select(item: ActionMenuItem) {
+      if (loading.value.has(item.id))
+        return
       const result = item.onSelect()
       if (result instanceof Promise) {
         setLoading(item, true)
@@ -114,7 +116,7 @@ const ActionBar = defineComponent({
                       variant="ghost"
                       shape="circle"
                       class={['relative', buttonClass]}
-                      disabled={item.disabled === undefined ? false : toValue(item.disabled)}
+                      disabled={isLoading || (item.disabled === undefined ? false : toValue(item.disabled))}
                       onClick={() => select(item)}
                     >
                       <span

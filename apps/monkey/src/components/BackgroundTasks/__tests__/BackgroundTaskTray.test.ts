@@ -200,6 +200,20 @@ describe('backgroundTaskTray', () => {
     expect(trayHost.className).toContain('bottom-[max(1rem,env(safe-area-inset-bottom))]')
     expect(trayHost.style.display).toBe('')
 
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
+    await nextTick()
+    expect(trayHost.className).toContain('bottom-[calc(5.25rem+env(safe-area-inset-bottom))]')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')?.getAttribute('data-tray-mode')).toBe('collapsed')
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
+    await nextTick()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')?.getAttribute('data-tray-mode')).toBe('collapsed')
+
     uploadOpen.value = true
     await nextTick()
     expect(trayHost.style.display).toBe('none')
@@ -214,6 +228,30 @@ describe('backgroundTaskTray', () => {
     await nextTick()
     expect(trayHost.style.display).toBe('')
     expect(trayHost.className).toContain('bottom-[calc(4.5rem+env(safe-area-inset-bottom))]')
+  })
+
+  it('展开或悬停期间暂停已完成任务的自动消失，收起后恢复倒计时', async () => {
+    const store = createBackgroundTaskStore()
+    const { host } = await mountTray(store)
+    const task = store.create({ kind: 'move', title: '移动完成任务' })
+    await nextTick()
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
+    await nextTick()
+
+    task.succeed('移动完成', { autoDismissMs: 4000 })
+    await nextTick()
+    vi.advanceTimersByTime(10_000)
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="收起后台任务"]')!.click()
+    await nextTick()
+    vi.advanceTimersByTime(4000)
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')).toBeNull()
   })
 
   it('紧凑屏展示极简呼吸圆点胶囊，点击打开底部抽屉', async () => {

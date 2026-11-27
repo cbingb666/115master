@@ -228,7 +228,10 @@ const Drive = defineComponent({
       return path.value[path.value.length - 2]?.cid
     })
     const action = useDriveAction()
-    const actions = useDrivePageActions(store, action, shortcuts)
+    let leaveSelectMode: () => void = () => {}
+    const actions = useDrivePageActions(store, action, shortcuts, undefined, {
+      onConfirmed: () => leaveSelectMode(),
+    })
     const { menu: pathMenu, open: openPathMenu, close: closePathMenu } = usePathMenu({ active: () => store.active, route: () => store.route.fullPath })
     const pathActions = useDrivePageActions(store, action, shortcuts, {
       values: () => pathMenu.value?.status === 'ready' ? [pathMenu.value.item] : [],
@@ -336,6 +339,7 @@ const Drive = defineComponent({
       container: () => store.active ? mainRef.value?.el : undefined,
       queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
     })
+    leaveSelectMode = exitSelectMode
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
     const blankActions: ActionMenuGroup[] = [

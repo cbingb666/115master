@@ -72,7 +72,8 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   const items = shallowRef<BackgroundTaskItem[]>([])
   const expanded = ref(false)
   const delayTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  const dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const dismissTimers = new Map<string, { timer?: ReturnType<typeof setTimeout>, remainingMs: number, scheduledAt: number }>()
+  let autoDismissPaused = false
   let seq = 0
 
   const visibleTasks = computed(() => items.value.filter(task => task.visible))
@@ -87,9 +88,10 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   }
 
   function clearDismissTimer(id: string) {
-    const timer = dismissTimers.get(id)
-    if (timer !== undefined) {
-      clearTimeout(timer)
+    const entry = dismissTimers.get(id)
+    if (entry) {
+      if (entry.timer !== undefined)
+        clearTimeout(entry.timer)
       dismissTimers.delete(id)
     }
   }
@@ -131,11 +133,39 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
     clearDismissTimer(id)
     if (ms <= 0)
       return
+    if (autoDismissPaused) {
+      dismissTimers.set(id, { remainingMs: ms, scheduledAt: now() })
+      return
+    }
     const timer = setTimeout(() => {
       dismissTimers.delete(id)
       dismiss(id)
     }, ms)
-    dismissTimers.set(id, timer)
+    dismissTimers.set(id, { timer, remainingMs: ms, scheduledAt: now() })
+  }
+
+  function setAutoDismissPaused(paused: boolean) {
+    if (autoDismissPaused === paused)
+      return
+    autoDismissPaused = paused
+    const current = now()
+    if (paused) {
+      for (const [id, entry] of dismissTimers.entries()) {
+        if (entry.timer !== undefined) {
+          clearTimeout(entry.timer)
+          const elapsed = Math.max(0, current - entry.scheduledAt)
+          dismissTimers.set(id, {
+            remainingMs: Math.max(1500, entry.remainingMs - elapsed),
+            scheduledAt: current,
+          })
+        }
+      }
+      return
+    }
+    for (const [id, entry] of [...dismissTimers.entries()]) {
+      if (entry.timer === undefined)
+        scheduleDismiss(id, entry.remainingMs)
+    }
   }
 
   function create(spec: BackgroundTaskSpec): BackgroundTaskHandle {
@@ -345,10 +375,13 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   function clearAll() {
     for (const timer of delayTimers.values())
       clearTimeout(timer)
-    for (const timer of dismissTimers.values())
-      clearTimeout(timer)
+    for (const entry of dismissTimers.values()) {
+      if (entry.timer !== undefined)
+        clearTimeout(entry.timer)
+    }
     delayTimers.clear()
     dismissTimers.clear()
+    autoDismissPaused = false
     items.value = []
     expanded.value = false
   }
@@ -363,5 +396,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
     dismiss,
     clearFinished,
     clearAll,
+    setAutoDismissPaused,
   }
 }

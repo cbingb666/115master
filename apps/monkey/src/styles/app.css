@@ -188,11 +188,20 @@
   }
 }
 
+.app-bg-task-host {
+  transition: bottom 240ms var(--ui-ease-move);
+}
+
 .app-bg-task-surface {
   transition:
     width 240ms var(--ui-ease-move),
     height 240ms var(--ui-ease-move),
     border-radius 240ms var(--ui-ease-move);
+}
+
+.app-bg-task-drawer.ui-drawer--bottom .ui-drawer__panel {
+  block-size: auto;
+  max-block-size: min(70dvh, 28rem);
 }
 
 .app-bg-task-tray-enter-active {
@@ -215,7 +224,7 @@
 }
 
 .app-bg-task-content-enter-active {
-  transition: opacity 200ms var(--ui-ease-enter);
+  transition: opacity 180ms var(--ui-ease-enter) 40ms;
 }
 
 .app-bg-task-content-enter-from,
@@ -225,10 +234,11 @@
 
 .app-bg-task-content-leave-active {
   pointer-events: none;
-  transition: opacity 140ms var(--ui-ease-exit);
+  transition: opacity 80ms var(--ui-ease-exit);
 }
 
 @variant motion-reduce {
+  .app-bg-task-host,
   .app-bg-task-surface,
   .app-bg-task-tray-enter-active,
   .app-bg-task-tray-leave-active,

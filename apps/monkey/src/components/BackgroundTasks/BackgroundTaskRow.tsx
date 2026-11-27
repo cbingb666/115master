@@ -136,6 +136,8 @@ export default defineComponent({
       const retry = state.status === 'failed' ? state.retry : undefined
       const cancel = state.status === 'running' ? state.cancel : undefined
 
+      const hasFooterActions = Boolean(cancel || retry || action)
+
       return (
         <TaskItem
           stripe={stripe}
@@ -151,8 +153,25 @@ export default defineComponent({
                 {task.title}
               </p>
             ),
-            actions: () => (
-              <>
+            actions: () => !isRunning && (
+              <Button
+                variant="ghost"
+                size="xs"
+                shape="circle"
+                class={TASK_ITEM_ACTION_BUTTON_CLASS}
+                aria-label="关闭任务"
+                onClick={() => emit('dismiss', task.id)}
+              >
+                <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+              </Button>
+            ),
+            status: () => (
+              <TaskStatusBadge tone={statusDisplay.value.tone}>
+                {statusDisplay.value.label}
+              </TaskStatusBadge>
+            ),
+            default: () => hasFooterActions && (
+              <div class="mt-2 flex items-center justify-end gap-1.5">
                 {cancel && (
                   <Button
                     variant="ghost"
@@ -165,7 +184,7 @@ export default defineComponent({
                 )}
                 {retry && (
                   <Button
-                    variant="ghost"
+                    variant="soft"
                     color="primary"
                     size="xs"
                     class="sm:rounded-lg"
@@ -177,7 +196,7 @@ export default defineComponent({
                 )}
                 {action && (
                   <Button
-                    variant="ghost"
+                    variant="soft"
                     color={actionColor(action.tone)}
                     size="xs"
                     class="sm:rounded-lg"
@@ -187,24 +206,7 @@ export default defineComponent({
                     {action.label}
                   </Button>
                 )}
-                {!isRunning && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    shape="circle"
-                    class={TASK_ITEM_ACTION_BUTTON_CLASS}
-                    aria-label="关闭任务"
-                    onClick={() => emit('dismiss', task.id)}
-                  >
-                    <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-                  </Button>
-                )}
-              </>
-            ),
-            status: () => (
-              <TaskStatusBadge tone={statusDisplay.value.tone}>
-                {statusDisplay.value.label}
-              </TaskStatusBadge>
+              </div>
             ),
           }}
         </TaskItem>
