@@ -1,7 +1,7 @@
 import type { FieldRowSlotProps } from '@115master/ui'
 import { ActionRow, FieldGroup, FieldRow, SliderRow, Switch } from '@115master/ui'
 import { describe, expect, it, vi } from 'vitest'
-import { createRenderer, defineComponent, h, nextTick, ref } from 'vue'
+import { createCommentVNode, createRenderer, createTextVNode, defineComponent, Fragment, h, nextTick, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 interface MockNode {
@@ -311,7 +311,7 @@ describe('field layout components (node runtime)', () => {
       trailing: () => h('span', '已登录'),
     }))
     expect(html).toMatch(/^<button type="button" class="ui-action-row"/)
-    expect(html).not.toMatch(/<(div|p)[\s>]/)
+    expect(html).not.toMatch(/<(?:div|p|section|article|aside|header|footer|main|nav|ul|ol|li|dl|dt|dd|h[1-6]|hr|blockquote|pre|table)[\s>]/i)
 
     const onClick = vi.fn()
     const renderer = createNodeRenderer()
@@ -325,11 +325,13 @@ describe('field layout components (node runtime)', () => {
     expect(button.props.type).toBe('button')
     expect(button.props.disabled).toBe(false)
     const byClass = (name: string) => findAll(button, node => String(node.props.class ?? '').split(' ').includes(name))
+    const leading = byClass('ui-action-row__leading')[0]!
+    const trailing = byClass('ui-action-row__trailing')[0]!
+    const chevron = byClass('ui-action-row__chevron')[0]!
     expect(byClass('ui-action-row__label')[0]!.children).toEqual(['账号'])
     expect(byClass('ui-action-row__description')[0]!.children).toEqual(['登录与退出'])
-    expect(findAll(byClass('ui-action-row__leading')[0]!, node => node.type === 'i')).toHaveLength(1)
-    expect(findAll(byClass('ui-action-row__trailing')[0]!, node => 'data-trailing' in node.props)).toHaveLength(1)
-    const chevron = byClass('ui-action-row__chevron')[0]!
+    expect(findAll(leading, node => node.type === 'i')).toHaveLength(1)
+    expect(findAll(trailing, node => 'data-trailing' in node.props)).toHaveLength(1)
     expect(chevron.props['aria-hidden']).toBe('true')
     expect(findAll(chevron, node => node.type === 'svg')).toHaveLength(1)
 
@@ -337,6 +339,34 @@ describe('field layout components (node runtime)', () => {
     ;(button.props.onClick as (event: MouseEvent) => void)(event)
     expect(onClick).toHaveBeenCalledWith(event)
     mounted.unmount()
+  })
+
+  it.each([
+    { name: 'undefined', slot: () => undefined },
+    { name: 'null', slot: () => null },
+    { name: 'boolean', slot: () => false },
+    { name: 'empty string', slot: () => '' },
+    { name: 'whitespace text', slot: () => createTextVNode('  ') },
+    { name: 'comment', slot: () => createCommentVNode('empty') },
+    { name: 'empty fragments and arrays', slot: () => h(Fragment, [[true, createCommentVNode()], h(Fragment, [])]) },
+  ])('omits ActionRow slot wrappers for $name', async ({ slot }) => {
+    const html = await renderToString(h(ActionRow, { label: '账号', href: '#account' }, {
+      leading: slot,
+      trailing: slot,
+    }))
+    expect(html).not.toContain('ui-action-row__leading')
+    expect(html).not.toContain('ui-action-row__trailing')
+  })
+
+  it('renders ActionRow slot content inside non-empty fragments and arrays', async () => {
+    const html = await renderToString(h(ActionRow, { label: '账号' }, {
+      leading: () => h(Fragment, [h('i', { 'aria-hidden': 'true' })]),
+      trailing: () => [false, [0]],
+    }))
+    expect(html).toContain('ui-action-row__leading')
+    expect(html).toContain('<i aria-hidden="true"></i>')
+    expect(html).toContain('ui-action-row__trailing')
+    expect(html).toContain('>0<')
   })
 
   it('renders ActionRow as a link when href is set and forwards anchor attributes', () => {

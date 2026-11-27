@@ -5,7 +5,7 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
-import { defineComponent } from 'vue'
+import { Comment, defineComponent, Fragment, isVNode, Text } from 'vue'
 
 const props = {
   label: {
@@ -36,6 +36,22 @@ export type ActionRowProps = ExtractPublicPropTypes<typeof props>
   & {
     onClick?: (event: MouseEvent) => void
   }
+
+function hasRenderableNode(value: VNodeChild): boolean {
+  if (Array.isArray(value))
+    return value.some(hasRenderableNode)
+  if (typeof value === 'string')
+    return value.trim().length > 0
+  if (typeof value === 'number')
+    return true
+  if (!isVNode(value) || value.type === Comment)
+    return false
+  if (value.type === Fragment || value.type === Text) {
+    const { children } = value
+    return (Array.isArray(children) || typeof children === 'string') && hasRenderableNode(children)
+  }
+  return true
+}
 
 function ChevronIcon() {
   return (
@@ -81,22 +97,26 @@ export const ActionRow = defineComponent({
     return () => {
       const { class: className, ...native } = attrs
       const classes = ['ui-action-row', className]
+      const leading = slots.leading?.()
+      const trailing = slots.trailing?.()
       const content = [
-        slots.leading && <span class="ui-action-row__leading">{slots.leading()}</span>,
-        <span class="ui-action-row__content">
-          <span class="ui-action-row__label">{props.label}</span>
-          {props.description && (
-            <span class="ui-action-row__description ui-text-muted text-xs leading-5">
-              {props.description}
+        hasRenderableNode(leading) && <span class="ui-action-row__leading">{leading}</span>,
+        <span class="ui-action-row__main">
+          <span class="ui-action-row__content">
+            <span class="ui-action-row__label">{props.label}</span>
+            {props.description && (
+              <span class="ui-action-row__description ui-text-muted text-xs leading-5">
+                {props.description}
+              </span>
+            )}
+          </span>
+          {hasRenderableNode(trailing) && <span class="ui-action-row__trailing">{trailing}</span>}
+          {props.chevron && (
+            <span class="ui-action-row__chevron" aria-hidden="true">
+              {slots.chevronIcon ? slots.chevronIcon() : <ChevronIcon />}
             </span>
           )}
         </span>,
-        slots.trailing && <span class="ui-action-row__trailing">{slots.trailing()}</span>,
-        props.chevron && (
-          <span class="ui-action-row__chevron" aria-hidden="true">
-            {slots.chevronIcon ? slots.chevronIcon() : <ChevronIcon />}
-          </span>
-        ),
       ]
 
       if (props.href !== undefined) {

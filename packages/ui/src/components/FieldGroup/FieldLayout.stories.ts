@@ -26,6 +26,18 @@ const outlineOptions = [
   { value: 'shadow', label: '阴影' },
 ] as const
 
+const linkIcon = `
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M13 5h6v6m0-6-9 9m0-7H5v12h12v-5" />
+  </svg>
+`
+
+const feedbackIcon = `
+  <svg width="20" height="16" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+    <path d="M22 2H2v12h5v4l5-4h10zM6 6h12M6 10h8" />
+  </svg>
+`
+
 const meta = preview.meta({
   title: 'UI/FieldLayout',
   component: FieldGroup,
@@ -210,8 +222,12 @@ export const Overview = meta.story({
         </FieldGroup>
 
         <FieldGroup title="相关链接">
-          <ActionRow label="GitHub 主页" href="#github" @click.prevent />
-          <ActionRow label="提交反馈" description="在 GitHub Issues 中描述问题。" href="#feedback" @click.prevent />
+          <ActionRow label="GitHub 主页" href="#github" @click.prevent>
+            <template #leading>${linkIcon}</template>
+          </ActionRow>
+          <ActionRow label="提交反馈" description="在 GitHub Issues 中描述问题。" href="#feedback" @click.prevent>
+            <template #leading>${feedbackIcon}</template>
+          </ActionRow>
           <ActionRow label="赞助支持">
             <template #trailing>
               <span class="text-xs">感谢</span>
@@ -225,7 +241,7 @@ export const Overview = meta.story({
 })
 
 export const Behavior = meta.story({
-  name: '边框透明、标签关联、滑杆焦点与动作圆角',
+  name: '边框透明、标签关联、滑杆焦点与操作行布局',
   render: () => ({
     components: {
       ActionRow,
@@ -329,17 +345,44 @@ export const Behavior = meta.story({
         </FieldGroup>
 
         <FieldGroup title="操作链接" data-story-action-group>
-          <ActionRow label="第一项链接" href="#first" data-story-action-first @click.prevent />
-          <ActionRow label="中间链接" href="#middle" data-story-action-middle @click.prevent />
-          <ActionRow label="禁用操作" disabled data-story-action-disabled />
+          <ActionRow label="第一项链接" href="#first" data-story-action-first @click.prevent>
+            <template #leading>${linkIcon}</template>
+          </ActionRow>
+          <ActionRow label="中间链接" description="查看反馈列表。" href="#middle" data-story-action-middle @click.prevent>
+            <template #leading>${feedbackIcon}</template>
+          </ActionRow>
+          <ActionRow label="禁用操作" disabled data-story-action-disabled>
+            <template #leading>${feedbackIcon}</template>
+          </ActionRow>
           <ActionRow label="最后一项操作" data-story-action-last />
+        </FieldGroup>
+
+        <FieldGroup title="混合分组" data-theme="light">
+          <ActionRow label="隐藏的操作" hidden />
+          <ActionRow label="查看反馈" data-story-action-after-hidden>
+            <template #leading>${feedbackIcon}</template>
+          </ActionRow>
+          <FieldRow label="通知状态" :html-for="false" data-story-field-after-action>
+            <span class="text-sm">已开启</span>
+          </FieldRow>
+          <ActionRow label="通知设置" data-story-action-after-field />
+          <ActionRow label="深色行" data-theme="dark" class="bg-base-100" data-story-action-nested-dark />
+        </FieldGroup>
+
+        <FieldGroup title="反向文字分组" dir="rtl" data-story-rtl-group>
+          <ActionRow label="首项" data-story-rtl-first>
+            <template #leading>${linkIcon}</template>
+          </ActionRow>
+          <ActionRow label="次项" data-story-rtl-second>
+            <template #leading>${feedbackIcon}</template>
+          </ActionRow>
         </FieldGroup>
       </div>
     `,
   }),
 })
 
-Behavior.test('verifies frameless borders, label/addon isolation, slider reset focus, and action corner radii', async ({ canvasElement }) => {
+Behavior.test('verifies frameless borders, label/addon isolation, slider reset focus, and action row layout', async ({ canvasElement }) => {
   const canvas = within(canvasElement)
 
   const embeddedSelect = canvasElement.querySelector<HTMLSelectElement>('[data-story-embedded-select]')!
@@ -391,7 +434,6 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
 
   const bodyStyle = getComputedStyle(actionBody)
   const firstStyle = getComputedStyle(firstAction)
-  const middleStyle = getComputedStyle(middleAction)
   const disabledStyle = getComputedStyle(disabledAction)
   const lastStyle = getComputedStyle(lastAction)
   const secondFieldRowStyle = getComputedStyle(secondFieldRow)
@@ -404,28 +446,77 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
   const bodyRect = actionBody.getBoundingClientRect()
   const firstRect = firstAction.getBoundingClientRect()
   const lastRect = lastAction.getBoundingClientRect()
+  const contentLeft = bodyRect.left + Number.parseFloat(bodyStyle.paddingLeft)
+  const contentRight = bodyRect.right - Number.parseFloat(bodyStyle.paddingRight)
   await expect(Math.abs(firstRect.left - bodyRect.left)).toBeLessThanOrEqual(1)
   await expect(Math.abs(firstRect.right - bodyRect.right)).toBeLessThanOrEqual(1)
   await expect(Math.abs(firstRect.top - bodyRect.top)).toBeLessThanOrEqual(1)
   await expect(Math.abs(lastRect.bottom - bodyRect.bottom)).toBeLessThanOrEqual(1)
 
-  const firstBefore = getComputedStyle(firstAction, '::before')
-  const middleBefore = getComputedStyle(middleAction, '::before')
-  const disabledBefore = getComputedStyle(disabledAction, '::before')
-  const lastBefore = getComputedStyle(lastAction, '::before')
+  const disabledMain = disabledAction.querySelector<HTMLElement>('.ui-action-row__main')!
+  const disabledLeading = disabledAction.querySelector<HTMLElement>('.ui-action-row__leading')!
   const disabledContent = disabledAction.querySelector<HTMLElement>('.ui-action-row__content')!
-  await expect(firstStyle.borderTopWidth).toBe('0px')
-  await expect(firstBefore.content).toBe('none')
-  await expect(middleStyle.borderTopWidth).toBe('0px')
-  await expect(disabledStyle.borderTopWidth).toBe('0px')
   await expect(disabledStyle.opacity).toBe('1')
+  await expect(getComputedStyle(disabledMain).opacity).toBe('1')
+  await expect(getComputedStyle(disabledLeading).opacity).toBe('0.5')
   await expect(getComputedStyle(disabledContent).opacity).toBe('0.5')
-  await expect(lastStyle.borderTopWidth).toBe('0px')
-  for (const before of [middleBefore, disabledBefore, lastBefore]) {
-    await expect(before.content).not.toBe('none')
-    await expect(before.left).toBe(bodyStyle.paddingLeft)
-    await expect(before.right).toBe(bodyStyle.paddingRight)
-    await expect(before.height).toBe('1px')
-    await expect(before.backgroundColor).toBe(secondFieldRowStyle.borderTopColor)
+
+  for (const [row, hasLeading, dividerWidth] of [
+    [firstAction, true, '0px'],
+    [middleAction, true, '1px'],
+    [disabledAction, true, '1px'],
+    [lastAction, false, '1px'],
+  ] as const) {
+    const main = row.querySelector('.ui-action-row__main')!
+    const label = main.querySelector('.ui-action-row__label')!
+    const mainRect = main.getBoundingClientRect()
+    const beforeStyle = getComputedStyle(main, '::before')
+
+    await expect(getComputedStyle(row).borderTopWidth).toBe('0px')
+    await expect(beforeStyle.borderTopWidth).toBe(dividerWidth)
+    if (dividerWidth === '1px') {
+      await expect(beforeStyle.top).toBe('0px')
+      await expect(beforeStyle.left).toBe('0px')
+      await expect(beforeStyle.right).toBe('0px')
+      await expect(beforeStyle.borderTopColor).toBe(secondFieldRowStyle.borderTopColor)
+    }
+    await expect(Math.abs(mainRect.left - label.getBoundingClientRect().left)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(mainRect.top - row.getBoundingClientRect().top)).toBeLessThanOrEqual(1)
+    await expect(Math.abs(mainRect.right - contentRight)).toBeLessThanOrEqual(1)
+
+    const leading = row.querySelector('.ui-action-row__leading')
+    if (hasLeading) {
+      await expect(mainRect.left).toBeGreaterThan(leading!.getBoundingClientRect().right)
+      continue
+    }
+    await expect(leading).toBeNull()
+    await expect(Math.abs(mainRect.left - contentLeft)).toBeLessThanOrEqual(1)
   }
+
+  const actionAfterHidden = canvasElement.querySelector('[data-story-action-after-hidden] .ui-action-row__main')!
+  const fieldAfterAction = canvasElement.querySelector('[data-story-field-after-action]')!
+  const actionAfterField = canvasElement.querySelector('[data-story-action-after-field] .ui-action-row__main')!
+  const actionNestedDark = canvasElement.querySelector('[data-story-action-nested-dark] .ui-action-row__main')!
+  const fieldDividerStyle = getComputedStyle(fieldAfterAction)
+  const actionDividerStyle = getComputedStyle(actionAfterField, '::before')
+  const nestedDarkDividerStyle = getComputedStyle(actionNestedDark, '::before')
+  await expect(canvas.queryByRole('button', { name: '隐藏的操作' })).not.toBeInTheDocument()
+  await expect(getComputedStyle(actionAfterHidden, '::before').borderTopWidth).toBe('0px')
+  await expect(fieldDividerStyle.borderTopWidth).toBe('1px')
+  await expect(actionDividerStyle.borderTopWidth).toBe('1px')
+  await expect(actionDividerStyle.borderTopColor).toBe(fieldDividerStyle.borderTopColor)
+  await expect(nestedDarkDividerStyle.borderTopWidth).toBe('1px')
+  await expect(nestedDarkDividerStyle.borderTopColor).not.toBe(actionDividerStyle.borderTopColor)
+
+  const rtlSecond = canvasElement.querySelector<HTMLElement>('[data-story-rtl-second]')!
+  const rtlMain = rtlSecond.querySelector('.ui-action-row__main')!
+  const rtlLabel = rtlMain.querySelector('.ui-action-row__label')!
+  const rtlLeading = rtlSecond.querySelector('.ui-action-row__leading')!
+  const rtlBefore = getComputedStyle(rtlMain, '::before')
+  const rtlMainRect = rtlMain.getBoundingClientRect()
+  await expect(rtlBefore.borderTopWidth).toBe('1px')
+  await expect(rtlBefore.left).toBe('0px')
+  await expect(rtlBefore.right).toBe('0px')
+  await expect(Math.abs(rtlMainRect.right - rtlLabel.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
+  await expect(rtlMainRect.right).toBeLessThan(rtlLeading.getBoundingClientRect().left)
 })

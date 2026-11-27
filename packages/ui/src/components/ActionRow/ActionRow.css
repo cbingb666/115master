@@ -1,12 +1,12 @@
 @layer components {
   .ui-action-row {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 0.75rem;
     width: 100%;
     min-height: 3.25rem;
     padding-inline: var(--ui-field-group-padding-x, 0.75rem);
-    padding-block: 0.625rem;
+    padding-block: 0;
     border: 0;
     border-radius: var(--ui-field-group-radius, 0.75rem);
     background-color: transparent;
@@ -20,24 +20,9 @@
   }
 
   .ui-field-group__body > .ui-action-row {
-    position: relative;
     width: calc(100% + var(--ui-field-group-padding-x, 0.75rem) * 2);
     margin-inline: calc(var(--ui-field-group-padding-x, 0.75rem) * -1);
     border-radius: 0;
-  }
-
-  .ui-field-group__body > :not([hidden]) ~ .ui-action-row:not([hidden]) {
-    border-top: 0;
-  }
-
-  .ui-field-group__body > :not([hidden]) ~ .ui-action-row:not([hidden])::before {
-    content: '';
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline: var(--ui-field-group-padding-x, 0.75rem);
-    height: 1px;
-    background-color: var(--ui-field-group-divider);
-    pointer-events: none;
   }
 
   .ui-field-group__body > .ui-action-row:first-child {
@@ -60,8 +45,10 @@
     cursor: not-allowed;
   }
 
-  .ui-action-row:disabled > *,
-  .ui-action-row[aria-disabled='true'] > * {
+  .ui-action-row:disabled > .ui-action-row__leading,
+  .ui-action-row:disabled > .ui-action-row__main > *,
+  .ui-action-row[aria-disabled='true'] > .ui-action-row__leading,
+  .ui-action-row[aria-disabled='true'] > .ui-action-row__main > * {
     opacity: 0.5;
   }
 
@@ -86,8 +73,28 @@
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
+    padding-block: 0.625rem;
     font-size: 1rem;
     line-height: 1;
+  }
+
+  .ui-action-row__main {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding-block: 0.625rem;
+  }
+
+  .ui-field-group__body > :not([hidden]) ~ .ui-action-row:not([hidden]) > .ui-action-row__main::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    border-top: 1px solid var(--ui-field-group-divider);
+    pointer-events: none;
   }
 
   .ui-action-row__content {

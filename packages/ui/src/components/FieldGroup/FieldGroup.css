@@ -25,11 +25,15 @@
     margin-inline-start: auto;
   }
 
+  .ui-field-group__body,
+  .ui-field-group__body [data-theme] {
+    --ui-field-group-divider: color-mix(in oklab, var(--color-base-content) 6%, transparent);
+  }
+
   .ui-field-group__body {
     --ui-field-border: transparent;
     --ui-field-border-hover: transparent;
     --ui-field-group-radius: 0.75rem;
-    --ui-field-group-divider: color-mix(in oklab, var(--color-base-content) 6%, transparent);
 
     margin: 0;
     padding-inline: var(--ui-field-group-padding-x);
@@ -43,7 +47,7 @@
     }
   }
 
-  .ui-field-group__body > :not([hidden]) ~ :not([hidden]) {
+  .ui-field-group__body > :not([hidden]) ~ :not([hidden]):not(.ui-action-row) {
     border-top: 1px solid var(--ui-field-group-divider);
   }
 }
