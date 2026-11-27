@@ -330,34 +330,18 @@ export class UploadApiClient extends BaseApiClient {
     signal?.throwIfAborted()
 
     /** 表单中携带 115 回调，完成后必须取得实际登记结果。 */
-    function buildForm(file: Blob | File) {
-      const form = new FormData()
-      form.append('key', info.object)
-      form.append('policy', info.policy)
-      form.append('OSSAccessKeyId', info.accessid)
-      form.append('success_action_status', '200')
-      form.append('callback', info.callback)
-      form.append('signature', info.signature)
-      form.append('file', file, params.filename)
-      return form
-    }
-
+    const entries = Object.entries(this.buildOssParams(info))
     if (params.file instanceof Blob) {
-      const form = buildForm(params.file)
+      const form = new FormData()
+      for (const [name, value] of entries)
+        form.append(name, value)
+      form.append('file', params.file, params.filename)
       const resp = await this.proApiRequest.request(info.host, { method: 'POST', body: form, signal })
-      return parseOssResponse(resp, info)
+      return parseOssResponse(resp)
     }
 
     const boundary = `----WebKitFormBoundary${Math.random().toString(36).slice(2)}`
-    const fields = [
-      { name: 'key', value: info.object },
-      { name: 'policy', value: info.policy },
-      { name: 'OSSAccessKeyId', value: info.accessid },
-      { name: 'success_action_status', value: '200' },
-      { name: 'callback', value: info.callback },
-      { name: 'signature', value: info.signature },
-    ]
-
+    const fields = entries.map(([name, value]) => ({ name, value }))
     const body = multipartStream(fields, params.file, params.filename, boundary)
     const cl = multipartBodySize(fields, fs, params.filename, boundary)
 
@@ -370,7 +354,7 @@ export class UploadApiClient extends BaseApiClient {
         'Content-Length': String(cl),
       },
     })
-    return parseOssResponse(resp, info)
+    return parseOssResponse(resp)
   }
 
   /** OSS 和凭证返回形状不同，通过包装保留原值并复用统一错误边界。 */
@@ -390,7 +374,7 @@ export class UploadApiClient extends BaseApiClient {
 }
 
 /** 只有服务端回调返回的网盘身份才代表登记成功。 */
-async function parseOssResponse(resp: Response, _info: Res.SampleInitUpload): Promise<Res.SampleCompleteUpload> {
+async function parseOssResponse(resp: Response): Promise<Res.SampleCompleteUpload> {
   if (!resp.ok)
     throw new Drive115Error(`上传失败（HTTP ${resp.status}）`, Drive115ErrorCode.NetworkError)
   let raw: unknown

@@ -26,6 +26,21 @@ export type MockNode = NodeBase & (
 type Query = Api.FileApi.Req.GetFiles & Partial<Api.FileApi.Req.GetFilesSearch>
 const created = 1794873600
 
+function compareNodes(a: MockNode, b: MockNode, order: NonNullable<Query['o']>): number {
+  switch (order) {
+    case 'file_name':
+      return a.name.localeCompare(b.name, 'zh-CN', { numeric: true })
+    case 'file_size':
+      return (a.kind === 'file' ? a.size : 0) - (b.kind === 'file' ? b.size : 0)
+    case 'user_ptime':
+      return a.created - b.created
+    case 'user_utime':
+      return a.modified - b.modified
+    default:
+      return 0
+  }
+}
+
 export function parseScenario(search: string): MockScenario {
   const value = new URLSearchParams(search).get('scenario')
   return value === 'empty' || value === 'slow' || value === 'error' || value === 'expired' ? value : 'default'
@@ -265,7 +280,7 @@ export class MockWorld {
         return Number(b.top) - Number(a.top)
       if (!Number(params.fc_mix) && a.kind !== b.kind)
         return a.kind === 'folder' ? -1 : 1
-      const compare = order === 'file_name' ? a.name.localeCompare(b.name, 'zh-CN', { numeric: true }) : order === 'file_size' ? (a.kind === 'file' ? a.size : 0) - (b.kind === 'file' ? b.size : 0) : order === 'user_ptime' ? a.created - b.created : order === 'user_utime' ? a.modified - b.modified : 0
+      const compare = compareNodes(a, b, order)
       return asc ? compare : -compare
     })
     return { state: true, count: nodes.length, file_count: nodes.filter(node => node.kind === 'file').length, folder_count: nodes.filter(node => node.kind === 'folder').length, order, is_asc: asc, fc_mix: params.fc_mix ?? 0, offset: params.offset, cur: Math.floor(params.offset / params.limit) + 1, path: this.path(cid), data: nodes.slice(params.offset, params.offset + params.limit).map(node => this.item(node)) }

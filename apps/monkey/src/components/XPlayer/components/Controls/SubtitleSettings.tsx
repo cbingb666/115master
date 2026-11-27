@@ -4,8 +4,8 @@ import { Empty } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
-import { renderSubtitleRowContent } from './renderSubtitleRowContent'
 import SubtitleListSkeleton from './SubtitleListSkeleton'
+import SubtitleRow from './SubtitleRow'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
 export interface SubtitleSettingsHandle {
@@ -145,32 +145,19 @@ export default defineComponent({
           onFocusout={onFocusOut}
           onKeydown={onKeydown}
         >
-          {visibleItems.value.map(({ row, item }) => {
-            const selected = subtitles.current.value?.id === item.id
-            return (
-              <li
-                key={String(row.key)}
-                ref={measure}
-                data-index={row.index}
-                aria-posinset={row.index + 1}
-                aria-setsize={subtitles.list.value.length}
-                style={{ transform: `translateY(${row.start - margin.value}px)` }}
-                class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', selected ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && !selected && 'bg-base-content/[0.03]']}
-                data-selected={selected}
-              >
-                {renderSubtitleRowContent({
-                  item,
-                  selected,
-                  pending: subtitles.pending.value?.id === item.id,
-                  unavailableReason: subtitles.unavailableReason(item),
-                  previewType: 'list',
-                  previewDisabled: !item.raw && !item.url,
-                  onPreview: () => view(item),
-                  onApply: () => select(item),
-                })}
-              </li>
-            )
-          })}
+          {visibleItems.value.map(({ row, item }) => (
+            <SubtitleRow
+              key={String(row.key)}
+              item={item}
+              index={row.index}
+              offset={row.start - margin.value}
+              measure={measure}
+              total={items.value.length}
+              previewType="list"
+              onPreview={() => view(item)}
+              onApply={() => select(item)}
+            />
+          ))}
         </ul>
         {subtitles.hasSubtitles.value && searching.value && (
           <SubtitleListSkeleton

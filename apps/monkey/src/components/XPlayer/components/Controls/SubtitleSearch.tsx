@@ -4,8 +4,8 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallo
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
-import { renderSubtitleRowContent } from './renderSubtitleRowContent'
 import SubtitleListSkeleton from './SubtitleListSkeleton'
+import SubtitleRow from './SubtitleRow'
 import SubtitleSourceWarning from './SubtitleSourceWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
@@ -273,46 +273,21 @@ export default defineComponent({
                         onFocusout={onFocusOut}
                         onKeydown={onKeydown}
                       >
-                        {visibleItems.value.map(({ row, item }) => {
-                          const selected = subtitles.current.value?.id === item.id
-                          const unavailableReason = subtitles.unavailableReason(item)
-                          const applyError = subtitleError(item.id)
-                          return (
-                            <li
-                              key={String(row.key)}
-                              ref={measure}
-                              data-index={row.index}
-                              aria-posinset={row.index + 1}
-                              aria-setsize={results.value.length}
-                              style={{ transform: `translateY(${row.start - margin.value}px)` }}
-                              class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', selected ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && !selected && 'bg-base-content/[0.03]']}
-                              data-selected={selected}
-                            >
-                              {renderSubtitleRowContent({
-                                item,
-                                selected,
-                                pending: subtitles.pending.value?.id === item.id,
-                                unavailableReason,
-                                previewType: 'search',
-                                onPreview: () => openPreview(item.id),
-                                onApply: () => apply(item.id),
-                              })}
-                              {applyError && !unavailableReason && (
-                                <div class="col-span-full space-y-1 px-2 pb-2">
-                                  <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">{applyError}</p>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={`重试使用 ${item.label}`}
-                                    onClick={() => retry(item.id)}
-                                  >
-                                    重试使用
-                                  </Button>
-                                </div>
-                              )}
-                            </li>
-                          )
-                        })}
+                        {visibleItems.value.map(({ row, item }) => (
+                          <SubtitleRow
+                            key={String(row.key)}
+                            item={item}
+                            index={row.index}
+                            offset={row.start - margin.value}
+                            measure={measure}
+                            total={results.value.length}
+                            previewType="search"
+                            error={subtitleError(item.id) ?? undefined}
+                            onPreview={() => openPreview(item.id)}
+                            onApply={() => apply(item.id)}
+                            onRetry={() => retry(item.id)}
+                          />
+                        ))}
                       </ul>
                       {loading.value && <SubtitleListSkeleton label="正在搜索…" rows={2} offset={results.value.length} />}
                       <div class="divider ui-text-muted text-xs">

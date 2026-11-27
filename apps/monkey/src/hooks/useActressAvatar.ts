@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter } from 'vue'
-import { getCurrentScope, onScopeDispose, shallowRef, toValue, watch } from 'vue'
+import { shallowRef, toValue, watch } from 'vue'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { appLogger } from '@/utils/logger'
@@ -8,40 +8,33 @@ import { appLogger } from '@/utils/logger'
 export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
   const { showDriveActressAvatar } = useBrowsingPreferences()
   const state = shallowRef<string | undefined>(undefined)
-  let requestId = 0
 
   watch(
     [() => showDriveActressAvatar.value, () => toValue(name)?.trim()],
-    ([enabled, value]) => {
-      const id = ++requestId
+    async ([enabled, value], _, onCleanup) => {
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
       state.value = undefined
       if (!enabled || !value)
         return
 
-      void (async () => {
-        try {
-          await actressFaceDB.init()
-          if (id !== requestId)
-            return
-          const url = (await actressFaceDB.findActress(value))?.url
-          if (id !== requestId)
-            return
+      try {
+        await actressFaceDB.init()
+        if (!active)
+          return
+        const url = (await actressFaceDB.findActress(value))?.url
+        if (active)
           state.value = url
-        }
-        catch (error) {
-          if (id === requestId)
-            appLogger.warn('演员头像加载失败', error)
-        }
-      })()
+      }
+      catch (error) {
+        if (active)
+          appLogger.warn('演员头像加载失败', error)
+      }
     },
     { immediate: true, flush: 'sync' },
   )
-
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      requestId++
-    })
-  }
 
   return state
 }
@@ -50,47 +43,40 @@ export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
 export function useActressAvatars(names: MaybeRefOrGetter<readonly string[]>) {
   const { showDriveActressAvatar } = useBrowsingPreferences()
   const state = shallowRef<Record<string, string | undefined>>(Object.create(null))
-  let requestId = 0
 
   watch(
     [
       () => showDriveActressAvatar.value,
       () => [...new Set(toValue(names).map(name => name.trim()).filter(Boolean))],
     ],
-    ([enabled, values]) => {
-      const id = ++requestId
+    async ([enabled, values], _, onCleanup) => {
       if (!enabled || !values.length) {
         state.value = Object.create(null)
         return
       }
 
-      void (async () => {
-        try {
-          await actressFaceDB.init()
-          if (id !== requestId)
-            return
-          const result: Record<string, string | undefined> = Object.create(null)
-          await Promise.all(values.map(async (value) => {
-            result[value] = (await actressFaceDB.findActress(value))?.url
-          }))
-          if (id !== requestId)
-            return
+      let active = true
+      onCleanup(() => {
+        active = false
+      })
+      try {
+        await actressFaceDB.init()
+        if (!active)
+          return
+        const result: Record<string, string | undefined> = Object.create(null)
+        await Promise.all(values.map(async (value) => {
+          result[value] = (await actressFaceDB.findActress(value))?.url
+        }))
+        if (active)
           state.value = result
-        }
-        catch (error) {
-          if (id === requestId)
-            appLogger.warn('演员头像加载失败', error)
-        }
-      })()
+      }
+      catch (error) {
+        if (active)
+          appLogger.warn('演员头像加载失败', error)
+      }
     },
     { immediate: true, flush: 'sync' },
   )
-
-  if (getCurrentScope()) {
-    onScopeDispose(() => {
-      requestId++
-    })
-  }
 
   return state
 }

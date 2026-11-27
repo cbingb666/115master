@@ -32,11 +32,6 @@ function getCenterRegion(width: number, height: number): Region {
   }
 }
 
-function isInCenterRegion(x: number, y: number, width: number, height: number): boolean {
-  const { startX, startY, endX, endY } = getCenterRegion(width, height)
-  return x >= startX && x <= endX && y >= startY && y <= endY
-}
-
 function analyzeImageData(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -53,6 +48,7 @@ function analyzeImageData(
 
   const imageData = ctx.getImageData(0, 0, width, height)
   const pixels = imageData.data
+  const { startX, startY, endX, endY } = getCenterRegion(width, height)
 
   let darkPixels = 0
   let centerDarkPixels = 0
@@ -70,7 +66,7 @@ function analyzeImageData(
       const brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b
       totalBrightness += brightness
 
-      const isCenter = isInCenterRegion(x, y, width, height)
+      const isCenter = x >= startX && x <= endX && y >= startY && y <= endY
 
       if (brightness <= brightnessThreshold) {
         darkPixels++

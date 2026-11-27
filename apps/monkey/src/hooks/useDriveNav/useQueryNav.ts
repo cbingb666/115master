@@ -1,6 +1,7 @@
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import type { HistoryNav, NavEntry } from './types'
 import { computed, shallowRef } from 'vue'
+import { trackHistoryPosition } from '@/app/historyPosition'
 
 export interface QueryNavReturn extends HistoryNav {
   dispose: () => void
@@ -30,30 +31,13 @@ export function useQueryNav(router: Router, options: QueryNavOptions): QueryNavR
   const cursor = shallowRef(0)
   const records: { route: RouteLocationNormalizedLoaded, entry: NavEntry }[] = []
   const history = router.options.history
-  const marker = '115masterFileBrowserPosition'
   const path = router.currentRoute.value.path
-  const push = history.push
-  const replace = history.replace
   let opening = true
   let disposed = false
   let exited = false
   let restored = false
 
-  function position() {
-    const value = history.state[marker]
-    return typeof value === 'number' ? value : 0
-  }
-  replace.call(history, history.location, { ...history.state, [marker]: 0 })
-  const pushing: typeof history.push = (to, data) => {
-    const target = position() + 1
-    records.splice(target)
-    push.call(history, to, { ...data, [marker]: target })
-  }
-  const replacing: typeof history.replace = (to, data) => {
-    replace.call(history, to, { ...data, [marker]: position() })
-  }
-  history.push = pushing
-  history.replace = replacing
+  const { position, restore: restoreHistory } = trackHistoryPosition(history, '115masterFileBrowserPosition', records)
 
   function exit() {
     if (exited || disposed)
@@ -108,10 +92,7 @@ export function useQueryNav(router: Router, options: QueryNavOptions): QueryNavR
       return
     restored = true
     remove()
-    if (history.push === pushing)
-      history.push = push
-    if (history.replace === replacing)
-      history.replace = replace
+    restoreHistory()
     const route = router.currentRoute.value
     if (route.path === path && typeof route.query.fb_cid === 'string' && position() > 0)
       router.go(-position())

@@ -127,8 +127,25 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   })
   api.file.getRbList = params => perform(() => {
     const nodes = [...world.nodes.values()].filter(node => node.deleted !== null)
-    const data: Share.Entity.RbItem[] = nodes.map(node => ({ id: node.id, file_name: node.name, type: node.kind === 'file' ? '1' : '2', file_size: String(node.kind === 'file' ? node.size : 0), dtime: String(node.deleted), status: '0', cid: Number(node.parentId), parent_name: world.nodes.get(node.parentId)?.name ?? '全部文件', ico: world.item(node).ico, iv: world.item(node).iv, u: world.item(node).u }))
-    return success({ error: '', count: String(data.length), rb_pass: 0, offset: params.offset ?? 0, page_size: params.limit ?? 30, order: params.o ?? 'user_utime', is_asc: params.asc ?? 0, data: data.slice(params.offset ?? 0, (params.offset ?? 0) + (params.limit ?? 30)) })
+    const offset = params.offset ?? 0
+    const limit = params.limit ?? 30
+    const data = nodes.slice(offset, offset + limit).map((node): Share.Entity.RbItem => {
+      const { ico, iv, u } = world.item(node)
+      return {
+        id: node.id,
+        file_name: node.name,
+        type: node.kind === 'file' ? '1' : '2',
+        file_size: String(node.kind === 'file' ? node.size : 0),
+        dtime: String(node.deleted),
+        status: '0',
+        cid: Number(node.parentId),
+        parent_name: world.nodes.get(node.parentId)?.name ?? '全部文件',
+        ico,
+        iv,
+        u,
+      }
+    })
+    return success({ error: '', count: String(nodes.length), rb_pass: 0, offset, page_size: limit, order: params.o ?? 'user_utime', is_asc: params.asc ?? 0, data })
   }, undefined, true)
   api.file.getRbInfo = params => perform(() => {
     const node = world.get(params.rid)
@@ -204,7 +221,10 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   })
   api.tag.clearFileLabels = id => api.tag.setFileLabels(id, [])
   api.tag.setLabelOrder = () => perform(() => success({}))
-  api.tag.getFilesByLabel = params => perform(() => success({ ...world.list({ ...params, aid: params.aid ?? 1, search_value: '' }, true), data: world.list({ ...params, aid: params.aid ?? 1, search_value: '' }, true).data.map(item => ({ ...item })) }))
+  api.tag.getFilesByLabel = params => perform(() => {
+    const files = world.list({ ...params, aid: params.aid ?? 1, search_value: '' }, true)
+    return success({ ...files, data: files.data.map(item => ({ ...item })) })
+  })
   function download(pickcode: string) {
     const node = world.byPickcode(pickcode)
     return { file_id: node.id, file_size: node.size, sha1: node.sha1, url: { url: node.url } }

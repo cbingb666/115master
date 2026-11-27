@@ -35,15 +35,7 @@ export class SubtitleCat {
   }
 
   async fetchSubtitleUrl(url: string, language: string, signal?: AbortSignal): Promise<string | undefined> {
-    /** 旧详情链接会跳转到 www 域名，覆盖 GM 请求默认的手动重定向。 */
-    const response = await this.request.get(url, { redirect: 'follow', signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
-    const parser = new DOMParser()
-    const doc = parser.parseFromString(
-      await response.text(),
-      'text/html',
-    )
+    const doc = await this.fetchDocument(url, signal)
     return doc.querySelector(`#download_${language}`)?.getAttribute('href') || undefined
   }
 
@@ -58,14 +50,7 @@ export class SubtitleCat {
     if (!keyword)
       return []
 
-    const response = await this.request.get(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, { redirect: 'follow', signal: options.signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
-    const parser = new DOMParser()
-    const doc = parser.parseFromString(
-      await response.text(),
-      'text/html',
-    )
+    const doc = await this.fetchDocument(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, options.signal)
     const rows = Array.from(
       doc.querySelectorAll('.sub-table tbody tr'),
     ).slice(0, 5)
@@ -96,6 +81,14 @@ export class SubtitleCat {
     )
 
     return finalResults
+  }
+
+  private async fetchDocument(url: string, signal?: AbortSignal): Promise<Document> {
+    /** 旧详情链接会跳转到 www 域名，覆盖 GM 请求默认的手动重定向。 */
+    const response = await this.request.get(url, { redirect: 'follow', signal })
+    if (!response.ok)
+      throw new Error(`Subtitle request failed: ${response.status}`)
+    return new DOMParser().parseFromString(await response.text(), 'text/html')
   }
 
   private parseSubtitleRow(

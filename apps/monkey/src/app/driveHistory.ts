@@ -1,6 +1,7 @@
 import type { InjectionKey, ShallowRef } from 'vue'
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
 import { computed, onScopeDispose, shallowRef } from 'vue'
+import { trackHistoryPosition } from './historyPosition'
 
 export interface DriveEntry {
   id: number
@@ -23,25 +24,7 @@ export function createDriveHistory(router: Router) {
   const cursor = shallowRef(0)
   let serial = 0
   const history = router.options.history
-  const marker = '115masterDrivePosition'
-  const push = history.push
-  const replace = history.replace
-  function position() {
-    const value = history.state[marker]
-    return typeof value === 'number' ? value : cursor.value
-  }
-  // 每个真实 history entry 带自己的位置；被取消的导航不能覆盖另一场 pop。
-  replace.call(history, history.location, { ...history.state, [marker]: 0 })
-  const pushing: typeof history.push = (to, data) => {
-    const target = position() + 1
-    records.splice(target)
-    push.call(history, to, { ...data, [marker]: target })
-  }
-  const replacing: typeof history.replace = (to, data) => {
-    replace.call(history, to, { ...data, [marker]: position() })
-  }
-  history.push = pushing
-  history.replace = replacing
+  const { position, restore } = trackHistoryPosition(history, '115masterDrivePosition', records, () => cursor.value)
 
   function enter(route: RouteLocationNormalizedLoaded) {
     const target = position()
@@ -79,10 +62,7 @@ export function createDriveHistory(router: Router) {
   })
   onScopeDispose(() => {
     remove()
-    if (history.push === pushing)
-      history.push = push
-    if (history.replace === replacing)
-      history.replace = replace
+    restore()
     entries.value.forEach(entry => entry.active.value = false)
   })
 
