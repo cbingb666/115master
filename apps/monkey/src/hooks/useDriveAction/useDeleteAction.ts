@@ -36,7 +36,6 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
       title,
       initialProgress: { type: 'indeterminate' },
       stage: '移入回收站',
-      delayShowMs: 300,
     })
     const retry = async () => {
       task.dismiss()

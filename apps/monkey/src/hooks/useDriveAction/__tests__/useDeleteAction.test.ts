@@ -55,24 +55,24 @@ describe('useDeleteAction', () => {
     expect(backgroundTasks.tasks.value).toHaveLength(0)
   })
 
-  it('快删除（300ms 内完成）不闪烁托盘且返回 true', async () => {
+  it('快速删除立即展示后台任务完成态并返回 true', async () => {
     await expect(useDeleteAction().deleteBatch('0', [item('1', 'a.mp4')])).resolves.toBe(true)
 
     expect(mocks.deleteFiles).toHaveBeenCalledWith({ 'pid': '0', 'fid[0]': '1' })
-    expect(backgroundTasks.visibleTasks.value).toHaveLength(0)
-    expect(backgroundTasks.tasks.value).toHaveLength(0)
+    expect(backgroundTasks.visibleTasks.value).toHaveLength(1)
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'succeeded',
+      summary: '已移入回收站',
+    })
   })
 
-  it('慢删除超过 300ms 后浮现进度卡片，完成后更新为已移入回收站', async () => {
+  it('删除进行中立即展示后台任务，完成后更新为已移入回收站', async () => {
     let finish!: (value: { state: boolean }) => void
     mocks.deleteFiles.mockReturnValueOnce(new Promise(resolve => finish = resolve))
 
     const pending = useDeleteAction().deleteBatch('0', [item('1', 'a.mp4'), item('2', 'b.mp4')])
     await vi.advanceTimersByTimeAsync(0)
     expect(mocks.deleteFiles).toHaveBeenCalledTimes(1)
-    expect(backgroundTasks.visibleTasks.value).toHaveLength(0)
-
-    vi.advanceTimersByTime(300)
     expect(backgroundTasks.visibleTasks.value).toHaveLength(1)
     expect(backgroundTasks.visibleTasks.value[0]?.title).toBe('删除 2 项')
     expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
@@ -127,10 +127,8 @@ describe('useDeleteAction', () => {
     expect(mocks.alert).not.toHaveBeenCalled()
   })
 
-  it('慢删除完成后的「查看回收站」按钮通过命名路由跳转回收站', async () => {
+  it('删除完成后的「查看回收站」按钮通过命名路由跳转回收站', async () => {
     const push = vi.fn()
-    let finish!: (value: { state: boolean }) => void
-    mocks.deleteFiles.mockReturnValueOnce(new Promise(resolve => finish = resolve))
     let action!: ReturnType<typeof useDeleteAction>
     const root = document.createElement('div')
     const app = createApp(defineComponent({
@@ -142,11 +140,7 @@ describe('useDeleteAction', () => {
     app.provide(routerKey, { push } as never)
     app.mount(root)
     try {
-      const pending = action.deleteBatch('0', [item('1', 'a.mp4')])
-      await vi.advanceTimersByTimeAsync(0)
-      vi.advanceTimersByTime(300)
-      finish({ state: true })
-      await expect(pending).resolves.toBe(true)
+      await expect(action.deleteBatch('0', [item('1', 'a.mp4')])).resolves.toBe(true)
       const state = backgroundTasks.visibleTasks.value[0]?.state
       expect(state?.status).toBe('succeeded')
       if (state?.status === 'succeeded')

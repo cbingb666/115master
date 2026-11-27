@@ -118,7 +118,6 @@ export function useMoveAction() {
       kind: 'move',
       title: formatMoveTitle('移动', items),
       initialProgress: { type: 'percent', percent: 0 },
-      delayShowMs: 250,
     })
     const retry = async () => {
       task.dismiss()
@@ -238,7 +237,6 @@ export function useMoveAction() {
         ? { type: 'steps', current: 0, steps: improveSteps, stepPercent: 0 }
         : { type: 'percent', percent: 0 },
       stage: willRemove ? improveSteps[0] : undefined,
-      delayShowMs: 250,
     })
     const retry = async () => {
       task.dismiss()

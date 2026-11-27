@@ -190,7 +190,6 @@ export function useTagAction(options: TagActionOptions = {}) {
       title,
       initialProgress: { type: 'count', completed: 0, total: changes.length },
       stage: `0 / ${changes.length}`,
-      delayShowMs: 200,
     })
 
     try {

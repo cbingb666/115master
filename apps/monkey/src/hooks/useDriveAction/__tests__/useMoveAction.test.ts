@@ -247,10 +247,11 @@ describe('useMoveAction improve', () => {
       .mockResolvedValueOnce({ progress: 100 })
 
     const pending = useMoveAction().dragMove('20', [item('1', '电影.mp4')])
-    await vi.advanceTimersByTimeAsync(250)
-    expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
-      status: 'running',
-      progress: { type: 'percent', percent: 35 },
+    await vi.waitFor(() => {
+      expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
+        status: 'running',
+        progress: { type: 'percent', percent: 35 },
+      })
     })
 
     await vi.advanceTimersByTimeAsync(3000)
@@ -276,23 +277,27 @@ describe('useMoveAction improve', () => {
       await failedState.retry?.()
     }
     expect(mocks.moveFiles).toHaveBeenCalledTimes(3)
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'succeeded',
+      summary: '移动完成',
+    })
   })
 
   it('提到上级含删除原文件夹时展示两阶段步骤进度，删目录失败时标记部分完成', async () => {
-    vi.useFakeTimers()
     let finishDelete!: (value: { state: boolean }) => void
     mocks.deleteFiles.mockReturnValueOnce(new Promise(resolve => finishDelete = resolve))
 
     const pending = useMoveAction().improve([item('1', '电影.mp4')], '5', folder)
-    await vi.advanceTimersByTimeAsync(250)
-    expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
-      status: 'running',
-      progress: {
-        type: 'steps',
-        current: 1,
-        steps: ['移动文件到上级目录', '删除原文件夹'],
-      },
-      stage: '删除原文件夹',
+    await vi.waitFor(() => {
+      expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
+        status: 'running',
+        progress: {
+          type: 'steps',
+          current: 1,
+          steps: ['移动文件到上级目录', '删除原文件夹'],
+        },
+        stage: '删除原文件夹',
+      })
     })
 
     finishDelete({ state: false })
@@ -304,9 +309,6 @@ describe('useMoveAction improve', () => {
   })
 
   it('移动成功后的「前往目标目录」按钮通过命名路由跳转对应 cid', async () => {
-    vi.useFakeTimers()
-    let finishMove!: (value: { state: boolean }) => void
-    mocks.moveFiles.mockReturnValueOnce(new Promise(resolve => finishMove = resolve))
     const push = vi.fn()
     let action!: ReturnType<typeof useMoveAction>
     const root = document.createElement('div')
@@ -319,10 +321,7 @@ describe('useMoveAction improve', () => {
     app.provide(routerKey, { push } as never)
     app.mount(root)
     try {
-      const pending = action.dragMove('20', [item('1', '电影.mp4')])
-      await vi.advanceTimersByTimeAsync(250)
-      finishMove({ state: true })
-      await expect(pending).resolves.toBe(true)
+      await expect(action.dragMove('20', [item('1', '电影.mp4')])).resolves.toBe(true)
       const state = backgroundTasks.visibleTasks.value[0]?.state
       expect(state?.status).toBe('succeeded')
       if (state?.status === 'succeeded')

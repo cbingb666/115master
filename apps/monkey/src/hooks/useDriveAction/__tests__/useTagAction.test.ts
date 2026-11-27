@@ -65,7 +65,7 @@ afterEach(() => {
 })
 
 describe('useTagAction addTag background progress', () => {
-  it('慢速批量打标签超过 200ms 显现，并逐项推进计数进度直至成功', async () => {
+  it('批量打标签立即显现，并逐项推进计数进度直至成功', async () => {
     let finishFirst!: (v: { state: boolean }) => void
     let finishSecond!: (v: { state: boolean }) => void
     mocks.setFileLabels
@@ -74,9 +74,6 @@ describe('useTagAction addTag background progress', () => {
 
     const action = useTagAction({ onApplied: mocks.onApplied })
     const pending = action.addTag([item('a', 'a.mp4'), item('b', 'b.mp4')], 'tag-1')
-
-    expect(backgroundTasks.visibleTasks.value).toHaveLength(0)
-    vi.advanceTimersByTime(200)
 
     expect(backgroundTasks.visibleTasks.value).toHaveLength(1)
     expect(backgroundTasks.visibleTasks.value[0]?.title).toBe('添加标签「待看」')
@@ -122,7 +119,11 @@ describe('useTagAction addTag background progress', () => {
     await task.state.action!.onClick()
 
     expect(mocks.setFileLabels).toHaveBeenLastCalledWith('b', ['tag-1'])
-    expect(backgroundTasks.visibleTasks.value).toHaveLength(0)
+    expect(backgroundTasks.visibleTasks.value).toHaveLength(1)
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'succeeded',
+      summary: '已为 1 项添加标签',
+    })
   })
 
   it('全部失败时标记 failed 并保留重试入口', async () => {
