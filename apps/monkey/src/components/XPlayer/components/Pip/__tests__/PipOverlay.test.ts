@@ -184,6 +184,9 @@ it('只在小窗处理配置中的安全快捷键，忽略编辑控件', () => {
 it('小窗定时淡出，移动指针恢复，暂停时保留播控', async () => {
   const { overlay, slider, setTimeout, clearTimeout, core } = mount()
   const controls = slider.parentElement!
+  expect(overlay.hasAttribute('data-theme')).toBe(false)
+  expect(controls.getAttribute('data-theme')).toBe('dark')
+  expect(controls.classList.contains('bg-transparent')).toBe(true)
   expect(setTimeout).toHaveBeenCalled()
   vi.advanceTimersByTime(2300)
   await nextTick()

@@ -239,7 +239,6 @@ export default defineComponent({
 
     return () => (
       <div
-        data-theme="dark"
         class="pointer-events-auto relative flex h-full w-full flex-col justify-end text-white select-none"
         onPointermove={wake}
         onFocusin={() => {
@@ -253,7 +252,8 @@ export default defineComponent({
         onDblclick={handleDoubleClick}
       >
         <div
-          class={[fadeClass, 'bg-linear-to-t from-black/90 to-black/40 px-2 pt-1 pb-2', !visible.value && 'pointer-events-none opacity-0']}
+          data-theme="dark"
+          class={[fadeClass, 'bg-transparent bg-linear-to-t from-black/90 to-black/40 px-2 pt-1 pb-2', !visible.value && 'pointer-events-none opacity-0']}
           onPointerenter={() => { hovering.value = true }}
           onPointerleave={() => { hovering.value = false }}
         >
