@@ -69,10 +69,7 @@ export default defineComponent({
                 {/* 视频控制栏 */}
                 <div
                   ref={controls.mainRef}
-                  class={[
-                    'relative flex flex-col gap-y-2 px-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3',
-                    slots.progressCue && !isSeparateProgressBar.value ? 'pb-9' : 'pb-6',
-                  ]}
+                  class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3"
                 >
                   {slots.actions && (
                     <div role="group" aria-label="文件任务操作" class="flex justify-end">
@@ -109,9 +106,8 @@ export default defineComponent({
                       {slots.progressCue && (
                         <div
                           class={[
-                            'flex justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
-                            !isSeparateProgressBar.value && 'absolute inset-x-0 top-full @max-[48rem]/player:static',
-                            dimCue.value && 'pointer-events-none opacity-20',
+                            'pointer-events-none absolute inset-x-0 top-full flex justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+                            dimCue.value && 'opacity-20',
                           ]}
                           inert={dimCue.value || undefined}
                         >

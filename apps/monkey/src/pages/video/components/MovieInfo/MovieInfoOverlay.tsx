@@ -47,7 +47,7 @@ export const MovieInfoOverlay = defineComponent({
             aria-label="影片信息"
             inert={!isInteractive.value || undefined}
             aria-hidden={!isInteractive.value || undefined}
-            class={[styles.content, animate, !isInteractive.value && 'pointer-events-none', 'ui-z-sheet text-base-content absolute inset-x-0 bottom-0 h-3/4 bg-transparent']}
+            class={[animate, !isInteractive.value && 'pointer-events-none', 'ui-z-sheet text-base-content absolute inset-x-0 bottom-0 h-3/4 bg-transparent']}
             style={{
               opacity: Math.min(progress.value * 1.45, 1),
               transform: reducedMotion.value ? 'none' : `translateY(${remaining * 100}%)`,
@@ -60,7 +60,7 @@ export const MovieInfoOverlay = defineComponent({
               aria-label="影片信息内容"
               class={[styles.scroll, 'h-full overflow-y-auto overscroll-contain outline-hidden']}
             >
-              <div class="mx-auto max-w-7xl px-4 pb-6 sm:px-6">{slots.default?.()}</div>
+              <div class="w-full pb-6">{slots.default?.()}</div>
             </div>
           </section>
         </>

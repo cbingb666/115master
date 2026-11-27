@@ -61,12 +61,6 @@
   );
 }
 
-.content {
-  text-shadow:
-    0 1px 4px rgb(0 0 0 / 0.62),
-    0 2px 14px rgb(0 0 0 / 0.38);
-}
-
 /* Container is h-3/4 (75%); top 1/9 (11.1111% = 8.3333vh) spans exact 3/4 -> 2/3 feather band. */
 .scroll {
   padding-top: 8.3333vh;
@@ -90,52 +84,57 @@
 }
 
 .cueBar {
-  position: relative;
   display: block;
   width: 44px;
   height: 4px;
   border-radius: calc(infinity * 1px);
-  background-color: currentColor;
-  box-shadow: 0 0 10px color-mix(in oklab, currentColor 55%, transparent);
-  animation: cuePulse 2.4s var(--ui-ease-standard) infinite;
-  transition: width 220ms var(--ui-ease-settle);
+  background-color: oklch(100% 0 0 / 0.84);
+  box-shadow:
+    0 0 12px color-mix(in oklab, var(--color-primary) 55%, transparent),
+    0 1px 4px rgb(0 0 0 / 0.65);
+  animation: cuePulse 2.2s var(--ui-ease-standard) infinite;
+  transition:
+    width 220ms var(--ui-ease-settle),
+    background-color 200ms var(--ui-ease-standard);
 }
 
-.cueBar::after {
+.cueWave {
   position: absolute;
-  inset: 0;
-  border: 1px solid currentColor;
-  border-radius: inherit;
-  opacity: 0;
-  animation: cueWave 2.4s var(--ui-ease-settle) infinite;
-  content: '';
+  width: 44px;
+  height: 4px;
+  border: 1px solid oklch(100% 0 0 / 0.62);
+  border-radius: calc(infinity * 1px);
+  pointer-events: none;
+  animation: cueWave 2.2s var(--ui-ease-enter) infinite;
 }
 
 .cue:is(:hover, :focus-visible) .cueBar {
   width: 64px;
+  background-color: #fff;
 }
 
 @keyframes cuePulse {
   0%,
   100% {
-    opacity: 0.72;
+    opacity: 0.62;
+    transform: scaleX(0.92);
   }
 
-  45% {
+  50% {
     opacity: 1;
+    transform: scaleX(1.06);
   }
 }
 
 @keyframes cueWave {
-  12% {
-    opacity: 0.42;
-    transform: none;
+  0% {
+    opacity: 0.68;
+    transform: translateY(0) scaleX(1);
   }
 
-  72%,
   100% {
     opacity: 0;
-    transform: translateY(8px) scale(1.35, 2.1);
+    transform: translateY(11px) scaleX(1.38);
   }
 }
 
@@ -146,7 +145,7 @@
   }
 
   .cueBar,
-  .cueBar::after {
+  .cueWave {
     animation: none;
   }
 }

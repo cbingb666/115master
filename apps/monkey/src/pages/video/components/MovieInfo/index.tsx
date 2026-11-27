@@ -75,7 +75,7 @@ export default defineComponent({
         return (
           <Fragment key="loading">
             <div class="mb-6">
-              <div class="text-base-content pr-36 text-xl font-bold break-words break-all">
+              <div class="text-base-content text-xl font-bold break-words break-all">
                 <div class="skeleton h-14 w-4/5" />
               </div>
             </div>
@@ -112,7 +112,7 @@ export default defineComponent({
             class="mb-6"
           >
             {/* 标题 */}
-            <div class="text-base-content pr-36 text-xl font-bold break-words break-all">
+            <div class="text-base-content text-xl font-bold break-words break-all">
               <span>{details.title}</span>
             </div>
           </div>
@@ -305,10 +305,10 @@ export default defineComponent({
     }
 
     return () => (
-      <div class="relative flex flex-col">
-        <div class="flex flex-col gap-8">
-          {/* 源切换 Tab */}
-          <div class="tabs tabs-border absolute top-0 right-0">
+      <div class="relative flex w-full flex-col">
+        {/* 源切换 Tab：置于版心外左上角 */}
+        <div class="px-6 pb-4">
+          <div class="tabs tabs-border">
             {props.movieInfo.sources.map((source, index) => (
               <a
                 key={source.label}
@@ -319,6 +319,8 @@ export default defineComponent({
               </a>
             ))}
           </div>
+        </div>
+        <div class="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6">
           {renderMovieInfo()}
         </div>
       </div>
