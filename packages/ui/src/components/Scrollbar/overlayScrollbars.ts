@@ -1,5 +1,13 @@
 const axes = ['x', 'y'] as const
 type Axis = typeof axes[number]
+const motionEvents = [
+  'transitionrun',
+  'transitionend',
+  'transitioncancel',
+  'animationstart',
+  'animationend',
+  'animationcancel',
+] as const
 
 function scrollRange(target: HTMLElement, axis: Axis) {
   return axis === 'x'
@@ -75,6 +83,23 @@ export function installOverlayScrollbars(doc: Document) {
     overlay.remove()
   }
 
+  function hasRunningAncestorAnimation(target: HTMLElement) {
+    if (!doc.timeline)
+      return false
+    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+      if (typeof node.getAnimations !== 'function')
+        continue
+      for (const animation of node.getAnimations()) {
+        if (animation.playState !== 'running' || animation.timeline !== doc.timeline)
+          continue
+        const activeDuration = animation.effect?.getComputedTiming().activeDuration
+        if (typeof activeDuration === 'number' && Number.isFinite(activeDuration))
+          return true
+      }
+    }
+    return false
+  }
+
   function scheduleUpdate() {
     if (active && !frame)
       frame = win.requestAnimationFrame(update)
@@ -125,6 +150,9 @@ export function installOverlayScrollbars(doc: Document) {
         thumb.style.setProperty('--ui-scrollbar-progress', String(Math.min(1, Math.max(0, offset / range))))
       }
     }
+
+    if (hasRunningAncestorAnimation(target))
+      scheduleUpdate()
   }
 
   function allowsScrollbars(overflow: string, isRoot: boolean) {
@@ -222,6 +250,12 @@ export function installOverlayScrollbars(doc: Document) {
     if (event.target === active)
       scheduleUpdate()
   }, capture)
+  function syncAncestorMotion(event: Event) {
+    if (active && event.target instanceof Node && event.target.contains(active))
+      scheduleUpdate()
+  }
+  for (const type of motionEvents)
+    doc.addEventListener(type, syncAncestorMotion, capture)
   win.addEventListener('resize', scheduleUpdate, capture)
 
   function endDrag(event: PointerEvent) {

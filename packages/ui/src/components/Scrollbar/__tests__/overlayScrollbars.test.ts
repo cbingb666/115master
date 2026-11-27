@@ -45,9 +45,13 @@ function runFrames() {
   callbacks.forEach(callback => callback(performance.now()))
 }
 
-function makeScrollable(el: HTMLElement, options: { clientHeight?: number, scrollHeight?: number, overflowY?: string } = {}) {
+function makeScrollable(
+  el: HTMLElement,
+  options: { clientHeight?: number, scrollHeight?: number, overflowY?: string, rect?: { left: number, top: number, width: number, height: number } } = {},
+) {
   let scrollHeight = options.scrollHeight ?? 400
   const clientHeight = options.clientHeight ?? 100
+  let rect = options.rect ?? { left: 0, top: 0, width: 200, height: clientHeight }
   el.style.overflowY = options.overflowY ?? 'auto'
   Object.defineProperties(el, {
     clientWidth: { configurable: true, value: 200 },
@@ -59,19 +63,22 @@ function makeScrollable(el: HTMLElement, options: { clientHeight?: number, scrol
   })
   el.getClientRects = () => [el.getBoundingClientRect()] as unknown as DOMRectList
   el.getBoundingClientRect = () => ({
-    left: 0,
-    top: 0,
-    right: 200,
-    bottom: clientHeight,
-    width: 200,
-    height: clientHeight,
-    x: 0,
-    y: 0,
+    left: rect.left,
+    top: rect.top,
+    right: rect.left + rect.width,
+    bottom: rect.top + rect.height,
+    width: rect.width,
+    height: rect.height,
+    x: rect.left,
+    y: rect.top,
     toJSON: () => ({}),
   })
   return {
     setScrollHeight(value: number) {
       scrollHeight = value
+    },
+    setRect(value: { left: number, top: number, width: number, height: number }) {
+      rect = value
     },
   }
 }
@@ -207,5 +214,138 @@ describe('installOverlayScrollbars', () => {
     FakeResizeObserver.instances[0].trigger()
     runFrames()
     expect(document.querySelector('[data-ui-scrollbar-overlay]')).toBeNull()
+  })
+
+  it('realigns the overlay during and after ancestor CSS transitions and ignores descendant transitions', () => {
+    cleanup = installOverlayScrollbars(document)
+    const panel = document.createElement('div')
+    const wrapper = document.createElement('div')
+    const scroller = document.createElement('div')
+    const child = document.createElement('button')
+    scroller.append(child)
+    wrapper.append(scroller)
+    panel.append(wrapper)
+    document.body.append(panel)
+
+    const state = makeScrollable(scroller, {
+      clientHeight: 100,
+      scrollHeight: 400,
+      rect: { left: 12, top: 16, width: 196, height: 98 },
+    })
+
+    let running = false
+    const fakeTimeline = {} as DocumentTimeline
+    Object.defineProperty(document, 'timeline', { configurable: true, value: fakeTimeline })
+    panel.getAnimations = () => running
+      ? [{
+          playState: 'running',
+          timeline: fakeTimeline,
+          effect: { getComputedTiming: () => ({ activeDuration: 180 }) },
+        } as unknown as Animation]
+      : []
+
+    scroller.dispatchEvent(pointerEvent('pointerover'))
+    const overlay = document.querySelector<HTMLElement>('[data-ui-scrollbar-overlay]')!
+    expect(overlay.style.left).toBe('12px')
+    expect(overlay.style.top).toBe('16px')
+    expect(overlay.style.width).toBe('196px')
+    expect(overlay.style.height).toBe('98px')
+
+    // Descendant transition must not schedule layout updates
+    child.dispatchEvent(new Event('transitionrun', { bubbles: true }))
+    child.dispatchEvent(new Event('transitionend', { bubbles: true }))
+    expect(frames.size).toBe(0)
+
+    // Ancestor starts transitioning: overlay tracks frame-by-frame while animation is running
+    running = true
+    state.setRect({ left: 6, top: 8, width: 198, height: 99 })
+    panel.dispatchEvent(new Event('transitionrun', { bubbles: true }))
+    expect(frames.size).toBe(1)
+    runFrames()
+    expect(overlay.style.left).toBe('6px')
+    expect(overlay.style.top).toBe('8px')
+    expect(overlay.style.width).toBe('198px')
+    expect(overlay.style.height).toBe('99px')
+    expect(frames.size).toBe(1)
+
+    // Transition settles: overlay snaps to final rect and stops scheduling frames
+    running = false
+    state.setRect({ left: 0, top: 0, width: 200, height: 100 })
+    panel.dispatchEvent(new Event('transitionend', { bubbles: true }))
+    runFrames()
+    expect(overlay.style.left).toBe('0px')
+    expect(overlay.style.top).toBe('0px')
+    expect(overlay.style.width).toBe('200px')
+    expect(overlay.style.height).toBe('100px')
+    expect(frames.size).toBe(0)
+  })
+
+  it('does not loop animation frames for infinite or non-document-timeline ancestor animations', () => {
+    cleanup = installOverlayScrollbars(document)
+    const panel = document.createElement('div')
+    const scroller = document.createElement('div')
+    panel.append(scroller)
+    document.body.append(panel)
+    makeScrollable(scroller)
+
+    const fakeTimeline = {} as DocumentTimeline
+    Object.defineProperty(document, 'timeline', { configurable: true, value: fakeTimeline })
+    panel.getAnimations = () => [
+      {
+        playState: 'running',
+        timeline: fakeTimeline,
+        effect: { getComputedTiming: () => ({ activeDuration: Number.POSITIVE_INFINITY }) },
+      } as unknown as Animation,
+      {
+        playState: 'running',
+        timeline: {} as AnimationTimeline,
+        effect: { getComputedTiming: () => ({ activeDuration: 100 }) },
+      } as unknown as Animation,
+    ]
+
+    scroller.dispatchEvent(pointerEvent('pointerover'))
+    expect(frames.size).toBe(0)
+  })
+
+  it('tracks an ancestor animation that is already running when revealed until animationend', () => {
+    cleanup = installOverlayScrollbars(document)
+    const drawer = document.createElement('div')
+    const scroller = document.createElement('div')
+    drawer.append(scroller)
+    document.body.append(drawer)
+
+    const state = makeScrollable(scroller, {
+      clientHeight: 100,
+      scrollHeight: 400,
+      rect: { left: 100, top: 0, width: 200, height: 100 },
+    })
+
+    let running = true
+    const fakeTimeline = {} as DocumentTimeline
+    Object.defineProperty(document, 'timeline', { configurable: true, value: fakeTimeline })
+    drawer.getAnimations = () => running
+      ? [{
+          playState: 'running',
+          timeline: fakeTimeline,
+          effect: { getComputedTiming: () => ({ activeDuration: 220 }) },
+        } as unknown as Animation]
+      : []
+
+    scroller.dispatchEvent(pointerEvent('pointerover'))
+    const overlay = document.querySelector<HTMLElement>('[data-ui-scrollbar-overlay]')!
+    expect(overlay.style.left).toBe('100px')
+    expect(frames.size).toBe(1)
+
+    state.setRect({ left: 40, top: 0, width: 200, height: 100 })
+    runFrames()
+    expect(overlay.style.left).toBe('40px')
+    expect(frames.size).toBe(1)
+
+    running = false
+    state.setRect({ left: 0, top: 0, width: 200, height: 100 })
+    drawer.dispatchEvent(new Event('animationend', { bubbles: true }))
+    runFrames()
+    expect(overlay.style.left).toBe('0px')
+    expect(frames.size).toBe(0)
   })
 })
