@@ -348,4 +348,93 @@ describe('installOverlayScrollbars', () => {
     expect(overlay.style.left).toBe('0px')
     expect(frames.size).toBe(0)
   })
+
+  it('clears immediately when a grandparent becomes inert and resets hover state', async () => {
+    cleanup = installOverlayScrollbars(document)
+    const visit = document.createElement('div')
+    const layout = document.createElement('div')
+    const scroller = document.createElement('div')
+    layout.append(scroller)
+    visit.append(layout)
+    document.body.append(visit)
+    makeScrollable(scroller, { clientHeight: 100, scrollHeight: 400 })
+
+    scroller.dispatchEvent(pointerEvent('pointerover'))
+    expect(document.querySelector('[data-ui-scrollbar-overlay]')).not.toBeNull()
+    expect(scroller.hasAttribute('data-ui-scrollbar-active')).toBe(true)
+
+    visit.setAttribute('inert', '')
+    await Promise.resolve()
+    expect(document.querySelector('[data-ui-scrollbar-overlay]')).toBeNull()
+    expect(scroller.hasAttribute('data-ui-scrollbar-active')).toBe(false)
+    expect(frames.size).toBe(0)
+  })
+
+  it('binds ScrollTimeline directly to the active scroller and reconciles silent scrollHeight changes on scroll', () => {
+    const timelines: Array<{ source: Element | null | undefined, axis: string | undefined }> = []
+    const cancelled: number[] = []
+    class FakeScrollTimeline {
+      source: Element | null | undefined
+      axis: string | undefined
+
+      constructor(options?: { source?: Element | null, axis?: string }) {
+        this.source = options?.source
+        this.axis = options?.axis
+        timelines.push({ source: this.source, axis: this.axis })
+      }
+    }
+    vi.stubGlobal('ScrollTimeline', FakeScrollTimeline)
+    const originalAnimate = HTMLElement.prototype.animate
+    let animId = 0
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value: vi.fn(() => {
+        const id = ++animId
+        return { cancel: () => cancelled.push(id) }
+      }),
+    })
+
+    try {
+      cleanup = installOverlayScrollbars(document)
+      const first = document.createElement('div')
+      const second = document.createElement('div')
+      document.body.append(first, second)
+      const firstState = makeScrollable(first, { clientHeight: 100, scrollHeight: 400 })
+      makeScrollable(second, { clientHeight: 100, scrollHeight: 500 })
+
+      first.dispatchEvent(pointerEvent('pointerover'))
+      expect(timelines).toEqual([
+        { source: first, axis: 'x' },
+        { source: first, axis: 'y' },
+      ])
+
+      const yThumb = document.querySelector<HTMLElement>('[data-ui-scrollbar-track="y"] > div')!
+      expect(yThumb.style.getPropertyValue('--ui-scrollbar-extent')).toBe('25%')
+
+      // Unchanged scroll skips scheduling a frame under ScrollTimeline
+      first.dispatchEvent(new Event('scroll'))
+      expect(frames.size).toBe(0)
+
+      // Silent scrollHeight change without ResizeObserver still reconciles on scroll
+      firstState.setScrollHeight(200)
+      first.dispatchEvent(new Event('scroll'))
+      expect(frames.size).toBe(1)
+      runFrames()
+      expect(yThumb.style.getPropertyValue('--ui-scrollbar-extent')).toBe('50%')
+
+      // Switching scroller cancels old animations and binds ScrollTimeline directly to the new target
+      second.dispatchEvent(pointerEvent('pointerover'))
+      expect(cancelled).toEqual([1, 2])
+      expect(timelines.slice(2)).toEqual([
+        { source: second, axis: 'x' },
+        { source: second, axis: 'y' },
+      ])
+    }
+    finally {
+      if (originalAnimate)
+        Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: originalAnimate })
+      else
+        Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+    }
+  })
 })

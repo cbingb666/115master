@@ -9,6 +9,33 @@ const motionEvents = [
   'animationcancel',
 ] as const
 
+interface ScrollTimelineOptions {
+  source?: Element | null
+  axis?: 'block' | 'inline' | 'x' | 'y'
+}
+
+interface ScrollTimelineConstructor {
+  new (options?: ScrollTimelineOptions): AnimationTimeline
+}
+
+const thumbKeyframes: Record<Axis, Keyframe[]> = {
+  x: [
+    { transform: 'translateX(0)' },
+    { transform: 'translateX(calc(var(--ui-scrollbar-direction) * (100cqw - 100%)))' },
+  ],
+  y: [
+    { transform: 'translateY(0)' },
+    { transform: 'translateY(calc(100cqh - 100%))' },
+  ],
+}
+
+function getScrollTimeline(view: Window): ScrollTimelineConstructor | undefined {
+  if (!('ScrollTimeline' in view))
+    return undefined
+  const ctor = (view as Window & { ScrollTimeline?: unknown }).ScrollTimeline
+  return typeof ctor === 'function' ? ctor as ScrollTimelineConstructor : undefined
+}
+
 function scrollRange(target: HTMLElement, axis: Axis) {
   return axis === 'x'
     ? target.scrollWidth - target.clientWidth
@@ -24,11 +51,13 @@ export function installOverlayScrollbars(doc: Document) {
     return () => {}
 
   const win = view
-  const useTimeline = CSS.supports('timeline-scope: --ui-scrollbar-y')
+  const ScrollTimelineCtor = getScrollTimeline(win)
+  const useTimeline = Boolean(ScrollTimelineCtor && typeof overlay.animate === 'function')
   const listeners = new AbortController()
   let active: HTMLElement | undefined
   let hovered: HTMLElement | undefined
   let drag: { axis: Axis, pointer: number, start: number, offset: number, ratio: number } | undefined
+  let lastGeometry: { scrollWidth: number, scrollHeight: number, clientWidth: number, clientHeight: number } | undefined
   let frame = 0
   let hideTimer = 0
 
@@ -41,15 +70,39 @@ export function installOverlayScrollbars(doc: Document) {
     track.dataset.uiScrollbarTrack = axis
     track.append(thumb)
     overlay.append(track)
-    return { axis, track, thumb }
+    return { axis, track, thumb, animation: undefined as Animation | undefined }
   })
   const observedChildren = new Set<Element>()
   const resize = new ResizeObserver(scheduleUpdate)
   const mutations = new MutationObserver((records) => {
-    if (active && records.some(record => record.type === 'childList' && record.target === active))
+    if (!active)
+      return
+    if (!isTargetEligible(active)) {
+      clear()
+      return
+    }
+    if (records.some(record => record.type === 'childList' && record.target === active))
       syncObservedChildren(active)
     scheduleUpdate()
   })
+
+  function isTargetEligible(target: HTMLElement) {
+    return target.isConnected && !target.hasAttribute('data-ui-scrollbar-hidden') && !target.closest('[inert]')
+  }
+
+  function hasGeometryChanged(target: HTMLElement) {
+    return !lastGeometry
+      || target.scrollWidth !== lastGeometry.scrollWidth
+      || target.scrollHeight !== lastGeometry.scrollHeight
+      || target.clientWidth !== lastGeometry.clientWidth
+      || target.clientHeight !== lastGeometry.clientHeight
+  }
+
+  function isSurface(node: HTMLElement) {
+    return node.hasAttribute('data-ui-popup')
+      || (node.tagName === 'DIALOG' && node.matches(':modal'))
+      || (node.hasAttribute('popover') && node.matches(':popover-open'))
+  }
 
   function syncObservedChildren(target: HTMLElement) {
     const next = new Set<Element>()
@@ -77,9 +130,16 @@ export function installOverlayScrollbars(doc: Document) {
     observedChildren.clear()
     resize.disconnect()
     mutations.disconnect()
+    for (const item of tracks) {
+      item.animation?.cancel()
+      item.animation = undefined
+    }
+    if (hovered === active)
+      hovered = undefined
     active?.removeAttribute('data-ui-scrollbar-active')
     active = undefined
     drag = undefined
+    lastGeometry = undefined
     overlay.remove()
   }
 
@@ -108,7 +168,7 @@ export function installOverlayScrollbars(doc: Document) {
   function update() {
     frame = 0
     const target = active
-    if (!target?.isConnected || !target.getClientRects().length || target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]')) {
+    if (!target || !isTargetEligible(target) || !target.getClientRects().length) {
       clear()
       return
     }
@@ -135,6 +195,13 @@ export function installOverlayScrollbars(doc: Document) {
     for (const name of ['size', 'track-inset-start', 'track-inset-end', 'min-thumb-size']) {
       const property = `--ui-scrollbar-${name}`
       overlay.style.setProperty(property, style.getPropertyValue(property))
+    }
+
+    lastGeometry = {
+      scrollWidth: target.scrollWidth,
+      scrollHeight: target.scrollHeight,
+      clientWidth: target.clientWidth,
+      clientHeight: target.clientHeight,
     }
 
     for (const { axis, track, thumb } of tracks) {
@@ -190,7 +257,7 @@ export function installOverlayScrollbars(doc: Document) {
   }
 
   function reveal(target: HTMLElement) {
-    if (!target.isConnected || !target.getClientRects().length || target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]')) {
+    if (!isTargetEligible(target) || !target.getClientRects().length) {
       clear()
       return
     }
@@ -198,16 +265,30 @@ export function installOverlayScrollbars(doc: Document) {
       clear()
       active = target
       target.setAttribute('data-ui-scrollbar-active', '')
-      /** Keep scrollbar gestures inside the owning dialog or popup. */
-      const isSurface = target.matches('[data-ui-popup], dialog:modal, [popover]:popover-open')
-      const parent = target === root ? doc.body : isSurface ? target : target.parentElement ?? doc.body
+      /** Keep scrollbar gestures and inherited CSS custom properties inside the owning container. */
+      const parent = target === root ? doc.body : isSurface(target) ? target : target.parentElement ?? doc.body
       parent.prepend(overlay)
       overlay.showPopover()
+      if (ScrollTimelineCtor && useTimeline) {
+        const source = target === root ? (doc.scrollingElement ?? root) : target
+        for (const item of tracks) {
+          item.animation = item.thumb.animate(thumbKeyframes[item.axis], {
+            fill: 'both',
+            timeline: new ScrollTimelineCtor({ source, axis: item.axis }),
+          })
+        }
+      }
       resize.observe(target, { box: 'border-box' })
       syncObservedChildren(target)
-      mutations.observe(target, { childList: true, attributes: true, attributeFilter: ['inert'] })
-      if (target.parentElement)
-        mutations.observe(target.parentElement, { attributes: true, attributeFilter: ['class', 'style', 'inert'] })
+      for (let node: HTMLElement | null = target; node; node = node === root ? null : node.parentElement) {
+        mutations.observe(node, {
+          childList: node === target,
+          attributes: true,
+          attributeFilter: node === target
+            ? ['inert', 'class', 'style', 'hidden', 'data-ui-scrollbar-hidden']
+            : ['inert', 'class', 'style', 'hidden', 'open'],
+        })
+      }
       update()
     }
     hideIfIdle()
@@ -242,7 +323,7 @@ export function installOverlayScrollbars(doc: Document) {
     const target = event.target === doc ? root : event.target
     if (!drag && target instanceof HTMLElement && target !== active && canShow(target))
       reveal(target)
-    if (!useTimeline || target !== active)
+    if (active && (!useTimeline || target !== active || hasGeometryChanged(active)))
       scheduleUpdate()
     hideIfIdle()
   }, capture)

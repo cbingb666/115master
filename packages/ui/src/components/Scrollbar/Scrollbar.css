@@ -91,16 +91,6 @@
     display: none;
   }
 
-  [data-ui-overlay-scrollbars] {
-    timeline-scope: --ui-scrollbar-x, --ui-scrollbar-y;
-  }
-
-  [data-ui-scrollbar-active] {
-    scroll-timeline:
-      --ui-scrollbar-x x,
-      --ui-scrollbar-y y;
-  }
-
   [data-ui-scrollbar-overlay] {
     position: fixed;
     inset: auto;
@@ -158,40 +148,10 @@
     transform: translateY(calc(var(--ui-scrollbar-progress, 0) * (100cqh - 100%)));
   }
 
-  @supports (timeline-scope: --ui-scrollbar-y) {
-    [data-ui-scrollbar-track='x'] > div {
-      animation: ui-scrollbar-x auto linear both;
-      animation-timeline: --ui-scrollbar-x;
-    }
-
-    [data-ui-scrollbar-track='y'] > div {
-      animation: ui-scrollbar-y auto linear both;
-      animation-timeline: --ui-scrollbar-y;
-    }
-  }
-
   @media (forced-colors: active) {
     [data-ui-scrollbar-track] > div {
       forced-color-adjust: none;
       background-color: CanvasText;
     }
-  }
-}
-
-@keyframes ui-scrollbar-x {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(calc(var(--ui-scrollbar-direction) * (100cqw - 100%)));
-  }
-}
-
-@keyframes ui-scrollbar-y {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(calc(100cqh - 100%));
   }
 }

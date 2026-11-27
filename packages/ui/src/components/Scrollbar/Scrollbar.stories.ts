@@ -1,6 +1,7 @@
 import type { ScrollbarSize } from '@115master/ui'
 import { scrollbar } from '@115master/ui'
 import { expect, waitFor, within } from 'storybook/test'
+import { ref } from 'vue'
 import preview from '../../../.storybook/preview'
 
 const sizes = ['xs', 'sm', 'md', 'lg', 'xl'] as const satisfies readonly ScrollbarSize[]
@@ -322,4 +323,99 @@ TrackInsets.test('keeps compact track ends and clears floating controls', async 
 
   floating.scrollTop = floating.scrollHeight
   await expect(floating.scrollTop + floating.clientHeight).toBe(floating.scrollHeight)
+})
+
+export const CachedViews = meta.story({
+  name: '缓存视图切换',
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => ({
+    setup() {
+      const active = ref<'a' | 'b'>('a')
+      return { active, scrollbar }
+    },
+    template: `
+      <main aria-label="Cached view switch" class="grid gap-4 p-6">
+        <div class="flex gap-2">
+          <button type="button" @click="active = 'a'">View A</button>
+          <button type="button" @click="active = 'b'">View B</button>
+        </div>
+        <div class="relative h-56 max-w-md rounded-box border border-base-content/15 bg-base-200">
+          <div class="absolute inset-0" :style="{ contentVisibility: active === 'a' ? 'visible' : 'hidden' }">
+            <div
+              :class="scrollbar()"
+              :inert="active !== 'a'"
+              aria-label="View A scroller"
+              class="absolute inset-0 overflow-y-auto p-3"
+              role="region"
+              tabindex="0"
+            >
+              <ol class="grid gap-2">
+                <li v-for="item in 20" :key="item" class="rounded-field bg-base-100 px-3 py-2">
+                  A-{{ item }}
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div class="absolute inset-0" :style="{ contentVisibility: active === 'b' ? 'visible' : 'hidden' }">
+            <div
+              :class="scrollbar()"
+              :inert="active !== 'b'"
+              aria-label="View B scroller"
+              class="absolute inset-0 overflow-y-auto p-3"
+              role="region"
+              tabindex="0"
+            >
+              <ol class="grid gap-2">
+                <li v-for="item in 20" :key="item" class="rounded-field bg-base-100 px-3 py-2">
+                  B-{{ item }}
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </main>
+    `,
+  }),
+})
+
+CachedViews.test('tracks thumb position accurately after switching between content-visibility hidden views', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const viewA = canvas.getByRole('region', { name: 'View A scroller' })
+  const viewB = canvas.getByRole('region', { name: 'View B scroller' })
+  const toA = canvas.getByRole('button', { name: 'View A' })
+  const toB = canvas.getByRole('button', { name: 'View B' })
+
+  const assertThumbAtScroll = async (scroller: HTMLElement) => {
+    await waitFor(() => {
+      const track = scroller.ownerDocument.querySelector('[data-ui-scrollbar-track="y"]')
+      const thumb = track?.querySelector('div')
+      expect(track).toBeVisible()
+      expect(thumb).toBeVisible()
+      const trackRect = track!.getBoundingClientRect()
+      const thumbRect = thumb!.getBoundingClientRect()
+      const range = scroller.scrollHeight - scroller.clientHeight
+      const expectedTop = trackRect.top + (scroller.scrollTop / range) * (trackRect.height - thumbRect.height)
+      expect(thumbRect.top).toBeCloseTo(expectedTop, 0)
+    })
+  }
+
+  viewA.scrollTo({ top: viewA.scrollHeight, behavior: 'instant' })
+  viewA.focus({ preventScroll: true })
+  await assertThumbAtScroll(viewA)
+
+  toB.click()
+  await waitFor(() => expect(viewB).not.toHaveAttribute('inert'))
+  viewB.scrollTo({ top: Math.round((viewB.scrollHeight - viewB.clientHeight) / 2), behavior: 'instant' })
+  viewB.focus({ preventScroll: true })
+  await assertThumbAtScroll(viewB)
+
+  toA.click()
+  await waitFor(() => expect(viewA).not.toHaveAttribute('inert'))
+  viewA.focus({ preventScroll: true })
+  await assertThumbAtScroll(viewA)
+
+  viewA.scrollTo({ top: Math.round((viewA.scrollHeight - viewA.clientHeight) / 3), behavior: 'instant' })
+  await assertThumbAtScroll(viewA)
 })
