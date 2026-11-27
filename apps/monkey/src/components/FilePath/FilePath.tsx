@@ -3,7 +3,7 @@ import type { ButtonProps } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, SlotsType, VNodeChild } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
-import { Button, Popup, scrollbar, Skeleton, Tooltip } from '@115master/ui'
+import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, Popup, scrollbar, Skeleton, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -481,12 +481,10 @@ export default defineComponent({
         size: 'md',
         content: () => (
           <section id={mobileId} class="flex min-h-0 flex-1 flex-col">
-            <header class="flex items-center justify-between gap-3 px-5 py-2">
-              <h2 class="text-lg font-semibold">路径</h2>
-              <Button aria-label="关闭路径" variant="ghost" shape="circle" size="sm" onClick={instance.close}>
-                <Icon name={I.CLOSE} />
-              </Button>
-            </header>
+            <DrawerHeader>
+              <DrawerTitle>路径</DrawerTitle>
+              <DrawerCloseButton label="关闭路径" onClick={instance.close} />
+            </DrawerHeader>
             <div class="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
               {hierarchy(props.path, instance.close, 'mobile')}
             </div>

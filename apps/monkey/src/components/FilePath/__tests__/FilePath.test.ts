@@ -443,7 +443,8 @@ describe('filePath', () => {
     await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull())
 
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
-    expect(dialog.querySelector('h2')?.textContent).toBe('路径')
+    const header = dialog.querySelector('header[data-ui-drawer-header]')!
+    expect(header.querySelector('h2[data-ui-drawer-title]')?.textContent).toBe('路径')
     expect(document.querySelector('[data-ui-popup]')).toBeNull()
 
     const items = [...dialog.querySelectorAll('nav[aria-label="目录层级"] li')]
@@ -451,7 +452,7 @@ describe('filePath', () => {
     expect(items[0]!.textContent).toBe('全部文件')
     expect(items[1]!.textContent).toBe('工作文档')
 
-    const closeButton = dialog.querySelector<HTMLButtonElement>('button[aria-label="关闭路径"]')!
+    const closeButton = header.querySelector<HTMLButtonElement>('button[aria-label="关闭路径"]')!
     closeButton.click()
     await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
   })

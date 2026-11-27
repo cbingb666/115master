@@ -4,7 +4,24 @@ import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
-import { ActionMenu, ActionRow, Button, DialogHeader, FieldGroup, FieldRow, Input, scrollbar, SegmentedControl, StatusFeedback, Tooltip } from '@115master/ui'
+import {
+  ActionMenu,
+  ActionRow,
+  Button,
+  DialogHeader,
+  DrawerBackButton,
+  DrawerCloseButton,
+  DrawerHeader,
+  DrawerHeaderStart,
+  DrawerTitle,
+  FieldGroup,
+  FieldRow,
+  Input,
+  scrollbar,
+  SegmentedControl,
+  StatusFeedback,
+  Tooltip,
+} from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useStorage, watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -368,7 +385,9 @@ const FileBrowserView = defineComponent({
         initialFocus: '[data-file-browser-locations="sheet"] button[aria-current="location"]',
         content: () => (
           <section class="flex min-h-0 flex-1 flex-col">
-            <h2 class="px-5 pt-2 pb-3 text-lg font-semibold">选择位置</h2>
+            <DrawerHeader>
+              <DrawerTitle>选择位置</DrawerTitle>
+            </DrawerHeader>
             <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none">
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
@@ -403,29 +422,15 @@ const FileBrowserView = defineComponent({
         size: 'md',
         content: () => (
           <section class="flex min-h-0 flex-1 flex-col">
-            <header class="flex min-h-14 items-center gap-2 px-4">
-              {page.value !== 'menu' && (
-                <Button
-                  aria-label="返回目录操作"
-                  variant="ghost"
-                  shape="circle"
-                  size="sm"
-                  onClick={() => page.value = 'menu'}
-                >
-                  <Icon name={I.LEFT} />
-                </Button>
-              )}
-              <h2 class="min-w-0 flex-1 truncate text-lg font-semibold">{title.value}</h2>
-              <Button
-                aria-label="关闭目录操作"
-                variant="ghost"
-                shape="circle"
-                size="sm"
-                onClick={instance.close}
-              >
-                <Icon name={I.CLOSE} />
-              </Button>
-            </header>
+            <DrawerHeader>
+              <DrawerHeaderStart>
+                {page.value !== 'menu' && (
+                  <DrawerBackButton label="返回目录操作" onClick={() => page.value = 'menu'} />
+                )}
+                <DrawerTitle>{title.value}</DrawerTitle>
+              </DrawerHeaderStart>
+              <DrawerCloseButton label="关闭目录操作" onClick={instance.close} />
+            </DrawerHeader>
             <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {page.value === 'sort'
                 ? (

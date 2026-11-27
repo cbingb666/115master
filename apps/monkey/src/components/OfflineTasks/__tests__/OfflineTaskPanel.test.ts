@@ -70,6 +70,16 @@ async function openActionMenu(taskName = sampleTask.name) {
   await nextTick()
 }
 
+it('renders the drawer heading and emits close from the header button', () => {
+  const onClose = vi.fn()
+  mountTask(sampleTask, 'all', { onClose })
+
+  const heading = getByRole(document.body, 'heading', { name: '离线任务' })
+  expect(heading.closest('header[data-ui-drawer-header]')?.getAttribute('data-ui-drawer-header-separator')).toBe('fade')
+  fireEvent.click(getByRole(document.body, 'button', { name: '收起离线任务' }))
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
 it('shows a rejected retry in a Toast and keeps the original task failure reason', async () => {
   const props = shallowReactive<{ mutation?: OfflineMutation }>({})
   mountTask({ ...sampleTask, statusText: '资源已失效' }, 'failed', props)

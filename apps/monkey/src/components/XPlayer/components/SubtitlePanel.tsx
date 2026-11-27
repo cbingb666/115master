@@ -1,11 +1,11 @@
+import type { DrawerHeaderButtonHandle } from '@115master/ui'
 import type { SubtitleImportHandle } from './Controls/SubtitleImport'
 import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
 import type { SubtitlePreviewHandle } from '@/components/SubtitlePreview/SubtitlePreview'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, NavigationStack, Progress, Switch } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, NavigationStack, Progress, Switch } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import FileName from '@/components/FileName'
-import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -23,7 +23,7 @@ export default defineComponent({
     const { subtitles, playerCore } = ctx
     const content = shallowRef<HTMLDivElement | null>(null)
     const settings = shallowRef<SubtitleSettingsHandle | null>(null)
-    const header = shallowRef<{ focusClose: () => void } | null>(null)
+    const closeButton = shallowRef<DrawerHeaderButtonHandle | null>(null)
     const optionsButton = shallowRef<InstanceType<typeof Button> | null>(null)
     const previewOptionsButton = shallowRef<InstanceType<typeof Button> | null>(null)
     const preview = shallowRef<SubtitlePreviewHandle | null>(null)
@@ -49,7 +49,7 @@ export default defineComponent({
     })
 
     function focusClose() {
-      header.value?.focusClose()
+      closeButton.value?.focus({ preventScroll: true })
     }
 
     onMounted(focusClose)
@@ -222,34 +222,30 @@ export default defineComponent({
               ? <SubtitleSearch onBack={back} onClose={subtitles.closePanel} />
               : (
                   <div class="flex h-full min-h-0 flex-col">
-                    <MediaPanelHeader
-                      ref={header}
-                      title={pageTitle.value}
-                      canReturn={page.value === 'adjust'}
-                      backLabel={subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'}
-                      closeLabel="关闭字幕面板"
-                      onBack={back}
-                      onClose={subtitles.closePanel}
-                      v-slots={page.value === 'list'
-                        ? {
-                            'title-actions': () => (
-                              <>
-                                {subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value
-                                  ? (
-                                      <>
-                                        <span role="status" aria-label="字幕显示状态" class="sr-only">{subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭'}</span>
-                                        <Switch size="sm" aria-label="显示字幕" title="显示字幕" modelValue={!!subtitles.current.value || !!subtitles.pending.value} aria-busy={!subtitles.current.value && !!subtitles.pending.value} onChange={() => subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()} />
-                                      </>
-                                    )
-                                  : null}
-                                {canRetrySearch.value ? <Button size="sm" shape="square" variant="ghost" class="shrink-0" aria-label={retryLabel.value} title={retryLabel.value} onClick={retrySearch}><Icon name={I.RESTART} size="sm" aria-hidden="true" /></Button> : null}
-                                {failedSources.value.length ? <SubtitleSourceWarning sources={failedSources.value} /> : null}
-                              </>
-                            ),
-                            'actions': () => <Button ref={optionsButton} size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" onClick={() => navigate('adjust')}><Icon name={I.SETTINGS} size="sm" aria-hidden="true" /></Button>,
-                          }
-                        : {}}
-                    />
+                    <DrawerHeader separator="divider">
+                      <DrawerHeaderStart>
+                        {page.value === 'adjust' && <DrawerBackButton label={subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'} onClick={back} />}
+                        <DrawerTitle title={pageTitle.value}>{pageTitle.value}</DrawerTitle>
+                        {page.value === 'list' && (
+                          <>
+                            {subtitles.hasSubtitles.value || subtitles.current.value || subtitles.pending.value
+                              ? (
+                                  <>
+                                    <span role="status" aria-label="字幕显示状态" class="sr-only">{subtitles.current.value ? '已开启' : subtitles.pending.value ? '正在开启…' : '已关闭'}</span>
+                                    <Switch size="sm" aria-label="显示字幕" title="显示字幕" modelValue={!!subtitles.current.value || !!subtitles.pending.value} aria-busy={!subtitles.current.value && !!subtitles.pending.value} onChange={() => subtitles.current.value || subtitles.pending.value ? subtitles.change(null) : subtitles.toggleEnabled()} />
+                                  </>
+                                )
+                              : null}
+                            {canRetrySearch.value && <Button size="sm" shape="square" variant="ghost" class="shrink-0" aria-label={retryLabel.value} title={retryLabel.value} onClick={retrySearch}><Icon name={I.RESTART} size="sm" aria-hidden="true" /></Button>}
+                            {failedSources.value.length > 0 && <SubtitleSourceWarning sources={failedSources.value} />}
+                          </>
+                        )}
+                      </DrawerHeaderStart>
+                      <DrawerHeaderEnd>
+                        {page.value === 'list' && <Button ref={optionsButton} size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" onClick={() => navigate('adjust')}><Icon name={I.SETTINGS} size="sm" aria-hidden="true" /></Button>}
+                        <DrawerCloseButton ref={closeButton} label="关闭字幕面板" onClick={subtitles.closePanel} />
+                      </DrawerHeaderEnd>
+                    </DrawerHeader>
                     {subtitles.loadError.value && !subtitles.importError.value && !(page.value === 'list' && subtitles.failedSubtitle.value && subtitles.unavailableReason(subtitles.failedSubtitle.value))
                       ? (
                           <div role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">

@@ -76,7 +76,9 @@ it('打开视频色彩面板时不显示全部重置提示，悬停后显示，�
   await nextTick()
 
   const panel = getByRole(host, 'dialog', { name: '视频色彩' })
-  await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true))
+  expect(getByRole(panel, 'heading', { name: '视频色彩' }).getAttribute('title')).toBe('视频色彩')
+  const closeButton = getByRole(panel, 'button', { name: '关闭视频色彩面板' })
+  await waitFor(() => expect(document.activeElement).toBe(closeButton))
   await nextTick()
   const page = within(document.body)
   expect(page.queryByRole('tooltip', { name: '全部重置' })).toBeNull()

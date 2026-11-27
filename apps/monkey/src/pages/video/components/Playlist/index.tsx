@@ -1,12 +1,11 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { Button, Pill, scrollbar, Skeleton, useReducedMotion } from '@115master/ui'
+import { DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Pill, scrollbar, Skeleton, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
-import { I, Icon } from '@/icons'
 import PlaylistItem from './item'
 import './index.css'
 
@@ -207,12 +206,9 @@ const Playlist = defineComponent({
 
       return (
         <div class="app-playlist text-base-content relative box-border flex h-full min-h-0 flex-col">
-          <header
-            data-app-playlist-header=""
-            class="flex h-[calc(var(--spacing)*12+var(--app-playlist-handle-space,0rem))] shrink-0 items-center justify-between gap-3 px-4 pt-[var(--app-playlist-handle-space,0rem)] sm:h-14 sm:pt-0"
-          >
-            <div class="flex min-w-0 items-center gap-2">
-              <h2 class="truncate text-base leading-6 font-semibold tracking-tight">播放列表</h2>
+          <DrawerHeader data-app-playlist-header="">
+            <DrawerHeaderStart>
+              <DrawerTitle>播放列表</DrawerTitle>
               {count > 0 && (
                 <Pill
                   variant="soft"
@@ -223,19 +219,9 @@ const Playlist = defineComponent({
                   {currentIndex.value >= 0 ? `${currentIndex.value + 1} / ${count}` : count}
                 </Pill>
               )}
-            </div>
-            <Button
-              variant="ghost"
-              shape="circle"
-              size="sm"
-              class="ui-text-muted hover:text-base-content -me-1.5 shrink-0"
-              aria-label="关闭播放列表"
-              title="关闭播放列表"
-              onClick={() => emit('close')}
-            >
-              <Icon name={I.CLOSE} size="md" aria-hidden="true" />
-            </Button>
-          </header>
+            </DrawerHeaderStart>
+            <DrawerCloseButton label="关闭播放列表" onClick={() => emit('close')} />
+          </DrawerHeader>
 
           {body()}
         </div>

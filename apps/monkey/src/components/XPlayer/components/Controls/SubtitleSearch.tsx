@@ -1,7 +1,6 @@
 import type { InputHandle } from '@115master/ui'
-import { Button, Empty, Input, Loading, Progress, scrollbar } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, Loading, Progress, scrollbar } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
-import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -176,14 +175,13 @@ export default defineComponent({
 
       return (
         <div ref="searchPanel" class="flex h-full min-h-0 flex-col">
-          <MediaPanelHeader
-            title="在线搜索"
-            closeLabel="关闭字幕面板"
-            backLabel="返回字幕列表"
-            canReturn
-            onBack={() => emit('back')}
-            onClose={() => emit('close')}
-          />
+          <DrawerHeader separator="divider">
+            <DrawerHeaderStart>
+              <DrawerBackButton label="返回字幕列表" onClick={() => emit('back')} />
+              <DrawerTitle title="在线搜索">在线搜索</DrawerTitle>
+            </DrawerHeaderStart>
+            <DrawerCloseButton label="关闭字幕面板" onClick={() => emit('close')} />
+          </DrawerHeader>
           <form
             class="shrink-0 space-y-2 px-4 pt-4 pb-3"
             onSubmit={withModifiers(() => run(), ['prevent'])}

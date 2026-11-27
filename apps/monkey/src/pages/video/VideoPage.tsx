@@ -940,7 +940,7 @@ export default defineComponent({
                     label="播放列表"
                     size="md"
                     overlayHandle
-                    class="x-player-side-drawer app-playlist-drawer [&.ui-drawer--bottom]:[--app-playlist-handle-space:var(--ui-drawer-handle-size)]"
+                    class="x-player-side-drawer app-playlist-drawer"
                     data-app-xplayer-shortcuts=""
                   >
                     <Playlist

@@ -2,6 +2,7 @@
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { fireEvent, getByRole } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, shallowRef } from 'vue'
 import { ToastContainer } from '@/components/Toast'
@@ -24,6 +25,25 @@ function button(root: ParentNode, name: string) {
   expect(result, `按钮：${name}`).toBeDefined()
   return result!
 }
+
+it('renders the drawer heading and emits close from the header button', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  const onClose = vi.fn()
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(UploadPanel, { tasks: [], onClose }))),
+  })
+  app.mount(host)
+
+  const heading = getByRole(host, 'heading', { name: '上传任务' })
+  expect(heading.closest('header[data-ui-drawer-header]')?.getAttribute('data-ui-drawer-header-separator')).toBe('fade')
+  fireEvent.click(getByRole(host, 'button', { name: '收起上传任务' }))
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
 
 it.each(([
   ['completed', '已完成'],
@@ -335,7 +355,7 @@ it('resets scroll and closes inline confirmation when changing page', async () =
   await nextTick()
   expect(host.querySelector('[role="group"][aria-label="取消确认"]')).not.toBeNull()
 
-  const scrollTarget = host.querySelector<HTMLElement>('.ui-navigation-stack__content')!
+  const scrollTarget = host.querySelector<HTMLElement>('[data-app-upload-scroll-container]')!
   scrollTarget.scrollTop = 200
   host.querySelector<HTMLButtonElement>('nav[aria-label="上传任务分页"] button[aria-label="下一页"]')!.click()
   await nextTick()

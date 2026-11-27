@@ -336,7 +336,7 @@ it('仅点击台词播放按钮请求播放，操作名称说明是否会启用�
   expect(close).not.toHaveBeenCalled()
 })
 
-it('播放器可返回字幕列表或单独关闭台词面板', async () => {
+it('台词面板打开时聚焦关闭按钮，并可返回字幕列表或关闭', async () => {
   const back = vi.fn()
   const close = vi.fn()
   const host = document.createElement('div')
@@ -355,11 +355,13 @@ it('播放器可返回字幕列表或单独关闭台词面板', async () => {
   app.mount(host)
   await nextTick()
   const returnButton = host.querySelector<HTMLButtonElement>('button[aria-label="返回"]')
+  const closeButton = host.querySelector<HTMLButtonElement>('button[aria-label="关闭字幕内容面板"]')!
   expect(returnButton).not.toBeNull()
+  expect(document.activeElement).toBe(closeButton)
   returnButton!.click()
   expect(back).toHaveBeenCalledOnce()
   expect(close).not.toHaveBeenCalled()
-  host.querySelector<HTMLButtonElement>('button[aria-label="关闭字幕内容面板"]')!.click()
+  closeButton.click()
   expect(close).toHaveBeenCalledOnce()
   expect(back).toHaveBeenCalledOnce()
 })

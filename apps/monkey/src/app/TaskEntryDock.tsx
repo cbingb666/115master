@@ -1,4 +1,4 @@
-import { Button, Drawer, Pill } from '@115master/ui'
+import { Button, Drawer, DrawerHeader, DrawerTitle, Pill } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, ref, useId, watch } from 'vue'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
@@ -68,16 +68,20 @@ export default defineComponent({
             )}
         {compact.value && (
           <Drawer open={picking.value} label="任务" placement="bottom" size="sm" onUpdate:open={value => picking.value = value} onClosed={openSelected}>
-            <section id={pickerId} class="flex flex-col gap-1 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              <h2 class="px-3 pb-1 text-base font-semibold">任务</h2>
-              <Button variant="ghost" class="min-h-11 justify-start" onClick={() => pick('offline')}>
-                <Icon name={I.LINK} aria-hidden="true" />
-                离线任务
-              </Button>
-              <Button variant="ghost" class="min-h-11 justify-start" onClick={() => pick('upload')}>
-                <Icon name={I.FILE_UPLOAD} aria-hidden="true" />
-                上传任务
-              </Button>
+            <section id={pickerId} class="flex flex-col pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <DrawerHeader>
+                <DrawerTitle>任务</DrawerTitle>
+              </DrawerHeader>
+              <div class="flex flex-col gap-1 px-4">
+                <Button variant="ghost" class="min-h-11 justify-start" onClick={() => pick('offline')}>
+                  <Icon name={I.LINK} aria-hidden="true" />
+                  离线任务
+                </Button>
+                <Button variant="ghost" class="min-h-11 justify-start" onClick={() => pick('upload')}>
+                  <Icon name={I.FILE_UPLOAD} aria-hidden="true" />
+                  上传任务
+                </Button>
+              </div>
             </section>
           </Drawer>
         )}

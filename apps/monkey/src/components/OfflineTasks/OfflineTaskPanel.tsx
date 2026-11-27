@@ -2,7 +2,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import { ActionMenu, Button, Empty, NavigationStack, Pagination, Progress, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, Pagination, Progress, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
@@ -14,7 +14,6 @@ import { PAGINATION_LABELS } from '@/constants'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
 import { offlineTaskCategory as category } from './useOfflineTasks'
-import './OfflineTaskPanel.css'
 
 const categories = [
   { id: 'all', label: '全部' },
@@ -120,26 +119,26 @@ const OfflineTaskPanel = defineComponent({
     const tab = computed(() => props.category)
     const menu = ref<{ hash: string, x: number, y: number }>()
     const menuTarget = ref<HTMLElement>()
+    const bodyScroll = ref<HTMLElement>()
     const panel = ref<HTMLElement>()
     const controls = ref<HTMLElement>()
     const list = ref<HTMLElement>()
     const independent = ref(false)
-    const container = computed(() => panel.value?.parentElement)
-    useResizeObserver([container, controls], () => {
-      const parent = container.value
+    useResizeObserver([bodyScroll, controls], () => {
+      const body = bodyScroll.value
       const fixed = controls.value
-      if (!parent || !fixed || !panel.value?.closest('.app-offline-window')) {
+      if (!body || !fixed || !panel.value) {
         independent.value = false
         return
       }
-      const style = getComputedStyle(parent)
+      const style = getComputedStyle(body)
       const gap = Number.parseFloat(getComputedStyle(panel.value).rowGap)
-      const available = parent.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
+      const available = body.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
       /** Keep two touch-sized rows available; otherwise the whole panel scrolls. */
       const minimum = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 6
       independent.value = available >= minimum
     })
-    const scrollContainer = computed(() => independent.value ? list.value : panel.value?.closest<HTMLElement>('.ui-navigation-stack__content'))
+    const scrollContainer = computed(() => independent.value ? list.value : bodyScroll.value)
     const id = useId()
     let confirming = false
     let restorePosition = true
@@ -371,40 +370,34 @@ const OfflineTaskPanel = defineComponent({
       <div class="app-offline-tasks relative flex h-full min-h-0 flex-1 flex-col">
         <Progress placement="container" active={updating.value} />
         <p role="status" class="sr-only">{props.mutation.kind === 'pending' ? '正在处理任务…' : props.read.kind === 'loading' ? `正在加载第 ${props.read.requestedPage} 页…` : ''}</p>
-        <NavigationStack
-          title="离线任务"
-          pageKey="offline-tasks"
-          closeLabel="收起离线任务"
-          fill
-          immersive
-          class="app-offline-window h-full"
-          style="--offline-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
-          onDismiss={() => emit('close')}
-        >
-          {{
-            titleActions: () => props.read.kind !== 'idle' && (
+        <DrawerHeader separator="fade">
+          <DrawerHeaderStart>
+            <DrawerTitle>离线任务</DrawerTitle>
+            {props.read.kind !== 'idle' && (
               <Tooltip content="刷新" placement="bottom">
                 <Button
                   variant="ghost"
                   shape="circle"
-                  size="md"
-                  class="ui-text-muted aria-disabled:opacity-50"
+                  size="sm"
+                  class="ui-text-muted aria-disabled:opacity-50 pointer-coarse:size-11"
                   aria-label="刷新"
                   aria-disabled={props.busy || undefined}
                   onClick={() => !props.busy && props.onRefresh()}
                 >
-                  <Icon name={I.RESTART} size="sm" class="size-4.5!" aria-hidden="true" />
+                  <Icon name={I.RESTART} size="custom" class="size-4.5" aria-hidden="true" />
                 </Button>
               </Tooltip>
-            ),
-            headerActions: () => props.read.kind !== 'idle' && (
+            )}
+          </DrawerHeaderStart>
+          <DrawerHeaderEnd>
+            {props.read.kind !== 'idle' && (
               <Tooltip content="新建下载" placement="bottom">
                 <Button
                   color="primary"
                   variant="soft"
                   shape="circle"
-                  size="md"
-                  class="aria-disabled:opacity-50"
+                  size="sm"
+                  class="aria-disabled:opacity-50 pointer-coarse:size-11"
                   aria-label="新建下载"
                   aria-disabled={props.creating || props.mutation.kind === 'pending' || undefined}
                   onClick={() => {
@@ -412,111 +405,118 @@ const OfflineTaskPanel = defineComponent({
                       emit('create', toast.success)
                   }}
                 >
-                  <Icon name={I.ADD_TASK} size="custom" aria-hidden="true" />
+                  <Icon name={I.ADD_TASK} size="custom" class="size-4.5" aria-hidden="true" />
                 </Button>
               </Tooltip>
-            ),
-            default: () => (
-              <section
-                ref={panel}
-                data-app-offline-panel=""
-                data-app-offline-scroll={independent.value ? 'list' : 'panel'}
-                class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}
-                aria-label="离线任务列表"
-                aria-busy={updating.value}
-              >
-                {props.read.kind !== 'idle' && (
-                  <div ref={controls} class="flex shrink-0 flex-col gap-3">
-                    {feedback()}
-                    <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
-                      {categories.map((option, index) => (
-                        <button
-                          key={option.id}
-                          id={`${id}-${option.id}`}
-                          type="button"
-                          role="tab"
-                          aria-selected={tab.value === option.id}
-                          aria-controls={`${id}-panel`}
-                          tabindex={tab.value === option.id ? 0 : -1}
-                          aria-disabled={props.mutation.kind === 'pending' || undefined}
-                          class={['tab min-w-0 rounded-lg px-2 text-xs whitespace-nowrap transition-colors sm:text-sm pointer-coarse:min-h-11', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
-                          onKeydown={event => navigate(event, index)}
-                          onClick={() => props.mutation.kind !== 'pending' && props.onCategory(option.id)}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {props.read.kind === 'idle'
-                  ? (
-                      <Empty title="登录后可查看离线任务">
-                        {{ actions: () => <Button color="primary" variant="soft" size="sm" class="sm:rounded-lg" onClick={() => emit('login')}>登录</Button> }}
-                      </Empty>
-                    )
-                  : (
-                      <div
-                        ref={list}
-                        id={`${id}-panel`}
-                        role="tabpanel"
-                        tabindex={items.value.length ? undefined : 0}
-                        aria-labelledby={`${id}-${tab.value}`}
-                        class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--offline-panel-gutter,0px)]']}
-                      >
-                        {props.read.kind === 'loading' && !snapshot.value && (
-                          <div class="flex flex-col" aria-hidden="true">
-                            {(['w-3/4', 'w-3/5', 'w-4/5', 'w-1/2'] as const).map((titleWidth, index) => (
-                              <div
-                                key={index}
-                                class={[
-                                  'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3',
-                                  index % 2 === 1 && 'bg-base-content/[0.03]',
-                                ]}
-                              >
-                                <div class="flex items-start justify-between gap-2">
-                                  <Skeleton shape="line" class={['mt-1 h-4', titleWidth]} />
-                                  <Skeleton shape="line" class="h-5 w-14 shrink-0" />
-                                </div>
-                                <div class="mt-2.5 flex items-center gap-3">
-                                  <Skeleton shape="line" class="h-3 w-24" />
-                                  <Skeleton shape="line" class="h-3 w-16" />
-                                  <Skeleton shape="line" class="ml-auto h-3 w-12" />
-                                </div>
-                              </div>
-                            ))}
+            )}
+            <DrawerCloseButton label="收起离线任务" onClick={() => emit('close')} />
+          </DrawerHeaderEnd>
+        </DrawerHeader>
+        <div
+          ref={bodyScroll}
+          style="--offline-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
+          class={[
+            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overscroll-x-contain overscroll-y-none pt-4',
+            'pr-[max(var(--offline-panel-gutter),env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(var(--offline-panel-gutter),env(safe-area-inset-left))]',
+            ...scrollbar(),
+            independent.value ? 'overflow-y-hidden' : 'overflow-y-auto',
+          ]}
+        >
+          <section
+            ref={panel}
+            data-app-offline-panel=""
+            data-app-offline-scroll={independent.value ? 'list' : 'panel'}
+            class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}
+            aria-label="离线任务列表"
+            aria-busy={updating.value}
+          >
+            {props.read.kind !== 'idle' && (
+              <div ref={controls} class="flex shrink-0 flex-col gap-3">
+                {feedback()}
+                <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
+                  {categories.map((option, index) => (
+                    <button
+                      key={option.id}
+                      id={`${id}-${option.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={tab.value === option.id}
+                      aria-controls={`${id}-panel`}
+                      tabindex={tab.value === option.id ? 0 : -1}
+                      aria-disabled={props.mutation.kind === 'pending' || undefined}
+                      class={['tab min-w-0 rounded-lg px-2 text-xs whitespace-nowrap transition-colors sm:text-sm pointer-coarse:min-h-11', tab.value === option.id ? 'tab-active bg-primary/10 font-medium text-[color-mix(in_oklab,var(--color-primary)_70%,var(--color-base-content))]' : 'ui-text-muted hover:text-base-content']}
+                      onKeydown={event => navigate(event, index)}
+                      onClick={() => props.mutation.kind !== 'pending' && props.onCategory(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {props.read.kind === 'idle'
+              ? (
+                  <Empty title="登录后可查看离线任务">
+                    {{ actions: () => <Button color="primary" variant="soft" size="sm" class="sm:rounded-lg" onClick={() => emit('login')}>登录</Button> }}
+                  </Empty>
+                )
+              : (
+                  <div
+                    ref={list}
+                    id={`${id}-panel`}
+                    role="tabpanel"
+                    tabindex={items.value.length ? undefined : 0}
+                    aria-labelledby={`${id}-${tab.value}`}
+                    class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--offline-panel-gutter,0px)]']}
+                  >
+                    {props.read.kind === 'loading' && !snapshot.value && (
+                      <div class="flex flex-col" aria-hidden="true">
+                        {(['w-3/4', 'w-3/5', 'w-4/5', 'w-1/2'] as const).map((titleWidth, index) => (
+                          <div
+                            key={index}
+                            class={[
+                              'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3',
+                              index % 2 === 1 && 'bg-base-content/[0.03]',
+                            ]}
+                          >
+                            <div class="flex items-start justify-between gap-2">
+                              <Skeleton shape="line" class={['mt-1 h-4', titleWidth]} />
+                              <Skeleton shape="line" class="h-5 w-14 shrink-0" />
+                            </div>
+                            <div class="mt-2.5 flex items-center gap-3">
+                              <Skeleton shape="line" class="h-3 w-24" />
+                              <Skeleton shape="line" class="h-3 w-16" />
+                              <Skeleton shape="line" class="ml-auto h-3 w-12" />
+                            </div>
                           </div>
-                        )}
-                        {snapshot.value && (
-                          items.value.length
-                            ? <div class="flex flex-col">{items.value.map(row)}</div>
-                            : <Empty title={snapshot.value.count === 0 ? emptyTitles[tab.value] : '本页暂无任务'} />
-                        )}
+                        ))}
                       </div>
                     )}
-              </section>
-            ),
-            actions: paginated.value
-              ? () => {
-                  const page = paginated.value
-                  return page && (
-                    <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="离线任务分页">
-                      <Pagination
-                        compact
-                        size="sm"
-                        currentPage={page.page}
-                        pageCount={page.pageCount}
-                        labels={PAGINATION_LABELS}
-                        disabled={props.busy || updating.value}
-                        onCurrentPageChange={props.onPage}
-                      />
-                      {page.pageCount === null && <p class="ui-text-muted text-center text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
-                    </nav>
-                  )
-                }
-              : undefined,
-          }}
-        </NavigationStack>
+                    {snapshot.value && (
+                      items.value.length
+                        ? <div class="flex flex-col">{items.value.map(row)}</div>
+                        : <Empty title={snapshot.value.count === 0 ? emptyTitles[tab.value] : '本页暂无任务'} />
+                    )}
+                  </div>
+                )}
+          </section>
+        </div>
+        {paginated.value && (
+          <footer class="flex shrink-0 flex-wrap items-center justify-center border-t border-[var(--ui-surface-border)] pt-4 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]">
+            <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="离线任务分页">
+              <Pagination
+                compact
+                size="sm"
+                currentPage={paginated.value.page}
+                pageCount={paginated.value.pageCount}
+                labels={PAGINATION_LABELS}
+                disabled={props.busy || updating.value}
+                onCurrentPageChange={props.onPage}
+              />
+              {paginated.value.pageCount === null && <p class="ui-text-muted text-center text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
+            </nav>
+          </footer>
+        )}
         <ActionMenu
           to={menuTarget.value}
           aria-label="离线任务操作"

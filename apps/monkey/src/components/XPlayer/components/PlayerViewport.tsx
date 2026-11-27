@@ -1,6 +1,5 @@
-import { Button, Drawer, NavigationStack, Tooltip } from '@115master/ui'
+import { Button, Drawer, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, NavigationStack, Tooltip } from '@115master/ui'
 import { defineComponent, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
-import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
@@ -129,31 +128,28 @@ export default defineComponent({
           onClosed={restoreFallbackFocus}
         >
           <div class="x-player-settings-surface x-player-color-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
-            <MediaPanelHeader
-              title="视频色彩"
-              closeLabel={VIDEO_COLOR_CLOSE_LABEL}
-              onClose={videoColor.closePanel}
-              v-slots={{
-                'title-actions': () => (
-                  <Tooltip content="全部重置" placement="bottom">
-                    <Button
-                      size="sm"
-                      shape="circle"
-                      variant="ghost"
-                      class="pointer-events-auto shrink-0"
-                      aria-label="全部重置"
-                      aria-disabled={!videoColor.isModified.value || undefined}
-                      onClick={() => {
-                        if (videoColor.isModified.value)
-                          videoColor.reset()
-                      }}
-                    >
-                      <Icon name={I.RESET} size="sm" aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
-                ),
-              }}
-            />
+            <DrawerHeader separator="divider">
+              <DrawerHeaderStart>
+                <DrawerTitle title="视频色彩">视频色彩</DrawerTitle>
+                <Tooltip content="全部重置" placement="bottom">
+                  <Button
+                    size="sm"
+                    shape="circle"
+                    variant="ghost"
+                    class="pointer-events-auto shrink-0"
+                    aria-label="全部重置"
+                    aria-disabled={!videoColor.isModified.value || undefined}
+                    onClick={() => {
+                      if (videoColor.isModified.value)
+                        videoColor.reset()
+                    }}
+                  >
+                    <Icon name={I.RESET} size="sm" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
+              </DrawerHeaderStart>
+              <DrawerCloseButton label={VIDEO_COLOR_CLOSE_LABEL} onClick={videoColor.closePanel} />
+            </DrawerHeader>
             <NavigationStack size="sm" fill showHeader={false} title="视频色彩" pageKey="color" closeLabel={VIDEO_COLOR_CLOSE_LABEL} edgeFade>
               <VideoColorSettings />
             </NavigationStack>

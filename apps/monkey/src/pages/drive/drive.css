@@ -49,6 +49,7 @@
   }
 
   .drive-subtitle-preview {
+    --ui-drawer-header-top-offset: env(safe-area-inset-top);
     inset: 0 0 0 auto;
     width: var(--drive-subtitle-width);
     height: auto;

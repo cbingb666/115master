@@ -1,15 +1,13 @@
-import type { InputHandle } from '@115master/ui'
+import type { DrawerHeaderButtonHandle, InputHandle } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import type { SubtitlePreviewCue } from './parseSubtitlePreview'
 import type { SubtitlePreviewItem, SubtitlePreviewLoader } from './types'
-import type { Handle as MediaPanelHeaderHandle } from '@/components/MediaPanelHeader'
-import { Button, Empty, Input, scrollbar, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, Input, scrollbar, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import FileName from '@/components/FileName'
-import MediaPanelHeader from '@/components/MediaPanelHeader'
 import { Toast } from '@/components/Toast'
 import { I, Icon } from '@/icons'
 import { buildCueTextTiming, cueElapsedProgress } from './cueTextTiming'
@@ -44,7 +42,7 @@ const SubtitlePreview = defineComponent({
     playbackRate: { type: Number, default: 1 },
     canApply: { type: Boolean, default: false },
     canSeek: { type: Boolean, default: false },
-    backLabel: String,
+    backLabel: { type: String, default: '返回' },
     canReturn: { type: Boolean, default: false },
     seekDisabled: { type: Boolean, default: false },
     applyPending: { type: Boolean, default: false },
@@ -157,7 +155,7 @@ const SubtitlePreview = defineComponent({
     const reducedMotion = useReducedMotion()
     const hasTimedCue = computed(() => mode.value === 'cues' && props.currentId === props.previewId && currentMilliseconds.value !== undefined && (!!gap.value || cues.value.some(isCurrentCue)))
     const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value && (!!gapCue.value || cues.value.some(isCurrentCue)))
-    const header = ref<MediaPanelHeaderHandle>()
+    const closeButton = ref<DrawerHeaderButtonHandle>()
     const content = ref<HTMLElement>()
     const searchButton = ref<InstanceType<typeof Button>>()
     const searchInput = ref<InputHandle>()
@@ -271,7 +269,7 @@ const SubtitlePreview = defineComponent({
     )
     onMounted(async () => {
       await nextTick()
-      header.value?.focusClose()
+      closeButton.value?.focus({ preventScroll: true })
     })
 
     function captureView() {
@@ -282,7 +280,7 @@ const SubtitlePreview = defineComponent({
       initialView = undefined
       preferredMode.value = 'cues'
       await nextTick()
-      header.value?.focusClose()
+      closeButton.value?.focus({ preventScroll: true })
       void locateCurrent()
     }
 
@@ -507,6 +505,38 @@ const SubtitlePreview = defineComponent({
       }
     }
 
+    function renderHeader() {
+      const title = props.canApply ? '字幕内容' : '字幕预览'
+      const closeLabel = props.canReturn ? '关闭字幕内容面板' : '关闭字幕预览'
+      const downloadUrl = item.value?.downloadUrl
+
+      return (
+        <DrawerHeader separator="divider">
+          <DrawerHeaderStart>
+            {props.canReturn && <DrawerBackButton label={props.backLabel} onClick={() => emit('back')} />}
+            <DrawerTitle title={title}>{title}</DrawerTitle>
+          </DrawerHeaderStart>
+          <DrawerHeaderEnd>
+            {downloadUrl && (
+              <Button
+                size="sm"
+                shape="square"
+                variant="ghost"
+                class="ui-text-muted shrink-0"
+                aria-label="复制下载链接"
+                title="复制下载链接"
+                onClick={() => copyDownloadUrl(downloadUrl)}
+              >
+                <Icon name={I.COPY} size="sm" aria-hidden="true" />
+              </Button>
+            )}
+            {slots.actions?.()}
+            <DrawerCloseButton ref={closeButton} label={closeLabel} onClick={() => emit('close')} />
+          </DrawerHeaderEnd>
+        </DrawerHeader>
+      )
+    }
+
     return () => (
       <aside
         class="ui-surface-panel relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
@@ -516,38 +546,7 @@ const SubtitlePreview = defineComponent({
         onKeydown={onPanelKeydown}
         onKeyup={event => event.key === 'Escape' && event.stopPropagation()}
       >
-        <MediaPanelHeader
-          ref={header}
-          title={props.canApply ? '字幕内容' : '字幕预览'}
-          closeLabel={props.canReturn ? '关闭字幕内容面板' : '关闭字幕预览'}
-          canReturn={props.canReturn}
-          backLabel={props.backLabel}
-          onBack={() => emit('back')}
-          onClose={() => emit('close')}
-          v-slots={{
-            actions: () => {
-              const downloadUrl = item.value?.downloadUrl
-              return (
-                <>
-                  {downloadUrl && (
-                    <Button
-                      size="sm"
-                      shape="square"
-                      variant="ghost"
-                      class="ui-text-muted shrink-0"
-                      aria-label="复制下载链接"
-                      title="复制下载链接"
-                      onClick={() => copyDownloadUrl(downloadUrl)}
-                    >
-                      <Icon name={I.COPY} size="sm" aria-hidden="true" />
-                    </Button>
-                  )}
-                  {slots.actions?.()}
-                </>
-              )
-            },
-          }}
-        />
+        {renderHeader()}
         {item.value && (
           <div class="shrink-0 space-y-2 px-4 py-3">
             <h3 class="min-w-0 text-base leading-6 font-medium" aria-label={item.value.label} title={item.value.label}><FileName name={item.value.label} lines={2} /></h3>
