@@ -67,10 +67,7 @@ export default defineComponent({
             (show.value && (
               <div ref={controlBarRef} class="ui-z-elevated pointer-events-auto relative transform-gpu">
                 {/* 视频控制栏 */}
-                <div
-                  ref={controls.mainRef}
-                  class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3"
-                >
+                <div ref={controls.mainRef} class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3">
                   {slots.actions && (
                     <div role="group" aria-label="文件任务操作" class="flex justify-end">
                       {slots.actions()}

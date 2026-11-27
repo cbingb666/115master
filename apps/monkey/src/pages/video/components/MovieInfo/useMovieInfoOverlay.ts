@@ -400,19 +400,12 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     else {
       const dtSec = Math.max((now - lastWheelTime) / 1000, minSampleDtSec)
       const instantVel = clamp((delta / travelPx) / dtSec, -maxGestureVelocity, maxGestureVelocity)
-      if (gestureVelocity === 0) {
-        gestureVelocity = clamp(instantVel * 0.55, -maxGestureVelocity, maxGestureVelocity)
-      }
-      else if (gestureVelocity * instantVel < 0) {
-        gestureVelocity = clamp(instantVel * 0.65, -maxGestureVelocity, maxGestureVelocity)
-      }
-      else {
-        gestureVelocity = clamp(
-          gestureVelocity * (1 - velocityEmaAlpha) + instantVel * velocityEmaAlpha,
-          -maxGestureVelocity,
-          maxGestureVelocity,
-        )
-      }
+      const nextVelocity = gestureVelocity === 0
+        ? instantVel * 0.55
+        : gestureVelocity * instantVel < 0
+          ? instantVel * 0.65
+          : gestureVelocity * (1 - velocityEmaAlpha) + instantVel * velocityEmaAlpha
+      gestureVelocity = clamp(nextVelocity, -maxGestureVelocity, maxGestureVelocity)
       if (speed > liftPeakSpeed) {
         liftPeakSpeed = speed
         liftDecelTicks = 0
@@ -429,20 +422,26 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     return speed
   }
 
+  function openBoost() {
+    return gestureVelocity > 0 ? gestureVelocity * 0.35 : 0
+  }
+
+  function closeBoost() {
+    return gestureVelocity < 0 ? gestureVelocity * 0.35 : 0
+  }
+
   function lift(nextProgress: number, delta: number, now: number, speed: number) {
     const value = clamp(nextProgress, 0, 1)
     const absDelta = Math.abs(delta)
     pendingScrollReset = false
 
     if (value >= 1) {
-      const boost = gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0
-      commitOpen(boost, createBarrier(1, now, absDelta, speed, liftDecelTicks))
+      commitOpen(openBoost(), createBarrier(1, now, absDelta, speed, liftDecelTicks))
       return
     }
 
     if (value <= 0 && delta < 0) {
-      const boost = gestureVelocity < 0 ? Math.max(gestureVelocity * 0.35, -3.5) : 0
-      commitClose(boost)
+      commitClose(closeBoost())
       return
     }
 
@@ -452,14 +451,12 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
       && absDelta <= liftDecayMaxDeltaPx
 
     if (isDecayedCoast && gestureOrigin === 'closed' && delta > 0 && value >= openCommitProgress) {
-      const boost = gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0
-      commitOpen(boost, createBarrier(1, now, absDelta, speed, Math.max(liftDecelTicks, coastConfirmTicks)))
+      commitOpen(openBoost(), createBarrier(1, now, absDelta, speed, Math.max(liftDecelTicks, coastConfirmTicks)))
       return
     }
 
     if (isDecayedCoast && gestureOrigin === 'open' && delta < 0 && value <= closeCommitProgress) {
-      const boost = gestureVelocity < 0 ? Math.max(gestureVelocity * 0.35, -3.5) : 0
-      commitClose(boost)
+      commitClose(closeBoost())
       return
     }
 
@@ -479,13 +476,10 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
         const barrierTime = lastWheelTime || performance.now()
         const barrierDelta = lastWheelAbsDelta
         const barrierSpeed = lastWheelSpeed || (barrierDelta / nominalFrameSec)
-        commitOpen(
-          gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0,
-          createBarrier(1, barrierTime, barrierDelta, barrierSpeed, liftDecelTicks),
-        )
+        commitOpen(openBoost(), createBarrier(1, barrierTime, barrierDelta, barrierSpeed, liftDecelTicks))
       }
       else {
-        commitClose(gestureVelocity < 0 ? Math.max(gestureVelocity * 0.35, -3.5) : 0)
+        commitClose(closeBoost())
       }
     }, snapDelayMs)
   }

@@ -1,6 +1,6 @@
 @reference '@115master/ui/styles.css';
 
-/* Clipped 2-stage progressive blur avoids horizontal optical seams while limiting GPU blur area. */
+/* Clipped 2-stage blur avoids optical seams and shrinks the blurred area. */
 .scrimBlurSoft {
   top: 12%;
   backdrop-filter: blur(6px) saturate(108%);

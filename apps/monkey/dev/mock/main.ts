@@ -3,6 +3,27 @@ import { addCollection } from '@iconify/vue'
 import localforage from 'localforage'
 import { randomUUID } from '../../src/utils/randomUUID'
 
+const DEFAULT_MOCK_SETTINGS = {
+  showPlayerMovieInfo: true,
+  player: { preferredCore: 'Native', autoLoadThumbnails: false, autoPlayNext: false },
+}
+
+function ensureMockUserSettings() {
+  const raw = localStorage.getItem('115Master_user_settings')
+  if (!raw) {
+    localStorage.setItem('115Master_user_settings', JSON.stringify(DEFAULT_MOCK_SETTINGS))
+    return
+  }
+  try {
+    const stored: unknown = JSON.parse(raw)
+    if (stored && typeof stored === 'object' && !('showPlayerMovieInfo' in stored))
+      localStorage.setItem('115Master_user_settings', JSON.stringify({ ...stored, showPlayerMovieInfo: true }))
+  }
+  catch {
+    localStorage.setItem('115Master_user_settings', JSON.stringify(DEFAULT_MOCK_SETTINGS))
+  }
+}
+
 async function main() {
   addCollection(icons)
 
@@ -26,18 +47,7 @@ async function main() {
     url.searchParams.delete('reset')
     history.replaceState(null, '', url)
   }
-  const rawSettings = localStorage.getItem('115Master_user_settings')
-  if (!rawSettings) {
-    localStorage.setItem('115Master_user_settings', JSON.stringify({ showPlayerMovieInfo: true, player: { preferredCore: 'Native', autoLoadThumbnails: false, autoPlayNext: false } }))
-  }
-  else {
-    try {
-      const parsed: unknown = JSON.parse(rawSettings)
-      if (parsed && typeof parsed === 'object' && !('showPlayerMovieInfo' in parsed))
-        localStorage.setItem('115Master_user_settings', JSON.stringify({ ...parsed, showPlayerMovieInfo: true }))
-    }
-    catch {}
-  }
+  ensureMockUserSettings()
 
   const nativeFetch = window.fetch.bind(window)
   window.fetch = (input, init) => {

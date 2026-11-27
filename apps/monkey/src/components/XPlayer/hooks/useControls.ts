@@ -180,7 +180,6 @@ export function useControls(ctx: PlayerContext) {
     hide()
   }, ROOT_MOUSE_LEAVE_DEBOUNCE_TIME)
 
-  /** 监听控制栏高度 */
   watch([visible, controlsMainHeight, () => ctx.rootProps.controlsDisabled], () => {
     if (!ctx.cssVar) {
       return

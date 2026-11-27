@@ -1,5 +1,5 @@
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import { Jav, JAV_SOURCE } from '@/utils/jav/jav'
+import { JAV_SOURCE } from '@/utils/jav/jav'
 
 export { Jav } from '@/utils/jav/jav'
 
@@ -77,7 +77,7 @@ const MOCK_COMMENTS_PAGE_1 = [
     score: 4,
     time: 1794268800000,
     likeCount: 14,
-    content: '全屏模式下边看边翻信息很顺手，滚动两段停顿也不容易误关。',
+    content: '配乐克制，夜戏灯光过渡自然，整体观感很舒服。',
   },
   {
     id: 'mock-review-9',
@@ -159,7 +159,7 @@ export class JavDB {
       detailUrl,
       searchUrl,
       avNumber: code,
-      title: `${code} 本地演示影片信息：光影测试与双源交互样例`,
+      title: `${code} 本地演示影片信息`,
       date: 1794873600000,
       duration: 124,
       director: [{ name: '林野导演', url: searchUrl }],
@@ -240,5 +240,3 @@ export class JavBus {
     }
   }
 }
-
-export const mockJavErrorClasses = { NotFound: Jav.NotFound, PageError: Jav.PageError }

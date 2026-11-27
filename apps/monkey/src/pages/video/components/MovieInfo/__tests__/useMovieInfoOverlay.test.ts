@@ -120,7 +120,7 @@ describe('movie info overlay gestures', () => {
     expect(wheel(scroll, 100)).toBe(false)
   })
 
-  it('unlocks stage-2 content scroll on a smooth ramping second flick without valley ratcheting', () => {
+  it('unlocks stage-2 content scroll on a smooth ramping second flick without raising the valley floor', () => {
     const { overlay, scroll, video } = mountOverlay()
     expect(wheel(video, 220)).toBe(true)
     expect(overlay.isOpen.value).toBe(true)
