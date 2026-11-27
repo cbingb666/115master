@@ -145,7 +145,7 @@ describe('field layout components (node runtime)', () => {
         h(FieldRow, { label: '账号', srOnlyLabel: true }, {
           default: () => h('span', '示例用户'),
         }),
-        h(FieldRow, { label: 'UID' }, {
+        h(FieldRow, { label: 'UID', indent: true }, {
           default: () => h('span', '1000248'),
         }),
       ],
@@ -156,6 +156,8 @@ describe('field layout components (node runtime)', () => {
 
     const rows = findAll(dl!, node => node.type === 'div' && String(node.props.class ?? '').includes('ui-field-row--dl'))
     expect(rows).toHaveLength(2)
+    expect(String(rows[0]!.props.class)).not.toContain('ui-field-row--indent')
+    expect(String(rows[1]!.props.class)).toContain('ui-field-row--indent')
 
     for (const row of rows) {
       const elements = row.children.filter((child): child is MockNode => typeof child !== 'string')
@@ -223,7 +225,9 @@ describe('field layout components (node runtime)', () => {
     const err = findAll(rows[1]!, node => node.type === 'p' && node.props.role === 'status')[0]!
     expect(numberInput.props['aria-invalid']).toBe('true')
     expect(numberInput.props['aria-describedby']).toBe(`${desc.props.id} ${err.props.id}`)
-    expect(String(err.props.class)).toContain('pl-4')
+    expect(String(rows[0]!.props.class)).not.toContain('ui-field-row--indent')
+    expect(String(rows[1]!.props.class)).toContain('ui-field-row--indent')
+    expect(String(rows[2]!.props.class)).not.toContain('ui-field-row--indent')
 
     expect(findAll(rows[2]!, node => node.type === 'label')).toHaveLength(0)
     const spanLabel = findAll(rows[2]!, node => node.type === 'span' && String(node.props.class ?? '').includes('ui-field-row__label'))[0]!

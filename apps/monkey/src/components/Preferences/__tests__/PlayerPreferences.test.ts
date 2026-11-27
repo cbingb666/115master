@@ -211,7 +211,13 @@ describe('player preferences', () => {
 
   it('validates countdown input and exposes error status through FieldRow', async () => {
     const root = mountPlayerPreferences('play')
-    const { control } = getControlByLabel<HTMLInputElement>(root, '倒计时')
+    const { label: parentLabel } = getControlByLabel<HTMLInputElement>(root, '自动播放下一集')
+    const { label: countdownLabel, control } = getControlByLabel<HTMLInputElement>(root, '倒计时')
+    const parentRow = parentLabel.closest('.ui-field-row')
+    const countdownRow = countdownLabel.closest('.ui-field-row')
+    expect(parentRow?.parentElement?.classList.contains('ui-field-group__body')).toBe(true)
+    expect(countdownRow?.parentElement).toBe(parentRow?.parentElement)
+    expect(countdownRow?.classList.contains('ui-field-row--indent')).toBe(true)
 
     control.value = '0'
     control.dispatchEvent(new Event('change', { bubbles: true }))

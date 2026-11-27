@@ -395,6 +395,32 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
   await userEvent.click(canvas.getByText('保留条数'))
   await expect(limitInput).toHaveFocus()
 
+  const parentLabel = canvas.getByText('保留条数')
+  const parentRow = parentLabel.closest<HTMLElement>('.ui-field-row')!
+  const indentLabel = canvas.getByText('倒计时')
+  const indentRow = indentLabel.closest<HTMLElement>('.ui-field-row')!
+  const indentError = canvas.getByText('请输入 1–60 的整数秒')
+  const nextLabel = canvas.getByText('自动播放')
+  const nextRow = nextLabel.closest<HTMLElement>('.ui-field-row')!
+
+  const indentRowStyle = getComputedStyle(indentRow)
+  await expect(indentRowStyle.borderTopStyle).toBe('solid')
+  await expect(indentRowStyle.borderTopWidth).toBe('1px')
+  await expect(indentRowStyle.borderTopColor).not.toBe('rgba(0, 0, 0, 0)')
+
+  const parentRowRect = parentRow.getBoundingClientRect()
+  const indentRowRect = indentRow.getBoundingClientRect()
+  const indentLabelRect = indentLabel.getBoundingClientRect()
+  const indentErrorRect = indentError.getBoundingClientRect()
+  const nextRowRect = nextRow.getBoundingClientRect()
+
+  await expect(indentRowRect.left).toBeGreaterThan(parentRowRect.left + 8)
+  await expect(Math.abs(indentRowRect.left - indentLabelRect.left)).toBeLessThanOrEqual(1)
+  await expect(Math.abs(indentRowRect.left - indentErrorRect.left)).toBeLessThanOrEqual(1)
+  await expect(Math.abs(indentRowRect.right - parentRowRect.right)).toBeLessThanOrEqual(1)
+  await expect(Math.abs(nextRowRect.left - parentRowRect.left)).toBeLessThanOrEqual(1)
+  await expect(Math.abs(nextRowRect.right - parentRowRect.right)).toBeLessThanOrEqual(1)
+
   const autoPlaySwitch = canvas.getByRole('switch', { name: '自动播放' })
   await expect(autoPlaySwitch).not.toBeChecked()
 

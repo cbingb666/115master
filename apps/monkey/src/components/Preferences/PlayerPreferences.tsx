@@ -111,49 +111,47 @@ const PlayerPreferences = defineComponent({
                 }}
               </FieldRow>
 
-              <div>
-                <FieldRow label="自动播放下一集">
-                  {({ id }: FieldRowSlotProps) => (
-                    <Switch
-                      id={id}
-                      size="sm"
-                      modelValue={preferences.value.autoPlayNext}
-                      onUpdate:modelValue={value => preferences.value.autoPlayNext = value}
-                    />
-                  )}
-                </FieldRow>
-                <FieldRow
-                  label="倒计时"
-                  indent
-                  error={countdownError.value ? '请输入 1–60 的整数秒' : undefined}
-                >
-                  {({ id, describedBy, invalid }: FieldRowSlotProps) => (
-                    <Input
-                      id={id}
-                      size="sm"
-                      class="w-30 shrink-0 text-right tabular-nums"
-                      type="number"
-                      aria-label="自动播放下一集倒计时"
-                      aria-describedby={describedBy}
-                      aria-invalid={invalid || undefined}
-                      min={AUTO_PLAY_NEXT_COUNTDOWN.minSeconds}
-                      max={AUTO_PLAY_NEXT_COUNTDOWN.maxSeconds}
-                      step={1}
-                      disabled={!preferences.value.autoPlayNext}
-                      value={preferences.value.autoPlayNextCountdownSeconds}
-                      onChange={(event) => {
-                        const input = event.target as HTMLInputElement
-                        countdownError.value = input.value === '' || !input.validity.valid
-                        if (!countdownError.value)
-                          preferences.value.autoPlayNextCountdownSeconds = input.valueAsNumber
-                        input.value = String(preferences.value.autoPlayNextCountdownSeconds)
-                      }}
-                    >
-                      {{ suffix: () => <span class="w-3 shrink-0 text-left">秒</span> }}
-                    </Input>
-                  )}
-                </FieldRow>
-              </div>
+              <FieldRow label="自动播放下一集">
+                {({ id }: FieldRowSlotProps) => (
+                  <Switch
+                    id={id}
+                    size="sm"
+                    modelValue={preferences.value.autoPlayNext}
+                    onUpdate:modelValue={value => preferences.value.autoPlayNext = value}
+                  />
+                )}
+              </FieldRow>
+              <FieldRow
+                label="倒计时"
+                indent
+                error={countdownError.value ? '请输入 1–60 的整数秒' : undefined}
+              >
+                {({ id, describedBy, invalid }: FieldRowSlotProps) => (
+                  <Input
+                    id={id}
+                    size="sm"
+                    class="w-30 shrink-0 text-right tabular-nums"
+                    type="number"
+                    aria-label="自动播放下一集倒计时"
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    min={AUTO_PLAY_NEXT_COUNTDOWN.minSeconds}
+                    max={AUTO_PLAY_NEXT_COUNTDOWN.maxSeconds}
+                    step={1}
+                    disabled={!preferences.value.autoPlayNext}
+                    value={preferences.value.autoPlayNextCountdownSeconds}
+                    onChange={(event) => {
+                      const input = event.target as HTMLInputElement
+                      countdownError.value = input.value === '' || !input.validity.valid
+                      if (!countdownError.value)
+                        preferences.value.autoPlayNextCountdownSeconds = input.valueAsNumber
+                      input.value = String(preferences.value.autoPlayNextCountdownSeconds)
+                    }}
+                  >
+                    {{ suffix: () => <span class="w-3 shrink-0 text-left">秒</span> }}
+                  </Input>
+                )}
+              </FieldRow>
 
               {NUMBERS.map(setting => (
                 <FieldRow key={setting.key} label={setting.label}>

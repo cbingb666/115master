@@ -9,6 +9,10 @@
     padding-block: 0.625rem;
   }
 
+  .ui-field-row--indent {
+    margin-inline-start: 1rem;
+  }
+
   .ui-field-row--start {
     align-items: flex-start;
   }

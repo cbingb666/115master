@@ -73,11 +73,12 @@ export const FieldRow = defineComponent({
             {...native}
             class={[
               'ui-field-row ui-field-row--dl',
+              props.indent && 'ui-field-row--indent',
               props.align === 'start' && 'ui-field-row--start',
               className,
             ]}
           >
-            <dt class={props.srOnlyLabel ? 'sr-only' : ['ui-field-row__term', props.indent && 'pl-4']}>
+            <dt class={props.srOnlyLabel ? 'sr-only' : 'ui-field-row__term'}>
               {props.label}
               {slots.labelAddon?.()}
             </dt>
@@ -103,10 +104,10 @@ export const FieldRow = defineComponent({
       return (
         <div
           {...native}
-          class={['ui-field-row', className]}
+          class={['ui-field-row', props.indent && 'ui-field-row--indent', className]}
         >
           <div class={['ui-field-row__main', props.align === 'start' && 'ui-field-row--start']}>
-            <div class={['ui-field-row__label-col', props.srOnlyLabel && 'sr-only', props.indent && 'pl-4']}>
+            <div class={['ui-field-row__label-col', props.srOnlyLabel && 'sr-only']}>
               <div class="ui-field-row__label-line">
                 {interactive
                   ? (
@@ -126,7 +127,7 @@ export const FieldRow = defineComponent({
             {slots.default?.({ id: controlId, describedBy, invalid })}
           </div>
           {props.error && (
-            <p id={errorId} role="status" class={['ui-field-row__error ui-text-error pb-2 text-xs', props.indent && 'pl-4']}>
+            <p id={errorId} role="status" class="ui-field-row__error ui-text-error pb-2 text-xs">
               {props.error}
             </p>
           )}
