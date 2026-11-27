@@ -495,3 +495,17 @@ it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子�
   expect(http.post.mock.calls.filter(([, options]) => options.data?.ac === 'add_task_bt')).toHaveLength(1)
   expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_urls')).toBe(false)
 })
+
+it('本月配额显示在底部操作栏而非标题栏', async () => {
+  await mount()
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+  const header = dialog.querySelector('header')!
+  const footer = dialog.querySelector('footer')!
+
+  await vi.waitFor(() => expect(footer.textContent).toContain('本月配额：剩 10 / 总 20 个'))
+  expect(header.textContent).not.toContain('本月配额')
+  expect(footer.textContent).toContain('购买配额')
+  expect(footer.textContent).toContain('保存到')
+  expect(footer.textContent!.indexOf('保存到')).toBeLessThan(footer.textContent!.indexOf('本月配额'))
+  expect(footer.textContent!.indexOf('本月配额')).toBeLessThan(footer.textContent!.indexOf('取消'))
+})

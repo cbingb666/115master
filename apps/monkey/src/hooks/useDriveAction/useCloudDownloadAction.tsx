@@ -161,7 +161,6 @@ export function useCloudDownloadAction() {
 
       const instance = modal.open({
         title: '离线下载',
-        headerActions: () => <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />,
         closeOnBackdrop: true,
         history: true,
         size: 'lg',
@@ -170,11 +169,14 @@ export function useCloudDownloadAction() {
         get showConfirm() { return !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting' },
         confirmText: '开始下载',
         actions: () => (
-          <CloudDownloadDestination
-            disabled={busy.value}
-            path={directory.value.path}
-            onSelectDirectory={() => picker(directory.value.cid, directory, signal)}
-          />
+          <>
+            <CloudDownloadDestination
+              disabled={busy.value}
+              path={directory.value.path}
+              onSelectDirectory={() => picker(directory.value.cid, directory, signal)}
+            />
+            <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />
+          </>
         ),
         content: () => (
           <ToastContainer inDialog>
