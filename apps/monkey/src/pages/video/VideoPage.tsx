@@ -15,7 +15,7 @@ import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
-import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowRef, useId, watch } from 'vue'
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
@@ -51,6 +51,9 @@ import HeaderTags from './components/HeaderInfo/HeaderTags'
 import HeaderInfo from './components/HeaderInfo/index'
 import MagnetDownload from './components/MagnetDownload'
 import MovieInfo from './components/MovieInfo/index'
+import { MovieInfoOverlay } from './components/MovieInfo/MovieInfoOverlay'
+import { MovieInfoScrollCue } from './components/MovieInfo/MovieInfoScrollCue'
+import { useMovieInfoOverlay } from './components/MovieInfo/useMovieInfoOverlay'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
 import { useDataFileInfo } from './data/useDataFileInfo'
@@ -85,6 +88,40 @@ export default defineComponent({
 
     /** 参数 */
     const params = useParamsVideoPage()
+    const stageRef = shallowRef<HTMLElement | null>(null)
+    const movieInfoScrollRef = shallowRef<HTMLElement | null>(null)
+    const movieInfoOverlayId = useId()
+    function canOpenMovieInfo() {
+      return !preferences.value.showPlaylist && !xplayerRef.value?.hasOpenOverlay
+    }
+    const overlay = useMovieInfoOverlay({ enabled: showPlayerMovieInfo, stageRef, scrollRef: movieInfoScrollRef, canInterceptWheel: canOpenMovieInfo })
+    const overlayKind = computed(() => overlay.phase.value.kind)
+    watch(params.pickCode, overlay.reset, { flush: 'sync' })
+
+    let restoreFocusOnClose = false
+    watch(overlayKind, (kind, previous) => {
+      if (kind === 'open' || (kind === 'lifting' && previous !== 'open'))
+        return
+      const active = document.activeElement
+      restoreFocusOnClose ||= !!stageRef.value?.contains(active)
+        && !!active?.closest('[data-app-movie-info-overlay], [data-app-movie-info-backdrop]')
+      if (kind === 'closed' && restoreFocusOnClose)
+        xplayerRef.value?.wakeControls()
+    }, { flush: 'sync' })
+
+    watch(overlayKind, (kind) => {
+      if (kind === 'open') {
+        restoreFocusOnClose = false
+        const scroll = movieInfoScrollRef.value
+        if (!scroll?.contains(document.activeElement))
+          scroll?.focus({ preventScroll: true })
+      }
+      else if (kind === 'closed' && restoreFocusOnClose) {
+        restoreFocusOnClose = false
+        stageRef.value?.querySelector<HTMLButtonElement>('[data-app-movie-info-cue]')?.focus({ preventScroll: true })
+      }
+    }, { flush: 'post' })
+
     let navigation: { pickCode: string } | undefined
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
@@ -693,6 +730,7 @@ export default defineComponent({
     function handleVideoEnded(ctx: PlayerContext) {
       if (!preferences.value.autoPlayNext || !hasNext.value || changeing.value || countdownRemaining.value !== null)
         return
+      overlay.reset()
       countdownContext = ctx
       countdownDuration.value = preferences.value.autoPlayNextCountdownSeconds
       countdownRemaining.value = countdownDuration.value
@@ -758,215 +796,219 @@ export default defineComponent({
     })
 
     return () => (
-      <div class="bg-base-100 text-base-content relative flex min-h-screen flex-col items-center gap-5">
-        {/* 主内容区域 */}
-        <div class="relative h-screen w-full overflow-hidden bg-black">
-          <div
-            data-app-video-player=""
-            class="relative flex h-screen w-full items-center justify-center"
-          >
-            {/* 视频播放器 */}
-            <XPlayer
-              ref={xplayerRef}
-              showPlaylist={preferences.value.showPlaylist}
-              onUpdate:showPlaylist={value => preferences.value.showPlaylist = value}
-              volume={preferences.value.volume}
-              onUpdate:volume={value => preferences.value.volume = value}
-              muted={preferences.value.muted}
-              onUpdate:muted={value => preferences.value.muted = value}
-              playbackRate={preferences.value.playbackRate}
-              onUpdate:playbackRate={value => preferences.value.playbackRate = value}
-              quality={preferences.value.quality}
-              onUpdate:quality={value => preferences.value.quality = value}
-              autoLoadThumbnails={preferences.value.autoLoadThumbnails}
-              onUpdate:autoLoadThumbnails={value => preferences.value.autoLoadThumbnails = value}
-              disabledHDR={preferences.value.disabledHDR}
-              onUpdate:disabledHDR={value => preferences.value.disabledHDR = value}
-              thumbnailsSamplingInterval={preferences.value.thumbnailsSamplingInterval}
-              onUpdate:thumbnailsSamplingInterval={value => preferences.value.thumbnailsSamplingInterval = value}
-              autoPlay={preferences.value.autoPlay}
-              onUpdate:autoPlay={value => preferences.value.autoPlay = value}
-              shortcutsPreference={preferences.value.shortcutsPreference}
-              onUpdate:shortcutsPreference={value => preferences.value.shortcutsPreference = value}
-              longPressPlaybackRate={preferences.value.longPressPlaybackRate}
-              onUpdate:longPressPlaybackRate={value => preferences.value.longPressPlaybackRate = value}
-              seekSeconds={preferences.value.seekSeconds}
-              onUpdate:seekSeconds={value => preferences.value.seekSeconds = value}
-              highSpeedSeekSeconds={preferences.value.highSpeedSeekSeconds}
-              onUpdate:highSpeedSeekSeconds={value => preferences.value.highSpeedSeekSeconds = value}
-              percentageSeek={preferences.value.percentageSeek}
-              onUpdate:percentageSeek={value => preferences.value.percentageSeek = value}
-              subtitleAppearance={preferences.value.subtitleAppearance}
-              onUpdate:subtitleAppearance={value => preferences.value.subtitleAppearance = value}
-              preferredCore={preferences.value.preferredCore}
-              class="absolute m-auto h-full w-full overflow-hidden"
-              style={{
-                aspectRatio: aspectRatio.value,
-              }}
-              sources={DataVideoSources.list}
-              sourceError={DataVideoSources.error.value}
-              onSourceRetry={retryVideoSources}
-              subtitles={DataSubtitles.state}
-              lastTime={DataHistory.lastTime.value}
-              subtitlesLoading={DataSubtitles.isLoading}
-              subtitlesReady={DataSubtitles.isReady}
-              subtitlesFailedSources={DataSubtitles.failedSources}
-              onSubtitleRetry={DataSubtitles.retry}
-              onSubtitlePick={subtitleImport.pick}
-              onSubtitleSearch={searchOnlineSubtitles}
-              subtitleSearchKeyword={DataFileInfo.state.file_name?.replace(/\.[^.]+$/, '')}
-              subtitleSearchKey={params.pickCode.value}
-              shortcutsExt={extShortcuts}
-              contextMenuGroups={contextActions}
-              hasPrevious={hasPrevious.value}
-              hasNext={hasNext.value}
-              onThumbnailRequest={thumbnailUnsupported.value ? undefined : onThumbnailRequest}
-              onThumbnailPreview={thumbnailUnsupported.value ? undefined : onThumbnailPreview}
-              thumbnailDebug={DataThumbnails.debug.value}
-              thumbnailWarning={thumbnailWarning.value}
-              onSubtitleChange={handleSubtitleChange}
-              onTimeupdate={handleTimeupdate}
-              onSeeking={handleSeek}
-              onSeeked={handleSeek}
-              onCanplay={handleStartAutoBuffer}
-              onEnded={handleVideoEnded}
-              onPlayPrevious={playPrevious}
-              onPlayNext={playNext}
-              onOpenPreferences={openPreferences}
-              v-slots={{
-                headerLeading: () => (
-                  <BackButton cid={DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined} />
+      <div
+        ref={stageRef}
+        data-movie-info-state={overlayKind.value}
+        class="relative isolate h-screen w-full overflow-hidden bg-black"
+      >
+        <div
+          data-app-video-player=""
+          class="relative h-full w-full"
+        >
+          {/* 视频播放器 */}
+          <XPlayer
+            ref={xplayerRef}
+            controlsDisabled={overlay.isVisible.value}
+            showPlaylist={preferences.value.showPlaylist}
+            onUpdate:showPlaylist={value => preferences.value.showPlaylist = value}
+            volume={preferences.value.volume}
+            onUpdate:volume={value => preferences.value.volume = value}
+            muted={preferences.value.muted}
+            onUpdate:muted={value => preferences.value.muted = value}
+            playbackRate={preferences.value.playbackRate}
+            onUpdate:playbackRate={value => preferences.value.playbackRate = value}
+            quality={preferences.value.quality}
+            onUpdate:quality={value => preferences.value.quality = value}
+            autoLoadThumbnails={preferences.value.autoLoadThumbnails}
+            onUpdate:autoLoadThumbnails={value => preferences.value.autoLoadThumbnails = value}
+            disabledHDR={preferences.value.disabledHDR}
+            onUpdate:disabledHDR={value => preferences.value.disabledHDR = value}
+            thumbnailsSamplingInterval={preferences.value.thumbnailsSamplingInterval}
+            onUpdate:thumbnailsSamplingInterval={value => preferences.value.thumbnailsSamplingInterval = value}
+            autoPlay={preferences.value.autoPlay}
+            onUpdate:autoPlay={value => preferences.value.autoPlay = value}
+            shortcutsPreference={preferences.value.shortcutsPreference}
+            onUpdate:shortcutsPreference={value => preferences.value.shortcutsPreference = value}
+            longPressPlaybackRate={preferences.value.longPressPlaybackRate}
+            onUpdate:longPressPlaybackRate={value => preferences.value.longPressPlaybackRate = value}
+            seekSeconds={preferences.value.seekSeconds}
+            onUpdate:seekSeconds={value => preferences.value.seekSeconds = value}
+            highSpeedSeekSeconds={preferences.value.highSpeedSeekSeconds}
+            onUpdate:highSpeedSeekSeconds={value => preferences.value.highSpeedSeekSeconds = value}
+            percentageSeek={preferences.value.percentageSeek}
+            onUpdate:percentageSeek={value => preferences.value.percentageSeek = value}
+            subtitleAppearance={preferences.value.subtitleAppearance}
+            onUpdate:subtitleAppearance={value => preferences.value.subtitleAppearance = value}
+            preferredCore={preferences.value.preferredCore}
+            class="absolute m-auto h-full w-full overflow-hidden"
+            style={{
+              aspectRatio: aspectRatio.value,
+            }}
+            sources={DataVideoSources.list}
+            sourceError={DataVideoSources.error.value}
+            onSourceRetry={retryVideoSources}
+            subtitles={DataSubtitles.state}
+            lastTime={DataHistory.lastTime.value}
+            subtitlesLoading={DataSubtitles.isLoading}
+            subtitlesReady={DataSubtitles.isReady}
+            subtitlesFailedSources={DataSubtitles.failedSources}
+            onSubtitleRetry={DataSubtitles.retry}
+            onSubtitlePick={subtitleImport.pick}
+            onSubtitleSearch={searchOnlineSubtitles}
+            subtitleSearchKeyword={DataFileInfo.state.file_name?.replace(/\.[^.]+$/, '')}
+            subtitleSearchKey={params.pickCode.value}
+            shortcutsExt={extShortcuts}
+            contextMenuGroups={contextActions}
+            hasPrevious={hasPrevious.value}
+            hasNext={hasNext.value}
+            onThumbnailRequest={thumbnailUnsupported.value ? undefined : onThumbnailRequest}
+            onThumbnailPreview={thumbnailUnsupported.value ? undefined : onThumbnailPreview}
+            thumbnailDebug={DataThumbnails.debug.value}
+            thumbnailWarning={thumbnailWarning.value}
+            onSubtitleChange={handleSubtitleChange}
+            onTimeupdate={handleTimeupdate}
+            onSeeking={handleSeek}
+            onSeeked={handleSeek}
+            onCanplay={handleStartAutoBuffer}
+            onEnded={handleVideoEnded}
+            onPlayPrevious={playPrevious}
+            onPlayNext={playNext}
+            onOpenPreferences={openPreferences}
+            v-slots={{
+              ...((showPlayerMovieInfo.value && !preferences.value.showPlaylist) && {
+                progressCue: () => (
+                  <MovieInfoScrollCue overlayId={movieInfoOverlayId} onOpen={overlay.open} />
                 ),
-                headerLeft: ({ ctx }: { ctx: PlayerContext }) => (
-                  <HeaderInfo
-                    fileInfo={DataFileInfo}
-                    playlist={DataPlaylist}
-                    canRename={playlistReady.value}
-                    canStar={fileReady.value}
-                    starred={!!DataMark.isMark.value}
-                    menuOpen={ctx.contextMenu.visible.value}
-                    onStar={handleMark}
-                    onMore={ctx.contextMenu.openAt}
-                    onRename={renameCurrentFile}
-                  />
-                ),
-                headerRight: ({ ctx }: { ctx: PlayerContext }) => (
-                  <div class="flex items-center gap-2">
-                    {preferences.value.showSearch && (
-                      <PlayerControlSurface>
-                        <Button
-                          variant="ghost"
-                          shape="circle"
-                          aria-label="搜索"
-                          title="搜索"
-                          onClick={search.open}
-                        >
-                          <Icon name={I.SEARCH} class="size-7" />
-                        </Button>
-                      </PlayerControlSurface>
-                    )}
-                    {isMac && (
-                      <PlayerControlSurface>
-                        {/* IINA 播放按钮 */}
-                        <Button
-                          variant="ghost"
-                          shape="circle"
-                          aria-label="IINA 播放"
-                          class="disabled:opacity-20"
-                          disabled={!fileReady.value}
-                          title={getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')}
-                          onClick={() => handleLocalPlay('iina')}
-                        >
-                          <img class="size-7 contrast-200 grayscale invert" src={iinaIcon} alt="IINA" />
-                        </Button>
-                      </PlayerControlSurface>
-                    )}
+              }),
+              headerLeading: () => (
+                <BackButton cid={DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined} />
+              ),
+              headerLeft: ({ ctx }: { ctx: PlayerContext }) => (
+                <HeaderInfo
+                  fileInfo={DataFileInfo}
+                  playlist={DataPlaylist}
+                  canRename={playlistReady.value}
+                  canStar={fileReady.value}
+                  starred={!!DataMark.isMark.value}
+                  menuOpen={ctx.contextMenu.visible.value}
+                  onStar={handleMark}
+                  onMore={ctx.contextMenu.openAt}
+                  onRename={renameCurrentFile}
+                />
+              ),
+              headerRight: ({ ctx }: { ctx: PlayerContext }) => (
+                <div class="flex items-center gap-2">
+                  {preferences.value.showSearch && (
                     <PlayerControlSurface>
-                      {/* 播放列表切换按钮 */}
                       <Button
                         variant="ghost"
                         shape="circle"
-                        aria-label="播放列表"
-                        data-app-playlist-trigger=""
-                        title={getActionNameTip(ctx, '播放列表', 'toggleShowSider')}
-                        onClick={togglePlaylist}
+                        aria-label="搜索"
+                        title="搜索"
+                        onClick={search.open}
                       >
-                        <Icon name={I.PLAYLIST} class="size-7" />
+                        <Icon name={I.SEARCH} class="size-7" />
                       </Button>
                     </PlayerControlSurface>
-                  </div>
-                ),
-                ...((preferences.value.showMagnetDownload || preferences.value.showUploadTasks) && {
-                  controlActions: () => (
-                    <PlayerControlSurface size="sm">
-                      {preferences.value.showMagnetDownload && (
-                        <MagnetDownload
-                          cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
-                          path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
-                        />
-                      )}
-                      {preferences.value.showMagnetDownload && (
-                        <OfflineTaskButton player activeCount={offlineActiveCount.value} onOpen={openOfflineTasks} />
-                      )}
-                      {preferences.value.showUploadTasks && (
-                        <UploadButton
-                          tasks={uploads.tasks.value}
-                          scanning={uploads.scanning.value}
-                          player
-                          onOpen={() => uploads.open.value = true}
-                        />
-                      )}
+                  )}
+                  {isMac && (
+                    <PlayerControlSurface>
+                      {/* IINA 播放按钮 */}
+                      <Button
+                        variant="ghost"
+                        shape="circle"
+                        aria-label="IINA 播放"
+                        class="disabled:opacity-20"
+                        disabled={!fileReady.value}
+                        title={getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')}
+                        onClick={() => handleLocalPlay('iina')}
+                      >
+                        <img class="size-7 contrast-200 grayscale invert" src={iinaIcon} alt="IINA" />
+                      </Button>
                     </PlayerControlSurface>
-                  ),
-                }),
-                headerDetails: () => (
-                  <HeaderTags fileInfo={DataFileInfo} playlist={DataPlaylist} canEdit={playlistReady.value} onEdit={editCurrentTags} />
-                ),
-                ...(countdownRemaining.value !== null && {
-                  overlay: () => {
-                    const remaining = countdownRemaining.value
-                    if (remaining === null)
-                      return null
-                    return (
-                      <NextEpisodeCountdown
-                        remaining={remaining}
-                        duration={countdownDuration.value}
-                        autofocus
-                        onCancel={cancelCountdown}
-                        onNext={playCountdownNext}
+                  )}
+                  <PlayerControlSurface>
+                    {/* 播放列表切换按钮 */}
+                    <Button
+                      variant="ghost"
+                      shape="circle"
+                      aria-label="播放列表"
+                      data-app-playlist-trigger=""
+                      title={getActionNameTip(ctx, '播放列表', 'toggleShowSider')}
+                      onClick={togglePlaylist}
+                    >
+                      <Icon name={I.PLAYLIST} class="size-7" />
+                    </Button>
+                  </PlayerControlSurface>
+                </div>
+              ),
+              ...((preferences.value.showMagnetDownload || preferences.value.showUploadTasks) && {
+                controlActions: () => (
+                  <PlayerControlSurface size="sm">
+                    {preferences.value.showMagnetDownload && (
+                      <MagnetDownload
+                        cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
+                        path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
                       />
-                    )
-                  },
-                }),
-                sideDrawer: () => (
-                  <Drawer
-                    open={preferences.value.showPlaylist}
-                    onUpdate:open={value => preferences.value.showPlaylist = value}
-                    modal={false}
-                    label="播放列表"
-                    size="md"
-                    overlayHandle
-                    class="x-player-side-drawer app-playlist-drawer"
-                    data-app-xplayer-shortcuts=""
-                  >
-                    <Playlist
-                      pickCode={params.pickCode.value}
-                      playlist={DataPlaylist}
-                      onPlay={handleChangeVideo}
-                      onClose={handleClosePlaylist}
-                    />
-                  </Drawer>
+                    )}
+                    {preferences.value.showMagnetDownload && (
+                      <OfflineTaskButton player activeCount={offlineActiveCount.value} onOpen={openOfflineTasks} />
+                    )}
+                    {preferences.value.showUploadTasks && (
+                      <UploadButton
+                        tasks={uploads.tasks.value}
+                        scanning={uploads.scanning.value}
+                        player
+                        onOpen={() => uploads.open.value = true}
+                      />
+                    )}
+                  </PlayerControlSurface>
                 ),
-              }}
-            />
-          </div>
+              }),
+              headerDetails: () => (
+                <HeaderTags fileInfo={DataFileInfo} playlist={DataPlaylist} canEdit={playlistReady.value} onEdit={editCurrentTags} />
+              ),
+              ...(countdownRemaining.value !== null && {
+                overlay: () => countdownRemaining.value !== null && (
+                  <NextEpisodeCountdown
+                    remaining={countdownRemaining.value}
+                    duration={countdownDuration.value}
+                    autofocus
+                    onCancel={cancelCountdown}
+                    onNext={playCountdownNext}
+                  />
+                ),
+              }),
+              sideDrawer: () => (
+                <Drawer
+                  open={preferences.value.showPlaylist}
+                  onUpdate:open={value => preferences.value.showPlaylist = value}
+                  modal={false}
+                  label="播放列表"
+                  size="md"
+                  overlayHandle
+                  class="x-player-side-drawer app-playlist-drawer"
+                  data-app-xplayer-shortcuts=""
+                >
+                  <Playlist
+                    pickCode={params.pickCode.value}
+                    playlist={DataPlaylist}
+                    onPlay={handleChangeVideo}
+                    onClose={handleClosePlaylist}
+                  />
+                </Drawer>
+              ),
+            }}
+          />
         </div>
-        {/* 页面下方内容 */}
         {showPlayerMovieInfo.value && (
-          <div class="bg-base-100 flex w-full flex-col gap-8 px-6 py-8 xl:px-36">
-            {/* 电影信息 */}
-            <MovieInfo movieInfo={movieInfo} />
-          </div>
+          <MovieInfoOverlay
+            overlay={overlay}
+            overlayId={movieInfoOverlayId}
+            setScrollElement={element => movieInfoScrollRef.value = element}
+          >
+            <MovieInfo movieInfo={movieInfo} data-movie-info-panel="" />
+          </MovieInfoOverlay>
         )}
       </div>
     )

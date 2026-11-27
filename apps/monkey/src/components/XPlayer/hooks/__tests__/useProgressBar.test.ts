@@ -60,6 +60,20 @@ it('悬停和连续拖动直接发送最新光标位置，不等待图片请求'
   expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 40, observedAt: expect.any(Number) })
 })
 
+it('移除正在悬停的进度条时结束预览和悬停', async () => {
+  const { progress, onThumbnailPreview } = mountProgress()
+  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
+  expect(progress.isHovering.value).toBe(true)
+  expect(progress.isPreviewVisible.value).toBe(true)
+
+  progress.progressBarWrapperRef.value = null
+  await Promise.resolve()
+
+  expect(progress.isHovering.value).toBe(false)
+  expect(progress.isPreviewVisible.value).toBe(false)
+  expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'leave' })
+})
+
 it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测', async (action) => {
   const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
   progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))

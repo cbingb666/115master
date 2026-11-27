@@ -19,14 +19,18 @@ export default defineComponent({
 
   slots: Object as SlotsType<{
     actions?: () => VNodeChild
+    progressCue?: () => VNodeChild
   }>,
 
   setup(_props, { slots }) {
     /** 视频播放器上下文 */
     const ctx = usePlayerContext()
 
-    const { controls, rootProps, rootEmit } = ctx
+    const { controls, progressBar, rootProps, rootEmit } = ctx
     const preferences = usePlayerPreferences()
+    const dimCue = computed(() => progressBar.isHovering.value || progressBar.isDragging.value)
+
+    const isSeparateProgressBar = computed(() => preferences.value.progressBarLayout === 'separate')
 
     /** 控制栏引用 */
     const controlBarRef = shallowRef<HTMLDivElement | null>(null)
@@ -63,13 +67,19 @@ export default defineComponent({
             (show.value && (
               <div ref={controlBarRef} class="ui-z-elevated pointer-events-auto relative transform-gpu">
                 {/* 视频控制栏 */}
-                <div ref={controls.mainRef} class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3">
+                <div
+                  ref={controls.mainRef}
+                  class={[
+                    'relative flex flex-col gap-y-2 px-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3',
+                    slots.progressCue && !isSeparateProgressBar.value ? 'pb-9' : 'pb-6',
+                  ]}
+                >
                   {slots.actions && (
                     <div role="group" aria-label="文件任务操作" class="flex justify-end">
                       {slots.actions()}
                     </div>
                   )}
-                  <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', preferences.value.progressBarLayout === 'separate' && 'flex-wrap']}>
+                  <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
                     <div class="flex items-center gap-2">
                       <PlayerControlSurface>
                         {/* 上一集按钮 */}
@@ -93,9 +103,21 @@ export default defineComponent({
                         <TimeDisplay />
                       </PlayerControlSurface>
                     </div>
-                    <div class={preferences.value.progressBarLayout === 'separate' ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
+                    <div class={['relative', isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0']}>
                       {/* 进度条 */}
                       <ProgressBar data-app-player-progress="" />
+                      {slots.progressCue && (
+                        <div
+                          class={[
+                            'flex justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+                            !isSeparateProgressBar.value && 'absolute inset-x-0 top-full @max-[48rem]/player:static',
+                            dimCue.value && 'pointer-events-none opacity-20',
+                          ]}
+                          inert={dimCue.value || undefined}
+                        >
+                          {slots.progressCue()}
+                        </div>
+                      )}
                     </div>
                     <div class="flex items-center gap-2">
                       <PlayerControlSurface>

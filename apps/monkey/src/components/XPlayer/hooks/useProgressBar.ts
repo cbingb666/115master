@@ -236,6 +236,11 @@ export function useProgressBar(ctx: PlayerContext) {
     hidePreview()
   }
 
+  watch(progressBarWrapperRef, (element) => {
+    if (!element && isInProgressBar.value)
+      handleBarWrapperMouseLeave()
+  }, { flush: 'sync' })
+
   /** 悬停与拖动共用一帧，始终使用最新位置。 */
   function schedulePointerUpdate(event: MouseEvent) {
     pointerEvent = event

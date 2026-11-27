@@ -1,0 +1,104 @@
+@reference '@115master/ui/styles.css';
+
+.scrimBlur {
+  backdrop-filter: blur(26px) saturate(130%);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 22%,
+    rgb(0 0 0 / 0.32) 32%,
+    rgb(0 0 0 / 0.88) 44%,
+    black 56%,
+    black 100%
+  );
+}
+
+.scrimGradient {
+  background: linear-gradient(
+    to bottom,
+    oklch(0% 0 0 / 0) 0%,
+    oklch(0% 0 0 / 0) 16%,
+    oklch(6% 0.006 270 / 0.14) 26%,
+    oklch(6% 0.006 270 / 0.46) 36%,
+    oklch(6% 0.006 270 / 0.66) 52%,
+    oklch(5% 0.005 270 / 0.8) 78%,
+    oklch(4% 0.005 270 / 0.86) 100%
+  );
+}
+
+.content {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.scroll {
+  padding-top: 44px;
+  mask-image: linear-gradient(to bottom, transparent 0px, rgb(0 0 0 / 0.35) 14px, black 44px, black 100%);
+}
+
+.animate {
+  transition:
+    opacity 320ms var(--ui-ease-settle),
+    transform 320ms var(--ui-ease-settle);
+}
+
+.cueBar {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 4px;
+  border-radius: calc(infinity * 1px);
+  background-color: currentColor;
+  box-shadow: 0 0 10px color-mix(in oklab, currentColor 55%, transparent);
+  animation: cuePulse 2.4s var(--ui-ease-standard) infinite;
+  transition: width 220ms var(--ui-ease-settle);
+}
+
+.cueBar::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  opacity: 0;
+  animation: cueWave 2.4s var(--ui-ease-settle) infinite;
+  content: '';
+}
+
+.cue:is(:hover, :focus-visible) .cueBar {
+  width: 64px;
+}
+
+@keyframes cuePulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes cueWave {
+  12% {
+    opacity: 0.42;
+    transform: none;
+  }
+
+  72%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(1.35, 2.1);
+  }
+}
+
+@variant motion-reduce {
+  .animate,
+  .cueBar {
+    transition: none;
+  }
+
+  .cueBar,
+  .cueBar::after {
+    animation: none;
+  }
+}

@@ -3,7 +3,7 @@
 import type { JavInfo } from '@/utils/jav/jav'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
@@ -67,9 +67,13 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
-      setup(_, { expose }) {
+      props: ['controlsDisabled'],
+      setup(props, { expose, slots }) {
         expose({ wakeControls: vi.fn() })
-        return () => h('div', { 'data-xplayer-stub': '' })
+        return () => h('div', { 'data-xplayer-stub': '' }, [
+          !props.controlsDisabled && slots.progressCue?.(),
+          slots.overlay?.(),
+        ])
       },
     }),
   }
@@ -269,6 +273,98 @@ describe('video page movie info preference gating', () => {
     expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
     expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
     expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
+    expect(root.querySelector('[data-app-movie-info-cue]')).toBeNull()
+  })
+
+  it('opens and focuses the gradient overlay from the cue, and closes when the exposed video is clicked', async () => {
+    userSettings.value.showPlayerMovieInfo = true
+    const root = mountVideoPage()
+    const stage = root.querySelector('[data-movie-info-state]')
+    const panel = root.querySelector('[data-app-movie-info-overlay]')
+    const scroll = root.querySelector('[data-app-movie-info-scroll]')
+    const cue = () => root.querySelector<HTMLButtonElement>('[data-app-movie-info-cue]')
+
+    expect(panel?.closest('[aria-hidden="true"][inert]')).not.toBeNull()
+    expect(cue()?.getAttribute('aria-label')).toBe('向下滚动查看影片信息')
+    expect(cue()?.getAttribute('aria-controls')).toBe(panel?.id)
+    cue()?.click()
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('open')
+    expect(panel?.getAttribute('data-theme')).toBe('dark')
+    expect(panel?.closest('[aria-hidden="true"]')).toBeNull()
+    expect(document.activeElement).toBe(scroll)
+    expect(cue()).toBeNull()
+    expect(root.querySelector('[data-app-movie-info-peek]')).toBeNull()
+    expect([...root.querySelectorAll('button')].some(button => button.textContent?.trim() === '收起')).toBe(false)
+
+    const backdrop = root.querySelector<HTMLButtonElement>('[data-app-movie-info-backdrop]')
+    assert(backdrop)
+    expect(backdrop.parentElement).toBe(stage)
+    expect(backdrop.textContent).toBe('')
+    expect(backdrop.getAttribute('aria-label')).toBe('返回全屏播放')
+    backdrop.focus()
+    backdrop.click()
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('closed')
+    expect(root.querySelector('[data-app-movie-info-backdrop]')).toBeNull()
+    expect(root.querySelector('[data-app-movie-info-overlay]')).toBe(panel)
+    expect(document.activeElement).toBe(cue())
+  })
+
+  it('resets the overlay on video navigation and preference changes', async () => {
+    userSettings.value.showPlayerMovieInfo = true
+    const root = mountVideoPage()
+    const stage = root.querySelector('[data-movie-info-state]')
+    const cue = () => root.querySelector<HTMLButtonElement>('[data-app-movie-info-cue]')
+
+    cue()?.click()
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('open')
+    stateHolder.pickCodeRef.value = 'pc-b'
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('closed')
+
+    cue()?.click()
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('open')
+    userSettings.value.showPlayerMovieInfo = false
+    await nextTick()
+    expect(stage?.getAttribute('data-movie-info-state')).toBe('closed')
+    expect(cue()).toBeNull()
+    expect(root.querySelector('[data-app-movie-info-overlay]')).toBeNull()
+  })
+
+  it('moves focus from the player into the overlay on wheel open and restores it on Escape', async () => {
+    const { usePlayerPreferences } = await import('@/hooks/usePlayerPreferences')
+    userSettings.value.showPlayerMovieInfo = true
+    const root = mountVideoPage()
+    const stage = root.querySelector<HTMLElement>('[data-movie-info-state]')
+    assert(stage)
+    const cue = () => root.querySelector<HTMLButtonElement>('[data-app-movie-info-cue]')
+    const wheel = (deltaY: number) => new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+
+    expect(cue()).not.toBeNull()
+    usePlayerPreferences().value.showPlaylist = true
+    await nextTick()
+    expect(cue()).toBeNull()
+    expect(stage.dispatchEvent(wheel(240))).toBe(true)
+    expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
+    usePlayerPreferences().value.showPlaylist = false
+    await nextTick()
+    expect(cue()).not.toBeNull()
+
+    expect(stage.dispatchEvent(wheel(120))).toBe(false)
+    await nextTick()
+    expect(stage.getAttribute('data-movie-info-state')).toBe('lifting')
+    expect(stage.dispatchEvent(wheel(120))).toBe(false)
+    await nextTick()
+    expect(stage.getAttribute('data-movie-info-state')).toBe('open')
+    expect(document.activeElement).toBe(root.querySelector('[data-app-movie-info-scroll]'))
+
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
+    expect(document.activeElement).toBe(cue())
   })
 
   it('fetches on toggle, drops stale responses on toggle-off and navigation, and skips non-movie files', async () => {

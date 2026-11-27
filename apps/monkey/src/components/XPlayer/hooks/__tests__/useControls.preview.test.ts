@@ -18,6 +18,7 @@ it.each(['subtitles', 'videoColor'] as const)('%s 抽屉打开时保留播放器
   const host = document.createElement('div')
   const ctx = {
     refs: { rootRef: shallowRef(null) },
+    rootProps: {},
     rootPropsVm: { showPlaylist: ref(false) },
     subtitles: { panelOpen: panel === 'subtitles' ? panelOpen : ref(false) },
     videoColor: { panelOpen: panel === 'videoColor' ? panelOpen : ref(false) },
@@ -49,6 +50,7 @@ it('字幕抽屉打开时不因计时或鼠标离开而隐藏，关闭后恢复�
   const host = document.createElement('div')
   const ctx = {
     refs: { rootRef: shallowRef(host) },
+    rootProps: {},
     rootPropsVm: { showPlaylist: ref(false) },
     subtitles: { previewed: shallowRef(null), panelOpen: ref(false) },
     videoColor: { panelOpen: ref(false) },

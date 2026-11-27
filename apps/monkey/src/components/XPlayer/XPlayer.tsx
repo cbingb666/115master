@@ -3,7 +3,7 @@ import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
-import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, shallowRef, Teleport } from 'vue'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -33,6 +33,7 @@ export interface XPlayerExposed {
   interruptSource: PlayerContext['source']['interruptSource']
   seekTo: PlayerCore['seek'] | undefined
   wakeControls: PlayerContext['controls']['wake']
+  readonly hasOpenOverlay: boolean
 }
 
 export default defineComponent({
@@ -43,6 +44,7 @@ export default defineComponent({
     sourceError: Error,
     onSourceRetry: Function as PropType<XPlayerProps['onSourceRetry']>,
     showPlaylist: { type: Boolean, required: true },
+    controlsDisabled: Boolean,
     volume: { type: Number, required: true },
     muted: { type: Boolean, required: true },
     playbackRate: { type: Number, required: true },
@@ -121,6 +123,7 @@ export default defineComponent({
     headerRight: (props: { ctx: PlayerContext }) => VNodeChild
     /** 进度条上方的扩展操作 */
     controlActions?: (props: { ctx: PlayerContext }) => VNodeChild
+    progressCue?: (props: { ctx: PlayerContext }) => VNodeChild
     overlay?: () => VNodeChild
     sideDrawer?: () => VNodeChild
   }>,
@@ -182,48 +185,61 @@ export default defineComponent({
       return items
     })
 
-    // 监听控制栏可见性，直接设置光标样式
-    watch(
-      () => controls.visible.value,
-      (visible) => {
-        if (rootRef.value) {
-          rootRef.value.style.cursor = visible ? 'auto' : 'none'
-        }
-      },
-      { immediate: true },
-    )
+    function hasOpenOverlay() {
+      return props.showPlaylist || ctx.subtitles.panelOpen.value || ctx.videoColor.panelOpen.value
+        || contextMenu.visible.value || ctx.popupActive.value || ctx.modal.active.value || !!slots.overlay
+    }
+
+    function canShowProgressCue() {
+      return !props.controlsDisabled && !fullscreen.isFullscreen.value && !hasOpenOverlay()
+    }
 
     expose({
       togglePlay: playerCore.value?.togglePlay,
       interruptSource: source.interruptSource,
       seekTo: playerCore.value?.seek,
       wakeControls: controls.wake,
+      get hasOpenOverlay() {
+        return hasOpenOverlay()
+      },
     } satisfies XPlayerExposed)
 
     function renderControls() {
       const leading = slots.headerLeading
       const details = slots.headerDetails
       const controlActions = slots.controlActions
+      const progressCue = canShowProgressCue() ? slots.progressCue : undefined
 
       return (
         <>
-          <ControlsHeader
-            v-slots={{
-              ...(leading && { leading: () => leading({ ctx }) }),
-              left: () => slots.headerLeft?.({ ctx }),
-              ...(details && { details: () => details({ ctx }) }),
-              right: () => (
-                <div class="flex items-center gap-2">
-                  <SourceWarning warnings={warnings.value} />
-                  {slots.headerRight?.({ ctx })}
-                </div>
-              ),
-            }}
-          />
-          <ControlsMask />
-          {pictureInPicture.mode.value !== 'document' && !slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
+          {!props.controlsDisabled && (
+            <>
+              <ControlsHeader
+                v-slots={{
+                  ...(leading && { leading: () => leading({ ctx }) }),
+                  left: () => slots.headerLeft?.({ ctx }),
+                  ...(details && { details: () => details({ ctx }) }),
+                  right: () => (
+                    <div class="flex items-center gap-2">
+                      <SourceWarning warnings={warnings.value} />
+                      {slots.headerRight?.({ ctx })}
+                    </div>
+                  ),
+                }}
+              />
+              <ControlsMask />
+              {pictureInPicture.mode.value !== 'document' && !slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
+            </>
+          )}
           <Subtitle />
-          <ControlsBar v-slots={controlActions ? { actions: () => controlActions({ ctx }) } : {}} />
+          {!props.controlsDisabled && (
+            <ControlsBar
+              v-slots={{
+                ...(controlActions && { actions: () => controlActions({ ctx }) }),
+                ...(progressCue && { progressCue: () => progressCue({ ctx }) }),
+              }}
+            />
+          )}
         </>
       )
     }
@@ -254,7 +270,15 @@ export default defineComponent({
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
-          <ImmersiveProgressBar />
+          {!props.controlsDisabled && <ImmersiveProgressBar />}
+          {controls.fullyHidden.value && slots.progressCue && canShowProgressCue() && (
+            <div
+              class="ui-z-elevated absolute bottom-2 left-1/2 -translate-x-1/2 opacity-60 transition-opacity ease-[var(--ui-ease-standard)] focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none"
+              onMousemove={event => event.stopPropagation()}
+            >
+              {slots.progressCue({ ctx })}
+            </div>
+          )}
           <HUD />
           <VideoColorDebugOverlay />
 
@@ -290,7 +314,11 @@ export default defineComponent({
     }
 
     return () => (
-      <div ref={rootRef} class={['relative bg-black', { 'w-100vw h-100vh': fullscreen.isFullscreen }]}>
+      <div
+        ref={rootRef}
+        class={['relative bg-black', { 'w-100vw h-100vh': fullscreen.isFullscreen.value }]}
+        style={{ cursor: props.controlsDisabled || controls.visible.value ? 'auto' : 'none' }}
+      >
         <PopupHost
           class="contents"
           onActiveChange={handlePopupActive}

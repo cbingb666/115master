@@ -181,14 +181,14 @@ export function useControls(ctx: PlayerContext) {
     hide()
   }, ROOT_MOUSE_LEAVE_DEBOUNCE_TIME)
 
-  // 监听控制栏高度
-  watch([visible, controlsMainHeight], () => {
+  /** 监听控制栏高度 */
+  watch([visible, controlsMainHeight, () => ctx.rootProps.controlsDisabled], () => {
     if (!ctx.cssVar) {
       return
     }
 
-    if (visible.value) {
-      ctx.cssVar.safeAreaBottom.value = `${controlsMainHeight.value}px`
+    if (visible.value && !ctx.rootProps.controlsDisabled) {
+      ctx.cssVar.safeAreaBottom.value = `${controlsMainHeight.value ?? 0}px`
     }
     else {
       ctx.cssVar.safeAreaBottom.value = '0px'

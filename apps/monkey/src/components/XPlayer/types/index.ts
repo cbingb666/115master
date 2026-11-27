@@ -174,6 +174,7 @@ export interface XPlayerProps {
   onSourceRetry?: () => void
   /** 显示播放列表 */
   showPlaylist: boolean
+  controlsDisabled?: boolean
   /** 音量 */
   volume: number
   /** 静音 */
