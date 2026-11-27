@@ -1,7 +1,64 @@
+import type { usePipProgress } from '@/components/XPlayer/hooks/pictureInPicture/usePipProgress'
+import { format } from '@115master/utils'
 import { computed, defineComponent, ref, watch } from 'vue'
 import Thumbnail from '@/components/XPlayer/components/Thumbnail/index'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import ThumbnailDebugRuler from './ThumbnailDebugRuler'
+
+function ProgressTrack(props: {
+  layout: 'main' | 'immersive' | 'pip'
+  fraction: number
+  pending: boolean
+  preview?: { visible: boolean, fraction: number }
+}) {
+  const geometry = {
+    main: 'h-2 rounded-full',
+    immersive: 'h-1 rounded-none',
+    pip: 'h-(--x-player-pip-progress-size) rounded-full',
+  }
+  return (
+    <div class={['relative w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md', geometry[props.layout]]}>
+      <div
+        data-app-player-progress-value=""
+        class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', props.pending && 'transition-none']}
+        style={{ transform: `scaleX(${props.fraction})` }}
+      />
+      {props.preview && (
+        <div
+          v-show={props.preview.visible}
+          class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
+          style={{ transform: `scaleX(${props.preview.fraction})` }}
+        />
+      )}
+    </div>
+  )
+}
+
+export function PipProgressBar({ timeline }: { timeline: ReturnType<typeof usePipProgress> }) {
+  const enabled = timeline.canSeek.value
+  return (
+    <div
+      class={['rounded-field relative flex h-5 touch-none items-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-white', enabled && 'cursor-pointer']}
+      data-app-player-progress-track=""
+      role="slider"
+      tabindex={enabled ? 0 : -1}
+      aria-label="播放进度"
+      aria-disabled={!enabled}
+      aria-valuemin={0}
+      aria-valuemax={timeline.duration.value}
+      aria-valuenow={Math.round(timeline.fraction.value * timeline.duration.value)}
+      aria-valuetext={format.durationFromSeconds(timeline.elapsed.value)}
+      onPointerdown={timeline.handlePointerDown}
+      onPointermove={timeline.handlePointerMove}
+      onPointerup={timeline.handlePointerUp}
+      onPointercancel={timeline.cancelDrag}
+      onLostpointercapture={timeline.cancelDrag}
+      onKeydown={timeline.handleKey}
+    >
+      <ProgressTrack layout="pip" fraction={timeline.fraction.value} pending={timeline.dragging.value} />
+    </div>
+  )
+}
 
 export default defineComponent({
   name: 'ProgressBar',
@@ -66,23 +123,12 @@ export default defineComponent({
             onMouseleave: handleBarWrapperMouseLeave,
           })}
         >
-          {/* 进度条内容器 */}
-          <div class={['relative w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md', props.immersive ? 'h-1 rounded-none' : 'h-2 rounded-full']}>
-            {/* 拖动与跳转期间保持目标进度，交接后跟随播放位置。 */}
-            <div
-              data-app-player-progress-value=""
-              class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', isPositionPending.value && 'transition-none']}
-              style={{
-                transform: `scaleX(${displayedProgress.value / 100})`,
-              }}
-            />
-            {/* 预览进度 */}
-            <div
-              v-show={!props.immersive && isPreviewVisible.value && !isDragging.value}
-              class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
-              style={{ transform: `scaleX(${previewProgress.value / 100})` }}
-            />
-          </div>
+          <ProgressTrack
+            layout={props.immersive ? 'immersive' : 'main'}
+            fraction={displayedProgress.value / 100}
+            pending={isPositionPending.value}
+            preview={props.immersive ? undefined : { visible: isPreviewVisible.value && !isDragging.value, fraction: previewProgress.value / 100 }}
+          />
         </div>
         {!props.immersive && rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
         {/* 缩略图预览 */}

@@ -6,32 +6,34 @@ import { I, Icon } from '@/icons'
 export default defineComponent({
   name: 'PipButton',
 
-  setup() {
+  props: { returnToMain: Boolean },
+
+  setup(props) {
     const { pictureInPicture, shortcuts } = usePlayerContext()
 
+    const label = computed(() => {
+      if (props.returnToMain)
+        return '返回主窗口'
+      return pictureInPicture.isPip.value ? '退出画中画' : '画中画'
+    })
+
     const pipTip = computed(() => {
-      if (!pictureInPicture.canToggle.value)
+      if (!props.returnToMain && !pictureInPicture.canToggle.value)
         return pictureInPicture.unavailableReason.value
-      const name = pictureInPicture.isPip.value ? '退出画中画' : '画中画'
       const tip = shortcuts.getShortcutsTip('togglePictureInPicture')
-      return `${name}${tip}`
+      return `${label.value}${tip}`
     })
 
     return () => (
       <Button
         variant="ghost"
         shape="circle"
+        aria-label={label.value}
         title={pipTip.value}
-        disabled={!pictureInPicture.canToggle.value}
-        onClick={pictureInPicture.toggle}
+        disabled={!props.returnToMain && !pictureInPicture.canToggle.value}
+        onClick={props.returnToMain ? pictureInPicture.close : pictureInPicture.toggle}
       >
-        {pictureInPicture.isPip.value
-          ? (
-              <Icon name={I.PIP_EXIT} class="size-7" />
-            )
-          : (
-              <Icon name={I.PIP} class="size-7" />
-            )}
+        <Icon name={props.returnToMain || pictureInPicture.isPip.value ? I.PIP_EXIT : I.PIP} size="custom" class="x-player-transport-icon" />
       </Button>
     )
   },

@@ -1,16 +1,30 @@
 import type { PropType } from 'vue'
+import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { Button } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
 
+type EpisodeAction = 'playPrevious' | 'playNext'
+
+function hasEpisode(ctx: PlayerContext, action: EpisodeAction) {
+  return action === 'playPrevious' ? ctx.rootProps.hasPrevious : ctx.rootProps.hasNext
+}
+
+export function playEpisode(ctx: PlayerContext, action: EpisodeAction) {
+  if (!hasEpisode(ctx, action))
+    return
+  if (action === 'playPrevious')
+    ctx.rootEmit('playPrevious', ctx)
+  else
+    ctx.rootEmit('playNext', ctx)
+}
+
 export default defineComponent({
   name: 'EpisodeButton',
 
   props: {
-    type: { type: String as PropType<'playPrevious' | 'playNext'>, required: true },
-    disabled: { type: Boolean },
-    onClick: { type: Function as PropType<() => void>, required: true },
+    type: { type: String as PropType<EpisodeAction>, required: true },
   },
 
   setup(props) {
@@ -41,10 +55,11 @@ export default defineComponent({
         variant="ghost"
         shape="circle"
         title={tip.value}
-        disabled={props.disabled}
-        onClick={props.onClick}
+        aria-label={LABELS[props.type]}
+        disabled={!hasEpisode(ctx, props.type)}
+        onClick={() => playEpisode(ctx, props.type)}
       >
-        <Icon class="size-7" name={icon.value} />
+        <Icon class="x-player-transport-icon" size="custom" name={icon.value} />
       </Button>
     )
   },

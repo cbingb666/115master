@@ -51,6 +51,34 @@
   min-height: 2rem;
 }
 
+.x-player-transport-icon {
+  width: var(--x-player-transport-icon-size, 1.75rem);
+  height: var(--x-player-transport-icon-size, 1.75rem);
+}
+
+.x-player-pip-control-bar {
+  --x-player-pip-control-size: 2rem;
+  --x-player-pip-progress-size: 0.375rem;
+  --x-player-transport-icon-size: 1.25rem;
+}
+
+.x-player-pip-control-bar[data-compact='true'] {
+  --x-player-pip-control-size: 1.75rem;
+  --x-player-pip-progress-size: 0.25rem;
+  --x-player-transport-icon-size: 1rem;
+}
+
+.x-player-pip-control-bar .x-player-control-surface-sm {
+  min-height: calc(var(--x-player-pip-control-size) + 2 * var(--border));
+}
+
+.x-player-pip-control-bar .btn {
+  min-width: var(--x-player-pip-control-size);
+  min-height: var(--x-player-pip-control-size);
+  width: var(--x-player-pip-control-size);
+  height: var(--x-player-pip-control-size);
+}
+
 .x-player-control-surface .btn:disabled,
 .x-player-settings-surface .btn:is(:disabled, [aria-disabled='true']) {
   color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));

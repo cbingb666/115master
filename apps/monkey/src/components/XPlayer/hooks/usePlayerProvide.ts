@@ -29,6 +29,7 @@ import { useHud } from './useHud'
 import { usePictureInPicture } from './usePictureInPicture'
 import { usePlaybackInfo } from './usePlaybackInfo'
 import { usePlaybackRate } from './usePlaybackRate'
+import { usePlayerAudio } from './usePlayerAudio'
 import { usePlaySettings } from './usePlaySettings'
 import { useProgressBar } from './useProgressBar'
 import { useSeekFeedback } from './useSeekFeedback'
@@ -66,6 +67,7 @@ export interface PlayerContext {
   fullscreen: ReturnType<typeof useFullscreen>
   /** 画中画 */
   pictureInPicture: ReturnType<typeof usePictureInPicture>
+  audio: ReturnType<typeof usePlayerAudio>
   /** 倍速 */
   playbackRate: ReturnType<typeof usePlaybackRate>
   /** 进度条 */
@@ -143,6 +145,7 @@ export function usePlayerProvide(
    * 日志
    */
   context.logger = xPlayerLogger
+  context.audio = usePlayerAudio(context)
 
   /**
    * 播放器驱动核心
