@@ -174,18 +174,7 @@ export class JavDB extends Jav {
   }
 
   parseDirector() {
-    const directors = this.getValue('導演', '导演', 'Director')?.querySelectorAll('a')
-    return directors?.length
-      ? Array.from(directors)
-          .map(i => ({
-            name: i.textContent!,
-            url: i.getAttribute('href') ?? undefined,
-          }))
-          .map(i => ({
-            ...i,
-            url: i.url ? new URL(i.url, this.baseUrl).href : undefined,
-          }))
-      : undefined
+    return this.parseLabelLinks('導演', '导演', 'Director')
   }
 
   parseActor() {
@@ -213,18 +202,7 @@ export class JavDB extends Jav {
   }
 
   parseStudio() {
-    const studios = this.getValue('片商', 'Maker')?.querySelectorAll('a')
-    return studios?.length
-      ? Array.from(studios)
-          .map(i => ({
-            name: i.textContent!,
-            url: i.getAttribute('href') ?? undefined,
-          }))
-          .map(i => ({
-            ...i,
-            url: i.url ? new URL(i.url, this.baseUrl).href : undefined,
-          }))
-      : undefined
+    return this.parseLabelLinks('片商', 'Maker')
   }
 
   parsePublisher() {
@@ -262,37 +240,29 @@ export class JavDB extends Jav {
   }
 
   parseSeries() {
-    const series = this.getValue('系列', 'Series')?.querySelectorAll('a')
-    return series?.length
-      ? Array.from(series)
-          .map(i => ({
-            name: i.textContent!,
-            url: i.getAttribute('href') ?? undefined,
-          }))
-          .map(i => ({
-            ...i,
-            url: i.url ? new URL(i.url, this.baseUrl).href : undefined,
-          }))
-      : undefined
+    return this.parseLabelLinks('系列', 'Series')
   }
 
   parseCategory() {
-    const categories = this.getValue('類別', '类别', 'Tags')?.querySelectorAll('a')
-    return categories?.length
-      ? Array.from(categories)
-          .map(i => ({
-            name: i.textContent!,
-            url: i.getAttribute('href') ?? undefined,
-          }))
-          .map(i => ({
-            ...i,
-            url: i.url ? new URL(i.url, this.baseUrl).href : undefined,
-          }))
-      : undefined
+    return this.parseLabelLinks('類別', '类别', 'Tags')
   }
 
   parseComments() {
     return []
+  }
+
+  private parseLabelLinks(...labels: string[]) {
+    const links = this.getValue(...labels)?.querySelectorAll('a')
+    if (!links?.length)
+      return undefined
+
+    return Array.from(links, (link) => {
+      const href = link.getAttribute('href')
+      return {
+        name: link.textContent ?? '',
+        url: href ? new URL(href, this.baseUrl).href : undefined,
+      }
+    })
   }
 
   private getValue(...labels: string[]) {

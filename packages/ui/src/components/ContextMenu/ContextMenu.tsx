@@ -16,6 +16,7 @@ import {
   onBeforeUnmount,
   watch,
 } from 'vue'
+import { navigateMenu } from '../menuKeyboard'
 import { Popup } from '../Popup/Popup'
 
 export interface ContextMenuPosition {
@@ -127,52 +128,10 @@ export const ContextMenu = defineComponent({
       locked.addEventListener('scroll', reset)
     }
 
-    function items(root: HTMLElement) {
-      return [...root.querySelectorAll<HTMLElement>(itemSelector)]
-    }
-
-    function focus(root: HTMLElement, delta: number) {
-      const available = items(root)
-
-      if (available.length === 0)
-        return
-      const index = available.indexOf(document.activeElement as HTMLElement)
-      const next = index === -1
-        ? (delta > 0 ? 0 : available.length - 1)
-        : (index + delta + available.length) % available.length
-
-      available[next]?.focus()
-    }
-
     function keydown(event: KeyboardEvent) {
       if (!(event.currentTarget instanceof HTMLElement))
         return
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        focus(event.currentTarget, 1)
-        return
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        focus(event.currentTarget, -1)
-        return
-      }
-      if (event.key === 'Home') {
-        event.preventDefault()
-        items(event.currentTarget)[0]?.focus()
-        return
-      }
-      if (event.key === 'End') {
-        event.preventDefault()
-        const available = items(event.currentTarget)
-
-        available[available.length - 1]?.focus()
-        return
-      }
-      if (event.key === 'Tab') {
-        event.preventDefault()
-        focus(event.currentTarget, event.shiftKey ? -1 : 1)
-      }
+      navigateMenu({ event, root: event.currentTarget, itemSelector })
     }
 
     watch(() => props.open, (open) => {

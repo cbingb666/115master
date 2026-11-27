@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, onUnmounted } from 'vue'
+import { createApp, defineComponent, h, onUnmounted } from 'vue'
 import { FileListType, FileType, IvType } from '@/pages/home/types'
 import { userSettings } from '@/utils/userSettings'
 
@@ -77,6 +77,7 @@ const { FileItemModLoader } = await import('../FileItemLoader')
 const { FileItemModActressInfo } = await import('../FileItemMod/actressInfo')
 const { FileItemModExtInfo } = await import('../FileItemMod/extInfo')
 const { FileItemModVideoCover } = await import('../FileItemMod/videoCover')
+const { mountFileItemPreview } = await import('../FileItemMod/mountFileItemPreview')
 const { TopHeaderMod } = await import('../../TopHeaderMod')
 
 function createItemNode(attrs: Record<string, string>) {
@@ -147,10 +148,20 @@ describe('official HOME file list preference gates', () => {
     expect(mocks.extInfoMounts).not.toHaveBeenCalled()
     expect(mocks.videoCoverMounts).toHaveBeenCalledTimes(2)
 
+    const coverRoot = recognizedNode.lastElementChild?.shadowRoot?.querySelector('.ext-video-cover-root')
+    expect(coverRoot?.getAttribute('data-theme')).toBe('dark')
+    expect(coverRoot?.hasAttribute('data-ui-motion')).toBe(true)
+    mocks.videoCoverUnmounts.mockImplementationOnce(() => {
+      expect(coverRoot?.isConnected).toBe(true)
+      expect(coverRoot?.hasAttribute('data-ui-motion')).toBe(false)
+      expect(recognizedNode.classList.contains('with-ext-video-cover')).toBe(true)
+    })
+
     userSettings.value.showOfficialMoviePreview = true
     expect(recognizedNode.classList.contains('with-ext-video-cover')).toBe(false)
     expect(recognizedNode.classList.contains('with-ext-info')).toBe(true)
     expect(recognizedNode.querySelectorAll(':scope > div:not(.file-name-wrap)')).toHaveLength(1)
+    expect(coverRoot?.isConnected).toBe(false)
     expect(mocks.videoCoverUnmounts).toHaveBeenCalledWith('pick-recognized')
     expect(mocks.extInfoMounts).toHaveBeenCalledExactlyOnceWith('ABC-123')
     expect(ordinaryNode.classList.contains('with-ext-video-cover')).toBe(true)
@@ -172,8 +183,11 @@ describe('official HOME file list preference gates', () => {
     expect(recognizedNode.querySelectorAll(':scope > div:not(.file-name-wrap)')).toHaveLength(1)
 
     const mountCountBeforeDestroy = mocks.extInfoMounts.mock.calls.length + mocks.videoCoverMounts.mock.calls.length
+    mocks.videoCoverUnmounts.mockClear()
+    recognizedLoader.destroy()
     recognizedLoader.destroy()
     ordinaryLoader.destroy()
+    expect(mocks.videoCoverUnmounts.mock.calls).toEqual([['pick-recognized'], ['pick-ordinary']])
     expect(recognizedNode.classList.contains('with-ext-video-cover')).toBe(false)
     expect(recognizedNode.querySelectorAll(':scope > div:not(.file-name-wrap)')).toHaveLength(0)
 
@@ -181,6 +195,31 @@ describe('official HOME file list preference gates', () => {
     userSettings.value.enableFilelistPreview = false
     userSettings.value.enableFilelistPreview = true
     expect(mocks.extInfoMounts.mock.calls.length + mocks.videoCoverMounts.mock.calls.length).toBe(mountCountBeforeDestroy)
+  })
+
+  it('removes the host and motion binding when the preview app fails to mount', () => {
+    const itemNode = createItemNode({})
+    const app = createApp({ render: () => null })
+    const error = new Error('preview mount failed')
+    let root: Element | undefined
+    vi.spyOn(app, 'mount').mockImplementation((target) => {
+      if (target instanceof Element)
+        root = target
+      expect(root?.hasAttribute('data-ui-motion')).toBe(true)
+      throw error
+    })
+
+    expect(() => mountFileItemPreview({
+      itemNode,
+      itemClassName: 'with-ext-info',
+      rootClassName: 'ext-info-root',
+      createVueApp: () => app,
+    })).toThrow(error)
+
+    expect(root?.isConnected).toBe(false)
+    expect(root?.hasAttribute('data-ui-motion')).toBe(false)
+    expect(itemNode.classList.contains('with-ext-info')).toBe(false)
+    expect(itemNode.children).toHaveLength(1)
   })
 
   it('loads official actress avatar only on folders, independent of general preview, and ignores stale pending lookups when disabled', async () => {

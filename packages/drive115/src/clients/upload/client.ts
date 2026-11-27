@@ -13,6 +13,15 @@ import { decode, encode } from './protocol.ts'
 
 const ossErrorCodes = new Set(['AccessDenied', 'SecurityTokenExpired', 'ExpiredToken', 'InvalidSecurityToken', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'NoSuchUpload', 'RequestTimeTooSkewed', 'RequestTimeout', 'InternalError', 'ServiceUnavailable'])
 
+function uploadFileForm(params: Req.SampleInitUpload): URLSearchParams {
+  return new URLSearchParams({
+    userid: params.userid,
+    filename: params.filename,
+    filesize: String(params.filesize),
+    target: params.target,
+  })
+}
+
 /** Error documents can contain signed requests and credentials; retain only bounded, allowlisted identifiers. */
 async function readOssError(response: Response) {
   const reader = response.body?.getReader()
@@ -203,21 +212,7 @@ export class UploadApiClient extends BaseApiClient {
    * ```
    */
   async initUpload(params: Req.SampleInitUpload, signal?: AbortSignal): Promise<Res.SampleInitUpload> {
-    const body = new URLSearchParams()
-    body.append('userid', params.userid)
-    body.append('filename', params.filename)
-    body.append('filesize', String(params.filesize))
-    body.append('target', params.target)
-
-    const resp = await this.fetchRequest.post(
-      new URL('/3.0/sampleinitupload.php', URL_115.UPLB).href,
-      {
-        body: body.toString(),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        signal,
-      },
-    )
-    return resp.json()
+    return this.postUploadForm('/3.0/sampleinitupload.php', uploadFileForm(params), { signal })
   }
 
   /**
@@ -235,20 +230,7 @@ export class UploadApiClient extends BaseApiClient {
    * ```
    */
   async getToken(params: Req.GetToken): Promise<Res.StsToken> {
-    const body = new URLSearchParams()
-    body.append('userid', params.userid)
-    body.append('filename', params.filename)
-    body.append('filesize', String(params.filesize))
-    body.append('target', params.target)
-
-    const resp = await this.fetchRequest.post(
-      new URL('/3.0/gettoken.php', URL_115.UPLB).href,
-      {
-        body: body.toString(),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      },
-    )
-    return resp.json()
+    return this.postUploadForm('/3.0/gettoken.php', uploadFileForm(params))
   }
 
   /**
@@ -262,17 +244,7 @@ export class UploadApiClient extends BaseApiClient {
    * ```
    */
   async getUploadInfo(params: Req.GetUploadInfo): Promise<Res.UploadInfo> {
-    const body = new URLSearchParams()
-    body.append('userid', params.userid)
-
-    const resp = await this.fetchRequest.post(
-      new URL('/3.0/getuploadinfo.php', URL_115.UPLB).href,
-      {
-        body: body.toString(),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      },
-    )
-    return resp.json()
+    return this.postUploadForm('/3.0/getuploadinfo.php', new URLSearchParams({ userid: params.userid }))
   }
 
   /**
@@ -294,23 +266,12 @@ export class UploadApiClient extends BaseApiClient {
    * ```
    */
   async resumeUpload(params: Req.ResumeUpload): Promise<Res.SampleCompleteUpload> {
-    const body = new URLSearchParams()
-    body.append('userid', params.userid)
-    body.append('filename', params.filename)
-    body.append('filesize', String(params.filesize))
-    body.append('target', params.target)
+    const body = uploadFileForm(params)
     body.append('pickcode', params.pickcode)
     body.append('object', params.object)
     body.append('uploadId', params.uploadId)
 
-    const resp = await this.fetchRequest.post(
-      new URL('/3.0/resumeupload.php', URL_115.UPLB).href,
-      {
-        body: body.toString(),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      },
-    )
-    return resp.json()
+    return this.postUploadForm('/3.0/resumeupload.php', body)
   }
 
   /**
@@ -413,6 +374,15 @@ export class UploadApiClient extends BaseApiClient {
   }
 
   /** OSS 和凭证返回形状不同，通过包装保留原值并复用统一错误边界。 */
+  private async postUploadForm<T>(path: string, body: URLSearchParams, options: Pick<RequestOptions, 'signal'> = {}): Promise<T> {
+    const response = await this.fetchRequest.post(new URL(path, URL_115.UPLB).href, {
+      body: body.toString(),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      ...options,
+    })
+    return response.json()
+  }
+
   private async checked<T>(run: () => Promise<T>): Promise<T> {
     const result = await this.handle<{ data: T }>(run().then(data => ({ state: true, data })))
     return result.data

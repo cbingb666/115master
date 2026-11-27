@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { z } from 'zod'
+import { hasCode, isProcessAlive, removeEmptyLock } from './fileLock.ts'
 
 export type RequestLane = 'business' | 'auth' | 'oss' | 'media'
 
@@ -158,20 +159,6 @@ type LaneState = z.infer<typeof laneStateSchema>
 
 type State = z.infer<typeof stateSchema>
 
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  }
-  catch (error) {
-    return !hasCode(error, 'ESRCH')
-  }
-}
-
 function retryDeadline(now: number, delay?: number): number {
   return delay !== undefined && Number.isFinite(delay)
     ? Math.min(8.64e15, Math.max(now, Math.ceil(now + delay)))
@@ -180,7 +167,7 @@ function retryDeadline(now: number, delay?: number): number {
 
 function normalize(state: State, now: number): void {
   state.active = state.active.filter((permit) => {
-    if (isAlive(permit.pid))
+    if (isProcessAlive(permit.pid))
       return true
     const cooldown = state.lanes[permit.lane].cooldown
     if (permit.probe && cooldown)
@@ -440,7 +427,7 @@ export class RequestControl {
       }
       finally {
         await unlink(join(this.lockPath, owner))
-        await this.removeEmptyLock()
+        await removeEmptyLock(this.lockPath)
       }
     }
     catch (error) {
@@ -524,21 +511,11 @@ export class RequestControl {
       const pid = /^([1-9]\d*)-[\da-f-]+$/.exec(owners[0])?.[1]
       if (!pid || Number(pid) > 2_147_483_647)
         throw controlError('unavailable')
-      if (isAlive(Number(pid)))
+      if (isProcessAlive(Number(pid)))
         return
       await rm(join(this.lockPath, owners[0]), { force: true })
     }
-    await this.removeEmptyLock()
-  }
-
-  private async removeEmptyLock(): Promise<void> {
-    try {
-      await rmdir(this.lockPath)
-    }
-    catch (error) {
-      if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTEMPTY') && !hasCode(error, 'EEXIST'))
-        throw error
-    }
+    await removeEmptyLock(this.lockPath)
   }
 }
 

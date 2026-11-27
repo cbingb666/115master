@@ -7,8 +7,9 @@ import { JavDB } from '../javDB'
 
 const detailUrl = 'https://javdb.com/v/example'
 
-function detailPage(labels: string[]) {
-  const values = [
+function detailPage(
+  labels: string[],
+  values = [
     '<a href="/video_codes/TST">TST</a>-123',
     '2025-03-04',
     '160 min',
@@ -17,7 +18,8 @@ function detailPage(labels: string[]) {
     '<a href="/series/example">示例系列</a>',
     '<a href="/tags?example">示例分类</a>',
     '<a href="/actors/example">示例演员</a><a>无链接演员</a>',
-  ]
+  ],
+) {
   return `
     <div class="container">
       <strong class="current-title">示例影片</strong>
@@ -56,6 +58,32 @@ it.each([
       { name: '示例演员', face: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
       { name: '无链接演员', face: undefined },
     ],
+  })
+})
+
+it('按标签优先级和页面顺序读取链接，保留没有地址的名称', async () => {
+  const info = await new JavDB().parseInfo(detailPage(
+    ['Director', '導演', '导演', 'Maker', '片商', 'Tags', '類別'],
+    [
+      '<a href="/directors/english">英文导演</a>',
+      '<a>无链接导演</a><a href="/directors/example">示例导演</a><a href="">空链接导演</a>',
+      '<a href="/directors/simplified">简体导演</a>',
+      '<a href="/makers/example">英文片商</a>',
+      '暂无片商',
+      '<a>英文分类</a>',
+      '<a href="https://javdb.com/tags?example">示例分类</a>',
+    ],
+  ))
+
+  expect(info).toMatchObject({
+    director: [
+      { name: '无链接导演', url: undefined },
+      { name: '示例导演', url: 'https://javdb.com/directors/example' },
+      { name: '空链接导演', url: undefined },
+    ],
+    studio: undefined,
+    series: undefined,
+    category: [{ name: '示例分类', url: 'https://javdb.com/tags?example' }],
   })
 })
 

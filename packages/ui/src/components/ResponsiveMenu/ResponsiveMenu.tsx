@@ -16,6 +16,7 @@ import { Drawer } from '../Drawer/Drawer'
 import { DrawerHeader } from '../Drawer/DrawerHeader'
 import { DrawerTitle } from '../Drawer/DrawerTitle'
 import { FieldGroup } from '../FieldGroup/FieldGroup'
+import { navigateMenu } from '../menuKeyboard'
 import { Popup } from '../Popup/Popup'
 
 export interface ResponsiveMenuTrigger {
@@ -68,52 +69,8 @@ export const ResponsiveMenu = defineComponent({
       open.value = !open.value
     }
 
-    function items() {
-      if (!menu.value)
-        return []
-      return [...menu.value.querySelectorAll<HTMLElement>(itemSelector)]
-    }
-
-    function focus(delta: number) {
-      const available = items()
-
-      if (available.length === 0)
-        return
-      const index = available.indexOf(document.activeElement as HTMLElement)
-      const next = index === -1
-        ? (delta > 0 ? 0 : available.length - 1)
-        : (index + delta + available.length) % available.length
-
-      available[next]?.focus()
-    }
-
     function keydown(event: KeyboardEvent) {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        focus(1)
-        return
-      }
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        focus(-1)
-        return
-      }
-      if (event.key === 'Home') {
-        event.preventDefault()
-        items()[0]?.focus()
-        return
-      }
-      if (event.key === 'End') {
-        event.preventDefault()
-        const available = items()
-
-        available[available.length - 1]?.focus()
-        return
-      }
-      if (event.key === 'Tab') {
-        event.preventDefault()
-        focus(event.shiftKey ? -1 : 1)
-      }
+      navigateMenu({ event, root: menu.value, itemSelector })
     }
 
     function select(event: MouseEvent) {

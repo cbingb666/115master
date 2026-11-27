@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { CookieJar } from 'tough-cookie'
 import { createEncryptedSessionCodec } from './encryptedSessionCodec.ts'
+import { hasCode, isProcessAlive, removeEmptyLock } from './fileLock.ts'
 
 const lockWaitMs = 5000
 export type SessionFormat = 'plain' | 'encrypted'
@@ -35,20 +36,6 @@ export function defaultDataDir(format: SessionFormat = 'plain'): string {
 
 export function sessionSnapshotFilename(format: SessionFormat): string {
   return format === 'encrypted' ? 'cookies.enc' : 'cookies.json'
-}
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  }
-  catch (error) {
-    return !hasCode(error, 'ESRCH')
-  }
 }
 
 interface CookieSnapshot {
@@ -268,7 +255,7 @@ export class SessionStore {
       }
       finally {
         await unlink(join(this.lockPath, owner))
-        await this.removeEmptyLock()
+        await removeEmptyLock(this.lockPath)
       }
     }
     finally {
@@ -288,21 +275,11 @@ export class SessionStore {
     }
     if (owners.length === 1) {
       const pid = /^([1-9]\d*)-[\da-f-]+$/.exec(owners[0])?.[1]
-      if (!pid || isAlive(Number(pid)))
+      if (!pid || isProcessAlive(Number(pid)))
         return
       await rm(join(this.lockPath, owners[0]), { force: true })
     }
-    await this.removeEmptyLock()
-  }
-
-  private async removeEmptyLock(): Promise<void> {
-    try {
-      await rmdir(this.lockPath)
-    }
-    catch (error) {
-      if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTEMPTY') && !hasCode(error, 'EEXIST'))
-        throw error
-    }
+    await removeEmptyLock(this.lockPath)
   }
 }
 

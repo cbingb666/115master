@@ -591,6 +591,27 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
       ? entry.options as DrawerOpenOptions
       : undefined
 
+    function onOpened() {
+      entry.opened = true
+      try {
+        entry.options.onOpened?.()
+      }
+      catch (cause) {
+        report(runtime, entry, cause)
+      }
+    }
+
+    function onClosed() {
+      if (!entry.outcome || entry.done)
+        return
+      entry.done = true
+      const position = runtime.entries.indexOf(entry)
+
+      if (position !== -1)
+        runtime.entries.splice(position, 1)
+      entry.resolve(entry.outcome)
+    }
+
     if (drawer) {
       const content = present(drawer.content)
 
@@ -608,24 +629,8 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
           closeOnSwipe={top && (drawer.closeOnSwipe ?? true)}
           initialFocus={drawer.initialFocus}
           onClose={reason => cancel(runtime, entry, reason)}
-          onOpened={() => {
-            entry.opened = true
-            try {
-              drawer.onOpened?.()
-            }
-            catch (cause) {
-              report(runtime, entry, cause)
-            }
-          }}
-          onClosed={() => {
-            if (!entry.outcome || entry.done)
-              return
-            entry.done = true
-            const position = runtime.entries.indexOf(entry)
-            if (position !== -1)
-              runtime.entries.splice(position, 1)
-            entry.resolve(entry.outcome)
-          }}
+          onOpened={onOpened}
+          onClosed={onClosed}
         >
           {content ? render(runtime, entry, drawer.content) : undefined}
         </Drawer>
@@ -723,24 +728,8 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
         initialFocus={prompt ? `#${inputId}` : options.initialFocus}
         onClose={reason => cancel(runtime, entry, reason)}
         onKeydown={event => enter(runtime, entry, showConfirm, top, event)}
-        onOpened={() => {
-          entry.opened = true
-          try {
-            options.onOpened?.()
-          }
-          catch (cause) {
-            report(runtime, entry, cause)
-          }
-        }}
-        onClosed={() => {
-          if (!entry.outcome || entry.done)
-            return
-          entry.done = true
-          const position = runtime.entries.indexOf(entry)
-          if (position !== -1)
-            runtime.entries.splice(position, 1)
-          entry.resolve(entry.outcome)
-        }}
+        onOpened={onOpened}
+        onClosed={onClosed}
       >
         {{
           title: present(options.title)

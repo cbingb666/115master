@@ -1,12 +1,11 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, Empty } from '@115master/ui'
+import { Empty } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
-import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import { renderSubtitleRowContent } from './renderSubtitleRowContent'
 import SubtitleListSkeleton from './SubtitleListSkeleton'
-import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
 export interface SubtitleSettingsHandle {
@@ -37,11 +36,13 @@ export default defineComponent({
     const searching = computed(() => subtitles.loading.value || !subtitles.ready.value)
     const pending = computed(() => !!subtitles.pending.value || searching.value)
 
-    async function select(subtitle: Subtitle | null) {
+    async function select(subtitle: Subtitle) {
+      if (subtitles.pending.value?.id === subtitle.id || subtitles.current.value?.id === subtitle.id)
+        return
       if (await subtitles.change(subtitle)) {
         emit('selected')
       }
-      else if (subtitle && subtitles.unavailableReason(subtitle)) {
+      else if (subtitles.unavailableReason(subtitle)) {
         await nextTick()
         ;[...list.value?.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]') ?? []]
           .find(button => button.getAttribute('aria-label') === `查看 ${subtitle.label} 不可用原因`)
@@ -144,51 +145,32 @@ export default defineComponent({
           onFocusout={onFocusOut}
           onKeydown={onKeydown}
         >
-          {visibleItems.value.map(({ row, item }) => (
-            <li
-              key={String(row.key)}
-              ref={measure}
-              data-index={row.index}
-              aria-posinset={row.index + 1}
-              aria-setsize={subtitles.list.value.length}
-              style={{ transform: `translateY(${row.start - margin.value}px)` }}
-              class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && subtitles.current.value?.id !== item.id && 'bg-base-content/[0.03]']}
-              data-selected={subtitles.current.value?.id === item.id}
-            >
-              <SubtitleDisplay
-                label={item.label}
-                format={item.format}
-                source={item.source}
-                selected={subtitles.current.value?.id === item.id}
-                previewDisabled={!item.raw && !item.url}
-                previewType="list"
-                previewId={item.id}
-                onPreview={() => view(item)}
-                v-slots={{
-                  'meta-action': () => (
-                    (subtitles.unavailableReason(item) && (
-                      <SubtitleUnavailableWarning label={item.label} message={subtitles.unavailableReason(item)!} />
-                    ))
-                  ),
-                }}
-              />
-              {!subtitles.unavailableReason(item) && (
-                <Button
-                  size="sm"
-                  color="primary"
-                  variant="solid"
-                  class="x-player-subtitle-use shrink-0 rounded-full"
-                  aria-label={`使用 ${item.label}`}
-                  aria-pressed={subtitles.current.value?.id === item.id}
-                  aria-busy={subtitles.pending.value?.id === item.id}
-                  aria-disabled={subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id}
-                  onClick={() => subtitles.pending.value?.id !== item.id && subtitles.current.value?.id !== item.id && select(item)}
-                >
-                  {subtitles.current.value?.id === item.id ? '使用中' : '使用'}
-                </Button>
-              )}
-            </li>
-          ))}
+          {visibleItems.value.map(({ row, item }) => {
+            const selected = subtitles.current.value?.id === item.id
+            return (
+              <li
+                key={String(row.key)}
+                ref={measure}
+                data-index={row.index}
+                aria-posinset={row.index + 1}
+                aria-setsize={subtitles.list.value.length}
+                style={{ transform: `translateY(${row.start - margin.value}px)` }}
+                class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', selected ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && !selected && 'bg-base-content/[0.03]']}
+                data-selected={selected}
+              >
+                {renderSubtitleRowContent({
+                  item,
+                  selected,
+                  pending: subtitles.pending.value?.id === item.id,
+                  unavailableReason: subtitles.unavailableReason(item),
+                  previewType: 'list',
+                  previewDisabled: !item.raw && !item.url,
+                  onPreview: () => view(item),
+                  onApply: () => select(item),
+                })}
+              </li>
+            )
+          })}
         </ul>
         {subtitles.hasSubtitles.value && searching.value && (
           <SubtitleListSkeleton

@@ -2,12 +2,11 @@ import type { InputHandle } from '@115master/ui'
 import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, scrollbar } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
-import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import { renderSubtitleRowContent } from './renderSubtitleRowContent'
 import SubtitleListSkeleton from './SubtitleListSkeleton'
 import SubtitleSourceWarning from './SubtitleSourceWarning'
-import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
 export default defineComponent({
@@ -274,64 +273,46 @@ export default defineComponent({
                         onFocusout={onFocusOut}
                         onKeydown={onKeydown}
                       >
-                        {visibleItems.value.map(({ row, item }) => (
-                          <li
-                            key={String(row.key)}
-                            ref={measure}
-                            data-index={row.index}
-                            aria-posinset={row.index + 1}
-                            aria-setsize={results.value.length}
-                            style={{ transform: `translateY(${row.start - margin.value}px)` }}
-                            class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', subtitles.current.value?.id === item.id ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && subtitles.current.value?.id !== item.id && 'bg-base-content/[0.03]']}
-                            data-selected={subtitles.current.value?.id === item.id}
-                          >
-                            <SubtitleDisplay
-                              label={item.label}
-                              format={item.format}
-                              source={item.source}
-                              selected={subtitles.current.value?.id === item.id}
-                              previewType="search"
-                              previewId={item.id}
-                              onPreview={() => openPreview(item.id)}
-                              v-slots={{
-                                'meta-action': () => (
-                                  (subtitles.unavailableReason(item) && (
-                                    <SubtitleUnavailableWarning label={item.label} message={subtitles.unavailableReason(item)!} />
-                                  ))
-                                ),
-                              }}
-                            />
-                            {!subtitles.unavailableReason(item) && (
-                              <Button
-                                size="sm"
-                                color="primary"
-                                variant="solid"
-                                class="x-player-subtitle-use shrink-0 rounded-full"
-                                aria-label={`使用 ${item.label}`}
-                                data-app-search-apply={item.id}
-                                aria-pressed={subtitles.current.value?.id === item.id}
-                                aria-busy={subtitles.pending.value?.id === item.id}
-                                aria-disabled={subtitles.pending.value?.id === item.id || subtitles.current.value?.id === item.id}
-                                onClick={() => apply(item.id)}
-                              >
-                                {subtitles.current.value?.id === item.id ? '使用中' : '使用'}
-                              </Button>
-                            )}
-                            {subtitleError(item.id) && !subtitles.unavailableReason(item) && (
-                              <div class="col-span-full space-y-1 px-2 pb-2">
-                                <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">{subtitleError(item.id)}</p>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  aria-label={`重试使用 ${item.label}`}
-                                  onClick={() => retry(item.id)}
-                                >
-                                  重试使用
-                                </Button>
-                              </div>
-                            )}
-                          </li>
-                        ))}
+                        {visibleItems.value.map(({ row, item }) => {
+                          const selected = subtitles.current.value?.id === item.id
+                          const unavailableReason = subtitles.unavailableReason(item)
+                          const applyError = subtitleError(item.id)
+                          return (
+                            <li
+                              key={String(row.key)}
+                              ref={measure}
+                              data-index={row.index}
+                              aria-posinset={row.index + 1}
+                              aria-setsize={results.value.length}
+                              style={{ transform: `translateY(${row.start - margin.value}px)` }}
+                              class={['x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4', selected ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10', row.index % 2 === 1 && !selected && 'bg-base-content/[0.03]']}
+                              data-selected={selected}
+                            >
+                              {renderSubtitleRowContent({
+                                item,
+                                selected,
+                                pending: subtitles.pending.value?.id === item.id,
+                                unavailableReason,
+                                previewType: 'search',
+                                onPreview: () => openPreview(item.id),
+                                onApply: () => apply(item.id),
+                              })}
+                              {applyError && !unavailableReason && (
+                                <div class="col-span-full space-y-1 px-2 pb-2">
+                                  <p role="alert" class="text-error text-xs [overflow-wrap:anywhere]">{applyError}</p>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label={`重试使用 ${item.label}`}
+                                    onClick={() => retry(item.id)}
+                                  >
+                                    重试使用
+                                  </Button>
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
                       </ul>
                       {loading.value && <SubtitleListSkeleton label="正在搜索…" rows={2} offset={results.value.length} />}
                       <div class="divider ui-text-muted text-xs">
