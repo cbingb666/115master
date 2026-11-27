@@ -1,14 +1,44 @@
 @reference '@115master/ui/styles.css';
 
-.scrimBlur {
-  backdrop-filter: blur(26px) saturate(130%);
+/* Long-tail 3-stage progressive blur eliminates any horizontal optical seam. */
+.scrimBlurLight {
+  backdrop-filter: blur(3px) saturate(106%);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 12%,
+    rgb(0 0 0 / 0.14) 18%,
+    rgb(0 0 0 / 0.45) 24%,
+    rgb(0 0 0 / 0.8) 30%,
+    black 36%,
+    black 100%
+  );
+}
+
+.scrimBlurMid {
+  backdrop-filter: blur(9px) saturate(114%);
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
     transparent 22%,
-    rgb(0 0 0 / 0.32) 32%,
-    rgb(0 0 0 / 0.88) 44%,
-    black 56%,
+    rgb(0 0 0 / 0.12) 28%,
+    rgb(0 0 0 / 0.38) 35%,
+    rgb(0 0 0 / 0.72) 42%,
+    black 50%,
+    black 100%
+  );
+}
+
+.scrimBlurDeep {
+  backdrop-filter: blur(18px) saturate(122%);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 34%,
+    rgb(0 0 0 / 0.14) 42%,
+    rgb(0 0 0 / 0.45) 51%,
+    rgb(0 0 0 / 0.8) 60%,
+    black 70%,
     black 100%
   );
 }
@@ -17,22 +47,40 @@
   background: linear-gradient(
     to bottom,
     oklch(0% 0 0 / 0) 0%,
-    oklch(0% 0 0 / 0) 16%,
-    oklch(6% 0.006 270 / 0.14) 26%,
-    oklch(6% 0.006 270 / 0.46) 36%,
-    oklch(6% 0.006 270 / 0.66) 52%,
-    oklch(5% 0.005 270 / 0.8) 78%,
-    oklch(4% 0.005 270 / 0.86) 100%
+    oklch(5% 0.004 270 / 0.01) 8%,
+    oklch(5% 0.004 270 / 0.035) 15%,
+    oklch(5% 0.005 270 / 0.08) 21%,
+    oklch(5% 0.005 270 / 0.15) 27%,
+    oklch(5% 0.005 270 / 0.26) 33.3333%,
+    oklch(5% 0.005 270 / 0.39) 40%,
+    oklch(5% 0.005 270 / 0.53) 48%,
+    oklch(5% 0.005 270 / 0.66) 58%,
+    oklch(4% 0.005 270 / 0.76) 70%,
+    oklch(4% 0.005 270 / 0.83) 84%,
+    oklch(4% 0.005 270 / 0.88) 100%
   );
 }
 
 .content {
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+  text-shadow:
+    0 1px 4px rgb(0 0 0 / 0.62),
+    0 2px 14px rgb(0 0 0 / 0.38);
 }
 
+/* Container is h-3/4 (75%); top 1/9 (11.1111% = 8.3333vh) spans exact 3/4 -> 2/3 feather band. */
 .scroll {
-  padding-top: 44px;
-  mask-image: linear-gradient(to bottom, transparent 0px, rgb(0 0 0 / 0.35) 14px, black 44px, black 100%);
+  padding-top: 8.3333vh;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgb(0 0 0 / 0.04) 1.8%,
+    rgb(0 0 0 / 0.16) 4%,
+    rgb(0 0 0 / 0.38) 6.2%,
+    rgb(0 0 0 / 0.66) 8.4%,
+    rgb(0 0 0 / 0.89) 10.2%,
+    black 12%,
+    black 100%
+  );
 }
 
 .animate {
