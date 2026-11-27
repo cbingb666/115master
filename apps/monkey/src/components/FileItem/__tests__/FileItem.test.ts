@@ -452,6 +452,13 @@ describe('fileItem', () => {
     expect(root.querySelector('[data-ui-collection-selection-key="pick-a"]')).not.toBeNull()
   })
 
+  it('在根元素建立层叠隔离边界，防止内部覆盖层越出压住框选框', () => {
+    const root = mountItem({ viewType: 'card', selectMode: true })
+    const item = root.querySelector<HTMLElement>('[role="listitem"]')!
+
+    expect(item.classList.contains('isolate')).toBe(true)
+  })
+
   it('列表普通模式的选择框不进入 Tab 顺序', () => {
     const root = mountItem()
     const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!

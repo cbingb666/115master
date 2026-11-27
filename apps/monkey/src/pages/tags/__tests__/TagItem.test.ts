@@ -47,4 +47,11 @@ describe('tagItem', () => {
 
     expect(checkbox.tabIndex).toBe(0)
   })
+
+  it('在根元素建立层叠隔离边界，防止选择框越出压住框选框', () => {
+    const root = mountItem({ selectMode: true })
+    const item = root.querySelector<HTMLElement>('li')!
+
+    expect(item.classList.contains('isolate')).toBe(true)
+  })
 })

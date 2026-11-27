@@ -181,4 +181,21 @@ LayeringScale.test('proves Token utility pairs and semantic stacking order', asy
 
   await expect(progress.token).toBeLessThan(menu.token)
   await expect(watermark.token).toBeGreaterThan(dnd.token)
+
+  const marquee = document.createElement('div')
+  marquee.className = 'ui-collection-selection-box'
+  scale.appendChild(marquee)
+  try {
+    const marqueeZ = Number(getComputedStyle(marquee).zIndex)
+    const raised = records.find(record => record.layer.id === 'raised')!
+    const cover = records.find(record => record.layer.id === 'cover')!
+    const elevated = records.find(record => record.layer.id === 'elevated')!
+
+    await expect(marqueeZ).toBe(cover.token)
+    await expect(marqueeZ).toBeGreaterThan(raised.token)
+    await expect(marqueeZ).toBeLessThan(elevated.token)
+  }
+  finally {
+    marquee.remove()
+  }
 })

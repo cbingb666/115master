@@ -1,7 +1,7 @@
 @layer components {
   .ui-collection-selection-box {
     position: absolute;
-    z-index: var(--ui-z-raised);
+    z-index: var(--ui-z-cover);
     display: none;
     box-sizing: border-box;
     contain: layout style;

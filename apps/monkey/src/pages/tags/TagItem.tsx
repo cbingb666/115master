@@ -58,7 +58,7 @@ const TagItem = defineComponent({
               even:bg-base-content/[0.03]
               dark:even:bg-base-content/5
               dark:hover:bg-base-content/10
-              relative flex min-h-14 min-w-0 cursor-pointer items-center
+              relative isolate flex min-h-14 min-w-0 cursor-pointer items-center
               overflow-x-clip rounded-xs
               px-(--main-content-gutter) transition ease-[var(--ui-ease-standard)] [contain-intrinsic-block-size:auto_3.5rem] [content-visibility:auto]
               data-[checked=true]:bg-linear-to-br
