@@ -157,6 +157,18 @@
   }
 }
 
+@keyframes app-bg-task-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}
+
 @utility app-bg-task-indeterminate {
   animation: app-bg-task-indeterminate 1.4s var(--ui-ease-standard) infinite;
 
@@ -164,6 +176,65 @@
     width: 100%;
     transform: none;
     animation: app-bg-task-pulse-reduced 2.4s var(--ui-ease-standard) infinite;
+  }
+}
+
+@utility app-bg-task-dot-pulse {
+  animation: app-bg-task-dot-pulse 1.5s var(--ui-ease-standard) infinite;
+
+  @variant motion-reduce {
+    transform: none;
+    animation: app-bg-task-pulse-reduced 2.4s var(--ui-ease-standard) infinite;
+  }
+}
+
+.app-bg-task-surface {
+  transition:
+    width 240ms var(--ui-ease-move),
+    height 240ms var(--ui-ease-move),
+    border-radius 240ms var(--ui-ease-move);
+}
+
+.app-bg-task-tray-enter-active {
+  transition:
+    transform 220ms var(--ui-ease-enter),
+    opacity 200ms var(--ui-ease-enter);
+}
+
+.app-bg-task-tray-enter-from,
+.app-bg-task-tray-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+}
+
+.app-bg-task-tray-leave-active {
+  pointer-events: none;
+  transition:
+    transform 160ms var(--ui-ease-exit),
+    opacity 160ms var(--ui-ease-exit);
+}
+
+.app-bg-task-content-enter-active {
+  transition: opacity 200ms var(--ui-ease-enter);
+}
+
+.app-bg-task-content-enter-from,
+.app-bg-task-content-leave-to {
+  opacity: 0;
+}
+
+.app-bg-task-content-leave-active {
+  pointer-events: none;
+  transition: opacity 140ms var(--ui-ease-exit);
+}
+
+@variant motion-reduce {
+  .app-bg-task-surface,
+  .app-bg-task-tray-enter-active,
+  .app-bg-task-tray-leave-active,
+  .app-bg-task-content-enter-active,
+  .app-bg-task-content-leave-active {
+    transition: none;
   }
 }
 

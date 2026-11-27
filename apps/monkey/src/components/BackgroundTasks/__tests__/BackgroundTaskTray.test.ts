@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('backgroundTaskTray', () => {
-  it('空闲时不渲染任何节点，有可见任务时显现并渲染 4 种进度形态', async () => {
+  it('默认收起仅展示呼吸圆点与正在xxx，展开后固定标题「后台任务」并共用单条进度条', async () => {
     const store = createBackgroundTaskStore()
     const { host } = await mountTray(store)
     expect(host.querySelector('[data-background-task-tray]')).toBeNull()
@@ -92,6 +92,13 @@ describe('backgroundTaskTray', () => {
       title: '移动「电影.mp4」',
       initialProgress: { type: 'percent', percent: 68 },
     })
+    await nextTick()
+
+    const tray = host.querySelector<HTMLElement>('[data-background-task-tray]')!
+    expect(tray.getAttribute('data-tray-mode')).toBe('collapsed')
+    expect(host.querySelector('[data-tray-dot="running"]')).not.toBeNull()
+    expect(host.querySelector('[data-tray-pill-label]')?.textContent).toBe('正在移动文件')
+
     store.create({
       kind: 'tag',
       title: '添加标签「待看」',
@@ -107,15 +114,19 @@ describe('backgroundTaskTray', () => {
       title: '删除 5 项',
       initialProgress: { type: 'indeterminate' },
     })
-
     await nextTick()
-    expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
-    expect(host.querySelector('[data-tray-summary]')?.textContent).toBe('4 项进行中')
-    expect(host.querySelector(`[data-background-task-row="${percentTask.id}"] [data-task-metric]`)?.textContent).toBe('68%')
+    expect(host.querySelector('[data-tray-pill-label]')?.textContent).toBe('正在处理 4 项任务')
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
+    await nextTick()
+
+    expect(tray.getAttribute('data-tray-mode')).toBe('expanded')
+    expect(host.querySelector('[data-tray-title]')?.textContent).toBe('后台任务')
+    expect(host.querySelectorAll('[data-tray-progress]')).toHaveLength(1)
+    expect(host.querySelector(`[data-background-task-row="${percentTask.id}"]`)?.textContent).toContain('68%')
     expect(host.textContent).toContain('3/10')
     expect(host.textContent).toContain('2/2')
-    expect(host.querySelectorAll('[data-task-step="done"]')).toHaveLength(1)
-    expect(host.querySelectorAll('[data-task-step="current"]')).toHaveLength(1)
+    expect(host.textContent).toContain('删除原文件夹')
     expect(host.textContent).toContain('已耗时 0s')
 
     vi.advanceTimersByTime(3000)
@@ -141,7 +152,13 @@ describe('backgroundTaskTray', () => {
     })
 
     await nextTick()
-    expect(host.querySelector('[data-tray-summary]')?.textContent).toBe('1 项需处理')
+    expect(host.querySelector('[data-tray-pill-label]')?.textContent).toBe('后台任务失败')
+    expect(host.querySelector('[data-tray-dot="failed"]')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-tray-title]')?.textContent).toBe('后台任务')
+    expect(host.querySelector('[data-tray-progress]')).toBeNull()
 
     const retryBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === '重试')!
     retryBtn.click()
@@ -160,45 +177,46 @@ describe('backgroundTaskTray', () => {
     await nextTick()
     expect(host.querySelector('[data-background-task-tray]')?.getAttribute('data-tray-mode')).toBe('collapsed')
 
-    const expandBtn = host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!
-    expandBtn.click()
+    host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
     await nextTick()
     expect(host.querySelector('[data-background-task-tray]')?.getAttribute('data-tray-mode')).toBe('expanded')
 
-    const clearBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === '清理已完成')!
+    const clearBtn = [...host.querySelectorAll('button')].find(btn => btn.textContent?.trim() === '清理')!
     clearBtn.click()
+    await nextTick()
+    vi.advanceTimersByTime(300)
     await nextTick()
     expect(host.querySelector('[data-background-task-tray]')).toBeNull()
   })
 
-  it('上传或离线抽屉打开时自动避让，视频页贴近右侧定位', async () => {
+  it('桌面端贴最右下角定位，上传或离线抽屉打开时自动避让，视频页避开控制条', async () => {
     const store = createBackgroundTaskStore()
     store.create({ kind: 'move', title: '移动任务' })
     const { host, router } = await mountTray(store, '/drive/0')
     await nextTick()
 
-    const tray = host.querySelector<HTMLElement>('[data-background-task-tray]')!
-    expect(tray.className).toContain('+4.25rem')
-    expect(tray.style.display).toBe('')
+    const trayHost = host.querySelector<HTMLElement>('[data-background-task-host]')!
+    expect(trayHost.className).toContain('right-[max(1rem,env(safe-area-inset-right))]')
+    expect(trayHost.className).toContain('bottom-[max(1rem,env(safe-area-inset-bottom))]')
+    expect(trayHost.style.display).toBe('')
 
     uploadOpen.value = true
     await nextTick()
-    expect(tray.style.display).toBe('none')
+    expect(trayHost.style.display).toBe('none')
 
     uploadOpen.value = false
     offlineTasksOpen.value = true
     await nextTick()
-    expect(tray.style.display).toBe('none')
+    expect(trayHost.style.display).toBe('none')
 
     offlineTasksOpen.value = false
     await router.push('/video/abc')
     await nextTick()
-    expect(tray.style.display).toBe('')
-    expect(tray.className).not.toContain('+4.25rem')
-    expect(tray.className).toContain('bottom-[calc(5.5rem+env(safe-area-inset-bottom))]')
+    expect(trayHost.style.display).toBe('')
+    expect(trayHost.className).toContain('bottom-[calc(4.5rem+env(safe-area-inset-bottom))]')
   })
 
-  it('紧凑屏展示悬浮胶囊，点击打开底部抽屉', async () => {
+  it('紧凑屏展示极简呼吸圆点胶囊，点击打开底部抽屉', async () => {
     media.compact = true
     const store = createBackgroundTaskStore()
     store.create({ kind: 'move', title: '移动「视频.mp4」', initialProgress: { type: 'percent', percent: 45 } })
@@ -208,7 +226,7 @@ describe('backgroundTaskTray', () => {
     const tray = host.querySelector<HTMLElement>('[data-background-task-tray]')!
     expect(tray.getAttribute('data-tray-mode')).toBe('compact')
     const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="查看后台任务"]')!
-    expect(trigger.textContent).toContain('45%')
+    expect(trigger.textContent?.trim()).toBe('正在移动文件')
     trigger.click()
     await nextTick()
     expect(trigger.getAttribute('aria-expanded')).toBe('true')

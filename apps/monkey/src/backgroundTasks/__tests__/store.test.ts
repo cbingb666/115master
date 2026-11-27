@@ -164,7 +164,8 @@ describe('createBackgroundTaskStore', () => {
 
   it('cancelled 态默认 2500ms 自动移除，且 clearFinished/dismiss 重置展开态', () => {
     const store = createBackgroundTaskStore()
-    store.expanded.value = false
+    expect(store.expanded.value).toBe(false)
+    store.expanded.value = true
 
     const running = store.create({ kind: 'move', title: '运行中' })
     const cancelled = store.create({ kind: 'move', title: '已取消任务' })
@@ -181,7 +182,7 @@ describe('createBackgroundTaskStore', () => {
     running.fail('失败')
     store.clearFinished()
     expect(store.visibleTasks.value).toHaveLength(0)
-    expect(store.expanded.value).toBe(true)
+    expect(store.expanded.value).toBe(false)
   })
 
   it('run 捕获未处理异常并按需挂载重试回调或继续抛出', async () => {

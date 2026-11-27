@@ -1,6 +1,7 @@
 import { Button, Drawer, DrawerHeader, DrawerTitle, Pill } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, ref, useId, watch } from 'vue'
+import { backgroundTasks } from '@/backgroundTasks'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
 import { offlineActiveCount, offlineTasksOpen, openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import UploadButton from '@/components/Uploads/UploadButton'
@@ -13,6 +14,7 @@ export default defineComponent({
   setup() {
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const activeCount = computed(() => offlineActiveCount.value + summarize(uploads.tasks.value).pending)
+    const hiddenByBackgroundTray = computed(() => !compact.value && backgroundTasks.visibleTasks.value.length > 0 && backgroundTasks.expanded.value)
     const pickerId = useId()
     const picking = ref(false)
     let selected: 'offline' | 'upload' | undefined
@@ -44,7 +46,7 @@ export default defineComponent({
 
     return () => (
       <div
-        v-show={!uploads.open.value && !offlineTasksOpen.value}
+        v-show={!uploads.open.value && !offlineTasksOpen.value && !hiddenByBackgroundTray.value}
         class="ui-z-fab app-compact:bottom-[calc(9rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(6rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3"
       >
         {compact.value

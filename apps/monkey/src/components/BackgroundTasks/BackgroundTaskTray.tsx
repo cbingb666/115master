@@ -1,8 +1,8 @@
 import type { PropType } from 'vue'
-import type { BackgroundTaskItem, BackgroundTaskStore } from '@/backgroundTasks'
+import type { BackgroundTaskItem, BackgroundTaskKind, BackgroundTaskStore } from '@/backgroundTasks'
 import { Button, Drawer, DrawerHeader, DrawerTitle, Pill, scrollbar } from '@115master/ui'
 import { useEventListener, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, hasInjectionContext, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineComponent, hasInjectionContext, inject, onBeforeUnmount, ref, shallowRef, Transition, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { backgroundTasks } from '@/backgroundTasks'
 import { offlineTasksOpen } from '@/components/OfflineTasks/runtime'
@@ -10,24 +10,36 @@ import { I, Icon } from '@/icons'
 import { uploads } from '@/uploads/runtime'
 import BackgroundTaskRow from './BackgroundTaskRow'
 
-function singleTaskIndicator(task: BackgroundTaskItem): string {
-  const { state } = task
-  if (state.status === 'running') {
-    if (state.progress.type === 'percent')
-      return `${Math.round(state.progress.percent)}%`
-    if (state.progress.type === 'count')
-      return `${state.progress.completed}/${state.progress.total}`
-    if (state.progress.type === 'steps')
-      return `${Math.min(state.progress.steps.length, state.progress.current + 1)}/${Math.max(1, state.progress.steps.length)}`
-    return '进行中'
+const RUNNING_KIND_LABELS: Record<BackgroundTaskKind, string> = {
+  move: '正在移动文件',
+  improve: '正在提到上级',
+  delete: '正在删除文件',
+  tag: '正在添加标签',
+  extract: '正在解压文件',
+  custom: '正在处理任务',
+}
+
+function formatCollapsedLabel(list: readonly BackgroundTaskItem[]): string {
+  const running = list.filter(task => task.state.status === 'running')
+  if (running.length === 1) {
+    const first = running[0]!
+    if (first.kind === 'custom' && first.title.trim())
+      return first.title.startsWith('正在') ? first.title : `正在${first.title}`
+    return RUNNING_KIND_LABELS[first.kind]
   }
-  if (state.status === 'succeeded')
-    return '已完成'
-  if (state.status === 'partial')
-    return '部分完成'
-  if (state.status === 'failed')
-    return '失败'
-  return '已取消'
+  if (running.length > 1) {
+    const firstKind = running[0]!.kind
+    if (running.every(task => task.kind === firstKind))
+      return RUNNING_KIND_LABELS[firstKind]
+    return `正在处理 ${running.length} 项任务`
+  }
+  if (list.some(task => task.state.status === 'failed'))
+    return '后台任务失败'
+  if (list.some(task => task.state.status === 'partial'))
+    return '部分任务未完成'
+  if (list.some(task => task.state.status === 'succeeded'))
+    return '后台任务已完成'
+  return '后台任务已取消'
 }
 
 export default defineComponent({
@@ -45,6 +57,9 @@ export default defineComponent({
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const drawerOpen = ref(false)
     const now = ref(Date.now())
+    const contentRef = shallowRef<HTMLElement>()
+    const surfaceSize = shallowRef<{ width: number, height: number }>()
+    let observer: ResizeObserver | undefined
     let ticker: ReturnType<typeof setInterval> | undefined
 
     const store = computed(() => props.store)
@@ -53,55 +68,53 @@ export default defineComponent({
     const hiddenByDrawer = computed(() => uploads.open.value || offlineTasksOpen.value)
     const isVideo = computed(() => route?.name === 'video')
 
-    const counts = computed(() => {
-      let running = 0
-      let attention = 0
-      let finished = 0
-      for (const task of visibleTasks.value) {
-        if (task.state.status === 'running') {
-          running += 1
-        }
-        else {
-          finished += 1
-          if (task.state.status === 'failed' || task.state.status === 'partial')
-            attention += 1
-        }
-      }
-      return { running, attention, finished }
-    })
-
-    const headerSummary = computed(() => {
+    const statusTone = computed((): 'running' | 'failed' | 'partial' | 'succeeded' | 'neutral' => {
       const list = visibleTasks.value
-      if (list.length === 0)
-        return ''
-      if (list.length === 1)
-        return list[0]!.title
-      const parts: string[] = []
-      if (counts.value.running > 0)
-        parts.push(`${counts.value.running} 项进行中`)
-      if (counts.value.attention > 0)
-        parts.push(`${counts.value.attention} 项需处理`)
-      if (parts.length === 0)
-        parts.push(`${list.length} 项已完成`)
-      return parts.join(' · ')
+      if (list.some(task => task.state.status === 'running'))
+        return 'running'
+      if (list.some(task => task.state.status === 'failed'))
+        return 'failed'
+      if (list.some(task => task.state.status === 'partial'))
+        return 'partial'
+      if (list.some(task => task.state.status === 'succeeded'))
+        return 'succeeded'
+      return 'neutral'
     })
 
-    const singleIndicator = computed(() => {
-      if (visibleTasks.value.length !== 1)
-        return ''
-      return singleTaskIndicator(visibleTasks.value[0]!)
-    })
+    const hasFinished = computed(() =>
+      visibleTasks.value.some(task => task.state.status !== 'running'),
+    )
 
-    const compactLabel = computed(() => {
-      const list = visibleTasks.value
-      if (list.length === 0)
-        return ''
-      if (list.length === 1) {
-        const indicator = singleIndicator.value
-        return indicator ? `${list[0]!.title} · ${indicator}` : list[0]!.title
+    const collapsedLabel = computed(() => formatCollapsedLabel(visibleTasks.value))
+
+    const surfaceStyle = computed(() => {
+      if (!surfaceSize.value || surfaceSize.value.width <= 0 || surfaceSize.value.height <= 0)
+        return undefined
+      return {
+        width: `${surfaceSize.value.width}px`,
+        height: `${surfaceSize.value.height}px`,
       }
-      return headerSummary.value
     })
+
+    watch(contentRef, (element) => {
+      observer?.disconnect()
+      observer = undefined
+
+      if (!element || typeof ResizeObserver === 'undefined') {
+        surfaceSize.value = undefined
+        return
+      }
+
+      const measure = () => {
+        const width = element.offsetWidth
+        const height = element.offsetHeight
+        if (width > 0 && height > 0)
+          surfaceSize.value = { width, height }
+      }
+      measure()
+      observer = new ResizeObserver(measure)
+      observer.observe(element)
+    }, { flush: 'post' })
 
     function stopTicker() {
       if (ticker !== undefined) {
@@ -123,8 +136,10 @@ export default defineComponent({
     watch(
       () => visibleTasks.value.length,
       (len) => {
-        if (len === 0)
+        if (len === 0) {
           drawerOpen.value = false
+          surfaceSize.value = undefined
+        }
       },
     )
 
@@ -142,58 +157,59 @@ export default defineComponent({
 
     onBeforeUnmount(() => {
       stopTicker()
+      observer?.disconnect()
     })
 
-    function renderLeadingStatus() {
-      if (counts.value.running > 0) {
-        return (
-          <span
-            class="loading loading-spinner loading-xs text-primary shrink-0"
-            aria-hidden="true"
-            data-tray-spinner=""
-          />
-        )
-      }
-      if (counts.value.attention > 0) {
-        return (
-          <Icon
-            name={I.STATUS_ERROR}
-            size="sm"
-            class="text-error shrink-0"
-            aria-hidden="true"
-          />
-        )
-      }
+    function renderBreathDot() {
+      const toneClass = statusTone.value === 'running'
+        ? 'bg-primary app-bg-task-dot-pulse'
+        : statusTone.value === 'failed'
+          ? 'bg-error'
+          : statusTone.value === 'partial'
+            ? 'bg-warning'
+            : statusTone.value === 'succeeded'
+              ? 'bg-success'
+              : 'bg-base-content/40'
+
       return (
-        <Icon
-          name={I.CHECK}
-          size="sm"
-          class="text-success shrink-0"
+        <span
+          class={['size-2 shrink-0 rounded-full', toneClass]}
           aria-hidden="true"
+          data-tray-dot={statusTone.value}
         />
+      )
+    }
+
+    function renderUnifiedProgressBar() {
+      return (
+        <div class="bg-base-content/8 relative h-0.5 w-full overflow-hidden">
+          {hasRunning.value && (
+            <div
+              class="bg-primary app-bg-task-indeterminate h-full w-2/5 rounded-full"
+              data-tray-progress=""
+            />
+          )}
+        </div>
       )
     }
 
     return () => {
       const list = visibleTasks.value
-      if (list.length === 0)
-        return null
-
-      const positionClass = compact.value
-        ? (isVideo.value
-            ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))]'
-            : 'ui-z-fab fixed right-[calc(max(1rem,env(safe-area-inset-right))+4.25rem)] bottom-[calc(9rem+env(safe-area-inset-bottom))]')
-        : (isVideo.value
-            ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))]'
-            : 'ui-z-fab fixed right-[calc(max(1rem,env(safe-area-inset-right))+4.25rem)] bottom-[calc(6rem+env(safe-area-inset-bottom))]')
 
       if (compact.value) {
+        if (list.length === 0)
+          return null
+
+        const compactPositionClass = isVideo.value
+          ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+          : 'ui-z-fab fixed right-[calc(max(1rem,env(safe-area-inset-right))+4.25rem)] bottom-[calc(9rem+env(safe-area-inset-bottom))]'
+
         return (
           <div
             v-show={!hiddenByDrawer.value}
-            class={positionClass}
+            class={compactPositionClass}
             role="region"
-            aria-label="后台任务进度"
+            aria-label="后台任务"
             data-background-task-tray=""
             data-tray-mode="compact"
           >
@@ -207,9 +223,9 @@ export default defineComponent({
                 aria-label="查看后台任务"
                 onClick={() => drawerOpen.value = true}
               >
-                {renderLeadingStatus()}
-                <span class="truncate text-xs font-medium" aria-live="polite">
-                  {compactLabel.value}
+                {renderBreathDot()}
+                <span class="truncate text-xs font-medium" aria-live="polite" data-tray-pill-label="">
+                  {collapsedLabel.value}
                 </span>
               </Button>
             </Pill>
@@ -225,22 +241,25 @@ export default defineComponent({
                 <DrawerHeader>
                   <div class="flex w-full items-center justify-between gap-2">
                     <DrawerTitle>后台任务</DrawerTitle>
-                    {counts.value.finished > 0 && (
+                    {hasFinished.value && (
                       <Button
                         variant="ghost"
                         size="xs"
+                        class="sm:rounded-lg"
                         onClick={() => store.value.clearFinished()}
                       >
-                        清理已完成
+                        清理
                       </Button>
                     )}
                   </div>
                 </DrawerHeader>
-                <div class={['flex flex-col gap-2 overflow-y-auto px-4 pt-1', scrollbar('xs')]}>
-                  {list.map(task => (
+                {renderUnifiedProgressBar()}
+                <div class={['flex flex-col overflow-y-auto px-4 [--task-panel-gutter:1rem]', scrollbar('xs')]}>
+                  {list.map((task, index) => (
                     <BackgroundTaskRow
                       key={task.id}
                       task={task}
+                      stripe={index % 2 === 0 ? 'odd' : 'even'}
                       now={now.value}
                       onDismiss={id => store.value.dismiss(id)}
                     />
@@ -253,88 +272,110 @@ export default defineComponent({
       }
 
       const isExpanded = store.value.expanded.value
+      const desktopPositionClass = isVideo.value
+        ? 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
+        : 'ui-z-fab fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))]'
 
       return (
         <div
           v-show={!hiddenByDrawer.value}
-          class={positionClass}
-          role="region"
-          aria-label="后台任务进度"
-          data-background-task-tray=""
-          data-tray-mode={isExpanded ? 'expanded' : 'collapsed'}
+          class={['pointer-events-none', desktopPositionClass]}
+          data-background-task-host=""
         >
-          {isExpanded
-            ? (
-                <section class="ui-surface-floating rounded-box w-84 max-w-[calc(100vw-6rem)] overflow-hidden">
-                  <header class="border-base-content/8 flex items-center justify-between gap-2 border-b px-3.5 py-2.5">
-                    <div class="flex min-w-0 items-center gap-2">
-                      {renderLeadingStatus()}
-                      <span class="text-base-content truncate text-xs font-semibold" aria-live="polite" data-tray-summary="">
-                        {headerSummary.value}
-                      </span>
-                      {singleIndicator.value && (
-                        <span class="ui-text-muted shrink-0 text-xs tabular-nums">
-                          {singleIndicator.value}
-                        </span>
-                      )}
-                    </div>
-                    <div class="flex shrink-0 items-center gap-1">
-                      {counts.value.finished > 0 && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => store.value.clearFinished()}
-                        >
-                          清理已完成
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        shape="circle"
-                        aria-expanded="true"
-                        aria-label="收起后台任务"
-                        onClick={() => store.value.expanded.value = false}
-                      >
-                        <Icon name={I.EXPAND} size="xs" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </header>
-                  <div class={['flex max-h-80 flex-col gap-2 overflow-y-auto p-2.5', scrollbar('xs')]}>
-                    {list.map(task => (
-                      <BackgroundTaskRow
-                        key={task.id}
-                        task={task}
-                        now={now.value}
-                        onDismiss={id => store.value.dismiss(id)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )
-            : (
-                <Pill as="div" variant="floating" size="md" class="inline-flex max-w-80 p-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="h-10 max-w-full gap-2 rounded-full px-3.5"
-                    aria-expanded="false"
-                    aria-label="展开后台任务"
-                    onClick={() => store.value.expanded.value = true}
-                  >
-                    {renderLeadingStatus()}
-                    <span class="truncate text-xs font-medium" aria-live="polite" data-tray-summary="">
-                      {headerSummary.value}
-                    </span>
-                    {singleIndicator.value && (
-                      <span class="ui-text-muted shrink-0 text-xs tabular-nums">
-                        {singleIndicator.value}
-                      </span>
-                    )}
-                    <Icon name={I.EXPAND} size="xs" class="shrink-0 rotate-180" aria-hidden="true" />
-                  </Button>
-                </Pill>
-              )}
+          <Transition name="app-bg-task-tray">
+            {list.length > 0 && (
+              <div
+                role="region"
+                aria-label="后台任务"
+                class="pointer-events-auto"
+                data-background-task-tray=""
+                data-tray-mode={isExpanded ? 'expanded' : 'collapsed'}
+              >
+                <div
+                  class={[
+                    'ui-surface-floating app-bg-task-surface box-content grid min-h-0 grid-cols-1 place-items-end overflow-hidden',
+                    isExpanded ? 'rounded-2xl' : 'rounded-[1.25rem]',
+                  ]}
+                  style={surfaceStyle.value}
+                  data-tray-surface=""
+                >
+                  <Transition name="app-bg-task-content">
+                    {isExpanded
+                      ? (
+                          <section
+                            key="expanded"
+                            ref={contentRef}
+                            class="col-start-1 row-start-1 w-80 max-w-[calc(100vw-2rem)]"
+                          >
+                            <header class="flex h-11 items-center justify-between gap-2 px-3.5">
+                              <div class="flex min-w-0 items-center gap-2">
+                                {renderBreathDot()}
+                                <span class="text-base-content truncate text-sm font-semibold" data-tray-title="">
+                                  后台任务
+                                </span>
+                              </div>
+                              <div class="flex shrink-0 items-center gap-1">
+                                {hasFinished.value && (
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    class="sm:rounded-lg"
+                                    onClick={() => store.value.clearFinished()}
+                                  >
+                                    清理
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  shape="circle"
+                                  aria-expanded="true"
+                                  aria-label="收起后台任务"
+                                  onClick={() => store.value.expanded.value = false}
+                                >
+                                  <Icon name={I.EXPAND} size="xs" aria-hidden="true" />
+                                </Button>
+                              </div>
+                            </header>
+                            {renderUnifiedProgressBar()}
+                            <div class={['flex max-h-72 flex-col overflow-y-auto px-3.5 [--task-panel-gutter:0.875rem]', scrollbar('xs')]}>
+                              {list.map((task, index) => (
+                                <BackgroundTaskRow
+                                  key={task.id}
+                                  task={task}
+                                  stripe={index % 2 === 0 ? 'odd' : 'even'}
+                                  now={now.value}
+                                  onDismiss={id => store.value.dismiss(id)}
+                                />
+                              ))}
+                            </div>
+                          </section>
+                        )
+                      : (
+                          <div
+                            key="collapsed"
+                            ref={contentRef}
+                            class="col-start-1 row-start-1 w-max max-w-64"
+                          >
+                            <button
+                              type="button"
+                              class="text-base-content focus-visible:outline-primary flex h-10 max-w-full cursor-pointer items-center gap-2.5 rounded-full px-3.5 text-left whitespace-nowrap transition-colors hover:bg-(--ui-state-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:bg-(--ui-state-pressed)"
+                              aria-expanded="false"
+                              aria-label="展开后台任务"
+                              onClick={() => store.value.expanded.value = true}
+                            >
+                              {renderBreathDot()}
+                              <span class="truncate text-xs font-medium" aria-live="polite" data-tray-pill-label="">
+                                {collapsedLabel.value}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                  </Transition>
+                </div>
+              </div>
+            )}
+          </Transition>
         </div>
       )
     }

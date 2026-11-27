@@ -70,7 +70,7 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   const defaultCancelledDismissMs = Math.max(0, options.defaultCancelledDismissMs ?? DEFAULT_CANCELLED_DISMISS_MS)
 
   const items = shallowRef<BackgroundTaskItem[]>([])
-  const expanded = ref(true)
+  const expanded = ref(false)
   const delayTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
   let seq = 0
@@ -101,7 +101,7 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
 
   function resetExpandedIfEmpty() {
     if (visibleTasks.value.length === 0)
-      expanded.value = true
+      expanded.value = false
   }
 
   function updateTask(id: string, updater: (task: BackgroundTaskItem) => BackgroundTaskItem | null): boolean {
@@ -350,7 +350,7 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
     delayTimers.clear()
     dismissTimers.clear()
     items.value = []
-    expanded.value = true
+    expanded.value = false
   }
 
   return {
