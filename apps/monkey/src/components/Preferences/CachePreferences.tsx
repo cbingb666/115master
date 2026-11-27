@@ -12,7 +12,7 @@ type Stats = Awaited<ReturnType<typeof getCacheGroupStats>>
 interface GroupState { stats?: Stats, error?: boolean }
 
 function size(bytes: number) {
-  return bytes === 0 ? '0 B' : format.fileSize(bytes)
+  return bytes === 0 ? '0 KB' : format.fileSize(bytes)
 }
 
 const CachePreferences = defineComponent({

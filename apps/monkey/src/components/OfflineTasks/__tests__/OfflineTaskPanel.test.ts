@@ -145,7 +145,7 @@ it.each([
     displayPercent: 35,
     rate: 0,
     value: 35,
-    speed: '0 B/s',
+    speed: '0 KB/s',
   },
   {
     scenario: 'zero display progress',

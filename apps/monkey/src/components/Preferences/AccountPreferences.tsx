@@ -150,7 +150,7 @@ const AccountPreferences = defineComponent({
                         <div key={label} class="min-w-0 text-center first:text-left last:text-right">
                           <dt class="ui-text-muted text-xs">{label}</dt>
                           <dd class="text-base-content mt-1 text-sm [overflow-wrap:anywhere] tabular-nums">
-                            {value.size === 0 ? '0 B' : (typeof value.size_format === 'string' && value.size_format.trim()) || format.fileSize(value.size)}
+                            {value.size === 0 ? '0 KB' : (typeof value.size_format === 'string' && value.size_format.trim()) || format.fileSize(value.size)}
                           </dd>
                         </div>
                       ))}

@@ -73,7 +73,7 @@ it('加载、刷新并在统计失败时单独重试', async () => {
   expect(root.textContent).toContain('正在统计')
   await settle()
   expect(root.textContent).toContain('统计失败')
-  expect(root.textContent).toContain('0 B')
+  expect(root.textContent).toContain('0 KB')
   button(root, '重试图片与封面统计').click()
   await settle()
   expect(mocks.one).toHaveBeenCalledWith('images', expect.any(AbortSignal))

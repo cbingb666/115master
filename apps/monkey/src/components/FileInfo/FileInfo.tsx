@@ -53,7 +53,7 @@ const FileInfo = defineComponent({
       const data = props.state.data
       const bytes = data?.file_size
       if (bytes !== undefined && String(bytes).trim() && Number.isFinite(Number(bytes)) && Number(bytes) >= 0)
-        return Number(bytes) === 0 ? '0 B（0 字节）' : `${format.fileSize(Number(bytes))}（${bytes} 字节）`
+        return Number(bytes) === 0 ? '0 KB（0 字节）' : `${format.fileSize(Number(bytes))}（${bytes} 字节）`
       return data?.size || undefined
     })
 

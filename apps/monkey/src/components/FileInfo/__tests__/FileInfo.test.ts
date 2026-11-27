@@ -31,7 +31,7 @@ it('shows exact zero bytes, authoritative names and parent paths without inventi
     paths: [{ file_id: '0', file_name: '根目录' }, { file_id: '2', file_name: '旅行' }],
   } } })
   expect(host.textContent).toContain('最新.txt')
-  expect(host.textContent).toContain('0 B')
+  expect(host.textContent).toContain('0 KB（0 字节）')
   expect(host.textContent).toContain('/旅行')
   expect(host.textContent).toContain('未知')
   host.querySelector<HTMLButtonElement>('[aria-label="复制完整路径"]')!.click()

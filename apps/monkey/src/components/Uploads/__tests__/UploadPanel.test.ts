@@ -566,7 +566,7 @@ it('renders batch status badges, telemetry, and expanded sub-file rows consisten
   expect(subItems).toHaveLength(1)
   expect(subItems[0].querySelector('[data-task-status-tone="primary"]')?.textContent?.trim()).toBe('上传中')
   expect(subItems[0].textContent).toContain('50%')
-  expect(subItems[0].textContent).toContain('100 B / 200 B')
+  expect(subItems[0].textContent).toContain('0.1 KB / 0.2 KB')
 })
 
 it('uses neutral progress tone for paused uploads and primary progress tone for active uploads', async () => {
@@ -591,12 +591,12 @@ it('uses neutral progress tone for paused uploads and primary progress tone for 
   const activeBar = host.querySelector<HTMLProgressElement>('progress[aria-label="上传中 进行中.bin"]')!
   expect(activeBar.classList.contains('progress-primary')).toBe(true)
   expect(host.textContent).toContain('50%')
-  expect(host.textContent).toContain('500 B / 1000 B')
+  expect(host.textContent).toContain('0.49 KB / 0.98 KB')
   expect(host.textContent).toContain('2 KB/s')
 
   const pausedBar = host.querySelector<HTMLProgressElement>('progress[aria-label="已暂停 已暂停.bin"]')!
   expect(pausedBar.classList.contains('progress-primary')).toBe(false)
   expect(pausedBar.classList.contains('text-base-content/35')).toBe(true)
   expect(host.textContent).toContain('40%')
-  expect(host.textContent).toContain('400 B / 1000 B')
+  expect(host.textContent).toContain('0.39 KB / 0.98 KB')
 })

@@ -231,10 +231,10 @@ it('账号页不再显示云下载额度', () => {
   expect(root.querySelector('[aria-label="云下载配额"]')).toBeNull()
 })
 
-it('容量为零时明确显示 0 B', () => {
+it('容量为零时明确显示 0 KB', () => {
   mocks.space.state!.data!.space_info!.all_use = { size: 0, size_format: '0 B' }
   const root = mount()
-  expect(definition(section(root, '网盘容量'), /^已用(?:容量)?$/)).toBe('0 B')
+  expect(definition(section(root, '网盘容量'), /^已用(?:容量)?$/)).toBe('0 KB')
 })
 
 it.each(['未返回', '加载中', '请求失败', '接口未成功', '成功但缺少字段'] as const)('容量%s时不伪装成零', (status) => {

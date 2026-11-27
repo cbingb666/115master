@@ -156,8 +156,8 @@ const OfflineTaskPanel = defineComponent({
       const page = snapshot.value
       return page && (page.page > 1 || page.pageCount === null || page.pageCount > 1) ? page : null
     })
-    const size = (value: number | null) => value === null ? '大小未知' : value === 0 ? '0 B' : format.fileSize(value)
-    const rate = (value: number | null) => value === null ? '速度暂不可用' : `${value === 0 ? '0 B' : format.fileSize(value)}/s`
+    const size = (value: number | null) => value === null ? '大小未知' : value === 0 ? '0 KB' : format.fileSize(value)
+    const rate = (value: number | null) => value === null ? '速度暂不可用' : `${value === 0 ? '0 KB' : format.fileSize(value)}/s`
     const actions = computed<ActionMenuGroup[]>(() => {
       const task = items.value.find(task => task.hash === menu.value?.hash)
       if (!task)

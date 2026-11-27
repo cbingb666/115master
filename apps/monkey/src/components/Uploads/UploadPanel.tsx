@@ -101,7 +101,7 @@ const UploadPanel = defineComponent({
       const twoTouchRows = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * MIN_LIST_SCROLL_HEIGHT_REM
       listScrollsIndependently.value = available >= twoTouchRows
     })
-    const size = (bytes: number) => bytes === 0 ? '0 B' : format.fileSize(bytes)
+    const size = (bytes: number) => bytes === 0 ? '0 KB' : format.fileSize(bytes)
     const tab = ref('active')
     const page = ref(1)
     const overlay = ref<{ kind: 'failure' | 'menu', taskId: string, anchor: HTMLElement }>()

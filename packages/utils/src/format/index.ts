@@ -104,21 +104,24 @@ export function durationFromSeconds(seconds: number | undefined): string {
 }
 
 /**
- * 格式化文件大小：小于 10 保留至多两位小数，小于 100 保留至多一位，其余取整。
+ * 格式化文件大小：最小单位为 KB（非零且小于 0.01 KB 显示为 0.01 KB），小于 10 保留至多两位小数，小于 100 保留至多一位，其余取整。
  * @param bytes 字节数
  * @returns 格式化后的文件大小字符串，例如：1.23 MB
  */
 export function fileSize(bytes: number): string {
   if (!bytes)
     return '未知'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let size = bytes
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let size = bytes / 1024
   let unitIndex = 0
 
   while (size >= 1024 && unitIndex < units.length - 1) {
     size /= 1024
     unitIndex++
   }
+
+  if (unitIndex === 0 && size > 0 && size < 0.01)
+    size = 0.01
 
   const precision = size < 10 ? 2 : size < 100 ? 1 : 0
   return `${Number(size.toFixed(precision))} ${units[unitIndex]}`
