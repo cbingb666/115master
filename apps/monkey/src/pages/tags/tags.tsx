@@ -217,20 +217,24 @@ const Tags = defineComponent({
 
     function ListArea() {
       if (store.error) {
+        const feedback = errorFeedback(store.error)
         return (
-          <div class="flex flex-1 items-center justify-center pt-20">
+          <div class="flex flex-1 items-center justify-center pt-2 pb-20">
             <StatusFeedback
               status="error"
-              {...errorFeedback(store.error)}
+              layout="page"
+              message="暂时无法加载标签，请稍后重试"
               retryLabel="重试"
               onRetry={() => store.load()}
+              detailLabel="技术详情"
+              onDetail={() => modal.alert({ title: '错误详情', content: feedback.message })}
             />
           </div>
         )
       }
       const list = store.filtered
       return (
-        <div ref={listRef} class="relative flex-1 pb-20">
+        <div ref={listRef} class="relative flex flex-1 flex-col pb-20">
           {store.loading && (
             <div role="status" class="w-full pt-2">
               <span class="sr-only">正在加载标签…</span>
@@ -251,12 +255,14 @@ const Tags = defineComponent({
             </div>
           )}
           {!store.loading && list.length === 0 && (
-            <Empty
-              layout="page"
-              title={store.keyword ? '无匹配标签' : '暂无标签'}
-              description={store.keyword ? undefined : '点击右上角「新建标签」'}
-              v-slots={{ icon: () => <Icon name={I.TAG} size="custom" /> }}
-            />
+            <div class="flex flex-1 flex-col items-center justify-center pt-2">
+              <Empty
+                layout="page"
+                title={store.keyword ? '无匹配标签' : '暂无标签'}
+                description={store.keyword ? undefined : '点击右上角「新建标签」'}
+                v-slots={{ icon: () => <Icon name={I.TAG} size="custom" /> }}
+              />
+            </div>
           )}
           {!store.loading && list.length > 0 && (
             <ul class="grid w-full grid-cols-1 gap-1 pt-2">
@@ -278,7 +284,7 @@ const Tags = defineComponent({
     }
 
     return () => (
-      <Main class="relative flex min-h-screen flex-col">
+      <Main class="relative flex min-h-dvh flex-col">
         <ListHeader />
         <ListArea />
         <div class="ui-z-elevated pointer-events-none fixed right-0 bottom-16 left-(--sider-width) flex items-center justify-center">

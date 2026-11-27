@@ -26,14 +26,20 @@ export default defineComponent({
           <StatusFeedback
             class="text-inherit"
             status="error"
+            layout="panel"
             message="无法播放此视频"
             retryLabel="重试"
             onRetry={props.onRetry}
-          />
-          <details class="px-2">
-            <summary class="cursor-pointer py-2 text-sm">错误详情</summary>
-            <pre class="max-h-40 overflow-auto pt-1 pb-2 text-xs break-all whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
-          </details>
+          >
+            {{
+              detail: () => (
+                <details class="w-full px-2 text-left">
+                  <summary class="cursor-pointer py-1 text-center text-xs opacity-75">错误详情</summary>
+                  <pre class="max-h-40 overflow-auto pt-1 pb-2 text-xs break-all whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
+                </details>
+              ),
+            }}
+          </StatusFeedback>
         </div>
       </div>
     )

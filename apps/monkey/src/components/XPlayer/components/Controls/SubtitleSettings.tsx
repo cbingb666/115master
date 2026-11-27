@@ -130,7 +130,7 @@ export default defineComponent({
                       <p class="text-base leading-6 font-medium">暂时无法获取字幕</p>
                     </div>
                   )
-                : <Empty title="未找到字幕" {...{ role: 'status' }} v-slots={{ icon: () => <Icon name={I.SEARCH_EMPTY} /> }} />}
+                : <Empty title="未找到字幕" {...{ role: 'status' }} v-slots={{ icon: () => <Icon name={I.SEARCH_EMPTY} size="custom" /> }} />}
             {slots['empty-actions'] && (
               <div>{slots['empty-actions']?.()}</div>
             )}

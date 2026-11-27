@@ -75,7 +75,7 @@ export default defineComponent({
       if (extInfo.error.value) {
         return (
           <div class="flex flex-1 items-center justify-center">
-            <StatusFeedback status="error" size="xs" padded={false} {...errorFeedback(extInfo.error.value)} />
+            <StatusFeedback status="error" layout="compact" padded={false} {...errorFeedback(extInfo.error.value)} />
           </div>
         )
       }

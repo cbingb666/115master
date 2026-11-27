@@ -67,7 +67,7 @@ export default defineComponent({
             <ErrorStatusFeedback
               error={videoCover.error}
               title="视频封面加载失败"
-              size="xs"
+              layout="compact"
               padded={false}
               detailLabel="查看视频封面加载错误"
               retryLabel="重试加载"

@@ -1,6 +1,6 @@
 import type {
   DialogRenderable,
-  StatusFeedbackSize,
+  StatusFeedbackLayout,
 } from '@115master/ui'
 import type {
   ExtractPublicPropTypes,
@@ -25,9 +25,9 @@ const props = {
     type: Boolean,
     default: false,
   },
-  size: {
-    type: String as PropType<StatusFeedbackSize>,
-    default: 'md',
+  layout: {
+    type: String as PropType<StatusFeedbackLayout>,
+    default: 'panel',
   },
   padded: {
     type: Boolean,
@@ -57,11 +57,10 @@ const props = {
 
 export type ErrorStatusFeedbackProps = ExtractPublicPropTypes<typeof props>
 
-const icons: Record<StatusFeedbackSize, string> = {
-  xs: 'size-5',
-  sm: 'size-7',
-  md: 'size-12',
-  lg: 'size-16',
+const icons: Record<StatusFeedbackLayout, string> = {
+  page: 'size-10',
+  panel: 'size-8',
+  compact: 'size-5',
 }
 
 function content(value: unknown): DialogRenderable {
@@ -128,8 +127,8 @@ export const ErrorStatusFeedback = defineComponent({
           <StatusFeedback
             {...attrs}
             status="error"
+            layout={props.layout}
             message={message.value}
-            size={props.size}
             padded={props.padded}
             detailLabel={detail.value}
             onDetail={() => void show()}
@@ -150,7 +149,7 @@ export const ErrorStatusFeedback = defineComponent({
             'onClick': () => void show(),
           })}
         >
-          <span class={icons[props.size]} aria-hidden="true">
+          <span class={icons[props.layout]} aria-hidden="true">
             <Icon name={I.STATUS_ERROR} size="custom" class="size-full" />
           </span>
         </button>

@@ -427,13 +427,13 @@ const TrashContent = defineComponent({
           <div class="px-(--main-content-gutter)">
             {notice.value && <p role="status" class="ui-text-muted py-2 text-sm">{notice.value}</p>}
             {items.value.length > 0 && error.value && (
-              <StatusFeedback status="error" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />
+              <StatusFeedback status="error" layout="compact" message={error.value} retryLabel="重试" onRetry={() => load(attempted.number, attempted.limit)} />
             )}
           </div>
         )}
         <div ref={list} class="relative flex flex-1 flex-col" onContextmenu={handleBlankContextmenu}>
           <FileListViewport
-            class="flex-1 pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!"
+            class="pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!"
             items={items.value}
             getKey={(item: Share.Entity.RbItem) => item.id}
             viewType={view.value}
@@ -442,7 +442,7 @@ const TrashContent = defineComponent({
             loading={loading.value && items.value.length === 0}
             error={items.value.length === 0 ? (error.value || null) : null}
             empty={!loading.value && !error.value && items.value.length === 0}
-            emptyLayout="page"
+            feedbackLayout="page"
             emptyTitle="回收站为空"
             infinite={!paginated.value}
             hasMore={hasMore.value && !error.value && !locked.value && !modal.active.value}
@@ -455,6 +455,7 @@ const TrashContent = defineComponent({
               error: () => (
                 <StatusFeedback
                   status="error"
+                  layout="page"
                   message={error.value}
                   retryLabel="重试"
                   onRetry={() => load(attempted.number, attempted.limit)}

@@ -62,7 +62,7 @@ const FileList = defineComponent({
       default: '暂无文件',
     },
     emptyDescription: String,
-    emptyLayout: {
+    feedbackLayout: {
       type: String as PropType<EmptyLayout>,
       default: 'page',
     },

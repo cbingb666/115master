@@ -621,13 +621,13 @@ const SubtitlePreview = defineComponent({
                 </div>
               )
             : error.value
-              ? <StatusFeedback status="error" message={error.value} size="sm" class="h-full min-h-24 py-8 [overflow-wrap:anywhere]" retryLabel="重试" onRetry={reload} />
+              ? <StatusFeedback status="error" layout="panel" message={error.value} class="h-full min-h-24 [overflow-wrap:anywhere]" retryLabel="重试" onRetry={reload} />
               : !text.value.trim()
                   ? h(Empty, {
                       title: '字幕没有内容',
                       class: 'h-full min-h-24',
                       ...({ role: 'status' } as Record<string, string>),
-                    }, { icon: () => h(Icon, { 'name': I.SUBTITLES, 'aria-hidden': 'true' }) })
+                    }, { icon: () => h(Icon, { 'name': I.SUBTITLES, 'size': 'custom', 'aria-hidden': 'true' }) })
                   : mode.value === 'cues'
                     ? (
                         <ol class="relative -mx-4" style={{ height: `${virtualizer.value.getTotalSize()}px` }} onFocusin={onCueFocus} onFocusout={onCueBlur} onKeydown={onCueKeydown}>

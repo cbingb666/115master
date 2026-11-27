@@ -620,7 +620,7 @@ const SearchPalette = defineComponent({
               ))}
             </div>
             {tagging.value && tags.error && (
-              <div class="p-4"><StatusFeedback status="error" {...errorFeedback(tags.error)} retryLabel="重试加载标签" onRetry={() => tags.load()} /></div>
+              <StatusFeedback status="error" layout="panel" {...errorFeedback(tags.error)} retryLabel="重试加载标签" onRetry={() => tags.load()} />
             )}
             {tagging.value && tags.loading && (
               <div class="p-6 text-center">

@@ -237,11 +237,10 @@ const ExtractContent = defineComponent({
               getScrollElement={() => container.value}
               label="解压文件列表"
               completion={false}
-              class={['min-h-0! shrink-0', view.value === 'list' ? '-mx-4 w-auto! sm:-mx-6' : '']}
+              class={view.value === 'list' ? '-mx-4 w-auto! sm:-mx-6' : undefined}
               loading={props.state.loading && !props.state.items.length}
               empty={!props.state.items.length}
               emptyTitle="此目录为空"
-              emptyLayout="panel"
               infinite={props.state.more || (props.state.loading && !!props.state.items.length)}
               hasMore={props.state.more && !props.picking}
               loadingMore={props.state.loading}

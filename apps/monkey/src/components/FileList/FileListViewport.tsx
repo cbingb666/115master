@@ -44,7 +44,7 @@ const FileListViewport = defineComponent({
     empty: { type: Boolean, default: false },
     emptyTitle: { type: String, default: '暂无文件' },
     emptyDescription: String,
-    emptyLayout: { type: String as PropType<EmptyLayout>, default: 'page' },
+    feedbackLayout: { type: String as PropType<EmptyLayout>, default: 'page' },
     label: { type: String, default: '文件列表' },
     loadingLabel: String,
     completion: { type: Boolean, default: true },
@@ -356,12 +356,16 @@ const FileListViewport = defineComponent({
     onUpdated(measureRows)
 
     return () => (
-      <div ref={container} class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
+      <div ref={container} class={['relative flex w-full shrink-0 grow flex-col', attrs.class]} style={attrs.style as StyleValue} data-view-type={props.viewType}>
         {props.error && (slots.feedback
           ? slots.feedback()
-          : slots.error
-            ? <div class="absolute inset-0 flex items-center justify-center p-4">{slots.error({ error: props.error })}</div>
-            : <StatusFeedback class="absolute inset-0 m-auto" status="error" size="xs" padded={false} {...errorFeedback(props.error)} />)}
+          : (
+              <div class="flex flex-1 flex-col items-center justify-center" data-file-list-error="">
+                {slots.error
+                  ? slots.error({ error: props.error })
+                  : <StatusFeedback status="error" layout={props.feedbackLayout} {...errorFeedback(props.error)} />}
+              </div>
+            ))}
         {!props.error && props.loading && (
           <div role="status" class="@container/files w-full">
             <span class="sr-only">{props.loadingLabel ?? `正在加载${props.label}…`}</span>
@@ -411,8 +415,8 @@ const FileListViewport = defineComponent({
         {!props.error && !props.loading && props.empty && (slots.feedback
           ? slots.feedback()
           : (
-              <div class="absolute inset-0 flex items-start justify-center pt-8" data-file-list-empty="">
-                <Empty layout={props.emptyLayout} title={props.emptyTitle} description={props.emptyDescription} v-slots={slots.emptyAction ? { actions: slots.emptyAction } : undefined} />
+              <div class="flex flex-1 flex-col items-center justify-center" data-file-list-empty="">
+                <Empty layout={props.feedbackLayout} title={props.emptyTitle} description={props.emptyDescription} v-slots={slots.emptyAction ? { actions: slots.emptyAction } : undefined} />
               </div>
             ))}
         {!props.error && !props.loading && !props.empty && (

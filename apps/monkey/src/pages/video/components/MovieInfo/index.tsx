@@ -63,6 +63,7 @@ export default defineComponent({
         return (
           <ErrorStatusFeedback
             class="mx-auto my-20"
+            layout="page"
             error={error.value}
             title="影片信息错误"
             detailLabel="查看影片信息错误"

@@ -1019,24 +1019,23 @@ const Drive = defineComponent({
     function renderDirectoryError({ error }: { error: Error | string }) {
       const feedback = errorFeedback(error)
       return (
-        <div class="flex max-w-lg flex-col items-center gap-4 text-center">
-          <StatusFeedback status="error" size="sm" padded={false} message="暂时无法加载文件，请稍后重试" />
-          <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" disabled={store.loading || store.refreshing} loading={store.loading || store.refreshing} onClick={() => void store.refresh()}>重试</Button>
-          <Button
-            variant="link"
-            size="xs"
-            class="ui-text-muted min-h-11 font-normal sm:min-h-8"
-            onClick={() => modal.alert({ title: '错误详情', content: feedback.message })}
-          >
-            技术详情
-          </Button>
-        </div>
+        <StatusFeedback
+          status="error"
+          layout="page"
+          message="暂时无法加载文件，请稍后重试"
+          retryLabel="重试"
+          retryDisabled={store.loading || store.refreshing}
+          retryLoading={store.loading || store.refreshing}
+          onRetry={() => void store.refresh()}
+          detailLabel="技术详情"
+          onDetail={() => modal.alert({ title: '错误详情', content: feedback.message })}
+        />
       )
     }
 
     function renderDirectoryEmptyActions() {
       if (filtered.value) {
-        return <Button variant="soft" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>
+        return <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>
       }
       if (store.nav.area !== 'all')
         return
@@ -1051,22 +1050,22 @@ const Drive = defineComponent({
         <div class="drive-search-recovery flex flex-1 flex-col items-center justify-center gap-4 px-(--main-content-gutter) pt-6 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pb-20">
           {store.error
             ? (
-                <>
-                  <StatusFeedback
-                    status={issue.value ? 'info' : 'error'}
-                    size={short.value ? 'xs' : 'sm'}
-                    padded={false}
-                    class="max-w-lg wrap-anywhere"
-                    message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
-                  />
-                  <div class="flex flex-col items-center gap-2">
-                    <div class="flex flex-wrap justify-center gap-2">
-                      {!issue.value && <Button color="primary" size="sm" class="min-h-11 sm:min-h-8" onClick={() => { void store.refresh() }}>重试搜索</Button>}
-                      <Button variant="soft" size="sm" class="min-h-11 sm:min-h-8" onClick={() => editSearch()}>修改搜索条件</Button>
-                    </div>
-                    {!issue.value && feedback?.onDetail && <Button variant="link" size="xs" class="ui-text-muted min-h-11 font-normal sm:min-h-8" onClick={feedback.onDetail}>{feedback.detailLabel}</Button>}
-                  </div>
-                </>
+                <StatusFeedback
+                  status={issue.value ? 'info' : 'error'}
+                  layout={short.value ? 'compact' : 'page'}
+                  message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
+                  detailLabel={!issue.value ? feedback?.detailLabel : undefined}
+                  onDetail={!issue.value ? feedback?.onDetail : undefined}
+                >
+                  {{
+                    actions: () => (
+                      <>
+                        {!issue.value && <Button color="primary" size={short.value ? 'xs' : 'sm'} class={!short.value && 'pointer-coarse:min-h-11'} onClick={() => { void store.refresh() }}>重试搜索</Button>}
+                        <Button variant="soft" size={short.value ? 'xs' : 'sm'} class={!short.value && 'pointer-coarse:min-h-11'} onClick={() => editSearch()}>修改搜索条件</Button>
+                      </>
+                    ),
+                  }}
+                </StatusFeedback>
               )
             : (
                 <Empty
@@ -1075,12 +1074,12 @@ const Drive = defineComponent({
                   description={filtered.value ? '减少筛选条件，或换个关键词试试' : '换个关键词，或检查文件名是否正确'}
                 >
                   {{
-                    icon: () => <Icon name={I.SEARCH_EMPTY} aria-hidden="true" />,
+                    icon: () => <Icon name={I.SEARCH_EMPTY} size="custom" aria-hidden="true" />,
                     actions: () => (
                       <>
-                        <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => editSearch()}>修改搜索条件</Button>
+                        <Button variant="soft" size={short.value ? 'xs' : 'sm'} class={!short.value && 'pointer-coarse:min-h-11'} onClick={() => editSearch()}>修改搜索条件</Button>
                         {store.nav.cid !== '0' && (
-                          <Button variant="ghost" size="sm" class="pointer-coarse:min-h-11" onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
+                          <Button variant="ghost" size={short.value ? 'xs' : 'sm'} class={!short.value && 'pointer-coarse:min-h-11'} onClick={() => router.push({ name: 'drive', params: { area: 'search', cid: '0' }, query: { ...store.route.query, page: undefined } })}>搜索全部文件</Button>
                         )}
                       </>
                     ),
@@ -1095,7 +1094,7 @@ const Drive = defineComponent({
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       return (
         <FileList
-          class={searchRecovery ? 'flex min-h-0! flex-1 flex-col' : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
+          class={searchRecovery ? undefined : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={props.getScrollElement}
           items={items.value}

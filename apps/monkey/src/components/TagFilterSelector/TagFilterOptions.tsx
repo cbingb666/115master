@@ -243,14 +243,13 @@ const TagFilterOptions = defineComponent({
         <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
           {store.error
             ? (
-                <div class="flex items-center justify-center py-6">
-                  <StatusFeedback
-                    status="error"
-                    {...errorFeedback(store.error)}
-                    retryLabel="重试"
-                    onRetry={() => store.load()}
-                  />
-                </div>
+                <StatusFeedback
+                  status="error"
+                  layout="panel"
+                  {...errorFeedback(store.error)}
+                  retryLabel="重试"
+                  onRetry={() => store.load()}
+                />
               )
             : store.loading
               ? (

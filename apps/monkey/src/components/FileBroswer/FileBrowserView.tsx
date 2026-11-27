@@ -746,17 +746,16 @@ const FileBrowserView = defineComponent({
           </DialogHeader>
           <FileList
             active={props.active}
-            emptyLayout="panel"
             items={explorer.items.value}
             getScrollElement={getScrollElement}
             viewType={viewType.value}
             class="
               file-browser__list
-              min-h-0! min-w-0 flex-1
+              min-w-0
               data-[view-type=card]:gap-3!
               data-[view-type=card]:px-7
-              [&>[data-file-list-empty]]:items-center
-              [&>[data-file-list-empty]]:pt-0
+              [&>[data-file-list-empty]]:pb-20
+              [&>[data-file-list-error]]:pb-20
               [&>[role=list]]:pt-4
               [&>[role=list]]:pb-48
               lg:[&>[role=list]]:pb-36
@@ -771,20 +770,26 @@ const FileBrowserView = defineComponent({
             empty={!explorer.loading.value && explorer.items.value.length === 0}
           >
             {{
-              error: props.onPickFile
-                ? ({ error }: { error: Error | string }) => (
-                    <div class="flex max-w-full flex-col items-center gap-3">
-                      <StatusFeedback status="error" size="sm" message="文件列表加载失败，请重试。" />
-                      <Button size="sm" color="primary" variant="solid" disabled={!props.active || explorer.loading.value || explorer.refreshing.value} onClick={() => props.active && void explorer.refresh()}>
-                        重试
-                      </Button>
-                      <details class="ui-text-muted max-w-full text-xs">
-                        <summary class="cursor-pointer text-center">技术详情</summary>
-                        <pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-(--ui-surface-subtle-bg) p-3 break-all whitespace-pre-wrap select-text">{formatError(error)}</pre>
-                      </details>
-                    </div>
-                  )
-                : undefined,
+              error: ({ error }: { error: Error | string }) => (
+                <StatusFeedback
+                  status="error"
+                  layout="page"
+                  message="暂时无法加载文件，请稍后重试"
+                  retryLabel="重试"
+                  retryDisabled={!props.active || explorer.loading.value || explorer.refreshing.value}
+                  retryLoading={explorer.loading.value || explorer.refreshing.value}
+                  onRetry={() => {
+                    if (props.active)
+                      void explorer.refresh()
+                  }}
+                  detailLabel="技术详情"
+                  onDetail={() => modal.alert({
+                    title: '错误详情',
+                    content: formatError(error),
+                    keepPreviousVisible: true,
+                  })}
+                />
+              ),
               item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
                 <FileItem
                   class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}

@@ -100,6 +100,57 @@ it('在空态展示恢复操作，恢复列表后移除空态', async () => {
   expect(root.querySelector('[role="list"]')).not.toBeNull()
 })
 
+it('空态与错误态使用流内居中布局，不依赖绝对定位覆盖', async () => {
+  const state = shallowRef<'empty' | 'error-default' | 'error-slot'>('empty')
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const app = createApp({
+    setup: () => () => h(FileList, {
+      items: [],
+      empty: state.value === 'empty',
+      error: state.value === 'empty' ? null : new Error('加载失败'),
+    }, state.value === 'error-slot'
+      ? {
+          error: ({ error }: { error: Error | string }) => h('div', { 'data-custom-error': '' }, error instanceof Error ? error.message : error),
+        }
+      : {}),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+
+  const container = root.firstElementChild as HTMLElement
+  expect(container.className).toContain('flex-col')
+  expect(container.className).toContain('grow')
+  expect(container.className).toContain('shrink-0')
+  expect(container.className).not.toContain('min-h-full')
+
+  const emptyBox = root.querySelector<HTMLElement>('[data-file-list-empty]')
+  expect(emptyBox).not.toBeNull()
+  expect(emptyBox!.className).toContain('flex-1')
+  expect(emptyBox!.className).toContain('items-center')
+  expect(emptyBox!.className).toContain('justify-center')
+  expect(emptyBox!.className).not.toContain('absolute')
+  expect(emptyBox!.className).not.toContain('items-start')
+
+  state.value = 'error-default'
+  await nextTick()
+  const defaultErrorBox = root.querySelector<HTMLElement>('[data-file-list-error]')
+  expect(defaultErrorBox).not.toBeNull()
+  expect(defaultErrorBox!.className).toContain('flex-1')
+  expect(defaultErrorBox!.className).toContain('items-center')
+  expect(defaultErrorBox!.className).toContain('justify-center')
+  expect(defaultErrorBox!.className).not.toContain('absolute')
+  expect(defaultErrorBox!.textContent).toContain('加载失败')
+
+  state.value = 'error-slot'
+  await nextTick()
+  const customErrorBox = root.querySelector<HTMLElement>('[data-file-list-error]')
+  expect(customErrorBox).not.toBeNull()
+  expect(customErrorBox!.querySelector('[data-custom-error]')?.textContent).toBe('加载失败')
+  expect(customErrorBox!.className).not.toContain('absolute')
+})
+
 it('挂载列表时在条目内容全部写入后测量行高', async () => {
   const measured: { rows: number, items: number }[] = []
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
