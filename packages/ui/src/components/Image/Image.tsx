@@ -180,8 +180,8 @@ export const Image = defineComponent({
             <StatusFeedback
               class="ui-image-fallback__feedback h-full w-full rounded-[inherit]"
               status="error"
+              layout="compact"
               message="图片加载失败"
-              size="xs"
               padded={false}
             >
               {{ icon: BrokenImageIcon }}

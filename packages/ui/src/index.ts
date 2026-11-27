@@ -201,8 +201,8 @@ export { SliderRow } from './components/SliderRow/SliderRow'
 export type { SliderRowProps } from './components/SliderRow/SliderRow'
 export { StatusFeedback } from './components/StatusFeedback/StatusFeedback'
 export type {
+  StatusFeedbackLayout,
   StatusFeedbackProps,
-  StatusFeedbackSize,
   StatusFeedbackStatus,
 } from './components/StatusFeedback/StatusFeedback'
 export { Switch } from './components/Switch/Switch'

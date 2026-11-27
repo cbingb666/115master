@@ -1,7 +1,7 @@
 @layer components {
   .ui-status-feedback {
     --_gap: 0.625rem;
-    --_icon-size: 2.25rem;
+    --_icon-size: 2rem;
     --_icon-color: var(--color-info);
 
     display: flex;
@@ -11,27 +11,22 @@
     gap: var(--ui-status-feedback-gap, var(--_gap));
     max-width: 100%;
     min-width: 0;
-    color: var(--ui-content-muted);
+    text-align: center;
   }
 
-  .ui-status-feedback[data-size='xs'] {
+  .ui-status-feedback[data-layout='page'] {
+    --_gap: 0.75rem;
+    --_icon-size: 2.5rem;
+  }
+
+  .ui-status-feedback[data-layout='panel'] {
+    --_gap: 0.625rem;
+    --_icon-size: 2rem;
+  }
+
+  .ui-status-feedback[data-layout='compact'] {
     --_gap: 0.375rem;
     --_icon-size: 1.25rem;
-  }
-
-  .ui-status-feedback[data-size='sm'] {
-    --_gap: 0.5rem;
-    --_icon-size: 1.5rem;
-  }
-
-  .ui-status-feedback[data-size='md'] {
-    --_gap: 0.625rem;
-    --_icon-size: 2.25rem;
-  }
-
-  .ui-status-feedback[data-size='lg'] {
-    --_gap: 0.75rem;
-    --_icon-size: 3rem;
   }
 
   .ui-status-feedback[data-status='error'] {
@@ -71,6 +66,15 @@
     min-width: 0;
     text-align: center;
     text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-status-feedback__description {
+    margin: 0;
+    max-width: 100%;
+    min-width: 0;
+    color: var(--ui-content-muted);
+    text-align: center;
     overflow-wrap: anywhere;
   }
 }

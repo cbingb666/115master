@@ -4,24 +4,34 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
+import type { FeedbackLayout } from '../feedbackLayout'
 import { computed, defineComponent, mergeProps } from 'vue'
 import { Button } from '../Button/Button'
+import {
+  feedbackDescription,
+  feedbackPadding,
+  feedbackTitle,
+} from '../feedbackLayout'
 
 export type StatusFeedbackStatus = 'error' | 'warning' | 'info' | 'success'
-export type StatusFeedbackSize = 'xs' | 'sm' | 'md' | 'lg'
+export type StatusFeedbackLayout = FeedbackLayout
 
 const props = {
   status: {
     type: String as PropType<StatusFeedbackStatus>,
     default: 'info',
   },
+  layout: {
+    type: String as PropType<StatusFeedbackLayout>,
+    default: 'panel',
+  },
   message: {
     type: String,
     required: true,
   },
-  size: {
-    type: String as PropType<StatusFeedbackSize>,
-    default: 'md',
+  description: {
+    type: String,
+    default: undefined,
   },
   padded: {
     type: Boolean,
@@ -30,6 +40,14 @@ const props = {
   retryLabel: {
     type: String,
     default: undefined,
+  },
+  retryLoading: {
+    type: Boolean,
+    default: false,
+  },
+  retryDisabled: {
+    type: Boolean,
+    default: false,
   },
   onRetry: {
     type: Function as PropType<() => void>,
@@ -55,13 +73,6 @@ const props = {
 
 export type StatusFeedbackProps = ExtractPublicPropTypes<typeof props>
 
-const messages: Record<StatusFeedbackSize, string> = {
-  xs: 'text-xs leading-tight',
-  sm: 'text-sm leading-snug',
-  md: 'text-base leading-normal',
-  lg: 'text-lg leading-normal',
-}
-
 function StatusIcon(status: StatusFeedbackStatus) {
   switch (status) {
     case 'error':
@@ -72,7 +83,7 @@ function StatusIcon(status: StatusFeedbackStatus) {
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
-          stroke-width="1.75"
+          stroke-width="1.5"
           stroke-linecap="round"
           stroke-linejoin="round"
         >
@@ -89,7 +100,7 @@ function StatusIcon(status: StatusFeedbackStatus) {
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
-          stroke-width="1.75"
+          stroke-width="1.5"
           stroke-linecap="round"
           stroke-linejoin="round"
         >
@@ -106,7 +117,7 @@ function StatusIcon(status: StatusFeedbackStatus) {
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
-          stroke-width="1.75"
+          stroke-width="1.5"
           stroke-linecap="round"
           stroke-linejoin="round"
         >
@@ -123,7 +134,7 @@ function StatusIcon(status: StatusFeedbackStatus) {
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
-          stroke-width="1.75"
+          stroke-width="1.5"
           stroke-linecap="round"
           stroke-linejoin="round"
         >
@@ -139,8 +150,8 @@ function StatusIcon(status: StatusFeedbackStatus) {
 }
 
 /**
- * An application-agnostic semantic status message with optional standard
- * actions. Callers own the message, action labels, callbacks and custom icon.
+ * An application-agnostic semantic status feedback that mirrors Empty's
+ * page/panel/compact scale. Callers own copy, actions and optional details.
  */
 export const StatusFeedback = defineComponent({
   name: 'StatusFeedback',
@@ -151,17 +162,23 @@ export const StatusFeedback = defineComponent({
 
   slots: Object as SlotsType<{
     icon?: () => VNodeChild
+    actions?: () => VNodeChild
+    detail?: () => VNodeChild
   }>,
 
   setup(props, { attrs, slots }) {
     const container = computed(() => [
       'ui-status-feedback',
-      props.padded && 'p-2',
+      props.padded && feedbackPadding[props.layout],
       'animate-in fade-in duration-300 [animation-timing-function:var(--ui-ease-enter)]',
     ])
     const message = computed(() => [
       'ui-status-feedback__message font-medium select-text',
-      messages[props.size],
+      feedbackTitle[props.layout],
+    ])
+    const description = computed(() => [
+      'ui-status-feedback__description select-text',
+      feedbackDescription[props.layout],
     ])
 
     return () => {
@@ -176,7 +193,10 @@ export const StatusFeedback = defineComponent({
       if (props.onDetail && !detail)
         throw new Error('StatusFeedback requires detailLabel when onDetail is provided.')
 
-      const hasActions = Boolean(props.onDetail || props.onRetry || props.onClose)
+      const actionSize = props.layout === 'compact' ? 'xs' : 'sm'
+      const touchTarget = props.layout !== 'compact' ? 'pointer-coarse:min-h-11' : undefined
+      const hasPrimaryActions = Boolean(slots.actions || props.onRetry || props.onClose)
+      const hasDetail = Boolean(slots.detail || props.onDetail)
 
       return (
         <div
@@ -185,7 +205,7 @@ export const StatusFeedback = defineComponent({
             'role': props.status === 'error' ? 'alert' : 'status',
             'aria-live': props.status === 'error' ? 'assertive' : 'polite',
             'data-status': props.status,
-            'data-size': props.size,
+            'data-layout': props.layout,
             'data-ui-status-feedback': '',
           })}
         >
@@ -197,31 +217,72 @@ export const StatusFeedback = defineComponent({
             {slots.icon?.() ?? StatusIcon(props.status)}
           </span>
 
-          <p
-            class={message.value}
-            data-ui-status-feedback-message=""
-          >
-            {props.message}
-          </p>
+          <div class="flex max-w-md min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+            <p
+              class={message.value}
+              data-ui-status-feedback-message=""
+            >
+              {props.message}
+            </p>
+            {props.description && (
+              <p
+                class={description.value}
+                data-ui-status-feedback-description=""
+              >
+                {props.description}
+              </p>
+            )}
+          </div>
 
-          {hasActions && (
-            <div class="flex max-w-full flex-wrap items-center justify-center gap-2">
-              {props.onDetail && (
-                <Button color={props.status} size="xs" onClick={() => props.onDetail?.()}>
-                  {detail}
-                </Button>
+          {(hasPrimaryActions || hasDetail) && (
+            <div class="flex max-w-full flex-col items-center gap-1.5">
+              {hasPrimaryActions && (
+                <div class="flex max-w-full flex-wrap items-center justify-center gap-2 empty:hidden">
+                  {slots.actions
+                    ? slots.actions()
+                    : (
+                        <>
+                          {props.onRetry && (
+                            <Button
+                              color="primary"
+                              size={actionSize}
+                              class={touchTarget}
+                              disabled={props.retryDisabled}
+                              loading={props.retryLoading}
+                              onClick={() => props.onRetry?.()}
+                            >
+                              {retry}
+                            </Button>
+                          )}
+
+                          {props.onClose && (
+                            <Button
+                              variant="soft"
+                              size={actionSize}
+                              class={touchTarget}
+                              onClick={() => props.onClose?.()}
+                            >
+                              {close}
+                            </Button>
+                          )}
+                        </>
+                      )}
+                </div>
               )}
 
-              {props.onRetry && (
-                <Button color={props.status} size="sm" onClick={() => props.onRetry?.()}>
-                  {retry}
-                </Button>
-              )}
-
-              {props.onClose && (
-                <Button color="neutral" size="xs" onClick={() => props.onClose?.()}>
-                  {close}
-                </Button>
+              {hasDetail && (
+                slots.detail
+                  ? slots.detail()
+                  : props.onDetail && (
+                    <Button
+                      variant={hasPrimaryActions ? 'link' : 'soft'}
+                      size="xs"
+                      class={[hasPrimaryActions && 'ui-text-muted font-normal', touchTarget]}
+                      onClick={() => props.onDetail?.()}
+                    >
+                      {detail}
+                    </Button>
+                  )
               )}
             </div>
           )}

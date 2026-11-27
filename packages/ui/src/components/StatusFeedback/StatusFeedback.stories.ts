@@ -1,6 +1,6 @@
 import type {
+  StatusFeedbackLayout,
   StatusFeedbackProps,
-  StatusFeedbackSize,
   StatusFeedbackStatus,
 } from '@115master/ui'
 import { StatusFeedback } from '@115master/ui'
@@ -15,25 +15,24 @@ const statuses = [
   'success',
 ] as const satisfies readonly StatusFeedbackStatus[]
 
-const sizes = [
-  'xs',
-  'sm',
-  'md',
-  'lg',
-] as const satisfies readonly StatusFeedbackSize[]
+const layouts = [
+  'page',
+  'panel',
+  'compact',
+] as const satisfies readonly StatusFeedbackLayout[]
 
 const meta = preview.meta({
   title: 'UI/StatusFeedback',
   component: StatusFeedback,
   args: {
     status: 'info',
+    layout: 'panel',
     message: 'Data synchronization is in progress.',
-    size: 'md',
     padded: true,
   } satisfies StatusFeedbackProps,
   argTypes: {
     status: { control: 'select', options: statuses },
-    size: { control: 'inline-radio', options: sizes },
+    layout: { control: 'inline-radio', options: layouts },
   },
   render: args => ({
     components: { StatusFeedback },
@@ -44,7 +43,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'StatusFeedback 是居中的语义状态反馈，适合在内容区域展示信息、成功、警告或错误消息。调用方提供消息、操作文案与回调，并可通过 slot 注入图标；模块不解释业务错误或管理应用状态。',
+          'StatusFeedback 是居中的语义状态反馈，与 Empty 共用 page / panel / compact 三档场景尺度。主操作采用冷静的恢复按钮，技术详情以次级链接呈现；调用方提供文案、回调或自定义动作与详情插槽。',
       },
     },
   },
@@ -63,29 +62,46 @@ export const Statuses = meta.story({
   render: () => ({
     components: { StatusFeedback },
     template: `
-      <div class="space-y-4">
-        <StatusFeedback status="error" message="Network connection failed." />
-        <StatusFeedback status="warning" message="Storage space is running low." />
-        <StatusFeedback status="info" message="Data synchronization is in progress." />
-        <StatusFeedback status="success" message="The operation completed successfully." />
+      <div class="grid gap-4 p-6 sm:grid-cols-2">
+        <div class="bg-base-200 rounded-box">
+          <StatusFeedback status="error" message="Network connection failed." description="Please try again later." />
+        </div>
+        <div class="bg-base-200 rounded-box">
+          <StatusFeedback status="warning" message="Storage space is running low." />
+        </div>
+        <div class="bg-base-200 rounded-box">
+          <StatusFeedback status="info" message="Data synchronization is in progress." />
+        </div>
+        <div class="bg-base-200 rounded-box">
+          <StatusFeedback status="success" message="The operation completed successfully." />
+        </div>
       </div>
     `,
   }),
 })
 
-export const Sizes = meta.story({
-  name: '尺寸',
+export const Layouts = meta.story({
+  name: '场景布局',
   parameters: {
     controls: { disable: true },
   },
   render: () => ({
     components: { StatusFeedback },
+    setup: () => ({ layouts, action: () => {} }),
     template: `
-      <div class="space-y-4">
-        <StatusFeedback size="xs" message="xs" />
-        <StatusFeedback size="sm" message="sm" />
-        <StatusFeedback size="md" message="md" />
-        <StatusFeedback size="lg" message="lg" />
+      <div class="grid gap-4 p-6 sm:grid-cols-3">
+        <div v-for="layout in layouts" :key="layout" class="bg-base-200 rounded-box">
+          <StatusFeedback
+            status="error"
+            :layout="layout"
+            :message="layout"
+            description="暂时无法加载内容，请稍后重试"
+            retry-label="重试"
+            :on-retry="action"
+            detail-label="技术详情"
+            :on-detail="action"
+          />
+        </div>
       </div>
     `,
   }),
@@ -103,9 +119,12 @@ export const Actions = meta.story({
       <div class="space-y-4">
         <StatusFeedback
           status="error"
-          message="The request timed out."
-          retry-label="Retry"
+          layout="page"
+          message="暂时无法加载文件，请稍后重试"
+          retry-label="重试"
           :on-retry="action"
+          detail-label="技术详情"
+          :on-detail="action"
         />
         <StatusFeedback
           message="This notice can be dismissed."
@@ -142,6 +161,7 @@ export const Behavior = meta.story({
       <section aria-label="Status feedback actions" class="flex min-h-64 items-center justify-center bg-base-100 p-6">
         <StatusFeedback
           status="error"
+          layout="page"
           message="Request failed"
           retry-label="Retry"
           :on-retry="retry"
@@ -213,7 +233,7 @@ export const Unpadded = meta.story({
     components: { StatusFeedback },
     template: `
       <div class="rounded-xl border border-base-content/20 p-2">
-        <StatusFeedback :padded="false" size="xs" message="Compact state without extra padding" />
+        <StatusFeedback :padded="false" layout="compact" message="Compact state without extra padding" />
       </div>
     `,
   }),

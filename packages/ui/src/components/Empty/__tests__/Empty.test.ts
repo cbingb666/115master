@@ -55,7 +55,7 @@ describe('empty', () => {
 
     expect(page?.classList).toContain('size-10')
     expect(page?.querySelector('svg')).not.toBeNull()
-    expect(panel?.classList).toContain('size-6')
+    expect(panel?.classList).toContain('size-8')
   })
 
   it('renders custom icons as decorative content', () => {
