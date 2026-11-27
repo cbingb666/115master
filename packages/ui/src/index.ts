@@ -19,9 +19,11 @@ export type {
 export { useCollectionSelection } from './components/CollectionSelection/useCollectionSelection'
 export type {
   CollectionSelectionAdapter,
+  CollectionSelectionBatch,
   CollectionSelectionBind,
   CollectionSelectionMenu,
   CollectionSelectionOptions,
+  CollectionSelectionRect,
 } from './components/CollectionSelection/useCollectionSelection'
 export { ContextMenu } from './components/ContextMenu/ContextMenu'
 export type {

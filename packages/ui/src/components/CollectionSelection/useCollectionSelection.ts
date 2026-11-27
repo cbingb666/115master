@@ -1,6 +1,6 @@
 import type { ComputedRef, ShallowRef } from 'vue'
-import { useEventListener, useThrottleFn } from '@vueuse/core'
-import { computed, onScopeDispose, shallowRef, watch, watchEffect } from 'vue'
+import { useEventListener } from '@vueuse/core'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { useImeComposition } from '../useImeComposition'
 
 const ATTRIBUTE = 'data-ui-collection-selection-key'
@@ -15,11 +15,24 @@ interface Point {
   y: number
 }
 
+export interface CollectionSelectionRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+export interface CollectionSelectionBatch<T> {
+  add: readonly T[]
+  remove: readonly T[]
+}
+
 export interface CollectionSelectionAdapter<T> {
   has: (item: T) => boolean
   set: (item: T, selected: boolean) => void
   clear: () => void
   size: () => number
+  batch?: (changes: CollectionSelectionBatch<T>) => void
 }
 
 export interface CollectionSelectionOptions<T> {
@@ -28,6 +41,8 @@ export interface CollectionSelectionOptions<T> {
   selection: CollectionSelectionAdapter<T>
   container: () => HTMLElement | undefined
   onActivate: (item: T) => void
+  /** The complete set of keys intersecting a viewport-space rectangle, or undefined to use mounted DOM geometry. */
+  queryKeysInRect?: (rect: CollectionSelectionRect) => readonly string[] | undefined
 }
 
 export interface CollectionSelectionMenu<T> extends Point {
@@ -74,6 +89,76 @@ function scroller(container: HTMLElement): HTMLElement | Window {
   return window
 }
 
+function intersects(a: CollectionSelectionRect, b: CollectionSelectionRect) {
+  return a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top
+}
+
+function translate(rect: CollectionSelectionRect, x: number, y: number): CollectionSelectionRect {
+  return { left: rect.left + x, top: rect.top + y, right: rect.right + x, bottom: rect.bottom + y }
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max)
+}
+
+interface HostMetrics {
+  origin: Point
+  scrollLeft: number
+  scrollTop: number
+  maxX: number
+  maxY: number
+}
+
+function hostMetrics(container: HTMLElement): HostMetrics {
+  const bounds = container.getBoundingClientRect()
+  const width = container.clientWidth || bounds.width
+  const height = container.clientHeight || bounds.height
+  const scrollLeft = container.scrollLeft
+  const scrollTop = container.scrollTop
+  return {
+    origin: {
+      x: bounds.left + container.clientLeft - scrollLeft,
+      y: bounds.top + container.clientTop - scrollTop,
+    },
+    scrollLeft,
+    scrollTop,
+    maxX: container.scrollWidth ? Math.min(scrollLeft + width, container.scrollWidth) : scrollLeft + width,
+    maxY: container.scrollHeight ? Math.min(scrollTop + height, container.scrollHeight) : scrollTop + height,
+  }
+}
+
+function clampPoint(value: Point, metrics: HostMetrics): Point {
+  return {
+    x: clamp(value.x, metrics.scrollLeft, Math.max(metrics.scrollLeft, metrics.maxX)),
+    y: clamp(value.y, metrics.scrollTop, Math.max(metrics.scrollTop, metrics.maxY)),
+  }
+}
+
+function visibleRect(target: HTMLElement | Window): CollectionSelectionRect {
+  const viewportWidth = document.documentElement.clientWidth
+    ? Math.min(document.documentElement.clientWidth, window.innerWidth)
+    : window.innerWidth
+  const viewportHeight = document.documentElement.clientHeight
+    ? Math.min(document.documentElement.clientHeight, window.innerHeight)
+    : window.innerHeight
+  if (target instanceof HTMLElement) {
+    const bounds = target.getBoundingClientRect()
+    const rawLeft = bounds.left + target.clientLeft
+    const rawTop = bounds.top + target.clientTop
+    const width = target.clientWidth || bounds.width
+    const height = target.clientHeight || bounds.height
+    const left = clamp(rawLeft, 0, viewportWidth)
+    const top = clamp(rawTop, 0, viewportHeight)
+    return {
+      left,
+      top,
+      right: clamp(rawLeft + width, left, viewportWidth),
+      bottom: clamp(rawTop + height, top, viewportHeight),
+    }
+  }
+  return { left: 0, top: 0, right: viewportWidth, bottom: viewportHeight }
+}
+
 /**
  * Collection selection interaction module.
  *
@@ -85,22 +170,28 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
   const active = computed(() => options.selection.size() > 0)
   const allSelected = computed(() => {
     const items = options.items()
-    return items.length > 0 && items.every(item => options.selection.has(item))
+    return items.length > 0 && options.selection.size() >= items.length && items.every(item => options.selection.has(item))
   })
+  const itemMap = computed(() => new Map<string, T>(options.items().map(item => [options.key(item), item])))
   const menu = shallowRef<CollectionSelectionMenu<T> | null>(null)
-  const selecting = shallowRef(false)
-  const start = shallowRef<Point>({ x: 0, y: 0 })
-  const end = shallowRef<Point>({ x: 0, y: 0 })
-  const box = shallowRef<HTMLElement>()
-  const host = shallowRef<HTMLElement>()
-  const scroll = shallowRef<HTMLElement | Window>()
   const pointer: Point = { x: 0, y: 0 }
-  const hits = new Set<string>()
   const base = new Set<string>()
+  const seenRects = new Map<string, CollectionSelectionRect>()
+  let hits = new Set<string>()
+  let start: Point = { x: 0, y: 0 }
+  let selecting = false
+  let box: HTMLElement | undefined
+  let boxRect: CollectionSelectionRect | undefined
+  let host: HTMLElement | undefined
+  let scroll: HTMLElement | Window | undefined
+  let scrollBounds: CollectionSelectionRect | undefined
   let anchor: string | undefined
   let pressed = false
   let additive = false
-  let frame = 0
+  let frame: number | undefined
+  let moveFrame: number | undefined
+  let reconcileFrame: number | undefined
+  let syncedScrollY: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let press: { item: T, point: Point, tolerance: number } | undefined
   let suppressed: { key: string, until: number } | undefined
@@ -127,7 +218,10 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
 
   function selectAll() {
     options.selection.clear()
-    options.items().forEach(value => options.selection.set(value, true))
+    if (options.selection.batch)
+      options.selection.batch({ add: options.items(), remove: [] })
+    else
+      options.items().forEach(value => options.selection.set(value, true))
   }
 
   function openMenu(value: T, point: Point) {
@@ -224,102 +318,146 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     }, LONG_PRESS)
   }
 
-  function point(x: number, y: number): Point {
-    const container = host.value
-    if (!container)
-      return { x, y }
-    const bounds = container.getBoundingClientRect()
-    return {
-      x: x - bounds.left + container.scrollLeft,
-      y: y - bounds.top + container.scrollTop,
-    }
+  function point(origin: Point): Point {
+    return { x: pointer.x - origin.x, y: pointer.y - origin.y }
   }
 
-  function rectangle() {
-    return {
-      left: Math.min(start.value.x, end.value.x),
-      top: Math.min(start.value.y, end.value.y),
-      width: Math.abs(end.value.x - start.value.x),
-      height: Math.abs(end.value.y - start.value.y),
-    }
-  }
-
-  function intersects(node: HTMLElement) {
-    const container = host.value
-    if (!container)
-      return false
-    const bounds = container.getBoundingClientRect()
-    const rect = node.getBoundingClientRect()
-    const selection = rectangle()
-    const left = rect.left - bounds.left + container.scrollLeft
-    const top = rect.top - bounds.top + container.scrollTop
-    const right = rect.right - bounds.left + container.scrollLeft
-    const bottom = rect.bottom - bounds.top + container.scrollTop
-    return !(
-      selection.left > right
-      || selection.left + selection.width < left
-      || selection.top > bottom
-      || selection.top + selection.height < top
-    )
-  }
-
-  function updateBox() {
-    if (!box.value)
+  function updateBox(rect: CollectionSelectionRect) {
+    if (!box)
       return
-    const rect = rectangle()
-    box.value.style.display = selecting.value ? 'block' : 'none'
-    box.value.style.left = `${rect.left}px`
-    box.value.style.top = `${rect.top}px`
-    box.value.style.width = `${rect.width}px`
-    box.value.style.height = `${rect.height}px`
+    const { style } = box
+    if (!boxRect)
+      style.display = 'block'
+    if (rect.left !== boxRect?.left)
+      style.left = `${rect.left}px`
+    if (rect.top !== boxRect?.top)
+      style.top = `${rect.top}px`
+    const width = rect.right - rect.left
+    const height = rect.bottom - rect.top
+    if (!boxRect || width !== boxRect.right - boxRect.left)
+      style.width = `${width}px`
+    if (!boxRect || height !== boxRect.bottom - boxRect.top)
+      style.height = `${height}px`
+    boxRect = rect
   }
 
-  /** DOM supplies only mounted item geometry and keys; state changes go through the adapter. */
-  function updateSelection() {
-    const container = host.value
-    if (!container || !selecting.value)
-      return
-    const values = new Map(options.items().map(value => [options.key(value), value]))
+  function domHits(container: HTMLElement, rect: CollectionSelectionRect, viewportRect: CollectionSelectionRect, origin: Point) {
     const mounted = new Set<string>()
     const current = new Set<string>()
-
     container.querySelectorAll<HTMLElement>(`[${ATTRIBUTE}]`).forEach((node) => {
       const key = node.getAttribute(ATTRIBUTE)
-      if (!key || !values.has(key))
+      if (key === null || !itemMap.value.has(key))
         return
       mounted.add(key)
-      if (intersects(node))
+      const bounds = node.getBoundingClientRect()
+      seenRects.set(key, translate(bounds, -origin.x, -origin.y))
+      if (intersects(bounds, viewportRect))
         current.add(key)
     })
-
     hits.forEach((key) => {
-      if (!mounted.has(key) || current.has(key) || base.has(key))
+      const bounds = seenRects.get(key)
+      if (!mounted.has(key) && itemMap.value.has(key) && (!bounds || intersects(bounds, rect)))
+        current.add(key)
+    })
+    return current
+  }
+
+  function updateSelection(container: HTMLElement, rect: CollectionSelectionRect, viewportRect: CollectionSelectionRect, origin: Point) {
+    const values = itemMap.value
+    const keys = options.queryKeysInRect?.(viewportRect)
+    const current = keys === undefined
+      ? domHits(container, rect, viewportRect, origin)
+      : new Set(keys.filter(key => values.has(key)))
+    const add: T[] = []
+    const remove: T[] = []
+    hits.forEach((key) => {
+      if (current.has(key) || base.has(key))
         return
-      const value = values.get(key)
-      if (value)
-        options.selection.set(value, false)
+      const item = values.get(key)
+      if (item !== undefined)
+        remove.push(item)
     })
     current.forEach((key) => {
-      const value = values.get(key)
-      if (value && !options.selection.has(value))
-        options.selection.set(value, true)
+      const item = values.get(key)
+      if (item !== undefined && !options.selection.has(item))
+        add.push(item)
     })
-
-    const pending = [...hits].filter(key => !mounted.has(key))
-    hits.clear()
-    pending.forEach(key => hits.add(key))
-    current.forEach(key => hits.add(key))
+    if (add.length || remove.length) {
+      if (options.selection.batch) {
+        options.selection.batch({ add, remove })
+      }
+      else {
+        remove.forEach(item => options.selection.set(item, false))
+        add.forEach(item => options.selection.set(item, true))
+      }
+    }
+    hits = current
   }
 
-  function update() {
-    updateBox()
-    updateSelection()
+  function update(metrics?: HostMetrics) {
+    if (!host || !selecting)
+      return
+    metrics ??= hostMetrics(host)
+    const viewportPoint = scrollBounds
+      ? {
+          x: clamp(pointer.x, scrollBounds.left, scrollBounds.right),
+          y: clamp(pointer.y, scrollBounds.top, scrollBounds.bottom),
+        }
+      : pointer
+    const end = clampPoint({
+      x: viewportPoint.x - metrics.origin.x,
+      y: viewportPoint.y - metrics.origin.y,
+    }, metrics)
+    const rect = {
+      left: Math.min(start.x, end.x),
+      top: Math.min(start.y, end.y),
+      right: Math.max(start.x, end.x),
+      bottom: Math.max(start.y, end.y),
+    }
+    updateSelection(host, rect, translate(rect, metrics.origin.x, metrics.origin.y), metrics.origin)
+    updateBox(rect)
   }
 
-  function beginSelection() {
-    selecting.value = true
+  function syncFromScroll() {
+    if (moveFrame !== undefined) {
+      cancelAnimationFrame(moveFrame)
+      moveFrame = undefined
+    }
+    update()
+  }
+
+  function scheduleReconcile() {
+    if (frame !== undefined || reconcileFrame !== undefined)
+      return
+    reconcileFrame = requestAnimationFrame(() => {
+      reconcileFrame = undefined
+      syncFromScroll()
+    })
+  }
+
+  function onScroll(event: Event) {
+    if (!selecting || !scroll)
+      return
+    if (event.target !== scroll && !(scroll === window && (event.target === document || event.target === document.documentElement)))
+      return
+    const currentY = scroll instanceof HTMLElement ? scroll.scrollTop : scroll.scrollY
+    if (syncedScrollY !== undefined && currentY === syncedScrollY) {
+      syncedScrollY = undefined
+      scheduleReconcile()
+      return
+    }
+    syncedScrollY = undefined
+    syncFromScroll()
+    scheduleReconcile()
+  }
+
+  function beginSelection(metrics: HostMetrics) {
+    if (!host)
+      return
+    selecting = true
     hits.clear()
     base.clear()
+    seenRects.clear()
     if (additive) {
       options.items()
         .filter(options.selection.has)
@@ -328,13 +466,13 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     else {
       options.selection.clear()
     }
-    if (host.value) {
-      userSelect = host.value.style.userSelect
-      host.value.style.userSelect = 'none'
-    }
-    scroll.value = host.value ? scroller(host.value) : undefined
-    update()
-    frame = requestAnimationFrame(autoScroll)
+    scroll = scroller(host)
+    scrollBounds = visibleRect(scroll)
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    userSelect = host.style.userSelect
+    update(metrics)
+    host.style.userSelect = 'none'
+    updateAutoScroll()
   }
 
   function clearSwallow() {
@@ -357,75 +495,110 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     swallowTimer = setTimeout(clearSwallow, 0)
   }
 
-  function endSelection() {
+  function resetDrag() {
     pressed = false
-    if (!selecting.value)
+    if (!selecting)
       return
-    selecting.value = false
-    scroll.value = undefined
-    cancelAnimationFrame(frame)
-    frame = 0
-    if (host.value)
-      host.value.style.userSelect = userSelect
-    updateBox()
+    selecting = false
+    document.removeEventListener('scroll', onScroll, true)
+    if (moveFrame !== undefined)
+      cancelAnimationFrame(moveFrame)
+    if (reconcileFrame !== undefined)
+      cancelAnimationFrame(reconcileFrame)
+    if (frame !== undefined)
+      cancelAnimationFrame(frame)
+    moveFrame = reconcileFrame = frame = undefined
+    scroll = scrollBounds = syncedScrollY = undefined
+    hits.clear()
+    base.clear()
+    seenRects.clear()
+    boxRect = undefined
+    if (host)
+      host.style.userSelect = userSelect
+    if (box)
+      box.style.display = 'none'
+  }
+
+  function endSelection() {
+    if (!selecting) {
+      pressed = false
+      return
+    }
+    if (moveFrame !== undefined || reconcileFrame !== undefined || frame !== undefined)
+      syncFromScroll()
+    resetDrag()
     swallowClick()
   }
 
-  function autoScroll() {
-    if (!selecting.value)
-      return
-    const target = scroll.value
-    if (target) {
-      const root = target === window
-      const bounds = root ? null : (target as HTMLElement).getBoundingClientRect()
-      const top = root ? 0 : Math.max(0, bounds!.top)
-      const bottom = root ? window.innerHeight : Math.min(window.innerHeight, bounds!.bottom)
-      const above = pointer.y < top + EDGE
-      const below = pointer.y > bottom - EDGE
-      if (bottom > top && (above || below)) {
-        const ratio = above
-          ? (top + EDGE - pointer.y) / EDGE
-          : (pointer.y - bottom + EDGE) / EDGE
-        const distance = Math.ceil(SPEED * Math.min(1, Math.max(0, ratio))) * (above ? -1 : 1)
-        if (root)
-          window.scrollBy(0, distance)
-        else
-          (target as HTMLElement).scrollBy({ behavior: 'auto', top: distance })
-        end.value = point(pointer.x, pointer.y)
-        update()
-      }
+  function scrollDistance() {
+    if (!scrollBounds || scrollBounds.bottom <= scrollBounds.top)
+      return 0
+    const above = scrollBounds.top + EDGE - pointer.y
+    const below = pointer.y - (scrollBounds.bottom - EDGE)
+    if (above > 0)
+      return -Math.ceil(SPEED * Math.min(1, above / EDGE))
+    return below > 0 ? Math.ceil(SPEED * Math.min(1, below / EDGE)) : 0
+  }
+
+  function updateAutoScroll() {
+    if (selecting && scrollDistance()) {
+      frame ??= requestAnimationFrame(autoScroll)
     }
-    frame = requestAnimationFrame(autoScroll)
+    else if (frame !== undefined) {
+      cancelAnimationFrame(frame)
+      frame = undefined
+    }
+  }
+
+  function autoScroll() {
+    frame = undefined
+    const distance = scrollDistance()
+    if (!selecting || !scroll || !distance)
+      return
+    if (reconcileFrame !== undefined) {
+      cancelAnimationFrame(reconcileFrame)
+      reconcileFrame = undefined
+    }
+    const before = scroll instanceof HTMLElement ? scroll.scrollTop : scroll.scrollY
+    if (scroll instanceof HTMLElement)
+      scroll.scrollBy({ behavior: 'auto', top: distance })
+    else
+      scroll.scrollBy(0, distance)
+    const after = scroll instanceof HTMLElement ? scroll.scrollTop : scroll.scrollY
+    syncedScrollY = after !== before ? after : undefined
+    syncFromScroll()
+    updateAutoScroll()
   }
 
   function mousedown(event: MouseEvent) {
-    if (event.button !== 0 || editable(event.target))
+    if (!host || event.button !== 0 || editable(event.target))
       return
     pointer.x = event.clientX
     pointer.y = event.clientY
     pressed = true
     additive = event.shiftKey || event.metaKey || event.ctrlKey
-    start.value = point(pointer.x, pointer.y)
-    end.value = start.value
+    const metrics = hostMetrics(host)
+    start = clampPoint(point(metrics.origin), metrics)
   }
 
-  const mousemove = useThrottleFn((event: MouseEvent) => {
-    if (!pressed)
+  function mousemove(event: MouseEvent) {
+    if (!pressed || !host)
       return
     pointer.x = event.clientX
     pointer.y = event.clientY
-    end.value = point(pointer.x, pointer.y)
-    if (
-      !selecting.value
-      && Math.abs(start.value.x - end.value.x) < DISTANCE
-      && Math.abs(start.value.y - end.value.y) < DISTANCE
-    ) {
+    if (!selecting) {
+      const metrics = hostMetrics(host)
+      const end = point(metrics.origin)
+      if (Math.abs(start.x - end.x) >= DISTANCE || Math.abs(start.y - end.y) >= DISTANCE)
+        beginSelection(metrics)
       return
     }
-    if (!selecting.value)
-      beginSelection()
-    update()
-  }, 1000 / 120)
+    updateAutoScroll()
+    moveFrame ??= requestAnimationFrame(() => {
+      moveFrame = undefined
+      update()
+    })
+  }
 
   function pointermove(event: PointerEvent) {
     if (!press)
@@ -461,17 +634,12 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     selectAll()
   }
 
-  function itemProps(value: T) {
+  function itemProps(value: T): ReturnType<CollectionSelectionBind<T>['itemProps']> {
     return {
       [ATTRIBUTE]: options.key(value),
       onClick: (event: MouseEvent) => click(value, event),
       onContextmenu: (event: MouseEvent) => contextmenu(value, event),
       onPointerdown: (event: PointerEvent) => pointerdown(value, event),
-    } as {
-      'data-ui-collection-selection-key': string
-      'onClick': (event: MouseEvent) => void
-      'onContextmenu': (event: MouseEvent) => void
-      'onPointerdown': (event: PointerEvent) => void
     }
   }
 
@@ -479,30 +647,28 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
     if (size === 0)
       anchor = undefined
   })
-  watch(() => options.items().map(options.key), (keys) => {
-    if (anchor !== undefined && !keys.includes(anchor))
+  watch(itemMap, (items) => {
+    if (anchor !== undefined && !items.has(anchor))
       anchor = undefined
-    if (menu.value && !keys.includes(options.key(menu.value.item)))
+    if (menu.value && !items.has(options.key(menu.value.item)))
       closeMenu()
   })
 
-  watchEffect(() => {
-    const container = options.container()
-    if (!container) {
-      scroll.value = undefined
+  watch(options.container, (container) => {
+    resetDrag()
+    host = container
+    if (!container)
       return
+    if (!box) {
+      box = document.createElement('div')
+      box.className = 'ui-collection-selection-box'
     }
-    host.value = container
-    if (!box.value) {
-      box.value = document.createElement('div')
-      box.value.className = 'ui-collection-selection-box'
-    }
-    if (!container.contains(box.value))
-      container.appendChild(box.value)
-  })
+    if (!container.contains(box))
+      container.appendChild(box)
+  }, { immediate: true, flush: 'post' })
 
   useEventListener(options.container, 'mousedown', mousedown)
-  useEventListener(options.container, 'mousemove', mousemove)
+  useEventListener(window, 'mousemove', mousemove)
   useEventListener(options.container, 'pointerdown', containerPointerdown)
   useEventListener(options.container, 'pointerup', containerPointerup)
   useEventListener(document, 'mouseup', endSelection)
@@ -514,11 +680,8 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
   onScopeDispose(() => {
     clearPress()
     clearSwallow()
-    cancelAnimationFrame(frame)
-    scroll.value = undefined
-    if (host.value)
-      host.value.style.userSelect = userSelect
-    box.value?.remove()
+    resetDrag()
+    box?.remove()
   })
 
   return { active, allSelected, menu, itemProps, set, clear, selectAll, openMenu, closeMenu }

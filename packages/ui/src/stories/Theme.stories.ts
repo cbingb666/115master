@@ -267,3 +267,26 @@ Selection.test('keeps inherited and explicit theme selection observable', async 
     getComputedStyle(dark).getPropertyValue('--color-base-100'),
   )
 })
+
+function collectSelectors(rules: CSSRuleList, selectors: string[]) {
+  for (const rule of rules) {
+    if ('selectorText' in rule && typeof rule.selectorText === 'string')
+      selectors.push(rule.selectorText)
+    if ('cssRules' in rule && rule.cssRules)
+      collectSelectors(rule.cssRules as CSSRuleList, selectors)
+  }
+}
+
+SemanticColors.test('compiles themes without root :has() or universal sibling invalidation selectors', async () => {
+  const selectors: string[] = []
+  for (const sheet of document.styleSheets) {
+    try {
+      collectSelectors(sheet.cssRules, selectors)
+    }
+    catch {}
+  }
+
+  await expect(selectors.some(selector => selector.includes('data-theme'))).toBe(true)
+  await expect(selectors.filter(selector => /:root:has\(|theme-controller/.test(selector))).toEqual([])
+  await expect(selectors.filter(selector => /\+\s*\*?::?before\b|\.breadcrumbs\b/.test(selector))).toEqual([])
+})
