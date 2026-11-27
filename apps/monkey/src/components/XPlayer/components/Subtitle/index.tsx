@@ -36,7 +36,17 @@ export default defineComponent({
     const authoredFormat = computed(() => !!loaded.value && ['ass', 'ssa'].includes(loaded.value.format))
     const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
     const subtitleHost = computed(() => pictureInPicture?.mode.value === 'document' ? pictureInPicture.subtitleHost.value : null)
-    const pipFontSize = computed(() => Math.max(13, playerElementBounding.height.value * 0.044 * appearance.value.size / 100))
+    const pipFontSize = computed(() => {
+      const height = playerElementBounding.height.value
+      const width = playerElementBounding.width.value
+      const ratio = pictureInPicture?.videoAspectRatio?.value
+      const effectiveHeight = width > 0 && height > 0 && ratio
+        ? Math.min(height, width / ratio)
+        : width > 0 && height > 0
+          ? Math.min(height, width * 0.65)
+          : height
+      return Math.min(24, Math.max(12, Math.round(effectiveHeight * 0.052 * appearance.value.size / 100)))
+    })
     const cues = computed(() => {
       if (!loaded.value || (usesOriginalStyle.value && !subtitleHost.value))
         return []
@@ -104,8 +114,11 @@ export default defineComponent({
         <Teleport to={host}>
           {currentText.value && (
             <div
-              class="absolute inset-x-0 bottom-14 mx-auto max-w-[90%] text-center whitespace-pre-wrap"
-              style={{ fontSize: `${pipFontSize.value}px` }}
+              class="absolute inset-x-0 mx-auto max-w-[92%] text-center whitespace-pre-wrap transition-[bottom] duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
+              style={{
+                fontSize: `${pipFontSize.value}px`,
+                bottom: 'calc(clamp(6px, 4%, 14px) + var(--x-player-pip-controls-offset, 0px))',
+              }}
             >
               <SubtitleText text={currentText.value} appearance={appearance.value} class="inline-block rounded-lg px-[0.3em] py-[0.05em]" />
             </div>

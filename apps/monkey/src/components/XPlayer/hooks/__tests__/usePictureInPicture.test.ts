@@ -4,9 +4,14 @@ import type { Events } from '../../events'
 import type { DocumentPictureInPicture } from '../pictureInPicture/documentPip'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, shallowRef } from 'vue'
+import { effectScope, nextTick, reactive, ref, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
-import { computePipWindowSize, getDocumentPictureInPicture } from '../pictureInPicture/documentPip'
+import {
+  computeAspectFittedSize,
+  computePipWindowSize,
+  getDocumentPictureInPicture,
+  hasAspectRatioMismatch,
+} from '../pictureInPicture/documentPip'
 import { PlayerCoreType } from '../playerCore/types'
 import { useFullscreen } from '../useFullscreen'
 import { usePictureInPicture } from '../usePictureInPicture'
@@ -59,7 +64,7 @@ function setup(type: PlayerCoreType, tag: 'canvas' | 'video', requestWindow?: Do
   host.append(element)
   document.body.append(parent)
 
-  const core = {
+  const core = reactive({
     type,
     loaded: true,
     paused: true,
@@ -70,7 +75,7 @@ function setup(type: PlayerCoreType, tag: 'canvas' | 'video', requestWindow?: Do
     videoWidth: 1920,
     videoHeight: 1080,
     getRenderElement: () => element,
-  }
+  })
   const eventMitt = new EventMitt<Events>()
   const onHostChange = vi.fn()
   eventMitt.on(EVENTS.RENDER_HOST_CHANGE, onHostChange)
@@ -263,7 +268,14 @@ describe('文档画中画', () => {
     })
     ctx.transform.rotate.value = 90
     expect(computePipWindowSize(1920, 1080, -90)).toEqual({ width: 270, height: 480 })
+    expect(computePipWindowSize(1920, 800)).toEqual({ width: 558, height: 232 })
+    expect(computePipWindowSize(1024, 768)).toEqual({ width: 416, height: 312 })
+    expect(computePipWindowSize(1080, 1080)).toEqual({ width: 360, height: 360 })
     expect(computePipWindowSize(0, 0)).toEqual({ width: 480, height: 270 })
+    expect(computeAspectFittedSize({ innerWidth: 240, innerHeight: 500, ratio: 2.4, anchor: 'contain' })).toEqual({ width: 324, height: 135 })
+    expect(computeAspectFittedSize({ innerWidth: 520, innerHeight: 200, ratio: 16 / 9, anchor: 'contain' })).toEqual({ width: 356, height: 200 })
+    expect(hasAspectRatioMismatch(240, 500, 2.4)).toBe(true)
+    expect(hasAspectRatioMismatch(558, 232, 2.4)).toBe(false)
     await pip.toggle()
     expect(pipWindow.document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(pipWindow.document.head.textContent).toContain(style.textContent)
@@ -274,6 +286,58 @@ describe('文档画中画', () => {
     expect(pipWindow.document.head.textContent).not.toContain(style.textContent)
     delete boundary.unsafeWindow.documentPictureInPicture
     expect(getDocumentPictureInPicture()).toBe(localApi)
+  })
+
+  it('小窗比例失配时标记提示并支持一键贴合与拖拽比例吸附', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pipWindow } = windowFixture()
+      let innerWidth = 480
+      let innerHeight = 270
+      const chromeWidth = 8
+      const chromeHeight = 38
+      let userActive = false
+      Object.defineProperties(pipWindow, {
+        innerWidth: { configurable: true, get: () => innerWidth },
+        innerHeight: { configurable: true, get: () => innerHeight },
+        outerWidth: { configurable: true, get: () => innerWidth + chromeWidth },
+        outerHeight: { configurable: true, get: () => innerHeight + chromeHeight },
+      })
+      Object.defineProperty(pipWindow.navigator, 'userActivation', {
+        configurable: true,
+        get: () => ({ isActive: userActive }),
+      })
+      const resizeTo = vi.spyOn(pipWindow, 'resizeTo').mockImplementation((outerW, outerH) => {
+        innerWidth = outerW - chromeWidth
+        innerHeight = outerH - chromeHeight
+      })
+
+      const { pip, core } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
+      core.videoWidth = 1920
+      core.videoHeight = 800
+      innerWidth = 240
+      innerHeight = 500
+      await pip.toggle()
+
+      expect(pip.aspectRatioMismatch.value).toBe(true)
+      expect(resizeTo).not.toHaveBeenCalled()
+
+      pip.fitAspectRatio()
+      expect(resizeTo).toHaveBeenCalledWith(324 + chromeWidth, 135 + chromeHeight)
+      expect(pip.aspectRatioMismatch.value).toBe(false)
+
+      vi.advanceTimersByTime(350)
+      userActive = true
+      innerWidth = 480
+      innerHeight = 135
+      pipWindow.dispatchEvent(new Event('resize'))
+      vi.advanceTimersByTime(180)
+      expect(resizeTo).toHaveBeenLastCalledWith(480 + chromeWidth, 200 + chromeHeight)
+      expect(pip.aspectRatioMismatch.value).toBe(false)
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })
 

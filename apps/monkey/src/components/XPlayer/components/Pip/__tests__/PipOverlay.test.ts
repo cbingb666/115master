@@ -47,7 +47,12 @@ function mount() {
     rootPropsVm: { seekSeconds: ref(5), highSpeedSeekSeconds: ref(30) },
     rootEmit: vi.fn(),
     fullscreen: { toggleFullscreen: vi.fn() },
-    pictureInPicture: { overlayHost: ref(target), close: vi.fn(async () => {}) },
+    pictureInPicture: {
+      overlayHost: ref(target),
+      aspectRatioMismatch: ref(false),
+      fitAspectRatio: vi.fn(),
+      close: vi.fn(async () => {}),
+    },
     shortcuts: { mergedActionKeyBindings: ref({
       togglePlay: ['k'],
       togglePictureInPicture: ['p'],
@@ -182,7 +187,7 @@ it('只在小窗处理配置中的安全快捷键，忽略编辑控件', () => {
 })
 
 it('小窗定时淡出，移动指针恢复，暂停时保留播控', async () => {
-  const { overlay, slider, setTimeout, clearTimeout, core } = mount()
+  const { overlay, slider, setTimeout, clearTimeout, core, pipWindow } = mount()
   const controls = slider.parentElement!
   expect(overlay.hasAttribute('data-theme')).toBe(false)
   expect(controls.getAttribute('data-theme')).toBe('dark')
@@ -201,6 +206,28 @@ it('小窗定时淡出，移动指针恢复，暂停时保留播控', async () =
   vi.advanceTimersByTime(2300)
   await nextTick()
   expect(controls.classList.contains('opacity-0')).toBe(false)
+  expect(pipWindow.document.documentElement.style.getPropertyValue('--x-player-pip-controls-offset')).toBe('48px')
+})
+
+it('窄小窗自动切换紧凑时间并按需展示贴合比例按钮', async () => {
+  const { button, ctx, pipWindow, overlay } = mount()
+  let width = 480
+  Object.defineProperty(pipWindow, 'innerWidth', { configurable: true, get: () => width })
+  pipWindow.dispatchEvent(new Event('resize'))
+  await nextTick()
+  expect(overlay.textContent).toContain('00:10 / 01:40')
+  expect(button('贴合画面比例')).toBeNull()
+
+  width = 240
+  pipWindow.dispatchEvent(new Event('resize'))
+  ctx.pictureInPicture.aspectRatioMismatch.value = true
+  await nextTick()
+  expect(overlay.textContent).toContain('00:10')
+  expect(overlay.textContent).not.toContain('01:40')
+  expect(pipWindow.document.documentElement.style.getPropertyValue('--x-player-pip-controls-offset')).toBe('40px')
+
+  button('贴合画面比例').click()
+  expect(ctx.pictureInPicture.fitAspectRatio).toHaveBeenCalledOnce()
 })
 
 it('自动连播倒计时挂载到小窗时聚焦并恢复小窗内焦点', async () => {

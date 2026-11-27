@@ -11,6 +11,8 @@ import { matchAction } from '../Shortcuts/shortcuts.utils'
 
 const IDLE_DELAY_MS = 2200
 const PLAY_CLICK_DELAY_MS = 300
+const COMPACT_WIDTH_PX = 360
+const DEFAULT_PIP_WIDTH_PX = 480
 
 const PIP_ACTIONS = {
   togglePlay: DEFAULT_ACTION_MAP.togglePlay,
@@ -52,6 +54,11 @@ export default defineComponent({
     const logger = ctx.logger.sub('PipOverlay')
     const pipWindow = pictureInPicture.overlayHost.value?.ownerDocument.defaultView
     const timerHost = pipWindow ?? window
+    const readPipWidth = () => (pipWindow && pipWindow.innerWidth > 0 ? pipWindow.innerWidth : DEFAULT_PIP_WIDTH_PX)
+    const pipWidth = shallowRef(readPipWidth())
+    const compact = computed(() => pipWidth.value < COMPACT_WIDTH_PX)
+    const iconClass = computed(() => (compact.value ? 'size-3.5' : 'size-4'))
+    const playIconClass = computed(() => (compact.value ? 'size-4' : 'size-5'))
     const awake = shallowRef(true)
     const hovering = shallowRef(false)
     const focused = shallowRef(false)
@@ -66,7 +73,9 @@ export default defineComponent({
     const canSeek = computed(() => !!playerCore.value?.canplay && duration.value > 0)
     const progress = computed(() => drag.value?.progress ?? (duration.value ? clampProgress((playerCore.value?.currentTime ?? 0) / duration.value) : 0))
     const time = computed(() => format.durationFromSeconds(drag.value ? drag.value.progress * duration.value : playerCore.value?.currentTime))
+    const timeLabel = computed(() => compact.value ? time.value : `${time.value} / ${format.durationFromSeconds(duration.value)}`)
     const volumeLabel = computed(() => playerCore.value?.isSuspended ? '恢复音频' : playerCore.value?.muted ? '取消静音' : '静音')
+    const showFitAspect = computed(() => Boolean(pictureInPicture.aspectRatioMismatch?.value))
 
     let idleTimer: number | undefined
     let playTimer: number | undefined
@@ -225,17 +234,28 @@ export default defineComponent({
     }
 
     useEventListener(pipWindow, 'keydown', handleShortcut)
+    useEventListener(pipWindow, 'resize', () => {
+      pipWidth.value = readPipWidth()
+    })
+    watch([visible, compact], ([isVisible, isCompact]) => {
+      const rootStyle = pipWindow?.document.documentElement.style
+      if (!rootStyle)
+        return
+      rootStyle.setProperty('--x-player-pip-controls-offset', isVisible ? (isCompact ? '40px' : '48px') : '0px')
+    }, { immediate: true })
     watch(playerCore, () => {
       drag.value = null
     })
     onScopeDispose(() => {
       timerHost.clearTimeout(idleTimer)
       timerHost.clearTimeout(playTimer)
+      pipWindow?.document.documentElement.style.removeProperty('--x-player-pip-controls-offset')
     })
     wake()
 
     const fadeClass = 'transition-opacity duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none'
     const returnLabel = '返回主窗口'
+    const fitAspectLabel = '贴合画面比例'
 
     return () => (
       <div
@@ -253,12 +273,21 @@ export default defineComponent({
       >
         <div
           data-theme="dark"
-          class={[fadeClass, 'bg-transparent bg-linear-to-t from-black/90 to-black/40 px-2 pt-1 pb-2', !visible.value && 'pointer-events-none opacity-0']}
+          class={[
+            fadeClass,
+            'bg-transparent bg-linear-to-t from-black/80 via-black/40 to-transparent',
+            compact.value ? 'px-2 pt-3 pb-1.5' : 'px-2.5 pt-5 pb-2',
+            !visible.value && 'pointer-events-none opacity-0',
+          ]}
           onPointerenter={() => { hovering.value = true }}
           onPointerleave={() => { hovering.value = false }}
         >
           <div
-            class={['rounded-field relative flex h-4 touch-none items-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-white', canSeek.value && 'cursor-pointer']}
+            class={[
+              'group rounded-field relative flex touch-none items-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-white',
+              compact.value ? 'h-3' : 'h-3.5',
+              canSeek.value && 'cursor-pointer',
+            ]}
             role="slider"
             tabindex={canSeek.value ? 0 : -1}
             aria-label="播放进度"
@@ -274,38 +303,46 @@ export default defineComponent({
             onLostpointercapture={cancelDrag}
             onKeydown={handleSliderKey}
           >
-            <div class="pointer-events-none h-1 w-full overflow-hidden rounded-full bg-white/35">
+            <div class={[
+              'pointer-events-none w-full overflow-hidden rounded-full bg-white/30 transition-[height] duration-150 motion-reduce:transition-none',
+              drag.value ? 'h-1' : 'h-0.5 group-hover:h-1 group-focus-visible:h-1',
+            ]}
+            >
               <div class="h-full rounded-full bg-white" style={{ width: `${progress.value * 100}%` }} />
             </div>
           </div>
-          <div class="flex min-w-0 items-center gap-1 whitespace-nowrap">
-            <Button variant="ghost" size="xs" shape="circle" aria-label="上一集" disabled={!rootProps.hasPrevious} onClick={() => playEpisode('playPrevious')}>
-              <Icon name={I.PREV} class="size-4" />
+          <div class={['flex min-w-0 items-center overflow-hidden whitespace-nowrap', compact.value ? 'gap-0.5' : 'gap-1']}>
+            <Button variant="ghost" size="xs" shape="circle" class="shrink-0" aria-label="上一集" disabled={!rootProps.hasPrevious} onClick={() => playEpisode('playPrevious')}>
+              <Icon name={I.PREV} class={iconClass.value} />
             </Button>
-            <Button variant="ghost" size="xs" shape="circle" aria-label={paused.value ? '播放' : '暂停'} disabled={!playerCore.value} onClick={togglePlay}>
-              <PlayIcon paused={paused.value} class="size-5" />
+            <Button variant="ghost" size="xs" shape="circle" class="shrink-0" aria-label={paused.value ? '播放' : '暂停'} disabled={!playerCore.value} onClick={togglePlay}>
+              <PlayIcon paused={paused.value} class={playIconClass.value} />
             </Button>
-            <Button variant="ghost" size="xs" shape="circle" aria-label="下一集" disabled={!rootProps.hasNext} onClick={() => playEpisode('playNext')}>
-              <Icon name={I.NEXT} class="size-4" />
+            <Button variant="ghost" size="xs" shape="circle" class="shrink-0" aria-label="下一集" disabled={!rootProps.hasNext} onClick={() => playEpisode('playNext')}>
+              <Icon name={I.NEXT} class={iconClass.value} />
             </Button>
             <Button
               variant="ghost"
               size="xs"
               shape="circle"
+              class="shrink-0"
               aria-label={volumeLabel.value}
               aria-busy={restoring.value || undefined}
               disabled={!playerCore.value?.canplay && !playerCore.value?.isSuspended}
               onClick={toggleMute}
             >
-              <VolumeIcon class="size-4" volume={playerCore.value?.volume ?? 0} muted={!!playerCore.value?.muted || !!playerCore.value?.isSuspended} />
+              <VolumeIcon class={iconClass.value} volume={playerCore.value?.volume ?? 0} muted={!!playerCore.value?.muted || !!playerCore.value?.isSuspended} />
             </Button>
-            <span class="ml-1 flex-1 text-xs tabular-nums">
-              {time.value}
-              {' / '}
-              {format.durationFromSeconds(duration.value)}
+            <span class={['ml-0.5 min-w-0 flex-1 truncate tabular-nums', compact.value ? 'text-[11px]' : 'text-xs']}>
+              {timeLabel.value}
             </span>
-            <Button variant="ghost" size="xs" shape="circle" title={returnLabel} aria-label={returnLabel} onClick={pictureInPicture.close}>
-              <Icon name={I.PIP_EXIT} class="size-4" />
+            {showFitAspect.value && (
+              <Button variant="ghost" size="xs" shape="circle" class="shrink-0" title={fitAspectLabel} aria-label={fitAspectLabel} onClick={pictureInPicture.fitAspectRatio}>
+                <Icon name={I.FIT_ASPECT} class={iconClass.value} />
+              </Button>
+            )}
+            <Button variant="ghost" size="xs" shape="circle" class="shrink-0" title={returnLabel} aria-label={returnLabel} onClick={pictureInPicture.close}>
+              <Icon name={I.PIP_EXIT} class={iconClass.value} />
             </Button>
           </div>
         </div>

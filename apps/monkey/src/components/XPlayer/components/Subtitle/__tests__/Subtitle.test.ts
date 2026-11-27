@@ -505,7 +505,8 @@ it.each(['srt', 'ass'])('迁移 %s 纯文本字幕且只下载一次', async (fo
     expect(host.textContent).toBe('')
     expect(subtitleHost.textContent).toBe('小窗字幕')
     expect(subtitleHost.querySelector('button')).toBeNull()
-    expect(subtitleHost.firstElementChild?.getAttribute('style')).toContain('13px')
+    expect(subtitleHost.firstElementChild?.getAttribute('style')).toContain('12px')
+    expect(subtitleHost.firstElementChild?.getAttribute('style')).toContain('--x-player-pip-controls-offset')
     expect(assFailure.clocks).toHaveLength(clocksBefore)
 
     core.currentTime = 5

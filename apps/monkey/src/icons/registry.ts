@@ -69,6 +69,7 @@ export const I = {
   VOLUME_UP: 'ion:volume-high',
   PIP: 'ion:arrow-down-right-box',
   PIP_EXIT: 'ion:arrow-up-left-box',
+  FIT_ASPECT: 'ion:scan-outline',
   SUBTITLES: 'ion:logo-closed-captioning',
   SUBTITLES_OFF: 'ion:logo-closed-captioning',
   PLAYLIST: 'ion:list',
