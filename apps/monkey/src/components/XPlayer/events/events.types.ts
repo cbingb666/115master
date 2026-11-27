@@ -17,5 +17,6 @@ export type Events = {
   [EVENTS.CANPLAY]: PlayerContext
   [EVENTS.TIMEUPDATE]: PlayerContext
   [EVENTS.ENDED]: PlayerContext
+  [EVENTS.RENDER_HOST_CHANGE]: Window
   [EVENTS.ERROR]: [ctx: PlayerContext, error: unknown]
 }

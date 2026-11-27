@@ -1,59 +1,244 @@
+import type { PipMode, PipSession } from './pictureInPicture/documentPip'
 import type { PlayerContext } from './usePlayerProvide'
 import { useEventListener } from '@vueuse/core'
-import { shallowRef } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { EVENTS } from '../events'
+import { computePipWindowSize, getDocumentPictureInPicture, resolvePipCapability, syncStylesToPipWindow } from './pictureInPicture/documentPip'
+
+type Core = PlayerContext['playerCore']['value']
+type DocumentSession = Extract<PipSession, { kind: 'document' }>
 
 export function usePictureInPicture(ctx: PlayerContext) {
+  const { playerCore, eventMitt, refs: { playerElementRef } } = ctx
   const logger = ctx.logger.sub('usePictureInPicture')
-  const isPip = shallowRef(!!document.pictureInPictureElement)
-  const isSupport = 'pictureInPictureEnabled' in document
+  const session = shallowRef<PipSession>({ kind: 'idle' })
+  const renderElement = shallowRef<HTMLVideoElement | HTMLCanvasElement | null>(null)
+  let openingToken = 0
+  let pendingVideo: HTMLVideoElement | undefined
 
-  const getRenderElement = () => {
-    return ctx.playerCore.value?.getRenderElement()
+  const documentPip = getDocumentPictureInPicture()
+  const videoPipEnabled = document.pictureInPictureEnabled === true
+  const isSupport = computed(() => typeof documentPip?.requestWindow === 'function' || videoPipEnabled)
+  const capability = computed(() => resolvePipCapability({
+    hasCore: !!playerCore.value,
+    renderElement: renderElement.value,
+    mediaHost: playerElementRef.value,
+    documentPip,
+    videoPipEnabled,
+  }))
+  const mode = computed<PipMode | null>(() => {
+    const { kind } = session.value
+    return kind === 'document' || kind === 'video' ? kind : null
+  })
+  const isPip = computed(() => mode.value !== null)
+  const canToggle = computed(() => isPip.value || capability.value.kind !== 'unsupported')
+  const unavailableReason = computed(() => capability.value.kind === 'unsupported' ? capability.value.reason : undefined)
+  const overlayHost = computed(() => session.value.kind === 'document' ? session.value.overlayHost : null)
+  const subtitleHost = computed(() => session.value.kind === 'document' ? session.value.subtitleHost : null)
+
+  function refreshRenderElement() {
+    const core = playerCore.value
+    const host = playerElementRef.value
+    let element: HTMLVideoElement | HTMLCanvasElement | null = null
+    if (core) {
+      try {
+        element = core.getRenderElement()
+      }
+      catch {
+        // Some cores create the video after init.
+      }
+    }
+    renderElement.value = element && host?.contains(element) ? element : null
+
+    const current = session.value
+    if (current.kind === 'video' && !host?.contains(current.video))
+      void close()
   }
 
-  const toggle = async () => {
+  watch(
+    [playerCore, () => playerCore.value?.loaded, () => playerCore.value?.canplay, () => playerCore.value?.manualStart, playerElementRef],
+    ([, , , , host], _, onCleanup) => {
+      refreshRenderElement()
+      if (!host)
+        return
+      const observer = new MutationObserver(refreshRenderElement)
+      observer.observe(host, { childList: true, subtree: true })
+      onCleanup(() => observer.disconnect())
+    },
+    { immediate: true, flush: 'post' },
+  )
+
+  function preservePlayback(core: Core, host: HTMLElement, wasPlaying: boolean) {
+    if (core && wasPlaying && host.querySelector('video')?.paused)
+      void core.play().catch(error => logger.error('画中画切换后恢复播放失败', error))
+  }
+
+  function restoreDocument(current: DocumentSession) {
+    if (session.value !== current)
+      return
+    const { stageHost, restoreParent, restoreAnchor, cleanup } = current
+    const mediaHost = stageHost.firstElementChild
+    const core = playerCore.value
+    const wasPlaying = core?.paused === false
+    if (mediaHost)
+      restoreParent.insertBefore(mediaHost, restoreAnchor.parentNode === restoreParent ? restoreAnchor : null)
+    restoreAnchor.remove()
+    cleanup()
+    session.value = { kind: 'idle' }
+    eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, window)
+    if (mediaHost instanceof HTMLElement)
+      preservePlayback(core, mediaHost, wasPlaying)
+  }
+
+  function mountDocument(pipWindow: Window, mediaHost: HTMLDivElement, restoreParent: HTMLElement) {
+    const pipDoc = pipWindow.document
+    const restoreAnchor = mediaHost.ownerDocument.createComment('x-player-pip-anchor')
+    const syncStylesCleanup = syncStylesToPipWindow(mediaHost.ownerDocument, pipDoc)
+    const stageHost = pipDoc.createElement('div')
+    const subtitleHost = pipDoc.createElement('div')
+    const overlayHost = pipDoc.createElement('div')
+    stageHost.className = 'absolute inset-0 overflow-hidden'
+    subtitleHost.className = 'ui-z-raised pointer-events-none absolute inset-0'
+    overlayHost.className = 'ui-z-elevated absolute inset-0'
+
+    const current: DocumentSession = {
+      kind: 'document',
+      pipWindow,
+      stageHost,
+      subtitleHost,
+      overlayHost,
+      restoreParent,
+      restoreAnchor,
+      cleanup: () => {
+        pipWindow.removeEventListener('pagehide', handlePageHide)
+        pipWindow.removeEventListener('resize', handleResize)
+        syncStylesCleanup()
+      },
+    }
+    function handlePageHide() {
+      restoreDocument(current)
+    }
+    function handleResize() {
+      eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
+    }
+
+    const core = playerCore.value
+    const wasPlaying = core?.paused === false
+    pipDoc.body.append(stageHost, subtitleHost, overlayHost)
+    pipWindow.addEventListener('pagehide', handlePageHide)
+    pipWindow.addEventListener('resize', handleResize)
+    restoreParent.insertBefore(restoreAnchor, mediaHost)
+    stageHost.append(mediaHost)
+    session.value = current
+    handleResize()
+    preservePlayback(core, mediaHost, wasPlaying)
+    if (core?.isSuspended)
+      void core.resumeSuspended().catch(error => logger.error('画中画恢复音频失败', error))
+  }
+
+  async function exitVideo(video: HTMLVideoElement) {
+    if (document.pictureInPictureElement === video)
+      await document.exitPictureInPicture()
+  }
+
+  async function close() {
+    const current = session.value
     try {
-      if (isPip.value && document.pictureInPictureElement) {
-        await document.exitPictureInPicture()
+      if (current.kind === 'document') {
+        restoreDocument(current)
+        current.pipWindow.close()
       }
-      else {
-        const el = await getRenderElement()
-        if (el) {
-          if (el instanceof HTMLVideoElement) {
-            await el.requestPictureInPicture()
-          }
-          else {
-            throw new TypeError('Not supported element')
-          }
+      else if (current.kind !== 'idle') {
+        session.value = { kind: 'idle' }
+        if (current.kind === 'video')
+          await exitVideo(current.video)
+      }
+    }
+    catch (error) {
+      logger.error('关闭画中画失败', error)
+    }
+  }
+
+  function isOpening(token: number) {
+    return session.value.kind === 'opening' && session.value.token === token
+  }
+
+  async function toggle() {
+    if (session.value.kind !== 'idle')
+      return close()
+
+    refreshRenderElement()
+    const resolved = capability.value
+    if (resolved.kind === 'unsupported')
+      return
+
+    const core = playerCore.value
+    const mediaHost = playerElementRef.value
+    const video = renderElement.value
+    if (resolved.kind === 'video' && pendingVideo)
+      return
+
+    const token = ++openingToken
+    session.value = { kind: 'opening', token }
+    try {
+      if (resolved.kind === 'document' && core && mediaHost) {
+        const size = computePipWindowSize(core.videoWidth, core.videoHeight, ctx.transform?.rotate.value)
+        const request = resolved.api.requestWindow(size)
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(error => logger.error('画中画退出全屏失败', error))
+        const pipWindow = await request
+        const restoreParent = mediaHost.parentElement
+        if (!isOpening(token) || playerElementRef.value !== mediaHost || !restoreParent || pipWindow.closed) {
+          pipWindow.close()
+          return
+        }
+        try {
+          mountDocument(pipWindow, mediaHost, restoreParent)
+        }
+        catch (error) {
+          if (mode.value === 'document')
+            void close()
+          else
+            pipWindow.close()
+          throw error
+        }
+      }
+      else if (resolved.kind === 'video' && video instanceof HTMLVideoElement) {
+        pendingVideo = video
+        try {
+          await video.requestPictureInPicture()
+          if (isOpening(token) && playerElementRef.value?.contains(video) && document.pictureInPictureElement === video)
+            session.value = { kind: 'video', video }
+          else
+            await exitVideo(video)
+        }
+        finally {
+          pendingVideo = undefined
         }
       }
     }
     catch (error) {
-      logger.error('切换画中画失败:', error)
+      logger.error('切换画中画失败', error)
+    }
+    finally {
+      if (isOpening(token))
+        session.value = { kind: 'idle' }
     }
   }
 
-  const close = async () => {
-    if (isPip.value && document.pictureInPictureElement) {
-      await document.exitPictureInPicture()
-    }
-  }
+  useEventListener(document, 'enterpictureinpicture', (event) => {
+    const video = event.target
+    if (session.value.kind === 'idle' && video instanceof HTMLVideoElement && video !== pendingVideo && video === renderElement.value)
+      session.value = { kind: 'video', video }
+  })
+  useEventListener(document, 'leavepictureinpicture', (event) => {
+    const current = session.value
+    if (current.kind === 'video' && event.target === current.video && document.pictureInPictureElement !== current.video)
+      session.value = { kind: 'idle' }
+  })
+  onScopeDispose(() => {
+    void close()
+  })
 
-  /** 监听画中画变化 */
-  const handlePipChange = () => {
-    isPip.value = !!document.pictureInPictureElement
-  }
-  useEventListener(document, 'enterpictureinpicture', handlePipChange)
-  useEventListener(document, 'leavepictureinpicture', handlePipChange)
-
-  return {
-    /** 当前浏览器是否支持画中画 */
-    isSupport,
-    /** 当前是否处于画中画模式 */
-    isPip,
-    /** 切换画中画模式 */
-    toggle,
-    /** 关闭画中画模式 */
-    close,
-  }
+  return { isSupport, canToggle, unavailableReason, isPip, mode, overlayHost, subtitleHost, toggle, close }
 }

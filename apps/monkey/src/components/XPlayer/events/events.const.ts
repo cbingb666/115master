@@ -14,4 +14,5 @@ export const EVENTS = {
   TIMEUPDATE: 'timeupdate',
   ENDED: 'ended',
   ERROR: 'error',
+  RENDER_HOST_CHANGE: 'render-host-change',
 } as const satisfies Record<string, string>

@@ -204,7 +204,9 @@ const WINDOW_ACTION_MAP = withGroup({
   togglePictureInPicture: {
     name: '切换画中画',
     keydown: (ctx) => {
-      ctx.pictureInPicture?.toggle()
+      if (!ctx.pictureInPicture?.canToggle.value)
+        return
+      void ctx.pictureInPicture.toggle()
     },
   },
 } satisfies ActionMap, ACTION_GROUPS.WINDOW)

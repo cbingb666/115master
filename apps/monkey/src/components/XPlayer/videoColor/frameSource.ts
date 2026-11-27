@@ -77,6 +77,7 @@ export type MediaBusEventName
     | typeof EVENTS.LOADED
     | typeof EVENTS.ENDED
     | typeof EVENTS.ERROR
+    | typeof EVENTS.RENDER_HOST_CHANGE
 
 export interface MediaEventBus {
   on: (event: MediaBusEventName, callback: () => void) => void

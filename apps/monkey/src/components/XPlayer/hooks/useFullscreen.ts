@@ -23,6 +23,8 @@ export function useFullscreen(ctx: PlayerContext) {
     try {
       // 请求全屏
       if (!document.fullscreenElement) {
+        if (ctx.pictureInPicture?.isPip.value)
+          await ctx.pictureInPicture.close()
         window.scrollTo(0, 0)
         await document.documentElement.requestFullscreen()
       }

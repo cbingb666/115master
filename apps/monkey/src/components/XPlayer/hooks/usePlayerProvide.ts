@@ -221,6 +221,7 @@ export function usePlayerProvide(
 
   // 组件卸载时销毁播放器核心，释放 worker / 解码线程 / WebGL / 音频等资源
   onScopeDispose(() => {
+    void pictureInPicture.close()
     context.playerCore.value?.destroy().catch(() => {
       context.logger.error('销毁播放器失败')
     })
