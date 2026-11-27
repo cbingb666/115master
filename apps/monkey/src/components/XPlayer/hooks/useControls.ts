@@ -1,6 +1,6 @@
 import type { PlayerContext } from './usePlayerProvide'
-import { useActiveElement, useDebounceFn, useElementHover, useEventListener, useThrottleFn } from '@vueuse/core'
-import { computed, onUnmounted, shallowReactive, shallowRef, watch } from 'vue'
+import { useActiveElement, useDebounceFn, useElementHover, useElementSize, useEventListener, useThrottleFn } from '@vueuse/core'
+import { computed, onUnmounted, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 
 /** 延迟隐藏控制栏时间 */
 const DELAY_HIDE_CONTROLS_TIME = 1000
@@ -14,6 +14,8 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 /** 控制栏 */
 export function useControls(ctx: PlayerContext) {
   const mainRef = shallowRef<HTMLDivElement | null>(null)
+  const headerRef = shallowRef<HTMLDivElement | null>(null)
+  const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
   const active = useActiveElement()
@@ -193,6 +195,24 @@ export function useControls(ctx: PlayerContext) {
     }
   })
 
+  let lastHeaderHeight = 0
+
+  watchEffect(() => {
+    if (!ctx.cssVar)
+      return
+
+    const header = headerRef.value
+    const measured = header && !ctx.progressBar.isDragging.value
+      ? headerHeight.value || header.offsetHeight
+      : 0
+
+    if (measured > 0)
+      lastHeaderHeight = measured
+
+    const active = (visible.value || layerVisible.header) && !ctx.progressBar.isDragging.value
+    ctx.cssVar.safeAreaTop.value = `${active ? (measured || lastHeaderHeight) : 0}px`
+  }, { flush: 'post' })
+
   // 监听
   useEventListener(ctx.refs.rootRef, 'mousemove', handleRootMouseMove)
   useEventListener(ctx.refs.rootRef, 'mouseleave', handleRootMouseLeave)
@@ -221,6 +241,7 @@ export function useControls(ctx: PlayerContext) {
     fullyHidden,
     setLayerVisible,
     mainRef,
+    headerRef,
     active,
     keyboard,
     disabledHideOnMouseLeave,

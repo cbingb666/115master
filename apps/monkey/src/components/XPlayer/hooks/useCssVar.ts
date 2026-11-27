@@ -9,14 +9,19 @@ export function useCssVar(ctx: PlayerContext) {
 
   const keys = {
     safeAreaBottom: `${prefix}-safe-area-bottom`,
+    safeAreaTop: `${prefix}-safe-area-top`,
   }
 
   const safeAreaBottom = useCssVarCore(keys.safeAreaBottom, ctx.refs.rootRef, {
     initialValue: '0px',
   })
+  const safeAreaTop = useCssVarCore(keys.safeAreaTop, ctx.refs.rootRef, {
+    initialValue: '0px',
+  })
 
   return {
     safeAreaBottom,
+    safeAreaTop,
     keys,
   }
 }

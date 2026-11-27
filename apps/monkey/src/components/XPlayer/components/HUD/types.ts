@@ -12,6 +12,7 @@ export interface HudMessageProgress {
 
 // HUD消息
 export interface HudMessage {
+  key?: string /** 消息类别 */
   title?: string | VNode /** 标题 */
   value?: number | string | boolean | VNode /** 值 - 支持 JSX/VNode */
   icon?: IconValue /** 图标 */

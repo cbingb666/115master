@@ -1,5 +1,5 @@
 import type { SlotsType, VNodeChild } from 'vue'
-import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
+import { computed, defineComponent, onMounted, onUnmounted, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import controlLayerStyles from './Controls.module.css'
@@ -18,9 +18,7 @@ export default defineComponent({
   setup(_props, { slots }) {
     const { controls, progressBar } = usePlayerContext()
 
-    const controlHeaderRef = shallowRef<HTMLDivElement | null>(null)
-
-    useControlsMouseDetection(controlHeaderRef)
+    useControlsMouseDetection(controls.headerRef)
 
     /** 显示/隐藏控制栏 */
     const show = computed(() => {
@@ -40,7 +38,7 @@ export default defineComponent({
         v-slots={{
           default: () => (
             (show.value && (
-              <div ref={controlHeaderRef} class={['relative transform-gpu', { hidden: progressBar.isDragging.value }]}>
+              <div ref={controls.headerRef} class={['relative transform-gpu', { hidden: progressBar.isDragging.value }]}>
                 <div
                   class="relative flex w-full items-start gap-3 px-4 py-5 sm:px-6"
                 >

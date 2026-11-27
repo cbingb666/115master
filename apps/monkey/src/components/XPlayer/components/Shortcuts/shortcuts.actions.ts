@@ -326,7 +326,8 @@ const EPISODE_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       ctx.source?.cycleQualityDown()
       ctx.hud?.show({
-        title: '画质 ',
+        key: 'quality',
+        title: '画质',
         value: ctx.source?.current.value?.displayQuality
           || ctx.source?.current.value?.quality,
       })
@@ -407,7 +408,7 @@ const _BASE_ENHANCE_COLOR_ACTION_MAP = Object.entries(COLOR_GRADING_SPECS)
         allowRepeat: true,
         keydown: (ctx) => {
           const value = ctx.videoColor.nudgeGrading(paramKey, ENHANCE_OFFSET)
-          ctx.hud?.show({ title: name, value })
+          ctx.hud?.show({ key: `color:${paramKey}`, title: name, value })
         },
       } satisfies Action,
       [`${paramKey}Down`]: {
@@ -415,7 +416,7 @@ const _BASE_ENHANCE_COLOR_ACTION_MAP = Object.entries(COLOR_GRADING_SPECS)
         allowRepeat: true,
         keydown: (ctx) => {
           const value = ctx.videoColor.nudgeGrading(paramKey, -ENHANCE_OFFSET)
-          ctx.hud?.show({ title: name, value })
+          ctx.hud?.show({ key: `color:${paramKey}`, title: name, value })
         },
       } satisfies Action,
     }
@@ -431,6 +432,7 @@ const ENHANCE_COLOR_ACTION_MAP = withGroup({
     keydown: (ctx) => {
       ctx.videoColor.reset()
       ctx.hud?.show({
+        key: 'color-reset',
         title: '重置视频色彩',
       })
     },

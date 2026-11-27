@@ -1,44 +1,85 @@
 import type { HudMessage } from './types'
-import { computed, defineComponent, isVNode, ref, toDisplayString, Transition, vShow, watch, withDirectives } from 'vue'
+import { FloatingDock } from '@115master/ui'
+import { defineComponent, isVNode, toDisplayString } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { Icon } from '@/icons'
+
+function renderMessage(message: HudMessage) {
+  const title = isVNode(message.title) ? message.title : toDisplayString(message.title)
+  const value = isVNode(message.value) ? message.value : toDisplayString(message.value)
+  const { progress } = message
+  const { min = 0, max = 100, value: current = min } = progress ?? {}
+  const percentage = max > min ? Math.min(100, Math.max(0, (current - min) * 100 / (max - min))) : 0
+
+  return (
+    <div class="flex h-10 max-w-[calc(100cqi-2px)] items-center gap-2 px-4 text-sm leading-none font-semibold whitespace-nowrap text-white">
+      {message.icon && <Icon class={['size-4.5 shrink-0', message.iconClass]} name={message.icon} />}
+      {title && <span class="min-w-0 shrink truncate">{title}</span>}
+      {progress
+        ? (
+            <div
+              class="h-1 w-22 min-w-6 shrink-[999] overflow-hidden rounded-full bg-white/16"
+              data-app-player-hud-progress=""
+              data-progress={percentage}
+            >
+              <div
+                class="bg-primary h-full transition-[width] duration-150 ease-[var(--ui-ease-settle)] motion-reduce:transition-none"
+                style={{ width: `${percentage}%` }}
+              />
+            </div>
+          )
+        : title && value && <span class="h-3 w-px shrink-0 bg-white/16" aria-hidden="true" />}
+      {value && (
+        <span class={progress ? 'min-w-[2.4em] shrink-0 text-right text-white/65 tabular-nums' : 'shrink-0 tabular-nums'}>
+          {value}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function renderAnnouncement(message: HudMessage) {
+  const title = isVNode(message.title) ? message.title : toDisplayString(message.title)
+  const value = isVNode(message.value) ? message.value : toDisplayString(message.value)
+
+  return (
+    <>
+      {title}
+      {title && value ? ' ' : null}
+      {value}
+    </>
+  )
+}
 
 export default defineComponent({
   setup() {
     const { hud } = usePlayerContext()
-    const showMessage = ref(false)
-    const displayMessage = ref<HudMessage | null>(null)
-    const message = computed(() => hud?.messages.value[0] || null)
-    watch(message, (newMessage) => {
-      if (newMessage) {
-        displayMessage.value = newMessage
-        showMessage.value = true
-      }
-      else {
-        showMessage.value = false
-      }
-    })
-    function onPopupAfterLeave() {
-      displayMessage.value = null
+
+    return () => {
+      const message = hud?.messages.value[0]
+
+      return (
+        <>
+          <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {message && renderAnnouncement(message)}
+          </span>
+          <div
+            class="ui-z-elevated [container-type:inline-size] pointer-events-none absolute inset-x-4 top-4 flex justify-center transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none"
+            style={{ transform: 'translateY(max(0px, calc(var(--x-player-safe-area-top, 0px) - 0.75rem)))' }}
+            aria-hidden="true"
+          >
+            <FloatingDock
+              contentKey={message?.key ?? null}
+              variant="overlay"
+              interactive={false}
+              class="max-w-full"
+              data-app-player-hud=""
+            >
+              {message && renderMessage(message)}
+            </FloatingDock>
+          </div>
+        </>
+      )
     }
-    return () => (
-      <Transition enterActiveClass="transition-opacity duration-200 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-opacity duration-200 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0" leaveToClass="opacity-0" onAfterLeave={onPopupAfterLeave}>
-        {displayMessage.value
-          ? withDirectives(
-              <div class="ui-surface-overlay absolute top-6 left-6 overflow-hidden rounded-3xl" data-app-player-hud="">
-                <div class="flex items-center gap-2 px-4 py-2">
-                  {displayMessage.value.icon ? <Icon class={['size-6', displayMessage.value.iconClass]} name={displayMessage.value.icon} /> : null}
-                  <div class="flex flex-1 flex-col gap-1 px-1">
-                    {displayMessage.value.title ? <div class="text-sm font-semibold">{isVNode(displayMessage.value.title) ? displayMessage.value.title : toDisplayString(displayMessage.value.title)}</div> : null}
-                    {displayMessage.value.progress ? <progress class="progress progress-primary h-1 w-35" value={displayMessage.value.progress.value} {...{ min: displayMessage.value.progress.min }} max={displayMessage.value.progress.max} /> : null}
-                    {displayMessage.value.value ? <div class="text-sm font-semibold text-white/70">{isVNode(displayMessage.value.value) ? displayMessage.value.value : toDisplayString(displayMessage.value.value)}</div> : null}
-                  </div>
-                </div>
-              </div>,
-              [[vShow, showMessage.value]],
-            )
-          : null}
-      </Transition>
-    )
   },
 })

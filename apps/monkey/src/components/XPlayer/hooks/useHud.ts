@@ -17,7 +17,7 @@ const DurationOptions = {
  */
 export function useHud(ctx: PlayerContext) {
   /** 当前消息 - 只保留一条最新消息 */
-  const currentMessage = shallowRef<HudMessage | null>(null)
+  const currentMessage = shallowRef<(HudMessage & { key: string }) | null>(null)
   /** 超时ID */
   let timeoutId: number | null = null
 
@@ -30,6 +30,8 @@ export function useHud(ctx: PlayerContext) {
   const show = (message: Omit<HudMessage, 'timestamp'>) => {
     const timestamp = Date.now()
     const duration = message.duration || DurationOptions.Normal
+    const title = typeof message.title === 'string' && message.title.trim()
+    const value = typeof message.value === 'string' && message.value.trim()
 
     // 清除之前的超时
     if (timeoutId !== null) {
@@ -40,6 +42,7 @@ export function useHud(ctx: PlayerContext) {
     // 直接设置新消息
     currentMessage.value = {
       ...message,
+      key: message.key ?? (title || value || 'message'),
       timestamp,
     }
 
@@ -72,6 +75,7 @@ export function useHud(ctx: PlayerContext) {
 
     // 显示HUD
     show({
+      key: 'progress-jump',
       title: digit === 0 ? '跳转到开头' : `跳转到 ${digit}0%`,
       icon: I.LOCATION_ON,
       value: timeString,
@@ -85,16 +89,14 @@ export function useHud(ctx: PlayerContext) {
 
   /** 显示音量 */
   const showVolume = () => {
-    const value = ctx.playerCore.value?.volume
-    const icon = getVolumeIcon(
-      ctx.playerCore.value?.volume ?? 0,
-      ctx.playerCore.value?.muted ?? false,
-    )
+    const value = ctx.playerCore.value?.volume ?? 0
+    const icon = getVolumeIcon(value, ctx.playerCore.value?.muted ?? false)
 
     show({
+      key: 'volume',
       title: '音量',
       icon,
-      value: `${value}`,
+      value: `${value}%`,
       progress: {
         value,
         max: 100,
@@ -110,10 +112,10 @@ export function useHud(ctx: PlayerContext) {
       ctx.playerCore.value?.volume ?? 0,
       muted ?? false,
     )
-    const value = muted ? '静音' : '取消静音'
     show({
+      key: 'mute',
       icon,
-      value,
+      title: muted ? '已静音' : '取消静音',
     })
   }
 
@@ -124,8 +126,9 @@ export function useHud(ctx: PlayerContext) {
       ctx.playerCore.value?.muted ?? false,
     )
     show({
+      key: 'audio-resume',
       icon,
-      value: '音频已恢复',
+      title: '音频已恢复',
     })
   }
 
@@ -135,9 +138,10 @@ export function useHud(ctx: PlayerContext) {
     if (!playbackRate)
       return
     show({
+      key: 'playback-rate',
       title: '倍速',
       icon: I.TIMER,
-      value: playbackRate,
+      value: `${playbackRate}×`,
     })
   }
 
@@ -150,6 +154,7 @@ export function useHud(ctx: PlayerContext) {
       if (oldRotate === undefined)
         return
       show({
+        key: 'rotate',
         title: '旋转',
         icon: I.ROTATE,
         value: `${newRotate}°`,
@@ -159,20 +164,22 @@ export function useHud(ctx: PlayerContext) {
     // 监听水平翻转
     watch(flipX, (newFlipX: boolean) => {
       show({
+        key: 'flip-x',
         title: '水平翻转',
         icon: I.FLIP_X,
         value: newFlipX ? '开启' : '关闭',
-        iconClass: newFlipX ? 'text-base-content' : 'text-base-content/70',
+        iconClass: newFlipX ? 'text-white' : 'text-white/65',
       })
     })
 
     // 监听垂直翻转
     watch(flipY, (newFlipY: boolean) => {
       show({
+        key: 'flip-y',
         title: '垂直翻转',
         icon: I.FLIP_Y,
         value: newFlipY ? '开启' : '关闭',
-        iconClass: newFlipY ? 'text-base-content' : 'text-base-content/70',
+        iconClass: newFlipY ? 'text-white' : 'text-white/65',
       })
     })
   }

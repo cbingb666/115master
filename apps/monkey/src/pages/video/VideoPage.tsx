@@ -306,6 +306,7 @@ export default defineComponent({
             return
           DataPlaylist.updateItemTop(params.pickCode.value, top)
           ctx.hud?.show({
+            key: 'top',
             title: top ? '已置顶' : '取消置顶',
             icon: top ? I.TOP_SOLID : I.TOP,
             iconClass: top ? 'text-primary' : '',
@@ -343,6 +344,7 @@ export default defineComponent({
 
           /** 显示成功提示 */
           ctx.hud?.show({
+            key: 'move',
             title: '移动成功',
             icon: I.MOVE,
           })
@@ -362,7 +364,7 @@ export default defineComponent({
           if (!result.success)
             return
           await refreshFile()
-          ctx.hud?.show({ title: '已提到上级', icon: I.FILE_IMPROVE })
+          ctx.hud?.show({ key: 'improve', title: '已提到上级', icon: I.FILE_IMPROVE })
         },
       },
       {
@@ -375,8 +377,9 @@ export default defineComponent({
           await handleMark()
           const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
           const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
-          const iconClass = DataMark.isMark.value ? 'text-yellow-400' : ''
+          const iconClass = DataMark.isMark.value ? 'text-warning' : ''
           ctx.hud?.show({
+            key: 'favorite',
             title,
             icon,
             iconClass,
@@ -456,8 +459,9 @@ export default defineComponent({
           await handleMark()
           const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
           const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
-          const iconClass = DataMark.isMark.value ? 'text-yellow-400' : ''
+          const iconClass = DataMark.isMark.value ? 'text-warning' : ''
           ctx.hud?.show({
+            key: 'favorite',
             title,
             icon,
             iconClass,
@@ -470,6 +474,7 @@ export default defineComponent({
         keydown: (ctx) => {
           handleLocalPlay('iina')
           ctx.hud?.show({
+            key: 'external-player',
             title: 'IINA 播放',
           })
         },
@@ -687,6 +692,7 @@ export default defineComponent({
       }
 
       ctx.hud?.show({
+        key: 'playlist-end',
         title: '没有更多了',
         icon: I.PLAYLIST,
       })
