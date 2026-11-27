@@ -4,6 +4,7 @@ import { Core } from '@115master/drive115'
 import { Button } from '@115master/ui'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
+import { backgroundTasks } from '@/backgroundTasks'
 import TagFilterOptions from '@/components/TagFilterSelector/TagFilterOptions'
 import { useToast } from '@/components/Toast'
 import { useTagManagement } from '@/hooks/useTagManagement'
@@ -57,9 +58,22 @@ export function useTagAction(options: TagActionOptions = {}) {
   }
 
   /** 并发写回所有变更；返回失败项（成功项已生效） */
-  async function applyAll(changes: FileTagChange[]): Promise<TagApplyFailure[]> {
+  async function applyAll(
+    changes: FileTagChange[],
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<TagApplyFailure[]> {
+    let completed = 0
+    const total = changes.length
     const results = await Promise.allSettled(
-      changes.map(change => applyOne(change.fileId, change.labelIds)),
+      changes.map(async (change) => {
+        try {
+          await applyOne(change.fileId, change.labelIds)
+        }
+        finally {
+          completed += 1
+          onProgress?.(completed, total)
+        }
+      }),
     )
     return results.flatMap((r, i) =>
       r.status === 'rejected'
@@ -110,22 +124,23 @@ export function useTagAction(options: TagActionOptions = {}) {
     items: Share.Entity.FilesItem[],
     changes: FileTagChange[],
     commit = drive?.beginMutation(),
-  ) {
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<{ failed: TagApplyFailure[], successful: FileTagChange[] }> {
     // setFileLabels 全量替换标签；同一页面不能用旧快照覆盖尚未完成的写入。
     if (changes.some(change => applyingIds.has(change.fileId)))
       throw new Error('部分文件正在更新标签，请稍后重试')
     changes.forEach(change => applyingIds.add(change.fileId))
     try {
-      const failed = await applyAll(changes)
+      const failed = await applyAll(changes, onProgress)
       const failedIds = new Set(failed.map(f => f.id))
       await reportResult(failed, new Map(items.map(item => [getFilesItemId(item), item.n])))
 
       const successful = changes.filter(change => !failedIds.has(change.fileId))
       if (successful.length === 0)
-        return
+        return { failed, successful }
       if (options.onApplied) {
         await options.onApplied()
-        return
+        return { failed, successful }
       }
       const applied = await commit?.(successful.map(change => ({
         id: change.fileId,
@@ -148,6 +163,7 @@ export function useTagAction(options: TagActionOptions = {}) {
       })))
       if (applied && failedIds.size > 0)
         reselectFailed([...failedIds])
+      return { failed, successful }
     }
     finally {
       changes.forEach(change => applyingIds.delete(change.fileId))
@@ -164,10 +180,54 @@ export function useTagAction(options: TagActionOptions = {}) {
     const changes = resolveFileTagChanges(files, checked)
     if (changes.length === 0)
       return
+
+    const tagName = tagStore.tags.find(tag => tag.id === tagId)?.name
+    const title = tagName
+      ? `添加标签「${tagName}」`
+      : `批量打标签（${changes.length} 项）`
+    const task = backgroundTasks.create({
+      kind: 'tag',
+      title,
+      initialProgress: { type: 'count', completed: 0, total: changes.length },
+      stage: `0 / ${changes.length}`,
+      delayShowMs: 200,
+    })
+
     try {
-      await applyChanges(items, changes)
+      const { failed, successful } = await applyChanges(items, changes, undefined, (completed, total) => {
+        task.setProgress({ type: 'count', completed, total }, `${completed} / ${total}`)
+      })
+      if (failed.length === 0) {
+        task.succeed(`已为 ${successful.length} 项添加标签`)
+        return
+      }
+      const failedIdSet = new Set(failed.map(f => f.id))
+      const failedItems = items.filter(item => failedIdSet.has(getFilesItemId(item)))
+      const retryFailed = failedItems.length > 0
+        ? async () => {
+          task.dismiss()
+          await addTag(failedItems, tagId)
+        }
+        : undefined
+      if (successful.length > 0) {
+        task.partial(`${successful.length} 项成功，${failed.length} 项失败`, {
+          action: retryFailed
+            ? {
+                label: '重试失败项',
+                tone: 'primary',
+                onClick: retryFailed,
+              }
+            : undefined,
+        })
+      }
+      else {
+        task.fail(failed[0]!.error, {
+          retry: retryFailed,
+        })
+      }
     }
     catch (error) {
+      task.fail(error)
       await reportError(error)
     }
   }

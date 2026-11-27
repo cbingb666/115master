@@ -2,8 +2,10 @@
 
 import type { Share } from '@115master/drive115'
 import type { VNodeChild } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h } from 'vue'
+import { routerKey } from 'vue-router'
+import { backgroundTasks } from '@/backgroundTasks'
 import { useMoveAction } from '../useMoveAction'
 
 const mocks = vi.hoisted(() => ({
@@ -44,10 +46,16 @@ function item(fid: string, name: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  backgroundTasks.clearAll()
   mocks.deleteFiles.mockResolvedValue({ state: true })
   mocks.confirm.mockResolvedValue(true)
   mocks.moveFiles.mockResolvedValue({ state: true })
   mocks.getFilesMoveProgress.mockResolvedValue({ progress: 100 })
+})
+
+afterEach(() => {
+  backgroundTasks.clearAll()
+  vi.useRealTimers()
 })
 
 describe('useMoveAction moveDialog', () => {
@@ -231,4 +239,84 @@ describe('useMoveAction improve', () => {
       expect(mocks.deleteFiles).not.toHaveBeenCalled()
     },
   )
+
+  it('移动轮询期间实时同步百分比到后台任务，网络异常标记失败不抛出未捕获错误', async () => {
+    vi.useFakeTimers()
+    mocks.getFilesMoveProgress
+      .mockResolvedValueOnce({ progress: 35 })
+      .mockResolvedValueOnce({ progress: 100 })
+
+    const pending = useMoveAction().dragMove('20', [item('1', '电影.mp4')])
+    await vi.waitFor(() => {
+      expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
+        status: 'running',
+        progress: { type: 'percent', percent: 35 },
+      })
+    })
+
+    await vi.advanceTimersByTimeAsync(3000)
+    await expect(pending).resolves.toBe(true)
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'succeeded',
+      summary: '移动完成',
+    })
+
+    backgroundTasks.clearAll()
+    mocks.moveFiles.mockRejectedValueOnce(new Error('网络中断'))
+    await expect(useMoveAction().dragMove('20', [item('1', '电影.mp4')])).resolves.toBe(false)
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'failed',
+      message: '网络中断',
+    })
+  })
+
+  it('提到上级含删除原文件夹时展示两阶段步骤进度，删目录失败时标记部分完成', async () => {
+    let finishDelete!: (value: { state: boolean }) => void
+    mocks.deleteFiles.mockReturnValueOnce(new Promise(resolve => finishDelete = resolve))
+
+    const pending = useMoveAction().improve([item('1', '电影.mp4')], '5', folder)
+    await vi.waitFor(() => {
+      expect(backgroundTasks.visibleTasks.value[0]?.state).toEqual({
+        status: 'running',
+        progress: {
+          type: 'steps',
+          current: 1,
+          steps: ['移动文件到上级目录', '删除原文件夹'],
+        },
+        stage: '删除原文件夹',
+      })
+    })
+
+    finishDelete({ state: false })
+    await expect(pending).resolves.toEqual({ success: true, removed: false })
+    expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
+      status: 'partial',
+      summary: '文件已提到上级，但原文件夹删除失败',
+    })
+  })
+
+  it('移动成功后的「前往目标目录」按钮通过命名路由跳转对应 cid', async () => {
+    const push = vi.fn()
+    let action!: ReturnType<typeof useMoveAction>
+    const root = document.createElement('div')
+    const app = createApp(defineComponent({
+      setup() {
+        action = useMoveAction()
+        return () => h('div')
+      },
+    }))
+    app.provide(routerKey, { push } as never)
+    app.mount(root)
+    try {
+      await expect(action.dragMove('20', [item('1', '电影.mp4')])).resolves.toBe(true)
+      const state = backgroundTasks.visibleTasks.value[0]?.state
+      expect(state?.status).toBe('succeeded')
+      if (state?.status === 'succeeded')
+        await state.action?.onClick()
+      expect(push).toHaveBeenCalledWith({ name: 'drive', params: { cid: '20' } })
+    }
+    finally {
+      app.unmount()
+    }
+  })
 })

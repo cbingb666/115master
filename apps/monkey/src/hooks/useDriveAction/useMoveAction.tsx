@@ -1,11 +1,20 @@
 import type { Share } from '@115master/drive115'
+import type { BackgroundTaskAction, BackgroundTaskHandle } from '@/backgroundTasks'
 import { promise } from '@115master/utils'
 import { hasInjectionContext, inject, ref } from 'vue'
+import { routerKey } from 'vue-router'
 import { driveMoveKey } from '@/app/driveMoves'
 import { useAppModal } from '@/app/modal'
+import { backgroundTasks } from '@/backgroundTasks'
 import { useFileBrowserDialog, useToast } from '@/components'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFileIds } from './helpers'
+
+function formatMoveTitle(prefix: string, items: Share.Entity.FilesItem[]): string {
+  if (items.length === 1 && items[0]?.n)
+    return `${prefix}「${items[0].n}」`
+  return `${prefix} ${items.length} 项`
+}
 
 /** 移动操作 */
 export function useMoveAction() {
@@ -13,6 +22,20 @@ export function useMoveAction() {
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
   const moved = hasInjectionContext() ? inject(driveMoveKey, undefined) : undefined
+  const router = hasInjectionContext() ? inject(routerKey, undefined) : undefined
+
+  function createDestinationAction(task: BackgroundTaskHandle, pid: string): BackgroundTaskAction | undefined {
+    if (!router)
+      return undefined
+    return {
+      label: '前往目标目录',
+      tone: 'primary',
+      onClick: () => {
+        task.dismiss()
+        void router.push({ name: 'drive', params: { cid: pid === '0' ? '' : pid } })
+      },
+    }
+  }
 
   /** 移动对话框 */
   async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = []): Promise<string | false> {
@@ -26,51 +49,89 @@ export function useMoveAction() {
   }
 
   /** 获取移动进度（最大 100 次 ≈ 5 分钟，超限判定失败） */
-  async function moveGetProgress(move_proid: string, retries = 100): Promise<number> {
+  async function moveGetProgress(
+    move_proid: string,
+    onProgress?: (progress: number) => void,
+    retries = 100,
+  ): Promise<number> {
     if (retries <= 0)
       throw new Error('移动进度查询超时')
     const res = await drive115.file.getFilesMoveProgress({
       move_proid,
     })
+    onProgress?.(res.progress)
     if (res.progress === 100)
       return res.progress
     await promise.promiseDelay(3000)
-    return moveGetProgress(move_proid, retries - 1)
+    return moveGetProgress(move_proid, onProgress, retries - 1)
   }
 
-  /** 移动核心 */
-  async function moveCore(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
+  /** 执行移动请求与进度轮询 */
+  async function executeMove(
+    pid: string,
+    items: Share.Entity.FilesItem[],
+    task: BackgroundTaskHandle,
+    onProgress: (progress: number) => void,
+  ): Promise<boolean> {
     const fileIds = getFileIds(items)
     const fids = Object.fromEntries(
       fileIds.map((val, index) => [`fid[${index}]`, val]),
     )
     const move_proid = Date.now().toString()
-    const res = await drive115.file.moveFiles({
-      pid,
-      ...fids,
-      move_proid,
-    })
+    let res: Awaited<ReturnType<typeof drive115.file.moveFiles>>
+    try {
+      res = await drive115.file.moveFiles({
+        pid,
+        ...fids,
+        move_proid,
+      })
+    }
+    catch (error) {
+      task.fail(error)
+      return false
+    }
+
     if (res.state) {
       try {
-        const progress = await moveGetProgress(move_proid)
+        const progress = await moveGetProgress(move_proid, onProgress)
         if (progress === 100) {
           await moved?.({ items, destination: pid })
-          return Promise.resolve(true)
+          return true
         }
       }
       catch {
+        task.fail('移动超时，请稍后刷新确认')
         toast.error('移动超时，请稍后刷新确认')
-        return Promise.resolve(false)
+        return false
       }
-    }
-    else {
-      await modal.alert({
-        title: '提示',
-        content: res.message,
-      })
+      task.fail('移动未完成，请稍后刷新确认')
+      return false
     }
 
-    return Promise.resolve(false)
+    task.fail(res.message || '移动失败')
+    await modal.alert({
+      title: '提示',
+      content: res.message,
+    })
+    return false
+  }
+
+  /** 移动核心 */
+  async function moveCore(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
+    const task = backgroundTasks.create({
+      kind: 'move',
+      title: formatMoveTitle('移动', items),
+      initialProgress: { type: 'percent', percent: 0 },
+    })
+    const success = await executeMove(pid, items, task, (percent) => {
+      task.setProgress({ type: 'percent', percent })
+    })
+    if (success) {
+      task.succeed('移动完成', {
+        action: createDestinationAction(task, pid),
+      })
+    }
+    return success
   }
 
   /** 移动批量 */
@@ -148,18 +209,51 @@ export function useMoveAction() {
         </div>
       ),
     })
-    if (!confirmed || !await moveCore(prevLevelId, items))
+    if (!confirmed)
       return { success: false, removed: false }
 
-    if (disabled || !remove.value || !folder)
-      return { success: true, removed: false }
+    const willRemove = !disabled && remove.value && !!folder
+    const improveSteps = ['移动文件到上级目录', '删除原文件夹'] as const
+    const task = backgroundTasks.create({
+      kind: 'improve',
+      title: formatMoveTitle('提到上级', items),
+      initialProgress: willRemove
+        ? { type: 'steps', current: 0, steps: improveSteps, stepPercent: 0 }
+        : { type: 'percent', percent: 0 },
+      stage: willRemove ? improveSteps[0] : undefined,
+    })
 
+    const moveOk = await executeMove(prevLevelId, items, task, (percent) => {
+      if (willRemove)
+        task.setProgress({ type: 'steps', current: 0, steps: improveSteps, stepPercent: percent }, improveSteps[0])
+      else
+        task.setProgress({ type: 'percent', percent })
+    })
+    if (!moveOk)
+      return { success: false, removed: false }
+
+    if (!willRemove) {
+      task.succeed('已提到上级目录', {
+        action: createDestinationAction(task, prevLevelId),
+      })
+      return { success: true, removed: false }
+    }
+
+    task.setProgress({ type: 'steps', current: 1, steps: improveSteps }, improveSteps[1])
     const removed = await drive115.file.deleteFiles({ 'pid': prevLevelId, 'fid[0]': folder.cid })
       .then(result => result.state, () => false)
-    if (!removed)
+    if (!removed) {
       toast.error('文件已提到上级，但原文件夹删除失败，请刷新确认')
-    if (removed)
+      task.partial('文件已提到上级，但原文件夹删除失败', {
+        detail: '请刷新后确认原文件夹状态',
+      })
+    }
+    if (removed) {
       await moved?.({ items: [], destination: prevLevelId, removed: folder.cid })
+      task.succeed('已提到上级并删除原文件夹', {
+        action: createDestinationAction(task, prevLevelId),
+      })
+    }
     return { success: true, removed }
   }
 
