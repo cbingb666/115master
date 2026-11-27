@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockDrive115 } from '../api'
+import { JavBus, JavDB } from '../jav'
 import { createMockWorld } from '../world'
 
 const list = { aid: 1, cid: '0', offset: 0, limit: 1000 }
@@ -62,7 +63,7 @@ describe('本地网盘世界', () => {
     await api.file.deleteFiles({ 'fid[0]': '100', 'pid': '0' })
     expect((await api.file.searchFiles({ ...list, cid: '100', search_value: '本地演示' })).data).toEqual([])
     await api.file.restoreRbFiles({ 'rid[0]': '100' })
-    expect((await api.file.getFiles({ ...list, cid: '100' })).count).toBe(3)
+    expect((await api.file.getFiles({ ...list, cid: '100' })).count).toBe(4)
     await expect(api.file.moveFiles({ 'fid[0]': '100', 'pid': '103' })).rejects.toThrow('不能将目录移入自身或子目录')
   })
   it('错误和过期场景投影为应用已有 action', async () => {
@@ -94,5 +95,29 @@ describe('本地网盘世界', () => {
     const api = createMockDrive115(createMockWorld('empty'))
     expect((await api.file.getFiles(list)).data).toEqual([])
     await expect(api.upload.getUploadInfo({ userid: '100000001' })).rejects.toThrow('本地演示尚未实现此请求')
+  })
+  it('本地演示视频与双源影片信息只使用本地素材并支持分页评论', async () => {
+    const world = createMockWorld()
+    const video = world.byPickcode('mock-movie-video')
+    expect(video.name).toBe('DEMO-001 影片信息演示.mp4')
+
+    const javDB = new JavDB()
+    const javBus = new JavBus()
+    const dbInfo = await javDB.getInfo('DEMO-001')
+    const busInfo = await javBus.getInfo('DEMO-001')
+    expect(dbInfo.avNumber).toBe('DEMO-001')
+    expect(busInfo.avNumber).toBe('DEMO-001')
+    expect(dbInfo.title).not.toBe(busInfo.title)
+    expect(dbInfo.preview?.every(item => item.raw?.startsWith('/mock-assets/'))).toBe(true)
+
+    const movieId = JavDB.getMovieId(dbInfo.detailUrl)
+    expect(movieId).toBe('mock-demo-001')
+    const controller = new AbortController()
+    const page1 = await javDB.getReviews(movieId!, 1, controller.signal)
+    const page2 = await javDB.getReviews(movieId!, 2, controller.signal)
+    expect(page1.comments.length).toBeGreaterThan(0)
+    expect(page1.hasMore).toBe(true)
+    expect(page2.comments.length).toBeGreaterThan(0)
+    expect(page2.hasMore).toBe(false)
   })
 })

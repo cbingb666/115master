@@ -77,7 +77,6 @@ export default defineComponent({
     const logger = appLogger.sub('Video')
     /** 播放器 Ref */
     const xplayerRef = ref<XPlayerExposed>()
-    /** 偏好设置 */
     const preferences = usePlayerPreferences()
     const { showPlayerMovieInfo } = useBrowsingPreferences()
     const showPreferences = usePlayerPreferencesDialog()
@@ -86,7 +85,6 @@ export default defineComponent({
       showPreferences(tab)
     }
 
-    /** 参数 */
     const params = useParamsVideoPage()
     const stageRef = shallowRef<HTMLElement | null>(null)
     const movieInfoScrollRef = shallowRef<HTMLElement | null>(null)
@@ -107,7 +105,7 @@ export default defineComponent({
         return
       const active = document.activeElement
       restoreFocusOnClose ||= !!stageRef.value?.contains(active)
-        && !!active?.closest('[data-app-movie-info-overlay], [data-app-movie-info-backdrop]')
+        && !!active?.closest('[data-app-movie-info-overlay]')
       if (kind === 'closed' && restoreFocusOnClose)
         xplayerRef.value?.wakeControls()
     }, { flush: 'sync' })
@@ -128,12 +126,10 @@ export default defineComponent({
     let navigation: { pickCode: string } | undefined
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
-    /** 缩略图 */
     const debugMode = useDebugMode()
     const DataThumbnails = useDataThumbnails(preferences, debugMode)
     /** 字幕 */
     const DataSubtitles = useDataSubtitles()
-    /** 番号信息 */
     const movieInfo = useDataMovieInfo()
     /** 文件信息 */
     const DataFileInfo = useDataFileInfo()
@@ -196,7 +192,6 @@ export default defineComponent({
       }
       return DataPlaylist.state.data[currentPlaylistIndex.value]
     })
-    /** 文件操作仅在当前视频的信息就绪后启用。 */
     const fileReady = computed(() => DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
@@ -752,7 +747,6 @@ export default defineComponent({
     watch([() => params.pickCode.value, () => preferences.value.autoPlayNext, hasNext], () => cancelCountdown(), { flush: 'sync' })
     onScopeDispose(cancelCountdown)
 
-    /** 获取播放列表按钮提示 */
     function getActionNameTip(
       ctx: PlayerContext,
       name: string,
@@ -808,7 +802,6 @@ export default defineComponent({
           data-app-video-player=""
           class="relative h-full w-full"
         >
-          {/* 视频播放器 */}
           <XPlayer
             ref={xplayerRef}
             controlsDisabled={overlay.isEngaged.value}

@@ -7,23 +7,27 @@ export default defineComponent({
   name: 'CopyButton',
   props: {
     text: { type: String, required: true },
-    duration: Number,
+    duration: { type: Number, default: 1200 },
   },
   setup(props) {
     const { isCopied, copyText } = useCopy(props.duration)
 
-    /** 处理复制按钮点击事件 */
     async function handleCopy() {
       await copyText(props.text)
     }
 
     return () => (
       <Button
-        color={isCopied.value ? 'primary' : 'neutral'}
-        variant="ghost"
+        color={isCopied.value ? 'success' : 'default'}
+        variant={isCopied.value ? 'soft' : 'ghost'}
         size="xs"
         shape="circle"
-        class="transition-colors duration-200 ease-[var(--ui-ease-standard)]"
+        aria-label={isCopied.value ? '已复制' : '复制'}
+        title={isCopied.value ? '已复制' : '复制'}
+        class={[
+          'transition-colors duration-200 ease-[var(--ui-ease-standard)]',
+          !isCopied.value && 'text-base-content/70 hover:text-base-content',
+        ]}
         onClick={handleCopy}
       >
         <Icon name={I.COPY} class="size-4" />

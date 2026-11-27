@@ -28,7 +28,6 @@ export default defineComponent({
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 
-    /** 默认头像（灰色的人形轮廓） */
     const DEFAULT_AVATAR
       = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2NjYyI+PHBhdGggZD0iTTEyIDJDNi40OCAyIDIgNi40OCAyIDEyczQuNDggMTAgMTAgMTAgMTAtNC40OCAxMC0xMFMxNy41MiAyIDEyIDJ6bTAgM2MxLjY2IDAgMyAxLjM0IDMgM3MtMS4zNCAzLTMgMy0zLTEuMzQtMy0zIDEuMzQtMyAzLTN6bTAgMTQuMmMtMi41IDAtNC43MS0xLjI4LTYtMy4yMi4wMy0xLjk5IDQtMy4wOCA2LTMuMDggMS45OSAwIDUuOTcgMS4wOSA2IDMuMDgtMS4yOSAxLjk0LTMuNSAzLjIyLTYgMy4yMnoiLz48L3N2Zz4='
 
@@ -106,17 +105,14 @@ export default defineComponent({
 
       return (
         <Fragment key="details">
-          {/* header */}
           <div
             key={activeSourceIndex.value}
             class="mb-6"
           >
-            {/* 标题 */}
             <div class="text-base-content text-xl font-bold break-words break-all">
               <span>{details.title}</span>
             </div>
           </div>
-          {/* 演员列表 */}
           <div class="flex flex-wrap gap-2">
             {details.actors?.map(actor => (
               <div
@@ -175,7 +171,6 @@ export default defineComponent({
               </div>
             ))}
           </div>
-          {/* content */}
           <div class="flex flex-col gap-3">
             <div class="flex gap-2 text-sm">
               <span class="text-base-content/50 min-w-10">{' 番号 '}</span>
@@ -271,7 +266,6 @@ export default defineComponent({
                   )}
             </div>
           </div>
-          {/* 缩略图 */}
           <div
             class="grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9"
           >
@@ -337,7 +331,7 @@ export default defineComponent({
       <div class="mx-auto grid w-full max-w-7xl grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 px-4 sm:px-6 2xl:max-w-none 2xl:grid-cols-[minmax(max-content,1fr)_minmax(0,80rem)_minmax(0,1fr)] 2xl:gap-x-8 2xl:px-0">
         <nav
           aria-label="影片信息来源"
-          class="sticky top-6 self-start 2xl:justify-self-end"
+          class="sticky top-[33.3333vh] self-start 2xl:justify-self-end"
         >
           <div
             role="tablist"

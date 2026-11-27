@@ -117,7 +117,7 @@ export default defineComponent({
         {comments.value.length > 0 && (
           <ul class="flex flex-col gap-6">
             {comments.value.map(comment => (
-              <li key={comment.id} class="min-w-0 text-sm">
+              <li key={comment.id} class="min-w-0 text-sm [contain-intrinsic-size:auto_72px] [content-visibility:auto]">
                 <div class="text-base-content/70 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   <span class="ui-text-muted">{comment.name}</span>
                   {comment.time > 0 && <time>{format.date(comment.time)}</time>}

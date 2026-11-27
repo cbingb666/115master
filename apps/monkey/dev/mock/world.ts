@@ -54,6 +54,7 @@ export class MockWorld {
     this.addFolder('0', '文档与其他', '105')
     this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
+    this.addFile({ id: '204', parentId: '100', name: 'DEMO-001 影片信息演示.mp4', pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
     this.addFile({ id: '201', parentId: '100', name: '本地演示.srt', pickcode: 'mock-subtitle', url: '/mock-assets/demo.srt', size: 250 })
     this.addFile({ id: '202', parentId: '101', name: '演示图片.svg', pickcode: 'mock-image', url: '/mock-assets/demo.svg', size: 2048 })
     this.addFile({ id: '203', parentId: '0', name: '欢迎使用本地演示.txt', pickcode: 'mock-readme', url: '/mock-assets/readme.txt', size: 400 })

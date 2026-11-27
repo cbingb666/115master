@@ -61,7 +61,7 @@ afterEach(() => {
 })
 
 describe('movie info overlay gestures', () => {
-  it('lifts with wheel travel, springs visualProgress smoothly, and uses a bounded arrival lock', () => {
+  it('separates expand and content scroll into two stages and unlocks after a gesture pause or fresh flick', () => {
     const { overlay, scroll, video } = mountOverlay()
     expect(overlay.progress.value).toBe(0)
     expect(overlay.visualProgress.value).toBe(0)
@@ -87,19 +87,32 @@ describe('movie info overlay gestures', () => {
     expect(overlay.isOpen.value).toBe(true)
     expect(overlay.progress.value).toBe(1)
 
-    expect(wheel(video, 60)).toBe(true)
-    expect(scroll.scrollTop).toBe(0)
+    for (const tail of [80, 60, 40, 20, 10]) {
+      vi.advanceTimersByTime(20)
+      expect(wheel(scroll, tail)).toBe(true)
+      expect(scroll.scrollTop).toBe(0)
+    }
 
-    vi.advanceTimersByTime(55)
-    expect(wheel(scroll, 60)).toBe(true)
-    expect(scroll.scrollTop).toBe(0)
-    vi.advanceTimersByTime(55)
-
+    vi.advanceTimersByTime(240)
     expect(wheel(scroll, 60)).toBe(false)
     expect(wheel(video, 60)).toBe(true)
     expect(scroll.scrollTop).toBe(60)
     settleSpring()
     expect(overlay.visualProgress.value).toBe(1)
+  })
+
+  it('unlocks stage-2 content scroll on a deliberate fresh downward re-acceleration without waiting 240ms', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    expect(wheel(video, 220)).toBe(true)
+    expect(overlay.isOpen.value).toBe(true)
+
+    vi.advanceTimersByTime(20)
+    expect(wheel(scroll, 20)).toBe(true)
+    vi.advanceTimersByTime(20)
+    expect(wheel(scroll, 12)).toBe(true)
+
+    vi.advanceTimersByTime(20)
+    expect(wheel(scroll, 60)).toBe(false)
   })
 
   it.each([
@@ -115,6 +128,7 @@ describe('movie info overlay gestures', () => {
     expect(overlay.progress.value).toBe(progress)
     settleSpring()
     expect(overlay.visualProgress.value).toBe(progress)
+    vi.advanceTimersByTime(240)
     expect(wheel(scroll, 20)).toBe(destination === 'closed')
   })
 
@@ -200,7 +214,7 @@ describe('movie info overlay gestures', () => {
     expect(overlay.phase.value.kind).toBe('closed')
   })
 
-  it('applies a top-boundary momentum cushion after recent inner scroll and pulls immediately when already at top', () => {
+  it('separates returning to top and collapsing into two stages, and collapses immediately when already resting at top', () => {
     const { overlay, scroll } = mountOverlay()
     overlay.open()
     settleSpring()
@@ -210,20 +224,15 @@ describe('movie info overlay gestures', () => {
     expect(overlay.isOpen.value).toBe(true)
 
     scroll.scrollTop = 0
-    vi.advanceTimersByTime(30)
-    expect(wheel(scroll, -40)).toBe(true)
-    expect(overlay.isOpen.value).toBe(true)
+    for (const tail of [-50, -40, -25, -12]) {
+      vi.advanceTimersByTime(25)
+      expect(wheel(scroll, tail)).toBe(true)
+      expect(overlay.isOpen.value).toBe(true)
+    }
 
-    vi.advanceTimersByTime(20)
-    expect(wheel(scroll, -42)).toBe(true)
-    expect(overlay.phase.value.kind).toBe('lifting')
-    expect(overlay.progress.value).toBeCloseTo(0.9)
-
-    vi.advanceTimersByTime(100)
-    expect(overlay.isOpen.value).toBe(true)
-    settleSpring()
-
+    vi.advanceTimersByTime(240)
     expect(wheel(scroll, -110)).toBe(true)
+    expect(overlay.phase.value.kind).toBe('lifting')
     expect(overlay.progress.value).toBeCloseTo(0.5)
     vi.advanceTimersByTime(100)
     expect(overlay.phase.value.kind).toBe('closed')
@@ -249,7 +258,7 @@ describe('movie info overlay gestures', () => {
     expect(scroll.scrollTop).toBe(0)
     expect(overlay.isOpen.value).toBe(true)
 
-    vi.advanceTimersByTime(100)
+    vi.advanceTimersByTime(240)
     expect(wheel(video, -100)).toBe(true)
     expect(overlay.phase.value.kind).toBe('lifting')
     vi.advanceTimersByTime(100)
@@ -361,19 +370,27 @@ describe('movie info overlay gestures', () => {
     expect(scroll.scrollTop).toBe(0)
   })
 
-  it('resets immediately on fullscreen changes and ignores wheel and cue activation in fullscreen', () => {
+  it('stays open across fullscreen changes and supports wheel and cue activation in fullscreen', () => {
     const { overlay, stage, scroll, video } = mountOverlay()
-    overlay.open()
-    settleSpring()
-    scroll.scrollTop = 100
     Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: stage })
     document.dispatchEvent(new Event('fullscreenchange'))
+
+    expect(wheel(video, 220)).toBe(true)
+    expect(overlay.isOpen.value).toBe(true)
+    settleSpring()
+    scroll.scrollTop = 100
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(overlay.scrollCover.value).toBeGreaterThan(0)
+
+    document.dispatchEvent(new Event('fullscreenchange'))
+    expect(overlay.isOpen.value).toBe(true)
+    expect(scroll.scrollTop).toBe(100)
+
+    overlay.close()
+    settleSpring()
     expect(overlay.phase.value.kind).toBe('closed')
-    expect(overlay.visualProgress.value).toBe(0)
-    expect(scroll.scrollTop).toBe(0)
-    expect(wheel(video, 220)).toBe(false)
     overlay.open()
-    expect(overlay.phase.value.kind).toBe('closed')
+    expect(overlay.isOpen.value).toBe(true)
   })
 
   it('cancels pending snaps when disabled and ignores wheel and cue activation', () => {

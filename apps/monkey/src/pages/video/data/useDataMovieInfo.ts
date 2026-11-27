@@ -1,6 +1,5 @@
 import type { Ref } from 'vue'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import { promise } from '@115master/utils'
 import { getCurrentScope, onScopeDispose, shallowRef } from 'vue'
 import { JavBus, JavDB } from '@/utils/jav'
 import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
@@ -74,11 +73,7 @@ export function useDataMovieInfo() {
     {
       label: javDB.source,
       getSearchUrl: avNumber => javDB.getSearchUrl(avNumber),
-      info: createMovieInfoState(async (avNumber) => {
-        const info = await javDB.getInfo(avNumber)
-        await promise.promiseDelay(1000)
-        return info
-      }),
+      info: createMovieInfoState(avNumber => javDB.getInfo(avNumber)),
       getCommentLoader(detailUrl) {
         const movieId = JavDB.getMovieId(detailUrl)
         if (movieId)

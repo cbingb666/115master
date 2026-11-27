@@ -191,7 +191,7 @@ export default defineComponent({
     }
 
     function canShowProgressCue() {
-      return !props.controlsDisabled && !fullscreen.isFullscreen.value && !hasOpenOverlay()
+      return !props.controlsDisabled && !hasOpenOverlay()
     }
 
     expose({

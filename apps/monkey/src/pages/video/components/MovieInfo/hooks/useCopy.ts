@@ -1,20 +1,11 @@
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { appLogger } from '@/utils/logger'
 
-/**
- * 提供复制文本到剪贴板的功能
- * @param duration 复制成功后状态保持的时间（毫秒）
- * @returns 复制相关的状态和方法
- */
 export function useCopy(duration = 300) {
   const isCopied = ref(false)
   const logger = appLogger.sub('useCopy')
+  let resetTimer: ReturnType<typeof setTimeout> | undefined
 
-  /**
-   * 复制文本到剪贴板
-   * @param text 要复制的文本
-   * @returns Promise，复制成功时resolve，失败时reject
-   */
   const copyText = async (text: string): Promise<void> => {
     if (!text)
       return
@@ -22,7 +13,9 @@ export function useCopy(duration = 300) {
     try {
       await navigator.clipboard.writeText(text)
       isCopied.value = true
-      setTimeout(() => {
+      clearTimeout(resetTimer)
+      resetTimer = setTimeout(() => {
+        resetTimer = undefined
         isCopied.value = false
       }, duration)
     }
@@ -31,6 +24,11 @@ export function useCopy(duration = 300) {
       throw err
     }
   }
+
+  onScopeDispose(() => {
+    clearTimeout(resetTimer)
+    resetTimer = undefined
+  })
 
   return {
     isCopied,

@@ -1,44 +1,28 @@
 @reference '@115master/ui/styles.css';
 
-/* Long-tail 3-stage progressive blur eliminates any horizontal optical seam. */
-.scrimBlurLight {
-  backdrop-filter: blur(3px) saturate(106%);
+/* Clipped 2-stage progressive blur avoids horizontal optical seams while limiting GPU blur area. */
+.scrimBlurSoft {
+  top: 12%;
+  backdrop-filter: blur(6px) saturate(108%);
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    transparent 12%,
-    rgb(0 0 0 / 0.14) 18%,
-    rgb(0 0 0 / 0.45) 24%,
-    rgb(0 0 0 / 0.8) 30%,
-    black 36%,
-    black 100%
-  );
-}
-
-.scrimBlurMid {
-  backdrop-filter: blur(9px) saturate(114%);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 22%,
-    rgb(0 0 0 / 0.12) 28%,
-    rgb(0 0 0 / 0.38) 35%,
-    rgb(0 0 0 / 0.72) 42%,
-    black 50%,
+    rgb(0 0 0 / 0.22) 10%,
+    rgb(0 0 0 / 0.65) 20%,
+    black 32%,
     black 100%
   );
 }
 
 .scrimBlurDeep {
-  backdrop-filter: blur(18px) saturate(122%);
+  top: 28%;
+  backdrop-filter: blur(16px) saturate(118%);
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    transparent 34%,
-    rgb(0 0 0 / 0.14) 42%,
-    rgb(0 0 0 / 0.45) 51%,
-    rgb(0 0 0 / 0.8) 60%,
-    black 70%,
+    rgb(0 0 0 / 0.18) 12%,
+    rgb(0 0 0 / 0.58) 26%,
+    black 42%,
     black 100%
   );
 }
@@ -61,8 +45,11 @@
   );
 }
 
-.scrimFull {
-  backdrop-filter: blur(18px) saturate(122%);
+.scrimFullBlur {
+  backdrop-filter: blur(16px) saturate(118%);
+}
+
+.scrimFullDark {
   background: linear-gradient(
     to bottom,
     oklch(4% 0.005 270 / 0.82) 0%,

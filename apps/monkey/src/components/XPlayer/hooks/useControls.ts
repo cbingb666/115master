@@ -33,7 +33,6 @@ export function useControls(ctx: PlayerContext) {
   /** 控制栏是否显示 */
   const visible = shallowRef(true)
   const layerVisible = shallowReactive({ header: false, bar: false })
-  /** 头部和底部控制栏均完成退场。 */
   const fullyHidden = computed(() => !visible.value && !layerVisible.header && !layerVisible.bar)
 
   function setLayerVisible(layer: 'header' | 'bar', value: boolean) {

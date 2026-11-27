@@ -21,6 +21,8 @@ export default defineConfig({
     alias: [
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },
       { find: '@/utils/actressFaceDB', replacement: resolve(mock, 'actressFaceDB.ts') },
+      { find: /^@\/utils\/jav$/, replacement: resolve(mock, 'jav.ts') },
+      { find: /^@\/utils\/jav\/javDB$/, replacement: resolve(mock, 'jav.ts') },
       { find: '@/uploads/transport', replacement: resolve(mock, 'upload-runtime.ts') },
       { find: /^@115master\/subtitle-source$/, replacement: resolve(mock, 'subtitle-source.ts') },
       { find: /^\$$/, replacement: resolve(mock, 'userscript.ts') },

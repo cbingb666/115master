@@ -15,12 +15,19 @@ interface MovieInfoOverlayOptions {
   canInterceptWheel?: () => boolean
 }
 
+interface StageBarrier {
+  direction: 'down' | 'up'
+  lastTime: number
+  lastAbsDelta: number
+}
+
 const wheelExempt = '[data-ui-drawer-state="open"], [data-ui-popup], [data-ui-popup-positioner], [role="menu"]'
 const blockingDialog = 'dialog[open]:not([data-ui-drawer-modal="false"])'
 const travelPx = 220
 const snapDelayMs = 80
-const arrivalLockMs = 110
-const arrivalUnlockVisual = 0.94
+const stageGapMs = 240
+const stageReaccelRatio = 1.8
+const stageReaccelMinDeltaPx = 24
 const openCommitProgress = 0.30
 const openCommitProjected = 0.48
 const closeCommitProgress = 0.70
@@ -36,8 +43,6 @@ const maxFrameDtS = 0.1
 const maxSubStepDtS = 1 / 120
 const settlePosEpsilon = 0.001
 const settleVelEpsilon = 0.005
-const innerScrollWindowMs = 90
-const topBoundaryCushionPx = 60
 const scrimExpandMaxPx = 180
 const scrimExpandMinPx = 120
 const scrimExpandViewportRatio = 0.2
@@ -47,13 +52,18 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function computeScrollCover(element: HTMLElement | null): number {
-  if (!element || element.scrollTop <= 0)
+  if (!element)
     return 0
+  const top = element.scrollTop
+  if (top <= 0)
+    return 0
+  if (top >= scrimExpandMaxPx)
+    return 1
   const expandDistance = Math.min(
     scrimExpandMaxPx,
     Math.max(scrimExpandMinPx, element.clientHeight * scrimExpandViewportRatio),
   )
-  const progress = clamp(element.scrollTop / expandDistance, 0, 1)
+  const progress = clamp(top / expandDistance, 0, 1)
   return 1 - (1 - progress) * (1 - progress)
 }
 
@@ -99,12 +109,11 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
   let gestureOrigin: 'closed' | 'open' = 'closed'
   let gestureVelocity = 0
   let lastWheelTime = 0
-  let arrivalLockUntil = 0
-  let lastInnerScrollTime = 0
-  let topBoundaryCushion = 0
+  let lastWheelAbsDelta = 0
+  let stageBarrier: StageBarrier | null = null
 
   function canOpen() {
-    return enabled.value && !document.fullscreenElement && !document.querySelector(blockingDialog) && canInterceptWheel?.() !== false
+    return enabled.value && !document.querySelector(blockingDialog) && canInterceptWheel?.() !== false
   }
 
   function stopSpring() {
@@ -126,6 +135,28 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
   function syncScrollCover() {
     scrollCover.value = computeScrollCover(scrollRef.value)
+  }
+
+  function armStageBarrier(direction: 'down' | 'up', now: number, absDelta: number) {
+    stageBarrier = { direction, lastTime: now, lastAbsDelta: absDelta }
+  }
+
+  function shouldBlockAtStageBarrier(direction: 'down' | 'up', absDelta: number, now: number): boolean {
+    if (!stageBarrier || stageBarrier.direction !== direction) {
+      stageBarrier = null
+      return false
+    }
+    if (now - stageBarrier.lastTime >= stageGapMs) {
+      stageBarrier = null
+      return false
+    }
+    if (absDelta > stageBarrier.lastAbsDelta * stageReaccelRatio && absDelta >= stageReaccelMinDeltaPx) {
+      stageBarrier = null
+      return false
+    }
+    stageBarrier.lastTime = now
+    stageBarrier.lastAbsDelta = absDelta
+    return true
   }
 
   function finishSettle(target: number) {
@@ -199,15 +230,18 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
   }
 
-  function commitOpen(injectedVelocity = 0) {
+  function commitOpen(injectedVelocity = 0, barrierTime?: number, barrierAbsDelta = 0) {
     if (!canOpen())
       return
     clearSnapTimer()
     pendingScrollReset = false
-    arrivalLockUntil = 0
+    stageBarrier = barrierTime !== undefined
+      ? { direction: 'down', lastTime: barrierTime, lastAbsDelta: barrierAbsDelta }
+      : null
     gestureOrigin = 'open'
     gestureVelocity = 0
     lastWheelTime = 0
+    lastWheelAbsDelta = 0
     phase.value = { kind: 'open' }
     if (injectedVelocity > 0)
       springVel = Math.max(springVel, injectedVelocity)
@@ -216,12 +250,11 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
   function commitClose(injectedVelocity = 0) {
     clearSnapTimer()
-    arrivalLockUntil = 0
+    stageBarrier = null
     gestureOrigin = 'closed'
     gestureVelocity = 0
     lastWheelTime = 0
-    lastInnerScrollTime = 0
-    topBoundaryCushion = 0
+    lastWheelAbsDelta = 0
     pendingScrollReset = true
     phase.value = { kind: 'closed' }
     if (injectedVelocity < 0)
@@ -251,9 +284,8 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     gestureOrigin = 'closed'
     gestureVelocity = 0
     lastWheelTime = 0
-    arrivalLockUntil = 0
-    lastInnerScrollTime = 0
-    topBoundaryCushion = 0
+    lastWheelAbsDelta = 0
+    stageBarrier = null
     phase.value = { kind: 'closed' }
     syncVisualProgress(0)
     if (scrollRef.value)
@@ -287,19 +319,13 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
   function lift(nextProgress: number, delta: number, now: number) {
     const value = clamp(nextProgress, 0, 1)
+    const absDelta = Math.abs(delta)
+    lastWheelAbsDelta = absDelta
     pendingScrollReset = false
 
     if (value >= 1) {
-      clearSnapTimer()
       const boost = gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0
-      gestureOrigin = 'open'
-      gestureVelocity = 0
-      lastWheelTime = 0
-      arrivalLockUntil = now + arrivalLockMs
-      phase.value = { kind: 'open' }
-      if (boost > 0)
-        springVel = Math.max(springVel, boost)
-      ensureSpringRunning()
+      commitOpen(boost, now, absDelta)
       return
     }
 
@@ -322,14 +348,14 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
         ? (currentProgress >= openCommitProgress || projected >= openCommitProjected)
         : !(currentProgress <= closeCommitProgress || projected <= closeCommitProjected)
       if (shouldOpen && canOpen())
-        commitOpen(gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0)
+        commitOpen(gestureVelocity > 0 ? Math.min(gestureVelocity * 0.35, 3.5) : 0, lastWheelTime || performance.now(), lastWheelAbsDelta)
       else
         commitClose(gestureVelocity < 0 ? Math.max(gestureVelocity * 0.35, -3.5) : 0)
     }, snapDelayMs)
   }
 
   function startPullDownFromOpen(pullDelta: number, now: number) {
-    arrivalLockUntil = 0
+    stageBarrier = null
     gestureOrigin = 'open'
     gestureVelocity = 0
     lastWheelTime = now
@@ -374,9 +400,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
       }
       case 'open': {
         if (delta > 0) {
-          lastInnerScrollTime = 0
-          topBoundaryCushion = 0
-          if (now < arrivalLockUntil && visualProgress.value < arrivalUnlockVisual) {
+          if (shouldBlockAtStageBarrier('down', delta, now)) {
             event.preventDefault()
             return
           }
@@ -389,8 +413,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
         }
 
         if (scroll && scroll.scrollTop > 0) {
-          lastInnerScrollTime = now
-          topBoundaryCushion = 0
+          armStageBarrier('up', now, -delta)
           if (!scroll.contains(target)) {
             event.preventDefault()
             scroll.scrollTop = Math.max(0, scroll.scrollTop + delta)
@@ -403,20 +426,9 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
           return
 
         event.preventDefault()
-        if (lastInnerScrollTime > 0 && now - lastInnerScrollTime < innerScrollWindowMs) {
-          topBoundaryCushion += -delta
-          if (topBoundaryCushion < topBoundaryCushionPx)
-            return
-          const excess = -(topBoundaryCushion - topBoundaryCushionPx)
-          topBoundaryCushion = 0
-          lastInnerScrollTime = 0
-          if (excess < 0)
-            startPullDownFromOpen(excess, now)
+        if (shouldBlockAtStageBarrier('up', -delta, now))
           return
-        }
 
-        topBoundaryCushion = 0
-        lastInnerScrollTime = 0
         startPullDownFromOpen(delta, now)
         return
       }
@@ -435,7 +447,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
       close()
     }
   })
-  useEventListener(document, 'fullscreenchange', reset)
+  useEventListener(document, 'fullscreenchange', syncScrollCover)
   watch(scrollRef, syncScrollCover, { flush: 'sync' })
   watch(enabled, (value) => {
     if (!value)

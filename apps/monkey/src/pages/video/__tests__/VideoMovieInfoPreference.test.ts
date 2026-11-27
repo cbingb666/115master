@@ -16,17 +16,6 @@ const mocks = vi.hoisted(() => ({
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
 
-vi.mock('@115master/utils', async (original) => {
-  const actual = await original<typeof import('@115master/utils')>()
-  return {
-    ...actual,
-    promise: {
-      ...actual.promise,
-      promiseDelay: vi.fn().mockResolvedValue(undefined),
-    },
-  }
-})
-
 vi.mock('@/utils/jav', () => ({
   Jav: class {},
   JavDB: class {
