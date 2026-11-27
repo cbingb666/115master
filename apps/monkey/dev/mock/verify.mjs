@@ -161,7 +161,7 @@ async function verifyPreferences(page, origin, capture) {
   assert.equal(await driveAvatarToggle.isChecked(), false, '文件浏览默认关闭预览演员头像')
   assert.equal(await officialMovieToggle.isChecked(), false, '官方文件浏览默认关闭预览影片资料')
   assert.equal(await officialAvatarToggle.isChecked(), false, '官方文件浏览默认关闭预览演员头像')
-  assert.equal(await playerMovieToggle.isChecked(), false, '播放页默认关闭展示影片信息')
+  assert.equal(await playerMovieToggle.isChecked(), true, '本地演示默认开启播放页展示影片信息')
 
   for (const [section, title, text] of [
     [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
@@ -179,8 +179,11 @@ async function verifyPreferences(page, origin, capture) {
     await helpBtn.click()
   }
 
-  for (const toggle of [driveAvatarToggle, officialMovieToggle, officialAvatarToggle, playerMovieToggle]) {
+  for (const toggle of [driveAvatarToggle, officialMovieToggle, officialAvatarToggle]) {
     await toggle.check()
+  }
+  await playerMovieToggle.uncheck()
+  for (const toggle of [driveAvatarToggle, officialMovieToggle, officialAvatarToggle]) {
     assert.ok(await toggle.evaluate((element) => {
       const style = getComputedStyle(element)
       return style.getPropertyValue('--input-color').trim() === style.getPropertyValue('--color-primary').trim()
@@ -195,11 +198,11 @@ async function verifyPreferences(page, origin, capture) {
   assert.equal(await driveAvatarToggle.isChecked(), true, '刷新后应保持文件浏览演员头像开启')
   assert.equal(await officialMovieToggle.isChecked(), true, '刷新后应保持官方预览影片资料开启')
   assert.equal(await officialAvatarToggle.isChecked(), true, '刷新后应保持官方预览演员头像开启')
-  assert.equal(await playerMovieToggle.isChecked(), true, '刷新后应保持播放页展示影片信息开启')
+  assert.equal(await playerMovieToggle.isChecked(), false, '刷新后应保持播放页展示影片信息关闭')
   await driveAvatarToggle.uncheck()
   await officialMovieToggle.uncheck()
   await officialAvatarToggle.uncheck()
-  await playerMovieToggle.uncheck()
+  await playerMovieToggle.check()
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   process.stdout.write('偏好设置显示与浏览开关、帮助文案及刷新持久化通过。\n')
 }

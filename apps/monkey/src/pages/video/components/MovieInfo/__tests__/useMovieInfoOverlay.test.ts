@@ -93,7 +93,7 @@ describe('movie info overlay gestures', () => {
       expect(scroll.scrollTop).toBe(0)
     }
 
-    vi.advanceTimersByTime(240)
+    vi.advanceTimersByTime(420)
     expect(wheel(scroll, 60)).toBe(false)
     expect(wheel(video, 60)).toBe(true)
     expect(scroll.scrollTop).toBe(60)
@@ -101,7 +101,42 @@ describe('movie info overlay gestures', () => {
     expect(overlay.visualProgress.value).toBe(1)
   })
 
-  it('unlocks stage-2 content scroll on a deliberate fresh downward re-acceleration without waiting 240ms', () => {
+  it('absorbs a full free-spin deceleration tail with constant delta and growing intervals, then unlocks on acceleration', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    expect(wheel(video, 100)).toBe(true)
+    vi.advanceTimersByTime(16)
+    expect(wheel(video, 100)).toBe(true)
+    vi.advanceTimersByTime(16)
+    expect(wheel(video, 100)).toBe(true)
+    expect(overlay.isOpen.value).toBe(true)
+
+    for (const dt of [20, 30, 50, 80, 130, 200, 280]) {
+      vi.advanceTimersByTime(dt)
+      expect(wheel(scroll, 100)).toBe(true)
+      expect(scroll.scrollTop).toBe(0)
+    }
+
+    vi.advanceTimersByTime(32)
+    expect(wheel(scroll, 100)).toBe(false)
+  })
+
+  it('unlocks stage-2 content scroll on a smooth ramping second flick without valley ratcheting', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    expect(wheel(video, 220)).toBe(true)
+    expect(overlay.isOpen.value).toBe(true)
+
+    for (const tail of [30, 18, 10, 6]) {
+      vi.advanceTimersByTime(16)
+      expect(wheel(scroll, tail)).toBe(true)
+    }
+
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, 8)).toBe(true)
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, 11)).toBe(false)
+  })
+
+  it('unlocks stage-2 content scroll on a sharp downward acceleration without waiting for inertia to finish', () => {
     const { overlay, scroll, video } = mountOverlay()
     expect(wheel(video, 220)).toBe(true)
     expect(overlay.isOpen.value).toBe(true)
@@ -113,6 +148,34 @@ describe('movie info overlay gestures', () => {
 
     vi.advanceTimersByTime(20)
     expect(wheel(scroll, 60)).toBe(false)
+  })
+
+  it('commits open decisively when a downward flick decays into an inertial tail during lifting', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    for (const delta of [40, 36, 28, 18, 9, 5]) {
+      expect(wheel(video, delta)).toBe(true)
+      vi.advanceTimersByTime(16)
+    }
+    expect(overlay.isOpen.value).toBe(true)
+
+    for (const tail of [4, 3, 2, 1, 1]) {
+      expect(wheel(scroll, tail)).toBe(true)
+      expect(scroll.scrollTop).toBe(0)
+      vi.advanceTimersByTime(30)
+    }
+  })
+
+  it('unlocks immediately on direction reversal during an inertial coast barrier', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    expect(wheel(video, 220)).toBe(true)
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, 40)).toBe(true)
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, 24)).toBe(true)
+
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, -44)).toBe(true)
+    expect(overlay.phase.value.kind).toBe('lifting')
   })
 
   it.each([
@@ -230,10 +293,12 @@ describe('movie info overlay gestures', () => {
       expect(overlay.isOpen.value).toBe(true)
     }
 
-    vi.advanceTimersByTime(240)
-    expect(wheel(scroll, -110)).toBe(true)
+    vi.advanceTimersByTime(25)
+    expect(wheel(scroll, -60)).toBe(true)
     expect(overlay.phase.value.kind).toBe('lifting')
-    expect(overlay.progress.value).toBeCloseTo(0.5)
+    expect(overlay.progress.value).toBeCloseTo(1 - 60 / 220)
+    vi.advanceTimersByTime(16)
+    expect(wheel(scroll, -80)).toBe(true)
     vi.advanceTimersByTime(100)
     expect(overlay.phase.value.kind).toBe('closed')
     settleSpring()
@@ -258,7 +323,7 @@ describe('movie info overlay gestures', () => {
     expect(scroll.scrollTop).toBe(0)
     expect(overlay.isOpen.value).toBe(true)
 
-    vi.advanceTimersByTime(240)
+    vi.advanceTimersByTime(420)
     expect(wheel(video, -100)).toBe(true)
     expect(overlay.phase.value.kind).toBe('lifting')
     vi.advanceTimersByTime(100)

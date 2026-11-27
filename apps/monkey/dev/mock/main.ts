@@ -26,8 +26,17 @@ async function main() {
     url.searchParams.delete('reset')
     history.replaceState(null, '', url)
   }
-  if (!localStorage.getItem('115Master_user_settings')) {
-    localStorage.setItem('115Master_user_settings', JSON.stringify({ player: { preferredCore: 'Native', autoLoadThumbnails: false, autoPlayNext: false } }))
+  const rawSettings = localStorage.getItem('115Master_user_settings')
+  if (!rawSettings) {
+    localStorage.setItem('115Master_user_settings', JSON.stringify({ showPlayerMovieInfo: true, player: { preferredCore: 'Native', autoLoadThumbnails: false, autoPlayNext: false } }))
+  }
+  else {
+    try {
+      const parsed: unknown = JSON.parse(rawSettings)
+      if (parsed && typeof parsed === 'object' && !('showPlayerMovieInfo' in parsed))
+        localStorage.setItem('115Master_user_settings', JSON.stringify({ ...parsed, showPlayerMovieInfo: true }))
+    }
+    catch {}
   }
 
   const nativeFetch = window.fetch.bind(window)
