@@ -138,6 +138,35 @@
   }
 }
 
+@keyframes app-bg-task-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes app-bg-task-pulse-reduced {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@utility app-bg-task-indeterminate {
+  animation: app-bg-task-indeterminate 1.4s var(--ui-ease-standard) infinite;
+
+  @variant motion-reduce {
+    width: 100%;
+    transform: none;
+    animation: app-bg-task-pulse-reduced 2.4s var(--ui-ease-standard) infinite;
+  }
+}
+
 @layer components {
   .app-sider-shortcut-icon {
     opacity: 0;

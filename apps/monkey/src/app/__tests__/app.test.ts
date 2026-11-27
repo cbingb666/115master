@@ -84,6 +84,10 @@ vi.mock('@/components/OfflineTasks/OfflineTaskHost', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({ setup: () => () => h('div', { 'data-offline-task-host': '' }) }) }
 })
+vi.mock('@/components/BackgroundTasks/BackgroundTaskTray', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({ setup: () => () => h('div', { 'data-background-task-tray': '' }) }) }
+})
 vi.mock('@/utils/logger', () => ({ appLogger: { error: vi.fn() } }))
 vi.mock('vue-router', async () => {
   const { defineComponent } = await import('vue')
@@ -131,6 +135,7 @@ it.each(['drive', 'video'])('mounts the offline task center on the %s page', (na
 
   expect(host.querySelector('[data-offline-task-host]')).not.toBeNull()
   expect(host.querySelector('[data-upload-host]')).not.toBeNull()
+  expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
   expect(!!host.querySelector('[data-task-entry-dock]')).toBe(name !== 'video')
 })
 
@@ -143,6 +148,7 @@ it.each(['mcp', 'login'])('does not show task entries or task windows on the %s 
 
   expect(host.querySelector('[data-offline-task-host]')).toBeNull()
   expect(host.querySelector('[data-upload-host]')).toBeNull()
+  expect(host.querySelector('[data-background-task-tray]')).toBeNull()
   expect(host.querySelector('[data-task-entry-dock]')).toBeNull()
 })
 
@@ -152,8 +158,8 @@ it('hides task entries and windows when returning to login and restores them aft
   app.mount(host)
   apps.push(app)
 
-  const tasks = () => host.querySelectorAll('[data-task-entry-dock], [data-upload-host], [data-offline-task-host]')
-  expect(tasks()).toHaveLength(3)
+  const tasks = () => host.querySelectorAll('[data-task-entry-dock], [data-background-task-tray], [data-upload-host], [data-offline-task-host]')
+  expect(tasks()).toHaveLength(4)
 
   mocks.route.name = 'login'
   await nextTick()
@@ -161,5 +167,5 @@ it('hides task entries and windows when returning to login and restores them aft
 
   mocks.route.name = 'drive'
   await nextTick()
-  expect(tasks()).toHaveLength(3)
+  expect(tasks()).toHaveLength(4)
 })

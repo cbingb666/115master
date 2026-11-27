@@ -10,6 +10,7 @@ import {
   ToastContainer,
   useSponsorBoot,
 } from '@/components'
+import BackgroundTaskTray from '@/components/BackgroundTasks/BackgroundTaskTray'
 import OfflineTaskHost from '@/components/OfflineTasks/OfflineTaskHost'
 import { PreferencesDialog } from '@/components/Preferences'
 import UploadHost from '@/components/Uploads/UploadHost'
@@ -43,6 +44,7 @@ const App = defineComponent({
                 <GlobalSearchDialog />
                 <PreferencesDialog />
                 {showTasks.value && route.name !== 'video' && <TaskEntryDock />}
+                {showTasks.value && <BackgroundTaskTray />}
                 {showTasks.value && <UploadHost />}
                 {showTasks.value && <OfflineTaskHost />}
                 <DriveHistoryHost />
