@@ -1,6 +1,33 @@
+import type { LocationQuery, RouteLocationNormalized } from 'vue-router'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { routes } from '@/app/routes'
 import { MASTER_BASE_URL } from '@/constants'
+
+const OVERLAY_QUERY_KEYS = new Set(['_modal', 'fb_cid'])
+
+function hasOverlayQuery(query: LocationQuery) {
+  for (const key of OVERLAY_QUERY_KEYS) {
+    if (query[key] !== undefined)
+      return true
+  }
+  return false
+}
+
+function pageQueryKey(query: LocationQuery) {
+  return JSON.stringify(
+    Object.entries(query)
+      .filter(([key, value]) => !OVERLAY_QUERY_KEYS.has(key) && value !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+}
+
+function isSamePageOverlayNavigation(to: RouteLocationNormalized, from: RouteLocationNormalized) {
+  return from.matched.length > 0
+    && to.path === from.path
+    && to.hash === from.hash
+    && (hasOverlayQuery(to.query) || hasOverlayQuery(from.query))
+    && pageQueryKey(to.query) === pageQueryKey(from.query)
+}
 
 /** 兼容旧版播放页地址重定向（在 router 创建前执行） */
 /** e.g. /master/video/?pick_code=xxx → /master/#/video/xxx */
@@ -18,9 +45,8 @@ legacyRedirect()
 export const router = createRouter({
   history: createWebHashHistory(),
   routes,
-  scrollBehavior: async (to, _from, savedPosition) => {
-    /** Drive 的独立滚动容器由常驻历史宿主管理。 */
-    if (to.name === 'drive')
+  scrollBehavior: (to, from, savedPosition) => {
+    if (to.name === 'drive' || isSamePageOverlayNavigation(to, from))
       return false
     if (savedPosition)
       return savedPosition
