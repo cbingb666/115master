@@ -91,7 +91,7 @@ export function useShortcutsActionListener(
       return
 
     // 弹窗或外部控制抑制打开时不触发新的快捷键，保留 keyup 以结束已按住的长按动作。
-    if (ctx.popupActive.value || ctx.rootProps.controlsDisabled)
+    if (ctx.popupActive.value || ctx.rootProps?.controlsDisabled)
       return
 
     // 如果目标是可编辑元素，不处理快捷键
