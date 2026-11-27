@@ -292,6 +292,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const logger = ctx.logger.sub('useAvPlayerCore')
   let seekBatch: SeekBatch | undefined
   let playPending: Promise<void> | undefined
+  let pausePending: Promise<void> | undefined
+  let playbackCommand: 'play' | 'pause' | undefined
   let toggleBatch: ToggleBatch | undefined
   let preparation: { player: AVPlayer, frameReady: () => void, dispose: () => void } | undefined
   let awaitingFirstPlay = false
@@ -631,7 +633,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
         function handleExternalPlayback(event: Event) {
           if (player !== playerRef.value || !player.isMSE() || preparation?.player === player
-            || seekBatch || playPending || toggleBatch || audioRecoveryPauses.has(player)) {
+            || seekBatch || audioRecoveryPauses.has(player)) {
             return
           }
           const video = stage.querySelector('video')
@@ -639,17 +641,38 @@ export function useAvPlayerCore(ctx: PlayerContext) {
             return
 
           const status = player.getStatus()
-          if (event.type === 'pause' && video.paused && status === AVPlayerStatus.PLAYED)
-            void pausePlayer(player)?.catch(error => logger.error('同步 MSE 暂停失败', error))
-          else if (event.type === 'play' && !video.paused && status === AVPlayerStatus.PAUSED)
-            void playPlayer(player).catch(error => logger.error('同步 MSE 播放失败', error))
+          if (event.type === 'pause') {
+            if (!video.paused || video.ended)
+              return
+            if (toggleBatch ? toggleBatch.paused : playbackCommand === 'pause')
+              return
+            if (!toggleBatch && playbackCommand !== 'play' && status !== AVPlayerStatus.PLAYED)
+              return
+            void requestToggle(player, true)
+          }
+          else if (event.type === 'play') {
+            if (video.paused)
+              return
+            if (toggleBatch ? !toggleBatch.paused : playbackCommand === 'play')
+              return
+            if (!toggleBatch && playbackCommand !== 'pause' && status !== AVPlayerStatus.PAUSED && status !== AVPlayerStatus.ENDED)
+              return
+            void requestToggle(player, false)
+          }
         }
 
         stopStageListeners?.()
         stage.addEventListener('play', handleExternalPlayback, true)
         stage.addEventListener('pause', handleExternalPlayback, true)
         ctx.eventMitt.on(EVENTS.RENDER_HOST_CHANGE, syncRenderHostSize)
+        const stageObserver = new MutationObserver(() => {
+          const canvas = stage.querySelector('canvas')
+          if (canvas && lastStageSize && lastStageSize.canvas !== canvas)
+            syncStageSize(true)
+        })
+        stageObserver.observe(stage, { childList: true })
         stopStageListeners = () => {
+          stageObserver.disconnect()
           stage.removeEventListener('play', handleExternalPlayback, true)
           stage.removeEventListener('pause', handleExternalPlayback, true)
           ctx.eventMitt.off(EVENTS.RENDER_HOST_CHANGE, syncRenderHostSize)
@@ -1123,6 +1146,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     try {
       if (playPending)
         await playPending
+      if (pausePending)
+        await pausePending
       while (isCurrent()) {
         const paused = batch.paused
         if (seekBatch) {
@@ -1163,42 +1188,54 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       return playPending
 
     const request = revision
-    const pending = player
-      .play({
-        audio: true,
-        subtitle: false,
-        video: true,
-      })
-      .then(async () => {
-        if (request !== revision)
-          throw abortError()
-        legacyRuntimeInfoReady = true
-        void collectRuntimeInfo()
-        if (isFirstPlay.value) {
-          const resumeTime = lastTime.value
-          // 仅恢复有效的历史位置；从头播放不需要再次刷新解码器和网络读取。
-          if (resumeTime !== null && Number.isFinite(resumeTime) && resumeTime > 0) {
-            // 必须在播放后恢复，否则部分高画质视频会无法播放。
-            resumeSeekTimer = setTimeout(() => {
-              resumeSeekTimer = undefined
-              if (request === revision)
-                void methods.seek(resumeTime)
-            }, 1000)
+    playbackCommand = 'play'
+    let pending: Promise<void>
+    try {
+      pending = player
+        .play({
+          audio: true,
+          subtitle: false,
+          video: true,
+        })
+        .then(async () => {
+          if (request !== revision)
+            throw abortError()
+          legacyRuntimeInfoReady = true
+          void collectRuntimeInfo()
+          if (isFirstPlay.value) {
+            const resumeTime = lastTime.value
+            // 仅恢复有效的历史位置；从头播放不需要再次刷新解码器和网络读取。
+            if (resumeTime !== null && Number.isFinite(resumeTime) && resumeTime > 0) {
+              // 必须在播放后恢复，否则部分高画质视频会无法播放。
+              resumeSeekTimer = setTimeout(() => {
+                resumeSeekTimer = undefined
+                if (request === revision)
+                  void methods.seek(resumeTime)
+              }, 1000)
+            }
+            isFirstPlay.value = false
           }
-          isFirstPlay.value = false
-        }
 
-        syncStreamSelection(player)
-        if (awaitingFirstPlay) {
-          awaitingFirstPlay = false
-          if (player.isSuspended())
-            await methods.resumeSuspended()
-        }
-      })
-      .finally(() => {
-        if (playPending === pending)
-          playPending = undefined
-      })
+          syncStreamSelection(player)
+          if (awaitingFirstPlay) {
+            awaitingFirstPlay = false
+            if (player.isSuspended())
+              await methods.resumeSuspended()
+          }
+        })
+        .finally(() => {
+          if (playPending === pending) {
+            playPending = undefined
+            if (playbackCommand === 'play')
+              playbackCommand = undefined
+          }
+        })
+    }
+    catch (error) {
+      if (playbackCommand === 'play')
+        playbackCommand = undefined
+      throw error
+    }
     playPending = pending
     state.paused.value = false
     return pending
@@ -1206,10 +1243,29 @@ export function useAvPlayerCore(ctx: PlayerContext) {
 
   function pausePlayer(player: AVPlayer) {
     state.paused.value = true
+    if (pausePending)
+      return pausePending
     // 首次播放前保持 LOADED；提前进入 PAUSED 会让 play 跳过解码与渲染初始化。
     if (player.getStatus() === AVPlayerStatus.LOADED)
       return
-    return player.pause()
+    playbackCommand = 'pause'
+    let pending: Promise<void>
+    try {
+      pending = Promise.resolve(player.pause()).finally(() => {
+        if (pausePending === pending) {
+          pausePending = undefined
+          if (playbackCommand === 'pause')
+            playbackCommand = undefined
+        }
+      })
+    }
+    catch (error) {
+      if (playbackCommand === 'pause')
+        playbackCommand = undefined
+      throw error
+    }
+    pausePending = pending
+    return pending
   }
 
   function cancelResumeSeek() {
@@ -1224,6 +1280,8 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     awaitingFirstPlay = false
     toggleBatch = undefined
     playPending = undefined
+    pausePending = undefined
+    playbackCommand = undefined
     seekBatch?.active?.resolve()
     seekBatch?.pending?.resolve()
     seekBatch = undefined

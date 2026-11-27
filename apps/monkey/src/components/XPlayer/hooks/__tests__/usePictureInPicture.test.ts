@@ -191,6 +191,38 @@ describe('文档画中画', () => {
     expect(core.play).toHaveBeenCalledOnce()
   })
 
+  it('已暂停且音频挂起时进入文档小窗不自动恢复播放', async () => {
+    const { pipWindow } = windowFixture()
+    const { pip, core } = setup(PlayerCoreType.AvPlayer, 'video', async () => pipWindow)
+    core.paused = true
+    core.isSuspended = true
+    await pip.toggle()
+    expect(core.resumeSuspended).not.toHaveBeenCalled()
+    expect(core.play).not.toHaveBeenCalled()
+  })
+
+  it('进入全屏会取消尚未返回的画中画请求', async () => {
+    const { pipWindow, close } = windowFixture()
+    let resolve!: (window: Window) => void
+    const request = new Promise<Window>((done) => {
+      resolve = done
+    })
+    const { pip, fullscreen, parent, host } = setup(PlayerCoreType.AvPlayer, 'canvas', () => request)
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const requestFullscreen = vi.fn(async () => {})
+    defineProperty(document.documentElement, 'requestFullscreen', requestFullscreen)
+
+    const entering = pip.toggle()
+    await fullscreen.toggleFullscreen()
+    resolve(pipWindow)
+    await entering
+
+    expect(requestFullscreen).toHaveBeenCalledOnce()
+    expect(close).toHaveBeenCalledOnce()
+    expect(pip.mode.value).toBeNull()
+    expect(parent.firstChild).toBe(host)
+  })
+
   it('在退出全屏之前立即请求小窗，进入全屏之前同步归还', async () => {
     const { pipWindow } = windowFixture()
     const requestWindow = vi.fn(async () => pipWindow)
@@ -273,6 +305,21 @@ describe('原生视频画中画', () => {
     await Promise.all([pip.close(), pip.close()])
     expect(pip.mode.value).toBeNull()
     expect(exit).toHaveBeenCalledOnce()
+  })
+
+  it('原生视频画中画进入成功后退出应用级全屏', async () => {
+    defineProperty(document, 'pictureInPictureEnabled', true)
+    defineProperty(document, 'fullscreenElement', document.documentElement)
+    const exitFullscreen = vi.fn(async () => defineProperty(document, 'fullscreenElement', null))
+    defineProperty(document, 'exitFullscreen', exitFullscreen)
+    const { pip, element } = setup(PlayerCoreType.Native, 'video')
+    const request = vi.fn(async () => {
+      defineProperty(document, 'pictureInPictureElement', element)
+    })
+    defineProperty(element, 'requestPictureInPicture', request)
+    await pip.toggle()
+    expect(request.mock.invocationCallOrder[0]).toBeLessThan(exitFullscreen.mock.invocationCallOrder[0]!)
+    expect(exitFullscreen).toHaveBeenCalledOnce()
   })
 
   it('观察到画面就绪时更新入口，Canvas 无法退回原生视频画中画', async () => {

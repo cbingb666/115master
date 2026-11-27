@@ -3,6 +3,15 @@ import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import countdownStyles from './NextEpisodeCountdown.module.css'
 import '@/components/XPlayer/player-backdrop.css'
 
+interface FocusableElement {
+  focus: (options?: FocusOptions) => void
+  isConnected: boolean
+}
+
+function isFocusableElement(target: Element | null): target is Element & FocusableElement {
+  return target !== null && 'focus' in target && typeof target.focus === 'function'
+}
+
 export default defineComponent({
   name: 'NextEpisodeCountdown',
   props: {
@@ -14,17 +23,23 @@ export default defineComponent({
   setup(props, { emit }) {
     const content = ref<HTMLDivElement>()
     const nextButton = ref<InstanceType<typeof Button>>()
-    let previousFocus: HTMLElement | null = null
+    let previousFocus: FocusableElement | null = null
+
+    function ownerDocument() {
+      return content.value?.ownerDocument ?? document
+    }
 
     onMounted(() => {
       if (!props.autofocus)
         return
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const active = ownerDocument().activeElement
+      previousFocus = isFocusableElement(active) ? active : null
       nextButton.value?.$el.focus({ preventScroll: true })
     })
 
     onBeforeUnmount(() => {
-      if (content.value?.contains(document.activeElement) && previousFocus?.isConnected)
+      const active = ownerDocument().activeElement
+      if (active && content.value?.contains(active) && previousFocus?.isConnected)
         previousFocus.focus({ preventScroll: true })
     })
 

@@ -243,7 +243,7 @@ export function useNativePlayerCore(_ctx: PlayerContext, onError?: (error: unkno
       return loading
     },
     getRenderElement: () => {
-      return getVideoElementRef()
+      return renderElementRef.value ?? null
     },
     play: () => {
       const request = revision

@@ -138,8 +138,7 @@ function getElementWindow(element: Element) {
   return element.ownerDocument?.defaultView ?? globalThis
 }
 
-function toFrameClock(now: number, frameWindow: ReturnType<typeof getElementWindow> | undefined) {
-  // The beauty sampler compares timestamps across host changes on the app's clock.
+function rebaseToMainTimeOrigin(now: number, frameWindow: ReturnType<typeof getElementWindow> | undefined) {
   return now + ((frameWindow?.performance.timeOrigin ?? performance.timeOrigin) - performance.timeOrigin)
 }
 
@@ -217,10 +216,14 @@ function createVideoElementSource(
     let rafId: number | undefined
     let rafWindow: ReturnType<typeof getElementWindow> | undefined
     let hostWindow = getElementWindow(video)
+    let lastRafFrame: { time: number, totalFrames: number } | undefined
 
-    // Chromium can have a pending video frame callback in the opener's render loop.
-    /** Use the PiP window's animation loop until the video is back in the main document. */
+    /** Chromium can have a pending video frame callback in the opener's render loop. */
     const useRvfc = () => video.ownerDocument === document && typeof video.requestVideoFrameCallback === 'function'
+
+    function resetRafFrame() {
+      lastRafFrame = undefined
+    }
 
     function stopRaf() {
       if (rafId !== undefined)
@@ -230,12 +233,21 @@ function createVideoElementSource(
     }
 
     function onRaf(timestamp: number) {
-      const now = toFrameClock(timestamp, rafWindow)
+      const now = rebaseToMainTimeOrigin(timestamp, rafWindow)
       rafId = undefined
       rafWindow = undefined
       if (unsubscribed || video.paused || video.ended || video.seeking)
         return
       try {
+        const totalFrames = video.getVideoPlaybackQuality?.().totalVideoFrames
+        if (typeof totalFrames === 'number' && totalFrames > 0) {
+          if (lastRafFrame?.totalFrames === totalFrames && lastRafFrame.time === video.currentTime)
+            return
+          lastRafFrame = { time: video.currentTime, totalFrames }
+        }
+        else {
+          lastRafFrame = undefined
+        }
         handlers.onFrame({
           now,
           mediaTime: video.currentTime,
@@ -281,11 +293,13 @@ function createVideoElementSource(
     }
 
     video.addEventListener('seeking', () => {
+      resetRafFrame()
       stopRaf()
       handlers.onSeeking()
     }, { signal: abort.signal })
 
     video.addEventListener('seeked', () => {
+      resetRafFrame()
       handlers.onSeeked()
       ensureRaf()
     }, { signal: abort.signal })
@@ -302,6 +316,7 @@ function createVideoElementSource(
 
     for (const name of ['pause', 'ended'] as const) {
       video.addEventListener(name, () => {
+        resetRafFrame()
         stopRaf()
         handlers.onPause()
       }, { signal: abort.signal })
@@ -316,12 +331,14 @@ function createVideoElementSource(
 
     for (const name of ['emptied', 'error'] as const) {
       video.addEventListener(name, () => {
+        resetRafFrame()
         stopRaf()
         handlers.onReset()
       }, { signal: abort.signal })
     }
 
     function onRenderHostChange() {
+      resetRafFrame()
       const nextWindow = getElementWindow(video)
       if (nextWindow !== hostWindow) {
         hostWindow = nextWindow
@@ -563,7 +580,7 @@ function createCanvasElementSource(
     }
 
     function onRaf(timestamp: number) {
-      const now = toFrameClock(timestamp, rafWindow)
+      const now = rebaseToMainTimeOrigin(timestamp, rafWindow)
       rafId = undefined
       rafWindow = undefined
       if (unsubscribed)

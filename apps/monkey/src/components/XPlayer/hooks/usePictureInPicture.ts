@@ -39,15 +39,7 @@ export function usePictureInPicture(ctx: PlayerContext) {
   function refreshRenderElement() {
     const core = playerCore.value
     const host = playerElementRef.value
-    let element: HTMLVideoElement | HTMLCanvasElement | null = null
-    if (core) {
-      try {
-        element = core.getRenderElement()
-      }
-      catch {
-        // Some cores create the video after init.
-      }
-    }
+    const element = core?.getRenderElement() ?? null
     renderElement.value = element && host?.contains(element) ? element : null
 
     const current = session.value
@@ -76,18 +68,16 @@ export function usePictureInPicture(ctx: PlayerContext) {
   function restoreDocument(current: DocumentSession) {
     if (session.value !== current)
       return
-    const { stageHost, restoreParent, restoreAnchor, cleanup } = current
-    const mediaHost = stageHost.firstElementChild
+    const { mediaHost, restoreParent, restoreAnchor, cleanup } = current
     const core = playerCore.value
     const wasPlaying = core?.paused === false
-    if (mediaHost)
+    if (mediaHost.parentNode !== restoreParent)
       restoreParent.insertBefore(mediaHost, restoreAnchor.parentNode === restoreParent ? restoreAnchor : null)
     restoreAnchor.remove()
     cleanup()
     session.value = { kind: 'idle' }
     eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, window)
-    if (mediaHost instanceof HTMLElement)
-      preservePlayback(core, mediaHost, wasPlaying)
+    preservePlayback(core, mediaHost, wasPlaying)
   }
 
   function mountDocument(pipWindow: Window, mediaHost: HTMLDivElement, restoreParent: HTMLElement) {
@@ -104,6 +94,7 @@ export function usePictureInPicture(ctx: PlayerContext) {
     const current: DocumentSession = {
       kind: 'document',
       pipWindow,
+      mediaHost,
       stageHost,
       subtitleHost,
       overlayHost,
@@ -132,7 +123,7 @@ export function usePictureInPicture(ctx: PlayerContext) {
     session.value = current
     handleResize()
     preservePlayback(core, mediaHost, wasPlaying)
-    if (core?.isSuspended)
+    if (wasPlaying && core?.isSuspended)
       void core.resumeSuspended().catch(error => logger.error('画中画恢复音频失败', error))
   }
 
@@ -207,10 +198,14 @@ export function usePictureInPicture(ctx: PlayerContext) {
         pendingVideo = video
         try {
           await video.requestPictureInPicture()
-          if (isOpening(token) && playerElementRef.value?.contains(video) && document.pictureInPictureElement === video)
+          if (isOpening(token) && playerElementRef.value?.contains(video) && document.pictureInPictureElement === video) {
             session.value = { kind: 'video', video }
-          else
+            if (document.fullscreenElement)
+              void document.exitFullscreen().catch(error => logger.error('画中画退出全屏失败', error))
+          }
+          else {
             await exitVideo(video)
+          }
         }
         finally {
           pendingVideo = undefined

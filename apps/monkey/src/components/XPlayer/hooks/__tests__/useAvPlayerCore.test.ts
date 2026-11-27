@@ -5,7 +5,7 @@ import type { AvPlayerRuntimeInfo } from '../playerCore/avPlayerRuntimeInfo'
 import type { Stream } from '../playerCore/useAvPlayerCore'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, nextTick } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
 import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
@@ -873,7 +873,6 @@ it('切换渲染窗口和 DPR 时立即重新请求 AvPlayer 尺寸，销毁时�
   eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
   expect(resize).toHaveBeenCalledTimes(2)
 
-  // 相同 CSS 尺寸的窗口跨到另一块屏幕。
   Object.defineProperty(pipWindow, 'devicePixelRatio', { value: originalDpr * 2 })
   eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
   expect(resize).toHaveBeenCalledTimes(3)
@@ -881,9 +880,16 @@ it('切换渲染窗口和 DPR 时立即重新请求 AvPlayer 尺寸，销毁时�
   eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
   expect(resize).toHaveBeenLastCalledWith(420, 150)
 
+  const replacement = document.createElement('canvas')
+  canvas.remove()
+  stage.append(replacement)
+  await nextTick()
+  expect(resize).toHaveBeenLastCalledWith(420, 150)
+  expect(resize).toHaveBeenCalledTimes(5)
+
   document.body.append(container)
   eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, window)
-  expect(resize).toHaveBeenCalledTimes(5)
+  expect(resize).toHaveBeenCalledTimes(6)
   await core.destroy()
   expect(eventMitt.emitter.all.get(EVENTS.RENDER_HOST_CHANGE)).toEqual([])
 })
@@ -909,11 +915,57 @@ it('让原生 MSE 视频的外部播放和暂停同步到 AVPlayer', async () =>
   })
   paused = false
   video.dispatchEvent(new Event('play'))
-  expect(play).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
   expect(core.paused.value).toBe(false)
-  // 迁移结束后到达的旧暂停事件，不应再次暂停已恢复播放的元素。
   video.dispatchEvent(new Event('pause'))
   expect(pause).toHaveBeenCalledOnce()
+  await core.destroy()
+})
+
+it('原生 MSE 自然播完触发 pause 后不覆盖 ENDED，快速反向播放不丢失且直接 pause 不重入', async () => {
+  isMSE.mockReturnValue(true)
+  const { core, container } = await setupAudioTracks()
+  const video = container.querySelector('video')!
+  let paused = false
+  let ended = false
+  Object.defineProperty(video, 'paused', { configurable: true, get: () => paused })
+  Object.defineProperty(video, 'ended', { configurable: true, get: () => ended })
+  getStatus.mockReturnValue(6)
+
+  paused = true
+  ended = true
+  video.dispatchEvent(new Event('pause'))
+  expect(pause).not.toHaveBeenCalled()
+
+  ended = false
+  let finishPause!: () => void
+  pause.mockImplementationOnce(() => new Promise<void>((resolve) => {
+    finishPause = () => {
+      getStatus.mockReturnValue(8)
+      handlers.get(playerEvents.PAUSED)?.()
+      resolve()
+    }
+  }))
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(6)
+    handlers.get(playerEvents.PLAYED)?.()
+  })
+  video.dispatchEvent(new Event('pause'))
+  expect(pause).toHaveBeenCalledOnce()
+  paused = false
+  video.dispatchEvent(new Event('play'))
+  finishPause()
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
+  expect(core.paused.value).toBe(false)
+
+  pause.mockImplementationOnce(async () => {
+    paused = true
+    video.dispatchEvent(new Event('pause'))
+    getStatus.mockReturnValue(8)
+    handlers.get(playerEvents.PAUSED)?.()
+  })
+  await core.pause()
+  expect(pause).toHaveBeenCalledTimes(2)
   await core.destroy()
 })
 

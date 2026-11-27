@@ -26,6 +26,7 @@ export type PipSession
     | {
       kind: 'document'
       pipWindow: Window
+      mediaHost: HTMLDivElement
       stageHost: HTMLDivElement
       overlayHost: HTMLDivElement
       subtitleHost: HTMLDivElement

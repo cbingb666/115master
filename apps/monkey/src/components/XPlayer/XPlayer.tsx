@@ -258,7 +258,7 @@ export default defineComponent({
           <HUD />
           <VideoColorDebugOverlay />
 
-          {slots.overlay?.()}
+          {!overlayHost && slots.overlay?.()}
           {renderStatus()}
           <PlaybackInfo />
 
@@ -266,6 +266,7 @@ export default defineComponent({
           {overlayHost && (
             <Teleport to={overlayHost}>
               <PipOverlay />
+              {slots.overlay?.()}
             </Teleport>
           )}
 

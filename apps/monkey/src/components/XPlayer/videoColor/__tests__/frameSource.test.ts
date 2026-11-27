@@ -488,6 +488,14 @@ it('使用小窗 rAF 绕过停在主窗口的原生帧回调，归还后恢复�
       cancelVideoFrameCallback: { value: cancel },
     })
 
+    let totalVideoFrames = 10
+    let currentTime = 1.25
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => currentTime })
+    Object.defineProperty(video, 'getVideoPlaybackQuality', {
+      configurable: true,
+      value: () => ({ totalVideoFrames }),
+    })
+
     const { frames, handlers } = createHandlers()
     const unsubscribe = createVideoFrameSource(createBinding(PlayerCoreType.Hls, video), bus, false)!.subscribe(handlers)
     expect(request).toHaveBeenCalledOnce()
@@ -495,9 +503,19 @@ it('使用小窗 rAF 绕过停在主窗口的原生帧回调，归还后恢复�
     emit(EVENTS.RENDER_HOST_CHANGE)
     expect(cancel).toHaveBeenCalledExactlyOnceWith(3)
     expect(request).toHaveBeenCalledOnce()
-    pipRaf.flushNext()
+    pipRaf.flushNext(16)
+    pipRaf.flushNext(32)
     expect(frames).toHaveLength(1)
     expect(pipRaf.pendingCount()).toBe(1)
+
+    totalVideoFrames = 11
+    currentTime = 1.29
+    pipRaf.flushNext(48)
+    expect(frames).toHaveLength(2)
+
+    video.dispatchEvent(new Event('seeked'))
+    pipRaf.flushNext(64)
+    expect(frames).toHaveLength(3)
 
     document.adoptNode(video)
     emit(EVENTS.RENDER_HOST_CHANGE)

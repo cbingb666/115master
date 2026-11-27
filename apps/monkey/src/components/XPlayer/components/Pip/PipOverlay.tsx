@@ -26,6 +26,24 @@ const PIP_ACTIONS = {
   togglePictureInPicture: DEFAULT_ACTION_MAP.togglePictureInPicture,
 }
 
+function isSliderElement(target: EventTarget | null): target is HTMLElement {
+  return target !== null
+    && typeof target === 'object'
+    && 'getBoundingClientRect' in target
+    && 'setPointerCapture' in target
+}
+
+function containsTarget(container: EventTarget | null, target: EventTarget | null): boolean {
+  return container !== null
+    && target !== null
+    && typeof container === 'object'
+    && typeof target === 'object'
+    && 'contains' in container
+    && typeof container.contains === 'function'
+    && 'nodeType' in target
+    && container.contains(target as Node)
+}
+
 export default defineComponent({
   name: 'PipOverlay',
   setup() {
@@ -33,6 +51,7 @@ export default defineComponent({
     const { playerCore, pictureInPicture, rootEmit, rootProps, shortcuts } = ctx
     const logger = ctx.logger.sub('PipOverlay')
     const pipWindow = pictureInPicture.overlayHost.value?.ownerDocument.defaultView
+    const timerHost = pipWindow ?? window
     const awake = shallowRef(true)
     const hovering = shallowRef(false)
     const focused = shallowRef(false)
@@ -54,8 +73,8 @@ export default defineComponent({
 
     function wake() {
       awake.value = true
-      pipWindow?.clearTimeout(idleTimer)
-      idleTimer = pipWindow?.setTimeout(() => {
+      timerHost.clearTimeout(idleTimer)
+      idleTimer = timerHost.setTimeout(() => {
         awake.value = false
       }, IDLE_DELAY_MS)
     }
@@ -68,14 +87,14 @@ export default defineComponent({
       if (event.target !== event.currentTarget || event.detail > 1)
         return
       wake()
-      pipWindow?.clearTimeout(playTimer)
-      playTimer = pipWindow?.setTimeout(togglePlay, PLAY_CLICK_DELAY_MS)
+      timerHost.clearTimeout(playTimer)
+      playTimer = timerHost.setTimeout(togglePlay, PLAY_CLICK_DELAY_MS)
     }
 
     function handleDoubleClick(event: MouseEvent) {
       if (event.target !== event.currentTarget)
         return
-      pipWindow?.clearTimeout(playTimer)
+      timerHost.clearTimeout(playTimer)
       void pictureInPicture.close()
     }
 
@@ -97,7 +116,7 @@ export default defineComponent({
 
     function handlePointerDown(event: PointerEvent) {
       const slider = event.currentTarget
-      if (!canSeek.value || drag.value || event.button !== 0 || !(slider instanceof HTMLElement))
+      if (!canSeek.value || drag.value || event.button !== 0 || !isSliderElement(slider))
         return
       slider.setPointerCapture(event.pointerId)
       drag.value = { pointerId: event.pointerId, progress: progressAt(slider, event.clientX) }
@@ -105,13 +124,13 @@ export default defineComponent({
 
     function handlePointerMove(event: PointerEvent) {
       const slider = event.currentTarget
-      if (drag.value?.pointerId === event.pointerId && slider instanceof HTMLElement)
+      if (drag.value?.pointerId === event.pointerId && isSliderElement(slider))
         drag.value = { pointerId: event.pointerId, progress: progressAt(slider, event.clientX) }
     }
 
     function handlePointerUp(event: PointerEvent) {
       const slider = event.currentTarget
-      if (drag.value?.pointerId !== event.pointerId || !(slider instanceof HTMLElement))
+      if (drag.value?.pointerId !== event.pointerId || !isSliderElement(slider))
         return
       const target = progressAt(slider, event.clientX) * duration.value
       drag.value = null
@@ -210,44 +229,29 @@ export default defineComponent({
       drag.value = null
     })
     onScopeDispose(() => {
-      pipWindow?.clearTimeout(idleTimer)
-      pipWindow?.clearTimeout(playTimer)
+      timerHost.clearTimeout(idleTimer)
+      timerHost.clearTimeout(playTimer)
     })
     wake()
 
     const fadeClass = 'transition-opacity duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none'
     const returnLabel = '返回主窗口'
-    const renderReturnButton = () => (
-      <Button variant="ghost" size="xs" shape="circle" title={returnLabel} aria-label={returnLabel} onClick={pictureInPicture.close}>
-        <Icon name={I.PIP_EXIT} class="size-4" />
-      </Button>
-    )
 
     return () => (
       <div
-        class="pointer-events-auto relative flex h-full w-full flex-col justify-between text-white select-none"
+        data-theme="dark"
+        class="pointer-events-auto relative flex h-full w-full flex-col justify-end text-white select-none"
         onPointermove={wake}
         onFocusin={() => {
           focused.value = true
           wake()
         }}
         onFocusout={(event) => {
-          const next = event.relatedTarget
-          focused.value = next instanceof Node && event.currentTarget instanceof HTMLElement && event.currentTarget.contains(next)
+          focused.value = containsTarget(event.currentTarget, event.relatedTarget)
         }}
         onClick={handleClick}
         onDblclick={handleDoubleClick}
       >
-        <div class={[fadeClass, 'pointer-events-none flex justify-end p-2', !visible.value && 'opacity-0']}>
-          <div
-            class={['ui-surface-overlay rounded-field', visible.value && 'pointer-events-auto']}
-            onPointerenter={() => { hovering.value = true }}
-            onPointerleave={() => { hovering.value = false }}
-          >
-            {renderReturnButton()}
-          </div>
-        </div>
-
         <div
           class={[fadeClass, 'bg-linear-to-t from-black/90 to-black/40 px-2 pt-1 pb-2', !visible.value && 'pointer-events-none opacity-0']}
           onPointerenter={() => { hovering.value = true }}
@@ -300,7 +304,9 @@ export default defineComponent({
               {' / '}
               {format.durationFromSeconds(duration.value)}
             </span>
-            {renderReturnButton()}
+            <Button variant="ghost" size="xs" shape="circle" title={returnLabel} aria-label={returnLabel} onClick={pictureInPicture.close}>
+              <Icon name={I.PIP_EXIT} class="size-4" />
+            </Button>
           </div>
         </div>
       </div>
