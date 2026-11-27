@@ -71,21 +71,12 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
 
   const items = shallowRef<BackgroundTaskItem[]>([])
   const expanded = ref(false)
-  const delayTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const dismissTimers = new Map<string, { timer?: ReturnType<typeof setTimeout>, remainingMs: number, scheduledAt: number }>()
   let autoDismissPaused = false
   let seq = 0
 
-  const visibleTasks = computed(() => items.value.filter(task => task.visible))
+  const visibleTasks = computed(() => items.value)
   const hasRunning = computed(() => items.value.some(task => task.state.status === 'running'))
-
-  function clearDelayTimer(id: string) {
-    const timer = delayTimers.get(id)
-    if (timer !== undefined) {
-      clearTimeout(timer)
-      delayTimers.delete(id)
-    }
-  }
 
   function clearDismissTimer(id: string) {
     const entry = dismissTimers.get(id)
@@ -94,11 +85,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
         clearTimeout(entry.timer)
       dismissTimers.delete(id)
     }
-  }
-
-  function clearTaskTimers(id: string) {
-    clearDelayTimer(id)
-    clearDismissTimer(id)
   }
 
   function resetExpandedIfEmpty() {
@@ -121,7 +107,7 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   }
 
   function dismiss(id: string) {
-    clearTaskTimers(id)
+    clearDismissTimer(id)
     const next = items.value.filter(task => task.id !== id)
     if (next.length !== items.value.length) {
       items.value = next
@@ -170,12 +156,10 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
 
   function create(spec: BackgroundTaskSpec): BackgroundTaskHandle {
     const id = `bg-task-${++seq}`
-    const delayShowMs = Math.max(0, spec.delayShowMs ?? 0)
     const initialTask: BackgroundTaskItem = {
       id,
       kind: spec.kind,
       title: spec.title,
-      visible: delayShowMs === 0,
       startedAt: now(),
       state: {
         status: 'running',
@@ -186,18 +170,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
     }
 
     items.value = [initialTask, ...items.value]
-
-    if (delayShowMs > 0) {
-      const timer = setTimeout(() => {
-        delayTimers.delete(id)
-        updateTask(id, (task) => {
-          if (task.state.status !== 'running' || task.visible)
-            return null
-          return { ...task, visible: true }
-        })
-      }, delayShowMs)
-      delayTimers.set(id, timer)
-    }
 
     const handle: BackgroundTaskHandle = {
       id,
@@ -239,14 +211,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
       },
 
       succeed(summary: string, succeedOptions?: BackgroundTaskSucceedOptions) {
-        const current = items.value.find(task => task.id === id)
-        if (!current || current.state.status !== 'running')
-          return
-        clearDelayTimer(id)
-        if (!current.visible) {
-          dismiss(id)
-          return
-        }
         const autoDismissMs = succeedOptions?.autoDismissMs ?? defaultAutoDismissMs
         const updated = updateTask(id, (task) => {
           if (task.state.status !== 'running')
@@ -267,13 +231,11 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
       },
 
       partial(summary: string, partialOptions?: BackgroundTaskPartialOptions) {
-        clearDelayTimer(id)
         updateTask(id, (task) => {
           if (task.state.status !== 'running')
             return null
           return {
             ...task,
-            visible: true,
             finishedAt: now(),
             state: {
               status: 'partial',
@@ -286,7 +248,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
       },
 
       fail(error: unknown, failOptions?: BackgroundTaskFailOptions) {
-        clearDelayTimer(id)
         const retry = failOptions?.retry ?? spec.onRetry
         const message = formatBackgroundTaskError(error)
         updateTask(id, (task) => {
@@ -294,7 +255,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
             return null
           return {
             ...task,
-            visible: true,
             finishedAt: now(),
             state: {
               status: 'failed',
@@ -307,14 +267,6 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
       },
 
       cancel(summary?: string) {
-        const current = items.value.find(task => task.id === id)
-        if (!current || current.state.status !== 'running')
-          return
-        clearDelayTimer(id)
-        if (!current.visible) {
-          dismiss(id)
-          return
-        }
         const updated = updateTask(id, (task) => {
           if (task.state.status !== 'running')
             return null
@@ -363,7 +315,7 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
         remaining.push(task)
       }
       else {
-        clearTaskTimers(task.id)
+        clearDismissTimer(task.id)
       }
     }
     if (remaining.length !== items.value.length) {
@@ -373,13 +325,10 @@ export function createBackgroundTaskStore(options: BackgroundTaskStoreOptions = 
   }
 
   function clearAll() {
-    for (const timer of delayTimers.values())
-      clearTimeout(timer)
     for (const entry of dismissTimers.values()) {
       if (entry.timer !== undefined)
         clearTimeout(entry.timer)
     }
-    delayTimers.clear()
     dismissTimers.clear()
     autoDismissPaused = false
     items.value = []

@@ -55,42 +55,12 @@ describe('createBackgroundTaskStore', () => {
     expect(store.visibleTasks.value).toHaveLength(1)
   })
 
-  it('delayShowMs 内快速成功时直接静默移除不闪烁，慢请求超时后自动显现', () => {
+  it('失败和部分失败的任务继续显示且不自动消失', () => {
     const store = createBackgroundTaskStore()
-    const fast = store.create({
-      kind: 'delete',
-      title: '删除 2 项',
-      delayShowMs: 300,
-    })
+    const failed = store.create({ kind: 'delete', title: '删除失败任务' })
+    const partial = store.create({ kind: 'tag', title: '打标签任务' })
 
-    expect(store.tasks.value).toHaveLength(1)
-    expect(store.visibleTasks.value).toHaveLength(0)
-
-    vi.advanceTimersByTime(150)
-    fast.succeed('已移入回收站')
-    expect(store.tasks.value).toHaveLength(0)
-    expect(store.visibleTasks.value).toHaveLength(0)
-
-    vi.advanceTimersByTime(500)
-    expect(store.visibleTasks.value).toHaveLength(0)
-
-    const slow = store.create({
-      kind: 'delete',
-      title: '删除 100 项',
-      delayShowMs: 300,
-    })
-    expect(store.visibleTasks.value).toHaveLength(0)
-    vi.advanceTimersByTime(300)
-    expect(store.visibleTasks.value).toHaveLength(1)
-    expect(store.visibleTasks.value[0]?.id).toBe(slow.id)
-  })
-
-  it('在 delayShowMs 阈值前失败或部分失败时立刻显现且不自动消失', () => {
-    const store = createBackgroundTaskStore()
-    const failed = store.create({ kind: 'delete', title: '删除失败任务', delayShowMs: 500 })
-    const partial = store.create({ kind: 'tag', title: '打标签任务', delayShowMs: 500 })
-
-    expect(store.visibleTasks.value).toHaveLength(0)
+    expect(store.visibleTasks.value).toHaveLength(2)
 
     failed.fail(new Error('网络断开'))
     partial.partial('1 项成功，1 项失败', { detail: 'b.mp4 失败' })

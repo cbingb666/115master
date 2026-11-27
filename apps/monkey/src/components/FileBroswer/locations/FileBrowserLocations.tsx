@@ -1,4 +1,4 @@
-import type { ExtractPublicPropTypes, PropType } from 'vue'
+import type { PropType } from 'vue'
 import type { LocationGroup, LocationItem } from './locationCatalog'
 import { Loading } from '@115master/ui'
 import { computed, defineComponent, ref } from 'vue'
@@ -30,8 +30,6 @@ const props = {
     default: () => {},
   },
 } as const
-
-export type FileBrowserLocationsProps = ExtractPublicPropTypes<typeof props>
 
 const FileBrowserLocations = defineComponent({
   name: 'FileBrowserLocations',

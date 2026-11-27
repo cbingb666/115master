@@ -48,7 +48,6 @@ export interface BackgroundTaskItem {
   id: string
   kind: BackgroundTaskKind
   title: string
-  visible: boolean
   startedAt: number
   finishedAt?: number
   state: BackgroundTaskState
@@ -59,7 +58,6 @@ export interface BackgroundTaskSpec {
   title: string
   initialProgress?: BackgroundTaskProgress
   stage?: string
-  delayShowMs?: number
   cancel?: () => void
   onRetry?: () => void | Promise<void>
 }
