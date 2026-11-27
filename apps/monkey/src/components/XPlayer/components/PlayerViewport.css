@@ -14,7 +14,8 @@
     height var(--x-player-drawer-duration) var(--ui-ease-exit);
 }
 
-.x-player-viewport :has(> [data-avplayer-stage]) {
+.x-player-viewport :has(> [data-avplayer-stage]),
+[data-app-player-media-host]:has(> [data-avplayer-stage]) {
   container-type: size;
 }
 

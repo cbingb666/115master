@@ -1,6 +1,6 @@
 import { time as timeUtils } from '@115master/utils'
 import { useElementBounding } from '@vueuse/core'
-import { computed, defineComponent, shallowRef, watch } from 'vue'
+import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -12,7 +12,7 @@ import SubtitleText from './SubtitleText'
 
 export default defineComponent({
   setup() {
-    const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt, progressBar } = usePlayerContext()
+    const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt, progressBar, pictureInPicture } = usePlayerContext()
     const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
     const playerElementBounding = useElementBounding(refs.playerElementRef)
     const appearance = computed(() => (rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle) ? (rootProps.subtitleAppearance ?? DEFAULT_SUBTITLE_APPEARANCE) : DEFAULT_SUBTITLE_APPEARANCE)
@@ -35,8 +35,10 @@ export default defineComponent({
 
     const authoredFormat = computed(() => !!loaded.value && ['ass', 'ssa'].includes(loaded.value.format))
     const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
+    const subtitleHost = computed(() => pictureInPicture?.mode.value === 'document' ? pictureInPicture.subtitleHost.value : null)
+    const pipFontSize = computed(() => Math.max(13, playerElementBounding.height.value * 0.044 * appearance.value.size / 100))
     const cues = computed(() => {
-      if (!loaded.value || usesOriginalStyle.value)
+      if (!loaded.value || (usesOriginalStyle.value && !subtitleHost.value))
         return []
       if (authoredFormat.value) {
         const seen = new Set<string>()
@@ -97,31 +99,48 @@ export default defineComponent({
         }
       }
     }, { immediate: true })
-    return () => (
-      <div v-show={!progressBar.isDragging.value && !progressBar.isSeeking.value} class="pointer-events-none absolute inset-0">
-        {loaded.value && usesOriginalStyle.value
-          ? <AssSubtitle content={loaded.value.text} onError={reportAssError} />
-          : currentText.value
-            ? (
-                <button
-                  type="button"
-                  class="pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer rounded-xl px-6 text-center whitespace-pre-wrap text-white transition-transform duration-200 ease-[var(--ui-ease-move)] hover:underline focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none"
-                  style={{ fontSize: fontSize.value, bottom: `${position.value}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom.value}))` }}
-                  aria-label="查看字幕时间轴"
-                  title="查看字幕时间轴"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    openTimeline()
-                  }}
-                  onDblclick={event => event.stopPropagation()}
-                  onKeydown={event => event.stopPropagation()}
-                  onKeyup={event => event.stopPropagation()}
-                >
-                  <SubtitleText text={currentText.value} appearance={appearance.value} class="relative inline-block rounded-lg px-[0.3em] py-[0.05em]" />
-                </button>
-              )
-            : null}
-      </div>
-    )
+    function renderDocumentSubtitle(host: HTMLDivElement) {
+      return (
+        <Teleport to={host}>
+          {currentText.value && (
+            <div
+              class="absolute inset-x-0 bottom-14 mx-auto max-w-[90%] text-center whitespace-pre-wrap"
+              style={{ fontSize: `${pipFontSize.value}px` }}
+            >
+              <SubtitleText text={currentText.value} appearance={appearance.value} class="inline-block rounded-lg px-[0.3em] py-[0.05em]" />
+            </div>
+          )}
+        </Teleport>
+      )
+    }
+
+    return () => subtitleHost.value
+      ? renderDocumentSubtitle(subtitleHost.value)
+      : (
+          <div v-show={!progressBar.isDragging.value && !progressBar.isSeeking.value} class="pointer-events-none absolute inset-0">
+            {loaded.value && usesOriginalStyle.value
+              ? <AssSubtitle content={loaded.value.text} onError={reportAssError} />
+              : currentText.value
+                ? (
+                    <button
+                      type="button"
+                      class="pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer rounded-xl px-6 text-center whitespace-pre-wrap text-white transition-transform duration-200 ease-[var(--ui-ease-move)] hover:underline focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none"
+                      style={{ fontSize: fontSize.value, bottom: `${position.value}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom.value}))` }}
+                      aria-label="查看字幕时间轴"
+                      title="查看字幕时间轴"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        openTimeline()
+                      }}
+                      onDblclick={event => event.stopPropagation()}
+                      onKeydown={event => event.stopPropagation()}
+                      onKeyup={event => event.stopPropagation()}
+                    >
+                      <SubtitleText text={currentText.value} appearance={appearance.value} class="relative inline-block rounded-lg px-[0.3em] py-[0.05em]" />
+                    </button>
+                  )
+                : null}
+          </div>
+        )
   },
 })

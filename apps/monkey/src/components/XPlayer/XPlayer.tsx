@@ -3,7 +3,7 @@ import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
-import { computed, defineComponent, shallowRef, watch } from 'vue'
+import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -12,6 +12,8 @@ import Controls from './components/Controls/index'
 import SourceWarning from './components/Controls/SourceWarning'
 import HUD from './components/HUD/HUD'
 import Loading from './components/Loading/index'
+import PipOverlay from './components/Pip/PipOverlay'
+import PipPlaceholder from './components/Pip/PipPlaceholder'
 import PlayAnimation from './components/PlayAnimation/index'
 import PlaybackInfo from './components/PlaybackInfo/index'
 import PlayerErrorFeedback from './components/PlayerErrorFeedback'
@@ -139,6 +141,7 @@ export default defineComponent({
 
     const {
       fullscreen,
+      pictureInPicture,
       source,
       transform,
       playerCore,
@@ -218,7 +221,7 @@ export default defineComponent({
             }}
           />
           <ControlsMask />
-          {!slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
+          {pictureInPicture.mode.value !== 'document' && !slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
           <Subtitle />
           <ControlsBar v-slots={controlActions ? { actions: () => controlActions({ ctx }) } : {}} />
         </>
@@ -238,10 +241,12 @@ export default defineComponent({
     }
 
     function renderViewport() {
+      const overlayHost = pictureInPicture.overlayHost.value
       return (
         <>
           <div
             ref={playerElementRef}
+            data-app-player-media-host=""
             class="relative flex h-full w-full items-center justify-center"
             style={transform.transformStyle.value}
           />
@@ -256,6 +261,13 @@ export default defineComponent({
           {slots.overlay?.()}
           {renderStatus()}
           <PlaybackInfo />
+
+          {pictureInPicture.mode.value === 'document' && <PipPlaceholder />}
+          {overlayHost && (
+            <Teleport to={overlayHost}>
+              <PipOverlay />
+            </Teleport>
+          )}
 
           <ActionMenu
             open={contextMenu.visible.value}

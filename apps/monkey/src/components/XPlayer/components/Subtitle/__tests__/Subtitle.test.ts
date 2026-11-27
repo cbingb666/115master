@@ -73,7 +73,10 @@ async function settle() {
   await nextTick()
 }
 
-async function mount(initial: SubtitleTrack | null = null) {
+async function mount(initial: SubtitleTrack | null = null, pictureInPicture?: {
+  mode: ReturnType<typeof shallowRef<'document' | null>>
+  subtitleHost: ReturnType<typeof shallowRef<HTMLDivElement | null>>
+}) {
   const host = document.createElement('div')
   const current = shallowRef<SubtitleTrack | null>(initial)
   const delay = shallowRef(0)
@@ -100,6 +103,7 @@ async function mount(initial: SubtitleTrack | null = null) {
         playerCore: shallowRef(core),
         cssVar: { safeAreaBottom: shallowRef('0px') },
         progressBar,
+        pictureInPicture,
         eventMitt: new EventMitt(),
         logger,
       } as unknown as PlayerContext
@@ -473,4 +477,48 @@ it('renders background and outline independently on the playing subtitle', async
   appearance.outlineEnabled = true
   await nextTick()
   expect(text().style.webkitTextStroke).toBe('0.09em #000')
+})
+
+it.each(['srt', 'ass'])('迁移 %s 纯文本字幕且只下载一次', async (format) => {
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  try {
+    const pipDoc = iframe.contentDocument!
+    const subtitleHost = pipDoc.createElement('div')
+    pipDoc.body.append(subtitleHost)
+    const pictureInPicture = {
+      mode: shallowRef<'document' | null>(null),
+      subtitleHost: shallowRef<HTMLDivElement | null>(null),
+    }
+    const content = format === 'ass'
+      ? '[Events]\nFormat: Layer, Start, End, Text\nDialogue: 0,0:00:01.00,0:00:04.00,{\\b1}小窗字幕'
+      : srt('小窗字幕')
+    const fetchSubtitle = vi.fn(async () => new Response(content))
+    vi.stubGlobal('fetch', fetchSubtitle)
+    const { host, core } = await mount({ ...track(content, format), raw: undefined, url: '/video/subtitle' }, pictureInPicture)
+    await vi.waitFor(() => expect(host.textContent).toContain('小窗字幕'))
+    const clocksBefore = assFailure.clocks.length
+
+    pictureInPicture.subtitleHost.value = subtitleHost
+    pictureInPicture.mode.value = 'document'
+    await nextTick()
+    expect(host.textContent).toBe('')
+    expect(subtitleHost.textContent).toBe('小窗字幕')
+    expect(subtitleHost.querySelector('button')).toBeNull()
+    expect(subtitleHost.firstElementChild?.getAttribute('style')).toContain('13px')
+    expect(assFailure.clocks).toHaveLength(clocksBefore)
+
+    core.currentTime = 5
+    await nextTick()
+    expect(subtitleHost.textContent).toBe('')
+    core.currentTime = 2
+    pictureInPicture.mode.value = null
+    await nextTick()
+    expect(host.textContent).toContain('小窗字幕')
+    expect(subtitleHost.textContent).toBe('')
+    expect(fetchSubtitle).toHaveBeenCalledOnce()
+  }
+  finally {
+    iframe.remove()
+  }
 })
