@@ -56,6 +56,17 @@ export type {
   DrawerProps,
   DrawerSize,
 } from './components/Drawer/Drawer'
+export { DrawerBackButton } from './components/Drawer/DrawerBackButton'
+export type { DrawerBackButtonProps } from './components/Drawer/DrawerBackButton'
+export { DrawerCloseButton } from './components/Drawer/DrawerCloseButton'
+export type { DrawerCloseButtonProps } from './components/Drawer/DrawerCloseButton'
+export { DrawerHeader } from './components/Drawer/DrawerHeader'
+export type { DrawerHeaderProps, DrawerHeaderSeparator } from './components/Drawer/DrawerHeader'
+export type { DrawerHeaderButtonHandle } from './components/Drawer/DrawerHeaderButton'
+export { DrawerHeaderEnd } from './components/Drawer/DrawerHeaderEnd'
+export { DrawerHeaderStart } from './components/Drawer/DrawerHeaderStart'
+export { DrawerTitle } from './components/Drawer/DrawerTitle'
+export type { DrawerTitleAs, DrawerTitleProps } from './components/Drawer/DrawerTitle'
 export { Empty } from './components/Empty/Empty'
 export type { EmptyLayout, EmptyProps } from './components/Empty/Empty'
 export { FieldGroup } from './components/FieldGroup/FieldGroup'

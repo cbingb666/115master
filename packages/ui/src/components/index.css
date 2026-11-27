@@ -3,6 +3,7 @@
 @import './CollectionSelection/CollectionSelection.css';
 @import './Dialog/Dialog.css';
 @import './Dnd/Dnd.css';
+@import './Drawer/DrawerHeader.css';
 @import './FieldGroup/FieldGroup.css';
 @import './FieldRow/FieldRow.css';
 @import './Modal/Modal.css';

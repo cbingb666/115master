@@ -13,6 +13,8 @@ import {
   watch,
 } from 'vue'
 import { Drawer } from '../Drawer/Drawer'
+import { DrawerHeader } from '../Drawer/DrawerHeader'
+import { DrawerTitle } from '../Drawer/DrawerTitle'
 import { FieldGroup } from '../FieldGroup/FieldGroup'
 import { Popup } from '../Popup/Popup'
 
@@ -194,7 +196,7 @@ export const ResponsiveMenu = defineComponent({
                 onUpdate:open={value => open.value = value}
               >
                 <section class="ui-responsive-menu__sheet">
-                  <h2 class="ui-responsive-menu__title">{props.title}</h2>
+                  <DrawerHeader><DrawerTitle>{props.title}</DrawerTitle></DrawerHeader>
                   <div class="ui-responsive-menu__content">
                     <FieldGroup class="w-full">
                       <ul

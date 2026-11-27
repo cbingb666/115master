@@ -14,6 +14,8 @@ import {
   watch,
 } from 'vue'
 import { Drawer } from '../Drawer/Drawer'
+import { DrawerHeader } from '../Drawer/DrawerHeader'
+import { DrawerTitle } from '../Drawer/DrawerTitle'
 import { Popup } from '../Popup/Popup'
 
 export interface ResponsivePanelTrigger {
@@ -132,7 +134,7 @@ export const ResponsivePanel = defineComponent({
                 onUpdate:open={value => open.value = value}
               >
                 <section class="ui-responsive-panel__sheet">
-                  <h2 class="ui-responsive-panel__title">{props.title}</h2>
+                  <DrawerHeader><DrawerTitle>{props.title}</DrawerTitle></DrawerHeader>
                   <div id={id} class="ui-responsive-panel__content">
                     {slots.default?.({ close })}
                   </div>
