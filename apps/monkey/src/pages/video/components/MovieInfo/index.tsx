@@ -304,23 +304,72 @@ export default defineComponent({
       )
     }
 
+    function handleSourceTabKeydown(event: KeyboardEvent, index: number) {
+      const count = props.movieInfo.sources.length
+      if (count <= 1)
+        return
+
+      let nextIndex: number | undefined
+      switch (event.key) {
+        case 'ArrowDown':
+          nextIndex = (index + 1) % count
+          break
+        case 'ArrowUp':
+          nextIndex = (index - 1 + count) % count
+          break
+        case 'Home':
+          nextIndex = 0
+          break
+        case 'End':
+          nextIndex = count - 1
+          break
+        default:
+          return
+      }
+
+      event.preventDefault()
+      activeSourceIndex.value = nextIndex
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]').item(nextIndex)?.focus()
+    }
+
     return () => (
-      <div class="relative flex w-full flex-col">
-        {/* 源切换 Tab：置于版心外左上角 */}
-        <div class="px-6 pb-4">
-          <div class="tabs tabs-border">
-            {props.movieInfo.sources.map((source, index) => (
-              <a
-                key={source.label}
-                class={['tab', index === activeSourceIndex.value ? 'tab-active' : '']}
-                onClick={() => activeSourceIndex.value = index}
-              >
-                {source.label}
-              </a>
-            ))}
+      <div class="mx-auto grid w-full max-w-7xl grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 px-4 sm:px-6 2xl:max-w-none 2xl:grid-cols-[minmax(max-content,1fr)_minmax(0,80rem)_minmax(0,1fr)] 2xl:gap-x-8 2xl:px-0">
+        <nav
+          aria-label="影片信息来源"
+          class="sticky top-[var(--movie-info-sticky-top,1.5rem)] self-start 2xl:justify-self-end"
+        >
+          <div
+            role="tablist"
+            aria-orientation="vertical"
+            class="border-base-content/12 flex flex-col items-stretch gap-1 border-r py-0.5 pr-3"
+          >
+            {props.movieInfo.sources.map((source, index) => {
+              const active = index === activeSourceIndex.value
+              return (
+                <button
+                  key={source.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={active ? 'true' : 'false'}
+                  tabindex={active ? 0 : -1}
+                  data-app-movie-info-source={source.label}
+                  class={[
+                    'rounded-selector relative cursor-pointer px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150 ease-[var(--ui-ease-standard)] focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
+                    active
+                      ? 'bg-base-content/10 text-base-content after:bg-base-content font-medium after:absolute after:top-1.5 after:-right-[13px] after:bottom-1.5 after:w-0.5 after:rounded-full'
+                      : 'text-base-content/55 hover:text-base-content/90 hover:bg-(--ui-state-hover)',
+                  ]}
+                  onClick={() => activeSourceIndex.value = index}
+                  onKeydown={event => handleSourceTabKeydown(event, index)}
+                >
+                  {source.label}
+                </button>
+              )
+            })}
           </div>
-        </div>
-        <div class="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 sm:px-6">
+        </nav>
+        <div class="flex min-w-0 flex-col gap-8">
           {renderMovieInfo()}
         </div>
       </div>

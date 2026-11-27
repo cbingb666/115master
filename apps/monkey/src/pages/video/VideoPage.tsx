@@ -808,7 +808,7 @@ export default defineComponent({
           {/* 视频播放器 */}
           <XPlayer
             ref={xplayerRef}
-            controlsDisabled={overlay.isVisible.value}
+            controlsDisabled={overlay.isEngaged.value}
             showPlaylist={preferences.value.showPlaylist}
             onUpdate:showPlaylist={value => preferences.value.showPlaylist = value}
             volume={preferences.value.volume}

@@ -28,7 +28,6 @@ export const MovieInfoScrollCue = defineComponent({
         onClick={() => emit('open')}
       >
         <span class="relative flex items-center justify-center" aria-hidden="true">
-          <span class={styles.cueWave} />
           <span class={styles.cueBar} />
         </span>
         <span

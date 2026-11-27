@@ -106,7 +106,10 @@ export default defineComponent({
                       {slots.progressCue && (
                         <div
                           class={[
-                            'pointer-events-none absolute inset-x-0 top-full flex justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+                            'pointer-events-none absolute inset-x-0 flex -translate-y-1/2 justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+                            isSeparateProgressBar.value
+                              ? 'top-[calc(100%+1.875rem)]'
+                              : 'top-[calc(100%+0.3125rem)] @max-[48rem]/player:top-[calc(100%+1.875rem)]',
                             dimCue.value && 'opacity-20',
                           ]}
                           inert={dimCue.value || undefined}

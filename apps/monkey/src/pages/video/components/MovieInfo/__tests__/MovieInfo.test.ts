@@ -151,9 +151,11 @@ it('切换到 JavBus 后显示真实头像，并为站点占位图和 404 使用
     .mockResolvedValueOnce(new Response('photo', { headers: { 'Content-Type': 'image/jpeg' } }))
     .mockResolvedValueOnce(new Response(null, { status: 404 }))
   const root = mount([], javBusInfo)
-  const tab = [...root.querySelectorAll<HTMLAnchorElement>('.tabs a')].find(link => link.textContent?.trim() === 'JavBus')
+  const tab = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent?.trim() === 'JavBus')
   expect(tab).toBeDefined()
   tab?.click()
+  await nextTick()
+  expect(tab?.getAttribute('aria-selected')).toBe('true')
 
   const avatarSrc = (name: string) => root.querySelector(`img[alt="${name}"]`)?.getAttribute('src')
   await vi.waitFor(() => {
@@ -384,4 +386,45 @@ it.each([
 
   link()?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
   expect(mocks.cloudDownload).toHaveBeenCalledExactlyOnceWith(undefined, undefined, magnet)
+})
+
+it('支持垂直来源标签页的 ARIA 属性与方向键导航', async () => {
+  const root = mount([])
+  document.body.append(root)
+  const nav = root.querySelector('nav[aria-label="影片信息来源"]')
+  const tablist = nav?.querySelector('[role="tablist"][aria-orientation="vertical"]')
+  const tabs = [...(tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])]
+
+  expect(nav).not.toBeNull()
+  expect(tablist).not.toBeNull()
+  expect(tabs.length).toBeGreaterThanOrEqual(2)
+  expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  expect(tabs[0]?.getAttribute('tabindex')).toBe('0')
+  expect(tabs[1]?.getAttribute('aria-selected')).toBe('false')
+  expect(tabs[1]?.getAttribute('tabindex')).toBe('-1')
+
+  tabs[0]?.focus()
+  tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(tabs[1]?.getAttribute('aria-selected')).toBe('true')
+  expect(tabs[1]?.getAttribute('tabindex')).toBe('0')
+  expect(document.activeElement).toBe(tabs[1])
+
+  tabs[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).toBe(tabs[0])
+
+  tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+  await nextTick()
+  const last = tabs[tabs.length - 1]
+  expect(last?.getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).toBe(last)
+
+  last?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(tabs[tabs.length - 2]?.getAttribute('aria-selected')).toBe('true')
+  expect(document.activeElement).toBe(tabs[tabs.length - 2])
+
+  root.remove()
 })

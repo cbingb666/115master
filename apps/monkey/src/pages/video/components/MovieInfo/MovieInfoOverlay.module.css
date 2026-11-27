@@ -61,26 +61,21 @@
   );
 }
 
-/* Container is h-3/4 (75%); top 1/9 (11.1111% = 8.3333vh) spans exact 3/4 -> 2/3 feather band. */
 .scroll {
-  padding-top: 8.3333vh;
+  --movie-info-sticky-top: 33.3333vh;
   mask-image: linear-gradient(
     to bottom,
     transparent 0%,
-    rgb(0 0 0 / 0.04) 1.8%,
-    rgb(0 0 0 / 0.16) 4%,
-    rgb(0 0 0 / 0.38) 6.2%,
-    rgb(0 0 0 / 0.66) 8.4%,
-    rgb(0 0 0 / 0.89) 10.2%,
-    black 12%,
+    rgb(0 0 0 / 0.02) 4%,
+    rgb(0 0 0 / 0.08) 9%,
+    rgb(0 0 0 / 0.2) 14.5%,
+    rgb(0 0 0 / 0.38) 19.5%,
+    rgb(0 0 0 / 0.6) 24.5%,
+    rgb(0 0 0 / 0.82) 29%,
+    rgb(0 0 0 / 0.95) 31.8%,
+    black 33.3333%,
     black 100%
   );
-}
-
-.animate {
-  transition:
-    opacity 320ms var(--ui-ease-settle),
-    transform 320ms var(--ui-ease-settle);
 }
 
 .cueBar {
@@ -96,16 +91,6 @@
   transition:
     width 220ms var(--ui-ease-settle),
     background-color 200ms var(--ui-ease-standard);
-}
-
-.cueWave {
-  position: absolute;
-  width: 44px;
-  height: 4px;
-  border: 1px solid oklch(100% 0 0 / 0.62);
-  border-radius: calc(infinity * 1px);
-  pointer-events: none;
-  animation: cueWave 2.2s var(--ui-ease-enter) infinite;
 }
 
 .cue:is(:hover, :focus-visible) .cueBar {
@@ -126,26 +111,9 @@
   }
 }
 
-@keyframes cueWave {
-  0% {
-    opacity: 0.68;
-    transform: translateY(0) scaleX(1);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateY(11px) scaleX(1.38);
-  }
-}
-
 @variant motion-reduce {
-  .animate,
   .cueBar {
     transition: none;
-  }
-
-  .cueBar,
-  .cueWave {
     animation: none;
   }
 }
