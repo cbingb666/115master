@@ -18,7 +18,7 @@
 
 115Master 是用于 115 网盘的浏览器脚本，提供独立文件管理界面、在线播放器和官方页面增强功能。
 
-## 安装
+## <a id="安装"></a><img src="./.github/img/install.svg" width="24" height="24" align="absmiddle" alt="" /> 安装
 
 1. 使用 Chrome 130 及以上版本，或 115 浏览器 35 及以上版本。
 
@@ -28,7 +28,7 @@
 
 4. 打开 [115Master 安装链接](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，在脚本管理器中确认安装。
 
-## 功能
+## <img src="./.github/img/features.svg" width="24" height="24" align="absmiddle" alt="" /> 功能
 
 ### XPlayer 视频播放器
 
@@ -86,7 +86,7 @@
 
 安装与使用详见 [MCP 文档](packages/mcp/README.md)。
 
-## XPlayer 播放格式
+## <a id="xplayer-播放格式"></a><img src="./.github/img/formats.svg" width="24" height="24" align="absmiddle" alt="" /> XPlayer 播放格式
 
 支持的播放格式如下。能否正常播放还取决于音视频编码、文件完整性和浏览器能力。
 
@@ -102,29 +102,29 @@
 
 原画无法播放时，播放器会自动尝试其他播放方式，包括可用的转码视频。
 
-## 常见问题
+## <img src="./.github/img/faq.svg" width="24" height="24" align="absmiddle" alt="" /> 常见问题
 
 遇到安装或使用问题，可到[问答区](https://github.com/cbingb666/115master/discussions/categories/q-a)查找答案或提问。
 
-## 贡献
+## <img src="./.github/img/contributing.svg" width="24" height="24" align="absmiddle" alt="" /> 贡献
 
 欢迎贡献代码！开发环境搭建、本地调试和工作流程见[贡献指南](CONTRIBUTING.md)。
 
 其他插件或应用接入播放器，见 [URL 唤起说明](docs/integrations/player.md)。
 
-## 鸣谢
+## <img src="./.github/img/acknowledgments.svg" width="24" height="24" align="absmiddle" alt="" /> 鸣谢
 
 [@zhaohappy](https://github.com/zhaohappy) 提供了 [AvPlayer](https://zhaohappy.github.io/libmedia/docs/guide/player)
 
-## 赞助
+## <img src="./.github/img/sponsor.svg" width="24" height="24" align="absmiddle" alt="" /> 赞助
 
 [为爱发电~ 为 Master 添把柴火🔥](https://afdian.com/a/115Master)
 
-## 许可证
+## <img src="./.github/img/license.svg" width="24" height="24" align="absmiddle" alt="" /> 许可证
 
 [MIT](LICENSE)
 
-## 免责声明
+## <img src="./.github/img/disclaimer.svg" width="24" height="24" align="absmiddle" alt="" /> 免责声明
 
 使用 115Master 时，请遵守以下使用约定：
 

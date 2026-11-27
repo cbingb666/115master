@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="#1a1a1a">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      svg { color: #ffffff; }
+    }
+  </style>
+  <path d="M12 20.6c-.35 0-.7-.12-1-.34C8.2 18.2 3.3 14.4 3.3 9.7A4.8 4.8 0 0 1 8.1 4.9c1.6 0 3.03.76 3.9 2v13.7z" fill="currentColor" fill-opacity="0.88" />
+  <path d="M12 6.9c.87-1.24 2.3-2 3.9-2a4.8 4.8 0 0 1 4.8 4.8c0 4.7-4.9 8.5-7.7 10.56-.3.22-.65.34-1 .34V6.9z" fill="currentColor" fill-opacity="0.34" />
+  <path d="M19.8 1.9c.2 1.05.95 1.8 2 2-1.05.2-1.8.95-2 2-.2-1.05-.95-1.8-2-2 1.05-.2 1.8-.95 2-2z" fill="currentColor" fill-opacity="0.72" />
+</svg>
