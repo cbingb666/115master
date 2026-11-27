@@ -22,7 +22,7 @@
 
 1. 使用 Chrome 130 及以上版本，或 115 浏览器 35 及以上版本。
 
-2. 安装脚本管理器：[篡改猴（Tampermonkey）v5.3.3 及以上版本](https://www.tampermonkey.net/)或[脚本猫（ScriptCat）](https://github.com/scriptscat/scriptcat/blob/main/README_zh-CN.md#-%E5%AE%89%E8%A3%85%E6%89%A9%E5%B1%95)。
+2. 安装脚本管理器：[篡改猴（Tampermonkey）v5.3.3 及以上版本](https://www.tampermonkey.net/)或[脚本猫（ScriptCat）](https://docs.scriptcat.org/)。
 
 3. 开启 [浏览器扩展开发者模式](https://www.tampermonkey.net/faq.php#Q209)。
 
