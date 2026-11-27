@@ -331,6 +331,7 @@ export const Behavior = meta.story({
         <FieldGroup title="操作链接" data-story-action-group>
           <ActionRow label="第一项链接" href="#first" data-story-action-first @click.prevent />
           <ActionRow label="中间链接" href="#middle" data-story-action-middle @click.prevent />
+          <ActionRow label="禁用操作" disabled data-story-action-disabled />
           <ActionRow label="最后一项操作" data-story-action-last />
         </FieldGroup>
       </div>
@@ -380,13 +381,20 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
   await expect(document.activeElement).toBe(brightnessSlider)
   await expect(canvas.queryByRole('button', { name: '重置亮度' })).not.toBeInTheDocument()
 
+  const fieldRows = [...canvasElement.querySelectorAll<HTMLElement>('.ui-field-group__body > .ui-field-row')]
+  const secondFieldRow = fieldRows[1]!
   const actionBody = canvasElement.querySelector<HTMLElement>('[data-story-action-group] .ui-field-group__body')!
   const firstAction = canvasElement.querySelector<HTMLElement>('[data-story-action-first]')!
+  const middleAction = canvasElement.querySelector<HTMLElement>('[data-story-action-middle]')!
+  const disabledAction = canvasElement.querySelector<HTMLElement>('[data-story-action-disabled]')!
   const lastAction = canvasElement.querySelector<HTMLElement>('[data-story-action-last]')!
 
   const bodyStyle = getComputedStyle(actionBody)
   const firstStyle = getComputedStyle(firstAction)
+  const middleStyle = getComputedStyle(middleAction)
+  const disabledStyle = getComputedStyle(disabledAction)
   const lastStyle = getComputedStyle(lastAction)
+  const secondFieldRowStyle = getComputedStyle(secondFieldRow)
 
   await expect(firstStyle.borderTopLeftRadius).toBe(bodyStyle.borderTopLeftRadius)
   await expect(firstStyle.borderTopRightRadius).toBe(bodyStyle.borderTopRightRadius)
@@ -400,4 +408,24 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
   await expect(Math.abs(firstRect.right - bodyRect.right)).toBeLessThanOrEqual(1)
   await expect(Math.abs(firstRect.top - bodyRect.top)).toBeLessThanOrEqual(1)
   await expect(Math.abs(lastRect.bottom - bodyRect.bottom)).toBeLessThanOrEqual(1)
+
+  const firstBefore = getComputedStyle(firstAction, '::before')
+  const middleBefore = getComputedStyle(middleAction, '::before')
+  const disabledBefore = getComputedStyle(disabledAction, '::before')
+  const lastBefore = getComputedStyle(lastAction, '::before')
+  const disabledContent = disabledAction.querySelector<HTMLElement>('.ui-action-row__content')!
+  await expect(firstStyle.borderTopWidth).toBe('0px')
+  await expect(firstBefore.content).toBe('none')
+  await expect(middleStyle.borderTopWidth).toBe('0px')
+  await expect(disabledStyle.borderTopWidth).toBe('0px')
+  await expect(disabledStyle.opacity).toBe('1')
+  await expect(getComputedStyle(disabledContent).opacity).toBe('0.5')
+  await expect(lastStyle.borderTopWidth).toBe('0px')
+  for (const before of [middleBefore, disabledBefore, lastBefore]) {
+    await expect(before.content).not.toBe('none')
+    await expect(before.left).toBe(bodyStyle.paddingLeft)
+    await expect(before.right).toBe(bodyStyle.paddingRight)
+    await expect(before.height).toBe('1px')
+    await expect(before.backgroundColor).toBe(secondFieldRowStyle.borderTopColor)
+  }
 })

@@ -1,11 +1,15 @@
 @layer components {
+  .ui-field-group {
+    --ui-field-group-padding-x: 0.75rem;
+  }
+
   .ui-field-group__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
-    padding-inline: 0.75rem;
+    padding-inline: var(--ui-field-group-padding-x);
   }
 
   .ui-field-group__title {
@@ -25,9 +29,10 @@
     --ui-field-border: transparent;
     --ui-field-border-hover: transparent;
     --ui-field-group-radius: 0.75rem;
+    --ui-field-group-divider: color-mix(in oklab, var(--color-base-content) 6%, transparent);
 
     margin: 0;
-    padding-inline: 0.75rem;
+    padding-inline: var(--ui-field-group-padding-x);
     border-radius: var(--ui-field-group-radius);
     background-color: color-mix(in oklab, var(--ui-field-surface) 50%, var(--ui-surface-bg, var(--color-base-100)));
   }
@@ -39,6 +44,6 @@
   }
 
   .ui-field-group__body > :not([hidden]) ~ :not([hidden]) {
-    border-top: 1px solid color-mix(in oklab, var(--color-base-content) 6%, transparent);
+    border-top: 1px solid var(--ui-field-group-divider);
   }
 }

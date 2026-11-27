@@ -5,7 +5,7 @@
     gap: 0.75rem;
     width: 100%;
     min-height: 3.25rem;
-    padding-inline: 0.75rem;
+    padding-inline: var(--ui-field-group-padding-x, 0.75rem);
     padding-block: 0.625rem;
     border: 0;
     border-radius: var(--ui-field-group-radius, 0.75rem);
@@ -20,9 +20,24 @@
   }
 
   .ui-field-group__body > .ui-action-row {
-    width: calc(100% + 1.5rem);
-    margin-inline: -0.75rem;
+    position: relative;
+    width: calc(100% + var(--ui-field-group-padding-x, 0.75rem) * 2);
+    margin-inline: calc(var(--ui-field-group-padding-x, 0.75rem) * -1);
     border-radius: 0;
+  }
+
+  .ui-field-group__body > :not([hidden]) ~ .ui-action-row:not([hidden]) {
+    border-top: 0;
+  }
+
+  .ui-field-group__body > :not([hidden]) ~ .ui-action-row:not([hidden])::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: var(--ui-field-group-padding-x, 0.75rem);
+    height: 1px;
+    background-color: var(--ui-field-group-divider);
+    pointer-events: none;
   }
 
   .ui-field-group__body > .ui-action-row:first-child {
@@ -42,8 +57,12 @@
 
   .ui-action-row:disabled,
   .ui-action-row[aria-disabled='true'] {
-    opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  .ui-action-row:disabled > *,
+  .ui-action-row[aria-disabled='true'] > * {
+    opacity: 0.5;
   }
 
   @media (hover: hover) {
