@@ -15,6 +15,8 @@ const viewOptions = [
 const colorOptions = [
   { value: '#ffffff', label: '白色', swatch: '#ffffff' },
   { value: '#fde047', label: '黄色', swatch: '#fde047' },
+  { value: '#45d6e8', label: '青色', swatch: '#45d6e8' },
+  { value: '#70d65b', label: '绿色', swatch: '#70d65b' },
 ] as const
 
 const partialDisabledOptions = [
@@ -78,7 +80,7 @@ export const SizesAndSlots = meta.story({
     setup() {
       const smValue = ref<'list' | 'card' | 'compact'>('list')
       const mdValue = ref<'list' | 'card' | 'compact'>('card')
-      const color = ref<'#ffffff' | '#fde047'>('#ffffff')
+      const color = ref<(typeof colorOptions)[number]['value']>('#ffffff')
       return { color, colorOptions, mdValue, smValue, viewOptions }
     },
     template: `
@@ -93,7 +95,7 @@ export const SizesAndSlots = meta.story({
         </div>
         <div class="grid gap-3">
           <span class="text-sm font-medium">#option 作用域插槽</span>
-          <SegmentedControl v-model="color" size="sm" :options="colorOptions" aria-label="字幕颜色">
+          <SegmentedControl v-model="color" size="sm" class="w-44 grid-flow-row grid-cols-2" :options="colorOptions" aria-label="字幕颜色">
             <template #option="{ option }">
               <span
                 aria-hidden="true"
@@ -138,6 +140,28 @@ SizesAndSlots.test('resolves distinct track surfaces across nested light and dar
   const darkTrack = canvasElement.querySelector<HTMLElement>('[data-story-segmented-theme="dark"]')!
 
   await expect(getComputedStyle(lightTrack).backgroundColor).not.toBe(getComputedStyle(darkTrack).backgroundColor)
+})
+
+SizesAndSlots.test('keeps a gap between adjacent options in both sizes', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+
+  for (const name of ['小尺寸分段控件', '默认尺寸分段控件']) {
+    const group = within(canvas.getByRole('radiogroup', { name }))
+    const list = group.getByRole('radio', { name: '列表' }).getBoundingClientRect()
+    const card = group.getByRole('radio', { name: '卡片' }).getBoundingClientRect()
+    await expect(card.left).toBeGreaterThan(list.right)
+  }
+})
+
+SizesAndSlots.test('keeps gaps between options across columns and rows', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const colors = within(canvas.getByRole('radiogroup', { name: '字幕颜色' }))
+  const white = colors.getByRole('radio', { name: '白色' }).getBoundingClientRect()
+  const yellow = colors.getByRole('radio', { name: '黄色' }).getBoundingClientRect()
+  const cyan = colors.getByRole('radio', { name: '青色' }).getBoundingClientRect()
+
+  await expect(yellow.left).toBeGreaterThan(white.right)
+  await expect(cyan.top).toBeGreaterThan(white.bottom)
 })
 
 export const Behavior = meta.story({
