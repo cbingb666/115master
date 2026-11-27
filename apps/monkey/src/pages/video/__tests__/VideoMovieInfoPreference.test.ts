@@ -299,7 +299,7 @@ describe('video page movie info preference gating', () => {
 
     const backdrop = root.querySelector<HTMLButtonElement>('[data-app-movie-info-backdrop]')
     assert(backdrop)
-    expect(backdrop.parentElement).toBe(stage)
+    expect(scroll?.contains(backdrop)).toBe(true)
     expect(backdrop.textContent).toBe('')
     expect(backdrop.getAttribute('aria-label')).toBe('返回全屏播放')
     backdrop.focus()

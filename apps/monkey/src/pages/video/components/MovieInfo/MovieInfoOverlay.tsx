@@ -14,9 +14,12 @@ export const MovieInfoOverlay = defineComponent({
   slots: Object as SlotsType<{ default: () => VNodeChild }>,
   setup(props, { slots }) {
     const reducedMotion = useReducedMotion()
+    function bindScrollRef(element: unknown) {
+      props.setScrollElement(element instanceof HTMLElement ? element : null)
+    }
 
     return () => {
-      const { visualProgress, isOpen, isInteractive, close } = props.overlay
+      const { visualProgress, scrollCover, isOpen, isInteractive, close } = props.overlay
       const visual = visualProgress.value
       const remaining = 1 - visual
       const isMoving = !reducedMotion.value && visual > 0 && visual < 1
@@ -26,6 +29,12 @@ export const MovieInfoOverlay = defineComponent({
         opacity: visual,
         willChange: isMoving ? 'opacity' : undefined,
       }
+      const fullScrimOpacity = visual * scrollCover.value
+      const fullScrimStyle = {
+        opacity: fullScrimOpacity,
+        visibility: fullScrimOpacity > 0 ? 'visible' as const : 'hidden' as const,
+        willChange: isMoving || (fullScrimOpacity > 0 && fullScrimOpacity < 1) ? 'opacity' : undefined,
+      }
 
       return (
         <>
@@ -33,6 +42,12 @@ export const MovieInfoOverlay = defineComponent({
           <div class={[scrim, styles.scrimBlurMid]} style={scrimStyle} aria-hidden="true" />
           <div class={[scrim, styles.scrimBlurDeep]} style={scrimStyle} aria-hidden="true" />
           <div class={[scrim, styles.scrimGradient]} style={scrimStyle} aria-hidden="true" />
+          <div
+            data-app-movie-info-full-scrim=""
+            class={[scrim, styles.scrimFull]}
+            style={fullScrimStyle}
+            aria-hidden="true"
+          />
           <section
             id={props.overlayId}
             data-app-movie-info-overlay=""
@@ -48,24 +63,26 @@ export const MovieInfoOverlay = defineComponent({
             }}
           >
             <div
-              ref={element => props.setScrollElement(element instanceof HTMLElement ? element : null)}
+              ref={bindScrollRef}
               data-app-movie-info-scroll=""
               tabindex={0}
               aria-label="影片信息内容"
-              class={[styles.scroll, 'h-full overflow-y-auto overscroll-contain outline-hidden']}
+              class="h-full overflow-y-auto overscroll-contain outline-hidden"
             >
-              <div class="w-full pt-[var(--movie-info-sticky-top)] pb-6">{slots.default?.()}</div>
+              <div class="relative w-full pt-[33.3333vh] pb-6">
+                {isOpen.value && (
+                  <button
+                    type="button"
+                    data-app-movie-info-backdrop=""
+                    aria-label="返回全屏播放"
+                    class="absolute inset-x-0 top-0 h-[33.3333vh] w-full cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2"
+                    onClick={close}
+                  />
+                )}
+                {slots.default?.()}
+              </div>
             </div>
           </section>
-          {isOpen.value && (
-            <button
-              type="button"
-              data-app-movie-info-backdrop=""
-              aria-label="返回全屏播放"
-              class="ui-z-sheet absolute inset-x-0 top-0 h-1/3 w-full cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2"
-              onClick={close}
-            />
-          )}
         </>
       )
     }

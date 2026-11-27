@@ -38,9 +38,23 @@ const settlePosEpsilon = 0.001
 const settleVelEpsilon = 0.005
 const innerScrollWindowMs = 90
 const topBoundaryCushionPx = 60
+const scrimExpandMaxPx = 180
+const scrimExpandMinPx = 120
+const scrimExpandViewportRatio = 0.2
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
+}
+
+function computeScrollCover(element: HTMLElement | null): number {
+  if (!element || element.scrollTop <= 0)
+    return 0
+  const expandDistance = Math.min(
+    scrimExpandMaxPx,
+    Math.max(scrimExpandMinPx, element.clientHeight * scrimExpandViewportRatio),
+  )
+  const progress = clamp(element.scrollTop / expandDistance, 0, 1)
+  return 1 - (1 - progress) * (1 - progress)
 }
 
 function hasIndependentScrollableAncestor(
@@ -64,6 +78,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
   const reducedMotion = useReducedMotion()
   const phase = shallowRef<MovieInfoOverlayPhase>({ kind: 'closed' })
   const visualProgress = shallowRef(0)
+  const scrollCover = shallowRef(0)
   const progress = computed(() => {
     const current = phase.value
     if (current.kind === 'lifting')
@@ -109,6 +124,10 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     visualProgress.value = value
   }
 
+  function syncScrollCover() {
+    scrollCover.value = computeScrollCover(scrollRef.value)
+  }
+
   function finishSettle(target: number) {
     stopSpring()
     springVel = 0
@@ -117,6 +136,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
       pendingScrollReset = false
       if (scrollRef.value)
         scrollRef.value.scrollTop = 0
+      syncScrollCover()
     }
   }
 
@@ -238,6 +258,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     syncVisualProgress(0)
     if (scrollRef.value)
       scrollRef.value.scrollTop = 0
+    syncScrollCover()
   }
 
   function updateGestureVelocity(deltaProgress: number, now: number) {
@@ -362,6 +383,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
           if (scroll && !scroll.contains(target)) {
             event.preventDefault()
             scroll.scrollTop += delta
+            syncScrollCover()
           }
           return
         }
@@ -372,6 +394,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
           if (!scroll.contains(target)) {
             event.preventDefault()
             scroll.scrollTop = Math.max(0, scroll.scrollTop + delta)
+            syncScrollCover()
           }
           return
         }
@@ -405,6 +428,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
   }
 
   useEventListener(stageRef, 'wheel', handleWheel, { passive: false })
+  useEventListener(scrollRef, 'scroll', syncScrollCover, { passive: true })
   useEventListener(window, 'keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented && isEngaged.value && !document.querySelector(blockingDialog)) {
       event.preventDefault()
@@ -412,6 +436,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
   })
   useEventListener(document, 'fullscreenchange', reset)
+  watch(scrollRef, syncScrollCover, { flush: 'sync' })
   watch(enabled, (value) => {
     if (!value)
       reset()
@@ -429,6 +454,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     phase: readonly(phase),
     progress,
     visualProgress: readonly(visualProgress),
+    scrollCover: readonly(scrollCover),
     isEngaged,
     isVisible,
     isOpen,

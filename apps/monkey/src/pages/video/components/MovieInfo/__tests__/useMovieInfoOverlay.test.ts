@@ -388,6 +388,36 @@ describe('movie info overlay gestures', () => {
     expect(overlay.phase.value.kind).toBe('closed')
   })
 
+  it('expands scrollCover as content scrolls and resets it after close settles', () => {
+    const { overlay, scroll, video } = mountOverlay()
+    overlay.open()
+    settleSpring()
+    expect(overlay.scrollCover.value).toBe(0)
+
+    scroll.scrollTop = 60
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(overlay.scrollCover.value).toBeGreaterThan(0.5)
+    expect(overlay.scrollCover.value).toBeLessThan(1)
+
+    scroll.scrollTop = 180
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(overlay.scrollCover.value).toBe(1)
+
+    scroll.scrollTop = 0
+    scroll.dispatchEvent(new Event('scroll'))
+    expect(overlay.scrollCover.value).toBe(0)
+
+    expect(wheel(video, 120)).toBe(true)
+    expect(scroll.scrollTop).toBe(120)
+    expect(overlay.scrollCover.value).toBe(1)
+
+    overlay.close()
+    expect(overlay.scrollCover.value).toBe(1)
+    settleSpring()
+    expect(scroll.scrollTop).toBe(0)
+    expect(overlay.scrollCover.value).toBe(0)
+  })
+
   it('removes wheel listeners and cancels pending gesture timers and rAF at scope disposal', () => {
     const { overlay, video } = mountOverlay()
     expect(wheel(video, 110)).toBe(true)

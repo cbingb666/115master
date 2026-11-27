@@ -115,27 +115,25 @@ export default defineComponent({
       <section aria-label="影片评论" class="space-y-3">
         <h2 class="text-base font-semibold">评论</h2>
         {comments.value.length > 0 && (
-          <ul class="list">
+          <ul class="flex flex-col gap-6">
             {comments.value.map(comment => (
-              <li key={comment.id} class="list-row px-0 text-sm">
-                <div class="list-col-grow min-w-0">
-                  <div class="text-base-content/70 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                    <span class="ui-text-muted">{comment.name}</span>
-                    {comment.time > 0 && <time>{format.date(comment.time)}</time>}
-                    {comment.score > 0 && (
-                      <div class="rating rating-xs" role="img" aria-label={`评分 ${comment.score} 星，满分 ${RATING_STARS.length} 星`}>
-                        {RATING_STARS.map(star => (
-                          <div key={star} class="mask mask-star-2 bg-warning" aria-current={star === comment.score ? 'true' : undefined} />
-                        ))}
-                      </div>
-                    )}
-                    <span class="inline-flex items-center gap-1" role="img" aria-label={`点赞 ${comment.likeCount}`}>
-                      <Icon name={I.THUMBS_UP} size="xs" aria-hidden="true" />
-                      {comment.likeCount}
-                    </span>
-                  </div>
-                  <p class="wrap-anywhere whitespace-pre-wrap">{renderCommentContent(comment.content, props.getMovieSearchUrl, props.onOfflineDownload)}</p>
+              <li key={comment.id} class="min-w-0 text-sm">
+                <div class="text-base-content/70 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <span class="ui-text-muted">{comment.name}</span>
+                  {comment.time > 0 && <time>{format.date(comment.time)}</time>}
+                  {comment.score > 0 && (
+                    <div class="rating rating-xs" role="img" aria-label={`评分 ${comment.score} 星，满分 ${RATING_STARS.length} 星`}>
+                      {RATING_STARS.map(star => (
+                        <div key={star} class="mask mask-star-2 bg-warning" aria-current={star === comment.score ? 'true' : undefined} />
+                      ))}
+                    </div>
+                  )}
+                  <span class="inline-flex items-center gap-1" role="img" aria-label={`点赞 ${comment.likeCount}`}>
+                    <Icon name={I.THUMBS_UP} size="xs" aria-hidden="true" />
+                    {comment.likeCount}
+                  </span>
                 </div>
+                <p class="wrap-anywhere whitespace-pre-wrap">{renderCommentContent(comment.content, props.getMovieSearchUrl, props.onOfflineDownload)}</p>
               </li>
             ))}
           </ul>

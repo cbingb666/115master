@@ -61,20 +61,16 @@
   );
 }
 
-.scroll {
-  --movie-info-sticky-top: 33.3333vh;
-  mask-image: linear-gradient(
+.scrimFull {
+  backdrop-filter: blur(18px) saturate(122%);
+  background: linear-gradient(
     to bottom,
-    transparent 0%,
-    rgb(0 0 0 / 0.02) 4%,
-    rgb(0 0 0 / 0.08) 9%,
-    rgb(0 0 0 / 0.2) 14.5%,
-    rgb(0 0 0 / 0.38) 19.5%,
-    rgb(0 0 0 / 0.6) 24.5%,
-    rgb(0 0 0 / 0.82) 29%,
-    rgb(0 0 0 / 0.95) 31.8%,
-    black 33.3333%,
-    black 100%
+    oklch(4% 0.005 270 / 0.82) 0%,
+    oklch(4% 0.005 270 / 0.82) 15%,
+    oklch(4% 0.005 270 / 0.78) 33.3333%,
+    oklch(4% 0.005 270 / 0.67) 50%,
+    oklch(4% 0.005 270 / 0.42) 70%,
+    oklch(4% 0.005 270 / 0) 100%
   );
 }
 

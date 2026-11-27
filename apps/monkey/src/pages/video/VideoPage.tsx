@@ -90,6 +90,9 @@ export default defineComponent({
     const params = useParamsVideoPage()
     const stageRef = shallowRef<HTMLElement | null>(null)
     const movieInfoScrollRef = shallowRef<HTMLElement | null>(null)
+    function setMovieInfoScrollElement(element: HTMLElement | null) {
+      movieInfoScrollRef.value = element
+    }
     const movieInfoOverlayId = useId()
     function canOpenMovieInfo() {
       return !preferences.value.showPlaylist && !xplayerRef.value?.hasOpenOverlay
@@ -1005,7 +1008,7 @@ export default defineComponent({
           <MovieInfoOverlay
             overlay={overlay}
             overlayId={movieInfoOverlayId}
-            setScrollElement={element => movieInfoScrollRef.value = element}
+            setScrollElement={setMovieInfoScrollElement}
           >
             <MovieInfo movieInfo={movieInfo} data-movie-info-panel="" />
           </MovieInfoOverlay>

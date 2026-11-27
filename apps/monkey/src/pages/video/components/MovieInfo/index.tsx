@@ -337,7 +337,7 @@ export default defineComponent({
       <div class="mx-auto grid w-full max-w-7xl grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 px-4 sm:px-6 2xl:max-w-none 2xl:grid-cols-[minmax(max-content,1fr)_minmax(0,80rem)_minmax(0,1fr)] 2xl:gap-x-8 2xl:px-0">
         <nav
           aria-label="影片信息来源"
-          class="sticky top-[var(--movie-info-sticky-top,1.5rem)] self-start 2xl:justify-self-end"
+          class="sticky top-6 self-start 2xl:justify-self-end"
         >
           <div
             role="tablist"
