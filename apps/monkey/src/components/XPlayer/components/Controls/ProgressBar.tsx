@@ -78,7 +78,7 @@ export default defineComponent({
             />
             {/* 预览进度 */}
             <div
-              v-show={!props.immersive && isPreviewVisible.value && !isPositionPending.value}
+              v-show={!props.immersive && isPreviewVisible.value && !isDragging.value}
               class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
               style={{ transform: `scaleX(${previewProgress.value / 100})` }}
             />

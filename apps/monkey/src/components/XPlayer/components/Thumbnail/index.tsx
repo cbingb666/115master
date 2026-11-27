@@ -11,6 +11,11 @@ import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { formatError } from '@/utils/errorFeedback'
 
+type VideoPreviewState
+  = | { kind: 'hidden' }
+    | { kind: 'dragging', frame: ThumbnailFrame, loading: boolean }
+    | { kind: 'handoff', frame: NonNullable<ThumbnailFrame> }
+
 export default defineComponent({
   props: {
     visible: { type: Boolean, required: true },
@@ -34,7 +39,7 @@ export default defineComponent({
         return true
       if (!props.visible)
         return previous ?? false
-      return progressBar.isDragging.value || progressBar.isSeeking.value
+      return progressBar.isDragging.value
     })
 
     const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
@@ -48,9 +53,25 @@ export default defineComponent({
     const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
     const isCheckingCache = computed(() => boxVisible.value && !thumb.loading.value && !thumb.error.value && thumb.lastHoverTime.value >= 0 && thumb.renderTime.value !== thumb.lastHoverTime.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
-    const videoImage = shallowRef<ThumbnailFrame>()
-    const videoLoading = computed(() => isLoadingPreview.value && !(progressBar.isSeeking.value && videoImage.value))
-    const videoPreviewVisible = computed(() => (progressBar.isDragging.value || progressBar.isSeeking.value) && hasThumbnailRequest.value && (!!videoImage.value || videoLoading.value))
+    const dragVideoFrame = shallowRef<ThumbnailFrame>()
+    const dragPresentedFrame = shallowRef<ThumbnailFrame>()
+    const handoffFrame = shallowRef<ThumbnailFrame>()
+    const videoPreviewState = computed<VideoPreviewState>(() => {
+      if (!hasThumbnailRequest.value)
+        return { kind: 'hidden' }
+      if (progressBar.isDragging.value) {
+        const frame = dragVideoFrame.value
+        const loading = isLoadingPreview.value
+        return frame || loading ? { kind: 'dragging', frame, loading } : { kind: 'hidden' }
+      }
+      if (progressBar.isSeeking.value && handoffFrame.value)
+        return { kind: 'handoff', frame: handoffFrame.value }
+      return { kind: 'hidden' }
+    })
+    const videoPreviewVisible = computed(() => videoPreviewState.value.kind !== 'hidden')
+    const videoImage = computed(() => videoPreviewState.value.kind === 'hidden' ? undefined : videoPreviewState.value.frame)
+    const videoLoading = computed(() => videoPreviewState.value.kind === 'dragging' && videoPreviewState.value.loading)
+    const videoCheckingCache = computed(() => videoPreviewState.value.kind === 'dragging' && isCheckingCache.value)
     const hoverFrame = useRenderThumbnail(
       thumbnailCanvas,
       hoverImageVisible,
@@ -58,19 +79,27 @@ export default defineComponent({
       isLoadingPreview,
       isCheckingCache,
     )
-    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, isCheckingCache)
-    const dragStartFrame = shallowRef<ThumbnailFrame>()
-    const previewFrame = computed(() => progressBar.isDragging.value || progressBar.isSeeking.value ? videoFrame.value ?? dragStartFrame.value : hoverFrame.value)
+    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, videoCheckingCache)
+    const previewFrame = computed(() => progressBar.isDragging.value ? dragPresentedFrame.value : hoverFrame.value)
     watch(progressBar.isDragging, (dragging) => {
-      if (dragging)
-        dragStartFrame.value = videoFrame.value ?? hoverFrame.value
+      if (!dragging)
+        return
+      dragPresentedFrame.value = hoverFrame.value
+      handoffFrame.value = undefined
     }, { flush: 'sync' })
-    watch([videoFrame, progressBar.isDragging, progressBar.isSeeking], ([frame, dragging, seeking]) => {
-      if (frame || (!dragging && !seeking))
-        dragStartFrame.value = undefined
+    watch(progressBar.isSeeking, (seeking) => {
+      handoffFrame.value = seeking ? dragPresentedFrame.value : undefined
     }, { flush: 'sync' })
+    watch(videoFrame, (frame) => {
+      if (progressBar.isDragging.value && frame)
+        dragPresentedFrame.value = frame
+    }, { flush: 'sync' })
+    watch([progressBar.isDragging, progressBar.isSeeking], ([dragging, seeking]) => {
+      if (!dragging && !seeking)
+        dragPresentedFrame.value = undefined
+    })
     const retainedFrames = new Map<NonNullable<ThumbnailFrame>, () => void>()
-    watch([thumb.renderImage, videoImage, hoverFrame, videoFrame, dragStartFrame], (frames) => {
+    watch([thumb.renderImage, dragVideoFrame, hoverFrame, videoFrame, dragPresentedFrame, handoffFrame], (frames) => {
       const current = new Set(frames)
       for (const frame of current) {
         if (frame?.retain && !retainedFrames.has(frame))
@@ -88,22 +117,23 @@ export default defineComponent({
         release()
       retainedFrames.clear()
     })
-    watch([progressBar.isDragging, progressBar.isSeeking, currentImage, () => thumb.renderImage.value, () => thumb.loading.value, () => thumb.error.value], () => {
-      if (progressBar.isSeeking.value) {
-        videoImage.value = previewFrame.value
+    watch([progressBar.isDragging, currentImage, thumb.renderImage, thumb.loading, thumb.error], ([dragging, image, renderedImage, loading, error]) => {
+      if (!dragging) {
+        dragVideoFrame.value = undefined
         return
       }
-      if (!progressBar.isDragging.value || thumb.error.value || (!thumb.loading.value && !thumb.renderImage.value))
-        videoImage.value = undefined
-      else if (currentImage.value)
-        videoImage.value = currentImage.value
+      if (error || (!loading && !renderedImage)) {
+        dragVideoFrame.value = undefined
+        dragPresentedFrame.value = undefined
+      }
+      else if (image) {
+        dragVideoFrame.value = image
+      }
     })
 
     const { cancelUpdate } = useThumbnailUpdate(thumb)
 
     const previewTime = computed<number>((previous) => {
-      if (progressBar.isSeeking.value && previewFrame.value)
-        return previewFrame.value.frameTime
       if (!props.visible)
         return previous ?? props.time
       return previewFrame.value?.frameTime ?? props.time
@@ -290,15 +320,14 @@ export default defineComponent({
 
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
 
-      function clearCanvas(preserveFrame = false) {
+      function clearCanvas() {
         const canvas = thumbnailCanvas.value
         if (renderedKind !== 'empty' && canvas)
           ctx.value?.clearRect(0, 0, canvas.width, canvas.height)
         renderedKind = 'empty'
         renderedImage = undefined
         renderedRevision = 0
-        if (!preserveFrame)
-          presentedFrame.value = undefined
+        presentedFrame.value = undefined
       }
 
       function renderThumbnail() {
@@ -309,7 +338,7 @@ export default defineComponent({
         }
         const { width, height } = thumbnailCanvas.value
         if (loading.value) {
-          clearCanvas(true)
+          clearCanvas()
           return
         }
 
@@ -439,14 +468,22 @@ export default defineComponent({
             thumb.reset()
             return
           }
-          controller ??= new AbortController()
           const hoverTime = props.time
           const requestRevision = revision
           thumb.lastHoverTime.value = hoverTime
           thumb.error.reset()
+          const renderImage = thumb.renderImage.value
+          const reusableFrame = renderImage && (thumb.renderTime.value === hoverTime || (!dragging && renderImage.frameTime === hoverTime))
+            ? renderImage
+            : (!dragging && handoffFrame.value?.frameTime === hoverTime ? handoffFrame.value : undefined)
+          if (reusableFrame) {
+            thumb.renderImage.value = reusableFrame
+            thumb.renderTime.value = hoverTime
+            thumb.loading.reset()
+            return
+          }
+          controller ??= new AbortController()
           if (dragging) {
-            if (thumb.renderImage.value && thumb.renderTime.value === hoverTime)
-              return
             void updateThumbnail(hoverTime, true, requestRevision)
             return
           }
@@ -463,8 +500,9 @@ export default defineComponent({
     function resetPreview() {
       cancelUpdate()
       thumb.reset()
-      videoImage.value = undefined
-      dragStartFrame.value = undefined
+      dragVideoFrame.value = undefined
+      dragPresentedFrame.value = undefined
+      handoffFrame.value = undefined
     }
 
     watch(source.list, resetPreview)
@@ -489,7 +527,7 @@ export default defineComponent({
                 role="img"
                 aria-label="拖动预览"
               />
-              {(videoLoading.value || progressBar.isSeeking.value) && <Loading label="预览加载中" showBandwidth={false} />}
+              {(videoPreviewState.value.kind === 'handoff' || videoLoading.value) && <Loading label="预览加载中" showBandwidth={false} />}
             </div>
           </Teleport>
         )}

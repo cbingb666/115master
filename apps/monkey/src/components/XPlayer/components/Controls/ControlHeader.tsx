@@ -40,7 +40,7 @@ export default defineComponent({
         v-slots={{
           default: () => (
             (show.value && (
-              <div ref={controlHeaderRef} class={['relative transform-gpu', { hidden: progressBar.isDragging.value || progressBar.isSeeking.value }]}>
+              <div ref={controlHeaderRef} class={['relative transform-gpu', { hidden: progressBar.isDragging.value }]}>
                 <div
                   class="relative flex w-full items-start gap-3 px-4 py-5 sm:px-6"
                 >

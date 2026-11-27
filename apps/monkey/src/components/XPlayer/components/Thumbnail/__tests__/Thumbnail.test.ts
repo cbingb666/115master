@@ -122,16 +122,19 @@ it('已显示悬停图后按下并立即松手，沿用用户已见的帧时间�
   const retained = frame(9.9)
   const latest = frame(19.9)
   let resolveLatest!: (value: ThumbnailFrame) => void
-  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
+  const { hover, host, props, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 || time === 9.9 ? retained : new Promise(resolve => resolveLatest = resolve))
   await hover(10)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
 
   isDragging.value = true
   await hover(20)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
-  isSeeking.value = true
   isDragging.value = false
+  isSeeking.value = true
+  props.time = 9.9
   await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).not.toBeNull()
+  expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
   drawImage.mockClear()
   resolveLatest(latest)
   await nextTick()
@@ -145,7 +148,7 @@ it('新图到达前松手交接时保留已显示的画面，不显示迟到的�
   const retained = frame(10)
   const latest = frame(20)
   let resolveLatest!: (value: ThumbnailFrame) => void
-  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
+  const { hover, host, props, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => time === 10 ? retained : new Promise(resolve => resolveLatest = resolve))
   isDragging.value = true
   await hover(10)
   await hover(20)
@@ -153,6 +156,7 @@ it('新图到达前松手交接时保留已显示的画面，不显示迟到的�
 
   isSeeking.value = true
   isDragging.value = false
+  props.time = 10
   await nextTick()
   drawImage.mockClear()
   resolveLatest(latest)
@@ -161,6 +165,155 @@ it('新图到达前松手交接时保留已显示的画面，不显示迟到的�
   expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
   expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+})
+
+it('松手对齐实际帧时间后立即复用画面，同时恢复前景预览与显示视频区交接提示', async () => {
+  const releaseFrame = frame(9.9)
+  const request = vi.fn<ThumbnailRequest>().mockResolvedValueOnce(frame(2)).mockResolvedValueOnce(releaseFrame).mockResolvedValue(undefined)
+  const { hover, host, isDragging, isSeeking, props, thumbnail } = mount(request)
+  await hover(2)
+  isDragging.value = true
+  await hover(10)
+  const videoCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')!
+  const hoverCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-thumbnail] canvas')!
+  expect(hoverCanvas.parentElement?.style.display).toBe('none')
+  drawImage.mockClear()
+  request.mockClear()
+
+  isSeeking.value = true
+  isDragging.value = false
+  props.time = 9.9
+  await nextTick()
+
+  expect(hoverCanvas.parentElement?.style.display).toBe('')
+  expect(hoverCanvas.style.display).toBe('')
+  expect(drawImage).toHaveBeenCalledExactlyOnceWith(releaseFrame.img, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number))
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+  expect(videoCanvas.style.display).toBe('')
+  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
+  await vi.advanceTimersByTimeAsync(60)
+  expect(request).not.toHaveBeenCalled()
+
+  isSeeking.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(hoverCanvas.parentElement?.style.display).toBe('')
+})
+
+it('交接期间悬停到新位置后再次按下拖动，沿用当前悬停帧而不回退到旧交接帧', async () => {
+  const firstFrame = frame(10)
+  const secondFrame = frame(30)
+  let resolveNext!: (value: ThumbnailFrame) => void
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time }) => {
+    if (time === 10)
+      return firstFrame
+    if (time === 30)
+      return secondFrame
+    return new Promise(resolve => resolveNext = resolve)
+  })
+  isDragging.value = true
+  await hover(10)
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+
+  await hover(30)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(30)
+
+  isSeeking.value = false
+  isDragging.value = true
+  await hover(40)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(30)
+  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:30')
+  resolveNext(frame(40))
+})
+
+it('交接期间悬停到未加载位置后再次按下拖动，不继承上一次交接帧作为跳转目标', async () => {
+  const firstFrame = frame(10)
+  const { hover, isDragging, isSeeking, thumbnail } = mount(async ({ time, type }) => {
+    if (time === 10)
+      return firstFrame
+    if (type === 'Cache')
+      return undefined
+    return new Promise(() => {})
+  })
+  isDragging.value = true
+  await hover(10)
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+
+  await hover(30)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBeNull()
+
+  isSeeking.value = false
+  isDragging.value = true
+  await nextTick()
+  expect(thumbnail.value?.getCurrentFrameTime()).toBeNull()
+})
+
+it('拖到未缓存位置后松手对齐交接帧时间，前景直接复用交接帧而不重新加载', async () => {
+  const retained = frame(9.9)
+  const request = vi.fn<ThumbnailRequest>(async ({ time, type }) => {
+    if (time === 10)
+      return retained
+    if (type === 'Cache')
+      return undefined
+    return new Promise(() => {})
+  })
+  const { hover, host, props, isDragging, isSeeking, thumbnail } = mount(request)
+  isDragging.value = true
+  await hover(10)
+  await hover(20)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+  drawImage.mockClear()
+  request.mockClear()
+
+  isSeeking.value = true
+  isDragging.value = false
+  props.time = 9.9
+  await nextTick()
+
+  const hoverBox = host.querySelector('[data-app-player-thumbnail]')!
+  const hoverCanvas = hoverBox.querySelector<HTMLCanvasElement>('canvas')!
+  expect(hoverCanvas.parentElement?.style.display).toBe('')
+  expect(hoverCanvas.style.display).toBe('')
+  expect(hoverBox.querySelector('[role="status"]')).toBeNull()
+  expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
+  expect(drawImage).toHaveBeenLastCalledWith(retained.img, 0, -0.5, 250, 141)
+  expect(drawImage).toHaveBeenCalledTimes(2)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
+  await vi.advanceTimersByTimeAsync(60)
+  expect(request).not.toHaveBeenCalled()
+})
+
+it.each(['empty', 'error'] as const)('拖动显示预览后移到新位置返回 %s，清除旧帧使松手回退指针位置且不保留旧交接图', async (result) => {
+  const firstFrame = frame(10)
+  let finish!: () => void
+  const { hover, host, isDragging, isSeeking, thumbnail } = mount(async ({ time, type }) => {
+    if (time === 10)
+      return firstFrame
+    if (type === 'Cache')
+      return undefined
+    return new Promise((resolve, reject) => {
+      finish = () => result === 'error' ? reject(new Error('预览失败')) : resolve(undefined)
+    })
+  })
+  isDragging.value = true
+  await hover(10)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+
+  await hover(90)
+  expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
+  finish()
+  await vi.advanceTimersByTimeAsync(16)
+
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(thumbnail.value?.getCurrentFrameTime()).toBeNull()
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
 })
 
 it('拖动加载新位置时显示黑幕和唯一加载动画，保留时间、字幕和松手目标', async () => {
@@ -265,6 +418,8 @@ it('松手离开进度条后在最后预览上叠加加载提示，视频画面�
   await hover(10)
   await vi.advanceTimersByTimeAsync(16)
   const canvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')!
+  const hoverBox = host.querySelector<HTMLElement>('[data-app-player-thumbnail]')!
+  expect(hoverBox.style.width).toBe('max-content')
   clearRect.mockClear()
   drawImage.mockClear()
   isSeeking.value = true
@@ -272,6 +427,8 @@ it('松手离开进度条后在最后预览上叠加加载提示，视频画面�
   props.visible = false
   await nextTick()
   expect(canvas.style.display).not.toBe('none')
+  expect(hoverBox.style.width).toBe('max-content')
+  expect(hoverBox.querySelector('canvas')?.parentElement?.style.display).toBe('none')
   const loading = host.querySelectorAll('[data-app-player-scrub-preview] [role="status"]')
   expect(loading).toHaveLength(1)
   expect(loading[0]?.getAttribute('aria-label')).toBe('预览加载中')
@@ -283,8 +440,9 @@ it('松手离开进度条后在最后预览上叠加加载提示，视频画面�
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
 })
 
-it.each(['image', 'empty', 'error'] as const)('松手交接期间持续显示保留画面，迟到的 %s 结果不改变时间和字幕', async (result) => {
-  const retained = frame(10)
+it.each(['image', 'empty', 'error'] as const)('松手交接期间悬停跟随光标，%s 请求结果独立于视频区交接帧', async (result) => {
+  const release = vi.fn()
+  const retained = { ...frame(10), retain: vi.fn(() => release) }
   const latest = frame(20)
   let finish!: () => void
   const request: ThumbnailRequest = async ({ time, type }) => {
@@ -304,28 +462,44 @@ it.each(['image', 'empty', 'error'] as const)('松手交接期间持续显示保
   await vi.advanceTimersByTimeAsync(16)
   expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
   expect(host.textContent).toContain('保留画面字幕')
-  await hover(20)
   isSeeking.value = true
   isDragging.value = false
-  await vi.advanceTimersByTimeAsync(60)
-  expect(host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')?.style.display).not.toBe('none')
-  expect(drawImage.mock.calls[drawImage.mock.calls.length - 1]?.[0]).toBe(retained.img)
+  await nextTick()
+  const videoCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')!
+  const hoverBox = host.querySelector('[data-app-player-thumbnail]')!
+  const caption = hoverBox.querySelector('[data-app-player-preview-caption]')!
+  const handoffLoading = host.querySelector('[data-app-player-scrub-preview] [role="status"]')
+  expect(handoffLoading).not.toBeNull()
+  drawImage.mockClear()
+  clearRect.mockClear()
+
+  await hover(20)
+  expect(hoverBox.querySelector('[role="status"]')).not.toBeNull()
+  expect(caption.textContent).toContain('00:20')
+  expect(caption.textContent).toContain('新画面字幕')
+  expect(videoCanvas.style.display).toBe('')
+  await vi.advanceTimersByTimeAsync(50)
   finish()
-  await vi.advanceTimersByTimeAsync(16)
-  expect(drawImage.mock.calls.some(([img]) => img === latest.img)).toBe(false)
-  expect(host.querySelector('[data-app-player-scrub-preview] [aria-label="拖动预览"]')).not.toBeNull()
-  expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:10')
-  expect(host.textContent).toContain('保留画面字幕')
-  expect(host.textContent).not.toContain('新画面字幕')
-  expect(host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')?.style.display).not.toBe('none')
-  expect(host.querySelectorAll('[data-app-player-scrub-preview] [role="status"]')).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(hoverBox.querySelector('[role="status"]')).toBeNull()
+  expect(caption.textContent).toContain('00:20')
+  expect(caption.textContent).toContain('新画面字幕')
+  if (result === 'image')
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(latest.img, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number))
+  else
+    expect(drawImage).not.toHaveBeenCalled()
+  if (result === 'error')
+    expect(hoverBox.querySelector('[role="alert"]')?.textContent).toContain('预览不可用')
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).toBe(videoCanvas)
+  expect(videoCanvas.style.display).toBe('')
+  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).toBe(handoffLoading)
+  expect(clearRect).not.toHaveBeenCalledWith(0, 0, videoCanvas.width, videoCanvas.height)
+  expect(release).not.toHaveBeenCalled()
+
   isSeeking.value = false
   await nextTick()
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
-  if (result === 'image') {
-    expect(host.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('00:20')
-    expect(host.textContent).toContain('新画面字幕')
-  }
+  expect(release).toHaveBeenCalledOnce()
 })
 
 it.each(['image', 'empty', 'error'] as const)('没有保留图时，交接期间的 %s 结果不会留下空白加载画布', async (result) => {
@@ -338,10 +512,13 @@ it.each(['image', 'empty', 'error'] as const)('没有保留图时，交接期间
   const { hover, host, isDragging, isSeeking } = mount(request)
   isDragging.value = true
   await hover(20)
+  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
   isSeeking.value = true
   isDragging.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(host.querySelector('[data-app-player-thumbnail] [role="status"]')).not.toBeNull()
   await vi.advanceTimersByTimeAsync(60)
-  expect(host.querySelector('[data-app-player-scrub-preview] [role="status"]')).not.toBeNull()
   finish()
   await vi.advanceTimersByTimeAsync(16)
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
