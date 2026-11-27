@@ -130,6 +130,30 @@ export const Loading = meta.story({
   }),
 })
 
+Loading.test('keeps loading skeleton below an overlapping raised sibling layer', async ({ canvasElement }) => {
+  const image = canvasElement.querySelector<HTMLElement>('[data-ui-image]')
+  const container = image?.parentElement
+
+  if (!image || !container)
+    throw new Error('Loading story did not render the image container')
+
+  const header = document.createElement('div')
+  header.className = 'ui-z-raised fixed inset-x-0 top-0 h-64'
+  container.prepend(header)
+
+  try {
+    await waitFor(() => {
+      expect(image.querySelector('.skeleton')).not.toBeNull()
+      const rect = image.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      expect(hit).toBe(header)
+    })
+  }
+  finally {
+    header.remove()
+  }
+})
+
 export const LoadError = meta.story({
   name: '加载失败',
   render: args => ({

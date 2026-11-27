@@ -210,7 +210,7 @@ export const Image = defineComponent({
       return (
         <div
           ref={root}
-          class={['relative overflow-hidden', defaultFallback && 'ui-image--default-fallback', attrs.class]}
+          class={['relative isolate overflow-hidden', defaultFallback && 'ui-image--default-fallback', attrs.class]}
           style={attrs.style as StyleValue}
           role={label ? 'img' : undefined}
           aria-label={label}

@@ -14,6 +14,7 @@ export const appearance = `
   hover:bg-base-content/5
   ${listRowBackground}
   relative
+  isolate
   flex
   min-w-0
   rounded-xs
