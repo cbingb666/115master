@@ -282,7 +282,7 @@ const PreferencesContent = defineComponent({
                 'flex flex-1 flex-col sm:block sm:min-h-0',
                 display.value === 'player'
                   ? 'sm:overflow-hidden'
-                  : 'sm:mr-2 sm:overflow-y-auto sm:overscroll-y-none sm:pt-6 sm:pr-4 sm:pb-6 sm:pl-6',
+                  : 'sm:overflow-y-auto sm:overscroll-y-none sm:p-6',
               ]}
             >
               {display.value === 'display' && (
