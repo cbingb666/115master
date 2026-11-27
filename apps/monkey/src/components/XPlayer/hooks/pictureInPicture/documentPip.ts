@@ -75,8 +75,6 @@ export interface PipWindowBounds {
   maxHeight: number
 }
 
-export type PipResizeAnchor = 'contain' | 'width' | 'height'
-
 const DEFAULT_PIP_WIDTH = 480
 const DEFAULT_PIP_HEIGHT = 270
 const TARGET_PIP_AREA = DEFAULT_PIP_WIDTH * DEFAULT_PIP_HEIGHT
@@ -86,7 +84,6 @@ const DEFAULT_MAX_PIP_WIDTH = 560
 const DEFAULT_MAX_PIP_HEIGHT = 520
 const MIN_ASPECT_RATIO = 1 / 3
 const MAX_ASPECT_RATIO = 3.2
-const DEFAULT_ASPECT_TOLERANCE = 0.04
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -111,25 +108,6 @@ export function resolveVideoAspectRatio(videoWidth: number, videoHeight: number,
   return clamp(raw, MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
 }
 
-function fitSizeToBounds(width: number, height: number, bounds: PipWindowBounds): { width: number, height: number } {
-  let nextWidth = width
-  let nextHeight = height
-  if (nextWidth < bounds.minWidth || nextHeight < bounds.minHeight) {
-    const scale = Math.max(bounds.minWidth / nextWidth, bounds.minHeight / nextHeight)
-    nextWidth *= scale
-    nextHeight *= scale
-  }
-  if (nextWidth > bounds.maxWidth || nextHeight > bounds.maxHeight) {
-    const scale = Math.min(bounds.maxWidth / nextWidth, bounds.maxHeight / nextHeight)
-    nextWidth *= scale
-    nextHeight *= scale
-  }
-  return {
-    width: Math.round(clamp(nextWidth, bounds.minWidth, bounds.maxWidth)),
-    height: Math.round(clamp(nextHeight, bounds.minHeight, bounds.maxHeight)),
-  }
-}
-
 export function computePipWindowSize(
   videoWidth: number,
   videoHeight: number,
@@ -139,68 +117,26 @@ export function computePipWindowSize(
   const ratio = resolveVideoAspectRatio(videoWidth, videoHeight, rotate)
   if (!ratio)
     return { width: DEFAULT_PIP_WIDTH, height: DEFAULT_PIP_HEIGHT }
-  const merged: PipWindowBounds = {
-    minWidth: bounds?.minWidth ?? MIN_PIP_WIDTH,
-    minHeight: bounds?.minHeight ?? MIN_PIP_HEIGHT,
-    maxWidth: bounds?.maxWidth ?? DEFAULT_MAX_PIP_WIDTH,
-    maxHeight: bounds?.maxHeight ?? DEFAULT_MAX_PIP_HEIGHT,
+  const minWidth = bounds?.minWidth ?? MIN_PIP_WIDTH
+  const minHeight = bounds?.minHeight ?? MIN_PIP_HEIGHT
+  const maxWidth = bounds?.maxWidth ?? DEFAULT_MAX_PIP_WIDTH
+  const maxHeight = bounds?.maxHeight ?? DEFAULT_MAX_PIP_HEIGHT
+  let width = Math.sqrt(TARGET_PIP_AREA * ratio)
+  let height = Math.sqrt(TARGET_PIP_AREA / ratio)
+  if (width < minWidth || height < minHeight) {
+    const scale = Math.max(minWidth / width, minHeight / height)
+    width *= scale
+    height *= scale
   }
-  return fitSizeToBounds(Math.sqrt(TARGET_PIP_AREA * ratio), Math.sqrt(TARGET_PIP_AREA / ratio), merged)
-}
-
-export function computeAspectFittedSize({
-  innerWidth,
-  innerHeight,
-  ratio,
-  anchor = 'contain',
-  bounds,
-}: {
-  innerWidth: number
-  innerHeight: number
-  ratio: number
-  anchor?: PipResizeAnchor
-  bounds?: Partial<PipWindowBounds>
-}): { width: number, height: number } {
-  const safeRatio = clamp(ratio, MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
-  const merged: PipWindowBounds = {
-    minWidth: bounds?.minWidth ?? MIN_PIP_WIDTH,
-    minHeight: bounds?.minHeight ?? MIN_PIP_HEIGHT,
-    maxWidth: bounds?.maxWidth ?? DEFAULT_MAX_PIP_WIDTH,
-    maxHeight: bounds?.maxHeight ?? DEFAULT_MAX_PIP_HEIGHT,
+  if (width > maxWidth || height > maxHeight) {
+    const scale = Math.min(maxWidth / width, maxHeight / height)
+    width *= scale
+    height *= scale
   }
-  if (!(innerWidth > 0 && innerHeight > 0))
-    return fitSizeToBounds(Math.sqrt(TARGET_PIP_AREA * safeRatio), Math.sqrt(TARGET_PIP_AREA / safeRatio), merged)
-
-  let width: number
-  let height: number
-  if (anchor === 'width') {
-    width = innerWidth
-    height = innerWidth / safeRatio
+  return {
+    width: Math.round(clamp(width, minWidth, maxWidth)),
+    height: Math.round(clamp(height, minHeight, maxHeight)),
   }
-  else if (anchor === 'height') {
-    width = innerHeight * safeRatio
-    height = innerHeight
-  }
-  else if (innerWidth / innerHeight > safeRatio) {
-    width = innerHeight * safeRatio
-    height = innerHeight
-  }
-  else {
-    width = innerWidth
-    height = innerWidth / safeRatio
-  }
-  return fitSizeToBounds(width, height, merged)
-}
-
-export function hasAspectRatioMismatch(
-  innerWidth: number,
-  innerHeight: number,
-  ratio: number | null,
-  tolerance = DEFAULT_ASPECT_TOLERANCE,
-): boolean {
-  if (!ratio || !(innerWidth > 0 && innerHeight > 0))
-    return false
-  return Math.abs((innerWidth / innerHeight) / ratio - 1) > tolerance
 }
 
 export function syncStylesToPipWindow(sourceDoc: Document, pipDoc: Document): () => void {

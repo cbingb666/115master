@@ -49,8 +49,6 @@ function mount() {
     fullscreen: { toggleFullscreen: vi.fn() },
     pictureInPicture: {
       overlayHost: ref(target),
-      aspectRatioMismatch: ref(false),
-      fitAspectRatio: vi.fn(),
       close: vi.fn(async () => {}),
     },
     shortcuts: { mergedActionKeyBindings: ref({
@@ -209,25 +207,31 @@ it('小窗定时淡出，移动指针恢复，暂停时保留播控', async () =
   expect(pipWindow.document.documentElement.style.getPropertyValue('--x-player-pip-controls-offset')).toBe('48px')
 })
 
-it('窄小窗自动切换紧凑时间并按需展示贴合比例按钮', async () => {
-  const { button, ctx, pipWindow, overlay } = mount()
+it('小窗宽度变化时切换时间格式和字幕避让距离', async () => {
+  const { button, pipWindow, overlay } = mount()
+  const rootStyle = pipWindow.document.documentElement.style
   let width = 480
   Object.defineProperty(pipWindow, 'innerWidth', { configurable: true, get: () => width })
   pipWindow.dispatchEvent(new Event('resize'))
   await nextTick()
   expect(overlay.textContent).toContain('00:10 / 01:40')
+  expect(rootStyle.getPropertyValue('--x-player-pip-controls-offset')).toBe('48px')
   expect(button('贴合画面比例')).toBeNull()
 
   width = 240
   pipWindow.dispatchEvent(new Event('resize'))
-  ctx.pictureInPicture.aspectRatioMismatch.value = true
   await nextTick()
   expect(overlay.textContent).toContain('00:10')
   expect(overlay.textContent).not.toContain('01:40')
-  expect(pipWindow.document.documentElement.style.getPropertyValue('--x-player-pip-controls-offset')).toBe('40px')
+  expect(rootStyle.getPropertyValue('--x-player-pip-controls-offset')).toBe('40px')
+  expect(button('贴合画面比例')).toBeNull()
 
-  button('贴合画面比例').click()
-  expect(ctx.pictureInPicture.fitAspectRatio).toHaveBeenCalledOnce()
+  width = 480
+  pipWindow.dispatchEvent(new Event('resize'))
+  await nextTick()
+  expect(overlay.textContent).toContain('00:10 / 01:40')
+  expect(rootStyle.getPropertyValue('--x-player-pip-controls-offset')).toBe('48px')
+  expect(button('贴合画面比例')).toBeNull()
 })
 
 it('自动连播倒计时挂载到小窗时聚焦并恢复小窗内焦点', async () => {

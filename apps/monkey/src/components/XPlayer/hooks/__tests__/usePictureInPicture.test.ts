@@ -6,12 +6,7 @@ import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, reactive, ref, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
-import {
-  computeAspectFittedSize,
-  computePipWindowSize,
-  getDocumentPictureInPicture,
-  hasAspectRatioMismatch,
-} from '../pictureInPicture/documentPip'
+import { computePipWindowSize, getDocumentPictureInPicture } from '../pictureInPicture/documentPip'
 import { PlayerCoreType } from '../playerCore/types'
 import { useFullscreen } from '../useFullscreen'
 import { usePictureInPicture } from '../usePictureInPicture'
@@ -248,9 +243,9 @@ describe('文档画中画', () => {
     expect(requestFullscreen).toHaveBeenCalledOnce()
   })
 
-  it('优先读页面 window 并同步主题、样式与旋转尺寸', async () => {
+  it('优先读页面 window 并同步主题和样式', async () => {
     const { pipWindow } = windowFixture()
-    const { pip, ctx } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
+    const { pip } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
     const localApi = { window: null, requestWindow: vi.fn(async () => pipWindow) }
     defineProperty(window, 'documentPictureInPicture', localApi)
     const pageApi = boundary.unsafeWindow.documentPictureInPicture
@@ -266,16 +261,6 @@ describe('文档画中画', () => {
       app.remove()
       style.remove()
     })
-    ctx.transform.rotate.value = 90
-    expect(computePipWindowSize(1920, 1080, -90)).toEqual({ width: 270, height: 480 })
-    expect(computePipWindowSize(1920, 800)).toEqual({ width: 558, height: 232 })
-    expect(computePipWindowSize(1024, 768)).toEqual({ width: 416, height: 312 })
-    expect(computePipWindowSize(1080, 1080)).toEqual({ width: 360, height: 360 })
-    expect(computePipWindowSize(0, 0)).toEqual({ width: 480, height: 270 })
-    expect(computeAspectFittedSize({ innerWidth: 240, innerHeight: 500, ratio: 2.4, anchor: 'contain' })).toEqual({ width: 324, height: 135 })
-    expect(computeAspectFittedSize({ innerWidth: 520, innerHeight: 200, ratio: 16 / 9, anchor: 'contain' })).toEqual({ width: 356, height: 200 })
-    expect(hasAspectRatioMismatch(240, 500, 2.4)).toBe(true)
-    expect(hasAspectRatioMismatch(558, 232, 2.4)).toBe(false)
     await pip.toggle()
     expect(pipWindow.document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(pipWindow.document.head.textContent).toContain(style.textContent)
@@ -288,52 +273,59 @@ describe('文档画中画', () => {
     expect(getDocumentPictureInPicture()).toBe(localApi)
   })
 
-  it('小窗比例失配时标记提示并支持一键贴合与拖拽比例吸附', async () => {
+  it.each([
+    { video: '旋转视频', width: 1920, height: 1080, rotate: -90, size: { width: 270, height: 480 } },
+    { video: '宽屏视频', width: 1920, height: 800, rotate: 0, size: { width: 558, height: 232 } },
+    { video: '方形视频', width: 1080, height: 1080, rotate: 0, size: { width: 360, height: 360 } },
+    { video: '4:3 视频', width: 1024, height: 768, rotate: 0, size: { width: 416, height: 312 } },
+    { video: '尺寸未知的视频', width: 0, height: 0, rotate: 0, size: { width: 480, height: 270 } },
+  ])('按 $video 计算并请求小窗尺寸', async ({ width, height, rotate, size }) => {
+    const { pipWindow } = windowFixture()
+    const requestWindow = vi.fn(async () => pipWindow)
+    const { pip, core, ctx } = setup(PlayerCoreType.Native, 'video', requestWindow)
+    core.videoWidth = width
+    core.videoHeight = height
+    ctx.transform.rotate.value = rotate
+
+    expect(computePipWindowSize(width, height, rotate)).toEqual(size)
+    await pip.toggle()
+    expect(requestWindow).toHaveBeenCalledExactlyOnceWith(size)
+  })
+
+  it('视频尺寸和旋转变化时更新画面比例', async () => {
+    const { pipWindow } = windowFixture()
+    const { pip, core, ctx } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
+    await pip.toggle()
+    expect(pip.videoAspectRatio.value).toBe(16 / 9)
+
+    core.videoWidth = 1024
+    core.videoHeight = 768
+    expect(pip.videoAspectRatio.value).toBe(4 / 3)
+
+    ctx.transform.rotate.value = 90
+    expect(pip.videoAspectRatio.value).toBe(3 / 4)
+  })
+
+  it('用户调整小窗尺寸时通知渲染宿主且保留窗口尺寸', async () => {
     vi.useFakeTimers()
     try {
       const { pipWindow } = windowFixture()
-      let innerWidth = 480
-      let innerHeight = 270
-      const chromeWidth = 8
-      const chromeHeight = 38
-      let userActive = false
-      Object.defineProperties(pipWindow, {
-        innerWidth: { configurable: true, get: () => innerWidth },
-        innerHeight: { configurable: true, get: () => innerHeight },
-        outerWidth: { configurable: true, get: () => innerWidth + chromeWidth },
-        outerHeight: { configurable: true, get: () => innerHeight + chromeHeight },
-      })
-      Object.defineProperty(pipWindow.navigator, 'userActivation', {
-        configurable: true,
-        get: () => ({ isActive: userActive }),
-      })
-      const resizeTo = vi.spyOn(pipWindow, 'resizeTo').mockImplementation((outerW, outerH) => {
-        innerWidth = outerW - chromeWidth
-        innerHeight = outerH - chromeHeight
-      })
-
-      const { pip, core } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
-      core.videoWidth = 1920
-      core.videoHeight = 800
-      innerWidth = 240
-      innerHeight = 500
+      defineProperty(pipWindow.navigator, 'userActivation', { isActive: true })
+      defineProperty(pipWindow, 'innerWidth', 480)
+      defineProperty(pipWindow, 'innerHeight', 270)
+      vi.spyOn(pipWindow, 'setTimeout').mockImplementation((callback, delay) => window.setTimeout(callback, delay))
+      const resizeTo = vi.spyOn(pipWindow, 'resizeTo').mockImplementation(() => {})
+      const { pip, onHostChange } = setup(PlayerCoreType.Native, 'video', async () => pipWindow)
       await pip.toggle()
+      onHostChange.mockClear()
 
-      expect(pip.aspectRatioMismatch.value).toBe(true)
-      expect(resizeTo).not.toHaveBeenCalled()
-
-      pip.fitAspectRatio()
-      expect(resizeTo).toHaveBeenCalledWith(324 + chromeWidth, 135 + chromeHeight)
-      expect(pip.aspectRatioMismatch.value).toBe(false)
-
-      vi.advanceTimersByTime(350)
-      userActive = true
-      innerWidth = 480
-      innerHeight = 135
+      defineProperty(pipWindow, 'innerWidth', 240)
+      defineProperty(pipWindow, 'innerHeight', 500)
       pipWindow.dispatchEvent(new Event('resize'))
-      vi.advanceTimersByTime(180)
-      expect(resizeTo).toHaveBeenLastCalledWith(480 + chromeWidth, 200 + chromeHeight)
-      expect(pip.aspectRatioMismatch.value).toBe(false)
+      vi.runAllTimers()
+
+      expect(onHostChange).toHaveBeenCalledExactlyOnceWith(pipWindow)
+      expect(resizeTo).not.toHaveBeenCalled()
     }
     finally {
       vi.useRealTimers()

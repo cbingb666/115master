@@ -75,7 +75,6 @@ export default defineComponent({
     const time = computed(() => format.durationFromSeconds(drag.value ? drag.value.progress * duration.value : playerCore.value?.currentTime))
     const timeLabel = computed(() => compact.value ? time.value : `${time.value} / ${format.durationFromSeconds(duration.value)}`)
     const volumeLabel = computed(() => playerCore.value?.isSuspended ? '恢复音频' : playerCore.value?.muted ? '取消静音' : '静音')
-    const showFitAspect = computed(() => Boolean(pictureInPicture.aspectRatioMismatch?.value))
 
     let idleTimer: number | undefined
     let playTimer: number | undefined
@@ -255,7 +254,6 @@ export default defineComponent({
 
     const fadeClass = 'transition-opacity duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none'
     const returnLabel = '返回主窗口'
-    const fitAspectLabel = '贴合画面比例'
 
     return () => (
       <div
@@ -336,11 +334,6 @@ export default defineComponent({
             <span class={['ml-0.5 min-w-0 flex-1 truncate tabular-nums', compact.value ? 'text-[11px]' : 'text-xs']}>
               {timeLabel.value}
             </span>
-            {showFitAspect.value && (
-              <Button variant="ghost" size="xs" shape="circle" class="shrink-0" title={fitAspectLabel} aria-label={fitAspectLabel} onClick={pictureInPicture.fitAspectRatio}>
-                <Icon name={I.FIT_ASPECT} class={iconClass.value} />
-              </Button>
-            )}
             <Button variant="ghost" size="xs" shape="circle" class="shrink-0" title={returnLabel} aria-label={returnLabel} onClick={pictureInPicture.close}>
               <Icon name={I.PIP_EXIT} class={iconClass.value} />
             </Button>
