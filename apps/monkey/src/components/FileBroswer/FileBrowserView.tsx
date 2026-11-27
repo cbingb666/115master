@@ -762,7 +762,6 @@ const FileBrowserView = defineComponent({
               lg:[&>[role=list]]:pb-36
             "
             loading={explorer.loading.value}
-            refreshing={explorer.refreshing.value}
             infinite={!paginated.value}
             hasMore={explorer.hasMore.value}
             loadingMore={explorer.loadingMore.value}

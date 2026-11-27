@@ -2,7 +2,7 @@ import type { EmptyLayout } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
-import { Empty, Loading, Progress, Skeleton, StatusFeedback } from '@115master/ui'
+import { Empty, Loading, Skeleton, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
@@ -35,7 +35,6 @@ const FileListViewport = defineComponent({
     columns: Number,
     getScrollElement: Function as PropType<() => HTMLElement | undefined>,
     loading: { type: Boolean, default: false },
-    refreshing: { type: Boolean, default: false },
     infinite: { type: Boolean, default: false },
     hasMore: { type: Boolean, default: false },
     loadingMore: { type: Boolean, default: false },
@@ -358,7 +357,6 @@ const FileListViewport = defineComponent({
 
     return () => (
       <div ref={container} class={[attrs.class, 'relative min-h-full w-full']} style={attrs.style as StyleValue} data-view-type={props.viewType}>
-        <Progress active={props.loading || props.refreshing} />
         {props.error && (slots.feedback
           ? slots.feedback()
           : slots.error

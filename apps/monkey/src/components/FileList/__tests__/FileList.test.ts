@@ -150,6 +150,7 @@ describe('fileList 加载骨架屏', () => {
 
     const status = root.querySelector('[role="status"]')
     expect(status?.textContent).toContain('正在加载文件列表…')
+    expect(root.querySelector('[data-ui-progress]')).toBeNull()
     expect(root.querySelector('[role="list"]')).toBeNull()
     const skeletons = status?.querySelectorAll('[data-ui-skeleton]') ?? []
     expect(skeletons.length).toBeGreaterThan(0)

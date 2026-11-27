@@ -3,8 +3,10 @@
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import type { Subtitle } from '../../../types'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, ref } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
+import { EventMitt } from '../../../events'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
+import SubtitlePanel from '../../SubtitlePanel'
 import SubtitleSettings from '../SubtitleSettings'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -93,4 +95,97 @@ it('正在启用的字幕尚未加入文件列表时优先显示准备状态', (
 
   expect(host.textContent).toContain('正在准备字幕…')
   expect(host.textContent).not.toContain('未找到字幕')
+  expect(host.querySelectorAll('[data-ui-skeleton]').length).toBeGreaterThan(0)
+})
+
+it('查找字幕期间显示行骨架屏，并在已有部分字幕时追加骨架屏提示，完成后清除骨架屏', async () => {
+  const loading = ref(true)
+  const ready = ref(false)
+  const list = ref<Subtitle[]>([])
+  const hasSubtitles = ref(false)
+  const total = ref(0)
+  const context = {
+    rootProps: {},
+    subtitles: {
+      current: ref(null),
+      pending: ref(null),
+      loading,
+      ready,
+      hasSubtitles,
+      loadError: ref(null),
+      unavailableReason: () => null,
+      list,
+      total,
+      change: vi.fn(),
+    },
+  } as unknown as PlayerContext
+  const host = document.createElement('div')
+  host.style.overflowY = 'auto'
+  document.body.append(host)
+  app = createApp({ render: () => h(SubtitleSettings) })
+  app.provide(PlayerSymbol, context)
+  app.mount(host)
+
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('正在查找字幕…')
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(15)
+  expect([...host.querySelectorAll('[data-ui-skeleton]')].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
+
+  list.value = [{ id: 'zh', label: '简体中文', format: 'srt', srclang: 'zh', kind: 'subtitles', raw: new Blob(['字幕']) }]
+  hasSubtitles.value = true
+  total.value = 1
+  await nextTick()
+
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('正在查找更多字幕')
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(6)
+
+  loading.value = false
+  ready.value = true
+  await nextTick()
+
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+})
+
+it('字幕面板加载期间不渲染进度条且不垂直居中空态，无结果时恢复空态居中', async () => {
+  const loading = ref(true)
+  const ready = ref(false)
+  const context = {
+    rootProps: {},
+    playerCore: ref(null),
+    eventMitt: new EventMitt(),
+    subtitles: {
+      current: ref(null),
+      pending: ref(null),
+      loading,
+      ready,
+      hasSubtitles: ref(false),
+      previewed: ref(null),
+      previewSeeking: ref(false),
+      loadError: ref(null),
+      importError: ref(null),
+      importing: ref(false),
+      failedSubtitle: ref(null),
+      panelOpen: ref(true),
+      unavailableReason: () => null,
+      list: ref([]),
+      total: ref(0),
+      closePanel: vi.fn(),
+    },
+  } as unknown as PlayerContext
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({ render: () => h(SubtitlePanel) })
+  app.provide(PlayerSymbol, context)
+  app.mount(host)
+
+  expect(host.querySelector('[data-ui-progress]')).toBeNull()
+  expect(host.querySelector('.x-player-subtitle-empty')).toBeNull()
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(15)
+
+  loading.value = false
+  ready.value = true
+  await nextTick()
+
+  expect(host.querySelector('[data-ui-progress]')).toBeNull()
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+  expect(host.querySelector('.x-player-subtitle-empty')).not.toBeNull()
 })

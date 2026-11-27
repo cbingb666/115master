@@ -427,6 +427,7 @@ it('shows decorative row skeletons while announcing initial loading and replaces
 
   const panel = getByRole(document.body, 'region', { name: '离线任务列表' })
   expect(panel.getAttribute('aria-busy')).toBe('true')
+  expect(document.querySelector('[data-ui-progress]')).toBeNull()
   expect(getByRole(document.body, 'status').textContent).toContain('正在加载第 1 页…')
   const skeletons = panel.querySelectorAll('[data-ui-skeleton]')
   expect(skeletons.length).toBeGreaterThan(0)

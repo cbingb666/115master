@@ -3,7 +3,7 @@ import type { SubtitleImportHandle } from './Controls/SubtitleImport'
 import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
 import type { SubtitlePreviewHandle } from '@/components/SubtitlePreview/SubtitlePreview'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, NavigationStack, Progress, Switch } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, NavigationStack, Switch } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import FileName from '@/components/FileName'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -263,8 +263,7 @@ export default defineComponent({
                         )
                       : null}
                     <div class="relative isolate flex min-h-0 flex-1 flex-col">
-                      {page.value === 'list' ? <Progress active={subtitles.loading.value || !subtitles.ready.value} placement="container" /> : null}
-                      <NavigationStack size="sm" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class={['min-h-0 w-full', { 'x-player-subtitle-empty': page.value === 'list' && !subtitles.hasSubtitles.value }]}>
+                      <NavigationStack size="sm" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class={['min-h-0 w-full', { 'x-player-subtitle-empty': page.value === 'list' && !subtitles.hasSubtitles.value && !subtitles.loading.value && subtitles.ready.value && !subtitles.pending.value }]}>
                         <div ref={content} tabindex="-1" role="region" aria-label={pageTitle.value} class="outline-none">
                           {page.value === 'list' ? <div class="py-1"><SubtitleSettings ref={settings} onPreview={previewSubtitle} /></div> : <SubtitleAdjustments />}
                         </div>

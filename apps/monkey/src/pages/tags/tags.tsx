@@ -1,5 +1,5 @@
 import type { ActionMenuGroup } from '@115master/ui'
-import { ActionMenu, Button, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, Progress, SelectionHeader, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Pill, SelectionHeader, Skeleton, StatusFeedback } from '@115master/ui'
 import { useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
@@ -18,6 +18,8 @@ import { errorFeedback } from '@/utils/errorFeedback'
 import { encodeTagIds } from '@/utils/tagFilter'
 import TagItem from './TagItem'
 import { useTagSelection } from './useTagSelection'
+
+const TAG_SKELETON_WIDTHS = ['w-28', 'w-40', 'w-24', 'w-36', 'w-32', 'w-44'] as const
 
 const Tags = defineComponent({
   name: 'Tags',
@@ -229,6 +231,25 @@ const Tags = defineComponent({
       const list = store.filtered
       return (
         <div ref={listRef} class="relative flex-1 pb-20">
+          {store.loading && (
+            <div role="status" class="w-full pt-2">
+              <span class="sr-only">正在加载标签…</span>
+              <div aria-hidden="true" class="grid w-full grid-cols-1 gap-1">
+                {TAG_SKELETON_WIDTHS.map((width, index) => (
+                  <div
+                    key={index}
+                    class={[
+                      'flex min-h-14 min-w-0 items-center rounded-xs px-(--main-content-gutter)',
+                      index % 2 === 1 && 'bg-base-content/[0.03] dark:bg-base-content/5',
+                    ]}
+                  >
+                    <Skeleton shape="circle" class="mr-3 size-4 flex-none" />
+                    <Skeleton shape="line" class={['h-4', width]} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {!store.loading && list.length === 0 && (
             <Empty
               layout="page"
@@ -259,7 +280,6 @@ const Tags = defineComponent({
     return () => (
       <Main class="relative flex min-h-screen flex-col">
         <ListHeader />
-        <Progress active={store.loading} />
         <ListArea />
         <div class="ui-z-elevated pointer-events-none fixed right-0 bottom-16 left-(--sider-width) flex items-center justify-center">
           <FloatingDock contentKey={multi.selectMode.value && store.selectedCount > 0 ? 'actions' : null}>

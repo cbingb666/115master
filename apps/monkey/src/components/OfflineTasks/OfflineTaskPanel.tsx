@@ -2,7 +2,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, Pagination, Progress, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, Pagination, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
@@ -368,7 +368,6 @@ const OfflineTaskPanel = defineComponent({
 
     return () => (
       <div class="app-offline-tasks relative flex h-full min-h-0 flex-1 flex-col">
-        <Progress placement="container" active={updating.value} />
         <p role="status" class="sr-only">{props.mutation.kind === 'pending' ? '正在处理任务…' : props.read.kind === 'loading' ? `正在加载第 ${props.read.requestedPage} 页…` : ''}</p>
         <DrawerHeader separator="fade">
           <DrawerHeaderStart>

@@ -1,10 +1,11 @@
 import type { SlotsType, VNodeChild } from 'vue'
 import type { Subtitle } from '@/components/XPlayer/types'
-import { Button, Empty, Loading } from '@115master/ui'
+import { Button, Empty } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import SubtitleListSkeleton from './SubtitleListSkeleton'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
 
@@ -114,19 +115,13 @@ export default defineComponent({
           <div
             role="group"
             aria-label="字幕查找结果"
-            class="flex flex-col items-center gap-2 text-center"
+            class={pending.value ? 'w-full' : 'flex flex-col items-center gap-2 text-center'}
           >
             {pending.value
               ? (
-                  <div class="py-6">
-                    <Loading
-                      variant="spinner"
-                      size="md"
-                      layout="stack"
-                      tone="primary"
-                      label={subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…'}
-                    />
-                  </div>
+                  <SubtitleListSkeleton
+                    label={subtitles.pending.value ? '正在准备字幕…' : '正在查找字幕…'}
+                  />
                 )
               : failedSources.value.length
                 ? (
@@ -196,10 +191,11 @@ export default defineComponent({
           ))}
         </ul>
         {subtitles.hasSubtitles.value && searching.value && (
-          <span
-            role="status"
-            aria-label="正在查找更多字幕"
-            class="sr-only"
+          <SubtitleListSkeleton
+            class="mt-0!"
+            label="正在查找更多字幕"
+            rows={2}
+            offset={items.value.length}
           />
         )}
         {subtitles.hasSubtitles.value && (

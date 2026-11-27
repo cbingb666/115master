@@ -440,7 +440,6 @@ const TrashContent = defineComponent({
             label="回收站文件"
             loadingLabel="正在加载回收站…"
             loading={loading.value && items.value.length === 0}
-            refreshing={(loading.value && items.value.length > 0) || busy.value}
             error={items.value.length === 0 ? (error.value || null) : null}
             empty={!loading.value && !error.value && items.value.length === 0}
             emptyLayout="page"

@@ -1,10 +1,11 @@
 import type { InputHandle } from '@115master/ui'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, Loading, Progress, scrollbar } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, scrollbar } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
 import SubtitleDisplay from '@/components/XPlayer/components/SubtitleDisplay'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { I, Icon } from '@/icons'
+import SubtitleListSkeleton from './SubtitleListSkeleton'
 import SubtitleSourceWarning from './SubtitleSourceWarning'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 import { useSubtitleVirtualList } from './useSubtitleVirtualList'
@@ -32,7 +33,6 @@ export default defineComponent({
       const core = playerCore.value
       return !core?.canplay || !Number.isFinite(core.duration) || core.duration <= 0 || subtitles.previewSeeking.value
     })
-    const initialSearch = shallowRef(!searchedKeyword.value)
     const applyFailure = shallowRef<{ id: string, message: string } | null>(null)
     let scrollTop = subtitleSearch.scrollTop.value
     let pendingRestore: { top: number } | undefined = { top: scrollTop }
@@ -40,7 +40,7 @@ export default defineComponent({
     let searchRevision = 0
     watch([loading, stopped, error, failedSources], () => void nextTick(updateMargin))
     watch([resultsElement, resultList, () => virtualizer.value.getTotalSize(), () => virtualizer.value.scrollRect?.height, loading], ([element, track, height, viewport]) => {
-      if (!pendingRestore || !element || !track || !height || !viewport || (loading.value && initialSearch.value))
+      if (!pendingRestore || !element || !track || !height || !viewport)
         return
       const restore = pendingRestore
       pendingRestore = undefined
@@ -63,7 +63,6 @@ export default defineComponent({
     }
 
     function run() {
-      initialSearch.value = !searchedKeyword.value
       searchRevision++
       applyFailure.value = null
       return search()
@@ -253,30 +252,13 @@ export default defineComponent({
             </div>
           </form>
           <div class="relative isolate flex min-h-0 flex-1 flex-col">
-            <Progress active={loading.value} placement="container" />
             <div ref="resultsElement" class={[scrollbar('sm'), 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4 pb-4']}>
-              {loading.value && initialSearch.value
-                ? (
-                    <div class="flex min-h-full items-center justify-center py-6">
-                      <Loading variant="spinner" size="md" layout="stack" tone="primary" label="正在搜索…" />
-                    </div>
-                  )
+              {loading.value && !results.value.length
+                ? <SubtitleListSkeleton label="正在搜索…" />
                 : (
-                    loading.value
-                      ? (
-                          <span
-                            role="status"
-                            aria-label="正在搜索"
-                            class="sr-only"
-                          />
-                        )
-                      : (
-                          stopped.value
-                            ? (
-                                <p role="status" class="ui-text-muted py-3 text-sm">搜索已停止</p>
-                              )
-                            : null
-                        )
+                    !loading.value && stopped.value
+                      ? <p role="status" class="ui-text-muted py-3 text-sm">搜索已停止</p>
+                      : null
                   )}
               {!loading.value && (error.value || (failedSources.value.length > 0 && !results.value.length)) && (
                 <p role="alert" class="ui-text-muted py-4 text-sm leading-5">{error.value || '暂时无法获取字幕，请重试'}</p>
@@ -351,6 +333,7 @@ export default defineComponent({
                           </li>
                         ))}
                       </ul>
+                      {loading.value && <SubtitleListSkeleton label="正在搜索…" rows={2} offset={results.value.length} />}
                       <div class="divider ui-text-muted text-xs">
                         {'共 '}
                         {results.value.length}

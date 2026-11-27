@@ -151,3 +151,33 @@ it('在线搜索预览未应用字幕时复制当前预览项下载地址，无�
   await vi.waitFor(() => expect(host.textContent).toContain('B 的台词'))
   expect(host.querySelector('header button[aria-label="复制下载链接"]')).toBeNull()
 })
+
+it('在线搜索期间显示骨架屏且不渲染进度条，重复搜索时保留已有结果并追加骨架屏', async () => {
+  let resolveFirst!: (value: { subtitles: Subtitle[], failedSources: string[] }) => void
+  let resolveSecond!: (value: { subtitles: Subtitle[], failedSources: string[] }) => void
+  const search = vi.fn<NonNullable<XPlayerProps['onSubtitleSearch']>>()
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve }))
+  const { host } = mount(search)
+
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await nextTick()
+
+  expect(host.querySelector('[data-ui-progress]')).toBeNull()
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('正在搜索…')
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(15)
+
+  resolveFirst({ subtitles: [subtitle('A'), subtitle('B')], failedSources: [] })
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
+
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await nextTick()
+
+  expect(host.querySelector('[data-ui-progress]')).toBeNull()
+  expect(host.querySelectorAll('li')).toHaveLength(2)
+  expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(6)
+
+  resolveSecond({ subtitles: [subtitle('A'), subtitle('B')], failedSources: [] })
+  await vi.waitFor(() => expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0))
+})
