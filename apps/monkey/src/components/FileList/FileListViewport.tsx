@@ -1,15 +1,18 @@
-import type { EmptyLayout } from '@115master/ui'
+import type { CollectionSelectionRect, EmptyLayout } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
-import type { MaybeElement } from '@vueuse/core'
-import type { PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
+import type { ComponentPublicInstance, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
 import { Empty, Loading, Skeleton, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
-import { unrefElement, useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
+import { useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
 import { errorFeedback } from '@/utils/errorFeedback'
 import { group } from './layout'
 
 export type FileListViewportItem = object
+
+export interface FileListViewportHandle {
+  queryKeysInRect: (rect: CollectionSelectionRect) => string[] | undefined
+}
 
 const CARD_SKELETON_WIDTHS = [
   ['w-4/5', 'w-3/5', 'w-2/5'],
@@ -56,7 +59,7 @@ const FileListViewport = defineComponent({
     item: (props: { item: FileListViewportItem, index: number }) => VNodeChild
     overlay: () => VNodeChild
   }>,
-  setup(props, { slots, attrs }) {
+  setup(props, { slots, attrs, expose }) {
     const container = ref<HTMLElement>()
     const track = ref<HTMLElement>()
     const sentinel = ref<HTMLElement>()
@@ -202,6 +205,59 @@ const FileListViewport = defineComponent({
     })))
     const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
     const visible = computed(() => virtualizer().getVirtualItems())
+
+    function itemKey(item: FileListViewportItem) {
+      return props.getKey(item as never)
+    }
+
+    function queryKeysInRect(rect: CollectionSelectionRect): string[] | undefined {
+      if (!props.active || props.loading || props.error || props.empty || !track.value)
+        return undefined
+      const bounds = track.value.getBoundingClientRect()
+      if (bounds.width <= 0)
+        return undefined
+
+      const count = columns.value
+      const columnGap = gap.value
+      const columnWidth = Math.max(0, (bounds.width - (count - 1) * columnGap) / count)
+      const left = rect.left - bounds.left
+      const right = rect.right - bounds.left
+      const matchingColumns: number[] = []
+      for (let column = 0; column < count; column++) {
+        const start = column * (columnWidth + columnGap)
+        if (start <= right && start + columnWidth >= left)
+          matchingColumns.push(column)
+      }
+      if (!matchingColumns.length)
+        return []
+
+      const list = virtualizer()
+      const origin = bounds.top - list.options.scrollMargin
+      const top = rect.top - origin
+      const bottom = rect.bottom - origin
+      /** TanStack 在完整测量缓存中二分查找起始行，包含尚未挂载的行。 */
+      const first = list.getVirtualItemForOffset(top)
+      if (!first)
+        return []
+      const keys: string[] = []
+      for (let index = first.index; index < list.measurementsCache.length; index++) {
+        const row = list.measurementsCache[index]
+        if (row.start > bottom)
+          break
+        if (row.end < top)
+          continue
+        const items = rows.value[row.index]
+        for (const column of matchingColumns) {
+          const item = items?.[column]
+          if (item)
+            keys.push(itemKey(item))
+        }
+      }
+      return keys
+    }
+
+    expose({ queryKeysInRect } satisfies FileListViewportHandle)
+
     /** 平铺文件节点，保留 Drive 换行时不重挂载封面的行为。 */
     const cells = computed(() => visible.value.flatMap((row, index) =>
       (rows.value[row.index] ?? []).map((item, column) => ({
@@ -249,7 +305,7 @@ const FileListViewport = defineComponent({
         if (!props.active || paused.value)
           return
         if (marginChanged && track.value)
-          virtualizer().measure()
+          resetMeasurements()
       }
       start()
     }
@@ -257,7 +313,7 @@ const FileListViewport = defineComponent({
     watch(() => props.loading, (value, previous) => {
       if (value) {
         if (props.active && !paused.value)
-          virtualizer().measure()
+          resetMeasurements()
         start()
         return
       }
@@ -267,7 +323,7 @@ const FileListViewport = defineComponent({
     watch([() => props.viewType, columns, gap], () => {
       if (!props.active || !track.value)
         return
-      virtualizer().measure()
+      resetMeasurements()
     }, { flush: 'post' })
 
     function checkMore() {
@@ -296,7 +352,7 @@ const FileListViewport = defineComponent({
     function scroll() {
       if (!props.active)
         return
-      const currentOffset = props.getScrollElement?.()?.scrollTop ?? window.scrollY
+      const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
       lastScrollOffset = currentOffset
       if (paused.value) {
         if (currentOffset === offset)
@@ -332,11 +388,25 @@ const FileListViewport = defineComponent({
     }
 
     const measurements = new Set<HTMLElement | null>()
+    let observedRows = new WeakSet<HTMLElement>()
 
-    function measure(value: MaybeElement) {
-      if (!props.active)
-        return
-      measurements.add((unrefElement(value) as HTMLElement | null | undefined) ?? null)
+    function measureRow(value: Element | ComponentPublicInstance | null) {
+      if (value === null) {
+        measurements.add(null)
+      }
+      else if (props.active && value instanceof HTMLElement && !observedRows.has(value)) {
+        measurements.add(value)
+      }
+    }
+
+    function resetMeasurements() {
+      observedRows = new WeakSet()
+      const list = virtualizer()
+      for (const element of list.elementsCache.values()) {
+        if (element.isConnected)
+          measurements.add(element)
+      }
+      list.measure()
     }
 
     /** ref 在网格内容写入期间触发；等整批 DOM 完成后读尺寸，避免逐行强制布局。 */
@@ -347,8 +417,13 @@ const FileListViewport = defineComponent({
         return
       const list = virtualizer()
       elements.forEach((element) => {
-        if (element === null || element.isConnected)
+        if (element === null) {
+          list.measureElement(null)
+        }
+        else if (element.isConnected) {
+          observedRows.add(element)
           list.measureElement(element)
+        }
       })
     }
 
@@ -423,10 +498,10 @@ const FileListViewport = defineComponent({
           <div aria-label={props.label} class="@container/files relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
             <div ref={track} class="relative grid w-full items-stretch" style={{ columnGap: `${gap.value}px`, gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`, gridTemplateRows: tracks.value }}>
               {visible.value.map((row, index) => (
-                <div key={`row:${row.key}`} ref={value => measure(value as MaybeElement)} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />
+                <div key={`row:${row.key}`} ref={measureRow} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />
               ))}
               {cells.value.map(cell => (
-                <div key={`file:${props.getKey(cell.item as never)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
+                <div key={`file:${itemKey(cell.item)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
                   {slots.item?.({ item: cell.item, index: cell.index })}
                 </div>
               ))}

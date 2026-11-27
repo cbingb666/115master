@@ -1,11 +1,12 @@
 import type { Api } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
+import type { FileListViewportHandle } from '@/components/FileList/FileListViewport'
 import type { ExtractionState } from '@/hooks/useExtraction'
 import { ActionMenu, Button, DialogHeader, Input, scrollbar, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useElementSize, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, ref, Transition, useModel, watch } from 'vue'
+import { computed, defineComponent, ref, shallowRef, Transition, useModel, watch } from 'vue'
 import { appearance } from '@/components/FileItem/appearance'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FileName from '@/components/FileName'
@@ -45,6 +46,7 @@ const ExtractContent = defineComponent({
     const root = ref<HTMLElement>()
     const dialog = computed(() => root.value?.closest('dialog'))
     const container = ref<HTMLElement>()
+    const listRef = shallowRef<FileListViewportHandle>()
     const dimensions = useElementSize(container)
     const columns = computed(() => dimensions.width.value >= 640 ? 4 : dimensions.width.value >= 480 ? 3 : 2)
     const view = ref<'list' | 'card'>('list')
@@ -80,6 +82,7 @@ const ExtractContent = defineComponent({
       items: () => props.state.items,
       key: extractKey,
       container: () => ready.value && !busy.value ? container.value : undefined,
+      queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
       selection: {
         has: item => props.state.selected.has(extractKey(item)),
         size: () => props.state.selected.size,
@@ -230,6 +233,7 @@ const ExtractContent = defineComponent({
           {props.state.phase === 'done' && <p role="status" class="py-8 text-center font-medium">已保存到网盘</p>}
           {ready.value && (
             <FileListViewport
+              ref={listRef}
               items={props.state.items}
               getKey={extractKey}
               viewType={view.value}

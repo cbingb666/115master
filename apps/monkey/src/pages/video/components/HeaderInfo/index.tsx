@@ -147,15 +147,15 @@ export default defineComponent({
                   <div class="col-span-full grid min-w-0 grid-cols-subgrid items-start gap-x-2 text-[13px] leading-5">
                     <nav
                       aria-label="目录"
-                      class="breadcrumbs col-span-full min-w-0 p-0 text-[13px] leading-5 text-inherit [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-current"
+                      class="col-span-full max-w-full min-w-0 overflow-x-auto p-0 text-[13px] leading-5 text-inherit [&_a]:rounded-sm [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-2 [&_a]:focus-visible:ring-current"
                     >
-                      <ul class="min-w-0">
+                      <ul class="flex min-h-min min-w-0 items-center whitespace-nowrap">
                         {path.value.map(item => (
                           <li
                             key={item.cid}
-                            class="max-w-fit min-w-0 flex-1 before:shrink-0"
+                            class="flex max-w-fit min-w-0 flex-1 items-center [&+li]:before:ms-2 [&+li]:before:me-3 [&+li]:before:block [&+li]:before:size-1.5 [&+li]:before:shrink-0 [&+li]:before:rotate-45 [&+li]:before:border-t [&+li]:before:border-r [&+li]:before:opacity-40 [&+li]:before:content-[''] rtl:[&+li]:before:-rotate-135"
                           >
-                            <a href={`#/drive/${item.cid}`} title={item.name} class="min-w-0">
+                            <a href={`#/drive/${item.cid}`} title={item.name} class="flex min-w-0 cursor-pointer items-center gap-2">
                               <FileName name={item.name} directory />
                             </a>
                           </li>

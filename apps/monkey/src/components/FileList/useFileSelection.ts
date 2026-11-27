@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { CollectionSelectionAdapter, CollectionSelectionOptions } from '@115master/ui'
 import { useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { computed } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -8,7 +9,9 @@ export interface FileSelectionOptions {
   selected: Set<Share.Entity.FilesItem>
   set: (item: Share.Entity.FilesItem, selected: boolean) => void
   clear: () => void
+  batch?: CollectionSelectionAdapter<Share.Entity.FilesItem>['batch']
   container: () => HTMLElement | undefined
+  queryKeysInRect?: CollectionSelectionOptions<Share.Entity.FilesItem>['queryKeysInRect']
   onActivate: (item: Share.Entity.FilesItem) => void
   onDragMove?: (cid: string, items: Share.Entity.FilesItem[]) => void
 }
@@ -23,12 +26,14 @@ export function useFileSelection(options: FileSelectionOptions) {
       set: options.set,
       clear: options.clear,
       size: () => options.selected.size,
+      batch: options.batch,
     },
     container: () => {
       const element = options.container()
       return modal.active.value && (!element || !modal.element.value?.contains(element)) ? undefined : element
     },
     onActivate: options.onActivate,
+    queryKeysInRect: options.queryKeysInRect,
   })
 
   const contextmenuShow = computed({

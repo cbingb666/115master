@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { CollectionSelectionBatch } from '@115master/ui'
 import { computed, shallowRef, triggerRef } from 'vue'
 
 export function useDriveSelection() {
@@ -12,6 +13,23 @@ export function useDriveSelection() {
     else
       checked.value.delete(item)
     triggerRef(checked)
+  }
+
+  function batch({ add, remove }: CollectionSelectionBatch<Share.Entity.FilesItem>) {
+    const selected = checked.value
+    let changed = false
+    for (const item of remove) {
+      if (selected.delete(item))
+        changed = true
+    }
+    for (const item of add) {
+      if (!selected.has(item)) {
+        selected.add(item)
+        changed = true
+      }
+    }
+    if (changed)
+      triggerRef(checked)
   }
 
   function radio(item: Share.Entity.FilesItem) {
@@ -35,6 +53,7 @@ export function useDriveSelection() {
     values,
     count,
     toggle,
+    batch,
     radio,
     selectAll,
     clear,

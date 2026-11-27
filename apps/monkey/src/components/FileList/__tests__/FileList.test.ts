@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { FileListViewportHandle } from '../FileListViewport'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, onMounted, shallowRef } from 'vue'
 import FileList from '../FileList'
@@ -266,6 +267,85 @@ describe('fileList 加载骨架屏', () => {
 })
 
 describe('fileList 视口测量与滚动开销', () => {
+  it.each([
+    { viewType: 'list', columns: 1, height: 64, gap: 4, keys: ['30', '31'] },
+    { viewType: 'card', columns: 3, height: 320, gap: 16, keys: ['91', '94'] },
+  ] as const)('$viewType 视图可按坐标查询未挂载的文件', async ({ viewType, columns, height, gap, keys }) => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(40, 65, 1024, 100))
+    const viewport = shallowRef<FileListViewportHandle>()
+    const active = shallowRef(true)
+    const items = Array.from({ length: 150 }, (_, index) => ({ id: String(index) }))
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      setup: () => () => h(FileListViewport, {
+        ref: viewport,
+        items,
+        getKey: (item: { id: string }) => item.id,
+        active: active.value,
+        viewType,
+        columns,
+      }, {
+        item: ({ item }: { item: { id: string } }) => h('div', { 'data-file-key': item.id }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    await nextTick()
+
+    for (const key of keys)
+      expect(root.querySelector(`[data-file-key="${key}"]`)).toBeNull()
+
+    const rect = {
+      left: 400,
+      right: 420,
+      top: 65 + 30 * (height + gap) + 1,
+      bottom: 65 + 31 * (height + gap) + 1,
+    }
+    expect(viewport.value?.queryKeysInRect?.(rect)).toEqual(keys)
+    expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 0, right: 39 })).toEqual([])
+    if (viewType === 'card')
+      expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 372, right: 385 })).toEqual([])
+    expect(viewport.value?.queryKeysInRect?.({
+      ...rect,
+      top: 65 + 30 * (height + gap) + height + 1,
+      bottom: 65 + 31 * (height + gap) - 1,
+    })).toEqual([])
+
+    active.value = false
+    await nextTick()
+    expect(viewport.value?.queryKeysInRect?.(rect)).toBeUndefined()
+  })
+
+  it('更新列表插槽的选中状态时不重新测量已观察的行', async () => {
+    const selected = shallowRef(false)
+    const items = [{ id: 'a' }, { id: 'b' }]
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items,
+        getKey: (item: { id: string }) => item.id,
+      }, {
+        item: () => h('div', { 'data-selected': String(selected.value) }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    await nextTick()
+
+    const rows = [...root.querySelectorAll('[data-index]')]
+    expect(rows).toHaveLength(2)
+    const reads = rows.map(row => vi.spyOn(row, 'getAttribute'))
+    selected.value = true
+    await nextTick()
+    expect(root.querySelectorAll('[data-selected="true"]')).toHaveLength(2)
+    reads.forEach(read => expect(read).not.toHaveBeenCalledWith('data-index'))
+  })
+
   it('卡片视图在 loading 期间预测量容器内容宽度，加载完成后首帧即按多列渲染', async () => {
     const observers = new Map<Element, ResizeObserverCallback>()
     vi.stubGlobal('ResizeObserver', class {
@@ -381,7 +461,9 @@ describe('fileList 视口测量与滚动开销', () => {
     await nextTick()
     await nextTick()
     scrollTopValue = 240
+    scrollTopGetter.mockClear()
     scrollEl.dispatchEvent(new Event('scroll'))
+    expect(scrollTopGetter).toHaveBeenCalledTimes(1)
     onLoadMore.mockClear()
     scrollTopGetter.mockClear()
 

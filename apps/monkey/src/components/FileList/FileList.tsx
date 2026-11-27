@@ -1,9 +1,12 @@
 import type { Share } from '@115master/drive115'
 import type { EmptyLayout } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
-import { defineComponent } from 'vue'
+import type { FileListViewportHandle } from './FileListViewport'
+import { defineComponent, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import FileListViewport from './FileListViewport'
+
+export type FileListHandle = FileListViewportHandle
 
 const FileList = defineComponent({
   name: 'FileList',
@@ -74,8 +77,11 @@ const FileList = defineComponent({
     item: (props: { item: Share.Entity.FilesItem, index: number }) => VNodeChild
     overlay: () => VNodeChild
   }>,
-  setup: (props, { slots }) => {
-    return () => <FileListViewport {...props} getKey={getFilesItemId}>{slots}</FileListViewport>
+  setup: (props, { slots, expose }) => {
+    const viewport = shallowRef<FileListViewportHandle>()
+    const queryKeysInRect: FileListHandle['queryKeysInRect'] = rect => viewport.value?.queryKeysInRect(rect)
+    expose({ queryKeysInRect } satisfies FileListHandle)
+    return () => <FileListViewport {...props} ref={viewport} getKey={getFilesItemId}>{slots}</FileListViewport>
   },
 })
 

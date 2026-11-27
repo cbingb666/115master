@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
-import type { ActionMenuGroup, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
-import type { FileListViewportItem } from '@/components/FileList/FileListViewport'
+import type { ActionMenuGroup, CollectionSelectionBatch, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
+import type { FileListViewportHandle, FileListViewportItem } from '@/components/FileList/FileListViewport'
 import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useMediaQuery, useStorage } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FileViewType from '@/components/FileViewType/FileViewType'
@@ -34,9 +34,9 @@ const TrashContent = defineComponent({
     const loadingMore = ref(false)
     const moreError = ref('')
     const hasMore = computed(() => !paginated.value && page.value * size.value < total.value)
-    const selected = ref<string[]>([])
+    const selected = shallowRef(new Set<string>())
     const selectable = computed(() => items.value.filter(item => item.id && item.status !== '-1'))
-    const chosen = computed(() => selectable.value.filter(item => selected.value.includes(item.id)))
+    const chosen = computed(() => selectable.value.filter(item => selected.value.has(item.id)))
     const targets = shallowRef<Share.Entity.RbItem[]>([])
     const kind = ref<'restore' | 'delete' | 'clear'>('restore')
     const stage = ref<'confirm' | 'checking' | 'password' | 'setup' | 'upgrade' | 'error'>('confirm')
@@ -52,23 +52,40 @@ const TrashContent = defineComponent({
     const notice = ref('')
     const locked = computed(() => loading.value || busy.value)
     const list = ref<HTMLElement>()
+    const listRef = shallowRef<FileListViewportHandle>()
     const modal = useModalMonitor()
+
+    function batch({ add, remove }: CollectionSelectionBatch<Share.Entity.RbItem>) {
+      if (locked.value || modal.active.value)
+        return
+      const keys = selected.value
+      let changed = false
+      for (const item of remove) {
+        if (keys.delete(item.id))
+          changed = true
+      }
+      for (const item of add) {
+        if (!keys.has(item.id)) {
+          keys.add(item.id)
+          changed = true
+        }
+      }
+      if (changed)
+        triggerRef(selected)
+    }
+
     const selection = useCollectionSelection({
       items: () => selectable.value,
       key: item => item.id,
       selection: {
-        has: item => selected.value.includes(item.id),
-        size: () => chosen.value.length,
-        clear: () => selected.value = [],
-        set: (item, checked) => {
-          if (locked.value || modal.active.value)
-            return
-          selected.value = checked
-            ? [...new Set([...selected.value, item.id])]
-            : selected.value.filter(id => id !== item.id)
-        },
+        has: item => selected.value.has(item.id),
+        size: () => selected.value.size,
+        clear: () => selected.value = new Set(),
+        set: (item, checked) => batch(checked ? { add: [item], remove: [] } : { add: [], remove: [item] }),
+        batch,
       },
       container: () => locked.value || modal.active.value ? undefined : list.value,
+      queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
       onActivate: item => selection.set(item, true),
     })
     const actions = computed<ActionMenuGroup[]>(() => [[
@@ -76,7 +93,7 @@ const TrashContent = defineComponent({
         id: 'restore',
         label: '还原',
         leading: actionIcon(I.RESTORE),
-        disabled: locked.value || chosen.value.length === 0,
+        disabled: locked.value || selected.value.size === 0,
         onSelect: () => confirm('restore', chosen.value),
       },
       {
@@ -84,7 +101,7 @@ const TrashContent = defineComponent({
         label: '彻底删除',
         leading: actionIcon(I.DELETE),
         tone: 'destructive',
-        disabled: locked.value || chosen.value.length === 0,
+        disabled: locked.value || selected.value.size === 0,
         onSelect: () => confirm('delete', chosen.value),
       },
     ]])
@@ -335,7 +352,7 @@ const TrashContent = defineComponent({
               <SelectionHeader
                 class="drive-header"
                 align="end"
-                count={chosen.value.length}
+                count={selected.value.size}
                 countLabel="项"
                 exitLabel="退出多选"
                 onExit={() => !locked.value && selection.clear()}
@@ -433,6 +450,7 @@ const TrashContent = defineComponent({
         )}
         <div ref={list} class="relative flex flex-1 flex-col" onContextmenu={handleBlankContextmenu}>
           <FileListViewport
+            ref={listRef}
             class="pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!"
             items={items.value}
             getKey={(item: Share.Entity.RbItem) => item.id}
@@ -473,7 +491,7 @@ const TrashContent = defineComponent({
                     view={view.value}
                     index={index}
                     setsize={items.value.length}
-                    selected={selected.value.includes(rbItem.id)}
+                    selected={selected.value.has(rbItem.id)}
                     selecting={selection.active.value}
                     disabled={itemDisabled}
                     menuOpen={selection.menu.value !== null && selection.menu.value.item.id === rbItem.id}

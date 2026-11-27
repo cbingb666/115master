@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
+import type { FileListHandle } from '@/components/FileList/FileList'
 import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
@@ -276,6 +277,7 @@ const Drive = defineComponent({
     }
 
     const mainRef = ref<{ el: HTMLElement | undefined } | null>(null)
+    const listRef = shallowRef<FileListHandle>()
 
     const { preview } = useFilePreview({
       get listData() { return items.value },
@@ -328,9 +330,11 @@ const Drive = defineComponent({
       get selected() { return store.selection.checked },
       set: store.selection.toggle,
       clear: store.selection.clear,
+      batch: store.selection.batch,
       onActivate: openItem,
       onDragMove: handleDragMove,
       container: () => store.active ? mainRef.value?.el : undefined,
+      queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
     })
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
@@ -1094,6 +1098,7 @@ const Drive = defineComponent({
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       return (
         <FileList
+          ref={listRef}
           class={searchRecovery ? undefined : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={props.getScrollElement}
