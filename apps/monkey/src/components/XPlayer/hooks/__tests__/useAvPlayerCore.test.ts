@@ -6,7 +6,7 @@ import type { Stream } from '../playerCore/useAvPlayerCore'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
-import { EventMitt } from '../../events'
+import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
 import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
 
@@ -25,6 +25,7 @@ const resume = vi.fn<() => Promise<void>>()
 const isSuspended = vi.fn(() => false)
 const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
+const resize = vi.fn<(width: number, height: number) => void>()
 /** 默认处于 AVPlayerStatus.LOADED。 */
 const getStatus = vi.fn(() => 4)
 let playerOptions: (AVPlayerOptions & { container: HTMLDivElement }) | undefined
@@ -62,6 +63,7 @@ beforeEach(() => {
   isSuspended.mockReset().mockReturnValue(false)
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset().mockResolvedValue(undefined)
+  resize.mockReset()
   getStatus.mockReset().mockReturnValue(4)
   load.mockImplementation(() => new Promise(() => {}))
   vi.stubGlobal('URL', class extends URL {
@@ -70,7 +72,7 @@ beforeEach(() => {
   })
   vi.stubGlobal('AVPlayer', {
     default: class {
-      canvas = document.createElement('canvas')
+      renderElement = isMSE() ? document.createElement('video') : document.createElement('canvas')
       listeners = {}
       load = load
       setVolume = setVolume
@@ -86,9 +88,10 @@ beforeEach(() => {
       selectAudio = selectAudio
       isSuspended = isSuspended
       resume = resume
+      resize = resize
       constructor(options: AVPlayerOptions & { container: HTMLDivElement }) {
         playerOptions = options
-        options.container.append(this.canvas)
+        options.container.append(this.renderElement)
       }
 
       hasVideo = () => true
@@ -98,13 +101,12 @@ beforeEach(() => {
       isHls = () => false
       isDash = () => false
       isLive = () => false
-      resize() {}
 
       on(event: string, handler: (value?: number | Error) => void) {
         handlers.set(event, handler)
       }
 
-      async destroy() { this.canvas.remove() }
+      async destroy() { this.renderElement.remove() }
     },
     Events: playerEvents,
   })
@@ -115,6 +117,7 @@ afterEach(async () => {
   scopes.splice(0).forEach(scope => scope.stop())
   document.head.querySelectorAll('script[src="blob:avplayer"]').forEach(script => script.remove())
   document.body.replaceChildren()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -842,4 +845,88 @@ it('点击播放的真实错误进入错误通道，不向 UI 抛出未处理的
   await expect(core.togglePlay()).resolves.toBeUndefined()
   expect(core.loadError.value).toBe(error)
   expect(errors).toHaveBeenCalledOnce()
+})
+
+it('切换渲染窗口和 DPR 时立即重新请求 AvPlayer 尺寸，销毁时解绑', async () => {
+  const { core, container, eventMitt } = await setupAudioTracks()
+  const stage = container.querySelector('[data-avplayer-stage]')!
+  const canvas = stage.querySelector('canvas')!
+  let width = 300
+  Object.defineProperties(stage, {
+    offsetWidth: { get: () => width },
+    offsetHeight: { value: 150 },
+  })
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  const pipWindow = iframe.contentWindow!
+  const originalDpr = window.devicePixelRatio
+  Object.defineProperty(pipWindow, 'devicePixelRatio', { configurable: true, value: originalDpr })
+  canvas.width = Math.floor(width * originalDpr)
+  canvas.height = Math.floor(150 * originalDpr)
+
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, window)
+  expect(resize).toHaveBeenCalledExactlyOnceWith(300, 150)
+
+  pipWindow.document.body.append(container)
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
+  expect(resize).toHaveBeenCalledTimes(2)
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
+  expect(resize).toHaveBeenCalledTimes(2)
+
+  // 相同 CSS 尺寸的窗口跨到另一块屏幕。
+  Object.defineProperty(pipWindow, 'devicePixelRatio', { value: originalDpr * 2 })
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
+  expect(resize).toHaveBeenCalledTimes(3)
+  width = 420
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, pipWindow)
+  expect(resize).toHaveBeenLastCalledWith(420, 150)
+
+  document.body.append(container)
+  eventMitt.emit(EVENTS.RENDER_HOST_CHANGE, window)
+  expect(resize).toHaveBeenCalledTimes(5)
+  await core.destroy()
+  expect(eventMitt.emitter.all.get(EVENTS.RENDER_HOST_CHANGE)).toEqual([])
+})
+
+it('让原生 MSE 视频的外部播放和暂停同步到 AVPlayer', async () => {
+  isMSE.mockReturnValue(true)
+  const { core, container } = await setupAudioTracks()
+  const video = container.querySelector('video')!
+  let paused = true
+  Object.defineProperty(video, 'paused', { get: () => paused })
+  getStatus.mockReturnValue(6)
+  pause.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(8)
+    handlers.get(playerEvents.PAUSED)?.()
+  })
+  video.dispatchEvent(new Event('pause'))
+  expect(pause).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(true)
+
+  play.mockImplementationOnce(async () => {
+    getStatus.mockReturnValue(6)
+    handlers.get(playerEvents.PLAYED)?.()
+  })
+  paused = false
+  video.dispatchEvent(new Event('play'))
+  expect(play).toHaveBeenCalledOnce()
+  expect(core.paused.value).toBe(false)
+  // 迁移结束后到达的旧暂停事件，不应再次暂停已恢复播放的元素。
+  video.dispatchEvent(new Event('pause'))
+  expect(pause).toHaveBeenCalledOnce()
+  await core.destroy()
+})
+
+it('内核仍为 PLAYED 时直接恢复因文档迁移而暂停的 MSE 视频', async () => {
+  isMSE.mockReturnValue(true)
+  const { core, container } = await setupAudioTracks()
+  const video = container.querySelector('video')!
+  const playVideo = vi.spyOn(video, 'play').mockResolvedValue(undefined)
+  getStatus.mockReturnValue(6)
+  expect(video.paused).toBe(true)
+
+  await core.play()
+
+  expect(playVideo).toHaveBeenCalledOnce()
+  expect(play).not.toHaveBeenCalled()
 })

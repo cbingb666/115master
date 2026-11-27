@@ -303,19 +303,41 @@ export function useAvPlayerCore(ctx: PlayerContext) {
   const playerRef = shallowRef<AVPlayer | null>(null)
   /** 容器引用 */
   const containerRef = shallowRef<HTMLDivElement | null>(null)
-  const resizeStage = useDebounceFn(() => {
+  let stopStageListeners: (() => void) | undefined
+  let lastStageSize: {
+    canvas: HTMLCanvasElement
+    hostWindow: Window
+    width: number
+    height: number
+    dpr: number
+  } | undefined
+
+  function syncStageSize(forceInitialResize = false) {
     const player = playerRef.value
     const stage = containerRef.value
     const canvas = stage?.querySelector('canvas')
     if (!player || !stage || !canvas)
       return
+
     const { offsetWidth: width, offsetHeight: height } = stage
-    const dpr = window.devicePixelRatio
-    if (width > 0 && height > 0
-      && (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr))) {
-      player.resize(width, height)
+    if (width <= 0 || height <= 0)
+      return
+
+    const hostWindow = stage.ownerDocument.defaultView ?? window
+    const dpr = hostWindow.devicePixelRatio
+    const previous = lastStageSize
+    if (previous?.canvas === canvas && previous.hostWindow === hostWindow
+      && previous.width === width && previous.height === height && previous.dpr === dpr) {
+      return
     }
-  }, 30)
+
+    if (forceInitialResize || previous || canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr))
+      player.resize(width, height)
+    lastStageSize = { canvas, hostWindow, width, height, dpr }
+  }
+
+  const resizeStage = useDebounceFn(() => syncStageSize(), 30)
+  const syncRenderHostSize = () => syncStageSize(true)
   useResizeObserver(containerRef, resizeStage)
   /** 状态 */
   const state = usePlayerCoreState()
@@ -607,6 +629,32 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         containerRef.value = stage
         playerRef.value = player
 
+        function handleExternalPlayback(event: Event) {
+          if (player !== playerRef.value || !player.isMSE() || preparation?.player === player
+            || seekBatch || playPending || toggleBatch || audioRecoveryPauses.has(player)) {
+            return
+          }
+          const video = stage.querySelector('video')
+          if (!video || event.target !== video)
+            return
+
+          const status = player.getStatus()
+          if (event.type === 'pause' && video.paused && status === AVPlayerStatus.PLAYED)
+            void pausePlayer(player)?.catch(error => logger.error('同步 MSE 暂停失败', error))
+          else if (event.type === 'play' && !video.paused && status === AVPlayerStatus.PAUSED)
+            void playPlayer(player).catch(error => logger.error('同步 MSE 播放失败', error))
+        }
+
+        stopStageListeners?.()
+        stage.addEventListener('play', handleExternalPlayback, true)
+        stage.addEventListener('pause', handleExternalPlayback, true)
+        ctx.eventMitt.on(EVENTS.RENDER_HOST_CHANGE, syncRenderHostSize)
+        stopStageListeners = () => {
+          stage.removeEventListener('play', handleExternalPlayback, true)
+          stage.removeEventListener('pause', handleExternalPlayback, true)
+          ctx.eventMitt.off(EVENTS.RENDER_HOST_CHANGE, syncRenderHostSize)
+        }
+
         player.on(AVPlayerEvents.PROGRESS, (progress, data: unknown) => {
           if (player === playerRef.value && progress === AVPlayerProgress.LOAD_VIDEO_DECODER
             && data && typeof data === 'object' && 'id' in data && typeof data.id === 'number') {
@@ -811,6 +859,12 @@ export function useAvPlayerCore(ctx: PlayerContext) {
         await requestToggle(player, false)
         return
       }
+      /** Libmedia ignores play() in PLAYED even if adopting the video paused the element. */
+      const video = containerRef.value?.querySelector('video')
+      if (video?.paused && player.getStatus() === AVPlayerStatus.PLAYED && player.isMSE()) {
+        await video.play()
+        return
+      }
       await playPlayer(player)
     },
     pause: async () => {
@@ -936,6 +990,9 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       cancelLoad = undefined
       cancelSeeks()
       // 销毁事件监听
+      stopStageListeners?.()
+      stopStageListeners = undefined
+      lastStageSize = undefined
       offEvents()
       // 暂停收集播放统计数据
       pauseCollectStats()

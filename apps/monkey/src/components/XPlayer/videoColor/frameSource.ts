@@ -134,21 +134,27 @@ function resolveCapabilities(core: CoreSourceBinding, isVideo: boolean, isMacChr
   }
 }
 
+function getElementWindow(element: Element) {
+  return element.ownerDocument?.defaultView ?? globalThis
+}
+
+function toFrameClock(now: number, frameWindow: ReturnType<typeof getElementWindow> | undefined) {
+  // The beauty sampler compares timestamps across host changes on the app's clock.
+  return now + ((frameWindow?.performance.timeOrigin ?? performance.timeOrigin) - performance.timeOrigin)
+}
+
 function isVideoElement(element: HTMLVideoElement | HTMLCanvasElement): element is HTMLVideoElement {
-  return typeof HTMLVideoElement !== 'undefined'
-    ? element instanceof HTMLVideoElement
-    : element.tagName === 'VIDEO'
+  return element.tagName === 'VIDEO'
 }
 
 function isCanvasElement(element: HTMLVideoElement | HTMLCanvasElement): element is HTMLCanvasElement {
-  return typeof HTMLCanvasElement !== 'undefined'
-    ? element instanceof HTMLCanvasElement
-    : element.tagName === 'CANVAS'
+  return element.tagName === 'CANVAS'
 }
 
 function createVideoElementSource(
   coreType: PlayerCoreType,
   video: HTMLVideoElement,
+  events: MediaEventBus,
   capabilities: FrameSourceCapabilities,
 ): VideoFrameSource {
   function isReady() {
@@ -207,19 +213,26 @@ function createVideoElementSource(
   function subscribe(handlers: FrameSourceHandlers) {
     const abort = new AbortController()
     let unsubscribed = false
-    let rvfcId = 0
-    let rafId = 0
-    const useRvfc = typeof video.requestVideoFrameCallback === 'function'
+    let rvfcId: number | undefined
+    let rafId: number | undefined
+    let rafWindow: ReturnType<typeof getElementWindow> | undefined
+    let hostWindow = getElementWindow(video)
+
+    // Chromium can have a pending video frame callback in the opener's render loop.
+    /** Use the PiP window's animation loop until the video is back in the main document. */
+    const useRvfc = () => video.ownerDocument === document && typeof video.requestVideoFrameCallback === 'function'
 
     function stopRaf() {
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
+      if (rafId !== undefined)
+        rafWindow?.cancelAnimationFrame(rafId)
+      rafId = undefined
+      rafWindow = undefined
     }
 
-    function onRaf(now: number) {
-      rafId = 0
+    function onRaf(timestamp: number) {
+      const now = toFrameClock(timestamp, rafWindow)
+      rafId = undefined
+      rafWindow = undefined
       if (unsubscribed || video.paused || video.ended || video.seeking)
         return
       try {
@@ -229,19 +242,31 @@ function createVideoElementSource(
         })
       }
       finally {
-        if (!unsubscribed && !video.paused && !video.ended && !video.seeking)
-          rafId = requestAnimationFrame(onRaf)
+        ensureRaf()
       }
     }
 
     function ensureRaf() {
-      if (!useRvfc && !unsubscribed && !rafId && !video.paused && !video.ended && !video.seeking)
-        rafId = requestAnimationFrame(onRaf)
+      if (useRvfc() || unsubscribed || rafId !== undefined || isPaused() || video.seeking)
+        return
+      rafWindow = getElementWindow(video)
+      rafId = rafWindow.requestAnimationFrame(onRaf)
+    }
+
+    function stopVideoFrame() {
+      if (rvfcId !== undefined)
+        video.cancelVideoFrameCallback?.(rvfcId)
+      rvfcId = undefined
+    }
+
+    function ensureVideoFrame() {
+      if (!unsubscribed && rvfcId === undefined && useRvfc())
+        rvfcId = video.requestVideoFrameCallback(onVideoFrame)
     }
 
     function onVideoFrame(now: number, metadata: VideoFrameCallbackMetadata) {
-      rvfcId = 0
-      if (unsubscribed)
+      rvfcId = undefined
+      if (unsubscribed || !useRvfc())
         return
       try {
         handlers.onFrame({
@@ -251,8 +276,7 @@ function createVideoElementSource(
         })
       }
       finally {
-        if (!unsubscribed)
-          rvfcId = video.requestVideoFrameCallback(onVideoFrame)
+        ensureVideoFrame()
       }
     }
 
@@ -297,20 +321,30 @@ function createVideoElementSource(
       }, { signal: abort.signal })
     }
 
-    if (useRvfc)
-      rvfcId = video.requestVideoFrameCallback(onVideoFrame)
-    else
+    function onRenderHostChange() {
+      const nextWindow = getElementWindow(video)
+      if (nextWindow !== hostWindow) {
+        hostWindow = nextWindow
+        stopRaf()
+        stopVideoFrame()
+      }
+      if (isPaused())
+        handlers.onCurrentData()
+      ensureVideoFrame()
       ensureRaf()
+    }
+
+    events.on(EVENTS.RENDER_HOST_CHANGE, onRenderHostChange)
+    ensureVideoFrame()
+    ensureRaf()
 
     return () => {
       if (unsubscribed)
         return
       unsubscribed = true
       abort.abort()
-      if (rvfcId && typeof video.cancelVideoFrameCallback === 'function') {
-        video.cancelVideoFrameCallback(rvfcId)
-        rvfcId = 0
-      }
+      events.off(EVENTS.RENDER_HOST_CHANGE, onRenderHostChange)
+      stopVideoFrame()
       stopRaf()
     }
   }
@@ -444,7 +478,7 @@ function createCanvasElementSource(
     const clientHeight = canvas.clientHeight
     if (clientWidth <= 0 || clientHeight <= 0)
       return true
-    const dpr = globalThis.devicePixelRatio || 1
+    const dpr = getElementWindow(canvas).devicePixelRatio || 1
     return Math.abs(width - Math.round(clientWidth * dpr)) <= CANVAS_BACKING_MATCH_TOLERANCE_PX
       && Math.abs(height - Math.round(clientHeight * dpr)) <= CANVAS_BACKING_MATCH_TOLERANCE_PX
   }
@@ -479,7 +513,8 @@ function createCanvasElementSource(
 
   function subscribe(handlers: FrameSourceHandlers) {
     let unsubscribed = false
-    let rafId = 0
+    let rafId: number | undefined
+    let rafWindow: ReturnType<typeof getElementWindow> | undefined
     let trailingRemaining = 0
     let resizeWatchUntil = 0
     let observedBox: { width: number, height: number } | undefined
@@ -491,10 +526,10 @@ function createCanvasElementSource(
     }
 
     function stopRaf() {
-      if (rafId) {
-        cancelAnimationFrame(rafId)
-        rafId = 0
-      }
+      if (rafId !== undefined)
+        rafWindow?.cancelAnimationFrame(rafId)
+      rafId = undefined
+      rafWindow = undefined
     }
 
     function isWatchingResize(now: number): boolean {
@@ -527,8 +562,10 @@ function createCanvasElementSource(
       return 'resized'
     }
 
-    function onRaf(now: number) {
-      rafId = 0
+    function onRaf(timestamp: number) {
+      const now = toFrameClock(timestamp, rafWindow)
+      rafId = undefined
+      rafWindow = undefined
       if (unsubscribed)
         return
       const clockNow = performance.now()
@@ -557,14 +594,15 @@ function createCanvasElementSource(
         }
       }
       finally {
-        if (!unsubscribed && needsRaf(performance.now()))
-          rafId = requestAnimationFrame(onRaf)
+        ensureRaf()
       }
     }
 
     function ensureRaf() {
-      if (!unsubscribed && !rafId && needsRaf(performance.now()))
-        rafId = requestAnimationFrame(onRaf)
+      if (unsubscribed || rafId !== undefined || !needsRaf(performance.now()))
+        return
+      rafWindow = getElementWindow(canvas)
+      rafId = rafWindow.requestAnimationFrame(onRaf)
     }
 
     function scheduleTrailing(count = 2) {
@@ -608,6 +646,15 @@ function createCanvasElementSource(
       scheduleTrailing(2)
     }
 
+    const onRenderHostChange = () => {
+      if (rafWindow && rafWindow !== getElementWindow(canvas))
+        stopRaf()
+      if (isPaused())
+        onCurrentData()
+      else
+        ensureRaf()
+    }
+
     const onError = () => {
       seekPhase = 'idle'
       trailingRemaining = 0
@@ -627,6 +674,7 @@ function createCanvasElementSource(
       [EVENTS.CANPLAY, onCurrentData],
       [EVENTS.LOADED, onCurrentData],
       [EVENTS.ERROR, onError],
+      [EVENTS.RENDER_HOST_CHANGE, onRenderHostChange],
     ]
 
     for (const [event, listener] of bindings)
@@ -739,7 +787,7 @@ export function createVideoFrameSource(
     return undefined
 
   if (isVideoElement(element))
-    return createVideoElementSource(core.type, element, resolveCapabilities(core, true, isMacChromium))
+    return createVideoElementSource(core.type, element, events, resolveCapabilities(core, true, isMacChromium))
   if (isCanvasElement(element))
     return createCanvasElementSource(core, element, events, resolveCapabilities(core, false, isMacChromium))
   return undefined

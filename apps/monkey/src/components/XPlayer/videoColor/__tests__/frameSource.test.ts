@@ -31,8 +31,8 @@ function createFakeEventBus() {
   }
 }
 
-function createFakeRafQueue() {
-  let nextId = 1
+function createFakeRafQueue(host: Window = window, firstId = 1) {
+  let nextId = firstId
   const callbacks = new Map<number, FrameRequestCallback>()
   const raf = vi.fn((cb: FrameRequestCallback) => {
     const id = nextId++
@@ -42,8 +42,16 @@ function createFakeRafQueue() {
   const caf = vi.fn((id: number) => {
     callbacks.delete(id)
   })
-  vi.stubGlobal('requestAnimationFrame', raf)
-  vi.stubGlobal('cancelAnimationFrame', caf)
+  if (host === window) {
+    vi.stubGlobal('requestAnimationFrame', raf)
+    vi.stubGlobal('cancelAnimationFrame', caf)
+  }
+  else {
+    Object.defineProperties(host, {
+      requestAnimationFrame: { value: raf },
+      cancelAnimationFrame: { value: caf },
+    })
+  }
   return {
     raf,
     caf,
@@ -401,4 +409,103 @@ describe('createVideoFrameSource', () => {
 
     unsubscribe()
   })
+})
+
+it.each(['canvas', 'video'] as const)('把 %s 帧循环迁到新窗口，并在暂停时刷新当前画面', (tag) => {
+  const openerRaf = createFakeRafQueue()
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  try {
+    const pipWindow = iframe.contentWindow!
+    const pipRaf = createFakeRafQueue(pipWindow, 0)
+    Object.defineProperty(pipWindow.performance, 'timeOrigin', { value: performance.timeOrigin + 10_000 })
+    const { bus, emit } = createFakeEventBus()
+    const element = document.createElement(tag)
+    const core = { ...createBinding(PlayerCoreType.AvPlayer, element), paused: false }
+    if (element instanceof HTMLVideoElement) {
+      Object.defineProperty(element, 'paused', { get: () => core.paused })
+      Object.defineProperty(element, 'requestVideoFrameCallback', { value: undefined })
+    }
+    const { frames, handlers } = createHandlers()
+    const unsubscribe = createVideoFrameSource(core, bus, false)!.subscribe(handlers)
+    expect(openerRaf.pendingCount()).toBe(1)
+
+    pipWindow.document.body.append(element)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(openerRaf.caf).toHaveBeenCalledWith(1)
+    expect(openerRaf.pendingCount()).toBe(0)
+    expect(pipRaf.pendingCount()).toBe(1)
+
+    document.body.append(element)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(pipRaf.caf).toHaveBeenCalledWith(0)
+    expect(pipRaf.pendingCount()).toBe(0)
+    expect(openerRaf.pendingCount()).toBe(1)
+
+    pipWindow.document.body.append(element)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    openerRaf.flushNext()
+    expect(frames).toHaveLength(0)
+    pipRaf.flushNext()
+    expect(frames).toHaveLength(1)
+    expect(frames[0].now).toBe(10_016)
+    expect(pipRaf.pendingCount()).toBe(1)
+
+    core.paused = true
+    if (element instanceof HTMLVideoElement)
+      element.dispatchEvent(new Event('pause'))
+    else
+      emit(EVENTS.PAUSED)
+    document.adoptNode(element)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(handlers.onCurrentData).toHaveBeenCalledOnce()
+    expect(pipRaf.pendingCount()).toBe(0)
+    if (tag === 'canvas')
+      expect(openerRaf.pendingCount()).toBe(1)
+    unsubscribe()
+    expect(openerRaf.pendingCount()).toBe(0)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(handlers.onCurrentData).toHaveBeenCalledOnce()
+  }
+  finally {
+    iframe.remove()
+  }
+})
+
+it('使用小窗 rAF 绕过停在主窗口的原生帧回调，归还后恢复原生回调', () => {
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  try {
+    const pipWindow = iframe.contentWindow!
+    const pipRaf = createFakeRafQueue(pipWindow)
+    const { bus, emit } = createFakeEventBus()
+    const video = document.createElement('video')
+    const request = vi.fn(() => 3)
+    const cancel = vi.fn()
+    Object.defineProperties(video, {
+      paused: { value: false },
+      requestVideoFrameCallback: { value: request },
+      cancelVideoFrameCallback: { value: cancel },
+    })
+
+    const { frames, handlers } = createHandlers()
+    const unsubscribe = createVideoFrameSource(createBinding(PlayerCoreType.Hls, video), bus, false)!.subscribe(handlers)
+    expect(request).toHaveBeenCalledOnce()
+    pipWindow.document.body.append(video)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(3)
+    expect(request).toHaveBeenCalledOnce()
+    pipRaf.flushNext()
+    expect(frames).toHaveLength(1)
+    expect(pipRaf.pendingCount()).toBe(1)
+
+    document.adoptNode(video)
+    emit(EVENTS.RENDER_HOST_CHANGE)
+    expect(pipRaf.pendingCount()).toBe(0)
+    expect(request).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  }
+  finally {
+    iframe.remove()
+  }
 })
