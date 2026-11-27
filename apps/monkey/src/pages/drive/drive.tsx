@@ -1,7 +1,8 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
-import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
+import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -285,6 +286,24 @@ const Drive = defineComponent({
       items: () => items.value,
       active: () => store.active,
     })
+    const subtitleDrawerWide = useMediaQuery('(min-width: 64rem)')
+    const displayedSubtitlePreview = shallowRef<{ id: string, items: SubtitlePreviewItem[] }>()
+    watch(
+      [subtitlePreview.previewId, subtitlePreview.items],
+      ([id, list]) => {
+        if (id)
+          displayedSubtitlePreview.value = { id, items: list }
+      },
+      { immediate: true, flush: 'sync' },
+    )
+    watch(
+      () => store.active,
+      (active) => {
+        if (!active)
+          displayedSubtitlePreview.value = undefined
+      },
+      { flush: 'sync' },
+    )
 
     function openItem(item: Share.Entity.FilesItem) {
       return openFilesItem(item, {
@@ -1226,16 +1245,30 @@ const Drive = defineComponent({
               />
               {renderBottom()}
             </UploadDropzone>
-            {subtitlePreview.previewId.value && (
+            {store.active && (
               <Teleport to="body">
-                <div class="drive-subtitle-preview ui-z-sheet" data-app-subtitle-preview>
-                  <SubtitlePreview
-                    items={subtitlePreview.items.value}
-                    previewId={subtitlePreview.previewId.value}
-                    load={subtitlePreview.load}
-                    onClose={() => subtitlePreview.close()}
-                  />
-                </div>
+                <Drawer
+                  open={Boolean(subtitlePreview.previewId.value)}
+                  modal={false}
+                  label="字幕预览"
+                  placement={subtitleDrawerWide.value ? 'end' : 'bottom'}
+                  class="drive-subtitle-preview"
+                  data-app-subtitle-preview=""
+                  onUpdate:open={open => !open && subtitlePreview.close(Boolean(document.activeElement?.closest('[data-app-subtitle-preview]')))}
+                  onClosed={() => {
+                    if (!subtitlePreview.previewId.value)
+                      displayedSubtitlePreview.value = undefined
+                  }}
+                >
+                  {displayedSubtitlePreview.value && (
+                    <SubtitlePreview
+                      items={displayedSubtitlePreview.value.items}
+                      previewId={displayedSubtitlePreview.value.id}
+                      load={subtitlePreview.load}
+                      onClose={() => subtitlePreview.close()}
+                    />
+                  )}
+                </Drawer>
               </Teleport>
             )}
           </Main>

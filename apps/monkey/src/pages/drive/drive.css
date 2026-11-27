@@ -22,10 +22,7 @@
 }
 
 .drive-subtitle-preview {
-  position: fixed;
-  inset: auto 0 0;
-  height: min(70dvh, 40rem);
-  border-radius: 1rem 1rem 0 0;
+  --ui-drawer-size: min(70dvh, 40rem);
 }
 
 .drive-page[data-app-drive-subtitle] {
@@ -49,11 +46,7 @@
   }
 
   .drive-subtitle-preview {
-    --ui-drawer-header-top-offset: env(safe-area-inset-top);
-    inset: 0 0 0 auto;
-    width: var(--drive-subtitle-width);
-    height: auto;
-    border-radius: 0;
+    --ui-drawer-size: var(--drive-subtitle-width);
   }
 
   .drive-page[data-app-drive-subtitle] .drive-bottom-dock {

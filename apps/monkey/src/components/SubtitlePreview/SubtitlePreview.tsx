@@ -539,7 +539,7 @@ const SubtitlePreview = defineComponent({
 
     return () => (
       <aside
-        class="ui-surface-panel relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[inherit]"
+        class="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
         aria-label="字幕预览"
         onCompositionstartCapture={() => { composing = true }}
         onCompositionendCapture={() => { composing = false }}
