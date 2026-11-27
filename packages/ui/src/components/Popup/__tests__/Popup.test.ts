@@ -471,4 +471,143 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
     await vi.waitFor(() => expect(afterLeave).toHaveBeenCalledOnce())
     expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
   })
+
+  it('keeps the leaving position frozen when point resets to origin on close and repositions on reopen', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    const menu = ref<{ x: number, y: number } | null>({ x: 420, y: 260 })
+    const afterLeave = vi.fn()
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => h(Popup, {
+            'point': menu.value ?? { x: 0, y: 0 },
+            'open': menu.value !== null,
+            'gap': 0,
+            'aria-label': 'File actions',
+            'onUpdate:open': (value: boolean) => {
+              if (!value)
+                menu.value = null
+            },
+            'onAfterLeave': afterLeave,
+          }, {
+            default: () => h('div', 'Action list'),
+          }),
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+
+      await vi.waitFor(() => {
+        const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+        expect(positioner?.style.transform).toBe('translate(420px, 260px)')
+      })
+
+      const popup = container.querySelector<HTMLElement>('[data-ui-popup]')!
+      const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
+      popup.dispatchEvent(new Event('transitionend'))
+
+      menu.value = null
+      await nextTick()
+      await vi.waitFor(() => expect(popup.classList.contains('opacity-0')).toBe(true))
+
+      expect(positioner.classList.contains('pointer-events-none')).toBe(true)
+      expect(positioner.style.transform).toBe('translate(420px, 260px)')
+
+      popup.dispatchEvent(new Event('transitionend'))
+      await nextTick()
+      expect(afterLeave).toHaveBeenCalledOnce()
+      expect(container.querySelector('[data-ui-popup-positioner]')).toBeNull()
+
+      menu.value = { x: 180, y: 140 }
+      await vi.waitFor(() => {
+        const reopened = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+        expect(reopened?.style.transform).toBe('translate(180px, 140px)')
+      })
+    }
+    finally {
+      styleSpy.mockRestore()
+      widthSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+  })
+
+  it('keeps the leaving position and modal teleport target frozen when anchor clears and detaches on close', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+    const service = createService()
+    const overlay = ref<{ anchor: HTMLElement }>()
+    const showRow = ref(true)
+    const triggerRef = ref<HTMLButtonElement>()
+
+    try {
+      const app = createApp({
+        setup: () => () => h(PopupHost, null, {
+          default: () => h(ModalHost, { service }, {
+            default: () => h(Popup, {
+              'open': Boolean(overlay.value),
+              'anchor': overlay.value?.anchor,
+              'point': { x: 0, y: 0 },
+              'gap': overlay.value?.anchor ? 8 : 0,
+              'aria-label': 'Task actions',
+              'onUpdate:open': (value: boolean) => {
+                if (!value)
+                  overlay.value = undefined
+              },
+            }, {
+              default: () => h('div', 'Task menu'),
+            }),
+          }),
+        }),
+      })
+      apps.push(app)
+      app.mount(container)
+
+      service.open({
+        title: 'Tasks',
+        content: () => showRow.value
+          ? h('button', { ref: triggerRef, type: 'button' }, 'More')
+          : null,
+      })
+      await vi.waitFor(() => expect(triggerRef.value).toBeInstanceOf(HTMLButtonElement))
+
+      const dialog = container.querySelector<HTMLDialogElement>('dialog')!
+      const trigger = triggerRef.value!
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(320, 180, 32, 32))
+
+      overlay.value = { anchor: trigger }
+      await vi.waitFor(() => {
+        const positioner = dialog.querySelector<HTMLElement>('[data-ui-popup-positioner]')
+        expect(positioner?.style.transform).toBe('translate(320px, 220px)')
+      })
+
+      const popup = dialog.querySelector<HTMLElement>('[data-ui-popup]')!
+      const positioner = dialog.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
+      popup.dispatchEvent(new Event('transitionend'))
+
+      overlay.value = undefined
+      showRow.value = false
+      await nextTick()
+      await vi.waitFor(() => expect(popup.classList.contains('opacity-0')).toBe(true))
+
+      expect(dialog.contains(positioner)).toBe(true)
+      expect(positioner.style.transform).toBe('translate(320px, 220px)')
+
+      popup.dispatchEvent(new Event('transitionend'))
+      await nextTick()
+      expect(dialog.querySelector('[data-ui-popup-positioner]')).toBeNull()
+    }
+    finally {
+      styleSpy.mockRestore()
+      widthSpy.mockRestore()
+      heightSpy.mockRestore()
+    }
+  })
 })

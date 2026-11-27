@@ -182,21 +182,23 @@ export const Popup = defineComponent({
         return anchor.value
       if (!props.point)
         return undefined
+      const { x, y } = props.point
       return {
         contextElement: document.documentElement,
-        getBoundingClientRect: () => new DOMRect(props.point!.x, props.point!.y, 0, 0),
+        getBoundingClientRect: () => new DOMRect(x, y, 0, 0),
       }
     })
     const popup = shallowRef<HTMLElement>()
     const positioner = shallowRef<HTMLElement>()
     const phase = shallowRef<PopupPhase>(props.open ? 'open' : 'closed')
     const id = Symbol('ui-popup')
-    const target = computed(() => {
+    const liveTarget = computed(() => {
       if (props.to)
         return props.to
       return anchor.value?.closest<HTMLElement>('[data-ui-modal-root]') ?? host.target.value
     })
-    const middleware = computed(() => props.overlap
+    const target = shallowRef<PopupTarget | undefined>(liveTarget.value)
+    const liveMiddleware = computed(() => props.overlap
       ? [
           offset(({ rects, placement }) =>
             placement.startsWith('left') || placement.startsWith('right')
@@ -210,15 +212,27 @@ export const Popup = defineComponent({
           flip({ padding: 10 }),
           shift({ padding: 10 }),
         ])
-    const { floatingStyles, placement } = useFloating(reference, positioner, {
-      open: computed(() => phase.value !== 'closed'),
-      placement: computed(() => props.placement),
+    const activeReference = shallowRef<HTMLElement | VirtualElement | undefined>(
+      props.open ? reference.value : undefined,
+    )
+    const activePlacement = shallowRef<PopupPlacement>(props.placement)
+    const activeMiddleware = shallowRef(liveMiddleware.value)
+    const { floatingStyles, placement } = useFloating(activeReference, positioner, {
+      open: computed(() => phase.value === 'open'),
+      placement: activePlacement,
       strategy: 'fixed',
-      middleware,
+      middleware: activeMiddleware,
       whileElementsMounted: autoUpdate,
     })
     let mounted = false
     let leavingElement: Element | undefined
+
+    function finishLeave() {
+      leavingElement = undefined
+      phase.value = 'closed'
+      target.value = liveTarget.value
+      emit('afterLeave')
+    }
 
     function resolvePreviousFocus() {
       const active = document.activeElement
@@ -237,8 +251,7 @@ export const Popup = defineComponent({
       leavingElement = undefined
       if (phase.value !== 'leaving')
         return
-      phase.value = 'closed'
-      emit('afterLeave')
+      finishLeave()
     }
 
     function close(reason: PopupCloseReason) {
@@ -277,31 +290,35 @@ export const Popup = defineComponent({
         close('outside')
     }
 
+    watch([() => props.open, reference, () => props.placement, liveMiddleware], ([open, nextReference, nextPlacement, nextMiddleware]) => {
+      if (!open) {
+        activeReference.value = undefined
+        return
+      }
+      activeReference.value = nextReference
+      activePlacement.value = nextPlacement
+      activeMiddleware.value = nextMiddleware
+    })
+
     watch(() => props.open, (open) => {
       if (open) {
+        target.value = liveTarget.value
         phase.value = 'open'
         return
       }
       if (mounted && host.settle(id))
         emit('closed')
       if (phase.value === 'open') {
-        if (!target.value || !popup.value || reducedMotion.value) {
-          leavingElement = undefined
-          phase.value = 'closed'
-          emit('afterLeave')
-        }
-        else {
+        if (!target.value || !popup.value || reducedMotion.value)
+          finishLeave()
+        else
           phase.value = 'leaving'
-        }
       }
     })
 
     watch(reducedMotion, (reduced) => {
-      if (reduced && phase.value === 'leaving') {
-        leavingElement = undefined
-        phase.value = 'closed'
-        emit('afterLeave')
-      }
+      if (reduced && phase.value === 'leaving')
+        finishLeave()
     })
 
     watch(() => props.open, (open) => {
@@ -321,12 +338,13 @@ export const Popup = defineComponent({
       })
     }, { flush: 'post' })
 
-    watch(target, (value) => {
-      if (!value && phase.value === 'leaving') {
-        leavingElement = undefined
-        phase.value = 'closed'
-        emit('afterLeave')
+    watch(liveTarget, (value) => {
+      if (phase.value !== 'leaving') {
+        target.value = value
+        return
       }
+      if (!value || (target.value instanceof HTMLElement && !target.value.isConnected))
+        finishLeave()
     })
 
     onMounted(() => {
