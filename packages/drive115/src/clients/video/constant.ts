@@ -1,4 +1,5 @@
 export const TRANSCODE_BATCH_LIMIT = 50
+export const TRANSCODE_INSUFFICIENT_COINS_CODE = 101679
 
 export const QUALITY_NUM_MAP = {
   360: '360P',

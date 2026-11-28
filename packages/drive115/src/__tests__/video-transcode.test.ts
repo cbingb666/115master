@@ -94,3 +94,48 @@ describe('video transcode candidates', () => {
     await expect(video.getTranscodeCandidates({ pick_code: pickcode })).rejects.toMatchObject({ code: Core.Drive115ErrorCode.DecodeError })
   })
 })
+
+describe('classifyTranscodeSubmission', () => {
+  it('classifies ok, insufficient maple coins, and generic rejection', () => {
+    const { classifyTranscodeSubmission } = Api.VideoApi
+    const { TRANSCODE_INSUFFICIENT_COINS_CODE } = Api.VideoApi.CONSTANT
+
+    expect(classifyTranscodeSubmission({ state: true, code: 0, message: '' })).toEqual({ kind: 'ok' })
+    expect(classifyTranscodeSubmission({
+      state: false,
+      code: 0,
+      message: '',
+      msg_code: String(TRANSCODE_INSUFFICIENT_COINS_CODE),
+      msg: '枫币不足',
+    })).toEqual({
+      kind: 'insufficient-coins',
+      message: '枫币不足',
+    })
+    expect(classifyTranscodeSubmission({
+      state: false,
+      msg_code: '',
+      code: TRANSCODE_INSUFFICIENT_COINS_CODE,
+      message: '',
+    })).toEqual({
+      kind: 'insufficient-coins',
+      message: '枫币余额不足，请充值后重试',
+    })
+    expect(classifyTranscodeSubmission({
+      state: false,
+      msg_code: 0,
+      code: TRANSCODE_INSUFFICIENT_COINS_CODE,
+      message: '',
+    })).toEqual({
+      kind: 'insufficient-coins',
+      message: '枫币余额不足，请充值后重试',
+    })
+    expect(classifyTranscodeSubmission({ state: false, code: 1, message: '', msg: '需年费 VIP' })).toEqual({
+      kind: 'rejected',
+      message: '需年费 VIP',
+    })
+    expect(classifyTranscodeSubmission({ state: false, code: 1, message: '' })).toEqual({
+      kind: 'rejected',
+      message: '提交加速转码失败，请稍后重试',
+    })
+  })
+})

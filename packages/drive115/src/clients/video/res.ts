@@ -39,7 +39,7 @@ export type FilesVideo = ApiResponseBase<{
   /** 视频地址（demo） */
   video_url_demo: string
   /** 定义列表 */
-  definition_list: {
+  definition_list?: {
     [key: string]: string
   }
   /** 多轨道列表 */
