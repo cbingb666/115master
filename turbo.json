@@ -66,16 +66,6 @@
       "env": ["VITEST_STORYBOOK"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
-    "test:stories:ci": {
-      "dependsOn": ["^build"],
-      "env": ["VITEST_STORYBOOK"],
-      "inputs": ["$TURBO_DEFAULT$"]
-    },
-    "@115master/ui#test:stories:ci": {
-      "dependsOn": ["build"],
-      "env": ["VITEST_STORYBOOK"],
-      "inputs": ["$TURBO_DEFAULT$"]
-    },
     "test:watch": {
       "dependsOn": ["^build"],
       "cache": false,

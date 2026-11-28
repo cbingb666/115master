@@ -84,14 +84,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: --max-old-space-size=4096
-      TASK: ${{ github.event_name == 'workflow_dispatch' && 'test:stories' || 'test:stories:ci' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
         with:
           cache: ui
       - run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
-      - run: pnpm exec turbo run "$TASK" --filter=@115master/ui --concurrency=1
+      - run: pnpm exec turbo run test:stories --filter=@115master/ui --concurrency=1
 
   storybook-tests:
     name: Storybook Tests

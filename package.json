@@ -23,7 +23,6 @@
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",
     "test:stories": "turbo run test:stories",
-    "test:stories:ci": "turbo run test:stories:ci",
     "test:watch": "turbo run test:watch",
     "test:ui": "turbo run test:ui",
     "test:coverage": "turbo run test:coverage",
