@@ -149,7 +149,7 @@ export default defineComponent({
         >
           {{
             title: () => (
-              <p class={TASK_ITEM_TITLE_CLASS}>
+              <p dir="auto" title={task.title} class={TASK_ITEM_TITLE_CLASS}>
                 {task.title}
               </p>
             ),

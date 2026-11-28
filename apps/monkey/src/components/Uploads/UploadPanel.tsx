@@ -9,7 +9,7 @@ import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
-import { TASK_ITEM_ACTION_BUTTON_CLASS, TASK_ITEM_TITLE_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
+import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
@@ -502,7 +502,11 @@ const UploadPanel = defineComponent({
                     >
                       {{
                         title: () => task
-                          ? <h3 dir="auto" class={TASK_ITEM_TITLE_CLASS} title={task.name}>{task.name}</h3>
+                          ? (
+                              <h3 class="text-base-content min-w-0 flex-1 text-sm leading-5 font-medium">
+                                <FileName name={task.name} directory={task.directory} lines={2} />
+                              </h3>
+                            )
                           : (
                               <button
                                 type="button"
@@ -516,9 +520,7 @@ const UploadPanel = defineComponent({
                                   expanded.value[group.id] = !expanded.value[group.id]
                                 }}
                               >
-                                {group.sourceNames.length === 1
-                                  ? <FileName name={group.name} directory lines={2} title={false} />
-                                  : <span class="app-file-name-wrap line-clamp-2 min-w-0">{group.name}</span>}
+                                <FileName name={group.name} directory lines={2} title={false} />
                                 <Icon name={I.RIGHT} size="xs" class={['ui-text-muted mt-1 shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
                               </button>
                             ),
@@ -575,9 +577,9 @@ const UploadPanel = defineComponent({
                                 <div class="mt-3 flex flex-col gap-2">
                                   {permissions(group.items).map(source => (
                                     <div key={source.id} class="flex items-center justify-between gap-3">
-                                      <span class="app-file-name-wrap min-w-0 text-sm">
+                                      <span dir="auto" class="app-file-name-wrap min-w-0 text-sm">
                                         来源：
-                                        <bdi>{source.name}</bdi>
+                                        <bdi dir="auto">{source.name}</bdi>
                                       </span>
                                       <Button color="primary" variant="solid" size="sm" class="shrink-0 sm:rounded-lg" disabled={props.busy} aria-label={`继续上传 ${source.name}`} onClick={() => emit('authorize', group.id, source.id)}>继续</Button>
                                     </div>
@@ -616,9 +618,9 @@ const UploadPanel = defineComponent({
                             {task && (
                               <>
                                 {task.path !== task.name && (
-                                  <p class="ui-text-muted app-file-name-wrap mt-1.5 text-xs">
+                                  <p dir="auto" class="ui-text-muted app-file-name-wrap mt-1.5 text-xs">
                                     原路径：
-                                    <bdi>{task.path}</bdi>
+                                    <bdi dir="auto">{task.path}</bdi>
                                   </p>
                                 )}
                                 {task.status === 'needs-file' && <p class="text-warning mt-1.5 text-xs">{task.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
@@ -643,9 +645,9 @@ const UploadPanel = defineComponent({
                                         )}
                                       </div>
                                       {item.path !== item.name && (
-                                        <p class="text-base-content/55 app-file-name-wrap mt-0.5 text-xs">
+                                        <p dir="auto" class="text-base-content/55 app-file-name-wrap mt-0.5 text-xs">
                                           原路径：
-                                          <bdi>{item.path}</bdi>
+                                          <bdi dir="auto">{item.path}</bdi>
                                         </p>
                                       )}
                                       {itemTransfer && (

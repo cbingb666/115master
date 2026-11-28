@@ -135,11 +135,13 @@ const SiderContent = defineComponent({
         title: '删除快捷入口',
         keepPreviousVisible: true,
         content: () => (
-          <p>
-            确定删除快捷入口“
-            <bdi class="app-file-name-wrap">{name}</bdi>
-            ”吗？文件夹本身不会被删除。
-          </p>
+          <div class="max-h-32 overflow-y-auto">
+            <p>
+              确定删除快捷入口“
+              <bdi class="app-file-name-wrap">{name}</bdi>
+              ”吗？文件夹本身不会被删除。
+            </p>
+          </div>
         ),
         confirmText: '删除',
         confirmColor: 'error',
@@ -320,7 +322,7 @@ const SiderContent = defineComponent({
         </div>
         <div
           ref={viewport}
-          class="-mr-2 min-h-0 flex-1 overflow-y-auto overscroll-y-none pr-2 [--sider-mask-size:min(var(--sider-row-height),50%)] [--sider-row-height:2.75rem] [scrollbar-width:none] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
+          class="-mr-2 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-y-none pr-2 [--sider-mask-size:min(var(--sider-row-height),50%)] [--sider-row-height:2.75rem] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
           style={{ maskImage: mask.value }}
           data-ui-scrollbar-hidden=""
           role="region"

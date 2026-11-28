@@ -100,7 +100,7 @@ const FileBrowserLocations = defineComponent({
         >
           {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
           {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} size="sm" />}
-          <FileName class="max-w-28" name={value.label} directory title={false} />
+          <FileName class="max-w-28" name={value.label} directory truncate="end" title={false} />
         </button>
       )
     }

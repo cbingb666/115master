@@ -139,4 +139,22 @@ describe('useTagAction addTag background progress', () => {
     expect(task.state.message).toBe('标签服务异常')
     expect(task.state.retry).toBeTypeOf('function')
   })
+
+  it('多个超长文件名失败时压缩 Toast 摘要，仅保留前两项并标明总数', async () => {
+    mocks.setFileLabels.mockResolvedValue({ state: false, message: '服务忙' })
+
+    const action = useTagAction({ onApplied: mocks.onApplied })
+    const files = Array.from({ length: 5 }, (_, index) =>
+      item(`f-${index}`, `Super_Long_Episode_Title_2026_1080p_BluRay_x265_File_${index + 1}_60fps.mp4`))
+    await action.addTag(files, 'tag-1')
+
+    expect(mocks.toastError).toHaveBeenCalledTimes(1)
+    const message = mocks.toastError.mock.calls[0]![0] as string
+    expect(message).toContain('5 个文件打标签失败：')
+    expect(message).toContain('等 5 个文件')
+    expect(message).toContain('…')
+    expect(message).not.toContain('File_3')
+    expect(message).not.toContain('File_5')
+    expect(message.length).toBeLessThan(120)
+  })
 })

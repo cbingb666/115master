@@ -7,6 +7,7 @@ import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } fr
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
+import FileName from '@/components/FileName'
 import { FILTER_OPTIONS } from '@/components/FileSortSelector/config'
 import { ALL_FILES_LABEL } from '@/constants'
 import { usePathNav } from '@/hooks/useDriveNav'
@@ -594,8 +595,8 @@ const SearchPalette = defineComponent({
                   }}
                 >
                   <Icon aria-hidden="true" name={option.icon ?? I.FILTER} size="sm" class="ui-text-muted shrink-0" />
-                  <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                  {option.detail && <span class="ui-text-muted max-w-[45%] truncate text-xs">{option.detail}</span>}
+                  <span dir="auto" title={option.label} class="min-w-0 flex-1 truncate">{option.label}</span>
+                  {option.detail && <span dir="auto" title={option.detail} class="ui-text-muted max-w-[45%] truncate text-xs">{option.detail}</span>}
                   {option.history && (
                     <Button
                       variant="ghost"
@@ -650,7 +651,7 @@ const SearchPalette = defineComponent({
               }}
             >
               <span class="ui-text-muted shrink-0">范围：</span>
-              <span class="truncate">{scope.value}</span>
+              <FileName name={scope.value} directory truncate="end" title={false} />
             </Button>
             {showFooterHint.value && (
               <span id={`${id}-hint`} class="ui-text-muted flex items-center gap-5 text-xs">

@@ -12,6 +12,7 @@ import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useTagStore } from '@/store/tagList'
 import { drive115 } from '@/utils/drive115Instance'
+import { formatFileNameListSummary } from '@/utils/fileName'
 import { getFilesItemId } from '@/utils/filesItem'
 import { intersectTagIds, resolveFileTagChanges } from '@/utils/fileTag'
 
@@ -96,7 +97,7 @@ export function useTagAction(options: TagActionOptions = {}) {
   function reportBatch(failedIds: string[], nameById: Map<string, string>) {
     if (failedIds.length === 0)
       return
-    const names = failedIds.map(id => nameById.get(id) ?? id).join('、')
+    const names = formatFileNameListSummary(failedIds.map(id => nameById.get(id) ?? id))
     toast.error(`${failedIds.length} 个文件打标签失败：${names}`)
   }
 

@@ -290,7 +290,7 @@ const ExtractContent = defineComponent({
                           {String(itemIcon).startsWith('https://') ? <img src={String(itemIcon)} draggable={false} alt="" class={['object-contain drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} /> : <Icon name={(file.file_category === 0 ? I.FILE_FOLDER : I.FILE_IMAGE)} size="custom" class={['text-primary/80 drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} />}
                         </span>
                         <span class={['flex min-w-0 flex-1 gap-2', view.value === 'card' ? 'w-full flex-col p-3' : 'flex-col justify-center gap-0.5 sm:flex-row sm:items-center sm:gap-4']}>
-                          <FileName name={file.file_name} directory={file.file_category === 0} lines={view.value === 'card' ? 4 : 1} class={['min-w-0 flex-1 text-sm', view.value === 'card' && 'font-medium']} />
+                          <FileName name={file.file_name} directory={file.file_category === 0} lines={view.value === 'card' ? 4 : 1} title={false} class={['min-w-0 flex-1 text-sm', view.value === 'card' && 'font-medium']} />
                           <span class={['text-base-content/70 shrink-0 text-xs', view.value === 'list' ? 'sm:w-20 sm:text-right' : '']}>{file.file_category === 0 ? '文件夹' : format.fileSize(file.size)}</span>
                         </span>
                       </a>

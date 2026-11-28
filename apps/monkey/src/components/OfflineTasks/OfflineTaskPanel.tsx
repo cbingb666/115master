@@ -7,7 +7,7 @@ import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
-import { TASK_ITEM_ACTION_BUTTON_CLASS, TASK_ITEM_TITLE_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
+import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
 import { PAGINATION_LABELS } from '@/constants'
@@ -237,11 +237,13 @@ const OfflineTaskPanel = defineComponent({
           title: '移除离线任务',
           keepPreviousVisible: true,
           content: () => [
-            <p>
-              确定移除“
-              <bdi class="app-file-name-wrap">{task.name}</bdi>
-              ”吗？
-            </p>,
+            <div class="max-h-32 overflow-y-auto">
+              <p>
+                确定移除“
+                <bdi class="app-file-name-wrap">{task.name}</bdi>
+                ”吗？
+              </p>
+            </div>,
             h('p', { class: 'ui-text-muted mt-2 text-sm' }, '只移除这条任务记录，已保存到网盘的文件会保留。'),
             task.move !== 1 && h('p', { class: 'text-warning mt-2 text-sm' }, '尚未转存的文件可能无法保存到网盘。'),
           ],
@@ -304,7 +306,9 @@ const OfflineTaskPanel = defineComponent({
         >
           {{
             title: () => (
-              <h3 dir="auto" class={TASK_ITEM_TITLE_CLASS} title={task.name}>{task.name}</h3>
+              <h3 class="text-base-content min-w-0 flex-1 text-sm leading-5 font-medium">
+                <FileName name={task.name} lines={2} />
+              </h3>
             ),
             actions: () => (
               <Button

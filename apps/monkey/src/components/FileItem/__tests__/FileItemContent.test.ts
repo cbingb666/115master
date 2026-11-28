@@ -59,6 +59,21 @@ describe('fileItemContent search names', () => {
     expect([...name.querySelectorAll('mark')].map(mark => mark.textContent).join('')).toBe('旅行.mp4')
   })
 
+  it('搜索列表命中中段关键词时使用居中命中窗口，搜索卡片使用两行省略', () => {
+    const longName = 'Series.S01E01.1080p.BluRay.x264-GROUP.mkv'
+    const listRoot = render({ fc: 1, n: longName } as Share.Entity.FilesItem, true, 'BluRay', 'list')
+    const listName = listRoot.querySelector<HTMLElement>(`[title="${longName}"]`)!
+    expect(listName.textContent).toBe(longName)
+    expect(listName.querySelector('mark')?.textContent).toBe('BluRay')
+    expect(listName.querySelector('bdi.app-file-name-tail')?.textContent).toBe('GROUP.mkv')
+
+    const cardRoot = render({ fc: 1, n: longName } as Share.Entity.FilesItem, true, 'BluRay', 'card')
+    const cardName = cardRoot.querySelector<HTMLElement>(`[title="${longName}"]`)!
+    expect(cardName.className).toContain('line-clamp-2')
+    expect(cardName.textContent).toBe(longName)
+    expect(cardName.querySelector('mark')?.textContent).toBe('BluRay')
+  })
+
   it('条目只显示日期时间，悬停和无障碍说明保留创建时间含义', () => {
     const data = { fc: 1, n: '旅行.mp4', t: '2024-01-02 03:04' } as Share.Entity.FilesItem
     for (const search of [false, true]) {

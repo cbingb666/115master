@@ -96,6 +96,17 @@ const FileItemContent = defineComponent({
       /** ns 是服务端展示 HTML；只保留文字和命中范围，不沿用标签样式或属性。 */
       return parseHtmlSegments(ns)
     })
+    const firstMatchRange = computed(() => {
+      if (!props.search)
+        return null
+      let offset = 0
+      for (const part of name.value) {
+        if (part.matched && part.text.length > 0)
+          return { start: offset, end: offset + part.text.length }
+        offset += part.text.length
+      }
+      return null
+    })
     const isStarred = computed(() =>
       props.data.m === 1 || props.data.m === '1',
     )
@@ -162,7 +173,8 @@ const FileItemContent = defineComponent({
         <FileName
           name={props.data.n || name.value.map(part => part.text).join('')}
           directory={props.data.fc !== 1}
-          lines={!props.search && props.viewType === 'card' ? 4 : 1}
+          lines={props.viewType === 'card' ? (props.search ? 2 : 4) : 1}
+          matchRange={firstMatchRange.value}
           class={['text-base-content text-sm', props.search ? 'file-search-name font-medium' : props.viewType === 'card' && 'font-medium']}
         >
           {({ start, end }: FileNamePart) => highlight(portion(name.value, start, end))}
