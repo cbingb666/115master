@@ -336,6 +336,7 @@ const FileListViewport = defineComponent({
     }
 
     onMounted(() => void reset().then(checkMore))
+    const scrollElement = computed(() => props.getScrollElement?.())
     useResizeObserver(container, (entries) => {
       if (!props.active)
         return
@@ -343,6 +344,7 @@ const FileListViewport = defineComponent({
       if (nextWidth !== undefined)
         setWidth(nextWidth)
     })
+    useResizeObserver(scrollElement, updateMargin)
     useResizeObserver(track, updateMargin)
     useEventListener(window, 'resize', updateMargin)
     const handleScroll = useThrottleFn(() => {

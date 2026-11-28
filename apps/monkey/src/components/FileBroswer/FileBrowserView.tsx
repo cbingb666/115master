@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle } from '@115master/ui'
-import type { PropType, Ref } from 'vue'
+import type { ComponentPublicInstance, PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
@@ -46,6 +46,7 @@ import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
 import { useDriveList } from '@/hooks/useDriveList'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
@@ -121,8 +122,13 @@ const FileBrowserView = defineComponent({
     const nav = props.nav
     const keywordInput = ref(props.keyword?.value ?? '')
     const keyword = ref(props.keyword?.value ?? '')
+    const headerRef = shallowRef<ComponentPublicInstance>()
     const scrollRef = ref<HTMLDivElement>()
     const getScrollElement = () => scrollRef.value
+    const headerHeight = useFixedHeaderHeight(headerRef, () => props.active)
+    const scrollStyle = computed(() => headerHeight.value === undefined
+      ? undefined
+      : { '--file-browser-header-height': `${headerHeight.value}px` })
     const viewType = useActivePreference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_file_browser_view_type', 'list'), () => props.active)
     const menus = shallowRef(0)
     const sheets = new Set<ReturnType<typeof modal.open>>()
@@ -388,7 +394,7 @@ const FileBrowserView = defineComponent({
             <DrawerHeader>
               <DrawerTitle>选择位置</DrawerTitle>
             </DrawerHeader>
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none">
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
                 groups={props.locations.groups.value}
@@ -592,7 +598,7 @@ const FileBrowserView = defineComponent({
               {props.title}
             </h2>
             <FileBrowserLocations
-              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto overscroll-y-none']}
+              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto overscroll-y-contain']}
               activeCid={keyword.value ? '' : nav.cid.value}
               groups={props.locations.groups.value}
               avatars={avatars.value}
@@ -602,15 +608,8 @@ const FileBrowserView = defineComponent({
             />
           </aside>
         )}
-        <div
-          ref={scrollRef}
-          class={[
-            ...scrollbar('md', 'native'),
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-none',
-          ]}
-          data-file-browser-scroll
-        >
-          <DialogHeader class="file-browser__header">
+        <div class="file-browser__main relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <DialogHeader ref={headerRef} class="file-browser__header">
             <div class="relative flex min-h-15 items-center" data-file-browser-header-row>
               {isMobile.value && (
                 <h2
@@ -744,12 +743,21 @@ const FileBrowserView = defineComponent({
 
             {isMobile.value && trail()}
           </DialogHeader>
-          <FileList
-            active={props.active}
-            items={explorer.items.value}
-            getScrollElement={getScrollElement}
-            viewType={viewType.value}
-            class="
+          <div
+            ref={scrollRef}
+            class={[
+              ...scrollbar('md', 'native'),
+              'file-browser__scroll relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain',
+            ]}
+            style={scrollStyle.value}
+            data-file-browser-scroll
+          >
+            <FileList
+              active={props.active}
+              items={explorer.items.value}
+              getScrollElement={getScrollElement}
+              viewType={viewType.value}
+              class="
               file-browser__list
               min-w-0
               data-[view-type=card]:gap-3!
@@ -760,79 +768,80 @@ const FileBrowserView = defineComponent({
               [&>[role=list]]:pb-48
               lg:[&>[role=list]]:pb-36
             "
-            loading={explorer.loading.value}
-            infinite={!paginated.value}
-            hasMore={explorer.hasMore.value}
-            loadingMore={explorer.loadingMore.value}
-            loadMoreError={explorer.moreError.value}
-            onLoadMore={explorer.loadMore}
-            error={explorer.error.value ?? null}
-            empty={!explorer.loading.value && explorer.items.value.length === 0}
-          >
-            {{
-              error: ({ error }: { error: Error | string }) => (
-                <StatusFeedback
-                  status="error"
-                  layout="page"
-                  message="暂时无法加载文件，请稍后重试"
-                  retryLabel="重试"
-                  retryDisabled={!props.active || explorer.loading.value || explorer.refreshing.value}
-                  retryLoading={explorer.loading.value || explorer.refreshing.value}
-                  onRetry={() => {
-                    if (props.active)
-                      void explorer.refresh()
-                  }}
-                  detailLabel="技术详情"
-                  onDetail={() => modal.alert({
-                    title: '错误详情',
-                    content: formatError(error),
-                    keepPreviousVisible: true,
-                  })}
-                />
-              ),
-              item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
-                <FileItem
-                  class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
-                  aria-disabled={disabledFile(item) || undefined}
-                  aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
-                  key={getFilesItemId(item)}
-                  data={item}
-                  keyword={keyword.value}
-                  index={index}
-                  setsize={explorer.items.value.length}
-                  pathSelect={true}
-                  disabled={disabledFile(item)}
-                  viewType={viewType.value}
-                  cid={source.cid.value}
-                  order={explorer.order.value}
-                  asc={explorer.asc.value}
-                  onClick={() => handleClickItem(item)}
-                  onRename={!props.onPickFile ? handleRename : undefined}
-                  onContextmenu={(e: MouseEvent) => {
-                    if (!disabledFile(item))
-                      handleContextmenu(item, e)
-                  }}
-                  menuOpen={contextmenuShow.value && contextmenuItem.value === item}
-                  onMore={disabledFile(item) ? undefined : position => openMenu(item, position)}
-                >
-                  {{
-                    thumbnail: (thumbnailProps: ThumbnailProps) => (
-                      <FileItemThumbnail {...thumbnailProps} />
-                    ),
-                  }}
-                </FileItem>
-              ),
-              overlay: () => (
-                <ActionMenu
-                  aria-label="文件操作"
-                  groups={contextmenuActions.value}
-                  open={contextmenuShow.value}
-                  position={contextmenuPosition.value}
-                  onUpdate:open={open => contextmenuShow.value = open}
-                />
-              ),
-            }}
-          </FileList>
+              loading={explorer.loading.value}
+              infinite={!paginated.value}
+              hasMore={explorer.hasMore.value}
+              loadingMore={explorer.loadingMore.value}
+              loadMoreError={explorer.moreError.value}
+              onLoadMore={explorer.loadMore}
+              error={explorer.error.value ?? null}
+              empty={!explorer.loading.value && explorer.items.value.length === 0}
+            >
+              {{
+                error: ({ error }: { error: Error | string }) => (
+                  <StatusFeedback
+                    status="error"
+                    layout="page"
+                    message="暂时无法加载文件，请稍后重试"
+                    retryLabel="重试"
+                    retryDisabled={!props.active || explorer.loading.value || explorer.refreshing.value}
+                    retryLoading={explorer.loading.value || explorer.refreshing.value}
+                    onRetry={() => {
+                      if (props.active)
+                        void explorer.refresh()
+                    }}
+                    detailLabel="技术详情"
+                    onDetail={() => modal.alert({
+                      title: '错误详情',
+                      content: formatError(error),
+                      keepPreviousVisible: true,
+                    })}
+                  />
+                ),
+                item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
+                  <FileItem
+                    class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
+                    aria-disabled={disabledFile(item) || undefined}
+                    aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
+                    key={getFilesItemId(item)}
+                    data={item}
+                    keyword={keyword.value}
+                    index={index}
+                    setsize={explorer.items.value.length}
+                    pathSelect={true}
+                    disabled={disabledFile(item)}
+                    viewType={viewType.value}
+                    cid={source.cid.value}
+                    order={explorer.order.value}
+                    asc={explorer.asc.value}
+                    onClick={() => handleClickItem(item)}
+                    onRename={!props.onPickFile ? handleRename : undefined}
+                    onContextmenu={(e: MouseEvent) => {
+                      if (!disabledFile(item))
+                        handleContextmenu(item, e)
+                    }}
+                    menuOpen={contextmenuShow.value && contextmenuItem.value === item}
+                    onMore={disabledFile(item) ? undefined : position => openMenu(item, position)}
+                  >
+                    {{
+                      thumbnail: (thumbnailProps: ThumbnailProps) => (
+                        <FileItemThumbnail {...thumbnailProps} />
+                      ),
+                    }}
+                  </FileItem>
+                ),
+                overlay: () => (
+                  <ActionMenu
+                    aria-label="文件操作"
+                    groups={contextmenuActions.value}
+                    open={contextmenuShow.value}
+                    position={contextmenuPosition.value}
+                    onUpdate:open={open => contextmenuShow.value = open}
+                  />
+                ),
+              }}
+            </FileList>
+          </div>
         </div>
       </div>
     )

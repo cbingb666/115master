@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
 import type { DriveEntry } from './driveHistory'
 import type { DriveStore } from '@/store/driveList'
-import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, ref, shallowReactive, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, shallowReactive, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { appLogger } from '@/utils/logger'
@@ -19,7 +19,6 @@ const Visit = defineComponent({
   },
   setup(props) {
     const store = createDriveSession(props.entry, useRouter())
-    const scroll = ref<HTMLElement>()
     provide(driveStoreKey, store)
     props.register(props.entry.id, store)
     onScopeDispose(() => props.register(props.entry.id))
@@ -30,14 +29,13 @@ const Visit = defineComponent({
     return () => (
       <div class="absolute inset-0" style={{ contentVisibility: props.entry.active.value ? 'visible' : 'hidden' }}>
         <div
-          ref={scroll}
           data-app-drive-entry={props.entry.id}
           data-app-drive-active={props.entry.active.value ? 'true' : 'false'}
           aria-hidden={!props.entry.active.value || undefined}
           inert={!props.entry.active.value}
-          class={['absolute inset-0 overflow-y-auto overscroll-y-none transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
+          class={['absolute inset-0 overflow-hidden transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
         >
-          <Drive getScrollElement={() => scroll.value} />
+          <Drive />
         </div>
       </div>
     )

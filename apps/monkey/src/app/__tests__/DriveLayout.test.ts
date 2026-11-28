@@ -333,7 +333,8 @@ it('从子目录后退时直接显示原列表节点和滚动位置，不重新�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('原目录'))
   const item = root.querySelector('[role="listitem"]')!
-  const scroll = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const view = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const scroll = view.querySelector<HTMLElement>('[data-app-drive-scroll]')!
   scroll.scrollTop = 120
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.textContent).toContain('子目录'))
@@ -342,7 +343,8 @@ it('从子目录后退时直接显示原列表节点和滚动位置，不重新�
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
   await nextTick()
   expect(root.querySelector('[role="listitem"]')).toBe(item)
-  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(scroll)
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(view)
+  expect(view.querySelector('[data-app-drive-scroll]')).toBe(scroll)
   expect(scroll.scrollTop).toBe(120)
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
@@ -396,8 +398,9 @@ it('子目录文件提到上级后，后退直接显示已更新的父目录并�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
   const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const scroll = parent.querySelector<HTMLElement>('[data-app-drive-scroll]')!
   const item = parent.querySelector('[role="listitem"]')!
-  parent.scrollTop = 120
+  scroll.scrollTop = 120
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
   const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
@@ -415,7 +418,7 @@ it('子目录文件提到上级后，后退直接显示已更新的父目录并�
   await nextTick()
   expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
   expect(parent.querySelector('[role="listitem"]')).toBe(item)
-  expect(parent.scrollTop).toBe(120)
+  expect(scroll.scrollTop).toBe(120)
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
   expect(parent.textContent).toContain('待移动.txt')
 })
@@ -442,8 +445,9 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
   const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const scroll = parent.querySelector<HTMLElement>('[data-app-drive-scroll]')!
   const item = parent.querySelector('[role="listitem"]')!
-  parent.scrollTop = 120
+  scroll.scrollTop = 120
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
   const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
@@ -463,7 +467,7 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   await nextTick()
   expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
   expect(parent.querySelector('[role="listitem"]')).toBe(item)
-  expect(parent.scrollTop).toBe(120)
+  expect(scroll.scrollTop).toBe(120)
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
 
@@ -718,8 +722,9 @@ it('通过移动对话框选择父目录后，后退直接显示移动结果并�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('子目录'))
   const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const scroll = parent.querySelector<HTMLElement>('[data-app-drive-scroll]')!
   const item = parent.querySelector('[role="listitem"]')!
-  parent.scrollTop = 120
+  scroll.scrollTop = 120
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
   const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
@@ -747,7 +752,7 @@ it('通过移动对话框选择父目录后，后退直接显示移动结果并�
   await nextTick()
   expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
   expect(parent.querySelector('[role="listitem"]')).toBe(item)
-  expect(parent.scrollTop).toBe(120)
+  expect(scroll.scrollTop).toBe(120)
   expect(parent.textContent).toContain('待移动.txt')
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
@@ -784,8 +789,9 @@ it('提到上级并删除原目录后，原父目录历史移除已删除目录�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelectorAll('[role="listitem"]')).toHaveLength(2))
   const parent = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const scroll = parent.querySelector<HTMLElement>('[data-app-drive-scroll]')!
   const item = [...parent.querySelectorAll('[role="listitem"]')].find(item => item.textContent?.includes('兄弟目录'))!
-  parent.scrollTop = 120
+  scroll.scrollTop = 120
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('待移动.txt'))
   const menu = await contextmenu(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')!, '文件操作')
@@ -807,7 +813,7 @@ it('提到上级并删除原目录后，原父目录历史移除已删除目录�
   await nextTick()
   expect(root.querySelector('[data-app-drive-active="true"]')).toBe(parent)
   expect(parent.querySelector('[role="listitem"]')).toBe(item)
-  expect(parent.scrollTop).toBe(120)
+  expect(scroll.scrollTop).toBe(120)
   expect(parent.textContent).toContain('待移动.txt')
   expect(parent.textContent).not.toContain('原子目录')
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
@@ -1415,4 +1421,47 @@ it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置�
     expect(checkbox?.checked).toBe(true)
     expect(checkbox?.closest('label')?.textContent).toContain('待整理')
   })
+})
+
+it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动容器之外', async () => {
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [{ fc: 0, cid: '42', pid: '0', n: '示例目录', s: 0, t: 0 }],
+    count: 1,
+    path: [{ cid: '0', name: '根目录' }],
+  })
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('示例目录'))
+
+  const driveVisit = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const driveHeader = driveVisit.querySelector<HTMLElement>('[data-ui-header]')!
+  const driveScroll = driveVisit.querySelector<HTMLElement>('[data-app-drive-scroll]')!
+  expect(driveVisit.classList.contains('overflow-hidden')).toBe(true)
+  expect(driveScroll.classList.contains('overscroll-y-contain')).toBe(true)
+  expect(driveScroll.classList.contains('overscroll-y-none')).toBe(false)
+  expect(driveScroll.contains(driveHeader)).toBe(false)
+  expect(driveScroll.contains(driveVisit.querySelector('[role="listitem"]'))).toBe(true)
+
+  const menu = await contextmenu(driveVisit.querySelector('[role="listitem"]')!, '文件操作')
+  menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="move"]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-file-browser-scroll] [role="listitem"]')).not.toBeNull())
+
+  const browserView = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const browserHeader = browserView.querySelector<HTMLElement>('[data-ui-dialog-header]')!
+  const browserScroll = browserView.querySelector<HTMLElement>('[data-file-browser-scroll]')!
+  const browserLocations = browserView.querySelector<HTMLElement>('aside [class*="overflow-y-auto"]')!
+  const dialog = browserView.closest('dialog')!
+  try {
+    expect(browserScroll.classList.contains('overscroll-y-contain')).toBe(true)
+    expect(browserScroll.classList.contains('overscroll-y-none')).toBe(false)
+    expect(browserScroll.contains(browserHeader)).toBe(false)
+    expect(browserScroll.contains(browserView.querySelector('[role="listitem"]'))).toBe(true)
+    expect(browserLocations.classList.contains('overscroll-y-contain')).toBe(true)
+    expect(browserLocations.classList.contains('overscroll-y-none')).toBe(false)
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(document.body.contains(browserView)).toBe(false))
+  }
 })

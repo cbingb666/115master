@@ -1,6 +1,5 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
-import type { PropType } from 'vue'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
@@ -41,6 +40,7 @@ import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
+import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
@@ -61,13 +61,7 @@ const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'improve',
 
 const Drive = defineComponent({
   name: 'Drive',
-  props: {
-    getScrollElement: {
-      type: Function as PropType<() => HTMLElement | undefined>,
-      default: undefined,
-    },
-  },
-  setup: (props) => {
+  setup: () => {
     const router = useRouter()
     const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
@@ -279,8 +273,14 @@ const Drive = defineComponent({
       })
     }
 
-    const mainRef = ref<{ el: HTMLElement | undefined } | null>(null)
+    const headerRef = shallowRef<HTMLElement>()
+    const scrollRef = shallowRef<HTMLDivElement>()
+    const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
+    const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
+    const scrollStyle = computed(() => headerHeight.value === undefined
+      ? undefined
+      : { '--drive-header-height': `${headerHeight.value}px` })
 
     const { preview } = useFilePreview({
       get listData() { return items.value },
@@ -336,7 +336,7 @@ const Drive = defineComponent({
       batch: store.selection.batch,
       onActivate: openItem,
       onDragMove: handleDragMove,
-      container: () => store.active ? mainRef.value?.el : undefined,
+      container: () => store.active ? contentRef.value : undefined,
       queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
     })
     leaveSelectMode = exitSelectMode
@@ -1105,7 +1105,7 @@ const Drive = defineComponent({
           ref={listRef}
           class={searchRecovery ? undefined : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
-          getScrollElement={props.getScrollElement}
+          getScrollElement={() => scrollRef.value}
           items={items.value}
           viewType={viewType.value}
           loading={store.loading}
@@ -1221,13 +1221,28 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <Main ref={mainRef} class="drive-page relative flex min-h-dvh flex-col" data-app-drive-subtitle={subtitlePreview.previewId.value ? '' : undefined}>
+          <Main class="drive-page drive-page--split relative flex h-full flex-col" data-app-drive-subtitle={subtitlePreview.previewId.value ? '' : undefined}>
             <UploadDropzone
-              class="flex min-h-dvh flex-col"
+              class="relative flex min-h-0 flex-1 flex-col"
               prompt="松开上传"
               onFiles={dropFiles}
             >
-              {renderHeader(store.active && active)}
+              <div ref={headerRef} class="drive-page__header">
+                {renderHeader(store.active && active)}
+              </div>
+              <div
+                ref={scrollRef}
+                data-app-drive-scroll=""
+                class="drive-page__scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
+                style={scrollStyle.value}
+              >
+                <div ref={contentRef} class="drive-page__body relative flex min-h-full flex-col">
+                  {renderFilters()}
+                  <section class="flex flex-1 flex-col" aria-label="文件内容" aria-busy={store.loading || store.refreshing} onContextmenu={handleBlankContextmenu}>
+                    {renderList(store.active && active)}
+                  </section>
+                </div>
+              </div>
               {renderMoreDialog()}
               <ActionMenu
                 aria-label="文件操作"
@@ -1236,10 +1251,6 @@ const Drive = defineComponent({
                 position={pathMenuPosition.value}
                 onUpdate:open={open => pathMenuShow.value = open}
               />
-              {renderFilters()}
-              <section class="flex flex-1 flex-col" aria-label="文件内容" aria-busy={store.loading || store.refreshing} onContextmenu={handleBlankContextmenu}>
-                {renderList(store.active && active)}
-              </section>
               <ActionMenu
                 aria-label="目录操作"
                 groups={blankActions}

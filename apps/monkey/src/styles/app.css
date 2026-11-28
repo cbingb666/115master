@@ -298,6 +298,21 @@
     overflow: hidden;
   }
 
+  .ui-dialog--immersive .ui-dialog__immersive-header.file-browser__header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+  }
+
+  .file-browser__main > .file-browser__scroll {
+    --file-browser-header-height: calc(3.75rem + var(--ui-dialog-handle-size, 0px));
+    --ui-scrollbar-track-inset-start: max(0.5rem, var(--file-browser-header-height));
+
+    padding-top: var(--file-browser-header-height);
+    scroll-padding-top: var(--file-browser-header-height);
+  }
+
   @media (width >= 40rem) {
     .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
       left: 13.5rem;

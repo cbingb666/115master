@@ -29,6 +29,14 @@
   padding-bottom: min(70dvh, 40rem);
 }
 
+.drive-page--split[data-app-drive-subtitle] {
+  padding-bottom: 0;
+}
+
+.drive-page--split[data-app-drive-subtitle] .drive-page__body {
+  padding-bottom: min(70dvh, 40rem);
+}
+
 .drive-page[data-app-drive-subtitle] .drive-bottom-dock {
   bottom: calc(min(70dvh, 40rem) + var(--drive-bottom-gap));
 }
@@ -45,6 +53,10 @@
     padding-bottom: 0;
   }
 
+  .drive-page--split[data-app-drive-subtitle] .drive-page__body {
+    padding-bottom: 0;
+  }
+
   .drive-subtitle-preview {
     --ui-drawer-size: var(--drive-subtitle-width);
   }
@@ -53,6 +65,38 @@
     right: var(--drive-subtitle-width);
     bottom: var(--drive-bottom-gap);
   }
+}
+
+.drive-page--split {
+  --drive-header-height: calc(4rem + env(safe-area-inset-top));
+  timeline-scope: --drive-page-scroll;
+}
+
+.drive-page__header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  /* 纹理延伸到侧栏背后，侧栏导航仍位于头部之上。 */
+  z-index: calc(var(--ui-z-header) - 1);
+}
+
+.drive-page--split .drive-header {
+  position: relative;
+  top: auto;
+  z-index: auto;
+}
+
+.drive-page__scroll {
+  --ui-scrollbar-track-inset-start: max(0.5rem, var(--drive-header-height));
+  padding-top: var(--drive-header-height);
+  scroll-padding-top: var(--drive-header-height);
+  scroll-timeline-name: --drive-page-scroll;
+  scroll-timeline-axis: block;
+}
+
+.drive-page--split .drive-header [data-ui-header-content]::before {
+  animation-timeline: --drive-page-scroll;
 }
 
 .drive-header {
@@ -113,6 +157,14 @@
 
 @supports not (animation-timeline: scroll()) {
   .drive-header [data-ui-header-content]::before {
+    bottom: -1.5rem;
+    opacity: 1;
+    animation: none;
+  }
+}
+
+@supports not (timeline-scope: --drive-page-scroll) {
+  .drive-page--split .drive-header [data-ui-header-content]::before {
     bottom: -1.5rem;
     opacity: 1;
     animation: none;
