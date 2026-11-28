@@ -7,30 +7,26 @@ const pushedFileIds = new Set<string>()
 const pushedPickcodes = new Set<string>()
 const version = shallowRef(0)
 
-export function markTranscodePushed(targets: readonly TranscodeTargetIdentity[]): void {
+export function markTranscodePushed(target: TranscodeTargetIdentity): void {
   let changed = false
-  for (const target of targets) {
-    if (target.fileId && !pushedFileIds.has(target.fileId)) {
-      pushedFileIds.add(target.fileId)
-      changed = true
-    }
-    if (target.pickcode && !pushedPickcodes.has(target.pickcode)) {
-      pushedPickcodes.add(target.pickcode)
-      changed = true
-    }
+  if (target.fileId && !pushedFileIds.has(target.fileId)) {
+    pushedFileIds.add(target.fileId)
+    changed = true
+  }
+  if (target.pickcode && !pushedPickcodes.has(target.pickcode)) {
+    pushedPickcodes.add(target.pickcode)
+    changed = true
   }
   if (changed)
     version.value += 1
 }
 
-export function unmarkTranscodePushed(targets: readonly TranscodeTargetIdentity[]): void {
+export function unmarkTranscodePushed(target: TranscodeTargetIdentity): void {
   let changed = false
-  for (const target of targets) {
-    if (target.fileId && pushedFileIds.delete(target.fileId))
-      changed = true
-    if (target.pickcode && pushedPickcodes.delete(target.pickcode))
-      changed = true
-  }
+  if (target.fileId && pushedFileIds.delete(target.fileId))
+    changed = true
+  if (target.pickcode && pushedPickcodes.delete(target.pickcode))
+    changed = true
   if (changed)
     version.value += 1
 }

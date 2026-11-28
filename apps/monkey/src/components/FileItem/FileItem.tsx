@@ -209,11 +209,7 @@ const FileItem = defineComponent({
         await props.onRename?.(item)
     }
 
-    function handleMouseDown(e: MouseEvent) {
-      e.stopPropagation()
-    }
-
-    function stopPointer(event: Event) {
+    function stopPropagation(event: Event): void {
       event.stopPropagation()
     }
 
@@ -251,8 +247,8 @@ const FileItem = defineComponent({
                 ? 'ui-text-muted'
                 : 'text-base-content/75 py-0.5',
             ]}
-            onPointerdown={stopPointer}
-            onMousedown={stopPointer}
+            onPointerdown={stopPropagation}
+            onMousedown={stopPropagation}
             onClick={(event: MouseEvent) => {
               event.preventDefault()
               event.stopPropagation()
@@ -340,6 +336,7 @@ const FileItem = defineComponent({
     }
 
     function thumbnail() {
+      const hideUntranscodedError = Boolean(!props.pathSelect && !props.disabled && props.onAccelerate)
       return (
         <FileDndSource
           items={() => props.dragPayload?.() ?? [props.data]}
@@ -355,7 +352,7 @@ const FileItem = defineComponent({
                   group-data-[view-type=list]:relative
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
                 `, props.search && 'file-search-thumbnail']}
-              onMousedown={handleMouseDown}
+              onMousedown={stopPropagation}
               {...sourceProps}
             >
               {slots.thumbnail?.({
@@ -368,10 +365,10 @@ const FileItem = defineComponent({
                 videoCoverError: videoCoverResult?.videoCover.error,
                 onVideoCoverRetry: videoCoverResult?.retry,
                 hasImagePreview: hasImagePreview.value,
-                onMouseDown: handleMouseDown,
+                onMouseDown: stopPropagation,
                 transcoding: props.transcoding,
                 selectMode: props.selectMode,
-                onAccelerate: !props.pathSelect && !props.disabled && !props.selectMode ? props.onAccelerate : undefined,
+                hideUntranscodedError,
               }) ?? (
                 <FileItemThumbnail
                   data={props.data}
@@ -383,10 +380,10 @@ const FileItem = defineComponent({
                   videoCoverError={videoCoverResult?.videoCover.error}
                   onVideoCoverRetry={videoCoverResult?.retry}
                   hasImagePreview={hasImagePreview.value}
-                  onMouseDown={handleMouseDown}
+                  onMouseDown={stopPropagation}
                   transcoding={props.transcoding}
                   selectMode={props.selectMode}
-                  onAccelerate={!props.pathSelect && !props.disabled && !props.selectMode ? props.onAccelerate : undefined}
+                  hideUntranscodedError={hideUntranscodedError}
                 />
               )}
             </span>

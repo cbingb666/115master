@@ -117,7 +117,7 @@ describe('transcode domain model', () => {
     expect(byId.value).toBe(false)
     expect(byPickcode.value).toBe(false)
 
-    markTranscodePushed([{ fileId: '501', pickcode: 'pc-501' }])
+    markTranscodePushed({ fileId: '501', pickcode: 'pc-501' })
     expect(byId.value).toBe(true)
     expect(byPickcode.value).toBe(true)
 
@@ -130,11 +130,11 @@ describe('transcode domain model', () => {
     const untranscoded = makeFile({ fid: '601', pc: 'pc-601', vdi: 0 })
     const transcoded = makeFile({ fid: '601', pc: 'pc-601', vdi: 4 })
 
-    markTranscodePushed([{ fileId: '601', pickcode: 'pc-601' }])
+    markTranscodePushed({ fileId: '601', pickcode: 'pc-601' })
     expect(isActivelyTranscoding(untranscoded)).toBe(true)
     expect(isActivelyTranscoding(transcoded)).toBe(false)
 
-    unmarkTranscodePushed([{ fileId: '601', pickcode: 'pc-601' }])
+    unmarkTranscodePushed({ fileId: '601', pickcode: 'pc-601' })
     expect(isActivelyTranscoding(untranscoded)).toBe(false)
   })
 

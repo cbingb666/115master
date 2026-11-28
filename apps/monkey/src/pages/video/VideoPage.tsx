@@ -601,18 +601,21 @@ export default defineComponent({
       preferences.value.showPlaylist = !preferences.value.showPlaylist
     }
 
-    const thumbnailWarning = computed(() => thumbnailUnsupported.value
-      ? {
-          message: '视频未转码，不支持悬停与拖拽预览图',
-          action: transcode.untranscoded.value
-            ? {
-                label: transcode.actionLabel.value,
-                icon: I.TRANSCODE,
-                onClick: () => void transcode.accelerate(),
-              }
-            : undefined,
-        }
-      : undefined)
+    const thumbnailWarning = computed(() => {
+      if (!thumbnailUnsupported.value)
+        return undefined
+
+      return {
+        message: '视频未转码，不支持悬停与拖拽预览图',
+        action: transcode.untranscoded.value
+          ? {
+              label: transcode.actionLabel.value,
+              icon: I.TRANSCODE,
+              onClick: () => void transcode.accelerate(),
+            }
+          : undefined,
+      }
+    })
 
     /** 缩略图请求 */
     function onThumbnailRequest(

@@ -17,7 +17,9 @@ export async function openTranscodeDialog(
   options: OpenTranscodeDialogOptions,
 ): Promise<TranscodeDialogResult> {
   const controller = createSingleTranscodeController(options.target, options.api)
-  const isBusy = () => controller.state.phase === 'submitting'
+  function isBusy(): boolean {
+    return controller.state.phase === 'submitting'
+  }
 
   const handle = options.modal.open({
     title: '加速转码',

@@ -40,6 +40,10 @@ function resolveInitialStatus(target: TranscodeSingleTarget): TranscodeSingleSer
   return 'unknown'
 }
 
+function isResolvedServerStatus(status: TranscodeSingleServerStatus): boolean {
+  return status === 'pushing' || status === 'transcoded'
+}
+
 export function createSingleTranscodeController(
   target: TranscodeSingleTarget,
   api: TranscodeApi,
@@ -73,27 +77,27 @@ export function createSingleTranscodeController(
           share_id: '0',
           local: '1',
         }, signal)
-        if (signal.aborted)
+        if (signal.aborted || !info.state)
           return state.serverStatus
-        if (info.state) {
-          if (!state.target.sha1 && info.sha1)
-            state.target.sha1 = info.sha1
-          if (!state.target.fileId && info.file_id)
-            state.target.fileId = info.file_id
-          if (!submitStarted && !state.submitted && state.phase !== 'done') {
-            if (info.file_status === 1) {
-              state.serverStatus = 'transcoded'
-              unmarkTranscodePushed([state.target])
-            }
-            else if (info.video_push_state) {
-              state.serverStatus = 'pushing'
-              state.mode = 'vip_push'
-              markTranscodePushed([state.target])
-            }
-            else if (info.file_status === 0) {
-              state.serverStatus = 'untranscoded'
-            }
-          }
+
+        if (!state.target.sha1 && info.sha1)
+          state.target.sha1 = info.sha1
+        if (!state.target.fileId && info.file_id)
+          state.target.fileId = info.file_id
+        if (submitStarted || state.submitted || state.phase === 'done')
+          return state.serverStatus
+
+        if (info.file_status === 1) {
+          state.serverStatus = 'transcoded'
+          unmarkTranscodePushed(state.target)
+        }
+        else if (info.video_push_state) {
+          state.serverStatus = 'pushing'
+          state.mode = 'vip_push'
+          markTranscodePushed(state.target)
+        }
+        else if (info.file_status === 0) {
+          state.serverStatus = 'untranscoded'
         }
       }
       catch (cause) {
@@ -125,7 +129,7 @@ export function createSingleTranscodeController(
   }
 
   function setMode(mode: TranscodePaymentMode): void {
-    if (state.phase !== 'ready' || state.serverStatus === 'pushing' || state.serverStatus === 'transcoded')
+    if (state.phase !== 'ready' || isResolvedServerStatus(state.serverStatus))
       return
     state.mode = mode
     state.feedback = undefined
@@ -135,8 +139,7 @@ export function createSingleTranscodeController(
     if (
       signal.aborted
       || state.phase !== 'ready'
-      || state.serverStatus === 'transcoded'
-      || state.serverStatus === 'pushing'
+      || isResolvedServerStatus(state.serverStatus)
     ) {
       return
     }
@@ -154,7 +157,7 @@ export function createSingleTranscodeController(
       currentStatus = await ensureStatusCheck()
       if (signal.aborted)
         return
-      if (currentStatus === 'transcoded' || currentStatus === 'pushing') {
+      if (isResolvedServerStatus(currentStatus)) {
         state.phase = 'ready'
         return
       }
@@ -188,7 +191,7 @@ export function createSingleTranscodeController(
           state.phase = 'ready'
           return
         case 'ok':
-          markTranscodePushed([state.target])
+          markTranscodePushed(state.target)
           state.serverStatus = 'pushing'
           state.submitted = true
           state.mode = 'vip_push'

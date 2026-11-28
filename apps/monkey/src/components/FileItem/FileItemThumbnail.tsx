@@ -65,9 +65,9 @@ const FileItemThumbnail = defineComponent({
       type: Boolean,
       default: false,
     },
-    onAccelerate: {
-      type: Function as PropType<(item: Share.Entity.FilesItem) => void | Promise<void>>,
-      default: undefined,
+    hideUntranscodedError: {
+      type: Boolean,
+      default: false,
     },
   },
   setup(props) {
@@ -252,15 +252,10 @@ const FileItemThumbnail = defineComponent({
       }
 
       if (props.isVideo && coverError.value) {
-        if (isVideoCoverNotTranscodedError(coverError.value) && (props.onAccelerate || props.selectMode)) {
-          return renderIconFallback(
-            null,
-            { 'data-video-cover-error-anchor': '' },
-            { 'data-video-cover-error-fallback': '' },
-          )
-        }
+        const hideNotTranscodedError = isVideoCoverNotTranscodedError(coverError.value)
+          && (props.hideUntranscodedError || props.selectMode)
         return renderIconFallback(
-          renderCoverError(),
+          hideNotTranscodedError ? null : renderCoverError(),
           { 'data-video-cover-error-anchor': '' },
           { 'data-video-cover-error-fallback': '' },
         )

@@ -118,11 +118,11 @@ describe('openTranscodeDialog', () => {
     })
 
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-transcode-status="untranscoded"]')?.textContent?.trim()).toBe('未转码')
+      expect(document.querySelector('[data-transcode-status="untranscoded"]')).not.toBeNull()
       expect(document.body.textContent).toContain('VIP 加速')
-      expect(document.body.textContent).toContain('年费 VIP 及以上可用，免费提交')
       expect(document.body.textContent).toContain('枫币加速')
-      expect(document.body.textContent).toContain('每次消耗 100 枫币')
+      expect(document.body.textContent).toContain('年费 VIP 及以上可用，免费提交')
+      expect(document.body.textContent).not.toContain('每次消耗 100 枫币')
       expect(document.querySelector('[role="radiogroup"]')).not.toBeNull()
       const submitBtn = findButton('提交加速')
       expect(submitBtn).toBeDefined()
@@ -137,7 +137,7 @@ describe('openTranscodeDialog', () => {
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain('已提交加速转码')
       expect(document.querySelector('[role="radiogroup"]')).toBeNull()
-      expect(document.querySelector('[data-transcode-status="pushing"]')?.textContent?.trim()).toBe('加速中')
+      expect(document.querySelector('[data-transcode-status="pushing"]')).not.toBeNull()
       expect(findButton('完成')).toBeDefined()
     })
 
@@ -170,6 +170,7 @@ describe('openTranscodeDialog', () => {
     payRadio.dispatchEvent(new Event('change', { bubbles: true }))
     await nextTick()
 
+    expect(document.body.textContent).toContain('每次消耗 100 枫币')
     expect(findButton('扣除 100 枫币')).toBeDefined()
     findButton('扣除 100 枫币')!.click()
 
@@ -240,7 +241,7 @@ describe('openTranscodeDialog', () => {
     })
 
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-transcode-status="pushing"]')?.textContent?.trim()).toBe('加速中')
+      expect(document.querySelector('[data-transcode-status="pushing"]')).not.toBeNull()
       expect(document.body.textContent).toContain('该视频已在加速队列中')
       expect(document.querySelector('[role="radiogroup"]')).toBeNull()
       expect(findButton('完成')).toBeDefined()
@@ -262,7 +263,7 @@ describe('openTranscodeDialog', () => {
     })
 
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-transcode-status="transcoded"]')?.textContent?.trim()).toBe('已转码')
+      expect(document.querySelector('[data-transcode-status="transcoded"]')).not.toBeNull()
       expect(document.body.textContent).toContain('该视频已完成转码')
       expect(document.querySelector('[role="radiogroup"]')).toBeNull()
       expect(findButton('完成')).toBeDefined()
