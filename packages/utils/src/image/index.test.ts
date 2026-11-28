@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isBlackFrame } from './blackFrame.ts'
 import { compress } from './compress.ts'
 import { base64ToBlob, bitmapToBase64, bitmapToBlob, blobToBase64 } from './convert.ts'
@@ -33,7 +33,11 @@ function mockImage() {
     onload: null as ((event: Event) => void) | null,
     onerror: null as ((event: Event) => void) | null,
   }
-  vi.spyOn(globalThis, 'Image').mockImplementation(() => img as unknown as HTMLImageElement)
+  vi.stubGlobal('Image', class {
+    constructor() {
+      return img as unknown as HTMLImageElement
+    }
+  })
   return img
 }
 
@@ -58,6 +62,11 @@ describe('resize', () => {
 describe('compress', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   function setupCompress(ctx?: ReturnType<typeof createMockContext>) {
@@ -73,9 +82,11 @@ describe('compress', () => {
     URL.revokeObjectURL = vi.fn()
 
     const img = { width: 400, height: 300, onload: null as unknown, onerror: null as unknown, src: '' }
-    vi.spyOn(globalThis, 'Image').mockImplementation(() => {
-      setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
-      return img as unknown as HTMLImageElement
+    vi.stubGlobal('Image', class {
+      constructor() {
+        setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
+        return img as unknown as HTMLImageElement
+      }
     })
 
     return { canvas, context, img, originalCreateObjectURL, originalRevokeObjectURL }
@@ -104,9 +115,11 @@ describe('compress', () => {
 
   it('rejects when image fails to load', async () => {
     const { img } = setupCompress()
-    vi.spyOn(globalThis, 'Image').mockImplementation(() => {
-      setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
-      return img as unknown as HTMLImageElement
+    vi.stubGlobal('Image', class {
+      constructor() {
+        setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
+        return img as unknown as HTMLImageElement
+      }
     })
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
@@ -130,6 +143,11 @@ describe('compress', () => {
 describe('convert', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('base64ToBlob decodes a plain base64 string', async () => {
@@ -155,9 +173,11 @@ describe('convert', () => {
 
   it('blobToBase64 rejects when reader result is empty', async () => {
     const reader = { result: null, onloadend: null as unknown, onerror: null as unknown, readAsDataURL: vi.fn() }
-    vi.spyOn(globalThis, 'FileReader').mockImplementation(() => {
-      setTimeout(() => (reader.onloadend as () => void)?.(), 0)
-      return reader as unknown as FileReader
+    vi.stubGlobal('FileReader', class {
+      constructor() {
+        setTimeout(() => (reader.onloadend as () => void)?.(), 0)
+        return reader as unknown as FileReader
+      }
     })
 
     await expect(blobToBase64(new Blob(['x']))).rejects.toThrow('转换 Blob 到 Base64 失败')
@@ -165,9 +185,11 @@ describe('convert', () => {
 
   it('blobToBase64 rejects on reader error', async () => {
     const reader = { result: null, onloadend: null as unknown, onerror: null as unknown, readAsDataURL: vi.fn() }
-    vi.spyOn(globalThis, 'FileReader').mockImplementation(() => {
-      setTimeout(() => (reader.onerror as () => void)?.(), 0)
-      return reader as unknown as FileReader
+    vi.stubGlobal('FileReader', class {
+      constructor() {
+        setTimeout(() => (reader.onerror as () => void)?.(), 0)
+        return reader as unknown as FileReader
+      }
     })
 
     await expect(blobToBase64(new Blob(['x']))).rejects.toThrow('读取 Blob 失败')
@@ -228,13 +250,20 @@ describe('convert', () => {
 describe('size', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('resolves with image dimensions', async () => {
     const img = { width: 640, height: 480, onload: null as unknown, onerror: null as unknown, src: '' }
-    vi.spyOn(globalThis, 'Image').mockImplementation(() => {
-      setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
-      return img as unknown as HTMLImageElement
+    vi.stubGlobal('Image', class {
+      constructor() {
+        setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
+        return img as unknown as HTMLImageElement
+      }
     })
 
     const result = await size('https://example.com/a.jpg')
@@ -243,9 +272,11 @@ describe('size', () => {
 
   it('rejects when image fails to load', async () => {
     const img = { width: 0, height: 0, onload: null as unknown, onerror: null as unknown, src: '' }
-    vi.spyOn(globalThis, 'Image').mockImplementation(() => {
-      setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
-      return img as unknown as HTMLImageElement
+    vi.stubGlobal('Image', class {
+      constructor() {
+        setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
+        return img as unknown as HTMLImageElement
+      }
     })
 
     await expect(size('https://example.com/broken.jpg')).rejects.toThrow('图片加载失败')
@@ -265,7 +296,12 @@ describe('isPortrait', () => {
 describe('isBlackFrame', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
-    globalThis.ImageBitmap = class ImageBitmap {} as unknown as typeof ImageBitmap
+    vi.unstubAllGlobals()
+    vi.stubGlobal('ImageBitmap', class ImageBitmap {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   function createBitmap(width: number, height: number): ImageBitmap {

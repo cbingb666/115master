@@ -334,8 +334,7 @@ export function useDataThumbnails(
       sampleTimes = Array.from({ length: sampling.count }, (_, index) => Math.min((index + 0.5) * sampling.interval, clipper.hlsIo.duration))
       predictionPriorities = sampleTimes.map(() => Math.random())
 
-      logger.info('初始化缩略图生成器完成，信息如下:')
-      console.table({
+      logger.info('初始化缩略图生成器完成', {
         'M3U8 分片数量': clipper.hlsIo.segments.length,
         'M3U8 总时长(s)': clipper.hlsIo.duration,
         '最大采样间隔(s)': initialSamplingInterval.value,

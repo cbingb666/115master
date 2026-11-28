@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, mergeConfig } from 'vitest/config'
+import { sharedVitestTestConfig } from '../../vitest.shared.ts'
 import { getStorybookProjects } from './scripts/test-stories.ts'
 import vite from './vite.config.ts'
 
@@ -54,6 +55,7 @@ export default mergeConfig(vite, defineConfig({
     ],
   },
   test: {
+    ...sharedVitestTestConfig,
     projects: [
       {
         extends: true,

@@ -54,9 +54,9 @@
     "@115master/eslint-config": "workspace:*",
     "@115master/tsconfig": "workspace:*",
     "@types/lodash": "^4.17.15",
-    "@vitest/coverage-v8": "^3.2.6",
+    "@vitest/coverage-v8": "^4.1.10",
     "happy-dom": "^20.10.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.2.6"
+    "vitest": "^4.1.10"
   }
 }

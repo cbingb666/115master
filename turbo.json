@@ -1,29 +1,49 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
-  "globalDependencies": ["packages/tsconfig/*.json"],
+  "globalDependencies": ["packages/tsconfig/*.json", "vitest.shared.ts"],
   "globalEnv": ["CI", "NODE_ENV"],
-  "globalPassThroughEnv": ["NODE_OPTIONS"],
+  "globalPassThroughEnv": [
+    "NODE_OPTIONS",
+    "AI_AGENT",
+    "AGENT",
+    "ANTIGRAVITY_AGENT",
+    "ORCA_AGENT_SESSION_ID",
+    "CLAUDECODE",
+    "CLAUDE_CODE",
+    "CODEX_SANDBOX",
+    "CODEX_THREAD_ID",
+    "CURSOR_AGENT",
+    "GEMINI_CLI",
+    "OPENCODE",
+    "AUGMENT_AGENT",
+    "GOOSE_PROVIDER",
+    "REPL_ID"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": ["dist/**", ".output/**", ".next/**"]
+      "outputs": ["dist/**", ".output/**", ".next/**"],
+      "outputLogs": "errors-only"
     },
     "@115master/eslint-config#build": {
-      "inputs": ["package.json"]
+      "inputs": ["package.json"],
+      "outputLogs": "errors-only"
     },
     "@115master/monkey#build": {
       "dependsOn": ["^build"],
       "env": ["VITE_*", "ANALYZE"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
     },
     "@115master/ui#build": {
       "dependsOn": ["^build"],
       "env": ["!VITE_*"],
       "inputs": ["$TURBO_DEFAULT$", ".env*", "!*.md"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "outputLogs": "errors-only"
     },
     "analyze": {
       "dependsOn": ["^build"],
@@ -50,21 +70,25 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$"]
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputLogs": "errors-only"
     },
     "@115master/ui#test": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$"]
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputLogs": "errors-only"
     },
     "test:stories": {
       "dependsOn": ["^build"],
       "env": ["VITEST_STORYBOOK"],
-      "inputs": ["$TURBO_DEFAULT$"]
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputLogs": "errors-only"
     },
     "@115master/ui#test:stories": {
       "dependsOn": ["build"],
       "env": ["VITEST_STORYBOOK"],
-      "inputs": ["$TURBO_DEFAULT$"]
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputLogs": "errors-only"
     },
     "test:watch": {
       "dependsOn": ["^build"],

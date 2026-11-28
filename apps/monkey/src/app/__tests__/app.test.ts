@@ -19,6 +19,7 @@ vi.mock('vite-plugin-monkey/dist/client', () => ({
 vi.mock('@115master/ui', async () => {
   const { defineComponent, h } = await import('vue')
   const Host = defineComponent({
+    inheritAttrs: false,
     setup: (_, { slots }) => () => slots.default?.(),
   })
 

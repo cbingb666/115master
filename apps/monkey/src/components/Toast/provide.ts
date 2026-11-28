@@ -1,12 +1,14 @@
 import type { ToastContainerContext } from './types'
-import { inject, onScopeDispose, provide } from 'vue'
+import { getCurrentInstance, hasInjectionContext, inject, onScopeDispose, provide } from 'vue'
 
 export const TOAST_CONTAINER_KEY = Symbol('toastContainer')
 
 const fallbackContainers: ToastContainerContext[] = []
 
 export function useToastContainerProvide(provideValues: ToastContainerContext) {
-  provide(TOAST_CONTAINER_KEY, provideValues)
+  if (getCurrentInstance()) {
+    provide(TOAST_CONTAINER_KEY, provideValues)
+  }
   fallbackContainers.push(provideValues)
   onScopeDispose(() => {
     const index = fallbackContainers.lastIndexOf(provideValues)
@@ -16,5 +18,8 @@ export function useToastContainerProvide(provideValues: ToastContainerContext) {
 }
 
 export function useToastContainer(): ToastContainerContext | undefined {
-  return inject<ToastContainerContext | null>(TOAST_CONTAINER_KEY, null) ?? fallbackContainers[fallbackContainers.length - 1]
+  const injected = hasInjectionContext()
+    ? inject<ToastContainerContext | null>(TOAST_CONTAINER_KEY, null)
+    : null
+  return injected ?? fallbackContainers[fallbackContainers.length - 1]
 }

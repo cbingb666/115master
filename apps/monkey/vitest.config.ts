@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import svgLoader from 'vite-svg-loader'
 import { defineConfig } from 'vitest/config'
+import { sharedVitestTestConfig } from '../../vitest.shared.ts'
 import { inlineConstEnums } from './plugins/constEnums.ts'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
@@ -30,6 +31,7 @@ export default defineConfig({
     svgLoader(),
   ],
   test: {
+    ...sharedVitestTestConfig,
     projects: [
       {
         extends: true,
@@ -42,6 +44,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          setupFiles: ['./testing/setup.ts'],
           /** 使用用户脚本实际打包的 ESM 补丁入口验证。 */
           server: { deps: { inline: [/xgplayer-mp4/] } },
           include: ['**/__tests__/**/*.test.ts'],
