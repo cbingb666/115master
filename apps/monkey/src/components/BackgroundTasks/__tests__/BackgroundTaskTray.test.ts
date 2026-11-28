@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('backgroundTaskTray', () => {
-  it('默认收起仅展示呼吸圆点与正在xxx，展开后固定标题「后台任务」并共用单条进度条', async () => {
+  it('收起时显示任务状态，展开后显示「后台任务」标题与单条进度条', async () => {
     const store = createBackgroundTaskStore()
     const { host } = await mountTray(store)
     expect(host.querySelector('[data-background-task-tray]')).toBeNull()
@@ -96,7 +96,6 @@ describe('backgroundTaskTray', () => {
 
     const tray = host.querySelector<HTMLElement>('[data-background-task-tray]')!
     expect(tray.getAttribute('data-tray-mode')).toBe('collapsed')
-    expect(host.querySelector('[data-tray-dot="running"]')).not.toBeNull()
     expect(host.querySelector('[data-tray-pill-label]')?.textContent).toBe('正在移动文件')
 
     store.create({
@@ -153,7 +152,6 @@ describe('backgroundTaskTray', () => {
 
     await nextTick()
     expect(host.querySelector('[data-tray-pill-label]')?.textContent).toBe('后台任务失败')
-    expect(host.querySelector('[data-tray-dot="failed"]')).not.toBeNull()
 
     host.querySelector<HTMLButtonElement>('button[aria-label="展开后台任务"]')!.click()
     await nextTick()
@@ -254,7 +252,7 @@ describe('backgroundTaskTray', () => {
     expect(host.querySelector('[data-background-task-tray]')).toBeNull()
   })
 
-  it('紧凑屏展示极简呼吸圆点胶囊，点击打开底部抽屉', async () => {
+  it('紧凑屏显示任务状态，点击打开底部抽屉', async () => {
     media.compact = true
     const store = createBackgroundTaskStore()
     store.create({ kind: 'move', title: '移动「视频.mp4」', initialProgress: { type: 'percent', percent: 45 } })

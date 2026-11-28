@@ -70,19 +70,6 @@ export default defineComponent({
     const hiddenByDrawer = computed(() => uploads.open.value || offlineTasksOpen.value)
     const isVideo = computed(() => route?.name === 'video')
 
-    const statusTone = computed((): 'running' | 'failed' | 'partial' | 'succeeded' | 'neutral' => {
-      const list = visibleTasks.value
-      if (list.some(task => task.state.status === 'running'))
-        return 'running'
-      if (list.some(task => task.state.status === 'failed'))
-        return 'failed'
-      if (list.some(task => task.state.status === 'partial'))
-        return 'partial'
-      if (list.some(task => task.state.status === 'succeeded'))
-        return 'succeeded'
-      return 'neutral'
-    })
-
     const hasFinished = computed(() =>
       visibleTasks.value.some(task => task.state.status !== 'running'),
     )
@@ -184,26 +171,6 @@ export default defineComponent({
       store.value.setAutoDismissPaused(false)
     })
 
-    function renderBreathDot() {
-      const toneClass = statusTone.value === 'running'
-        ? 'bg-primary app-bg-task-dot-pulse'
-        : statusTone.value === 'failed'
-          ? 'bg-error'
-          : statusTone.value === 'partial'
-            ? 'bg-warning'
-            : statusTone.value === 'succeeded'
-              ? 'bg-success'
-              : 'bg-base-content/40'
-
-      return (
-        <span
-          class={['size-2 shrink-0 rounded-full', toneClass]}
-          aria-hidden="true"
-          data-tray-dot={statusTone.value}
-        />
-      )
-    }
-
     function renderUnifiedProgressBar() {
       return (
         <div class="bg-base-content/8 relative h-0.5 w-full overflow-hidden">
@@ -241,13 +208,12 @@ export default defineComponent({
               <Button
                 variant="ghost"
                 size="sm"
-                class="h-10 max-w-full gap-2 rounded-full px-3.5"
+                class="h-10 max-w-full rounded-full px-3.5"
                 aria-haspopup="dialog"
                 aria-expanded={drawerOpen.value}
                 aria-label="查看后台任务"
                 onClick={() => drawerOpen.value = true}
               >
-                {renderBreathDot()}
                 <span class="truncate text-xs font-medium" aria-live="polite" data-tray-pill-label="">
                   {collapsedLabel.value}
                 </span>
@@ -338,12 +304,9 @@ export default defineComponent({
                             class="col-start-1 row-start-1 w-80 max-w-[calc(100vw-2rem)]"
                           >
                             <header class="flex h-11 items-center justify-between gap-2 px-3.5">
-                              <div class="flex min-w-0 items-center gap-2">
-                                {renderBreathDot()}
-                                <span class="text-base-content truncate text-sm font-semibold" data-tray-title="">
-                                  后台任务
-                                </span>
-                              </div>
+                              <span class="text-base-content min-w-0 truncate text-sm font-semibold" data-tray-title="">
+                                后台任务
+                              </span>
                               <div class="flex shrink-0 items-center gap-1">
                                 {hasFinished.value && (
                                   <Button
@@ -389,12 +352,11 @@ export default defineComponent({
                           >
                             <button
                               type="button"
-                              class="text-base-content focus-visible:outline-primary flex h-10 max-w-full cursor-pointer items-center gap-2.5 rounded-full px-3.5 text-left whitespace-nowrap transition-colors hover:bg-(--ui-state-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:bg-(--ui-state-pressed)"
+                              class="text-base-content focus-visible:outline-primary flex h-10 max-w-full cursor-pointer items-center rounded-full px-3.5 text-left whitespace-nowrap transition-colors hover:bg-(--ui-state-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] active:bg-(--ui-state-pressed)"
                               aria-expanded="false"
                               aria-label="展开后台任务"
                               onClick={() => store.value.expanded.value = true}
                             >
-                              {renderBreathDot()}
                               <span class="truncate text-xs font-medium" aria-live="polite" data-tray-pill-label="">
                                 {collapsedLabel.value}
                               </span>

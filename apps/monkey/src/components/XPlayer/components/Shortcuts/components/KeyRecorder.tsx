@@ -165,7 +165,6 @@ export default defineComponent({
       if (isRecording.value) {
         return (
           <>
-            <span class="bg-primary size-1.5 shrink-0 rounded-full motion-safe:animate-pulse" aria-hidden="true" />
             {displayValue.value
               ? <kbd class="min-w-0 font-sans font-medium [overflow-wrap:anywhere]">{displayValue.value}</kbd>
               : (
@@ -209,7 +208,7 @@ export default defineComponent({
           ref={buttonRef}
           type="button"
           class={[
-            'focus-visible:outline-primary flex min-h-8 max-w-full flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium select-none focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
+            'focus-visible:outline-primary flex min-h-8 max-w-full flex-1 cursor-pointer items-center justify-center rounded-lg px-2.5 py-1.5 text-sm font-medium select-none focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11',
             props.modelValue && !isEditing.value
             && [
               scopedStyles.binding,

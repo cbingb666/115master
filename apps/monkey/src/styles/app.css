@@ -157,32 +157,11 @@
   }
 }
 
-@keyframes app-bg-task-dot-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: scale(0.88);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.14);
-  }
-}
-
 @utility app-bg-task-indeterminate {
   animation: app-bg-task-indeterminate 1.4s var(--ui-ease-standard) infinite;
 
   @variant motion-reduce {
     width: 100%;
-    transform: none;
-    animation: app-bg-task-pulse-reduced 2.4s var(--ui-ease-standard) infinite;
-  }
-}
-
-@utility app-bg-task-dot-pulse {
-  animation: app-bg-task-dot-pulse 1.5s var(--ui-ease-standard) infinite;
-
-  @variant motion-reduce {
     transform: none;
     animation: app-bg-task-pulse-reduced 2.4s var(--ui-ease-standard) infinite;
   }

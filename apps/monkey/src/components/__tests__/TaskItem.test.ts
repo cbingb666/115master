@@ -71,7 +71,7 @@ it('preserves list zebra striping, groups destination under title, and merges pr
   expect(open).toHaveBeenCalledOnce()
 })
 
-it('skips empty action wrappers and renders status badge text without polluting textContent from the decorative dot', () => {
+it('skips empty action wrappers and renders the status label as text only', () => {
   const host = mount(() => h(TaskItem, { stripe: 'odd', ariaLabel: '无操作行' }, {
     title: () => h('h3', '无操作行'),
     actions: () => h(Fragment, [false, null]),
@@ -84,7 +84,7 @@ it('skips empty action wrappers and renders status badge text without polluting 
 
   const badge = article.querySelector<HTMLElement>('[data-task-status-tone="error"]')!
   expect(badge.textContent?.trim()).toBe('失败')
-  expect(badge.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+  expect(badge.childElementCount).toBe(0)
 })
 
 it('renders slim primary, neutral, and omitted progress tracks', () => {

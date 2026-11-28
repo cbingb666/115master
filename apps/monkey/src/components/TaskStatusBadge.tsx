@@ -3,30 +3,15 @@ import { defineComponent } from 'vue'
 
 export type TaskStatusTone = 'primary' | 'success' | 'warning' | 'error' | 'neutral'
 
-const BASE_CLASS = 'inline-flex min-h-5 shrink-0 items-center gap-1.5 text-xs leading-4 font-medium whitespace-nowrap'
+const BASE_CLASS = 'inline-flex min-h-5 shrink-0 items-center text-xs leading-4 font-medium whitespace-nowrap'
 const INTERACTIVE_CLASS = 'cursor-pointer rounded-sm underline decoration-current/40 underline-offset-3 transition-colors hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
-const TONE_CLASSES: Record<TaskStatusTone, { text: string, dot: string }> = {
-  primary: {
-    text: 'text-[color-mix(in_oklab,var(--color-primary)_72%,var(--color-base-content))]',
-    dot: 'bg-primary',
-  },
-  success: {
-    text: 'text-[color-mix(in_oklab,var(--color-success)_55%,var(--color-base-content))]',
-    dot: 'bg-success',
-  },
-  warning: {
-    text: 'text-[color-mix(in_oklab,var(--color-warning)_55%,var(--color-base-content))]',
-    dot: 'bg-warning',
-  },
-  error: {
-    text: 'ui-text-error',
-    dot: 'bg-error',
-  },
-  neutral: {
-    text: 'ui-text-muted',
-    dot: 'bg-base-content/40',
-  },
+const TONE_CLASSES: Record<TaskStatusTone, string> = {
+  primary: 'text-[color-mix(in_oklab,var(--color-primary)_72%,var(--color-base-content))]',
+  success: 'text-[color-mix(in_oklab,var(--color-success)_55%,var(--color-base-content))]',
+  warning: 'text-[color-mix(in_oklab,var(--color-warning)_55%,var(--color-base-content))]',
+  error: 'ui-text-error',
+  neutral: 'ui-text-muted',
 }
 
 const TaskStatusBadge = defineComponent({
@@ -43,17 +28,15 @@ const TaskStatusBadge = defineComponent({
   },
   setup(props, { slots }) {
     return () => {
-      const palette = TONE_CLASSES[props.tone]
-      const dot = <span class={['size-1.5 shrink-0 rounded-full', palette.dot]} aria-hidden="true" />
+      const toneClass = TONE_CLASSES[props.tone]
       if (props.onClick) {
         return (
           <button
             type="button"
             data-task-status-tone={props.tone}
-            class={[BASE_CLASS, INTERACTIVE_CLASS, palette.text]}
+            class={[BASE_CLASS, INTERACTIVE_CLASS, toneClass]}
             onClick={props.onClick}
           >
-            {dot}
             {slots.default?.()}
           </button>
         )
@@ -61,9 +44,8 @@ const TaskStatusBadge = defineComponent({
       return (
         <span
           data-task-status-tone={props.tone}
-          class={[BASE_CLASS, palette.text]}
+          class={[BASE_CLASS, toneClass]}
         >
-          {dot}
           {slots.default?.()}
         </span>
       )

@@ -94,14 +94,14 @@ export default defineComponent({
       const modeLabel = resolveModeLabel(status, beautySupported, beautyRequested, beautyMode, ganStatus)
 
       const statusMeta = statusUnavailable
-        ? { label: '不可用', dotClass: 'status-error', pillClass: 'bg-error/15 text-error' }
+        ? { label: '不可用', pillClass: 'bg-error/15 text-error' }
         : recovering
-          ? { label: '恢复中', dotClass: 'status-warning', pillClass: 'bg-warning/15 text-warning' }
+          ? { label: '恢复中', pillClass: 'bg-warning/15 text-warning' }
           : stats?.paused
-            ? { label: '已暂停', dotClass: 'bg-base-content/40', pillClass: 'bg-base-content/8 ui-text-muted' }
+            ? { label: '已暂停', pillClass: 'bg-base-content/8 ui-text-muted' }
             : stats?.playbackFps === undefined
-              ? { label: '采样中', dotClass: 'status-warning', pillClass: 'bg-warning/15 text-warning' }
-              : { label: '运行中', dotClass: 'status-success', pillClass: 'bg-success/12 text-base-content/90' }
+              ? { label: '采样中', pillClass: 'bg-warning/15 text-warning' }
+              : { label: '运行中', pillClass: 'bg-success/12 text-base-content/90' }
 
       const processedFpsClass = stats && stats.playbackFps !== undefined && stats.processedFps !== undefined && stats.playbackFps > 0
         ? stats.processedFps / stats.playbackFps < 0.6
@@ -140,8 +140,7 @@ export default defineComponent({
           <header class="space-y-2">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-base-content min-w-0 truncate text-sm leading-5 font-semibold">视频色彩调试面板</h2>
-              <span class={['inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium', statusMeta.pillClass]}>
-                <span aria-hidden="true" class={['status status-xs', statusMeta.dotClass]} />
+              <span class={['inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium', statusMeta.pillClass]}>
                 {statusMeta.label}
               </span>
             </div>
