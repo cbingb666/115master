@@ -60,7 +60,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
       setup(props, { expose, slots }) {
         expose({ wakeControls: vi.fn() })
         return () => h('div', { 'data-xplayer-stub': '' }, [
-          !props.controlsDisabled && slots.progressCue?.(),
+          !props.controlsDisabled && h('div', { 'data-app-player-control-bar': '' }, slots.progressCue?.()),
           slots.overlay?.(),
         ])
       },
@@ -329,6 +329,8 @@ describe('video page movie info preference gating', () => {
     const root = mountVideoPage()
     const stage = root.querySelector<HTMLElement>('[data-movie-info-state]')
     assert(stage)
+    const player = stage.querySelector('[data-xplayer-stub]')
+    assert(player)
     const cue = () => root.querySelector<HTMLButtonElement>('[data-app-movie-info-cue]')
     const wheel = (deltaY: number) => new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
 
@@ -336,13 +338,19 @@ describe('video page movie info preference gating', () => {
     usePlayerPreferences().value.showPlaylist = true
     await nextTick()
     expect(cue()).toBeNull()
-    expect(stage.dispatchEvent(wheel(240))).toBe(true)
+    const bottomBar = player.querySelector('[data-app-player-control-bar]')
+    assert(bottomBar)
+    expect(bottomBar.dispatchEvent(wheel(240))).toBe(true)
     expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
     usePlayerPreferences().value.showPlaylist = false
     await nextTick()
-    expect(cue()).not.toBeNull()
+    const restoredCue = cue()
+    assert(restoredCue)
 
-    expect(stage.dispatchEvent(wheel(120))).toBe(false)
+    expect(player.dispatchEvent(wheel(240))).toBe(true)
+    await nextTick()
+    expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
+    expect(restoredCue.dispatchEvent(wheel(120))).toBe(false)
     await nextTick()
     expect(stage.getAttribute('data-movie-info-state')).toBe('lifting')
     expect(stage.dispatchEvent(wheel(120))).toBe(false)

@@ -512,7 +512,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
     switch (current.kind) {
       case 'closed': {
-        if (delta > 0) {
+        if (delta > 0 && target.closest('[data-app-player-control-bar]')) {
           event.preventDefault()
           gestureOrigin = 'closed'
           resetLiftKinematics()
