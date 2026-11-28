@@ -3,6 +3,7 @@ import type { Share } from '@115master/drive115'
 import type { DialogConfirmOptions } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { clearFileImagePreviewUrls } from '@/utils/cache/fileImagePreviewUrls'
 import FileItemThumbnail from '../FileItemThumbnail'
 
 const mocks = vi.hoisted(() => ({
@@ -56,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  clearFileImagePreviewUrls()
   document.body.innerHTML = ''
   vi.restoreAllMocks()
   mocks.confirm.mockReset()
@@ -88,6 +90,57 @@ describe('fileItemThumbnail', () => {
     expect(image.getAttribute('src')).toBe('blob:cover-a')
     expect(image.getAttribute('alt')).toBe('video-a.mp4 视频封面')
     expect(ready.querySelector('[data-video-cover]')?.hasAttribute('aria-busy')).toBe(false)
+  })
+
+  it('滚回已经显示的视频封面时首帧直接可见，加载失败仍显示错误入口', async () => {
+    const cover = {
+      img: 'blob:seen-cover',
+      width: 1280,
+      height: 720,
+      displayed: false,
+      markDisplayed() { this.displayed = true },
+    }
+    const first = mount({ videoCover: cover })
+    first.querySelector('img')!.dispatchEvent(new Event('load'))
+    apps.pop()!.unmount()
+
+    const revisit = mount({ videoCover: cover })
+    const image = revisit.querySelector('img')!
+    expect(revisit.querySelector('[data-video-cover-skeleton]')).toBeNull()
+    expect(image.classList.contains('opacity-100')).toBe(true)
+    image.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(revisit.querySelector('[data-video-cover-error-action]')).not.toBeNull()
+  })
+
+  it('普通图片仅对成功加载过的同一地址跳过骨架，失效后重新显示骨架', async () => {
+    const src = '/photos/preview.jpg?version=1'
+    const preview = (u: string) => mount({ data: { ...data, u }, isVideo: false, hasImagePreview: true })
+    const first = preview(src)
+    expect(first.querySelector('.skeleton')).not.toBeNull()
+    first.querySelector('img')!.dispatchEvent(new Event('load'))
+    apps.pop()!.unmount()
+
+    const revisit = preview(src)
+    expect(revisit.querySelector('.skeleton')).toBeNull()
+    expect(revisit.querySelector('img')?.getAttribute('loading')).toBe('lazy')
+    expect(preview('/photos/preview.jpg?version=2').querySelector('.skeleton')).not.toBeNull()
+    expect(mount({ actressUrl: src }).querySelector('.skeleton')).not.toBeNull()
+
+    revisit.querySelector('img')!.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(revisit.querySelector('[data-ui-status-feedback]')).not.toBeNull()
+    expect(preview(src).querySelector('.skeleton')).not.toBeNull()
+  })
+
+  it('清除图片和封面缓存后，旧节点迟到的加载事件不会恢复记录', () => {
+    const props = { data: { ...data, u: '/photos/cleared.jpg' }, isVideo: false, hasImagePreview: true }
+    const first = mount(props)
+    clearFileImagePreviewUrls()
+    first.querySelector('img')!.dispatchEvent(new Event('load'))
+    apps.pop()!.unmount()
+
+    expect(mount(props).querySelector('.skeleton')).not.toBeNull()
   })
 
   it('加载失败时回退文件图标，并通过错误入口请求 Dialog', async () => {

@@ -38,7 +38,7 @@ export function useFileItem(options: UseFileItemOptions) {
   }))
 
   const videoCoverResult = isVideo.value
-    ? useSmartVideoCover(coverOptions, { elementRef: itemRef })
+    ? useSmartVideoCover(coverOptions, { elementRef: itemRef, reuseWhileScrolling: true })
     : null
 
   const link = computed(() => resolveFileLink(data.value))

@@ -30,6 +30,7 @@ const imageProps = {
   fit: { type: String as PropType<ImageFit>, default: 'cover' },
   imgClass: { type: String, default: '' },
   lazy: { type: Boolean, default: false },
+  showSkeleton: { type: Boolean, default: true },
   draggable: { type: Boolean, default: true },
   loader: { type: Object as PropType<ImageLoader>, default: undefined },
   fallback: { type: [Object, Function] as PropType<ImageFallback>, default: undefined },
@@ -217,7 +218,7 @@ export const Image = defineComponent({
           aria-busy={state.value === 'loading' ? 'true' : undefined}
           data-ui-image=""
         >
-          {state.value === 'loading' && (
+          {props.showSkeleton && state.value === 'loading' && (
             <div aria-hidden="true" class="skeleton ui-z-cover absolute inset-0 h-full w-full rounded-[inherit]" />
           )}
           {state.value === 'error'

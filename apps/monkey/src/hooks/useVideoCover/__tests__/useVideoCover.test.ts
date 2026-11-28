@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { useSmartVideoCover } from '..'
+import { clearRecentVideoCovers } from '../memory'
 
 const environment = vi.hoisted(() => ({
   cacheGet: vi.fn(),
@@ -48,12 +49,15 @@ const apps: ReturnType<typeof createApp>[] = []
 const pending: { url: string, signal: AbortSignal, resolve: (response: Response) => void }[] = []
 const html = () => new Response('<html>Unavailable</html>')
 const master = () => new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,NAME="SD"\nhttps://example.test/media.m3u8\n')
-function mount(id = 'synthetic-video') {
+function mount(id = 'synthetic-video', reuseWhileScrolling = false) {
   let result!: ReturnType<typeof useSmartVideoCover>
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({ setup() {
-    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), { elementRef: shallowRef(root) })
+    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), {
+      elementRef: shallowRef(root),
+      reuseWhileScrolling,
+    })
     return () => h('div')
   } })
   app.mount(root)
@@ -75,6 +79,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   apps.splice(0).forEach(app => app.unmount())
+  clearRecentVideoCovers()
   // Drain old requests too, so failures on the unpatched code do not occupy later tests' slots.
   pending.splice(0).forEach(request => request.resolve(html()))
   await flush()
@@ -218,6 +223,116 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(pending).toHaveLength(2)
   })
 
+  it('滚回重建的文件行会接续同一次源请求，长时间离屏才取消', async () => {
+    const first = mount('scrolling', true)
+    first.visible.value = true
+    await flush()
+    expect(pending).toHaveLength(1)
+
+    apps.pop()!.unmount()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pending[0]!.signal.aborted).toBe(false)
+
+    const returned = mount('scrolling', true)
+    returned.visible.value = true
+    await flush()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pending).toHaveLength(1)
+    expect(pending[0]!.signal.aborted).toBe(false)
+
+    apps.pop()!.unmount()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(pending[0]!.signal.aborted).toBe(true)
+
+    const later = mount('scrolling', true)
+    later.visible.value = true
+    await flush()
+    expect(pending).toHaveLength(2)
+  })
+
+  it('离屏期间已取得的播放源会留给滚回的文件行', async () => {
+    const first = mount('return-after-source', true)
+    first.visible.value = true
+    await flush()
+    apps.pop()!.unmount()
+    pending[0]!.resolve(master())
+    await flush()
+    expect(pending).toHaveLength(1)
+
+    const returned = mount('return-after-source', true)
+    returned.visible.value = true
+    await flush()
+    expect(pending.map(request => request.url)).toEqual([
+      expect.stringContaining('/return-after-source.m3u8'),
+      'https://example.test/media.m3u8',
+    ])
+  })
+
+  it('重建文件行同步复用已显示的 URL，清除缓存后等最后一个使用者离开再回收', async () => {
+    const revoke = vi.fn()
+    const createUrl = vi.fn(() => 'blob:cached-cover')
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createUrl
+      static revokeObjectURL = revoke
+    })
+    environment.cacheGet.mockResolvedValue({
+      value: { blob: new Blob(['cached']), width: 640, height: 360, frameTime: 24, seekTime: 24 },
+    })
+    const original = mount('warm', true)
+    original.visible.value = true
+    await flush()
+    original.videoCover.state[0]!.markDisplayed()
+    apps.pop()!.unmount()
+    expect(revoke).not.toHaveBeenCalled()
+
+    const restored = mount('warm', true)
+    expect(restored.videoCover.isReady).toBe(true)
+    expect(restored.videoCover.state[0]).toMatchObject({ img: 'blob:cached-cover', displayed: true })
+    expect(createUrl).toHaveBeenCalledOnce()
+    expect(environment.cacheGet).toHaveBeenCalledOnce()
+
+    clearRecentVideoCovers()
+    expect(revoke).not.toHaveBeenCalled()
+    expect(mount('warm', true).videoCover.isReady).toBe(false)
+    apps.pop()!.unmount()
+    apps.pop()!.unmount()
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:cached-cover')
+  })
+
+  it('磁盘查询返回未命中时使用同一文件刚就绪的内存封面', async () => {
+    let finishRead = () => {}
+    environment.cacheGet
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finishRead = resolve }))
+      .mockResolvedValueOnce({
+        value: { blob: new Blob(['cached']), width: 640, height: 360, frameTime: 24, seekTime: 24 },
+      })
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL() { return 'blob:recent-cover' }
+      static revokeObjectURL() {}
+    })
+    const first = mount('overlapping-read', true)
+    first.visible.value = true
+    await flush()
+    const second = mount('overlapping-read', true)
+    second.visible.value = true
+    await flush()
+    expect(second.videoCover.isReady).toBe(true)
+
+    finishRead()
+    await flush()
+    expect(first.videoCover.state[0]?.img).toBe('blob:recent-cover')
+    expect(pending).toHaveLength(0)
+  })
+
+  it('文件行卸载后，已打开的错误弹窗无法为它发起新请求', async () => {
+    const item = mount('removed', true)
+    apps.pop()!.unmount()
+    const retry = item.retry()
+    await flush()
+    expect(pending).toHaveLength(0)
+    await retry
+  })
+
   it('连续重试取消旧请求，旧结果不能覆盖新请求的 loading 和错误', async () => {
     const item = mount()
     const first = item.retry()
@@ -277,7 +392,7 @@ describe('封面加载的网络等待与任务生命周期', () => {
   it('卸载排队项目不会再发出请求', async () => {
     const blockers = [1, 2, 3].map(i => mount(`occupant-${i}`))
     const blockerDone = blockers.map(item => item.retry())
-    const target = mount('unmounted')
+    const target = mount('unmounted', true)
     const done = target.retry()
     await flush()
     apps.pop()!.unmount()

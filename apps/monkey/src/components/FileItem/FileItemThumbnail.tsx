@@ -4,6 +4,7 @@ import { Image } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
+import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
 
 const FileItemThumbnail = defineComponent({
@@ -30,6 +31,8 @@ const FileItemThumbnail = defineComponent({
         img: string
         width: number
         height: number
+        displayed?: boolean
+        markDisplayed?: () => void
       }>,
       default: undefined,
     },
@@ -55,17 +58,19 @@ const FileItemThumbnail = defineComponent({
     },
   },
   setup(props) {
-    const imageReady = shallowRef(false)
+    const imageReady = shallowRef(props.videoCover?.displayed ?? false)
     const imageError = shallowRef<Error | string>()
+    const imagePreview = computed(() => getFileImagePreview(props.data.u))
     const coverError = computed(() => imageError.value ?? props.videoCoverError)
     const coverLoading = computed(() =>
       props.isVideo
       && !coverError.value
-      && (props.videoCoverLoading || (!!props.videoCover && !imageReady.value)),
+      && !imageReady.value
+      && (props.videoCoverLoading || !!props.videoCover),
     )
 
     watch(() => props.videoCover?.img, () => {
-      imageReady.value = false
+      imageReady.value = props.videoCover?.displayed ?? false
       imageError.value = undefined
     })
 
@@ -91,6 +96,7 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderVideoCover() {
+      const cover = props.videoCover
       return (
         <div
           class={[
@@ -106,19 +112,27 @@ const FileItemThumbnail = defineComponent({
           data-video-cover=""
           onMousedown={props.onMouseDown}
         >
-          {props.videoCover && (
+          {cover && (
             <img
-              key={props.videoCover.img}
+              key={cover.img}
               class={[
                 'block h-full w-full object-cover transition-[opacity,scale] duration-300 ease-[var(--ui-ease-move)] group-data-[view-type=card]:data-[portrait=true]:object-contain motion-safe:group-data-[view-type=card]:group-hover:scale-105 motion-reduce:transition-opacity',
                 imageReady.value ? 'opacity-100' : 'opacity-0',
               ]}
-              src={props.videoCover.img}
+              src={cover.img}
               alt={`${props.data.n} 视频封面`}
               draggable={false}
-              data-portrait={imageUtil.isPortrait(props.videoCover.width, props.videoCover.height)}
-              onLoad={() => imageReady.value = true}
-              onError={() => imageError.value = new Error('视频封面图片加载失败')}
+              data-portrait={imageUtil.isPortrait(cover.width, cover.height)}
+              onLoad={() => {
+                if (cover.img === props.videoCover?.img) {
+                  imageReady.value = true
+                  cover.markDisplayed?.()
+                }
+              }}
+              onError={() => {
+                if (cover.img === props.videoCover?.img)
+                  imageError.value = new Error('视频封面图片加载失败')
+              }}
             />
           )}
           {coverLoading.value && (
@@ -166,8 +180,10 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderImageCover() {
+      const src = props.data.u
       return (
         <Image
+          key={src}
           class="
             group-data-[view-type=list]:ring-base-content/10 cursor-grab
             group-data-[view-type=card]:relative
@@ -178,10 +194,11 @@ const FileItemThumbnail = defineComponent({
             group-data-[view-type=list]:ring-1
           "
           imgClass="group-data-[view-type=card]:object-contain"
-          src={props.data.u}
+          src={src}
           fit="cover"
           lazy
           draggable={false}
+          {...imagePreview.value}
           {...{ onMousedown: props.onMouseDown }}
         />
       )

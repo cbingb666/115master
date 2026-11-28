@@ -1,4 +1,5 @@
 import { actressFaceCache } from './actressFaceCache'
+import { clearFileImagePreviewUrls } from './fileImagePreviewUrls'
 import { gmRequestCache } from './gmRequestCache'
 import { imageCache } from './imageCache'
 import { javCache } from './javCache'
@@ -45,6 +46,8 @@ export async function getCacheGroupStats(id: CacheGroupId, signal?: AbortSignal)
 }
 
 export async function clearCacheGroup(id: CacheGroupId): Promise<void> {
+  if (id === 'images')
+    clearFileImagePreviewUrls()
   const results = await Promise.allSettled(cacheGroups[id].map(cache => cache.clear()))
   const failure = results.find(result => result.status === 'rejected')
   if (failure?.status === 'rejected')
