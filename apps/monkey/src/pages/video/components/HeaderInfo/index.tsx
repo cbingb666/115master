@@ -59,9 +59,10 @@ export default defineComponent({
       return `${index + 1}/${data.length}`
     })
 
+    const fileName = computed(() => props.fileInfo.state?.file_name?.toUpperCase() ?? '')
+
     const name = computed(() => {
-      const fileName = props.fileInfo.state?.file_name?.toUpperCase() ?? ''
-      return position.value ? `(${position.value})${fileName}` : fileName
+      return position.value ? `(${position.value})${fileName.value}` : fileName.value
     })
 
     function openMore(event: MouseEvent) {
@@ -108,11 +109,12 @@ export default defineComponent({
               <h2
                 data-app-video-title=""
                 aria-label={name.value}
-                class={['col-span-full flex min-w-0 text-base leading-7 font-semibold text-inherit sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
+                class={['col-span-full flex min-w-0 items-center text-base leading-7 font-semibold text-inherit sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
                 title={name.value}
                 onDblclick={rename}
               >
-                <FileName name={name.value} />
+                {position.value && <span class="shrink-0 tabular-nums">{`(${position.value})`}</span>}
+                <FileName name={fileName.value} title={false} />
               </h2>
               <span class="ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap">{format.fileSize(Number(props.fileInfo.state?.file_size))}</span>
               <Button
@@ -153,10 +155,10 @@ export default defineComponent({
                         {path.value.map(item => (
                           <li
                             key={item.cid}
-                            class="flex max-w-fit min-w-0 flex-1 items-center [&+li]:before:ms-2 [&+li]:before:me-3 [&+li]:before:block [&+li]:before:size-1.5 [&+li]:before:shrink-0 [&+li]:before:rotate-45 [&+li]:before:border-t [&+li]:before:border-r [&+li]:before:opacity-40 [&+li]:before:content-[''] rtl:[&+li]:before:-rotate-135"
+                            class="flex max-w-fit min-w-12 flex-1 items-center [&+li]:before:ms-2 [&+li]:before:me-3 [&+li]:before:block [&+li]:before:size-1.5 [&+li]:before:shrink-0 [&+li]:before:rotate-45 [&+li]:before:border-t [&+li]:before:border-r [&+li]:before:opacity-40 [&+li]:before:content-[''] rtl:[&+li]:before:-rotate-135"
                           >
                             <a href={`#/drive/${item.cid}`} title={item.name} class="flex min-w-0 cursor-pointer items-center gap-2">
-                              <FileName name={item.name} directory />
+                              <FileName name={item.name} directory title={false} />
                             </a>
                           </li>
                         ))}

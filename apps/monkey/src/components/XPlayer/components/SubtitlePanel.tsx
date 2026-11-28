@@ -249,12 +249,13 @@ export default defineComponent({
                     {subtitles.loadError.value && !subtitles.importError.value && !(page.value === 'list' && subtitles.failedSubtitle.value && subtitles.unavailableReason(subtitles.failedSubtitle.value))
                       ? (
                           <div role="alert" class="text-error mx-4 my-2 space-y-2 text-sm [overflow-wrap:anywhere]">
-                            <p title={subtitles.failedSubtitle.value?.label}><FileName name={subtitles.failedSubtitle.value?.label ?? ''} lines={2} /></p>
+                            <p class="max-h-24 overflow-y-auto"><FileName name={subtitles.failedSubtitle.value?.label ?? ''} lines={0} title={false} /></p>
                             <p>{subtitles.loadError.value}</p>
                             {subtitles.current.value
                               ? (
-                                  <p class="ui-text-muted text-xs" title={`仍在使用 ${subtitles.current.value.label}`}>
-                                    <FileName name={`仍在使用 ${subtitles.current.value.label}`} lines={2} />
+                                  <p class="ui-text-muted flex min-w-0 items-start gap-1 text-xs" title={`仍在使用 ${subtitles.current.value.label}`}>
+                                    <span class="shrink-0">仍在使用</span>
+                                    <FileName name={subtitles.current.value.label} lines={2} title={false} />
                                   </p>
                                 )
                               : null}

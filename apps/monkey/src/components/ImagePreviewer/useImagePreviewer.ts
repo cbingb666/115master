@@ -4,7 +4,7 @@ import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource
 import { PopupHost, Tooltip, useModalAdapter, useReducedMotion } from '@115master/ui'
 import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
 import { h, onScopeDispose, render, shallowRef, watch } from 'vue'
-import { splitFileName } from '@/utils/fileName'
+import { renderFileNameToElement } from '@/utils/fileName'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 import { batchImageSlideUpdates, centerImageThumbnailSlides, optimizeImageCarousel } from './imageCarouselPerformance'
@@ -29,7 +29,7 @@ const imageStatusTemplate = `<div class="app-image-status" role="status" aria-li
     <span class="app-image-quality-layer app-image-quality-original" aria-hidden="true">${originalIcon}</span>
   </span>
   <div class="app-image-quality" data-app-image-warning hidden></div>
-  <span class="app-image-name" data-app-image-name></span>
+  <button type="button" class="app-image-name" data-app-image-name aria-expanded="false"></button>
   <div class="app-image-status-primary"><span data-app-image-position></span></div>
   <span class="app-image-status-detail" data-app-image-detail></span>
 </div>`
@@ -115,6 +115,8 @@ export function useImagePreviewer(options: {
     let message = ''
     let errorMessage = ''
     let warningMount: HTMLElement | undefined
+    let nameExpanded = false
+    let expandedNameId = ''
     let rebuilding = false
     let background: Promise<void> | undefined
     let pageInsertion = Promise.resolve(0)
@@ -174,22 +176,23 @@ export function useImagePreviewer(options: {
       const item = items[index]
       const filename = container.querySelector<HTMLElement>('[data-app-image-name]')
       if (filename) {
-        const name = item?.n ?? ''
-        const parts = splitFileName(name)
-        filename.dir = 'auto'
-        const start = filename.ownerDocument.createElement('span')
-        start.className = 'app-image-name-start'
-        start.textContent = parts.start || name
-        filename.replaceChildren(start)
-        if (parts.start && parts.end) {
-          const end = filename.ownerDocument.createElement('span')
-          end.className = 'app-file-name-tail'
-          end.dir = 'auto'
-          end.textContent = parts.end
-          filename.append(end)
+        const itemId = item ? getFilesItemId(item) : ''
+        if (itemId !== expandedNameId) {
+          expandedNameId = itemId
+          nameExpanded = false
         }
-        filename.title = name
-        filename.setAttribute('aria-label', name)
+        if (filename.dataset.appImageNameBound !== 'true') {
+          filename.dataset.appImageNameBound = 'true'
+          filename.addEventListener('click', () => {
+            nameExpanded = !nameExpanded
+            filename.dataset.expanded = nameExpanded ? 'true' : 'false'
+            filename.setAttribute('aria-expanded', String(nameExpanded))
+          }, { signal: session.signal })
+        }
+        const name = item?.n ?? ''
+        renderFileNameToElement(filename, name, { startClass: 'app-image-name-start' })
+        filename.dataset.expanded = nameExpanded ? 'true' : 'false'
+        filename.setAttribute('aria-expanded', String(nameExpanded))
       }
       if (position) {
         const count = item && source?.getImagePosition?.(getFilesItemId(item))

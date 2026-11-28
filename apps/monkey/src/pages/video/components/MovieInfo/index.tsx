@@ -74,7 +74,7 @@ export default defineComponent({
         return (
           <Fragment key="loading">
             <div class="mb-6">
-              <div class="text-base-content text-xl font-bold break-words break-all">
+              <div class="text-base-content app-file-name-wrap text-xl font-bold">
                 <div class="skeleton h-14 w-4/5" />
               </div>
             </div>
@@ -109,7 +109,7 @@ export default defineComponent({
             key={activeSourceIndex.value}
             class="mb-6"
           >
-            <div class="text-base-content text-xl font-bold break-words break-all">
+            <div class="text-base-content app-file-name-wrap text-xl font-bold">
               <span>{details.title}</span>
             </div>
           </div>

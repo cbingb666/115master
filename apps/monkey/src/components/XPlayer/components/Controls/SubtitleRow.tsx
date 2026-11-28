@@ -55,7 +55,7 @@ export default defineComponent({
                   data-app-search-preview={search ? item.id : undefined}
                   onClick={() => emit('preview')}
                 >
-                  <FileName name={item.label} />
+                  <FileName name={item.label} title={false} />
                 </button>
               </div>
               <div class="ui-text-muted flex min-w-0 items-center gap-1 text-xs font-normal">

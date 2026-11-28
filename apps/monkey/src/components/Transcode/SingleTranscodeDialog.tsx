@@ -76,8 +76,8 @@ export const SingleTranscodeContent = defineComponent({
           data-transcode-dialog-root=""
           data-transcode-status={status.key}
         >
-          <p class="text-base-content text-sm leading-5">
-            <FileName name={props.state.target.name || '未命名视频'} lines={2} />
+          <p class="text-base-content max-h-24 overflow-y-auto text-sm leading-5">
+            <FileName name={props.state.target.name || '未命名视频'} lines={0} />
           </p>
 
           {showModePicker && (
