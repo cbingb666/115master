@@ -6,7 +6,7 @@ const packageName = '@cbingb666/libmedia'
 const version = manifest.dependencies[packageName]
 const baseUrl = import.meta.env.VITE_LIBMEDIA_BASE_URL || `${CDN_BASE_URL}/npm/${packageName}@${version}`
 
-export const AVPLAYER_WASM_BASE_URL = `${baseUrl}/wasm`
+export const AVPLAYER_WASM_BASE_URL = import.meta.env.VITE_MEDIA_WASM_BASE_URL || `${baseUrl}/wasm`
 
 type AvPlayerModule = Pick<typeof import('@libmedia/avplayer'), 'default' | 'Events'>
 let modulePromise: Promise<AvPlayerModule> | undefined
