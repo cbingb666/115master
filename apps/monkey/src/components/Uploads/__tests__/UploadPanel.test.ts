@@ -456,13 +456,13 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
 
 it.each([
   { status: 'uploading', label: '上传中', tone: 'primary', tag: 'SPAN' },
-  { status: 'completed', instant: true, label: '已完成 秒传', tone: 'success', tag: 'SPAN' },
+  { status: 'completed', instant: true, label: '已完成', tone: 'success', tag: 'SPAN' },
   { status: 'completed', label: '已完成', tone: 'success', tag: 'SPAN' },
   { status: 'needs-permission', label: '等待授权', tone: 'warning', tag: 'SPAN' },
   { status: 'failed', label: '失败', tone: 'error', tag: 'BUTTON' },
   { status: 'paused', label: '已暂停', tone: 'neutral', tag: 'SPAN' },
   { status: 'cancelled', label: '已取消', tone: 'neutral', tag: 'SPAN' },
-] as const)('renders $label with a unified $tone status badge', async ({ status, instant, label, tone, tag }) => {
+] as const)('renders $status (instant: $instant) as $label with a $tone status badge', async ({ status, instant, label, tone, tag }) => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const task: UploadTask = {

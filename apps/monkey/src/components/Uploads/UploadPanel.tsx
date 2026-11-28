@@ -259,7 +259,7 @@ const UploadPanel = defineComponent({
     function label(task: UploadTask) {
       if (task.uncertain)
         return task.status === 'cancelled' ? '已停止核对' : '上传结果待确认'
-      return task.instant && task.status === 'completed' ? '已完成 秒传' : labels[task.status]
+      return labels[task.status]
     }
 
     async function decide(task: string, mode: 'restart' | 'forget') {
