@@ -209,7 +209,10 @@ it('关闭自动播放下一集时停留当前视频，重新开启后播完切�
   preferences.value.autoPlayNext = true
   root.querySelector('video')!.dispatchEvent(new Event('ended'))
   await vi.advanceTimersByTimeAsync(100)
-  expect(root.textContent).toContain('即将播放下一集')
+  const countdown = root.querySelector('[aria-label="自动播放下一集倒计时"]')?.closest('[data-theme="dark"]')
+  expect(countdown?.textContent).toContain('即将播放下一集')
+  expect(countdown?.textContent).toContain('2 / 2')
+  expect(countdown?.textContent).toContain('B.mp4')
   expect(root.querySelector('[aria-label="自动播放下一集倒计时"]')?.getAttribute('aria-valuenow')).toBe('5')
   await vi.advanceTimersByTimeAsync(4900)
   await vi.advanceTimersByTimeAsync(100)
@@ -244,7 +247,10 @@ it('倒计时可以取消或立即播放，取消后的计时器不会再切换'
   vi.useFakeTimers()
   root.querySelector('video')!.dispatchEvent(new Event('ended'))
   await vi.advanceTimersByTimeAsync(1000)
-  expect(root.textContent).toContain('即将播放下一集')
+  const countdown = root.querySelector('[aria-label="自动播放下一集倒计时"]')?.closest('[data-theme="dark"]')
+  expect(countdown?.textContent).toContain('即将播放下一集')
+  expect(countdown?.textContent).toContain('2 / 2')
+  expect(countdown?.textContent).toContain('B.mp4')
   expect(root.querySelector('[aria-label="自动播放下一集倒计时"]')?.getAttribute('aria-valuenow')).toBe('4')
   expect(root.querySelector('[data-app-player-play-animation]')).toBeNull()
   const next = [...root.querySelectorAll('button')].find(button => button.textContent?.trim() === '下一集')!

@@ -1,9 +1,69 @@
 @reference '@115master/ui/styles.css';
 
+.backdrop {
+  background: radial-gradient(
+    ellipse 56% 56% at center,
+    rgb(0 0 0 / 58%) 0%,
+    rgb(0 0 0 / 36%) 55%,
+    rgb(0 0 0 / 22%) 100%
+  );
+}
+
+.dock {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.08),
+    0 6px 18px oklch(0% 0 0 / 0.28),
+    0 18px 42px oklch(0% 0 0 / 0.42);
+  animation: next-episode-dock-enter 220ms var(--ui-ease-enter) both;
+}
+
+.dial {
+  transition: background-color 150ms var(--ui-ease-standard);
+}
+
+.dialNumber,
+.dialPlayIcon {
+  transition:
+    opacity 150ms var(--ui-ease-standard),
+    transform 150ms var(--ui-ease-standard);
+}
+
+.dialPlayIcon {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+@media (hover: hover) {
+  .dial:hover {
+    background-color: color-mix(in oklab, var(--color-base-300) 88%, var(--color-base-content));
+  }
+
+  .dial:hover .dialNumber {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  .dial:hover .dialPlayIcon {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .ring {
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--remaining));
   animation: next-episode-countdown var(--duration) var(--ui-ease-linear) forwards;
+}
+
+@keyframes next-episode-dock-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes next-episode-countdown {
@@ -16,7 +76,14 @@
 }
 
 @variant motion-reduce {
+  .dock,
   .ring {
     animation: none;
+  }
+
+  .dial,
+  .dialNumber,
+  .dialPlayIcon {
+    transition: none;
   }
 }

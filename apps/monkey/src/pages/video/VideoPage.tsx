@@ -1,5 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
+import type { NextEpisodeInfo } from './components/NextEpisodeCountdown'
 import type { FileAction } from './fileActions'
 import type {
   ActionKey,
@@ -231,6 +232,20 @@ export default defineComponent({
         return undefined
       }
       return currentPlaylistIndex.value < DataPlaylist.state.data.length - 1
+    })
+    const nextEpisode = computed<NextEpisodeInfo | undefined>(() => {
+      const data = DataPlaylist.state?.data
+      if (!hasNext.value || !data)
+        return undefined
+      const nextItem = data[currentPlaylistIndex.value + 1]
+      if (!nextItem)
+        return undefined
+      return {
+        title: nextItem.n,
+        position: data.length > 1
+          ? { current: currentPlaylistIndex.value + 2, total: data.length }
+          : undefined,
+      }
     })
 
     const renameCurrentFile = useLockFn(async () => {
@@ -980,6 +995,7 @@ export default defineComponent({
                   <NextEpisodeCountdown
                     remaining={countdownRemaining.value}
                     duration={countdownDuration.value}
+                    nextEpisode={nextEpisode.value}
                     autofocus
                     onCancel={cancelCountdown}
                     onNext={playCountdownNext}
