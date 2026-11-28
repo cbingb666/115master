@@ -1,15 +1,16 @@
+import type { StorybookProject } from './scripts/test-stories.ts'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig, mergeConfig } from 'vitest/config'
+import { getStorybookProjects } from './scripts/test-stories.ts'
 import vite from './vite.config.ts'
 
 const root = dirname(fileURLToPath(import.meta.url))
 
-function storybook(theme: 'light' | 'dark', mode: 'default' | 'reduced-motion' | 'mobile' = 'default') {
-  const name = mode === 'default' ? `storybook-${theme}` : `storybook-${mode}`
+function storybook({ name, theme, mode }: StorybookProject) {
   const options = mode === 'reduced-motion'
     ? {
         contextOptions: {
@@ -62,15 +63,8 @@ export default mergeConfig(vite, defineConfig({
           include: ['src/**/__tests__/**/*.test.ts'],
         },
       },
-      storybook('light'),
       // addon-vitest 10.5.5 rewrites Manager projects from their shared configDir.
-      ...(process.env.VITEST_STORYBOOK === 'true'
-        ? []
-        : [
-            storybook('dark'),
-            storybook('light', 'reduced-motion'),
-            storybook('light', 'mobile'),
-          ]),
+      ...getStorybookProjects(process.env).map(storybook),
     ],
   },
 }))
