@@ -3,6 +3,7 @@ import type { UploadEntry } from '@/uploads/queue'
 import { Button, scrollbar } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import FileName from '@/components/FileName'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 
@@ -30,7 +31,7 @@ const UploadForm = defineComponent({
     })
     const destinationParts = computed(() => {
       const parts = props.destination.split('/').map(part => part.trim()).filter(Boolean)
-      return { current: parts[parts.length - 1] ?? ALL_FILES_LABEL, parents: parts.slice(0, -1).join(' / ') }
+      return { current: parts[parts.length - 1] ?? ALL_FILES_LABEL, parents: parts.slice(0, -1) }
     })
     return () => (
       <div class="flex flex-col gap-4">
@@ -61,7 +62,7 @@ const UploadForm = defineComponent({
             <Icon name={I.FILE_FOLDER} size="lg" class="text-primary/80 shrink-0 drop-shadow-md" aria-hidden="true" />
             <span class="flex min-w-0 flex-1 flex-col">
               <FileName class="text-sm font-medium" name={destinationParts.value.current} directory />
-              {destinationParts.value.parents && <FileName class="ui-text-muted text-sm" name={destinationParts.value.parents} directory />}
+              {destinationParts.value.parents.length > 0 && <FilePathSummary class="ui-text-muted text-sm" segments={destinationParts.value.parents} />}
             </span>
             <Icon name={I.RIGHT} size="sm" class="text-base-content/40 shrink-0" aria-hidden="true" />
           </button>

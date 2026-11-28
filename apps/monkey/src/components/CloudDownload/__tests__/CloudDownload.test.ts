@@ -98,6 +98,26 @@ it('种子文件的全选和清空更新下载选择', async () => {
   expect(selection).toHaveBeenLastCalledWith([])
 })
 
+it('种子文件列表将文件名与相对目录分层展示', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const state: TorrentDownloadState = {
+    filename: '剧集.torrent',
+    phase: 'ready',
+    files: [{ path: 'Season 01/Extras/BehindTheScenes/Episode_01.mkv', size: 2048, wanted: 1 }],
+    selected: [0],
+    savepath: '剧集',
+    uploaded: '云下载',
+  }
+  const app = createApp({ render: () => h(TorrentDownload, { state }) })
+  app.mount(root)
+  apps.push(app)
+
+  const item = root.querySelector('ul[aria-label="种子文件列表"] li')!
+  expect(item.querySelector('[title="Episode_01.mkv"]')?.textContent).toBe('Episode_01.mkv')
+  expect(item.querySelector('[title="Season 01 / Extras / BehindTheScenes"]')?.textContent).toBe('Season 01 / … / BehindTheScenes')
+})
+
 it('种子文件入口打开原生选择，选中后移除种子才能再次选择', async () => {
   const root = document.createElement('div')
   document.body.append(root)

@@ -153,7 +153,7 @@ it('shows the current name for the root in saved upload destinations', async () 
   await nextTick()
 
   expect(button(host, '全部文件').title).toBe('全部文件')
-  expect(button(host, '全部文件/资料').title).toBe('全部文件 / 资料')
+  expect(button(host, '全部文件 / 资料').title).toBe('全部文件 / 资料')
 })
 
 it.each([
@@ -525,7 +525,8 @@ it('preserves zebra striping and isolates long upload destinations from the stat
   expect(dest).not.toBeNull()
   expect(state).not.toBeNull()
   expect(state?.contains(dest)).toBe(false)
-  expect(dest?.textContent).toBe('全部文件/2026年度超长项目归档文件夹/设计评审终版')
+  expect(dest?.textContent).toBe('全部文件 / … / 设计评审终版')
+  expect(dest?.querySelector('button')?.getAttribute('title')).toBe('全部文件 / 2026年度超长项目归档文件夹 / 设计评审终版')
   expect(rows[2].querySelector('time')).toBeNull()
 })
 

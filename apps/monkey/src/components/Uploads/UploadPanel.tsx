@@ -8,6 +8,7 @@ import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import FileName from '@/components/FileName'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { TASK_ITEM_ACTION_BUTTON_CLASS, TASK_ITEM_TITLE_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
@@ -544,7 +545,7 @@ const UploadPanel = defineComponent({
                           : batchState && <TaskStatusBadge tone={batchState.tone}>{batchState.label}</TaskStatusBadge>,
                         destination: () => (
                           <TaskItemDestination title={group.destination} onClick={() => emit('open', group.target)}>
-                            <FileName name={group.destination.split(' / ').join('/')} directory title={false} />
+                            <FilePathSummary segments={group.destination.split(' / ')} title={false} />
                           </TaskItemDestination>
                         ),
                         time: () => group.createdAt !== undefined

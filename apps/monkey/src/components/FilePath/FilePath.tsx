@@ -12,6 +12,7 @@ import { I, Icon } from '@/icons'
 import { FileDndTarget } from '../FileDnd'
 import LocationCapsule from '../LocationCapsule/LocationCapsule'
 import LocationIcon from '../LocationIcon/LocationIcon'
+import FilePathSummary from './FilePathSummary'
 import './FilePath.css'
 
 type PanelPhase = 'closed' | 'open' | 'leaving'
@@ -31,13 +32,6 @@ const VIEWPORT_MARGIN = 32
 const VIEWPORT_BOTTOM_GUTTER = 24
 const FALLBACK_HEADER_HEIGHT = 42
 const CAPSULE_CHEVRON_RIGHT_INSET = 21
-
-function formatAncestors(items: Share.Entity.PathItem[]) {
-  const names = items.slice(0, -1).map(item => item.name)
-  return names.length > 2
-    ? `${names[0]} / … / ${names[names.length - 1]}`
-    : names.join(' / ')
-}
 
 /** Drive 与目录选择器共用的上级导航、当前位置和完整层级入口。 */
 export default defineComponent({
@@ -394,7 +388,7 @@ export default defineComponent({
       const isLoading = !items && loading.value
       const source = items ?? props.path
       const currentName = source[source.length - 1]?.name ?? props.fallback ?? '正在加载目录…'
-      const ancestorsText = formatAncestors(source)
+      const ancestors = source.slice(0, -1).map(item => item.name).filter(Boolean)
 
       return (
         <>
@@ -418,11 +412,11 @@ export default defineComponent({
               )
             : (
                 <span class="block min-w-0 flex-1">
-                  <span class={['block min-w-0 text-sm font-medium', props.capsule && ancestorsText && 'leading-4']}>
+                  <span class={['block min-w-0 text-sm font-medium', props.capsule && ancestors.length > 0 && 'leading-4']}>
                     {slots.current?.(currentName) ?? <FileName name={currentName} directory />}
                   </span>
-                  {ancestorsText && (
-                    <FileName class={['ui-text-muted text-xs font-normal', props.capsule && 'leading-3.5']} name={ancestorsText} directory />
+                  {ancestors.length > 0 && (
+                    <FilePathSummary class={['ui-text-muted text-xs font-normal', props.capsule && 'leading-3.5']} segments={ancestors} />
                   )}
                 </span>
               )}

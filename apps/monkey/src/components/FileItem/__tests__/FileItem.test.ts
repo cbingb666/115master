@@ -309,7 +309,7 @@ describe('fileItem', () => {
       location: { name: '旅行归档', path: '全部文件 / 资料 / 旅行归档' },
     })
     const locate = root.querySelector<HTMLButtonElement>('[aria-label^="打开所在文件夹"]')!
-    expect(locate.textContent).toBe(viewType === 'card' ? '旅行归档' : '全部文件 / 资料 / 旅行归档')
+    expect(locate.textContent).toBe(viewType === 'card' ? '旅行归档' : '全部文件 / … / 旅行归档')
     expect(locate.title).toBe('打开所在文件夹：全部文件 / 资料 / 旅行归档')
   })
 

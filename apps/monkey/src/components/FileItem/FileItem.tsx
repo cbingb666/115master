@@ -8,6 +8,7 @@ import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FileName from '@/components/FileName'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
@@ -168,6 +169,7 @@ const FileItem = defineComponent({
     const inViewport = useViewportVisibility(itemRef)
     const parent = computed(() => getFilesItemParent(props.data))
     const location = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
+    const locationSegments = computed(() => location.value.split(' / '))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
     const ItemAction = computed(() => props.pathSelect ? 'button' : Link)
@@ -486,10 +488,12 @@ const FileItem = defineComponent({
                                       }}
                                     />
                                   )}
-                                  <FileName name={props.viewType === 'card' ? props.location?.name || location.value : location.value} directory title={false} />
+                                  {props.viewType === 'card'
+                                    ? <FileName name={props.location?.name || location.value} directory title={false} />
+                                    : <FilePathSummary segments={locationSegments.value} title={false} />}
                                 </Button>
                               )
-                            : <FileName class="file-search-location ui-text-muted text-xs" name={location.value} directory />
+                            : <FilePathSummary class="file-search-location ui-text-muted text-xs" segments={locationSegments.value} />
                         ),
                       }}
                     </FileItemContent>

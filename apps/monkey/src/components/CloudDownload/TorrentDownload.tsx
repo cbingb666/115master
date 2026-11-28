@@ -7,6 +7,7 @@ import { computed, defineComponent, ref, watchEffect } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance } from '@/components/FileItem/appearance'
 import FileName from '@/components/FileName'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { I, Icon } from '@/icons'
 
 const TorrentDownload = defineComponent({
@@ -35,14 +36,21 @@ const TorrentDownload = defineComponent({
       content.style.setProperty('--torrent-heading-height', `${height}px`)
       onCleanup(() => content.style.removeProperty('--torrent-heading-height'))
     }, { flush: 'post' })
-    const files = computed(() => props.state.files.map(file => ({
-      ...file,
-      icon: {
-        fc: 1 as const,
-        iv: /\.(?:mp4|mkv|avi|mov|wmv|flv|webm|m4v|mpg|mpeg|ts|m2ts|rmvb)$/i.test(file.path) ? 1 : 0,
-        ico: file.path.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase() ?? '',
-      },
-    })))
+    const files = computed(() => props.state.files.map((file) => {
+      const segments = file.path.split(/[/\\]/).filter(Boolean)
+      const basename = segments[segments.length - 1] ?? file.path
+      const dirSegments = segments.slice(0, -1)
+      return {
+        ...file,
+        basename,
+        dirSegments,
+        icon: {
+          fc: 1 as const,
+          iv: /\.(?:mp4|mkv|avi|mov|wmv|flv|webm|m4v|mpg|mpeg|ts|m2ts|rmvb)$/i.test(file.path) ? 1 : 0,
+          ico: file.path.match(/\.([^./\\]+)$/)?.[1]?.toLowerCase() ?? '',
+        },
+      }
+    }))
 
     function select(event: Event) {
       const input = event.target as HTMLInputElement
@@ -122,7 +130,12 @@ const TorrentDownload = defineComponent({
                         <span class="size-12"><FileIcon data={file.icon} fill /></span>
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
-                        <FileName class="flex-1 text-sm" name={file.path} />
+                        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <FileName class="text-sm" name={file.basename} />
+                          {file.dirSegments.length > 0 && (
+                            <FilePathSummary class="ui-text-muted text-xs" segments={file.dirSegments} />
+                          )}
+                        </span>
                         <span class="app-font-file-size ui-text-muted shrink-0 text-xs whitespace-nowrap sm:w-20 sm:text-right">{format.fileSize(file.size)}</span>
                       </span>
                     </label>

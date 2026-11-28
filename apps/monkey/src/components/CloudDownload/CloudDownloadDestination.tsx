@@ -3,6 +3,7 @@ import type { PropType } from 'vue'
 import { computed, defineComponent } from 'vue'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import FileName from '@/components/FileName'
+import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
 
@@ -72,7 +73,9 @@ const CloudDownloadDestination = defineComponent({
           </div>
           <div class="flex min-w-0 flex-1 flex-col">
             <FileName class="text-sm font-medium" name={pathParts.value.lastPath?.name ?? ''} directory />
-            <FileName class="ui-text-muted text-sm" name={pathParts.value.restPath.map(p => p.name).join(' / ')} directory />
+            {pathParts.value.restPath.length > 0 && (
+              <FilePathSummary class="ui-text-muted text-sm" segments={pathParts.value.restPath.map(p => p.name ?? '')} />
+            )}
           </div>
           <Icon
             class="text-base-content/40 shrink-0"
