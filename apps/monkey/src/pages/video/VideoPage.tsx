@@ -9,7 +9,7 @@ import type {
 } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
 import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
+import type { ProgressCuePresentation, Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
 import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
@@ -877,9 +877,14 @@ export default defineComponent({
             onPlayNext={playNext}
             onOpenPreferences={openPreferences}
             v-slots={{
-              ...((showPlayerMovieInfo.value && !preferences.value.showPlaylist) && {
-                progressCue: () => (
-                  <MovieInfoScrollCue overlayId={movieInfoOverlayId} onOpen={overlay.open} />
+              ...(showPlayerMovieInfo.value && {
+                progressCue: ({ controlsVisible, compactProgress }: ProgressCuePresentation) => (
+                  <MovieInfoScrollCue
+                    overlayId={movieInfoOverlayId}
+                    controlsVisible={controlsVisible}
+                    compactProgress={compactProgress}
+                    onOpen={overlay.open}
+                  />
                 ),
               }),
               headerLeading: () => (

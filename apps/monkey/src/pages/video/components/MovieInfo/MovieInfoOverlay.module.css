@@ -61,42 +61,72 @@
   );
 }
 
+.cue {
+  --cue-idle-color: rgb(255 255 255 / 0.44);
+}
+
+.cue[data-controls-visible='false'] {
+  --cue-idle-color: rgb(255 255 255 / 0.35);
+}
+
+.cue:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
 .cueBar {
   display: block;
   width: 44px;
   height: 4px;
   border-radius: calc(infinity * 1px);
-  background-color: oklch(100% 0 0 / 0.84);
-  box-shadow:
-    0 0 12px color-mix(in oklab, var(--color-primary) 55%, transparent),
-    0 1px 4px rgb(0 0 0 / 0.65);
-  animation: cuePulse 2.2s var(--ui-ease-standard) infinite;
-  transition:
-    width 220ms var(--ui-ease-settle),
-    background-color 200ms var(--ui-ease-standard);
+  background-color: var(--cue-idle-color);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+  transition: background-color 150ms var(--ui-ease-standard);
 }
 
 .cue:is(:hover, :focus-visible) .cueBar {
-  width: 64px;
-  background-color: #fff;
+  background-color: rgb(255 255 255 / 0.96);
 }
 
-@keyframes cuePulse {
-  0%,
-  100% {
-    opacity: 0.62;
-    transform: scaleX(0.92);
-  }
+.cueTooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% -4px;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  padding: 4px 9px;
+  border-radius: calc(infinity * 1px);
+  background-color: rgb(0 0 0 / 0.83);
+  font-size: 12px;
+  transition: opacity 130ms var(--ui-ease-standard);
+}
 
-  50% {
-    opacity: 1;
-    transform: scaleX(1.06);
+.cue:is(:hover, :focus-visible) .cueTooltip {
+  visibility: visible;
+  opacity: 1;
+}
+
+@container player (width >= 48rem) {
+  .cue[data-controls-visible='true'][data-compact-progress='true'] .cueTooltip {
+    bottom: calc(100% + 24px);
+  }
+}
+
+@container player (width < 48rem) {
+  .cue[data-controls-visible='true'] .cueTooltip {
+    left: calc(100% + 2px);
+    bottom: 50%;
+    translate: 0 50%;
+    padding-inline: 5px;
+    font-size: clamp(10px, 3.3cqw, 12px);
   }
 }
 
 @variant motion-reduce {
-  .cueBar {
+  .cueBar,
+  .cueTooltip {
     transition: none;
-    animation: none;
   }
 }

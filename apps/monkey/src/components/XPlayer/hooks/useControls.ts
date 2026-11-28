@@ -13,16 +13,20 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 
 /** 控制栏 */
 export function useControls(ctx: PlayerContext) {
+  const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
+  const progressCueRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
+  const progressCueHovered = useElementHover(progressCueRef, { triggerOnRemoval: true })
   const active = useActiveElement()
   const keyboard = shallowRef(false)
-  const focused = computed(() => keyboard.value
-    && !!active.value
-    && !!mainRef.value?.contains(active.value))
+  const focused = computed(() => keyboard.value && !!active.value && (
+    mainRef.value?.contains(active.value)
+    || (visible.value && progressCueRef.value?.contains(active.value))
+  ))
 
   // 同一元素保持焦点时，鼠标与键盘切换也应更新控制栏的保持状态。
   useEventListener(document, 'keydown', () => {
@@ -32,8 +36,6 @@ export function useControls(ctx: PlayerContext) {
     keyboard.value = false
   }, { capture: true })
 
-  /** 控制栏是否显示 */
-  const visible = shallowRef(true)
   const layerVisible = shallowReactive({ header: false, bar: false })
   const fullyHidden = computed(() => !visible.value && !layerVisible.header && !layerVisible.bar)
 
@@ -61,6 +63,7 @@ export function useControls(ctx: PlayerContext) {
   const disabledAutoHide = computed(
     () => isHovering.value
       || hovered.value
+      || (visible.value && progressCueRef.value !== null && progressCueHovered.value)
       || focused.value
       || isDragging.value
       || hasOpenPopup.value
@@ -242,6 +245,7 @@ export function useControls(ctx: PlayerContext) {
     setLayerVisible,
     mainRef,
     headerRef,
+    progressCueRef,
     active,
     keyboard,
     disabledHideOnMouseLeave,

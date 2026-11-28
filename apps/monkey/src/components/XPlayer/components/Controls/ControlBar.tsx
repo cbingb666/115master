@@ -1,5 +1,6 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { usePipProgress } from '@/components/XPlayer/hooks/pictureInPicture/usePipProgress'
+import type { ProgressCuePresentation } from '@/components/XPlayer/types'
 import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -23,11 +24,14 @@ interface PipControls {
 export default defineComponent({
   name: 'ControlBar',
 
-  props: { pip: Object as PropType<PipControls> },
+  props: {
+    pip: Object as PropType<PipControls>,
+    hideProgressCue: Boolean,
+  },
 
   slots: Object as SlotsType<{
     actions?: () => VNodeChild
-    progressCue?: () => VNodeChild
+    progressCue?: (presentation: ProgressCuePresentation) => VNodeChild
   }>,
 
   setup(props, { slots }) {
@@ -71,7 +75,7 @@ export default defineComponent({
     }
 
     const preferences = usePlayerPreferences()
-    const dimCue = computed(() => progressBar.isHovering.value || progressBar.isDragging.value)
+    const suspendProgressCue = computed(() => controls.visible.value && progressBar.isDragging.value)
 
     const isSeparateProgressBar = computed(() => preferences.value.progressBarLayout === 'separate')
 
@@ -85,66 +89,74 @@ export default defineComponent({
     onUnmounted(() => controls.setLayerVisible('bar', false))
 
     return () => (
-      <Transition
-        onBeforeEnter={() => controls.setLayerVisible('bar', true)}
-        onAfterLeave={() => controls.setLayerVisible('bar', false)}
-        enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
-        leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
-        enterFromClass="opacity-0"
-        leaveToClass="opacity-0"
-        v-slots={{
-          default: () => (
-            (controls.visible.value && (
-              <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
-                {/* 视频控制栏 */}
-                <div ref={controls.mainRef} class="relative flex flex-col gap-y-2 px-6 pb-6 @max-[48rem]/player:px-3 @max-[48rem]/player:pb-3">
-                  {slots.actions && (
-                    <div role="group" aria-label="文件任务操作" class="flex justify-end">
-                      {slots.actions()}
-                    </div>
-                  )}
-                  <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
-                    {renderTransport()}
-                    <div class={['relative', isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0']}>
-                      {/* 进度条 */}
-                      <ProgressBar data-app-player-progress="" />
-                      {slots.progressCue && (
-                        <div
-                          class={[
-                            'pointer-events-none absolute inset-x-0 flex -translate-y-1/2 justify-center transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
-                            isSeparateProgressBar.value
-                              ? 'top-[calc(100%+1.875rem)]'
-                              : 'top-[calc(100%+0.3125rem)] @max-[48rem]/player:top-[calc(100%+1.875rem)]',
-                            dimCue.value && 'opacity-20',
-                          ]}
-                          inert={dimCue.value || undefined}
-                        >
-                          {slots.progressCue()}
-                        </div>
-                      )}
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <PlayerControlSurface>
-                        {/* 画质控制 */}
-                        <QualityButton />
-                      </PlayerControlSurface>
-                      <PlayerControlSurface>
-                        <MoreButton />
-                      </PlayerControlSurface>
-                      <PlayerControlSurface>
-                        {/* 画中画 */}
-                        <PipButton />
-                        {/* 全屏控制 */}
-                        <FullscreenButton />
-                      </PlayerControlSurface>
+      <>
+        <Transition
+          onBeforeEnter={() => controls.setLayerVisible('bar', true)}
+          onAfterLeave={() => controls.setLayerVisible('bar', false)}
+          enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
+          leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
+          enterFromClass="opacity-0"
+          leaveToClass="opacity-0"
+          v-slots={{
+            default: () => (
+              (controls.visible.value && (
+                <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
+                  <div
+                    ref={controls.mainRef}
+                    class={[
+                      'relative flex flex-col gap-y-2 px-6 @max-[48rem]/player:px-3',
+                      slots.progressCue
+                        ? 'pb-[calc(24px+env(safe-area-inset-bottom,0px))] @max-[48rem]/player:pb-[calc(32px+env(safe-area-inset-bottom,0px))]'
+                        : 'pb-6 @max-[48rem]/player:pb-3',
+                    ]}
+                  >
+                    {slots.actions && (
+                      <div role="group" aria-label="文件任务操作" class="flex justify-end">
+                        {slots.actions()}
+                      </div>
+                    )}
+                    <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
+                      {renderTransport()}
+                      <div class={isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
+                        <ProgressBar data-app-player-progress="" />
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <PlayerControlSurface>
+                          <QualityButton />
+                        </PlayerControlSurface>
+                        <PlayerControlSurface>
+                          <MoreButton />
+                        </PlayerControlSurface>
+                        <PlayerControlSurface>
+                          <PipButton />
+                          <FullscreenButton />
+                        </PlayerControlSurface>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))
-          ),
-        }}
-      />
+              ))
+            ),
+          }}
+        />
+        {slots.progressCue && !props.hideProgressCue && (
+          <div
+            ref={controls.progressCueRef}
+            data-app-player-progress-cue={controls.visible.value ? 'controls' : 'immersive'}
+            class={[
+              'ui-z-elevated pointer-events-none absolute bottom-[calc(6px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+              suspendProgressCue.value && 'opacity-20',
+            ]}
+            inert={suspendProgressCue.value || undefined}
+            onMousemove={(event) => {
+              if (!controls.visible.value)
+                event.stopPropagation()
+            }}
+          >
+            {slots.progressCue({ controlsVisible: controls.visible.value, compactProgress: !isSeparateProgressBar.value })}
+          </div>
+        )}
+      </>
     )
   },
 })

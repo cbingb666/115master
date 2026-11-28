@@ -28,6 +28,7 @@ interface StageBarrier {
 }
 
 const wheelExempt = '[data-ui-drawer-state="open"], [data-ui-popup], [data-ui-popup-positioner], [role="menu"]'
+const wheelTrigger = '[data-app-player-control-bar], [data-app-player-progress-cue="controls"]'
 const blockingDialog = 'dialog[open]:not([data-ui-drawer-modal="false"])'
 const travelPx = 220
 const snapDelayMs = 80
@@ -512,7 +513,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
     switch (current.kind) {
       case 'closed': {
-        if (delta > 0 && target.closest('[data-app-player-control-bar]')) {
+        if (delta > 0 && target.closest(wheelTrigger)) {
           event.preventDefault()
           gestureOrigin = 'closed'
           resetLiftKinematics()

@@ -4,7 +4,7 @@ import type { JavInfo } from '@/utils/jav/jav'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, shallowRef } from 'vue'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
 
@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   fileInfoExecute: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
+
+const playerControlsVisible = shallowRef(true)
 
 vi.mock('@/utils/jav', () => ({
   Jav: class {},
@@ -56,11 +58,19 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
-      props: ['controlsDisabled'],
+      props: ['controlsDisabled', 'showPlaylist'],
       setup(props, { expose, slots }) {
-        expose({ wakeControls: vi.fn() })
+        expose({
+          wakeControls: () => { playerControlsVisible.value = true },
+          get hasOpenOverlay() {
+            return props.showPlaylist
+          },
+        })
         return () => h('div', { 'data-xplayer-stub': '' }, [
-          !props.controlsDisabled && h('div', { 'data-app-player-control-bar': '' }, slots.progressCue?.()),
+          !props.controlsDisabled && playerControlsVisible.value && h('div', { 'data-app-player-control-bar': '' }),
+          !props.controlsDisabled && !props.showPlaylist && slots.progressCue && h('div', {
+            'data-app-player-progress-cue': playerControlsVisible.value ? 'controls' : 'immersive',
+          }, slots.progressCue({ controlsVisible: playerControlsVisible.value, compactProgress: false })),
           slots.overlay?.(),
         ])
       },
@@ -226,6 +236,7 @@ beforeEach(() => {
   stateHolder.fileState.file_name = ''
   stateHolder.fileState.pick_code = ''
   userSettings.value.showPlayerMovieInfo = false
+  playerControlsVisible.value = true
   mocks.javDBGetInfo.mockResolvedValue(undefined)
   mocks.javBusGetInfo.mockResolvedValue(undefined)
 })
@@ -344,12 +355,19 @@ describe('video page movie info preference gating', () => {
     expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
     usePlayerPreferences().value.showPlaylist = false
     await nextTick()
-    const restoredCue = cue()
-    assert(restoredCue)
-
     expect(player.dispatchEvent(wheel(240))).toBe(true)
+    playerControlsVisible.value = false
+    await nextTick()
+    const immersiveCue = cue()
+    assert(immersiveCue)
+    expect(immersiveCue.dispatchEvent(wheel(240))).toBe(true)
     await nextTick()
     expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
+
+    playerControlsVisible.value = true
+    await nextTick()
+    const restoredCue = cue()
+    assert(restoredCue)
     expect(restoredCue.dispatchEvent(wheel(120))).toBe(false)
     await nextTick()
     expect(stage.getAttribute('data-movie-info-state')).toBe('lifting')

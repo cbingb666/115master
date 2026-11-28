@@ -1,7 +1,7 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { PlayerContext } from './hooks/usePlayerProvide'
-import type { XPlayerEmit, XPlayerProps } from './types'
+import type { ProgressCuePresentation, XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { computed, defineComponent, shallowRef, Teleport } from 'vue'
 import ControlsBar from './components/Controls/ControlBar'
@@ -123,7 +123,7 @@ export default defineComponent({
     headerRight: (props: { ctx: PlayerContext }) => VNodeChild
     /** 进度条上方的扩展操作 */
     controlActions?: (props: { ctx: PlayerContext }) => VNodeChild
-    progressCue?: (props: { ctx: PlayerContext }) => VNodeChild
+    progressCue?: (presentation: ProgressCuePresentation) => VNodeChild
     overlay?: () => VNodeChild
     sideDrawer?: () => VNodeChild
   }>,
@@ -190,10 +190,6 @@ export default defineComponent({
         || contextMenu.visible.value || ctx.popupActive.value || ctx.modal.active.value || !!slots.overlay
     }
 
-    function canShowProgressCue() {
-      return !props.controlsDisabled && !hasOpenOverlay()
-    }
-
     expose({
       togglePlay: playerCore.value?.togglePlay,
       interruptSource: source.interruptSource,
@@ -208,7 +204,7 @@ export default defineComponent({
       const leading = slots.headerLeading
       const details = slots.headerDetails
       const controlActions = slots.controlActions
-      const progressCue = canShowProgressCue() ? slots.progressCue : undefined
+      const progressCue = slots.progressCue
 
       return (
         <>
@@ -234,9 +230,10 @@ export default defineComponent({
           <Subtitle />
           {!props.controlsDisabled && (
             <ControlsBar
+              hideProgressCue={hasOpenOverlay()}
               v-slots={{
                 ...(controlActions && { actions: () => controlActions({ ctx }) }),
-                ...(progressCue && { progressCue: () => progressCue({ ctx }) }),
+                ...(progressCue && { progressCue }),
               }}
             />
           )}
@@ -271,14 +268,6 @@ export default defineComponent({
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
           {!props.controlsDisabled && <ImmersiveProgressBar />}
-          {controls.fullyHidden.value && slots.progressCue && canShowProgressCue() && (
-            <div
-              class="ui-z-elevated absolute bottom-2 left-1/2 -translate-x-1/2 opacity-60 transition-opacity ease-[var(--ui-ease-standard)] focus-within:opacity-100 hover:opacity-100 motion-reduce:transition-none"
-              onMousemove={event => event.stopPropagation()}
-            >
-              {slots.progressCue({ ctx })}
-            </div>
-          )}
           <HUD />
           <VideoColorDebugOverlay />
 

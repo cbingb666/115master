@@ -74,6 +74,11 @@ export interface ThumbnailDebugSnapshot {
   } | undefined
 }
 
+export interface ProgressCuePresentation {
+  controlsVisible: boolean
+  compactProgress: boolean
+}
+
 /**
  * 视频源
  */
