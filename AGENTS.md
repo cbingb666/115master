@@ -15,16 +15,22 @@
 
 ## 环境与命令
 
-Node >= 22.19，推荐 Node 24（与 CI 一致）；pnpm 9.x。
+Node >= 22.19 且 < 25（`.node-version` 已锁定为 24，与 CI 一致）；pnpm 9.x。
 
 ```bash
 pnpm install                       # 安装 workspace 依赖
+bash scripts/bootstrap-worktree.sh # 新 worktree 静默安装并预构建上游包 dist
 pnpm dev                           # 启动应用与 workspace watch build
 pnpm exec turbo run build --filter=@115master/ui  # 按包构建，复用缓存
 pnpm storybook:ui                   # UI Foundation，6006
+pnpm lint:changed                  # 仅检查当前变更文件（含 ESLint 缓存）
+pnpm clean:artifacts               # 按需清理 .audit/、output/playwright/、.playwright-cli/ 与根 dist/
 ```
 
 其他命令见 [package.json](package.json)，包括全包 build / type-check / lint、Storybook 与测试入口、缓存清理。`pnpm changeset` 仅由用户执行。
+
+- 代码检索统一使用 `rg` / `rg --files`（`.rgignore` 仅屏蔽已跟踪的 `backup/115/` 与 `pnpm-lock.yaml`，构建与临时产物由 `.gitignore` 过滤），避免裸 `find` / `grep -r` 扫进 `node_modules` 或 `.audit/`；需要排查锁文件、115 官方备份或构建产物时，显式传入路径（如 `rg <pattern> pnpm-lock.yaml`）或加 `-u`。
+- 迭代验证优先跑受影响的单测文件或 `pnpm lint:changed`，收口前再跑全量检查。
 
 ## 包边界与文档入口
 

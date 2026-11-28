@@ -15,7 +15,7 @@
     "url": "https://github.com/cbingb666/115master/issues"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.19.0 <25"
   },
   "scripts": {
     "build": "turbo run build",
@@ -29,6 +29,7 @@
     "test:coverage": "turbo run test:coverage",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint:fix",
+    "lint:changed": "node scripts/lint-changed.mjs",
     "lint:inspector": "pnpm dlx @eslint/config-inspector",
     "analyze": "turbo run analyze",
     "storybook": "turbo run storybook",
@@ -40,7 +41,8 @@
     "version-packages": "changeset version",
     "release": "changeset publish",
     "preinstall": "npx -y only-allow pnpm",
-    "clean:cache": "pnpm --include-workspace-root -r exec rm -rf .turbo .rollup.cache node_modules/.vite node_modules/.tmp",
+    "clean:cache": "pnpm --include-workspace-root -r exec rm -rf .turbo .rollup.cache node_modules/.vite node_modules/.tmp node_modules/.cache/eslint",
+    "clean:artifacts": "rm -rf .audit output/playwright .playwright-cli dist",
     "clean": "pnpm -r --if-present run clean && pnpm clean:cache && rm -rf node_modules",
     "dev:mock": "turbo run dev:mock --filter=@115master/monkey",
     "generate:user-demo": "turbo run generate:user-demo --filter=@115master/monkey"

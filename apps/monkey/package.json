@@ -29,7 +29,7 @@
     "test:watch": "vitest --project=unit",
     "test:ui": "vitest --ui --project=unit",
     "test:coverage": "vitest run --project=unit --coverage",
-    "lint": "eslint",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:fix": "eslint --fix",
     "analyze": "cross-env ANALYZE=true vite build",
     "clean": "rm -rf dist",

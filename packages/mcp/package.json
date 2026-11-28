@@ -28,7 +28,7 @@
     "build": "node build.mjs && vite build",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
     "dev": "pnpm --filter . run --parallel \"/^dev:(server|web)$/\"",
     "clean": "rm -rf dist",
     "dev:server": "node build.mjs --watch",

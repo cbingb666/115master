@@ -31,7 +31,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "type-check": "tsc --noEmit",
-    "lint": "eslint",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:fix": "eslint --fix",
     "test": "vitest run",
     "test:watch": "vitest",

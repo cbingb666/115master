@@ -5,12 +5,12 @@ name = "115master"
 [setup]
 script = '''
 cd "$CODEX_WORKTREE_PATH"
-pnpm install'''
+bash scripts/bootstrap-worktree.sh'''
 
 [setup.darwin]
 script = '''
 cd "$CODEX_WORKTREE_PATH"
-pnpm i'''
+bash scripts/bootstrap-worktree.sh'''
 
 [[actions]]
 name = "dev"

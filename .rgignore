@@ -1,0 +1,4 @@
+# 仅屏蔽已纳入 Git 跟踪、但常规源码检索不需要的大体积非源码文件
+# 排查依赖锁或 115 官方旧脚本时，可直接指定路径（如 rg <pattern> pnpm-lock.yaml）或使用 rg -u
+backup/115/
+pnpm-lock.yaml

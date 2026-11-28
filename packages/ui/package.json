@@ -43,7 +43,7 @@
     "test": "vitest run --project=unit",
     "test:stories": "node scripts/test-stories.ts",
     "test:watch": "vitest --project=unit",
-    "lint": "eslint .",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:fix": "eslint --fix",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
