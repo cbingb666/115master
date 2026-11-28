@@ -68,6 +68,7 @@ import { useDataThumbnails } from './data/useThumbnails'
 import { useDataVideoSources } from './data/useVideoSource'
 import { groupFileActions } from './fileActions'
 import { useSubtitleImport } from './useSubtitleImport'
+import { useVideoTranscode } from './useVideoTranscode'
 
 export default defineComponent({
   name: 'VideoPage',
@@ -196,6 +197,14 @@ export default defineComponent({
     const fileReady = computed(() => DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
+    const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
+    const transcode = useVideoTranscode({
+      fileInfo: DataFileInfo,
+      fileReady,
+      pickCode: params.pickCode,
+      currentItem,
+      thumbnailUnsupported,
+    })
     const currentMovieCode = computed(() => {
       if (!fileReady.value || !DataFileInfo.state.file_name)
         return undefined
@@ -290,6 +299,15 @@ export default defineComponent({
           } as Share.Entity.FileItem])
         },
       },
+      ...(transcode.untranscoded.value
+        ? [{
+          id: 'accelerate',
+          label: transcode.actionLabel.value,
+          icon: I.TRANSCODE,
+          disabled: !fileReady.value,
+          onAction: ctx => transcode.accelerate(ctx),
+        } satisfies FileAction]
+        : []),
       {
         id: 'info',
         label: '文件信息',
@@ -583,7 +601,6 @@ export default defineComponent({
       preferences.value.showPlaylist = !preferences.value.showPlaylist
     }
 
-    const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
     const thumbnailWarning = computed(() => thumbnailUnsupported.value
       ? { message: '视频未转码，不支持悬停与拖拽预览图' }
       : undefined)
@@ -864,6 +881,7 @@ export default defineComponent({
             sources={DataVideoSources.list}
             sourceError={DataVideoSources.error.value}
             onSourceRetry={retryVideoSources}
+            sourceErrorAction={transcode.sourceErrorAction.value}
             subtitles={DataSubtitles.state}
             lastTime={DataHistory.lastTime.value}
             subtitlesLoading={DataSubtitles.isLoading}

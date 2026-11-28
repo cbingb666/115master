@@ -45,6 +45,7 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import { isActivelyTranscoding } from '@/transcode'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
@@ -52,12 +53,13 @@ import { errorFeedback } from '@/utils/errorFeedback'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
+import DriveTranscodeButton from './DriveTranscodeButton'
 import { useDrivePageActions } from './useDrivePageActions'
 import { usePathMenu } from './usePathMenu'
 import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
-const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'improve', 'info']
+const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'accelerate', 'improve', 'info']
 
 const Drive = defineComponent({
   name: 'Drive',
@@ -890,6 +892,10 @@ const Drive = defineComponent({
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
+            <DriveTranscodeButton
+              items={items.value}
+              onAccelerate={targets => void action.accelerateItems(targets)}
+            />
             {renderSearchButton()}
             <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
             {compact.value
@@ -1143,6 +1149,8 @@ const Drive = defineComponent({
                 onPreview={() => preview(item)}
                 onSubtitlePreview={subtitlePreview.open}
                 onExtract={actions.extract}
+                transcoding={isActivelyTranscoding(item)}
+                onAccelerate={target => void action.accelerateItems([target])}
               />
             ),
             overlay: () => (

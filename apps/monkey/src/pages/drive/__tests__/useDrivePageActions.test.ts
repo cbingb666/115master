@@ -54,6 +54,7 @@ function setup() {
     showFeedback: vi.fn(),
     tagBatch: vi.fn(() => Promise.resolve()),
     setShortcut: vi.fn(() => Promise.resolve(true)),
+    accelerateItems: vi.fn(() => Promise.resolve({ submitted: false, count: 0, singlePushed: false })),
   }
   const shortcuts = {
     has: vi.fn((id: string) => id === '1001'),
@@ -145,7 +146,7 @@ describe('useDrivePageActions', () => {
 
     expect(actions.groups.map(group => group.map(item => item.id))).toEqual([
       ['top', 'star', 'tag', 'shortcut'],
-      ['extract', 'move', 'improve', 'rename'],
+      ['extract', 'accelerate', 'move', 'improve', 'rename'],
       ['download', 'info'],
       ['delete'],
     ])
@@ -166,6 +167,23 @@ describe('useDrivePageActions', () => {
     const { action, selected } = setup()
     selected[0] = item(file)
     expect(toValue(action('extract').visible)).toBe(file.visible)
+  })
+
+  it.each([
+    { files: [item({ fc: 1, iv: 1, pc: 'pick', vdi: 0 })], visible: true },
+    { files: [item({ fc: 1, iv: 1, pc: 'pick', vdi: 4 })], visible: false },
+    { files: [item({ fc: 1, iv: 0, pc: 'pick', vdi: 0 })], visible: false },
+    { files: [item({ fc: 0, cid: '20', iv: 0, pc: '' })], visible: false },
+    { files: [item({ fc: 1, iv: 1, pc: '', vdi: 0 })], visible: false },
+    { files: [item({ fc: 1, iv: 1, pc: 'p1', vdi: 4 }), item({ fc: 1, fid: '2', iv: 1, pc: 'p2', vdi: 0 })], visible: true },
+  ])('加速转码仅在包含未转码视频时显示', async ({ files, visible }) => {
+    const { action, mocks, selected } = setup()
+    selected.splice(0, selected.length, ...files)
+    expect(toValue(action('accelerate').visible)).toBe(visible)
+    if (visible) {
+      await action('accelerate').onSelect()
+      expect(mocks.accelerateItems).toHaveBeenCalledWith(selected, undefined)
+    }
   })
 
   it('把当前目录和选择态传给页面操作', async () => {

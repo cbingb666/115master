@@ -4,6 +4,8 @@ import { Image } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
+import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
+import { I, Icon } from '@/icons'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
 
@@ -54,6 +56,14 @@ const FileItemThumbnail = defineComponent({
     },
     onMouseDown: {
       type: Function as PropType<(e: MouseEvent) => void>,
+      default: undefined,
+    },
+    transcoding: {
+      type: Boolean,
+      default: false,
+    },
+    onAccelerate: {
+      type: Function as PropType<(item: Share.Entity.FilesItem) => void | Promise<void>>,
       default: undefined,
     },
   },
@@ -208,43 +218,124 @@ const FileItemThumbnail = defineComponent({
       return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
     }
 
-    function renderErrorFallback() {
+    function renderIconFallback(
+      overlay: ReturnType<typeof renderCoverError>,
+      containerAttrs: Record<string, unknown>,
+      fallbackAttrs?: Record<string, unknown>,
+    ) {
       return (
         <div
           class="relative flex h-full w-full items-center justify-center"
-          data-video-cover-error-anchor=""
+          {...containerAttrs}
         >
           <div
             class="
               group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%]
               group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
             "
-            data-video-cover-error-fallback=""
+            {...fallbackAttrs}
           >
             {renderFallback(true)}
           </div>
-          {renderCoverError()}
+          {overlay}
         </div>
       )
     }
 
+    function stopPointer(event: Event) {
+      event.stopPropagation()
+    }
+
+    function renderTranscodingFallback() {
+      return renderIconFallback(
+        (
+          <span
+            class="
+              ui-z-raised bg-base-100/90 text-primary border-primary/30
+              pointer-events-none absolute inline-flex items-center gap-1 rounded-full border
+              font-medium backdrop-blur-xs
+              group-data-[view-type=card]:right-2 group-data-[view-type=card]:bottom-2
+              group-data-[view-type=card]:px-2 group-data-[view-type=card]:py-0.5 group-data-[view-type=card]:text-[11px]
+              group-data-[view-type=list]:top-0 group-data-[view-type=list]:right-0
+              group-data-[view-type=list]:px-1.5 group-data-[view-type=list]:py-0.5 group-data-[view-type=list]:text-[10px]
+            "
+          >
+            <Icon name={I.TRANSCODE} size="xs" aria-hidden="true" />
+            <span class="group-data-[view-type=list]:sr-only">加速中</span>
+          </span>
+        ),
+        {
+          'data-video-transcoding': '',
+          'role': 'status',
+          'aria-label': '正在云端加速转码',
+        },
+      )
+    }
+
+    function renderUntranscodedAccelerateFallback() {
+      return renderIconFallback(
+        (
+          <button
+            type="button"
+            data-video-cover-accelerate=""
+            aria-label={`加速转码：${props.data.n}`}
+            title="未转码，点击加速转码"
+            class="
+              group/accel ui-z-raised bg-base-100/90 text-base-content border-warning/40
+              hover:bg-warning hover:text-warning-content hover:border-warning
+              focus-visible:outline-primary absolute flex cursor-pointer items-center justify-center
+              gap-1 rounded-full border font-medium backdrop-blur-xs transition-colors ease-[var(--ui-ease-standard)]
+              group-data-[view-type=card]:right-2 group-data-[view-type=card]:bottom-2 group-data-[view-type=card]:px-2.5
+              group-data-[view-type=card]:py-1 group-data-[view-type=card]:text-xs
+              group-data-[view-type=list]:top-0 group-data-[view-type=list]:right-0 group-data-[view-type=list]:size-5
+              focus:outline-none
+              focus-visible:outline-2 motion-reduce:transition-none group-data-[view-type=list]:pointer-coarse:size-11
+            "
+            onPointerdown={stopPointer}
+            onMousedown={stopPointer}
+            onClick={(event: MouseEvent) => {
+              event.preventDefault()
+              event.stopPropagation()
+              void props.onAccelerate?.(props.data)
+            }}
+          >
+            <Icon
+              name={I.TRANSCODE}
+              size="xs"
+              class="text-warning group-hover/accel:text-warning-content shrink-0"
+              aria-hidden="true"
+            />
+            <span class="group-data-[view-type=list]:hidden">未转码 · 加速</span>
+          </button>
+        ),
+        { 'data-video-cover-error-anchor': '' },
+        { 'data-video-cover-error-fallback': '' },
+      )
+    }
+
     return () => {
-      // 女演员封面
       if (props.actressUrl) {
         return renderActressCover()
       }
 
-      // 视频封面加载失败后回退文件图标
-      if (props.isVideo && coverError.value) {
-        return renderErrorFallback()
+      if (props.isVideo && props.transcoding && !props.videoCover) {
+        return renderTranscodingFallback()
       }
 
-      // 视频封面加载与内容
+      if (props.isVideo && coverError.value) {
+        if (props.onAccelerate && isVideoCoverNotTranscodedError(coverError.value))
+          return renderUntranscodedAccelerateFallback()
+        return renderIconFallback(
+          renderCoverError(),
+          { 'data-video-cover-error-anchor': '' },
+          { 'data-video-cover-error-fallback': '' },
+        )
+      }
+
       if (props.isVideo && (coverLoading.value || props.videoCover)) {
         return renderVideoCover()
       }
 
-      // 图片预览
       if (props.hasImagePreview) {
         return renderImageCover()
       }

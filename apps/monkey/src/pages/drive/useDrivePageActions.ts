@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import { router } from '@/app/router'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I } from '@/icons'
+import { isUntranscodedVideo } from '@/transcode'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId, getFilesItemParent, isExtractable } from '@/utils/filesItem'
 
@@ -184,6 +185,15 @@ export function useDrivePageActions(
           await extract(values.value[0])
       },
     },
+    accelerate: {
+      id: 'accelerate',
+      label: '加速转码',
+      leading: actionIcon(I.TRANSCODE),
+      visible: computed(() => values.value.some(item => isUntranscodedVideo(item))),
+      onSelect: async () => {
+        await action.accelerateItems(values.value, options?.onConfirmed)
+      },
+    },
     top: {
       id: 'top',
       label: () => topActive.value ? '取消置顶' : '置顶',
@@ -247,7 +257,7 @@ export function useDrivePageActions(
 
   const commonGroups: ActionMenuGroup[] = [
     [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
-    [atoms.extract, atoms.move, atoms.improve, atoms.rename],
+    [atoms.extract, atoms.accelerate, atoms.move, atoms.improve, atoms.rename],
     [atoms.download, atoms.info],
   ]
   const groups: ActionMenuGroup[] = [...commonGroups, [atoms.delete]]

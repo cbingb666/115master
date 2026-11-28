@@ -43,6 +43,7 @@ export default defineComponent({
     sources: { type: Object as PropType<XPlayerProps['sources']>, required: true },
     sourceError: Error,
     onSourceRetry: Function as PropType<XPlayerProps['onSourceRetry']>,
+    sourceErrorAction: Object as PropType<XPlayerProps['sourceErrorAction']>,
     showPlaylist: { type: Boolean, required: true },
     controlsDisabled: Boolean,
     volume: { type: Number, required: true },
@@ -243,8 +244,16 @@ export default defineComponent({
 
     function renderStatus() {
       const error = source.fatalError.value
-      if (error !== undefined)
-        return <PlayerErrorFeedback error={error} onRetry={props.sourceError ? props.onSourceRetry : source.canRetry.value ? source.retry : undefined} />
+      if (error !== undefined) {
+        return (
+          <PlayerErrorFeedback
+            error={error}
+            onRetry={props.sourceError ? props.onSourceRetry : source.canRetry.value ? source.retry : undefined}
+            actionLabel={props.sourceErrorAction?.label}
+            onAction={props.sourceErrorAction?.onClick}
+          />
+        )
+      }
 
       if (source.recovery.value?.kind === 'switching')
         return <Loading label="正在切换播放方式" showBandwidth={false} />

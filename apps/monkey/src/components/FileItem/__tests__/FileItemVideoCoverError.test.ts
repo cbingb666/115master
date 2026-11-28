@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   error: '未转码，无法获取封面' as Error | string | undefined,
   loading: false,
   retry: vi.fn(),
+  covers: [] as Array<{ img: string, width: number, height: number, displayed?: boolean }>,
 }))
 
 vi.mock('@/app/modal', () => ({
@@ -21,13 +22,14 @@ vi.mock('@/app/modal', () => ({
   }),
 }))
 
-vi.mock('@/hooks/useVideoCover', () => ({
+vi.mock('@/hooks/useVideoCover', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/useVideoCover')>()),
   useSmartVideoCover: () => ({
     videoCover: {
       error: mocks.error,
       isLoading: mocks.loading,
-      isReady: false,
-      state: [],
+      isReady: mocks.covers.length > 0,
+      state: mocks.covers,
     },
     retry: mocks.retry,
   }),
@@ -63,13 +65,13 @@ const data = {
   sha: 'sha-a',
 } as Share.Entity.FilesItem
 
-function mountItem() {
+function mountItem(extraProps: Record<string, unknown> = {}) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp(defineComponent({
     setup: () => () => h(ModalHost, null, {
       default: () => h(DndRoot, null, {
-        default: () => h(FileItem, { data }),
+        default: () => h(FileItem, { data, ...extraProps }),
       }),
     }),
   }))
@@ -81,6 +83,7 @@ function mountItem() {
 beforeEach(() => {
   mocks.error = '未转码，无法获取封面'
   mocks.loading = false
+  mocks.covers = []
   mocks.confirm.mockResolvedValue(false)
 })
 
@@ -122,6 +125,47 @@ describe('fileItem video cover error', () => {
     expect(target.querySelector('pre')?.textContent).toBe(error.stack)
     await options.onConfirm?.()
     expect(mocks.retry).toHaveBeenCalledOnce()
+  })
+
+  it('提供 onAccelerate 时未转码封面显示可点击的加速转码入口且不触发打开文件', () => {
+    const onAccelerate = vi.fn()
+    const onClick = vi.fn()
+    const root = mountItem({ viewType: 'card', onAccelerate, onClick })
+
+    const button = root.querySelector<HTMLButtonElement>('button[data-video-cover-accelerate]')
+    expect(button).not.toBeNull()
+    expect(button?.getAttribute('aria-label')).toBe('加速转码：video-a.mp4')
+    expect(button?.textContent).toContain('未转码 · 加速')
+    button!.click()
+
+    expect(onAccelerate).toHaveBeenCalledExactlyOnceWith(data)
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('已提交加速转码的视频显示加速中状态标签，且不遮盖已就绪封面', () => {
+    const root = mountItem({ viewType: 'card', transcoding: true, onAccelerate: vi.fn() })
+
+    const badge = root.querySelector('[data-video-transcoding]')
+    expect(badge).not.toBeNull()
+    expect(badge?.textContent).toContain('加速中')
+    expect(root.querySelector('button[data-video-cover-accelerate]')).toBeNull()
+
+    mocks.error = undefined
+    mocks.covers = [{ img: '/cover.webp', width: 320, height: 180, displayed: true }]
+    const readyRoot = mountItem({ viewType: 'card', transcoding: true, onAccelerate: vi.fn() })
+    expect(readyRoot.querySelector('[data-video-cover] img')).not.toBeNull()
+    expect(readyRoot.querySelector('[data-video-transcoding]')).toBeNull()
+  })
+
+  it('未转码加速按钮阻止 pointerdown 冒泡，避免拖拽源吞掉点击', () => {
+    const root = mountItem({ viewType: 'card', onAccelerate: vi.fn() })
+    const parentPointerDown = vi.fn()
+    root.addEventListener('pointerdown', parentPointerDown)
+
+    const button = root.querySelector<HTMLButtonElement>('button[data-video-cover-accelerate]')!
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+
+    expect(parentPointerDown).not.toHaveBeenCalled()
   })
 })
 

@@ -17,11 +17,16 @@ const state = vi.hoisted(() => ({
   showMagnetDownload: true,
   showUploadTasks: true,
   path: [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }],
+  fileStatus: undefined as number | undefined,
+  videoPushState: false,
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
+  sourceErrorAction: undefined as XPlayerProps['sourceErrorAction'],
   rename: vi.fn(),
   updateItemName: vi.fn(),
   tagBatch: vi.fn(),
   toggleMark: vi.fn(),
+  accelerateVideo: vi.fn(),
+  toastSuccess: vi.fn(),
   switchVideo: (_pickCode?: string) => {},
   fetchVideoSources: vi.fn<(pickCode: string) => Promise<VideoSource[] | Error>>(),
   initializeThumbnails: vi.fn(),
@@ -36,11 +41,16 @@ beforeEach(() => {
   state.showMagnetDownload = true
   state.showUploadTasks = true
   state.path = [{ cid: '0', name: '根目录' }, { cid: '42', name: '视频' }]
+  state.fileStatus = undefined
+  state.videoPushState = false
   state.contextMenuGroups = undefined
+  state.sourceErrorAction = undefined
   state.rename.mockReset()
   state.updateItemName.mockReset()
   state.tagBatch.mockReset()
   state.toggleMark.mockReset()
+  state.accelerateVideo.mockReset().mockResolvedValue({ submitted: false, count: 0, singlePushed: false })
+  state.toastSuccess.mockReset()
   state.fetchVideoSources.mockReset().mockResolvedValue([])
   state.initializeThumbnails.mockReset()
 })
@@ -58,7 +68,7 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
   const { useContextMenu } = await import('@/components/XPlayer/hooks/useContextMenu')
   return {
     default: defineComponent({
-      props: ['contextMenuGroups', 'sourceError', 'onSourceRetry'],
+      props: ['contextMenuGroups', 'sourceError', 'onSourceRetry', 'sourceErrorAction'],
       setup(props, { slots, expose }) {
         expose({ wakeControls: vi.fn() })
         state.contextMenuGroups = props.contextMenuGroups
@@ -69,15 +79,18 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
         }
         const menu = useContextMenu(base as unknown as PlayerContext)
         const ctx = { ...base, contextMenu: menu }
-        return () => h(PopupHost, null, { default: () => [
-          h('header', [
-            slots.headerLeft?.({ ctx }),
-            slots.headerDetails?.({ ctx }),
-            slots.headerRight?.({ ctx }),
-          ]),
-          slots.controlActions ? h('footer', slots.controlActions({ ctx })) : null,
-          props.sourceError ? h('button', { onClick: props.onSourceRetry }, '重试加载视频') : null,
-        ] })
+        return () => {
+          state.sourceErrorAction = props.sourceErrorAction
+          return h(PopupHost, null, { default: () => [
+            h('header', [
+              slots.headerLeft?.({ ctx }),
+              slots.headerDetails?.({ ctx }),
+              slots.headerRight?.({ ctx }),
+            ]),
+            slots.controlActions ? h('footer', slots.controlActions({ ctx })) : null,
+            props.sourceError ? h('button', { onClick: props.onSourceRetry }, '重试加载视频') : null,
+          ] })
+        }
       },
     }),
   }
@@ -167,6 +180,8 @@ vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({
 vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
+vi.mock('@/hooks/useDriveAction/useTranscodeAction', () => ({ useTranscodeAction: () => ({ accelerateItems: vi.fn(), accelerateVideo: state.accelerateVideo }) }))
+vi.mock('@/components/Toast', () => ({ useToast: () => ({ success: state.toastSuccess, error: vi.fn(), warning: vi.fn(), info: vi.fn(), create: vi.fn(), clear: vi.fn() }) }))
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn(), sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
 
 vi.mock('../data/useParamsVideoPage', async () => {
@@ -214,7 +229,17 @@ vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ sources:
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({
     isReady: state.file,
-    state: reactive({ parent_id: state.path[state.path.length - 1]?.cid ?? '42', file_id: '1', file_name: '视频.mp4', pick_code: 'video', width: 1920, height: 1080 }),
+    state: reactive({
+      parent_id: state.path[state.path.length - 1]?.cid ?? '42',
+      file_id: '1',
+      file_name: '视频.mp4',
+      pick_code: 'video',
+      sha1: 'sha-1',
+      width: 1920,
+      height: 1080,
+      file_status: state.fileStatus,
+      video_push_state: state.videoPushState,
+    }),
     execute: vi.fn().mockResolvedValue({ parent_id: '42', file_name: '视频.mp4' }),
   }),
 }))
@@ -522,6 +547,74 @@ it('头部更多打开同一个右键菜单，标签按钮打开当前文件打�
     more.click()
     await vi.waitFor(() => expect(more.getAttribute('aria-expanded')).toBe('true'))
     expect(state.contextMenuGroups!({} as PlayerContext).flat().map(action => action.id)).toContain('tag')
+  }
+  finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('未转码视频在右键菜单与播放错误兜底中提供加速转码入口并在提交后更新状态', async () => {
+  state.fileStatus = 0
+  state.accelerateVideo.mockResolvedValueOnce({ submitted: true, count: 1, singlePushed: true })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    const hudShow = vi.fn()
+    const ctx = { hud: { show: hudShow } } as unknown as PlayerContext
+    const groups = state.contextMenuGroups!(ctx)
+    expect(groups.map(group => group.map(action => action.label))).toEqual([
+      ['置顶', '星标', '打标签'],
+      ['移动', '提到上级', '重命名'],
+      ['下载', '加速转码', '文件信息'],
+      ['反馈错误'],
+      ['删除'],
+    ])
+    expect(state.sourceErrorAction?.label).toBe('加速转码')
+
+    const accelerate = groups.flat().find(action => action.id === 'accelerate')!
+    await accelerate.onSelect()
+    await nextTick()
+
+    expect(state.accelerateVideo).toHaveBeenCalledExactlyOnceWith({
+      fileId: '1',
+      pickcode: 'video',
+      sha1: 'sha-1',
+      name: '视频.mp4',
+      alreadyPushing: false,
+      alreadyTranscoded: false,
+    })
+    expect(hudShow).toHaveBeenCalledWith(expect.objectContaining({
+      key: 'transcode',
+      title: '已提交加速转码',
+    }))
+    expect(state.contextMenuGroups!(ctx).flat().find(action => action.id === 'accelerate')?.label).toBe('查看加速转码')
+    expect(state.sourceErrorAction?.label).toBe('查看加速转码')
+  }
+  finally {
+    app.unmount()
+    root.remove()
+  }
+})
+
+it('播放错误兜底触发加速后使用 Toast 提示，切集期间不误改新视频状态', async () => {
+  state.fileStatus = 0
+  let finishAccelerate!: (result: { submitted: boolean, count: number, singlePushed: boolean }) => void
+  state.accelerateVideo.mockImplementationOnce(() => new Promise((resolve) => {
+    finishAccelerate = resolve
+  }))
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    state.sourceErrorAction!.onClick()
+    await vi.waitFor(() => expect(state.accelerateVideo).toHaveBeenCalledOnce())
+    state.switchVideo('other')
+    finishAccelerate({ submitted: true, count: 1, singlePushed: true })
+    await vi.waitFor(() => expect(state.toastSuccess).toHaveBeenCalledExactlyOnceWith('已提交加速转码'))
   }
   finally {
     app.unmount()

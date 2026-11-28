@@ -205,27 +205,43 @@ async function withCoverTimeout<T>(execute: (signal: AbortSignal) => Promise<T>,
   }
 }
 
+export const VIDEO_COVER_NOT_TRANSCODED_MESSAGE = '未转码，无法获取封面'
+
 class VideoCoverNotTranscodedError extends Error {}
 
+export function isVideoCoverNotTranscodedError(error: unknown): boolean {
+  if (typeof error === 'string')
+    return error === VIDEO_COVER_NOT_TRANSCODED_MESSAGE
+  if (error instanceof Error)
+    return error.message === VIDEO_COVER_NOT_TRANSCODED_MESSAGE
+  return false
+}
+
+async function confirmNotTranscoded(pickCode: string, signal: AbortSignal): Promise<boolean> {
+  signal.throwIfAborted()
+  const info = await drive115.video.getFilesVideo({ pickcode: pickCode, share_id: '', local: '0' }, signal)
+    .catch(() => undefined)
+  return Boolean(
+    info?.state && info.file_status === 0
+    && !info.definition_list && !info.video_url && !info.video_url_demo,
+  )
+}
+
 async function getCoverSource(pickCode: string, signal: AbortSignal): Promise<string> {
-  const sources = await drive115.video.getM3u8(pickCode, signal).catch(async (error: unknown) => {
+  let fallbackError: unknown
+  const sources = await drive115.video.getM3u8(pickCode, signal).catch((error: unknown) => {
     if (error instanceof Core.Drive115Error && error.statusCode === 403) {
-      signal.throwIfAborted()
-      const info = await drive115.video.getFilesVideo({ pickcode: pickCode, share_id: '', local: '0' }, signal)
-        .catch(() => undefined)
-      if (
-        info?.state && info.file_status === 0
-        && !info.definition_list && !info.video_url && !info.video_url_demo
-      ) {
-        throw new VideoCoverNotTranscodedError('未转码，无法获取封面')
-      }
+      fallbackError = error
+      return undefined
     }
     throw error
   })
-  const source = sources.sort((a, b) => a.quality - b.quality)[0]
-  if (!source)
-    throw new Error('未获取到可用的视频播放源')
-  return source.url
+  const source = sources?.sort((a, b) => a.quality - b.quality)[0]
+  if (source)
+    return source.url
+  if (await confirmNotTranscoded(pickCode, signal))
+    throw new VideoCoverNotTranscodedError(VIDEO_COVER_NOT_TRANSCODED_MESSAGE)
+  throw fallbackError ?? new Error('未获取到可用的视频播放源')
 }
 
 async function getVideoCover(url: string, times: number[], signal: AbortSignal): Promise<VideoCoverRaw[]> {

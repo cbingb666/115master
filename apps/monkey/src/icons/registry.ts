@@ -19,6 +19,7 @@ export const I = {
   COPY: 'ion:copy',
   PASTE: 'ion:clipboard-outline',
   DOWNLOAD: 'ion:download-outline',
+  TRANSCODE: 'ion:flash-outline',
   DELETE: 'ion:trash-outline',
   RESTORE: 'ion:arrow-undo-outline',
   REDO: 'ion:arrow-redo-outline',

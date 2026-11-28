@@ -177,6 +177,10 @@ export interface XPlayerProps {
   sources: Ref<VideoSource[]>
   sourceError?: Error
   onSourceRetry?: () => void
+  sourceErrorAction?: {
+    label: string
+    onClick: () => void
+  }
   /** 显示播放列表 */
   showPlaylist: boolean
   controlsDisabled?: boolean

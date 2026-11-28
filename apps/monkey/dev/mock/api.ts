@@ -1,7 +1,7 @@
-import type { Api, Drive115Deps, Share } from '@115master/drive115'
+import type { Drive115Deps, Share } from '@115master/drive115'
 import type { IRequest } from '@115master/shared'
 import type { MockNode, MockWorld } from './world'
-import { Core, Crypto115, Drive115 } from '@115master/drive115'
+import { Api, Core, Crypto115, Drive115 } from '@115master/drive115'
 import { defaultMockVideoMetadata } from './world'
 
 function success<T extends object>(data: T) {
@@ -236,17 +236,18 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.video.getFilesVideo = (params, signal) => perform(() => {
     const node = world.byPickcode(params.pickcode)
     const { height, width, duration } = node.video ?? defaultMockVideoMetadata
+    const hls = node.video?.hls
     return success({
       inlay_power: 0,
-      video_push_state: false,
+      video_push_state: world.transcodePushed.has(node.id),
       download_url: [node.url],
-      file_status: 1,
+      file_status: hls ? 1 : 0,
       thumb_url: '/mock-assets/demo.svg',
       height,
       width,
-      video_url: node.url,
-      video_url_demo: node.url,
-      definition_list: {},
+      video_url: hls ? node.url : '',
+      video_url_demo: hls ? node.url : '',
+      definition_list: hls ? { 1: `${hls.quality}P` } : undefined,
       multitrack_list: [],
       play_long: duration,
       subtitle_info: [],
@@ -263,6 +264,42 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
       user_rotate: 0,
       user_turn: 0,
     })
+  }, signal)
+  api.video.getTranscodeCandidates = (params, signal) => perform(() => {
+    const node = world.byPickcode(params.pick_code)
+    const candidates = [...world.nodes.values()]
+      .filter(candidate =>
+        candidate.kind === 'file'
+        && !world.isDeleted(candidate)
+        && candidate.parentId === node.parentId
+        && world.item(candidate).iv === 1
+        && !candidate.video?.hls
+        && !world.transcodePushed.has(candidate.id),
+      )
+      .map(candidate => candidate.id)
+    return success({
+      count: candidates.length,
+      data: candidates.slice(0, Api.VideoApi.CONSTANT.TRANSCODE_BATCH_LIMIT),
+    })
+  }, signal)
+  api.video.accelerateTranscode = (params, signal) => perform(() => {
+    const node = world.byPickcode(params.pickcode)
+    world.transcodePushed.add(node.id)
+    return success({ msg: '', msg_code: '' })
+  }, signal)
+  api.video.batchAccelerateTranscode = (params, signal) => perform(() => {
+    const parsed = Api.VideoApi.Schema.TranscodeBatchFileIdsSchema.safeParse(params.file_ids)
+    if (!parsed.success) {
+      throw new Core.Drive115Error(
+        `批量转码加速需要 1 至 ${Api.VideoApi.CONSTANT.TRANSCODE_BATCH_LIMIT} 个十进制文件 ID 字符串`,
+        Core.Drive115ErrorCode.Unknown,
+      )
+    }
+    parsed.data.forEach((id) => {
+      if (world.nodes.has(id))
+        world.transcodePushed.add(id)
+    })
+    return success({ msg: '', msg_code: '' })
   }, signal)
   api.video.getM3u8Url = () => '/mock-assets/demo.m3u8'
   api.video.getM3u8Info = (_url, signal) => perform(() => [], signal)

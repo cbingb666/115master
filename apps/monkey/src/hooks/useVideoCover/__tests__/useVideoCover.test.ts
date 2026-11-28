@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
-import { useSmartVideoCover } from '..'
+import { drive115 } from '@/utils/drive115Instance'
+import {
+  isVideoCoverNotTranscodedError,
+  useSmartVideoCover,
+  VIDEO_COVER_NOT_TRANSCODED_MESSAGE,
+} from '..'
 import { clearRecentVideoCovers } from '../memory'
 
 const environment = vi.hoisted(() => ({
@@ -104,9 +109,25 @@ describe('封面加载的网络等待与任务生命周期', () => {
     await done
 
     expect(item.videoCover.error).toBe('未转码，无法获取封面')
+    expect(isVideoCoverNotTranscodedError(item.videoCover.error)).toBe(true)
+    expect(isVideoCoverNotTranscodedError(new Error(VIDEO_COVER_NOT_TRANSCODED_MESSAGE))).toBe(true)
+    expect(isVideoCoverNotTranscodedError(new Error('其他错误'))).toBe(false)
     expect(pending[1]?.url).toBe('https://webapi.115.com/files/video?pickcode=synthetic-video&share_id=&local=0')
     expect(pending[1]?.signal).toBe(pending[0]?.signal)
     expect(item.videoCover.isLoading).toBe(false)
+  })
+
+  it('播放源返回空列表且视频信息确认未转码时显示未转码原因', async () => {
+    vi.spyOn(drive115.video, 'getM3u8').mockResolvedValueOnce([])
+    const item = mount('empty-m3u8')
+    const done = item.retry()
+    await flush()
+    expect(pending[0]?.url).toBe('https://webapi.115.com/files/video?pickcode=empty-m3u8&share_id=&local=0')
+    pending[0]?.resolve(Response.json({ state: true, file_status: 0, video_push_state: false }))
+    await done
+
+    expect(item.videoCover.error).toBe(VIDEO_COVER_NOT_TRANSCODED_MESSAGE)
+    expect(isVideoCoverNotTranscodedError(item.videoCover.error)).toBe(true)
   })
 
   it.each([

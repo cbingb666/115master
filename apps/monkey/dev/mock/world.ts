@@ -61,6 +61,7 @@ export class MockWorld {
   readonly offline = new Map<string, Api.OfflineApi.Res.OfflineTask>()
   readonly history = new Map<string, number>()
   readonly shortcuts = new Set<string>()
+  readonly transcodePushed = new Set<string>()
   authenticated: boolean
   private nextId = 1000
 
@@ -279,6 +280,7 @@ export class MockWorld {
       current_time: node.kind === 'file' ? this.history.get(node.pickcode) ?? 0 : 0,
       sha: node.kind === 'file' ? node.sha1 : '',
       iv: isVideo ? 1 : 0,
+      vdi: isVideo ? (node.video?.hls ? 5 : 0) : undefined,
       ico: extension,
       pid: node.parentId,
       is_top: Number(node.top),

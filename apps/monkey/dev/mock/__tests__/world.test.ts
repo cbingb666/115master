@@ -145,4 +145,43 @@ describe('本地网盘世界', () => {
     expect(page2.comments.length).toBeGreaterThan(0)
     expect(page2.hasMore).toBe(false)
   })
+
+  it('模拟视频转码状态、同目录候选查询与单条/批量加速提交', async () => {
+    const world = createMockWorld()
+    const api = createMockDrive115(world)
+
+    const folder = await api.file.getFiles({ ...list, cid: '100' })
+    expect(folder.data.find(item => item.pc === 'mock-liquid-spectrum')?.vdi).toBe(5)
+    expect(folder.data.find(item => item.pc === 'mock-video')?.vdi).toBe(0)
+
+    const beforeInfo = await api.video.getFilesVideo({ pickcode: 'mock-video', share_id: '0', local: '1' })
+    expect(beforeInfo.file_status).toBe(0)
+    expect(beforeInfo.video_push_state).toBe(false)
+    expect(beforeInfo.definition_list).toBeUndefined()
+    expect(beforeInfo.video_url).toBe('')
+
+    const candidates = await api.video.getTranscodeCandidates({ pick_code: 'mock-video' })
+    expect(candidates.state).toBe(true)
+    expect(candidates.data).toEqual(['200', '204'])
+    expect(candidates.count).toBe(2)
+
+    await expect(api.video.accelerateTranscode({ op: 'vip_push', pickcode: 'mock-video', sha1: beforeInfo.sha1 }))
+      .resolves
+      .toMatchObject({ state: true })
+    expect((await api.video.getFilesVideo({ pickcode: 'mock-video', share_id: '0', local: '1' })).video_push_state).toBe(true)
+
+    const afterSingle = await api.video.getTranscodeCandidates({ pick_code: 'mock-video' })
+    expect(afterSingle.data).toEqual(['204'])
+    expect(afterSingle.count).toBe(1)
+
+    await expect(api.video.batchAccelerateTranscode({ file_ids: ['204'] }))
+      .resolves
+      .toMatchObject({ state: true })
+    expect(world.transcodePushed.has('204')).toBe(true)
+
+    await expect(api.video.batchAccelerateTranscode({ file_ids: [] })).rejects.toThrow('批量转码加速需要 1 至 50 个十进制文件 ID 字符串')
+    await expect(api.video.batchAccelerateTranscode({
+      file_ids: Array.from({ length: 51 }, (_, index) => String(index + 1)),
+    })).rejects.toThrow('批量转码加速需要 1 至 50 个十进制文件 ID 字符串')
+  })
 })

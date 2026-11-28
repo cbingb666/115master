@@ -8,6 +8,7 @@ import { useFileInfoAction } from './useFileInfoAction'
 import { useMoveAction } from './useMoveAction'
 import { useShortcutAction } from './useShortcutAction'
 import { useTagAction } from './useTagAction'
+import { useTranscodeAction } from './useTranscodeAction'
 
 /** 操作 */
 export function useDriveAction() {
@@ -19,6 +20,7 @@ export function useDriveAction() {
   const { tagBatch, addTag } = useTagAction()
   const { setShortcut } = useShortcutAction()
   const { extract } = useExtractAction()
+  const { accelerateItems, accelerateVideo } = useTranscodeAction()
   const { showItemInfo } = useFileInfoAction()
   const { showFeedback } = useFileFeedbackAction()
 
@@ -37,6 +39,8 @@ export function useDriveAction() {
     addTag,
     setShortcut,
     extract,
+    accelerateItems,
+    accelerateVideo,
     showItemInfo,
     showFeedback,
   }

@@ -37,3 +37,29 @@ it('终态错误显示在播放器内，可展开详情并重试', () => {
     app.unmount()
   }
 })
+
+it('提供主操作时优先展示加速转码按钮并保留重试入口', () => {
+  const host = document.createElement('div')
+  const retry = vi.fn()
+  const onAction = vi.fn()
+  const app = createApp({
+    setup: () => () => h(PlayerErrorFeedback, {
+      error: new Error('未转码无法播放'),
+      onRetry: retry,
+      actionLabel: '加速转码',
+      onAction,
+    }),
+  })
+  app.mount(host)
+  try {
+    const buttons = Array.from(host.querySelectorAll('button'))
+    expect(buttons.map(button => button.textContent?.trim())).toEqual(['加速转码', '重试'])
+    buttons[0]!.click()
+    buttons[1]!.click()
+    expect(onAction).toHaveBeenCalledOnce()
+    expect(retry).toHaveBeenCalledOnce()
+  }
+  finally {
+    app.unmount()
+  }
+})

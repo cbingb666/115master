@@ -117,6 +117,14 @@ const FileItem = defineComponent({
       type: Function as PropType<(data: Share.Entity.FilesItem) => void | Promise<void>>,
       default: undefined,
     },
+    transcoding: {
+      type: Boolean,
+      default: false,
+    },
+    onAccelerate: {
+      type: Function as PropType<(data: Share.Entity.FilesItem) => void | Promise<void>>,
+      default: undefined,
+    },
     /** 文件夹 CID（用于图片预览） */
     cid: {
       type: String,
@@ -304,6 +312,8 @@ const FileItem = defineComponent({
                 onVideoCoverRetry: videoCoverResult?.retry,
                 hasImagePreview: hasImagePreview.value,
                 onMouseDown: handleMouseDown,
+                transcoding: props.transcoding,
+                onAccelerate: !props.pathSelect && !props.disabled ? props.onAccelerate : undefined,
               }) ?? (
                 <FileItemThumbnail
                   data={props.data}
@@ -316,6 +326,8 @@ const FileItem = defineComponent({
                   onVideoCoverRetry={videoCoverResult?.retry}
                   hasImagePreview={hasImagePreview.value}
                   onMouseDown={handleMouseDown}
+                  transcoding={props.transcoding}
+                  onAccelerate={!props.pathSelect && !props.disabled ? props.onAccelerate : undefined}
                 />
               )}
             </span>
