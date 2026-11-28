@@ -172,9 +172,9 @@ const FileItemThumbnail = defineComponent({
           class="
             ui-z-raised absolute top-0 right-0 flex items-center justify-center rounded-full
             transition-transform ease-[var(--ui-ease-standard)] group-data-[view-type=card]:size-7
-            group-data-[view-type=list]:size-5 motion-safe:hover:scale-105 motion-reduce:transition-none
+            group-data-[view-type=list]:size-5 motion-reduce:transition-none motion-safe:[&:is(button)]:hover:scale-105
           "
-          data-video-cover-error-action=""
+          data-video-cover-error=""
         />
       )
     }
@@ -234,7 +234,7 @@ const FileItemThumbnail = defineComponent({
         return renderActressCover()
       }
 
-      // 视频封面加载失败后回退文件图标，并保留错误操作入口
+      // 视频封面加载失败后回退文件图标
       if (props.isVideo && coverError.value) {
         return renderErrorFallback()
       }

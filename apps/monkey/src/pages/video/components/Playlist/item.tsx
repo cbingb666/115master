@@ -58,27 +58,26 @@ const PlaylistItem = defineComponent({
         rel="noreferrer"
         class="flex cursor-pointer"
         aria-current={props.active ? 'true' : undefined}
-        onClick={withModifiers(() => emit('play', props.item), ['prevent'])}
+        onClick={withModifiers((event) => {
+          if (event.target instanceof Element && event.target.closest('button'))
+            return
+          emit('play', props.item)
+        }, ['prevent'])}
       >
         <div class="group/cover relative flex aspect-video w-40 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl before:absolute before:inset-0 before:rounded-[inherit] before:bg-black before:content-[''] sm:w-50 sm:rounded-lg">
           {videoCover.error
             ? (
-                <div
-                  class="contents"
-                  onClick={withModifiers(() => {}, ['stop'])}
-                >
-                  <ErrorStatusFeedback
-                    class="relative!"
-                    error={videoCover.error}
-                    title="视频封面加载失败"
-                    layout="compact"
-                    padded={false}
-                    detailLabel="查看视频封面加载错误"
-                    retryLabel="重试加载"
-                    closeLabel="关闭"
-                    onRetry={retry}
-                  />
-                </div>
+                <ErrorStatusFeedback
+                  class="relative! text-white"
+                  error={videoCover.error}
+                  title="视频封面加载失败"
+                  layout="compact"
+                  padded={false}
+                  detailLabel="查看视频封面加载错误"
+                  retryLabel="重试加载"
+                  closeLabel="关闭"
+                  onRetry={retry}
+                />
               )
             : videoCover.isLoading
               ? <div class="skeleton relative h-full w-full rounded-[inherit]" />

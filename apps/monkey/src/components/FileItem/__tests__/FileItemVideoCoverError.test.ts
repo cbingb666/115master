@@ -2,6 +2,7 @@
 import type { Share } from '@115master/drive115'
 import type { DialogConfirmOptions } from '@115master/ui'
 import { DndRoot, ModalHost } from '@115master/ui'
+import { getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 import FileItem from '../FileItem'
@@ -91,35 +92,24 @@ afterEach(() => {
 })
 
 describe('fileItem video cover error', () => {
-  it('点击文件链接内的封面错误入口会打开含重试操作的 Dialog', async () => {
+  it('未转码的视频封面显示原因，不提供错误详情入口', () => {
     const root = mountItem()
 
-    root.querySelector<HTMLButtonElement>('[data-video-cover-error-action]')?.click()
-    await nextTick()
-
-    expect(mocks.confirm).toHaveBeenCalledOnce()
-    const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
-    expect(options).toEqual(expect.objectContaining({
-      title: '视频封面加载失败',
-      content: '未转码，无法获取封面',
-      confirmText: '重试加载',
-      cancelText: '关闭',
-      confirmOnEnter: false,
-    }))
-    await options.onConfirm?.()
-    expect(mocks.retry).toHaveBeenCalledOnce()
+    expect(queryByRole(root, 'button', { name: /查看视频封面加载错误/ })).toBeNull()
+    expect(getByRole(root, 'img', { name: '未转码，无法获取封面' })).not.toBeNull()
   })
 
-  it('真实异常在打开弹窗时直接显示摘要和堆栈', async () => {
+  it('真实异常在打开弹窗时显示摘要和堆栈，并可以重试', async () => {
     const error = new Error('decoder unavailable')
     error.stack = 'Error: decoder unavailable\n    at loadVideoCover (cover.ts:10:2)'
     mocks.error = error
     const root = mountItem()
 
-    root.querySelector<HTMLButtonElement>('[data-video-cover-error-action]')?.click()
+    getByRole(root, 'button', { name: /查看视频封面加载错误/ }).click()
     await nextTick()
 
     const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
+    expect(options).toMatchObject({ title: '视频封面加载失败', confirmText: '重试加载', cancelText: '关闭', confirmOnEnter: false })
     const content = (options.content as () => ReturnType<typeof h>)()
     const target = document.createElement('div')
     document.body.appendChild(target)
@@ -130,6 +120,8 @@ describe('fileItem video cover error', () => {
     expect(target.querySelector('p')?.textContent).toBe(error.message)
     expect(target.textContent).not.toContain('技术详情')
     expect(target.querySelector('pre')?.textContent).toBe(error.stack)
+    await options.onConfirm?.()
+    expect(mocks.retry).toHaveBeenCalledOnce()
   })
 })
 

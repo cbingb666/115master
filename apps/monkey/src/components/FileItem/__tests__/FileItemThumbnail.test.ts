@@ -110,7 +110,7 @@ describe('fileItemThumbnail', () => {
     expect(image.classList.contains('opacity-100')).toBe(true)
     image.dispatchEvent(new Event('error'))
     await nextTick()
-    expect(revisit.querySelector('[data-video-cover-error-action]')).not.toBeNull()
+    expect(revisit.querySelector('button[data-video-cover-error]')).not.toBeNull()
   })
 
   it('普通图片仅对成功加载过的同一地址跳过骨架，失效后重新显示骨架', async () => {
@@ -148,7 +148,7 @@ describe('fileItemThumbnail', () => {
     const root = mount({
       videoCoverError: error,
     })
-    const trigger = root.querySelector<HTMLButtonElement>('[data-video-cover-error-action]')!
+    const trigger = root.querySelector<HTMLButtonElement>('button[data-video-cover-error]')!
 
     expect(root.querySelector('[data-video-cover]')).toBeNull()
     expect(trigger).not.toBeNull()
@@ -183,7 +183,7 @@ describe('fileItemThumbnail', () => {
     root.querySelector('img')?.dispatchEvent(new Event('error'))
     await nextTick()
 
-    const trigger = root.querySelector<HTMLButtonElement>('[data-video-cover-error-action]')!
+    const trigger = root.querySelector<HTMLButtonElement>('button[data-video-cover-error]')!
     expect(root.querySelector('[data-video-cover]')).toBeNull()
     expect(trigger).not.toBeNull()
 

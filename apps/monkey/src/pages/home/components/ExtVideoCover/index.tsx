@@ -1,5 +1,7 @@
 import type { PropType } from 'vue'
+import { ModalHost } from '@115master/ui'
 import { computed, defineComponent, ref, watch, withModifiers } from 'vue'
+import { createLocalizedModalService } from '@/app/modal'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
@@ -33,6 +35,7 @@ export default defineComponent({
     /** 根元素引用 */
     const rootRef = ref<HTMLElement>()
     const gallery = useImageGallery()
+    const modal = createLocalizedModalService()
 
     /** 滚动目标 ref（用于 useScroll） */
     const scrollTargetRef = computed(() => props.listScrollBoxNode)
@@ -107,9 +110,11 @@ export default defineComponent({
     }
 
     return () => (
-      <div ref={rootRef} class="h-24 w-full max-w-214 px-20 [content-visibility:auto]">
-        <div class="bg-base-300 relative flex h-full items-center overflow-hidden rounded">{renderContent()}</div>
-      </div>
+      <ModalHost service={modal}>
+        <div ref={rootRef} class="h-24 w-full max-w-214 px-20 [content-visibility:auto]">
+          <div class="bg-base-300 relative flex h-full items-center overflow-hidden rounded">{renderContent()}</div>
+        </div>
+      </ModalHost>
     )
   },
 })

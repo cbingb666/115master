@@ -11,8 +11,8 @@ export function useAppModal(): AppModalService {
   return useModal() as AppModalService
 }
 
-export const appModal = createAppModalService(
-  createModalService({
+export function createLocalizedModalService() {
+  return createModalService({
     messages: {
       confirm: '确认',
       cancel: '取消',
@@ -20,7 +20,11 @@ export const appModal = createAppModalService(
       requiredError: '此项为必填。',
     },
     onError: cause => appLogger.error('Modal error:', cause),
-  }),
+  })
+}
+
+export const appModal = createAppModalService(
+  createLocalizedModalService(),
   router,
   cause => appLogger.error('Modal history error:', cause),
 )

@@ -179,7 +179,7 @@ const FileItem = defineComponent({
         event.preventDefault()
         return
       }
-      if (event.target instanceof Element && event.target.closest('[data-file-tag], [data-video-cover-error-action]')) {
+      if (event.target instanceof Element && event.target.closest('[data-file-tag], button[data-video-cover-error]')) {
         event.preventDefault()
         return
       }
@@ -340,7 +340,7 @@ const FileItem = defineComponent({
             class={[
               appearance,
               attrs.class,
-              props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-action]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-action]]:bottom-0',
+              props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error]]:top-auto data-[view-type=card]:[&_[data-video-cover-error]]:bottom-0',
               props.search && 'file-search-item',
             ]}
             data-checked={props.checked}

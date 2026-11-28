@@ -63,10 +63,7 @@ const icons: Record<StatusFeedbackLayout, string> = {
   compact: 'size-5',
 }
 
-function content(value: unknown): DialogRenderable {
-  if (!(value instanceof Error))
-    return formatError(value) || '未知错误'
-
+function content(value: Error): DialogRenderable {
   return () => (
     <div class="flex flex-col gap-2">
       <p class="text-base-content/80 m-0 leading-6">
@@ -99,18 +96,16 @@ export const ErrorStatusFeedback = defineComponent({
     const retry = computed(() => props.retryLabel.trim() || '重试')
     const close = computed(() => props.closeLabel.trim() || '关闭')
     const compact = computed(() => [
-      'text-error inline-flex cursor-pointer appearance-none items-center justify-center',
-      'rounded-full border-0 bg-transparent',
-      'focus-visible:outline-error focus-visible:outline-2 focus-visible:outline-offset-2',
+      'text-error inline-flex items-center justify-center',
       props.padded && 'p-2',
       'animate-in fade-in duration-300 [animation-timing-function:var(--ui-ease-enter)]',
     ])
 
-    function show() {
+    function show(error: Error) {
       return modal.confirm({
         title: props.title,
         keepPreviousVisible: true,
-        content: content(props.error),
+        content: content(error),
         confirmText: retry.value,
         cancelText: close.value,
         showConfirm: !!props.onRetry,
@@ -122,6 +117,9 @@ export const ErrorStatusFeedback = defineComponent({
     }
 
     return () => {
+      const error = props.error
+      const openDetails = error instanceof Error ? () => void show(error) : undefined
+
       if (!props.iconOnly) {
         return (
           <StatusFeedback
@@ -130,28 +128,43 @@ export const ErrorStatusFeedback = defineComponent({
             layout={props.layout}
             message={message.value}
             padded={props.padded}
-            detailLabel={detail.value}
-            onDetail={() => void show()}
+            detailLabel={openDetails ? detail.value : undefined}
+            onDetail={openDetails}
             data-app-error-status-feedback=""
           />
         )
       }
 
+      const iconAttrs = mergeProps(attrs, {
+        'class': compact.value,
+        'data-app-error-status-feedback': '',
+        'data-app-error-status-feedback-icon-only': '',
+      })
+      const icon = (
+        <span class={icons[props.layout]} aria-hidden="true">
+          <Icon name={I.STATUS_ERROR} size="custom" class="size-full" />
+        </span>
+      )
+
+      if (!openDetails) {
+        return (
+          <span {...iconAttrs} role="img" aria-label={message.value} title={message.value}>
+            {icon}
+          </span>
+        )
+      }
+
       return (
         <button
-          {...mergeProps(attrs, {
-            'class': compact.value,
+          {...mergeProps(iconAttrs, {
+            'class': 'cursor-pointer appearance-none rounded-full border-0 bg-transparent focus-visible:outline-error focus-visible:outline-2 focus-visible:outline-offset-2',
             'type': 'button',
             'aria-label': `${detail.value}: ${message.value}`,
             'aria-live': 'assertive',
-            'data-app-error-status-feedback': '',
-            'data-app-error-status-feedback-icon-only': '',
-            'onClick': () => void show(),
+            'onClick': openDetails,
           })}
         >
-          <span class={icons[props.layout]} aria-hidden="true">
-            <Icon name={I.STATUS_ERROR} size="custom" class="size-full" />
-          </span>
+          {icon}
         </button>
       )
     }
