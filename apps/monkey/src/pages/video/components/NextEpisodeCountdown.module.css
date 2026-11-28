@@ -52,7 +52,11 @@
 .ring {
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--remaining));
-  animation: next-episode-countdown var(--duration) var(--ui-ease-linear) forwards;
+  animation: next-episode-countdown var(--duration) var(--ui-ease-linear) var(--delay, 0s) forwards;
+}
+
+.ringStatic {
+  animation: none;
 }
 
 @keyframes next-episode-dock-enter {
