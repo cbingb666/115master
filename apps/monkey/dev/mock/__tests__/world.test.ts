@@ -19,7 +19,7 @@ describe('本地网盘世界', () => {
     expect(result.folder_count).toBe(0)
     expect(result.data.every(item => item.fc === 1)).toBe(true)
     if (type === 4)
-      expect(result.data.every(item => item.iv === 1 && item.play_long === 3)).toBe(true)
+      expect(result.data.every(item => item.iv === 1 && item.play_long === (item.pc === 'mock-liquid-spectrum' ? 8 : 3))).toBe(true)
     else
       expect(result.data.every(item => item.iv === 0)).toBe(true)
   })
@@ -30,6 +30,31 @@ describe('本地网盘世界', () => {
     const subtitles = await api.file.getMoviesSubtitle({ pickcode: 'mock-demo-webm' })
     expect(subtitles.data.list.map(item => item.type).sort()).toEqual(['ass', 'vtt'])
     expect(subtitles.data.list.every(item => new URL(item.url).pathname.startsWith('/mock-assets/demo.'))).toBe(true)
+  })
+  it('液态频谱通过目录播放列表和视频接口提供 4K 演示素材', async () => {
+    const api = createMockDrive115(createMockWorld())
+    const pickcode = 'mock-liquid-spectrum'
+    const playlist = await api.file.getPlaylist('100')
+    expect(playlist.data.find(item => item.pc === pickcode)).toMatchObject({
+      fid: '205',
+      n: '液态频谱.mp4',
+      s: 9304527,
+      play_long: 8,
+    })
+    const video = await api.video.getFilesVideo({ pickcode, share_id: '0', local: '1' })
+    expect(video).toMatchObject({
+      file_id: '205',
+      parent_id: '100',
+      file_name: '液态频谱.mp4',
+      file_size: '9304527',
+      width: 3840,
+      height: 2160,
+      play_long: 8,
+    })
+    expect(new URL(video.video_url).pathname).toBe('/mock-assets/liquid-spectrum-4k-hevc.mp4')
+    const sources = await api.video.getM3u8(pickcode)
+    expect(sources).toEqual([{ name: '360P', quality: 360, url: new URL('liquid-spectrum-360p.m3u8', video.video_url).href }])
+    expect(await api.video.getM3u8('mock-video')).toEqual([])
   })
   it('改名、移动、删除和恢复在目录与回收站之间保持一致', async () => {
     const api = createMockDrive115(createMockWorld())
@@ -63,7 +88,7 @@ describe('本地网盘世界', () => {
     await api.file.deleteFiles({ 'fid[0]': '100', 'pid': '0' })
     expect((await api.file.searchFiles({ ...list, cid: '100', search_value: '本地演示' })).data).toEqual([])
     await api.file.restoreRbFiles({ 'rid[0]': '100' })
-    expect((await api.file.getFiles({ ...list, cid: '100' })).count).toBe(4)
+    expect((await api.file.getFiles({ ...list, cid: '100' })).count).toBe(5)
     await expect(api.file.moveFiles({ 'fid[0]': '100', 'pid': '103' })).rejects.toThrow('不能将目录移入自身或子目录')
   })
   it('错误和过期场景投影为应用已有 action', async () => {

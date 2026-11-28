@@ -28,6 +28,17 @@
 
 用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片预览、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
 
+## 生成用户演示
+
+首次运行前，安装 Playwright Chromium。播放器界面变更后，从仓库根目录重新生成截图。
+
+```bash
+pnpm --filter @115master/monkey exec playwright install chromium
+pnpm generate:user-demo -- player
+```
+
+`player` 会在临时本地演示服务中播放仓库内的 4K HEVC 素材「液态频谱」，并用配套的 360P HLS 提供进度条预览。播放器显示画面和控制栏且没有播放警告时，脚本更新 README 引用的 `.github/img/xplayer.jpg`。运行 `pnpm generate:user-demo` 可生成所有已登记的演示项目。可通过 `CHROME_PATH` 指定系统 Chromium。
+
 ## 演示范围与素材
 
-本地演示提供原画播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。MP4 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。其余格式和文件清单通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。
+本地演示提供原画播放、液态频谱的 HLS 播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。`demo.mp4` 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。`fixtures.json` 及其中列出的素材通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。

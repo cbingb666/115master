@@ -41,7 +41,8 @@
     "preinstall": "npx -y only-allow pnpm",
     "clean:cache": "pnpm --include-workspace-root -r exec rm -rf .turbo .rollup.cache node_modules/.vite node_modules/.tmp",
     "clean": "pnpm -r --if-present run clean && pnpm clean:cache && rm -rf node_modules",
-    "dev:mock": "turbo run dev:mock --filter=@115master/monkey"
+    "dev:mock": "turbo run dev:mock --filter=@115master/monkey",
+    "generate:user-demo": "turbo run generate:user-demo --filter=@115master/monkey"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^0.5.2",

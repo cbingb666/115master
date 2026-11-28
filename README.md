@@ -32,6 +32,8 @@
 
 ### XPlayer 视频播放器
 
+![XPlayer 播放 4K HEVC 演示视频「液态频谱」](.github/img/xplayer.jpg)
+
 在 115 官方文件列表中点击视频文件名，即可在新标签页中打开 XPlayer。
 
 - 原画播放（Ultra）

@@ -2,6 +2,7 @@ import type { Api, Drive115Deps, Share } from '@115master/drive115'
 import type { IRequest } from '@115master/shared'
 import type { MockNode, MockWorld } from './world'
 import { Core, Crypto115, Drive115 } from '@115master/drive115'
+import { defaultMockVideoMetadata } from './world'
 
 function success<T extends object>(data: T) {
   return { ...data, state: true, code: 0, message: '' }
@@ -234,11 +235,44 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.video.getFileDownloadUrl = pickcode => perform(() => download(pickcode))
   api.video.getFilesVideo = (params, signal) => perform(() => {
     const node = world.byPickcode(params.pickcode)
-    return success({ inlay_power: 0, video_push_state: false, download_url: [node.url], file_status: 1, thumb_url: '/mock-assets/demo.svg', height: 90, width: 160, video_url: node.url, video_url_demo: node.url, definition_list: {}, multitrack_list: [], play_long: 3, subtitle_info: [], outline_info: [], pick_code: node.pickcode, file_name: node.name, file_size: String(node.size), parent_id: node.parentId, file_id: node.id, is_mark: node.starred ? '1' : '0', sha1: node.sha1, audio_list: '', user_def: 0, user_rotate: 0, user_turn: 0 })
+    const { height, width, duration } = node.video ?? defaultMockVideoMetadata
+    return success({
+      inlay_power: 0,
+      video_push_state: false,
+      download_url: [node.url],
+      file_status: 1,
+      thumb_url: '/mock-assets/demo.svg',
+      height,
+      width,
+      video_url: node.url,
+      video_url_demo: node.url,
+      definition_list: {},
+      multitrack_list: [],
+      play_long: duration,
+      subtitle_info: [],
+      outline_info: [],
+      pick_code: node.pickcode,
+      file_name: node.name,
+      file_size: String(node.size),
+      parent_id: node.parentId,
+      file_id: node.id,
+      is_mark: node.starred ? '1' : '0',
+      sha1: node.sha1,
+      audio_list: '',
+      user_def: 0,
+      user_rotate: 0,
+      user_turn: 0,
+    })
   }, signal)
   api.video.getM3u8Url = () => '/mock-assets/demo.m3u8'
   api.video.getM3u8Info = (_url, signal) => perform(() => [], signal)
-  api.video.getM3u8 = (_pickcode, signal) => perform(() => [], signal)
+  api.video.getM3u8 = (pickcode, signal) => perform(() => {
+    const node = world.byPickcode(pickcode)
+    const hls = node.video?.hls
+    if (!hls)
+      return []
+    return [{ name: `${hls.quality}P`, quality: hls.quality, url: new URL(hls.url, node.url).href }]
+  }, signal)
   api.image.getFilesImage = (params, signal) => perform(() => {
     const node = world.byPickcode(params.pickcode)
     return success({ data: { all_url: [node.url], file_name: node.name, file_sha1: node.sha1, origin_url: node.url, pick_code: node.pickcode, source_url: node.url, url: node.url } })

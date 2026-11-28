@@ -18,10 +18,19 @@ interface NodeBase {
   deleted: number | null
 }
 
+interface MockVideoMetadata {
+  width: number
+  height: number
+  duration: number
+  hls?: { url: string, quality: number }
+}
+
 export type MockNode = NodeBase & (
   | { kind: 'folder' }
-  | { kind: 'file', size: number, pickcode: string, url: string, sha1: string }
+  | { kind: 'file', size: number, pickcode: string, url: string, sha1: string, video?: MockVideoMetadata }
 )
+
+export const defaultMockVideoMetadata: Readonly<MockVideoMetadata> = { width: 160, height: 90, duration: 3 }
 
 type Query = Api.FileApi.Req.GetFiles & Partial<Api.FileApi.Req.GetFilesSearch>
 const created = 1794873600
@@ -70,6 +79,20 @@ export class MockWorld {
     this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
     this.addFile({ id: '204', parentId: '100', name: 'DEMO-001 影片信息演示.mp4', pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
+    this.addFile({
+      id: '205',
+      parentId: '100',
+      name: '液态频谱.mp4',
+      pickcode: 'mock-liquid-spectrum',
+      url: '/mock-assets/liquid-spectrum-4k-hevc.mp4',
+      size: 9304527,
+      video: {
+        width: 3840,
+        height: 2160,
+        duration: 8,
+        hls: { url: 'liquid-spectrum-360p.m3u8', quality: 360 },
+      },
+    })
     this.addFile({ id: '201', parentId: '100', name: '本地演示.srt', pickcode: 'mock-subtitle', url: '/mock-assets/demo.srt', size: 250 })
     this.addFile({ id: '202', parentId: '101', name: '演示图片.svg', pickcode: 'mock-image', url: '/mock-assets/demo.svg', size: 2048 })
     this.addFile({ id: '203', parentId: '0', name: '欢迎使用本地演示.txt', pickcode: 'mock-readme', url: '/mock-assets/readme.txt', size: 400 })
@@ -129,10 +152,27 @@ export class MockWorld {
     return id
   }
 
-  addFile(input: { id?: string, parentId: string, name: string, pickcode?: string, url: string, size: number, sha1?: string }) {
+  addFile(input: {
+    id?: string
+    parentId: string
+    name: string
+    pickcode?: string
+    url: string
+    size: number
+    sha1?: string
+    video?: MockVideoMetadata
+  }) {
     this.checkDestination(input.parentId)
     const id = input.id ?? this.id()
-    const node: MockNode = { ...this.base(id, input.parentId, input.name), kind: 'file', size: input.size, pickcode: input.pickcode ?? `mock-file-${id}`, url: new URL(input.url, typeof location === 'undefined' ? 'http://localhost' : location.href).href, sha1: input.sha1 ?? id.padStart(40, '0') }
+    const node: MockNode = {
+      ...this.base(id, input.parentId, input.name),
+      kind: 'file',
+      size: input.size,
+      pickcode: input.pickcode ?? `mock-file-${id}`,
+      url: new URL(input.url, typeof location === 'undefined' ? 'http://localhost' : location.href).href,
+      sha1: input.sha1 ?? id.padStart(40, '0'),
+      video: input.video,
+    }
     this.nodes.set(id, node)
     return node
   }
@@ -235,7 +275,7 @@ export class MockWorld {
       s: node.kind === 'file' ? node.size : 0,
       t: node.created,
       tu: node.modified,
-      play_long: isVideo ? 3 : 0,
+      play_long: isVideo ? (node.video ?? defaultMockVideoMetadata).duration : 0,
       current_time: node.kind === 'file' ? this.history.get(node.pickcode) ?? 0 : 0,
       sha: node.kind === 'file' ? node.sha1 : '',
       iv: isVideo ? 1 : 0,
