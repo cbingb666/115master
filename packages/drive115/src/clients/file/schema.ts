@@ -2,6 +2,21 @@ import { z } from 'zod'
 
 const scalar = z.union([z.string(), z.number()])
 
+const integerScore = z.union([
+  z.number().int(),
+  z.string().transform((value, ctx) => {
+    const trimmed = value.trim()
+    if (trimmed === '')
+      return undefined
+    const parsed = /^-?\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN
+    if (!Number.isInteger(parsed)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '评分必须为整数' })
+      return z.NEVER
+    }
+    return parsed
+  }),
+])
+
 /** Web category/get 的属性；size 为格式化文本，file_size 才是字节数。 */
 export const FileInfoSchema = z.object({
   file_name: z.string().optional(),
@@ -16,6 +31,7 @@ export const FileInfoSchema = z.object({
   pick_code: z.string().optional(),
   sha1: z.string().optional(),
   sha: z.string().optional(),
+  score: integerScore.optional(),
   paths: z.array(z.object({ file_id: scalar.transform(String), file_name: z.string() })).optional(),
 }).refine(data => data.file_name !== undefined || data.file_category !== undefined, '缺少文件属性')
 
@@ -48,6 +64,7 @@ export const FilesItemSchema = z.object({
   fdes: z.string().optional(),
   is_v: z.number().optional(),
   is_m: z.number().optional(),
+  score: integerScore.optional(),
 }).passthrough()
 
 /** 文件列表响应 */

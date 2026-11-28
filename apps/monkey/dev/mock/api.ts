@@ -92,7 +92,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.file.getFileInfo = (params, signal) => perform(() => {
     const node = world.get(params.cid)
     const descendants = [...world.nodes.values()].filter(child => world.isWithin(child, node.id) && !world.isDeleted(child))
-    return success({ data: { file_name: node.name, file_category: node.kind === 'file' ? 1 : 0, file_size: node.kind === 'file' ? node.size : descendants.reduce((sum, child) => sum + (child.kind === 'file' ? child.size : 0), 0), count: descendants.filter(child => child.kind === 'file').length, folder_count: descendants.filter(child => child.kind === 'folder').length, ptime: node.created, utime: node.modified, pick_code: node.kind === 'file' ? node.pickcode : '', sha1: node.kind === 'file' ? node.sha1 : '', paths: world.path(node.parentId).map(path => ({ file_id: path.cid, file_name: path.name })) } })
+    return success({ data: { file_name: node.name, file_category: node.kind === 'file' ? 1 : 0, file_size: node.kind === 'file' ? node.size : descendants.reduce((sum, child) => sum + (child.kind === 'file' ? child.size : 0), 0), count: descendants.filter(child => child.kind === 'file').length, folder_count: descendants.filter(child => child.kind === 'folder').length, ptime: node.created, utime: node.modified, pick_code: node.kind === 'file' ? node.pickcode : '', sha1: node.kind === 'file' ? node.sha1 : '', score: node.score, paths: world.path(node.parentId).map(path => ({ file_id: path.cid, file_name: path.name })) } })
   }, signal)
   api.file.addFolder = params => perform(() => success({ cid: world.addFolder(params.pid, params.cname) }))
   api.file.batchRenameFiles = params => perform(() => {
@@ -160,10 +160,14 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     params.file_id.split(',').forEach(id => world.get(id).top = params.top === 1)
     return success({})
   })
-  api.file.scoreFiles = params => perform(() => {
-    params.file_id.split(',').forEach(id => world.get(id).score = params.score)
+  api.file.scoreFiles = (params, signal) => perform(() => {
+    const fileIds = (Array.isArray(params.file_id) ? params.file_id : [params.file_id])
+      .flatMap(value => value.split(','))
+      .map(id => id.trim())
+      .filter(Boolean)
+    fileIds.forEach(id => world.get(id).score = params.score)
     return success({})
-  })
+  }, signal)
   api.file.setFilesOrder = () => perform(() => success({}))
   api.file.getShortcuts = (params = {}) => perform(() => success({ data: { list: [...world.shortcuts].flatMap((id, sort) => {
     const node = world.nodes.get(id)

@@ -1,5 +1,5 @@
 import type { IRequest } from '@115master/shared'
-import { Crypto115, Drive115 } from '@115master/drive115'
+import { Api, Crypto115, Drive115 } from '@115master/drive115'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createBusinessTools } from './index.ts'
@@ -198,4 +198,70 @@ it('bounds explicit page sizes and the search window before making a request', a
 
   await tool('files_search').run({ search_value: 'fixture', offset: 9900, limit: 100 })
   expect(request.get).toHaveBeenCalledTimes(1)
+})
+
+it('scores files or folders, batches large requests, forwards cancellation, and reads score in files_info', async () => {
+  const { request, tool } = setup()
+  const scoreTool = tool('files_score')
+  expect(scoreTool).toMatchObject({ readOnly: false, destructive: false, idempotent: true })
+
+  const { signal } = new AbortController()
+  await scoreTool.run({ ids: [largeId, '123'], score: 4 }, signal)
+  expect(request.post.mock.lastCall).toEqual([
+    'https://webapi.115.com/files/score',
+    { data: { file_id: `${largeId},123`, score: 4 }, signal },
+  ])
+
+  await scoreTool.run({ ids: [largeId], score: 0 }, signal)
+  expect(request.post.mock.lastCall).toEqual([
+    'https://webapi.115.com/files/score',
+    { data: { file_id: largeId, score: 0 }, signal },
+  ])
+
+  const batchSize = Api.FileApi.Req.SCORE_FILES_BATCH_SIZE
+  const batchIds = Array.from({ length: batchSize + 2 }, (_, index) => String(index + 1))
+  const batchController = new AbortController()
+  request.post.mockImplementationOnce(async () => {
+    batchController.abort(new DOMException('cancelled', 'AbortError'))
+    return Response.json({ state: true, error: '', errno: '' })
+  })
+  await expect(scoreTool.run({ ids: batchIds, score: 5 }, batchController.signal)).rejects.toThrow('cancelled')
+  expect(request.post).toHaveBeenCalledTimes(3)
+  expect(request.post.mock.lastCall).toEqual([
+    'https://webapi.115.com/files/score',
+    { data: { file_id: batchIds.slice(0, batchSize).join(','), score: 5 }, signal: batchController.signal },
+  ])
+
+  request.get.mockResolvedValueOnce(Response.json({
+    state: true,
+    file_name: 'rated-folder',
+    file_category: '0',
+    score: '5',
+  }))
+  await expect(tool('files_info').run({ cid: largeId }, signal)).resolves.toMatchObject({
+    state: true,
+    data: { file_name: 'rated-folder', file_category: 0, score: 5 },
+  })
+  expect(request.get.mock.lastCall).toEqual([
+    'https://webapi.115.com/category/get',
+    { params: { aid: 1, cid: largeId }, signal },
+  ])
+})
+
+it('rejects invalid files_score inputs before dispatching requests', async () => {
+  const { request, tool } = setup()
+  const scoreTool = tool('files_score')
+  const invalidInputs = [
+    { ids: [], score: 3 },
+    { ids: [123], score: 3 },
+    { ids: ['123'], score: -1 },
+    { ids: ['123'], score: 6 },
+    { ids: ['123'], score: 2.5 },
+    { ids: ['123'], score: '4' },
+    { ids: ['123'], score: 4, extra: true },
+  ]
+  for (const input of invalidInputs) {
+    await expect(scoreTool.run(input)).rejects.toThrow()
+  }
+  expect(request.post).not.toHaveBeenCalled()
 })

@@ -73,4 +73,30 @@ describe('file attributes', () => {
     const { client } = setup({ state: true, data: {} })
     await expect(client.getFileInfo({ cid: '1' })).rejects.toThrow()
   })
+
+  it.each([
+    { rawScore: 0, expected: 0 },
+    { rawScore: 4, expected: 4 },
+    { rawScore: -1, expected: -1 },
+    { rawScore: '0', expected: 0 },
+    { rawScore: ' 4 ', expected: 4 },
+    { rawScore: '-1', expected: -1 },
+    { rawScore: '', expected: undefined },
+    { rawScore: '   ', expected: undefined },
+  ])('parses score $rawScore as $expected', async ({ rawScore, expected }) => {
+    const { client } = setup({
+      state: true,
+      data: { file_name: 'rated.mkv', file_category: 1, score: rawScore },
+    })
+    const result = await client.getFileInfo({ cid: '1' })
+    expect(result.data?.score).toBe(expected)
+  })
+
+  it.each(['abc', '1.5', 1.5])('rejects non-integer score %s', async (invalidScore) => {
+    const { client } = setup({
+      state: true,
+      data: { file_name: 'rated.mkv', file_category: 1, score: invalidScore },
+    })
+    await expect(client.getFileInfo({ cid: '1' })).rejects.toThrow()
+  })
 })

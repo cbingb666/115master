@@ -3,7 +3,16 @@ import type { Req, Res } from './index.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
+import { SCORE_FILES_BATCH_SIZE } from './req.ts'
 import { FileInfoResponseSchema } from './schema.ts'
+
+function normalizeScoreFileIds(fileId: string | readonly string[]): string[] {
+  const inputs = typeof fileId === 'string' ? [fileId] : fileId
+  return inputs
+    .flatMap(item => item.split(','))
+    .map(id => id.trim())
+    .filter(Boolean)
+}
 
 type ShortcutAction
   = | Req.SetShortcuts
@@ -321,14 +330,38 @@ export class FileApiClient extends BaseApiClient {
     )
   }
 
-  /** 设置文件评分 (支持批量) */
-  async scoreFiles(params: Req.FilesScore): Promise<Drive115Response<Res.FilesScore>> {
-    return this.handle<Res.FilesScore>(
-      this.fetchRequest.post(
-        new URL('/files/score', URL_115.WEB_API).href,
-        { data: params },
-      ).then(r => r.json()),
-    )
+  async scoreFiles(params: Req.FilesScore, signal?: AbortSignal): Promise<Drive115Response<Res.FilesScore>> {
+    const fileIds = normalizeScoreFileIds(params.file_id)
+    if (fileIds.length === 0) {
+      return this.guard(
+        Promise.reject(new Drive115Error('至少需要提供一个文件或目录 ID', Drive115ErrorCode.Unknown)),
+      )
+    }
+
+    const url = new URL('/files/score', URL_115.WEB_API).href
+    let index = 0
+    let response: Drive115Response<Res.FilesScore>
+
+    do {
+      if (signal?.aborted)
+        throw signal.reason ?? new DOMException('请求已取消', 'AbortError')
+
+      const batch = fileIds.slice(index, index + SCORE_FILES_BATCH_SIZE)
+      response = await this.handle<Res.FilesScore>(
+        this.fetchRequest.post(url, {
+          data: {
+            file_id: batch.join(','),
+            score: params.score,
+          },
+          ...(signal ? { signal } : {}),
+        }).then(r => r.json()),
+      )
+      if (!response.state)
+        return response
+      index += SCORE_FILES_BATCH_SIZE
+    } while (index < fileIds.length)
+
+    return response
   }
 
   private async updateShortcut(params: ShortcutAction): Promise<Drive115Response<Res.SetShortcuts>> {

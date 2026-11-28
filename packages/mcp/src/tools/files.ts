@@ -193,10 +193,10 @@ export function fileTools(context: BusinessToolContext) {
     }),
     defineTool({
       name: 'files_score',
-      description: 'Set a score from 0 to 5 for the selected files. Use 0 to clear the score.',
+      description: 'Set a score from 0 to 5 for one or more files or folders. Use 0 to clear the score.',
       ...update,
-      inputSchema: z.strictObject({ ids, score: nonnegativeInteger.max(5) }),
-      run: ({ ids, score }) => context.drive.file.scoreFiles({ file_id: ids.join(','), score }),
+      inputSchema: z.strictObject({ ids, score: z.literal(Api.FileApi.Req.FILE_SCORE_VALUES) }),
+      run: ({ ids, score }, signal) => context.drive.file.scoreFiles({ file_id: ids, score }, signal),
     }),
     defineTool({
       name: 'files_set_order',

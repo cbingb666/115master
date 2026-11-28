@@ -238,10 +238,16 @@ export interface PostFilesTop {
   top: 0 | 1
 }
 
-/** 文件评分请求 */
+/** 官方 UI 支持的文件评分取值 (0 表示取消评分) */
+export const FILE_SCORE_VALUES = [0, 1, 2, 3, 4, 5] as const
+
+export type FileScore = (typeof FILE_SCORE_VALUES)[number]
+
+export const SCORE_FILES_BATCH_SIZE = 1000
+
 export interface FilesScore {
-  /** 文件 id，支持批量，多个用逗号 "," 隔开 */
-  file_id: string
+  /** 文件或目录 id，支持逗号分隔字符串或数组，支持批量 */
+  file_id: string | readonly string[]
   /** 评分 (0-5，0 表示取消评分) */
-  score: number
+  score: FileScore
 }

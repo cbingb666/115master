@@ -59,7 +59,7 @@ export interface FileItemBase {
   fl?: TagItem[]
   /** 图片缩略图 */
   u: string
-  /** 评分 (0-5，0 表示未评分) */
+  /** 评分 (官方 UI 为 0-5，0 表示未评分；读取端兼容服务端可能返回的任意整数) */
   score: number
 }
 
