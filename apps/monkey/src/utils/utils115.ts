@@ -228,28 +228,8 @@ export class Utils115 {
   }
 
   /** 获取视频图标 */
-  static getVideoQuality(vdi: number) {
-    switch (vdi) {
-      case 1:
-        return 'sd'
-      case 2:
-        return 'hd'
-      case 3:
-        return 'fhd'
-      case 4:
-        return '1080p'
-      case 5:
-        return '4k'
-      case 100:
-        return 'origin'
-      default:
-        return undefined
-    }
-  }
-
-  /** 获取视频图标 */
   static getVideoIcon(vdi: number): IconUrl {
-    const quality = this.getVideoQuality(vdi)
+    const quality = Share.CONSTANT.VIDEO_QUALITY_BY_VDI.get(vdi)
     if (quality) {
       return `https://cdnres.115.com/site/static/style_v10.0/file/images/file_type/video_quality/${quality}.svg`
     }

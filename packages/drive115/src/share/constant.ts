@@ -33,3 +33,12 @@ export const URL_115 = {
   CDN_FILE: `https://${HOST_115.CDN_FILE}`,
   UPLB: `https://${HOST_115.UPLB}`,
 } as const
+
+export const VIDEO_QUALITY_BY_VDI: ReadonlyMap<number, string> = new Map([
+  [1, 'sd'],
+  [2, 'hd'],
+  [3, 'fhd'],
+  [4, '1080p'],
+  [5, '4k'],
+  [100, 'origin'],
+])
