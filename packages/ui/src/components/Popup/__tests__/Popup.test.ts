@@ -180,10 +180,33 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
     })
   }
 
+  async function finishEnterTransition(
+    popup: HTMLElement,
+    classes: { active: string, from: string },
+  ) {
+    await vi.waitFor(() => {
+      expect(
+        !popup.classList.contains(classes.active) || !popup.classList.contains(classes.from),
+      ).toBe(true)
+    })
+    if (popup.classList.contains(classes.active))
+      popup.dispatchEvent(new Event('transitionend'))
+  }
+
+  async function waitForLeaveTransitionActive(
+    popup: HTMLElement,
+    classes: { from: string, to: string },
+  ) {
+    await vi.waitFor(() => {
+      expect(popup.classList.contains(classes.from)).toBe(false)
+      expect(popup.classList.contains(classes.to)).toBe(true)
+    })
+  }
+
   it('emits closed immediately, keeps positioner pointer-events-none and inert during leave, and unmounts cleanly on afterLeave', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const styleSpy = stubPopupTransitionDuration('1s')
     const events: string[] = []
     const open = ref(false)
     const triggerRef = ref<HTMLButtonElement>()
@@ -222,6 +245,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
       const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
       expect(positioner.classList.contains('pointer-events-none')).toBe(false)
       expect(positioner.hasAttribute('inert')).toBe(false)
+      await finishEnterTransition(popup, { active: 'duration-100', from: 'opacity-0' })
 
       open.value = false
       await nextTick()
@@ -231,6 +255,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
       expect(positioner.classList.contains('pointer-events-none')).toBe(true)
       expect(positioner.hasAttribute('inert')).toBe(true)
       await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
+      await waitForLeaveTransitionActive(popup, { from: 'opacity-100', to: 'opacity-0' })
 
       popup.dispatchEvent(new Event('transitionend'))
       await nextTick()
@@ -247,7 +272,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
   it('handles rapid close-then-reopen before leave completes without getting stuck closed', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const styleSpy = stubPopupTransitionDuration('1s')
     const afterLeave = vi.fn()
     const onClose = vi.fn()
     const open = ref(true)
@@ -298,7 +323,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
   it('positions over the anchor top edge with overlap and applies a custom transition name cleanly', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const styleSpy = stubPopupTransitionDuration('1s')
     const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
     const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
     const open = ref(false)
@@ -343,12 +368,18 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
       expect(popup.classList.contains('scale-95')).toBe(false)
       expect(popup.classList.contains('ui-surface-floating')).toBe(false)
 
-      popup.dispatchEvent(new Event('transitionend'))
+      await finishEnterTransition(popup, {
+        active: 'custom-morph-enter-active',
+        from: 'custom-morph-enter-from',
+      })
       open.value = false
       await nextTick()
 
       expect(popup.classList.contains('custom-morph-leave-active')).toBe(true)
-      await vi.waitFor(() => expect(popup.classList.contains('custom-morph-leave-to')).toBe(true))
+      await waitForLeaveTransitionActive(popup, {
+        from: 'custom-morph-leave-from',
+        to: 'custom-morph-leave-to',
+      })
 
       popup.dispatchEvent(new Event('transitionend'))
       await nextTick()
@@ -475,7 +506,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
   it('keeps the leaving position frozen when point resets to origin on close and repositions on reopen', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const styleSpy = stubPopupTransitionDuration('1s')
     const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
     const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
     const menu = ref<{ x: number, y: number } | null>({ x: 420, y: 260 })
@@ -509,11 +540,11 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
 
       const popup = container.querySelector<HTMLElement>('[data-ui-popup]')!
       const positioner = container.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
-      popup.dispatchEvent(new Event('transitionend'))
+      await finishEnterTransition(popup, { active: 'duration-100', from: 'opacity-0' })
 
       menu.value = null
       await nextTick()
-      await vi.waitFor(() => expect(popup.classList.contains('opacity-0')).toBe(true))
+      await waitForLeaveTransitionActive(popup, { from: 'opacity-100', to: 'opacity-0' })
 
       expect(positioner.classList.contains('pointer-events-none')).toBe(true)
       expect(positioner.style.transform).toBe('translate(420px, 260px)')
@@ -539,7 +570,7 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
   it('keeps the leaving position and modal teleport target frozen when anchor clears and detaches on close', async () => {
     const container = document.createElement('div')
     document.body.append(container)
-    const styleSpy = stubPopupTransitionDuration('0.2s')
+    const styleSpy = stubPopupTransitionDuration('1s')
     const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280)
     const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
     const service = createService()
@@ -590,12 +621,12 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
 
       const popup = dialog.querySelector<HTMLElement>('[data-ui-popup]')!
       const positioner = dialog.querySelector<HTMLElement>('[data-ui-popup-positioner]')!
-      popup.dispatchEvent(new Event('transitionend'))
+      await finishEnterTransition(popup, { active: 'duration-100', from: 'opacity-0' })
 
       overlay.value = undefined
       showRow.value = false
       await nextTick()
-      await vi.waitFor(() => expect(popup.classList.contains('opacity-0')).toBe(true))
+      await waitForLeaveTransitionActive(popup, { from: 'opacity-100', to: 'opacity-0' })
 
       expect(dialog.contains(positioner)).toBe(true)
       expect(positioner.style.transform).toBe('translate(320px, 220px)')
