@@ -93,6 +93,7 @@ describe('自动连播倒计时组件', () => {
     const position = host.querySelector('[aria-label="第 2 项，共 12 项"]')
     expect(position?.textContent).toBe('2 / 12')
     expect(host.textContent).toContain('第02集 命运之夜.mp4')
+    expect(host.querySelector('kbd')).toBeNull()
   })
 
   it('缺少 nextEpisode 或标题为空白时降级为单行状态提示', () => {
@@ -263,29 +264,6 @@ describe('自动连播倒计时组件', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
-  it('仅在下一集按钮持有焦点时展示 Enter 快捷键提示', async () => {
-    const { host } = mountCountdown({
-      remaining: 5,
-      duration: 5,
-      autofocus: false,
-      nextEpisode: { title: 'B.mp4' },
-    })
-
-    const nextButton = findNextButton(host)!
-    const cancelButton = host.querySelector<HTMLButtonElement>('button[aria-label="取消自动播放"]')!
-    const hints = () => Array.from(host.querySelectorAll('kbd')).map(node => node.textContent)
-
-    expect(hints()).toEqual(['Esc'])
-
-    nextButton.focus()
-    await nextTick()
-    expect(hints()).toEqual(['Esc', 'Enter'])
-
-    cancelButton.focus()
-    await nextTick()
-    expect(hints()).toEqual(['Esc'])
-  })
-
   it('autofocus 控制初始聚焦与卸载恢复边界', async () => {
     const trigger = document.createElement('button')
     trigger.textContent = '触发按钮'
@@ -311,8 +289,6 @@ describe('自动连播倒计时组件', () => {
     const nextButton = findNextButton(autoRestore.host)
     expect(nextButton).toBeDefined()
     expect(document.activeElement).toBe(nextButton)
-    await nextTick()
-    expect(Array.from(autoRestore.host.querySelectorAll('kbd')).map(node => node.textContent)).toEqual(['Esc', 'Enter'])
 
     autoRestore.visible.value = false
     await nextTick()

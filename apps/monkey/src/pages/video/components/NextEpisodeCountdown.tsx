@@ -13,7 +13,7 @@ export interface NextEpisodeInfo {
   }
 }
 
-interface FocusableElement extends EventTarget {
+interface FocusableElement {
   focus: (options?: FocusOptions) => void
   isConnected: boolean
 }
@@ -30,10 +30,6 @@ function isFocusableElement(target: unknown): target is Element & FocusableEleme
     && 'focus' in target
     && typeof target.focus === 'function'
     && 'isConnected' in target
-    && 'addEventListener' in target
-    && typeof target.addEventListener === 'function'
-    && 'removeEventListener' in target
-    && typeof target.removeEventListener === 'function'
 }
 
 function hasClosest(target: EventTarget | null): target is EventTarget & ClosestTarget {
@@ -68,10 +64,8 @@ export default defineComponent({
   setup(props, { emit }) {
     const content = ref<HTMLDivElement>()
     const nextButton = ref<InstanceType<typeof Button>>()
-    const nextFocused = ref(false)
     let previousFocus: FocusableElement | null = null
     let mountedDocument: Document | null = null
-    let mountedNextButton: FocusableElement | null = null
 
     const initialCountdown = clampCountdown(props.remaining, props.duration)
     const initialElapsed = initialCountdown.safeDuration > 0
@@ -81,14 +75,6 @@ export default defineComponent({
 
     function ownerDocument() {
       return content.value?.ownerDocument ?? document
-    }
-
-    function onNextFocus() {
-      nextFocused.value = true
-    }
-
-    function onNextBlur() {
-      nextFocused.value = false
     }
 
     function canCancelOnEscape(event: KeyboardEvent, doc: Document) {
@@ -125,17 +111,13 @@ export default defineComponent({
       mountedDocument = doc
       doc.addEventListener('keydown', onDocumentKeydown)
 
+      if (!props.autofocus)
+        return
       const button = nextButton.value?.$el
       if (isFocusableElement(button)) {
-        mountedNextButton = button
-        button.addEventListener('focus', onNextFocus)
-        button.addEventListener('blur', onNextBlur)
-        if (props.autofocus) {
-          const active = doc.activeElement
-          previousFocus = isFocusableElement(active) ? active : null
-          button.focus({ preventScroll: true })
-        }
-        nextFocused.value = doc.activeElement === button
+        const active = doc.activeElement
+        previousFocus = isFocusableElement(active) ? active : null
+        button.focus({ preventScroll: true })
       }
     })
 
@@ -143,9 +125,6 @@ export default defineComponent({
       const doc = mountedDocument ?? ownerDocument()
       doc.removeEventListener('keydown', onDocumentKeydown)
       mountedDocument = null
-      mountedNextButton?.removeEventListener('focus', onNextFocus)
-      mountedNextButton?.removeEventListener('blur', onNextBlur)
-      mountedNextButton = null
       const active = doc.activeElement
       if (active && content.value?.contains(active) && previousFocus?.isConnected)
         previousFocus.focus({ preventScroll: true })
@@ -172,165 +151,141 @@ export default defineComponent({
           <div class="flex size-full items-center justify-center p-4 @max-[31rem]/countdown:px-3 @max-[31rem]/countdown:pt-3 @max-[31rem]/countdown:pb-12">
             <div
               ref={content}
-              class="pointer-events-auto flex max-h-full max-w-full cursor-auto flex-col items-center"
+              class={[
+                'ui-surface-overlay pointer-events-auto flex max-h-full max-w-[min(29.25rem,100cqi-2rem)] cursor-auto items-center gap-3.5 rounded-full p-2 pe-2.5 @max-[31rem]/countdown:max-w-[min(23rem,100cqi-1.5rem)] @max-[31rem]/countdown:min-w-0 @max-[31rem]/countdown:gap-2.5 @max-[31rem]/countdown:p-1.5 @max-[31rem]/countdown:pe-2',
+                hasNextEpisode ? 'min-w-[min(24.75rem,100cqi-2rem)]' : 'min-w-0',
+                countdownStyles.dock,
+              ]}
               onKeydown={onContentKeydown}
               onKeyup={event => event.stopPropagation()}
             >
-              <div
-                class={[
-                  'ui-surface-overlay flex max-w-[min(29.25rem,100cqi-2rem)] items-center gap-3.5 rounded-full p-2 pe-2.5 @max-[31rem]/countdown:max-w-[min(23rem,100cqi-1.5rem)] @max-[31rem]/countdown:min-w-0 @max-[31rem]/countdown:gap-2.5 @max-[31rem]/countdown:p-1.5 @max-[31rem]/countdown:pe-2',
-                  hasNextEpisode ? 'min-w-[min(24.75rem,100cqi-2rem)]' : 'min-w-0',
-                  countdownStyles.dock,
-                ]}
+              <span
+                class="sr-only"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={safeDuration}
+                aria-valuenow={clampedRemaining}
+                aria-valuetext={`剩余 ${clampedRemaining} 秒`}
+                aria-label="自动播放下一集倒计时"
               >
-                <span
-                  class="sr-only"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={safeDuration}
-                  aria-valuenow={clampedRemaining}
-                  aria-valuetext={`剩余 ${clampedRemaining} 秒`}
-                  aria-label="自动播放下一集倒计时"
-                >
-                  {clampedRemaining}
-                </span>
-                <span
-                  class="sr-only"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                >
-                  {statusMessage}
-                </span>
+                {clampedRemaining}
+              </span>
+              <span
+                class="sr-only"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+              >
+                {statusMessage}
+              </span>
 
-                <button
-                  type="button"
-                  class={[
-                    countdownStyles.dial,
-                    'bg-base-300 text-base-content focus-visible:ring-primary focus-visible:ring-offset-base-200 relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 @max-[31rem]/countdown:size-9',
-                  ]}
-                  aria-label={`立即播放下一集，剩余 ${clampedRemaining} 秒`}
-                  title="立即播放下一集"
-                  onClick={() => emit('next')}
-                >
-                  <span class="relative grid size-full place-items-center" aria-hidden="true">
-                    <svg
-                      class="absolute inset-0 size-full -rotate-90"
-                      viewBox="0 0 44 44"
-                      aria-hidden="true"
-                    >
-                      <circle
-                        cx="22"
-                        cy="22"
-                        r="19"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-opacity="0.16"
-                        stroke-width="2.6"
-                      />
-                      <circle
-                        class={[countdownStyles.ring, safeDuration === 0 && countdownStyles.ringStatic, 'text-primary']}
-                        cx="22"
-                        cy="22"
-                        r="19"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.6"
-                        stroke-linecap="round"
-                        pathLength="100"
-                        style={{
-                          '--duration': `${safeDuration}s`,
-                          '--delay': ringDelay,
-                          '--remaining': remainingPercent,
-                        }}
-                      />
-                    </svg>
-                    <span class={[countdownStyles.dialNumber, 'text-[15px] leading-none font-semibold tabular-nums @max-[31rem]/countdown:text-[13px]']}>
-                      {clampedRemaining}
-                    </span>
-                    <Icon
-                      name={I.PLAY}
-                      size="xs"
-                      class={[countdownStyles.dialPlayIcon, 'pointer-events-none absolute translate-x-px']}
-                      aria-hidden="true"
+              <button
+                type="button"
+                class={[
+                  countdownStyles.dial,
+                  'bg-base-300 text-base-content focus-visible:ring-primary focus-visible:ring-offset-base-200 relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 @max-[31rem]/countdown:size-9',
+                ]}
+                aria-label={`立即播放下一集，剩余 ${clampedRemaining} 秒`}
+                title="立即播放下一集"
+                onClick={() => emit('next')}
+              >
+                <span class="relative grid size-full place-items-center" aria-hidden="true">
+                  <svg
+                    class="absolute inset-0 size-full -rotate-90"
+                    viewBox="0 0 44 44"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="22"
+                      cy="22"
+                      r="19"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-opacity="0.16"
+                      stroke-width="2.6"
                     />
+                    <circle
+                      class={[countdownStyles.ring, safeDuration === 0 && countdownStyles.ringStatic, 'text-primary']}
+                      cx="22"
+                      cy="22"
+                      r="19"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.6"
+                      stroke-linecap="round"
+                      pathLength="100"
+                      style={{
+                        '--duration': `${safeDuration}s`,
+                        '--delay': ringDelay,
+                        '--remaining': remainingPercent,
+                      }}
+                    />
+                  </svg>
+                  <span class={[countdownStyles.dialNumber, 'text-[15px] leading-none font-semibold tabular-nums @max-[31rem]/countdown:text-[13px]']}>
+                    {clampedRemaining}
                   </span>
-                </button>
+                  <Icon
+                    name={I.PLAY}
+                    size="xs"
+                    class={[countdownStyles.dialPlayIcon, 'pointer-events-none absolute translate-x-px']}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
 
-                <div class="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden text-left">
-                  {hasNextEpisode
-                    ? (
-                        <>
-                          <div class="ui-text-muted flex min-w-0 items-center gap-2 overflow-hidden text-[11px] leading-4 font-medium whitespace-nowrap tabular-nums @max-[31rem]/countdown:text-[10.5px]">
-                            <span class="min-w-0 truncate">即将播放下一集</span>
-                            {position && (
-                              <span
-                                class="shrink-0 text-white/50 @max-[22rem]/countdown:hidden"
-                                aria-label={`第 ${position.current} 项，共 ${position.total} 项`}
-                              >
-                                {`${position.current} / ${position.total}`}
-                              </span>
-                            )}
-                          </div>
-                          <div class="text-base-content min-w-0 text-[13.5px] leading-5 font-semibold @max-[31rem]/countdown:text-xs">
-                            <FileName name={title} />
-                          </div>
-                        </>
-                      )
-                    : (
-                        <p class="text-base-content min-w-0 truncate text-sm font-medium">
-                          即将播放下一集
-                        </p>
-                      )}
-                </div>
-
-                <div class="flex shrink-0 items-center gap-2 @max-[31rem]/countdown:gap-1.5">
-                  <span class="h-5.5 w-px shrink-0 bg-white/10 @max-[31rem]/countdown:hidden" aria-hidden="true" />
-                  <div class="flex shrink-0 items-center gap-1.5 @max-[31rem]/countdown:gap-1">
-                    <Button
-                      variant="ghost"
-                      shape="circle"
-                      size="sm"
-                      class="size-9 shrink-0 text-white/72 hover:text-white @max-[31rem]/countdown:size-7.5"
-                      aria-label="取消自动播放"
-                      title="取消 (Esc)"
-                      onClick={() => emit('cancel')}
-                    >
-                      <Icon name={I.CLOSE} size="sm" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      ref={nextButton}
-                      color="primary"
-                      variant="solid"
-                      size="sm"
-                      class="h-9 shrink-0 gap-1.5 px-4 font-semibold @max-[31rem]/countdown:h-7.5 @max-[31rem]/countdown:px-3"
-                      onClick={() => emit('next')}
-                    >
-                      <span class="text-[13px] @max-[31rem]/countdown:text-xs">下一集</span>
-                      <Icon name={I.NEXT} size="xs" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden text-left">
+                {hasNextEpisode
+                  ? (
+                      <>
+                        <div class="ui-text-muted flex min-w-0 items-center gap-2 overflow-hidden text-[11px] leading-4 font-medium whitespace-nowrap tabular-nums @max-[31rem]/countdown:text-[10.5px]">
+                          <span class="min-w-0 truncate">即将播放下一集</span>
+                          {position && (
+                            <span
+                              class="shrink-0 text-white/50 @max-[22rem]/countdown:hidden"
+                              aria-label={`第 ${position.current} 项，共 ${position.total} 项`}
+                            >
+                              {`${position.current} / ${position.total}`}
+                            </span>
+                          )}
+                        </div>
+                        <div class="text-base-content min-w-0 text-[13.5px] leading-5 font-semibold @max-[31rem]/countdown:text-xs">
+                          <FileName name={title} />
+                        </div>
+                      </>
+                    )
+                  : (
+                      <p class="text-base-content min-w-0 truncate text-sm font-medium">
+                        即将播放下一集
+                      </p>
+                    )}
               </div>
 
-              <div
-                class="mt-2.5 flex items-center gap-3.5 text-[11px] text-white/55 @max-[31rem]/countdown:hidden pointer-coarse:hidden"
-                aria-hidden="true"
-              >
-                <span class="inline-flex items-center gap-1.5">
-                  <kbd class="bg-base-200/85 rounded-[5px] border border-white/14 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/78">
-                    Esc
-                  </kbd>
-                  <span>取消</span>
-                </span>
-                {nextFocused.value && (
-                  <span class="inline-flex items-center gap-1.5">
-                    <kbd class="bg-base-200/85 rounded-[5px] border border-white/14 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white/78">
-                      Enter
-                    </kbd>
-                    <span>下一集</span>
-                  </span>
-                )}
+              <div class="flex shrink-0 items-center gap-2 @max-[31rem]/countdown:gap-1.5">
+                <span class="h-5.5 w-px shrink-0 bg-white/10 @max-[31rem]/countdown:hidden" aria-hidden="true" />
+                <div class="flex shrink-0 items-center gap-1.5 @max-[31rem]/countdown:gap-1">
+                  <Button
+                    variant="ghost"
+                    shape="circle"
+                    size="sm"
+                    class="size-9 shrink-0 text-white/72 hover:text-white @max-[31rem]/countdown:size-7.5"
+                    aria-label="取消自动播放"
+                    title="取消 (Esc)"
+                    onClick={() => emit('cancel')}
+                  >
+                    <Icon name={I.CLOSE} size="sm" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    ref={nextButton}
+                    color="primary"
+                    variant="solid"
+                    size="sm"
+                    class="h-9 shrink-0 gap-1.5 px-4 font-semibold @max-[31rem]/countdown:h-7.5 @max-[31rem]/countdown:px-3"
+                    onClick={() => emit('next')}
+                  >
+                    <span class="text-[13px] @max-[31rem]/countdown:text-xs">下一集</span>
+                    <Icon name={I.NEXT} size="xs" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
