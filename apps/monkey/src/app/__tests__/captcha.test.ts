@@ -116,6 +116,40 @@ afterEach(() => {
 })
 
 describe('captcha dialog', { timeout: 30_000 }, () => {
+  it('动画库尚未就绪时可以完成验证码', async () => {
+    document.body.innerHTML = '<div id="my-app"></div>'
+    const service = deferred()
+    const captcha = api()
+    let finishAnimation!: () => void
+    const animation = new Promise<void>((resolve) => {
+      finishAnimation = resolve
+    })
+    const loadAnimation = vi.fn(() => animation)
+    vi.doMock('motion-v', async (importOriginal) => {
+      await loadAnimation()
+      return importOriginal()
+    })
+    mocks.open.mockReturnValue(service.handle)
+    const { showCaptcha } = await import('../captcha')
+    const pending = showCaptcha(captcha)
+    const root = mount(mocks.open.mock.calls[0]?.[0].content)
+    try {
+      await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
+      expect(loadAnimation).toHaveBeenCalledOnce()
+      select(root, [1, 9, 3, 5])
+      await nextTick()
+      button(root, '确认')?.click()
+      await expect(pending).resolves.toBe(true)
+      expect(captcha.verifyCaptcha).toHaveBeenCalledWith({ code: '1935', sign: 'captcha-sign' })
+    }
+    finally {
+      finishAnimation()
+      vi.doUnmock('motion-v')
+      service.settle('programmatic')
+      await pending
+    }
+  })
+
   it('等题图加载完成后只请求一张候选合图', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()

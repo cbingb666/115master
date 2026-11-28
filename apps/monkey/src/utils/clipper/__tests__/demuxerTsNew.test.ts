@@ -2,7 +2,10 @@
 
 import type { AvcFrameData } from '../demuxerTsNew'
 import { expect, it, vi } from 'vitest'
-import { DemuxerTsNew } from '../demuxerTsNew'
+import { loadESM } from '@/utils/loadESM'
+import { DemuxerTsNew, loadTsDemuxer } from '../demuxerTsNew'
+
+vi.mock('@/utils/loadESM', () => ({ loadESM: vi.fn() }))
 
 function packet(pid: number, payload: number[], counter = 0) {
   const bytes = new Uint8Array(188).fill(0xFF)
@@ -38,14 +41,14 @@ function buffer(packets: Uint8Array[]) {
   return bytes.buffer
 }
 
-it('真实 TS 输入在 EOF 交付最后一帧，并在全部帧交付后通知完成', () => {
+it('真实 TS 输入在 EOF 交付最后一帧，并在全部帧交付后通知完成', async () => {
   const received: AvcFrameData[] = []
   const completed: number[][] = []
   const demuxer = new DemuxerTsNew({
     onAvcFrameData: frame => received.push(frame),
     onConfig: vi.fn(),
     onDone: () => completed.push(received.map(frame => frame.avcFrame.pts ?? -1)),
-  })
+  }, await loadTsDemuxer())
   try {
     demuxer.push(buffer([...tables(), videoPacket(10, true, 0), videoPacket(11, false, 1)]), { done: true })
     expect(received.map(frame => frame.avcFrame.pts)).toEqual([10, 11])
@@ -57,13 +60,13 @@ it('真实 TS 输入在 EOF 交付最后一帧，并在全部帧交付后通知�
   }
 })
 
-it('跨 GOP 流式交付保持顺序，EOF 补帧不重复已交付帧', () => {
+it('跨 GOP 流式交付保持顺序，EOF 补帧不重复已交付帧', async () => {
   const received: number[] = []
   const demuxer = new DemuxerTsNew({
     onAvcFrameData: ({ avcFrame }) => received.push(avcFrame.pts ?? -1),
     onConfig: vi.fn(),
     onDone: vi.fn(),
-  })
+  }, await loadTsDemuxer())
   try {
     demuxer.push(buffer([...tables(), videoPacket(10, true, 0), videoPacket(11, false, 1), videoPacket(12, true, 2), videoPacket(13, false, 3)]))
     expect(received).toEqual([10, 11])
@@ -74,5 +77,36 @@ it('跨 GOP 流式交付保持顺序，EOF 补帧不重复已交付帧', () => {
   }
   finally {
     demuxer.destroy()
+  }
+})
+
+it('生产环境共享 Fastly 解复用模块，加载失败后允许重试', async () => {
+  vi.resetModules()
+  vi.stubEnv('PROD', true)
+  const load = vi.mocked(loadESM)
+  const module = await import('@cbingbing/demuxer')
+  const error = new Error('CDN 加载失败')
+  load.mockRejectedValueOnce(error).mockResolvedValueOnce(module)
+  try {
+    const { loadTsDemuxer } = await import('../demuxerTsNew')
+    expect(load).not.toHaveBeenCalled()
+    const pending = loadTsDemuxer()
+    expect(loadTsDemuxer()).toBe(pending)
+    await expect(pending).rejects.toBe(error)
+    expect(load).toHaveBeenCalledExactlyOnceWith({
+      pkgName: '@cbingbing/demuxer',
+      moduleUrl: 'https://fastly.jsdelivr.net/npm/@cbingbing/demuxer@2.4.1/dist/demuxer.all.esm.js',
+    })
+    await expect(loadTsDemuxer()).resolves.toBe(module)
+    await expect(loadTsDemuxer()).resolves.toBe(module)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(load).toHaveBeenLastCalledWith({
+      pkgName: '@cbingbing/demuxer',
+      moduleUrl: 'https://fastly.jsdelivr.net/npm/@cbingbing/demuxer@2.4.1/dist/demuxer.all.esm.js#115master-retry=1',
+    })
+  }
+  finally {
+    vi.unstubAllEnvs()
+    load.mockReset()
   }
 })

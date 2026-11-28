@@ -441,7 +441,7 @@ it.each(['srt', 'vtt'])('applies custom appearance to %s only while unified styl
   const { host, appearance } = await mount(track(text, format))
   appearance.textColor = '#ffda44'
   appearance.position = 68
-  await nextTick()
+  await vi.waitFor(() => expect(host.textContent).toBe('统一样式测试'))
   const rendered = () => host.querySelector('span')!
   const position = () => host.querySelector('button')!
   expect(rendered().style.color).toBe('rgb(255, 255, 255)')
@@ -463,7 +463,7 @@ it('renders background and outline independently on the playing subtitle', async
   appearance.backgroundEnabled = true
   appearance.outlineEnabled = true
   appearance.outlineStyle = 'classic'
-  await nextTick()
+  await vi.waitFor(() => expect(host.textContent).toBe('组合样式'))
   const text = () => host.querySelector<HTMLElement>('button span')!
   expect(text().style.backgroundColor).toBe('rgba(0, 0, 0, 0.5)')
   expect(text().style.webkitTextStroke).toBe('0.09em #000')

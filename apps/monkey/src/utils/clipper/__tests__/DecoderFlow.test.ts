@@ -17,8 +17,10 @@ const control = vi.hoisted(() => ({
   repeatedCodec: 'avc1.42E01E',
   configureAtStart: true,
   durations: new Map<number, AVCFrame['duration']>(),
+  loadDemuxer: vi.fn<() => Promise<unknown>>(),
 }))
 vi.mock('../demuxerTsNew', () => ({
+  loadTsDemuxer: control.loadDemuxer,
   DemuxerTsNew: class {
     private configured = false
     constructor(private options: ConstructorParameters<typeof DemuxerTsNew>[0]) {
@@ -60,6 +62,7 @@ beforeEach(() => {
   control.repeatedCodec = 'avc1.42E01E'
   control.configureAtStart = true
   control.durations.clear()
+  control.loadDemuxer.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('EncodedVideoChunk', class {
     timestamp: number
     type: EncodedVideoChunkType
@@ -291,6 +294,30 @@ it('首次网络读取悬挂也会超时终止，finished 等待清理完成', a
   await rejected
   await batch.finished
   expect(signal?.aborted).toBe(true)
+})
+
+it.each(['abort', 'timeout'])('%s 结束仍在等待解复用模块的批次', async (action) => {
+  vi.useFakeTimers()
+  let finishLoad: () => void = () => {}
+  const loading = new Promise<void>((resolve) => {
+    finishLoad = resolve
+  })
+  control.loadDemuxer.mockReturnValueOnce(loading)
+  const controller = new AbortController()
+  const batch = clipper().seekBatch({ requests: [{ time: 1, signal: controller.signal }] })
+  const name = action === 'abort' ? 'AbortError' : 'DecoderFlowTimeout'
+  const rejected = expect(batch.frames[0]!.result).rejects.toMatchObject({ name })
+  if (action === 'abort')
+    controller.abort()
+  else
+    await vi.advanceTimersByTimeAsync(5000)
+  await rejected
+  await batch.finished
+  finishLoad()
+  await loading
+  expect(control.demuxers).toBe(0)
+  expect(control.decoders).toBe(0)
+  expect(fetch).not.toHaveBeenCalled()
 })
 
 it.each(['avc1.42E01E', 'avc1.640028'])('分片配置 %s 按样本顺序生效，不破坏先前增量帧的解码上下文', async (codec) => {

@@ -1,6 +1,7 @@
+import type { CdnModuleSource } from './cdn'
 import { unsafeWindow } from '$'
 
-export function loadESM<T>({ pkgName, moduleUrl }: { pkgName: string, moduleUrl: string }): Promise<T> {
+export function loadESM<T>({ pkgName, moduleUrl }: CdnModuleSource): Promise<T> {
   const importScript = `
     const modulePromise = import(${JSON.stringify(moduleUrl)});
     modulePromise.catch(() => {});

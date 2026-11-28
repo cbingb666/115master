@@ -2,7 +2,7 @@ import type { Segment as M3U8Segment } from 'm3u8-parser'
 import type { PresentationTimeline } from '../presentationTimeline'
 import { time as timeUtils } from '@115master/utils'
 import { Parser } from 'm3u8-parser'
-import { DemuxerTsNew } from '../demuxerTsNew'
+import { DemuxerTsNew, loadTsDemuxer } from '../demuxerTsNew'
 import { unwrapTimestamp } from '../presentationTimeline'
 import { FetchIO } from './FetchIO'
 
@@ -177,6 +177,8 @@ export class HlsIO extends FetchIO {
     let demuxer: DemuxerTsNew | undefined
     try {
       controller.signal.throwIfAborted()
+      const demuxerModule = await Promise.race([loadTsDemuxer(), interrupted])
+      controller.signal.throwIfAborted()
       demuxer = new DemuxerTsNew({
         onConfig: () => {},
         onDone: () => {},
@@ -188,7 +190,7 @@ export class HlsIO extends FetchIO {
           const unwrapped = unwrapTimestamp(timestamp, firstTimestamp)
           originTimestamp = Math.min(originTimestamp ?? unwrapped, unwrapped)
         },
-      })
+      }, demuxerModule)
       const reader = this.createChunkReader(segment.url, 0, undefined, controller.signal)
       while (!reader.isDoned) {
         const bytes = await Promise.race([reader.next(), interrupted])

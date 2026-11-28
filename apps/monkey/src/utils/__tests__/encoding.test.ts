@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { convertToUtf8Blob, decodeSubtitleText } from '../encoding'
 import { subtitleEncodingFixtures } from './fixtures/subtitles/encoding'
 
@@ -62,6 +62,19 @@ describe('字幕编码转换', () => {
     expect(await decodeSubtitleText(new Blob([text]))).toBe(text)
   })
 
+  it('生产环境解码带 ANSI 颜色的 UTF-8 字幕时不需要 CDN', async () => {
+    vi.resetModules()
+    vi.stubEnv('PROD', true)
+    try {
+      const { decodeSubtitleText } = await import('../encoding')
+      const text = `${timing}中文 \u001B[31m正文\u001B[0m\r\n`
+      expect(await decodeSubtitleText(new Blob([text]))).toBe(text)
+    }
+    finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([32766, 32768, 32770])('识别首个 ISO-2022 转义位于字节 %s 的字幕', async (offset) => {
     const sample = subtitleEncodingFixtures.find(sample => sample.file === 'iso2022-jp.srt')!
     const prefix = 'A'.repeat(offset - sample.bytes.indexOf(0x1B))
@@ -72,7 +85,7 @@ describe('字幕编码转换', () => {
   })
 
   it.each(['', 'plain ASCII\r\n', `${timing}中文、日本語、한국어、😀\r\n`])('保留 UTF-8 文本 %j', async (text) => {
-    const converted = convertToUtf8Blob(new TextEncoder().encode(text).buffer)
+    const converted = await convertToUtf8Blob(new TextEncoder().encode(text).buffer)
     expect(await converted.text()).toBe(text)
     expect(converted.type).toBe('text/plain;charset=utf-8')
   })
@@ -85,20 +98,20 @@ describe('字幕编码转换', () => {
     if (encoding === 'utf16be')
       bytes.swap16()
 
-    const converted = convertToUtf8Blob(Uint8Array.from(bytes).buffer, 'text/plain; charset=windows-1252')
+    const converted = await convertToUtf8Blob(Uint8Array.from(bytes).buffer, 'text/plain; charset=windows-1252')
     expect(await converted.text()).toBe(text)
   })
 
   it.each([true, false])('按 UTF-32 BOM 解码多语言和补充平面字符，littleEndian=%s', async (littleEndian) => {
     const bytes = utf32Bytes([0x31, 0x0A, 0x4E2D, 0x6587, 0x1F600, 0x0A, 0x05D0, 0x05D1], littleEndian)
-    const converted = convertToUtf8Blob(bytes, 'text/plain; charset=windows-1252')
+    const converted = await convertToUtf8Blob(bytes, 'text/plain; charset=windows-1252')
     expect(await converted.text()).toBe('1\n中文😀\nאב')
     expect(converted.type).toBe('text/plain;charset=utf-8')
   })
 
   it.each([true, false])('替换 UTF-32 非法码点并保留后续文字，littleEndian=%s', async (littleEndian) => {
     const bytes = utf32Bytes([0x41, 0xD800, 0x110000, 0x42], littleEndian)
-    expect(await convertToUtf8Blob(bytes).text()).toBe('A\uFFFD\uFFFDB')
+    expect(await (await convertToUtf8Blob(bytes)).text()).toBe('A\uFFFD\uFFFDB')
   })
 
   it.each([true, false])('保留 UTF-32 合法前缀并替换残留字节，littleEndian=%s', async (littleEndian) => {
@@ -106,11 +119,11 @@ describe('字幕编码转换', () => {
     const bytes = new Uint8Array(prefix.length + 3)
     bytes.set(prefix)
     bytes.set([1, 2, 3], prefix.length)
-    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe('😀\uFFFD')
+    expect(await (await convertToUtf8Blob(bytes.buffer)).text()).toBe('😀\uFFFD')
   })
 
   it.each([true, false])('仅含 UTF-32 BOM 时返回空文本，littleEndian=%s', async (littleEndian) => {
-    expect(await convertToUtf8Blob(utf32Bytes([], littleEndian)).text()).toBe('')
+    expect(await (await convertToUtf8Blob(utf32Bytes([], littleEndian))).text()).toBe('')
   })
 
   it.each(['utf16le', 'utf16be'])('识别无 BOM 的 %s 字幕，包括仅含 ASCII 的正文', async (encoding) => {
@@ -118,7 +131,7 @@ describe('字幕编码转换', () => {
       const bytes = Buffer.from(text, 'utf16le')
       if (encoding === 'utf16be')
         bytes.swap16()
-      expect(await convertToUtf8Blob(Uint8Array.from(bytes).buffer).text()).toBe(text)
+      expect(await (await convertToUtf8Blob(Uint8Array.from(bytes).buffer)).text()).toBe(text)
     }
   })
 
@@ -129,13 +142,13 @@ describe('字幕编码转换', () => {
       0x0D,
       0x0A,
     ])
-    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe(`${timing}${text}\r\n`)
+    expect(await (await convertToUtf8Blob(bytes.buffer)).text()).toBe(`${timing}${text}\r\n`)
   })
 
   it('自动识别 GB18030 字幕中的四字节字符', async () => {
     const { hex, text } = legacySamples[0]!
     const bytes = Uint8Array.from(Buffer.from(`${hex}9439fc36`, 'hex'))
-    expect(await convertToUtf8Blob(bytes.buffer).text()).toBe(`${text}😀`)
+    expect(await (await convertToUtf8Blob(bytes.buffer)).text()).toBe(`${text}😀`)
   })
 
   it.each([
@@ -144,22 +157,22 @@ describe('字幕编码转换', () => {
     { hex: 'c3a9', contentType: 'text/plain; charset=\'windows-1252\'', text: 'Ã©' },
     { hex: '9439fc36', contentType: 'text/plain; charset=gb18030', text: '😀' },
   ])('采用字符集声明解码短文本：$contentType', async ({ hex, contentType, text }) => {
-    expect(await convertToUtf8Blob(Uint8Array.from(Buffer.from(hex, 'hex')).buffer, contentType).text()).toBe(text)
+    expect(await (await convertToUtf8Blob(Uint8Array.from(Buffer.from(hex, 'hex')).buffer, contentType)).text()).toBe(text)
   })
 
   it.each(['text/plain; charset=not-an-encoding', 'text/plain; charset=""', 'text/plain'])('忽略无效或缺失的字符集声明：%s', async (contentType) => {
     const text = `${timing}中文、日本語、😀`
-    expect(await convertToUtf8Blob(new TextEncoder().encode(text).buffer, contentType).text()).toBe(text)
+    expect(await (await convertToUtf8Blob(new TextEncoder().encode(text).buffer, contentType)).text()).toBe(text)
   })
 
   it('声明的编码无法完整解码时，仍尝试自动识别', async () => {
     const { hex, text } = legacySamples[0]!
     const bytes = Uint8Array.from(Buffer.from(hex, 'hex'))
-    expect(await convertToUtf8Blob(bytes.buffer, 'text/plain; charset=utf-8').text()).toBe(text)
+    expect(await (await convertToUtf8Blob(bytes.buffer, 'text/plain; charset=utf-8')).text()).toBe(text)
   })
 
   it('不将包含孤立 NUL 的 UTF-8 文本误判为 UTF-16', async () => {
     const text = `${timing}你好\u0000，世界😀`
-    expect(await convertToUtf8Blob(new TextEncoder().encode(text).buffer).text()).toBe(text)
+    expect(await (await convertToUtf8Blob(new TextEncoder().encode(text).buffer)).text()).toBe(text)
   })
 })

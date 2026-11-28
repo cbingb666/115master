@@ -28,6 +28,7 @@ vi.mock('@/utils/cache', () => ({
   },
 }))
 vi.mock('@/utils/clipper/demuxerTsNew', () => ({
+  loadTsDemuxer: async () => undefined,
   DemuxerTsNew: class {
     constructor(private options: { onAvcFrameData?: (data: { avcFrame: { pts: number } }) => void }) {}
 

@@ -1,8 +1,19 @@
-import { analyse } from 'chardet'
+import type { analyse as Analyse } from 'chardet'
+import { npmCdnModule } from '@/constants/cdn'
+import { createCdnModuleLoader } from './cdn'
+import { loadESM } from './loadESM'
+
+const loadDetector = createCdnModuleLoader<{ analyse: typeof Analyse }>({
+  source: npmCdnModule('chardet', '+esm'),
+  local: import.meta.env.PROD ? undefined : () => import('chardet'),
+  remote: loadESM,
+})
 
 const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true })
 const utf8LooseDecoder = new TextDecoder('utf-8', { fatal: false })
 const UTF8_TEXT_PLAIN = 'text/plain;charset=utf-8'
+const ESCAPE_BYTE = 0x1B
+const ANSI_CSI_INTRODUCER = 0x5B
 
 function decodeStrict(arrayBuffer: ArrayBuffer, encoding: string): string | undefined {
   try {
@@ -55,7 +66,7 @@ function detectUtf16WithoutBom(bytes: Uint8Array): string | undefined {
  * @param arrayBuffer 文件原始字节
  * @param contentType 响应或 Blob 的 MIME 类型，可包含 charset 声明
  */
-export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): Blob {
+export async function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): Promise<Blob> {
   const bytes = new Uint8Array(arrayBuffer)
   if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
     return new Blob([arrayBuffer], { type: UTF8_TEXT_PLAIN })
@@ -87,7 +98,8 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
       return new Blob([text], { type: UTF8_TEXT_PLAIN })
   }
 
-  const escapeCandidates = bytes.includes(0x1B) ? analyse(bytes) : undefined
+  const hasEncodingEscape = bytes.some((byte, index) => byte === ESCAPE_BYTE && bytes[index + 1] !== ANSI_CSI_INTRODUCER)
+  const escapeCandidates = hasEncodingEscape ? (await loadDetector()).analyse(bytes) : undefined
   for (const candidate of escapeCandidates ?? []) {
     if (!candidate.name.startsWith('ISO-2022-'))
       continue
@@ -104,7 +116,7 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
     // 严格解码失败是预期路径，继续进行编码检测
   }
 
-  const candidates = (escapeCandidates ?? analyse(bytes.subarray(0, 32768)))
+  const candidates = (escapeCandidates ?? (await loadDetector()).analyse(bytes.subarray(0, 32768)))
     .flatMap(({ name, confidence }) => {
       const encoding = name.toLowerCase()
       const candidate = { encoding, confidence, derived: false }
@@ -128,5 +140,7 @@ export function convertToUtf8Blob(arrayBuffer: ArrayBuffer, contentType = ''): B
 }
 
 export async function decodeSubtitleText(raw: Blob): Promise<string> {
-  return convertToUtf8Blob(await raw.arrayBuffer(), raw.type).text()
+  const bytes = await raw.arrayBuffer()
+  const utf8 = await convertToUtf8Blob(bytes, raw.type)
+  return utf8.text()
 }

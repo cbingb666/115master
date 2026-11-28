@@ -1,11 +1,11 @@
-import type { AvcFrameData } from './demuxerTsNew'
+import type { AvcFrameData, TsDemuxerModule } from './demuxerTsNew'
 import type { ChunkReader } from './io/ChunkIO'
 import type { FetchIO } from './io/FetchIO'
 import type { PresentationTimeline } from './presentationTimeline'
 import type { Logger } from '@/utils/logger'
 import { time as timeUtils } from '@115master/utils'
 import { DecoderFlowError } from './DecoderFlowError'
-import { DemuxerTsNew } from './demuxerTsNew'
+import { DemuxerTsNew, loadTsDemuxer } from './demuxerTsNew'
 import { unwrapTimestamp } from './presentationTimeline'
 
 export interface FrameData {
@@ -101,7 +101,9 @@ export class DecoderFlow {
       if (!this.pending.size)
         return
       this.controller.signal.throwIfAborted()
-      this.initialize()
+      const demuxerModule = await Promise.race([loadTsDemuxer(), this.interrupted])
+      this.controller.signal.throwIfAborted()
+      this.initialize(demuxerModule)
       while (!this.stopped && this.pending.size) {
         const changed = this.changed
         const decoder = this.videoDecoder
@@ -170,7 +172,7 @@ export class DecoderFlow {
     this.wake()
   }
 
-  private initialize() {
+  private initialize(demuxerModule: TsDemuxerModule) {
     this.videoDecoder = new VideoDecoder({
       output: frame => this.processFrame(frame),
       error: error => this.destroy(new DecoderFlowError.DecoderRuntime(error)),
@@ -184,7 +186,7 @@ export class DecoderFlow {
       },
       onAvcFrameData: frame => this.enqueue(frame),
       onDone: () => this.wake(),
-    })
+    }, demuxerModule)
     this.reader = this.options.io.createChunkReader(this.options.segmentUrl, 0, undefined, this.controller.signal)
   }
 

@@ -1,11 +1,18 @@
-import type { AVCFrame, GOPVector } from '@cbingbing/demuxer'
-import {
-  Events,
-  getAVCConfig,
-  NaluTypes,
-  TSDemux,
-} from '@cbingbing/demuxer'
+import type { AVCFrame, GOPVector, NaluTypes, TSDemux } from '@cbingbing/demuxer'
+import { npmCdnModule } from '@/constants/cdn'
+import { createCdnModuleLoader } from '@/utils/cdn'
+import { loadESM } from '@/utils/loadESM'
 import { appLogger } from '@/utils/logger'
+
+const SPS_NAL_UNIT_TYPE = 7 satisfies NaluTypes.SPS
+
+export type TsDemuxerModule = Pick<typeof import('@cbingbing/demuxer'), 'Events' | 'getAVCConfig' | 'TSDemux'>
+
+export const loadTsDemuxer = createCdnModuleLoader<TsDemuxerModule>({
+  source: npmCdnModule('@cbingbing/demuxer', 'dist/demuxer.all.esm.js'),
+  local: import.meta.env.PROD ? undefined : () => import('@cbingbing/demuxer'),
+  remote: loadESM,
+})
 
 /** 解复用后的数据 */
 export interface AvcFrameData {
@@ -53,11 +60,12 @@ export class DemuxerTsNew {
    */
   private _emitDone: DemuxerTsOptions['onDone']
   private deliveredFrames = new WeakSet<AVCFrame>()
+  private readonly getAVCConfig: TsDemuxerModule['getAVCConfig']
   /**
    * 构造函数
    * @param options 解复用器选项
    */
-  constructor(options: DemuxerTsOptions) {
+  constructor(options: DemuxerTsOptions, { Events, getAVCConfig, TSDemux }: TsDemuxerModule) {
     this.demux = new TSDemux({
       // 如果是生产环境，应该设为 false 或不指定
       debug: false,
@@ -79,6 +87,7 @@ export class DemuxerTsNew {
     this._sendAvcFrameData = options.onAvcFrameData
     this._sendConfig = options.onConfig
     this._emitDone = options.onDone.bind(this)
+    this.getAVCConfig = getAVCConfig
   }
 
   /**
@@ -140,8 +149,8 @@ export class DemuxerTsNew {
         if (!nalu || !nalu.rawData || nalu.rawData.byteLength === 0)
           continue
 
-        if (nalu.unit_type === NaluTypes.SPS) {
-          const config = getAVCConfig(nalu.sps)
+        if (nalu.unit_type === SPS_NAL_UNIT_TYPE) {
+          const config = this.getAVCConfig(nalu.sps)
           this._sendConfig({
             codec: config.codec,
             width: nalu.sps.width,

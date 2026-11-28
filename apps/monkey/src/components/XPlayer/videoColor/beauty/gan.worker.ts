@@ -1,11 +1,25 @@
+import type { InferenceSession } from 'onnxruntime-web/wasm'
 import type { GanReply, GanRequest } from './ganProtocol'
-import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
+import { npmCdnModule, npmCdnUrl } from '@/constants/cdn'
+import { createCdnModuleLoader } from '@/utils/cdn'
 import modelUrl from './gan256.onnx?url&inline'
 import { ganPlaneSize, ganSize } from './ganProtocol'
 
-const rgbShape = [1, 3, ganSize, ganSize]
+type OnnxRuntime = typeof import('onnxruntime-web/wasm')
+type GanCorrection = Omit<Extract<GanReply, { kind: 'correction' }>, 'kind'>
 
-async function run(session: InferenceSession, rgb: Float32Array) {
+const rgbShape = [1, 3, ganSize, ganSize]
+const onnxRuntimePackage = 'onnxruntime-web'
+const loadOnnxRuntime = createCdnModuleLoader<OnnxRuntime>({
+  source: npmCdnModule(onnxRuntimePackage, 'dist/ort.wasm.min.mjs'),
+  local: import.meta.env.DEV ? () => import('onnxruntime-web/wasm') : undefined,
+})
+
+async function runInference(
+  Tensor: OnnxRuntime['Tensor'],
+  session: InferenceSession,
+  rgb: Float32Array,
+): Promise<GanCorrection> {
   const input = new Tensor('float32', rgb, rgbShape)
   try {
     const start = performance.now()
@@ -39,15 +53,20 @@ async function run(session: InferenceSession, rgb: Float32Array) {
   }
 }
 
-async function loadModel() {
-  env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/'
+async function createPredictor(): Promise<(rgb: Float32Array) => Promise<GanCorrection>> {
+  const { env, InferenceSession, Tensor } = await loadOnnxRuntime()
+  env.wasm.wasmPaths = npmCdnUrl(onnxRuntimePackage, 'dist/')
   env.wasm.numThreads = 4
   const base64 = modelUrl.slice(modelUrl.indexOf(',') + 1)
   const weights = Uint8Array.from(atob(base64), character => character.charCodeAt(0))
   const session = await InferenceSession.create(weights, { executionProviders: ['wasm'] })
+  function predict(rgb: Float32Array): Promise<GanCorrection> {
+    return runInference(Tensor, session, rgb)
+  }
+
   try {
-    await run(session, new Float32Array(3 * ganPlaneSize))
-    return session
+    await predict(new Float32Array(3 * ganPlaneSize))
+    return predict
   }
   catch (error) {
     await session.release()
@@ -55,19 +74,19 @@ async function loadModel() {
   }
 }
 
-let model: ReturnType<typeof loadModel> | undefined
+let predictorPromise: ReturnType<typeof createPredictor> | undefined
 
 globalThis.addEventListener('message', async ({ data }: MessageEvent<GanRequest>) => {
   try {
     if (data.kind === 'load') {
-      await (model ??= loadModel())
+      await (predictorPromise ??= createPredictor())
       globalThis.postMessage({ kind: 'ready' } satisfies GanReply)
       return
     }
-    if (!model)
+    if (!predictorPromise)
       throw new Error('GAN 模型尚未加载')
-    const session = await model
-    const { rgbDeltas, inferenceMs } = await run(session, data.rgb)
+    const predict = await predictorPromise
+    const { rgbDeltas, inferenceMs } = await predict(data.rgb)
     globalThis.postMessage({ kind: 'correction', rgbDeltas, inferenceMs } satisfies GanReply, { transfer: [rgbDeltas.buffer] })
   }
   catch (error) {

@@ -9,7 +9,7 @@ describe('public subtitle corpus', () => {
   it.each(cases)('preserves timings and dialogue from $file', async ({ file, format, sha256, expected }) => {
     const bytes = readFileSync(new URL(`./fixtures/subtitles/${file}`, import.meta.url))
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(sha256)
-    const text = await convertToUtf8Blob(Uint8Array.from(bytes).buffer).text()
+    const text = await (await convertToUtf8Blob(Uint8Array.from(bytes).buffer)).text()
     expect(parseSubtitlePreview(text, format).map(({ startSeconds, endSeconds, text }) => ({ startSeconds, endSeconds, text }))).toEqual(expected)
   })
 })
@@ -21,7 +21,7 @@ describe.each([
 ])('published subtitles with $name', ({ transform }) => {
   it.each(cases.filter(({ file }) => file.startsWith('sintel/')))('preserves $file after syntax changes', async ({ file, expected }) => {
     const bytes = readFileSync(new URL(`./fixtures/subtitles/${file}`, import.meta.url))
-    const text = await convertToUtf8Blob(Uint8Array.from(bytes).buffer).text()
+    const text = await (await convertToUtf8Blob(Uint8Array.from(bytes).buffer)).text()
     expect(parseSubtitlePreview(transform(text.replace(/\r\n?/g, '\n')), 'srt')
       .map(({ startSeconds, endSeconds, text }) => ({ startSeconds, endSeconds, text }))).toEqual(expected)
   })

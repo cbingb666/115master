@@ -7,6 +7,7 @@ import { defaultClientConditions, defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { inlineConstEnums } from './plugins/constEnums.ts'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
+import { CDN_BASE_URL } from './src/constants/index.ts'
 
 const mock = resolve(import.meta.dirname, 'dev/mock')
 const libmedia = resolve(import.meta.dirname, 'node_modules/@cbingb666/libmedia')
@@ -42,9 +43,9 @@ export default defineConfig({
     headers: {
       'Content-Security-Policy': [
         'default-src \'self\' blob: data:',
-        'script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' blob: https://cdn.jsdelivr.net/npm/@mediapipe/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+        `script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: ${CDN_BASE_URL}`,
         'style-src \'self\' \'unsafe-inline\'',
-        'connect-src \'self\' ws: wss: blob: data: https://cdn.jsdelivr.net/npm/@mediapipe/ https://storage.googleapis.com/mediapipe-models/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+        `connect-src 'self' ws: wss: blob: data: ${CDN_BASE_URL} https://storage.googleapis.com/mediapipe-models/`,
         'img-src \'self\' blob: data:',
         'media-src \'self\' blob:',
         'worker-src \'self\' blob:',

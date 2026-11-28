@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { build } from 'vite'
+import { CDN_BASE_URL } from '../../../src/constants/index.ts'
 import { summarize } from './regress-summary.mjs'
 
 const fixtureDir = dirname(fileURLToPath(import.meta.url))
@@ -16,6 +17,7 @@ const dataDir = join(fixtureDir, 'data.local')
 const videoColorRoot = join(app, 'src/components/XPlayer/videoColor')
 const engineDir = join(videoColorRoot, 'engine')
 const beautyDir = join(videoColorRoot, 'beauty')
+const visionBundle = fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision'))
 const wasmDir = dirname(fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision/vision_wasm_internal.wasm')))
 const origin = 'http://127.0.0.1:5279'
 const model = 'selfie_multiclass_256x256.tflite'
@@ -193,6 +195,7 @@ async function bundle(entry, format, plugins = []) {
     configFile: false,
     logLevel: 'warn',
     plugins,
+    resolve: { alias: { '@': join(app, 'src') } },
     build: { write: false, lib: { entry, formats: [format], name: 'BeautyFixture' } },
   })
   return result.output.find(chunk => chunk.isEntry).code
@@ -281,8 +284,11 @@ async function main() {
           return route.fulfill({ path: join(dataDir, path), contentType: extname(path) === '.jpg' ? 'image/jpeg' : 'image/png' })
       }
       const headers = { 'access-control-allow-origin': '*' }
-      if (host === 'https://cdn.jsdelivr.net' && pathname.startsWith('/npm/@mediapipe/tasks-vision@') && /\.(?:js|wasm)$/.test(name)) {
-        return route.fulfill({ path: join(wasmDir, name), headers, contentType: name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' })
+      if (host === CDN_BASE_URL && pathname.startsWith('/npm/@mediapipe/tasks-vision@')) {
+        if (name === basename(visionBundle))
+          return route.fulfill({ path: visionBundle, headers, contentType: 'text/javascript' })
+        if (pathname.includes('/wasm/') && /\.(?:js|wasm)$/.test(name))
+          return route.fulfill({ path: join(wasmDir, name), headers, contentType: name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' })
       }
       if (host === 'https://storage.googleapis.com' && name === model)
         return route.fulfill({ body: modelBytes, headers, contentType: 'application/octet-stream' })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { DemuxerTsNew } from '../demuxerTsNew'
+import * as tsDemuxer from '../demuxerTsNew'
 import { HlsIO } from '../io/HlsIO'
 
 function packet(pid: number, payload: number[], counter = 0) {
@@ -170,7 +170,7 @@ it.each(['abort', 'destroy', 'timeout'] as const)('%s 中止锚点读取，并�
       networkSignal?.addEventListener('abort', () => reject(networkSignal?.reason), { once: true })
     })
   }))
-  const destroy = vi.spyOn(DemuxerTsNew.prototype, 'destroy')
+  const destroy = vi.spyOn(tsDemuxer.DemuxerTsNew.prototype, 'destroy')
   const io = new HlsIO()
   const controller = new AbortController()
   const open = io.open({ url: 'https://example.test/video.m3u8' }, controller.signal)
@@ -185,6 +185,25 @@ it.each(['abort', 'destroy', 'timeout'] as const)('%s 中止锚点读取，并�
   await rejected
   expect(networkSignal?.aborted).toBe(true)
   expect(destroy).toHaveBeenCalledOnce()
+  expect(io.segments).toEqual([])
+  io.destroy()
+})
+
+it('时间轴校准等待解复用模块时取消打开，且不读取分片', async () => {
+  const fetch = responses(playlist(), {})
+  let started: () => void = () => {}
+  const loading = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  vi.spyOn(tsDemuxer, 'loadTsDemuxer').mockImplementationOnce(() => new Promise<never>(() => started()))
+  const io = new HlsIO()
+  const controller = new AbortController()
+  const open = io.open({ url: 'https://example.test/video.m3u8' }, controller.signal)
+  const rejected = expect(open).rejects.toMatchObject({ name: 'AbortError' })
+  await loading
+  controller.abort()
+  await rejected
+  expect(fetch).toHaveBeenCalledOnce()
   expect(io.segments).toEqual([])
   io.destroy()
 })

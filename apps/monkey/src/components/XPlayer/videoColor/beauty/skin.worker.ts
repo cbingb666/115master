@@ -1,12 +1,17 @@
 import type { ImageSegmenterResult } from '@mediapipe/tasks-vision'
 import type { BeautyAnalysis, BeautyFrame, BeautyFrameIdentity, SemanticSkin } from './types'
-import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision'
+import { npmCdnModule, npmCdnUrl } from '@/constants/cdn'
+import { createCdnModuleLoader } from '@/utils/cdn'
 import { segmentationMaskColors } from './debugMaskColors'
 import { createVisionTask } from './visionDelegate'
 
-const wasmUrl = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm'
 const skinModel = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite'
 const modelSize = 256
+const mediaPipeVisionPackage = '@mediapipe/tasks-vision'
+const loadMediaPipeVision = createCdnModuleLoader<typeof import('@mediapipe/tasks-vision')>({
+  source: npmCdnModule(mediaPipeVisionPackage, 'vision_bundle.mjs'),
+  local: import.meta.env.DEV ? () => import('@mediapipe/tasks-vision') : undefined,
+})
 
 export type SkinFrame = Pick<BeautyFrame, 'image' | 'skin' | 'debugSegmentation' | 'measurePerformance'>
 
@@ -112,9 +117,13 @@ async function initialize() {
   if (!input || !paintContext)
     throw new Error('无法创建语义分割画布')
 
-  const files = await FilesetResolver.forVisionTasks(wasmUrl, import.meta.env.DEV)
-  const { run } = await createVisionTask(files, async (backendFiles, delegate, canvas) => {
-    const segmenter = await ImageSegmenter.createFromOptions(backendFiles, {
+  const vision = await loadMediaPipeVision()
+  const wasmFiles = await vision.FilesetResolver.forVisionTasks(
+    npmCdnUrl(mediaPipeVisionPackage, 'wasm'),
+    import.meta.env.DEV,
+  )
+  const { run } = await createVisionTask(wasmFiles, async (backendFiles, delegate, canvas) => {
+    const segmenter = await vision.ImageSegmenter.createFromOptions(backendFiles, {
       baseOptions: { modelAssetPath: skinModel, delegate },
       canvas,
       runningMode: 'VIDEO',

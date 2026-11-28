@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { M3U8ClipperNew } from '../m3u8Clipper'
 
-vi.mock('../demuxerTsNew', () => ({ DemuxerTsNew: class { destroy() {} } }))
+vi.mock('../demuxerTsNew', () => ({
+  loadTsDemuxer: async () => undefined,
+  DemuxerTsNew: class { destroy() {} },
+}))
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -25,6 +28,7 @@ it.each(['signal', 'destroy'])('%s 中止正在读取的分片并关闭解码器
   const controller = new AbortController()
   const pending = clipper.seek(2, false, 1, undefined, controller.signal)
   const rejected = expect(pending).rejects.toBeDefined()
+  await vi.waitFor(() => expect(networkSignal).toBeDefined())
   if (action === 'signal')
     controller.abort()
   else clipper.destroy()
@@ -60,7 +64,7 @@ it('同分片批次取消一个采样点不影响其他点，最后一个取消�
   const rejected = batch.frames.map(frame => expect(frame.result).rejects.toBeDefined())
   controllers[0]!.abort()
   await rejected[0]
-  expect(fetch).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
   expect(networkSignal?.aborted).toBe(false)
   expect(close).not.toHaveBeenCalled()
   controllers[1]!.abort()
