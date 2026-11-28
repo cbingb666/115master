@@ -34,9 +34,9 @@ pnpm build
 
 播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。
 
-115master 通过 `@cbingb666/libmedia?raw` 将内核内嵌到用户脚本，再通过 Blob 模块地址加载。主线程和 Worker 使用同一份内核。所有解码器、重采样和变速 WASM 均按需从同版 npm 包的 CDN 加载。
+115Master 首次初始化 AvPlayer 时从 jsDelivr 下载内核 JS，并通过 Blob 模块地址在页面中加载。主线程和 Worker 使用同一份内核。解码、重采样和变速 WASM 也按需从同版 npm 包下载。本地演示使用 `pnpm install` 安装的内核和 WASM。
 
-上游 `@libmedia/*` 包继续提供固定版本的类型和编码器常量。升级 fork 发布包时，同步更新 Monkey 的依赖版本、`AVPLAYER_VERSION` 和 `plugins/playerCoreMetadata.ts` 中的发布版本、产物版本标识及源码提交。
+上游 `@libmedia/*` 包继续提供固定版本的类型和编码器常量。升级 fork 发布包时，同步更新 Monkey 的依赖版本，以及 `plugins/playerCoreMetadata.ts` 中的发布版本、产物版本标识和源码提交。
 
 ISO 原画使用 AvPlayer，默认由内核选择最长的可用标题。支持未加密蓝光/DVD 镜像，不提供标题选择、光盘菜单、BD-J 或解密；音视频支持取决于现有解码器。网络来源须支持 HTTP Range，并正确返回和暴露 `Content-Range`、`Content-Length`、`Accept-Ranges`。完整范围见 [libmedia 的 ISO 光盘镜像说明](https://github.com/cbingb666/libmedia/blob/4360e097c921db02c51a25e8dea3a6f1472e64d8/packages/avplayer/README.md#iso-光盘镜像)。
 

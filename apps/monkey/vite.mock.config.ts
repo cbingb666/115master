@@ -9,13 +9,16 @@ import { inlineConstEnums } from './plugins/constEnums'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
 
 const mock = resolve(__dirname, 'dev/mock')
-const wasm = resolve(__dirname, 'node_modules/@cbingb666/libmedia/wasm')
+const libmedia = resolve(__dirname, 'node_modules/@cbingb666/libmedia')
+const avPlayerEntry = resolve(libmedia, 'avplayer.js')
+const wasm = resolve(libmedia, 'wasm')
+const libmediaBaseUrl = '/mock-libmedia'
 
 export default defineConfig({
   root: mock,
   publicDir: resolve(mock, 'public'),
   cacheDir: resolve(__dirname, 'node_modules/.vite-mock'),
-  define: { 'import.meta.env.VITE_MEDIA_WASM_BASE_URL': JSON.stringify('/mock-wasm') },
+  define: { 'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl) },
   resolve: {
     conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: [
@@ -52,18 +55,20 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'mock-local-wasm',
+      name: 'mock-local-libmedia',
       configureServer(server) {
-        server.middlewares.use('/mock-wasm', async (request, response, next) => {
-          const path = resolve(wasm, `.${decodeURIComponent((request.url ?? '/').split('?')[0])}`)
-          if (!path.startsWith(`${wasm}${sep}`) || !path.endsWith('.wasm')) {
+        server.middlewares.use(libmediaBaseUrl, async (request, response, next) => {
+          const path = resolve(libmedia, `.${decodeURIComponent((request.url ?? '/').split('?')[0])}`)
+          const isPlayer = path === avPlayerEntry
+          const isWasm = path.startsWith(`${wasm}${sep}`) && path.endsWith('.wasm')
+          if (!isPlayer && !isWasm) {
             response.statusCode = 404
             response.end()
             return
           }
           try {
             const info = await stat(path)
-            response.setHeader('Content-Type', 'application/wasm')
+            response.setHeader('Content-Type', isPlayer ? 'text/javascript' : 'application/wasm')
             response.setHeader('Content-Length', info.size)
             createReadStream(path).pipe(response)
           }

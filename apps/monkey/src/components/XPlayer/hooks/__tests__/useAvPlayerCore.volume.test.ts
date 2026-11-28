@@ -21,8 +21,9 @@ const engine = vi.hoisted(() => ({
   resize: vi.fn(),
 }))
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
-vi.mock('@/utils/loadESM', () => ({
-  loadESM: async () => ({
+vi.mock('../playerCore/libmedia', async importOriginal => ({
+  ...await importOriginal<typeof import('../playerCore/libmedia')>(),
+  loadAvPlayerModule: async () => ({
     default: class {
       constructor() {
         return engine

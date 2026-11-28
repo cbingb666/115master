@@ -34,8 +34,9 @@ const boundary = vi.hoisted(() => {
     },
   }
 })
-vi.mock('@/utils/loadESM', () => ({
-  loadESM: async () => ({
+vi.mock('../playerCore/libmedia', async importOriginal => ({
+  ...await importOriginal<typeof import('../playerCore/libmedia')>(),
+  loadAvPlayerModule: async () => ({
     default: class {
       constructor() {
         return boundary.engine

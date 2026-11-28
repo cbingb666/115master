@@ -8,10 +8,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
-import { useAvPlayerCore } from '../playerCore/useAvPlayerCore'
 
+let useAvPlayerCore: typeof import('../playerCore/useAvPlayerCore').useAvPlayerCore
 const scopes: ReturnType<typeof effectScope>[] = []
 const cores: ReturnType<typeof useAvPlayerCore>[] = []
+const fetchModule = vi.fn<typeof fetch>()
+const revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>()
+const moduleScriptSelector = 'script[src^="blob:avplayer-"]'
 const load = vi.fn<() => Promise<void>>()
 const setVolume = vi.fn<(volume: number, force?: boolean) => void>()
 const setPlaybackRate = vi.fn<(rate: number) => void>()
@@ -29,6 +32,7 @@ const resize = vi.fn<(width: number, height: number) => void>()
 /** 默认处于 AVPlayerStatus.LOADED。 */
 const getStatus = vi.fn(() => 4)
 let playerOptions: (AVPlayerOptions & { container: HTMLDivElement }) | undefined
+let playerModule: unknown
 const handlers = new Map<string, (value?: number | Error) => void>()
 const playerEvents = {
   PLAYED: 'avplayer-played',
@@ -45,7 +49,12 @@ const playerEvents = {
   FIRST_VIDEO_RENDERED: 'avplayer-first-video-rendered',
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules()
+  fetchModule.mockReset().mockImplementation(async () => new Response('export {}'))
+  vi.stubGlobal('fetch', fetchModule)
+  const coreModule = await import('../playerCore/useAvPlayerCore')
+  useAvPlayerCore = coreModule.useAvPlayerCore
   playerOptions = undefined
   handlers.clear()
   load.mockReset()
@@ -66,11 +75,13 @@ beforeEach(() => {
   resize.mockReset()
   getStatus.mockReset().mockReturnValue(4)
   load.mockImplementation(() => new Promise(() => {}))
+  let objectUrlCount = 0
+  revokeObjectURL.mockClear()
   vi.stubGlobal('URL', class extends URL {
-    static createObjectURL() { return 'blob:avplayer' }
-    static revokeObjectURL() {}
+    static revokeObjectURL = revokeObjectURL
+    static createObjectURL() { return `blob:avplayer-${++objectUrlCount}` }
   })
-  vi.stubGlobal('AVPlayer', {
+  playerModule = {
     default: class {
       renderElement = isMSE() ? document.createElement('video') : document.createElement('canvas')
       listeners = {}
@@ -109,13 +120,13 @@ beforeEach(() => {
       async destroy() { this.renderElement.remove() }
     },
     Events: playerEvents,
-  })
+  }
 })
 
 afterEach(async () => {
   await Promise.all(cores.splice(0).map(core => core.destroy()))
   scopes.splice(0).forEach(scope => scope.stop())
-  document.head.querySelectorAll('script[src="blob:avplayer"]').forEach(script => script.remove())
+  document.head.querySelectorAll(moduleScriptSelector).forEach(script => script.remove())
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -147,6 +158,70 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
+function getModuleScript() {
+  return vi.waitFor(() => {
+    const script = document.head.querySelector<HTMLScriptElement>(moduleScriptSelector)
+    expect(script).not.toBeNull()
+    return script!
+  }, { interval: 1 })
+}
+
+function completeModuleImport(script: HTMLScriptElement, module = Promise.resolve(playerModule)) {
+  vi.stubGlobal(script.src, module)
+  script.dispatchEvent(new Event('load'))
+}
+
+async function initCore(core: ReturnType<typeof useAvPlayerCore>, container: HTMLDivElement) {
+  const pending = core.init(container)
+  completeModuleImport(await getModuleScript())
+  await pending
+}
+
+it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用模块', async () => {
+  const first = setup()
+  const second = setup()
+  const response = deferred()
+  fetchModule.mockImplementationOnce(async () => {
+    await response.promise
+    return new Response('export {}')
+  })
+
+  expect(fetchModule).not.toHaveBeenCalled()
+  const initialized = Promise.all([first.core.init(first.container), second.core.init(second.container)])
+  expect(fetchModule).toHaveBeenCalledExactlyOnceWith(
+    'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/avplayer.js',
+    { credentials: 'omit' },
+  )
+  expect(document.head.querySelector(moduleScriptSelector)).toBeNull()
+
+  response.resolve()
+  const script = await getModuleScript()
+  expect(document.head.querySelectorAll(moduleScriptSelector)).toHaveLength(1)
+  completeModuleImport(script)
+  await initialized
+  expect(first.core.getRenderElement()).toBe(first.container.querySelector('canvas'))
+  expect(second.core.getRenderElement()).toBe(second.container.querySelector('canvas'))
+
+  const third = setup()
+  await third.core.init(third.container)
+  expect(third.core.getRenderElement()).toBe(third.container.querySelector('canvas'))
+  expect(fetchModule).toHaveBeenCalledOnce()
+  expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith(script.src)
+})
+
+it('下载内核收到非成功响应时，下次初始化可重新下载', async () => {
+  const first = setup()
+  fetchModule.mockResolvedValueOnce(new Response('Unavailable', { status: 503 }))
+  await expect(first.core.init(first.container)).rejects.toThrow('HTTP 503')
+  expect(document.head.querySelector(moduleScriptSelector)).toBeNull()
+
+  const second = setup()
+  await initCore(second.core, second.container)
+
+  expect(fetchModule).toHaveBeenCalledTimes(2)
+  expect(second.core.getRenderElement()).toBe(second.container.querySelector('canvas'))
+})
+
 async function setupAudioTracks(preferred = false) {
   load.mockResolvedValue(undefined)
   getSelectedAudioStreamId.mockReturnValue(1)
@@ -157,9 +232,7 @@ async function setupAudioTracks(preferred = false) {
     codecparProxy: { codecId: 86018, sampleRate: id === 3 ? 48000 : 44100, chLayout: { nbChannels: 2 } },
   } as unknown as Stream)))
   const { core, container, eventMitt } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   const errors = vi.fn()
   eventMitt.on('error', errors)
   return { core, container, eventMitt, errors }
@@ -444,9 +517,7 @@ it.each([
   [20, 15],
 ])('倍速 %s 在内核支持范围内生效，状态与实际请求一致：%s', async (requested, expected) => {
   const { core, container } = setup()
-  const pending = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await pending
+  await initCore(core, container)
 
   core.setPlaybackRate(requested)
 
@@ -456,9 +527,7 @@ it.each([
 
 it('从同版发布包的 CDN 加载 RealMedia 和 Windows Media WASM 解码器', async () => {
   const { core, container } = setup()
-  const pending = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await pending
+  await initCore(core, container)
 
   const groups = [
     { name: 'rv', codecs: [5, 6, 68, 69] },
@@ -474,9 +543,7 @@ it('从同版发布包的 CDN 加载 RealMedia 和 Windows Media WASM 解码器'
 
 it('从同版发布包加载按需使用的 WASM 资源', async () => {
   const { core, container } = setup()
-  const pending = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await pending
+  await initCore(core, container)
 
   const base = 'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/wasm'
   expect(playerOptions!.getWasm!('decoder', 27)).toBe(`${base}/decode/h264-simd.wasm`)
@@ -492,9 +559,7 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   eventMitt.on('playing', onPlaying)
   eventMitt.on('ended', onEnded)
   eventMitt.on('error', onError)
-  const pending = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await pending
+  await initCore(core, container)
 
   expect(core.loadError.value).toBeNull()
   expect(core.getRenderElement()).toBe(container.querySelector('canvas'))
@@ -532,18 +597,28 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(onError).toHaveBeenCalledWith([expect.objectContaining({ eventMitt }), error])
 })
 
-it('外部播放器模块加载失败时上报错误', async () => {
+it.each(['脚本加载', '模块求值'])('%s失败后上报错误并允许重试', async (failureStage) => {
   const { core, container, eventMitt } = setup()
   const onError = vi.fn()
   eventMitt.on('error', onError)
   const pending = core.init(container)
   const failure = expect(pending).rejects.toThrow('加载 @cbingb666/libmedia 模块失败')
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('error'))
+  const script = await getModuleScript()
+  if (failureStage === '脚本加载')
+    script.dispatchEvent(new Event('error'))
+  else
+    completeModuleImport(script, Promise.reject(new Error('invalid AVPlayer module')))
   await failure
 
   expect(core.getRenderElement()).toBeNull()
   expect(core.loadError.value).toEqual(expect.objectContaining({ message: expect.stringContaining('加载 @cbingb666/libmedia 模块失败') }))
   expect(onError).toHaveBeenCalledWith([expect.objectContaining({ eventMitt }), core.loadError.value])
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:avplayer-1')
+
+  const retry = setup()
+  await initCore(retry.core, retry.container)
+  expect(retry.core.getRenderElement()).toBe(retry.container.querySelector('canvas'))
+  expect(fetchModule).toHaveBeenCalledTimes(2)
 })
 
 it('有视频流但没有可用解码器时上报错误，让候选链回退', async () => {
@@ -552,9 +627,7 @@ it('有视频流但没有可用解码器时上报错误，让候选链回退', a
   const { core, container, eventMitt } = setup()
   const onError = vi.fn()
   eventMitt.on('error', onError)
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   playerOptions!.getWasm!('decoder', 0, 0)
 
   await expect(
@@ -571,9 +644,7 @@ it('存在可用视频流时不受其他不支持的流影响', async () => {
     { mediaType: 'Video', codecparProxy: { codecId: 12 } } as Stream,
   ])
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   playerOptions!.getWasm!('decoder', 0, 0)
 
   await expect(core.load('https://media.example.test/video.avi', undefined, false)).resolves.toBeUndefined()
@@ -587,9 +658,7 @@ it.each([false, true])('关闭自动播放时静音准备首帧并响应播放�
   const timeupdate = vi.fn()
   eventMitt.on('playing', playing)
   eventMitt.on('timeupdate', timeupdate)
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   play.mockImplementation(async () => {
     getStatus.mockReturnValue(6)
     handlers.get(playerEvents.PLAYED)?.()
@@ -634,10 +703,10 @@ it('销毁播放器后迟到的外部解码器加载不得重新创建渲染实�
   const { core, container } = setup()
 
   const pending = core.init(container)
-  const script = document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!
+  const script = await getModuleScript()
   await core.destroy()
   const canceled = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-  script.dispatchEvent(new Event('load'))
+  completeModuleImport(script)
   await canceled
 
   expect(core.getRenderElement()).toBeNull()
@@ -648,9 +717,7 @@ it('销毁取消待完成加载并忽略旧播放器事件', async () => {
   const { core, container, eventMitt } = setup()
   const errors = vi.fn()
   eventMitt.on('error', errors)
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   const loading = core.load('/pending.mkv', 42, false)
   expect(core.currentTime.value).toBe(42)
   const canceled = expect(loading).rejects.toMatchObject({ name: 'AbortError' })
@@ -666,9 +733,7 @@ it('加载后即查询运行信息，播放完成与 WebCodecs 回退后继续�
   vi.useFakeTimers()
   load.mockResolvedValue(undefined)
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   await core.load('https://media.example.test/video.mkv', undefined, false)
   await vi.advanceTimersByTimeAsync(1000)
   expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
@@ -685,9 +750,7 @@ it('换源与销毁清除模式，忽略旧解码管线的迟到结果', async (
   vi.useFakeTimers()
   load.mockResolvedValue(undefined)
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   await core.load('https://media.example.test/first.mkv')
   expect(core.runtimeInfo.value?.videoDecoder?.backend).toBe('webcodecs')
 
@@ -720,9 +783,7 @@ it('play 尚未完成时也展示内核原始状态，不因启动卡住而隐�
   let finishPlay!: () => void
   play.mockImplementationOnce(() => new Promise<void>(resolve => finishPlay = resolve))
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   const loading = core.load('https://media.example.test/sample.iso')
   void loading.catch(() => {})
   await vi.advanceTimersByTimeAsync(1000)
@@ -739,9 +800,7 @@ it('诊断查询异常时显示 unknown，并在下次轮询恢复', async () =>
   vi.useFakeTimers()
   load.mockResolvedValue(undefined)
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   await core.load('https://media.example.test/sample.mp4')
   getRuntimeInfo.mockRejectedValueOnce(new Error('diagnostics unavailable'))
   await vi.advanceTimersByTimeAsync(1000)
@@ -758,9 +817,7 @@ it.each([
   ['CHANGING', 10],
 ])('点击时内核为 %s，不发送非法播放命令', async (_name, status) => {
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   getStatus.mockReturnValue(status)
   await expect(core.togglePlay()).resolves.toBeUndefined()
   expect(play).not.toHaveBeenCalled()
@@ -769,9 +826,7 @@ it.each([
 
 it('快速暂停后继续播放，等待暂停完成再执行最后一次点击', async () => {
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   getStatus.mockReturnValue(6) // PLAYED
   core.paused.value = false
   let finishPause!: () => void
@@ -794,9 +849,7 @@ it('快速暂停后继续播放，等待暂停完成再执行最后一次点击'
 
 it('首次启动中的暂停点击等待 play 完成，不操作半初始化管线', async () => {
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   let finishPlay!: () => void
   play.mockImplementationOnce(async () => {
     getStatus.mockReturnValue(5) // PLAYING
@@ -818,9 +871,7 @@ it('首次启动中的暂停点击等待 play 完成，不操作半初始化管�
 it('换源后不执行上一次点击排队的恢复命令', async () => {
   load.mockResolvedValue(undefined)
   const { core, container } = setup()
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   getStatus.mockReturnValue(6)
   core.paused.value = false
   let finishPause!: () => void
@@ -837,9 +888,7 @@ it('点击播放的真实错误进入错误通道，不向 UI 抛出未处理的
   const { core, container, eventMitt } = setup()
   const errors = vi.fn()
   eventMitt.on('error', errors)
-  const initialized = core.init(container)
-  document.head.querySelector<HTMLScriptElement>('script[src="blob:avplayer"]')!.dispatchEvent(new Event('load'))
-  await initialized
+  await initCore(core, container)
   const error = new Error('decoder unavailable')
   play.mockRejectedValueOnce(error)
   await expect(core.togglePlay()).resolves.toBeUndefined()

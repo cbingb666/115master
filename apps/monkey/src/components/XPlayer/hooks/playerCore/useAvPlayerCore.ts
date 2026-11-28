@@ -13,10 +13,8 @@ import { useDebounceFn, useIntervalFn, useResizeObserver } from '@vueuse/core'
 import { get } from 'lodash'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { EVENTS } from '@/components/XPlayer/events'
-import { CDN_BASE_URL } from '@/constants'
-import { loadESM } from '@/utils/loadESM'
 import { readAvPlayerRuntimeInfo } from './avPlayerRuntimeInfo'
-import { AVPLAYER_VERSION, getAvPlayerModuleUrl } from './libmedia'
+import { AVPLAYER_WASM_BASE_URL, loadAvPlayerModule } from './libmedia'
 import { PlayerCoreType } from './types'
 import { usePlayerCoreState } from './usePlayerCoreState'
 /** 获取 wasm 参数 */
@@ -67,8 +65,6 @@ function getDisplayRatio(stream: Stream) {
   return Math.abs(getVideoRotation(stream)) === 90 ? height / displayWidth : displayWidth / height
 }
 
-/** 资源 CDN 地址 */
-const CDN_URL_WASM = import.meta.env.VITE_MEDIA_WASM_BASE_URL || `${CDN_BASE_URL}/npm/@cbingb666/libmedia@${AVPLAYER_VERSION}/wasm`
 const FIRST_FRAME_TIMEOUT_MS = 1500
 
 /** 默认配置 */
@@ -166,9 +162,9 @@ interface ToggleBatch {
 /** 获取 wasm 地址 */
 function getWasmUrl(...args: GetWasmArgs) {
   const [type, codecId, mediaType] = args
-  const DECODE_BASE_URL = `${CDN_URL_WASM}/decode`
-  const RESAMPLE_BASE_URL = `${CDN_URL_WASM}/resample`
-  const STRETCHPITCH_BASE_URL = `${CDN_URL_WASM}/stretchpitch`
+  const DECODE_BASE_URL = `${AVPLAYER_WASM_BASE_URL}/decode`
+  const RESAMPLE_BASE_URL = `${AVPLAYER_WASM_BASE_URL}/resample`
+  const STRETCHPITCH_BASE_URL = `${AVPLAYER_WASM_BASE_URL}/stretchpitch`
 
   switch (type) {
     case 'decoder':
@@ -609,12 +605,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       const request = ++revision
       cancelSeeks()
       try {
-        const { default: AVPlayer, Events: AVPlayerEvents } = await loadESM<typeof import('@libmedia/avplayer')>({
-          pkgName: '@cbingb666/libmedia',
-          path: 'dist/esm/avplayer.js',
-          varName: 'AVPlayer',
-          moduleUrl: getAvPlayerModuleUrl(),
-        })
+        const { default: AVPlayer, Events: AVPlayerEvents } = await loadAvPlayerModule()
         if (request !== revision)
           throw abortError()
         const stage = document.createElement('div')
