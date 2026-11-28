@@ -53,7 +53,6 @@ import { errorFeedback } from '@/utils/errorFeedback'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
-import DriveTranscodeButton from './DriveTranscodeButton'
 import { useDrivePageActions } from './useDrivePageActions'
 import { usePathMenu } from './usePathMenu'
 import { useDriveSubtitlePreview } from './useSubtitlePreview'
@@ -892,10 +891,6 @@ const Drive = defineComponent({
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
-            <DriveTranscodeButton
-              items={items.value}
-              onAccelerate={targets => void action.accelerateItems(targets)}
-            />
             {renderSearchButton()}
             <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
             {compact.value
@@ -1150,7 +1145,7 @@ const Drive = defineComponent({
                 onSubtitlePreview={subtitlePreview.open}
                 onExtract={actions.extract}
                 transcoding={isActivelyTranscoding(item)}
-                onAccelerate={target => void action.accelerateItems([target])}
+                onAccelerate={target => void action.accelerateItem(target)}
               />
             ),
             overlay: () => (

@@ -1,5 +1,4 @@
 import type {
-  SameDirCandidatesState,
   TranscodeApi,
   TranscodeFeedback,
   TranscodePaymentMode,
@@ -8,8 +7,6 @@ import type {
 import { reactive } from 'vue'
 import {
   classifySubmissionResponse,
-  filterOtherDirectoryCandidates,
-  getSameDirBatchIds,
   isAbortError,
   toErrorMessage,
 } from './model'
@@ -23,18 +20,14 @@ export interface TranscodeSingleState {
   mode: TranscodePaymentMode
   serverStatus: TranscodeSingleServerStatus
   checkingStatus: boolean
-  includeSameDir: boolean
-  candidates: SameDirCandidatesState
   feedback: TranscodeFeedback | undefined
-  submittedCount: number
-  singlePushed: boolean
+  submitted: boolean
 }
 
 export interface SingleTranscodeController {
   readonly state: TranscodeSingleState
   init: () => Promise<void>
   setMode: (mode: TranscodePaymentMode) => void
-  setIncludeSameDir: (include: boolean) => void
   submit: () => Promise<void>
   dispose: () => void
 }
@@ -55,7 +48,6 @@ export function createSingleTranscodeController(
   const { signal } = abortController
   let statusCheckPromise: Promise<TranscodeSingleServerStatus> | undefined
   let submitStarted = false
-  let rawCandidates: { data: readonly string[] | null | undefined, totalCount: number } | undefined
 
   const state = reactive<TranscodeSingleState>({
     phase: 'ready',
@@ -63,27 +55,9 @@ export function createSingleTranscodeController(
     mode: 'vip_push',
     serverStatus: resolveInitialStatus(target),
     checkingStatus: false,
-    includeSameDir: true,
-    candidates: { kind: 'idle' },
     feedback: undefined,
-    submittedCount: 0,
-    singlePushed: false,
+    submitted: false,
   })
-
-  function applyFilteredCandidates() {
-    if (!rawCandidates)
-      return
-    const filtered = filterOtherDirectoryCandidates(
-      rawCandidates.data,
-      rawCandidates.totalCount,
-      state.target.fileId,
-    )
-    state.candidates = {
-      kind: 'ready',
-      totalCount: filtered.totalCount,
-      fileIds: filtered.fileIds,
-    }
-  }
 
   function ensureStatusCheck(): Promise<TranscodeSingleServerStatus> {
     if (statusCheckPromise)
@@ -104,11 +78,14 @@ export function createSingleTranscodeController(
         if (info.state) {
           if (!state.target.sha1 && info.sha1)
             state.target.sha1 = info.sha1
-          if (!state.target.fileId && info.file_id) {
+          if (!state.target.fileId && info.file_id)
             state.target.fileId = info.file_id
-            applyFilteredCandidates()
+          if (!state.target.size && info.file_size) {
+            const parsedSize = Number(info.file_size)
+            if (Number.isFinite(parsedSize) && parsedSize > 0)
+              state.target.size = parsedSize
           }
-          if (!submitStarted && !state.singlePushed && state.phase !== 'done') {
+          if (!submitStarted && !state.submitted && state.phase !== 'done') {
             if (info.file_status === 1) {
               state.serverStatus = 'transcoded'
               unmarkTranscodePushed([state.target])
@@ -148,38 +125,8 @@ export function createSingleTranscodeController(
     if (state.serverStatus === 'transcoded' || !state.target.pickcode)
       return
 
-    const tasks: Promise<void>[] = []
-
-    state.candidates = { kind: 'loading' }
-    tasks.push((async () => {
-      try {
-        const response = await api.getTranscodeCandidates({ pick_code: state.target.pickcode }, signal)
-        if (signal.aborted)
-          return
-        if (!response.state) {
-          state.candidates = {
-            kind: 'error',
-            message: response.message || response.msg || '获取同目录未转码视频失败',
-          }
-          return
-        }
-        rawCandidates = { data: response.data, totalCount: response.count ?? 0 }
-        applyFilteredCandidates()
-      }
-      catch (cause) {
-        if (isAbortError(cause, signal))
-          return
-        state.candidates = {
-          kind: 'error',
-          message: toErrorMessage(cause, '获取同目录未转码视频失败'),
-        }
-      }
-    })())
-
     if (state.serverStatus === 'unknown' || !state.target.sha1)
-      tasks.push(ensureStatusCheck().then(() => undefined))
-
-    await Promise.all(tasks)
+      await ensureStatusCheck()
   }
 
   function setMode(mode: TranscodePaymentMode): void {
@@ -189,42 +136,15 @@ export function createSingleTranscodeController(
     state.feedback = undefined
   }
 
-  function setIncludeSameDir(include: boolean): void {
-    if (state.phase !== 'ready')
-      return
-    state.includeSameDir = include
-  }
-
-  async function submitSameDirBatch(batchIds: readonly string[], partialPrefix: boolean): Promise<boolean> {
-    try {
-      const response = await api.batchAccelerateTranscode({ file_ids: batchIds }, signal)
-      if (signal.aborted)
-        return false
-      const outcome = classifySubmissionResponse(response)
-      if (outcome.kind === 'ok') {
-        markTranscodePushed(batchIds.map(fileId => ({ fileId })))
-        state.submittedCount += batchIds.length
-        return true
-      }
-      state.feedback = partialPrefix
-        ? { kind: 'partial-batch-error', message: `当前视频已提交加速，但同目录其余视频批量提交失败：${outcome.message}` }
-        : { kind: outcome.kind === 'insufficient-coins' ? 'insufficient-coins' : 'error', message: outcome.message }
-      return false
-    }
-    catch (cause) {
-      if (isAbortError(cause, signal))
-        return false
-      const message = toErrorMessage(cause, partialPrefix ? '请稍后重试' : '批量加速同目录视频失败，请稍后重试')
-      state.feedback = partialPrefix
-        ? { kind: 'partial-batch-error', message: `当前视频已提交加速，但同目录其余视频批量提交失败：${message}` }
-        : { kind: 'error', message }
-      return false
-    }
-  }
-
   async function submit(): Promise<void> {
-    if (signal.aborted || state.phase !== 'ready' || state.serverStatus === 'transcoded')
+    if (
+      signal.aborted
+      || state.phase !== 'ready'
+      || state.serverStatus === 'transcoded'
+      || state.serverStatus === 'pushing'
+    ) {
       return
+    }
 
     if (!state.target.pickcode) {
       state.feedback = { kind: 'error', message: '缺少视频提取码，无法提交加速转码' }
@@ -232,7 +152,6 @@ export function createSingleTranscodeController(
     }
 
     state.feedback = undefined
-    const requestedMode = state.mode
 
     let currentStatus: TranscodeSingleServerStatus = state.serverStatus
     if (currentStatus === 'unknown' || statusCheckPromise || !state.target.sha1) {
@@ -240,28 +159,10 @@ export function createSingleTranscodeController(
       currentStatus = await ensureStatusCheck()
       if (signal.aborted)
         return
-      if (currentStatus === 'transcoded') {
+      if (currentStatus === 'transcoded' || currentStatus === 'pushing') {
         state.phase = 'ready'
         return
       }
-      if (currentStatus === 'pushing' && requestedMode === 'pay_push') {
-        state.phase = 'ready'
-        return
-      }
-    }
-
-    if (currentStatus === 'pushing') {
-      const sameDirIds = getSameDirBatchIds(state.candidates, state.includeSameDir)
-      if (sameDirIds.length === 0) {
-        state.phase = 'ready'
-        return
-      }
-      submitStarted = true
-      state.phase = 'submitting'
-      const ok = await submitSameDirBatch(sameDirIds, false)
-      if (!signal.aborted)
-        state.phase = ok ? 'done' : 'ready'
-      return
     }
 
     if (!state.target.sha1) {
@@ -294,24 +195,14 @@ export function createSingleTranscodeController(
         case 'ok':
           markTranscodePushed([state.target])
           state.serverStatus = 'pushing'
-          state.singlePushed = true
-          state.submittedCount += 1
-          break
+          state.submitted = true
+          state.mode = 'vip_push'
+          state.phase = 'done'
+          return
         default: {
           const _exhaustive: never = outcome
           return _exhaustive
         }
-      }
-
-      if (state.mode === 'vip_push') {
-        const sameDirIds = getSameDirBatchIds(state.candidates, state.includeSameDir)
-        if (sameDirIds.length > 0)
-          await submitSameDirBatch(sameDirIds, true)
-      }
-
-      if (!signal.aborted) {
-        state.mode = 'vip_push'
-        state.phase = 'done'
       }
     }
     catch (cause) {
@@ -333,7 +224,6 @@ export function createSingleTranscodeController(
     state,
     init,
     setMode,
-    setIncludeSameDir,
     submit,
     dispose,
   }

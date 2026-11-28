@@ -48,3 +48,33 @@ it('点击警告按钮后可同时查看播放恢复、字幕、音频和预览�
   await nextTick()
   expect(host.querySelector('button')).toBeNull()
 })
+
+it('警告附带操作按钮时可触发回调并收起弹层', async () => {
+  const onAction = vi.fn()
+  const warnings = ref<PlayerWarning[]>([
+    {
+      kind: 'thumbnail',
+      message: '视频未转码，不支持悬停与拖拽预览图',
+      action: { label: '加速转码', onClick: onAction },
+    },
+  ])
+  const host = document.createElement('div')
+  const app = createApp({ setup: () => () => h(PopupHost, null, { default: () => h(SourceWarning, { warnings: warnings.value }) }) })
+  apps.push(app)
+  app.mount(host)
+
+  const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="查看播放警告"]')!
+  trigger.click()
+  await nextTick()
+  await nextTick()
+
+  const actionButton = [...host.querySelectorAll<HTMLButtonElement>('li button')].find(
+    button => button.textContent?.trim() === '加速转码',
+  )
+  expect(actionButton).toBeDefined()
+  actionButton!.click()
+  await nextTick()
+
+  expect(onAction).toHaveBeenCalledOnce()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+})

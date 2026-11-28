@@ -189,9 +189,11 @@ export function useDrivePageActions(
       id: 'accelerate',
       label: '加速转码',
       leading: actionIcon(I.TRANSCODE),
-      visible: computed(() => values.value.some(item => isUntranscodedVideo(item))),
+      visible: computed(() => values.value.length === 1 && isUntranscodedVideo(values.value[0]!)),
       onSelect: async () => {
-        await action.accelerateItems(values.value, options?.onConfirmed)
+        const item = values.value.length === 1 ? values.value[0] : undefined
+        if (item)
+          await action.accelerateItem(item, options?.onConfirmed)
       },
     },
     top: {

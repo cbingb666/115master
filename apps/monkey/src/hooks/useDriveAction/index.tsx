@@ -20,7 +20,7 @@ export function useDriveAction() {
   const { tagBatch, addTag } = useTagAction()
   const { setShortcut } = useShortcutAction()
   const { extract } = useExtractAction()
-  const { accelerateItems, accelerateVideo } = useTranscodeAction()
+  const { accelerateItem, accelerateVideo } = useTranscodeAction()
   const { showItemInfo } = useFileInfoAction()
   const { showFeedback } = useFileFeedbackAction()
 
@@ -39,7 +39,7 @@ export function useDriveAction() {
     addTag,
     setShortcut,
     extract,
-    accelerateItems,
+    accelerateItem,
     accelerateVideo,
     showItemInfo,
     showFeedback,

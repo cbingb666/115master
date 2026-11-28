@@ -54,7 +54,7 @@ function setup() {
     showFeedback: vi.fn(),
     tagBatch: vi.fn(() => Promise.resolve()),
     setShortcut: vi.fn(() => Promise.resolve(true)),
-    accelerateItems: vi.fn(() => Promise.resolve({ submitted: false, count: 0, singlePushed: false })),
+    accelerateItem: vi.fn(() => Promise.resolve({ submitted: false })),
   }
   const shortcuts = {
     has: vi.fn((id: string) => id === '1001'),
@@ -175,14 +175,15 @@ describe('useDrivePageActions', () => {
     { files: [item({ fc: 1, iv: 0, pc: 'pick', vdi: 0 })], visible: false },
     { files: [item({ fc: 0, cid: '20', iv: 0, pc: '' })], visible: false },
     { files: [item({ fc: 1, iv: 1, pc: '', vdi: 0 })], visible: false },
-    { files: [item({ fc: 1, iv: 1, pc: 'p1', vdi: 4 }), item({ fc: 1, fid: '2', iv: 1, pc: 'p2', vdi: 0 })], visible: true },
-  ])('加速转码仅在包含未转码视频时显示', async ({ files, visible }) => {
+    { files: [item({ fc: 1, iv: 1, pc: 'p1', vdi: 0 }), item({ fc: 1, fid: '2', iv: 1, pc: 'p2', vdi: 0 })], visible: false },
+    { files: [item({ fc: 1, iv: 1, pc: 'p1', vdi: 4 }), item({ fc: 1, fid: '2', iv: 1, pc: 'p2', vdi: 0 })], visible: false },
+  ])('加速转码仅在单选一个未转码视频时显示', async ({ files, visible }) => {
     const { action, mocks, selected } = setup()
     selected.splice(0, selected.length, ...files)
     expect(toValue(action('accelerate').visible)).toBe(visible)
     if (visible) {
       await action('accelerate').onSelect()
-      expect(mocks.accelerateItems).toHaveBeenCalledWith(selected, undefined)
+      expect(mocks.accelerateItem).toHaveBeenCalledExactlyOnceWith(selected[0], undefined)
     }
   })
 

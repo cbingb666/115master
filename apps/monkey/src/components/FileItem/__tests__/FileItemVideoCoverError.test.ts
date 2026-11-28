@@ -127,7 +127,7 @@ describe('fileItem video cover error', () => {
     expect(mocks.retry).toHaveBeenCalledOnce()
   })
 
-  it('提供 onAccelerate 时未转码封面显示可点击的加速转码入口且不触发打开文件', () => {
+  it('卡片视图提供 onAccelerate 时未转码封面显示可点击的加速转码入口且不触发打开文件', () => {
     const onAccelerate = vi.fn()
     const onClick = vi.fn()
     const root = mountItem({ viewType: 'card', onAccelerate, onClick })
@@ -135,14 +135,19 @@ describe('fileItem video cover error', () => {
     const button = root.querySelector<HTMLButtonElement>('button[data-video-cover-accelerate]')
     expect(button).not.toBeNull()
     expect(button?.getAttribute('aria-label')).toBe('加速转码：video-a.mp4')
-    expect(button?.textContent).toContain('未转码 · 加速')
+    expect(button?.textContent).toContain('未转码')
+    expect(button?.textContent).toContain('加速转码')
     button!.click()
 
     expect(onAccelerate).toHaveBeenCalledExactlyOnceWith(data)
     expect(onClick).not.toHaveBeenCalled()
+
+    const selectingRoot = mountItem({ viewType: 'card', selectMode: true, onAccelerate, onClick })
+    expect(selectingRoot.querySelector('button[data-video-cover-accelerate]')).toBeNull()
+    expect(queryByRole(selectingRoot, 'img', { name: '未转码，无法获取封面' })).toBeNull()
   })
 
-  it('已提交加速转码的视频显示加速中状态标签，且不遮盖已就绪封面', () => {
+  it('卡片视图已提交加速转码的视频显示加速中状态标签，且不遮盖已就绪封面', () => {
     const root = mountItem({ viewType: 'card', transcoding: true, onAccelerate: vi.fn() })
 
     const badge = root.querySelector('[data-video-transcoding]')
@@ -155,6 +160,44 @@ describe('fileItem video cover error', () => {
     const readyRoot = mountItem({ viewType: 'card', transcoding: true, onAccelerate: vi.fn() })
     expect(readyRoot.querySelector('[data-video-cover] img')).not.toBeNull()
     expect(readyRoot.querySelector('[data-video-transcoding]')).toBeNull()
+  })
+
+  it('列表视图在元数据行提供内联加速按钮与加速中状态，不在缩略图角落叠放角标', () => {
+    const onAccelerate = vi.fn()
+    const onClick = vi.fn()
+    const root = mountItem({ viewType: 'list', onAccelerate, onClick })
+
+    const inlineButton = root.querySelector<HTMLButtonElement>('button[data-video-list-accelerate]')
+    expect(inlineButton).not.toBeNull()
+    expect(inlineButton?.getAttribute('aria-label')).toBe('加速转码：video-a.mp4')
+    expect(inlineButton?.textContent).toContain('未转码 · 加速')
+
+    const parentPointerDown = vi.fn()
+    root.addEventListener('pointerdown', parentPointerDown)
+    inlineButton!.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    expect(parentPointerDown).not.toHaveBeenCalled()
+
+    inlineButton!.click()
+    expect(onAccelerate).toHaveBeenCalledExactlyOnceWith(data)
+    expect(onClick).not.toHaveBeenCalled()
+
+    const cardOnlyButton = root.querySelector('button[data-video-cover-accelerate]')
+    expect(cardOnlyButton?.className).toContain('group-data-[view-type=list]:hidden')
+
+    const selectingListRoot = mountItem({ viewType: 'list', selectMode: true, onAccelerate })
+    expect(selectingListRoot.querySelector('button[data-video-list-accelerate]')).toBeNull()
+
+    const pushingListRoot = mountItem({ viewType: 'list', transcoding: true, onAccelerate })
+    const pushingStatus = pushingListRoot.querySelector('[data-video-list-transcoding]')
+    expect(pushingStatus).not.toBeNull()
+    expect(pushingStatus?.textContent).toContain('云端加速中')
+    expect(pushingListRoot.querySelector('button[data-video-list-accelerate]')).toBeNull()
+
+    mocks.error = undefined
+    mocks.covers = [{ img: '/cover.webp', width: 320, height: 180, displayed: true }]
+    const readyListRoot = mountItem({ viewType: 'list', transcoding: true, onAccelerate })
+    expect(readyListRoot.querySelector('[data-video-list-transcoding]')).toBeNull()
+    expect(readyListRoot.querySelector('button[data-video-list-accelerate]')).toBeNull()
   })
 
   it('未转码加速按钮阻止 pointerdown 冒泡，避免拖拽源吞掉点击', () => {

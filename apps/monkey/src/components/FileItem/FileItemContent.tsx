@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { PropType } from 'vue'
+import type { PropType, VNodeChild } from 'vue'
 import type { FileNamePart } from '@/components/FileName'
 import { format } from '@115master/utils'
 import { escapeRegExp } from 'lodash'
@@ -102,7 +102,7 @@ const FileItemContent = defineComponent({
     const isTop = computed(() => props.data.is_top === 1)
     const created = computed(() => format.dateTime(props.data.t))
 
-    function tags() {
+    function tags(status?: VNodeChild) {
       return (
         <span class={['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=card]:flex-col group-data-[view-type=card]:items-start']}>
           {(isTop.value || isStarred.value) && (
@@ -152,6 +152,7 @@ const FileItemContent = defineComponent({
                   </FileTag>
                 ))}
           </span>
+          {status}
         </span>
       )
     }
@@ -190,39 +191,46 @@ const FileItemContent = defineComponent({
       )
     }
 
-    return () => props.search
-      ? props.viewType === 'list'
-        ? (
-            <>
+    return () => {
+      const listStatus = props.viewType === 'list' ? slots.status?.() : undefined
+      const hasStatus = Array.isArray(listStatus) ? listStatus.some(Boolean) : Boolean(listStatus)
+      const hasTags = isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0
+
+      if (props.search) {
+        return props.viewType === 'list'
+          ? (
+              <>
+                <div class="file-search-content min-w-0">
+                  {slots.name?.({ content: filename() }) ?? filename()}
+                  {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
+                  {slots.location?.()}
+                  {(hasTags || hasStatus) && <span class="file-search-tags text-xs">{tags(listStatus)}</span>}
+                </div>
+                <div class="file-search-meta">
+                  {filesize('file-search-size text-xs')}
+                  {timestamp('file-search-time text-xs')}
+                </div>
+              </>
+            )
+          : (
               <div class="file-search-content min-w-0">
                 {slots.name?.({ content: filename() }) ?? filename()}
                 {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
                 {slots.location?.()}
-                {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && <span class="file-search-tags text-xs">{tags()}</span>}
+                <div class="file-search-summary flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span class="ui-text-muted flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    {timestamp('whitespace-nowrap')}
+                    {props.data.s ? filesize('ml-auto') : null}
+                  </span>
+                  {hasTags && <span class="file-search-tags">{tags()}</span>}
+                </div>
               </div>
-              <div class="file-search-meta">
-                {filesize('file-search-size text-xs')}
-                {timestamp('file-search-time text-xs')}
-              </div>
-            </>
-          )
-        : (
-            <div class="file-search-content min-w-0">
-              {slots.name?.({ content: filename() }) ?? filename()}
-              {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
-              {slots.location?.()}
-              <div class="file-search-summary flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="ui-text-muted flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  {timestamp('whitespace-nowrap')}
-                  {props.data.s ? filesize('ml-auto') : null}
-                </span>
-                {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && <span class="file-search-tags">{tags()}</span>}
-              </div>
-            </div>
-          )
-      : (
-          <div
-            class="
+            )
+      }
+
+      return (
+        <div
+          class="
           flex-1
           group-data-[view-type=card]:grid
           group-data-[view-type=card]:min-w-0
@@ -232,28 +240,28 @@ const FileItemContent = defineComponent({
           group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-col
           @min-[42rem]/files:group-data-[view-type=list]:flex-row @min-[42rem]/files:group-data-[view-type=list]:items-center @min-[42rem]/files:group-data-[view-type=list]:gap-4
         "
-          >
-            <div class="contents group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1 group-data-[view-type=list]:flex-col">
-              {/* 文件名区域 */}
-              <span
-                class="
+        >
+          <div class="contents group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1 group-data-[view-type=list]:flex-col">
+            {/* 文件名区域 */}
+            <span
+              class="
               relative min-w-0 text-left
               group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-1
               group-data-[view-type=list]:flex group-data-[view-type=list]:flex-col
             "
-              >
-                {/* 文件名 */}
-                {slots.name?.({ content: filename() }) ?? filename()}
-                {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
-              </span>
+            >
+              {/* 文件名 */}
+              {slots.name?.({ content: filename() }) ?? filename()}
+              {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
+            </span>
 
-              {(isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0) && (
-                <span class="group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-2">{tags()}</span>
-              )}
-            </div>
+            {(hasTags || hasStatus) && (
+              <span class="group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-1.5">{tags(listStatus)}</span>
+            )}
+          </div>
 
-            <div
-              class="
+          <div
+            class="
             hidden
             group-data-[view-type=list]:flex group-data-[view-type=list]:flex-wrap
             group-data-[view-type=list]:items-center
@@ -261,12 +269,13 @@ const FileItemContent = defineComponent({
             @min-[42rem]/files:group-data-[view-type=list]:grid @min-[42rem]/files:group-data-[view-type=list]:shrink-0
             @min-[42rem]/files:group-data-[view-type=list]:grid-cols-[6rem_9rem] @min-[42rem]/files:group-data-[view-type=list]:gap-x-4
           "
-            >
-              {props.data.s ? filesize('shrink-0 group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-1 @min-[42rem]/files:group-data-[view-type=list]:text-sm') : null}
-              {timestamp('truncate whitespace-nowrap group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-2 @min-[42rem]/files:group-data-[view-type=list]:w-full @min-[42rem]/files:group-data-[view-type=list]:text-right @min-[42rem]/files:group-data-[view-type=list]:text-sm')}
-            </div>
+          >
+            {props.data.s ? filesize('shrink-0 group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-1 @min-[42rem]/files:group-data-[view-type=list]:text-sm') : null}
+            {timestamp('truncate whitespace-nowrap group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-2 @min-[42rem]/files:group-data-[view-type=list]:w-full @min-[42rem]/files:group-data-[view-type=list]:text-right @min-[42rem]/files:group-data-[view-type=list]:text-sm')}
           </div>
-        )
+        </div>
+      )
+    }
   },
 })
 

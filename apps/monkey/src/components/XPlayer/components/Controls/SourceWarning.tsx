@@ -1,14 +1,22 @@
 import type { PropType } from 'vue'
+import type { IconValue } from '@/icons'
 import { Button, Popup } from '@115master/ui'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { formatError } from '@/utils/errorFeedback'
 import PlayerControlSurface from './PlayerControlSurface'
 
+export interface PlayerWarningAction {
+  label: string
+  icon?: IconValue
+  onClick: () => void
+}
+
 export interface PlayerWarning {
   kind: 'playback' | 'subtitle' | 'audio' | 'thumbnail'
   message: string
   cause?: unknown
+  action?: PlayerWarningAction
 }
 
 const heading: Record<PlayerWarning['kind'], string> = {
@@ -66,6 +74,24 @@ export default defineComponent({
                     {detail && detail !== warning.message
                       ? <p class="ui-text-muted text-xs break-words">{detail}</p>
                       : null}
+                    {warning.action && (
+                      <div class="pt-1.5">
+                        <Button
+                          color="primary"
+                          size="xs"
+                          class="gap-1"
+                          onClick={() => {
+                            open.value = false
+                            warning.action?.onClick()
+                          }}
+                        >
+                          {warning.action.icon && (
+                            <Icon name={warning.action.icon} size="xs" aria-hidden="true" />
+                          )}
+                          {warning.action.label}
+                        </Button>
+                      </div>
+                    )}
                   </li>
                 )
               })}

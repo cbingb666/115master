@@ -602,7 +602,16 @@ export default defineComponent({
     }
 
     const thumbnailWarning = computed(() => thumbnailUnsupported.value
-      ? { message: '视频未转码，不支持悬停与拖拽预览图' }
+      ? {
+          message: '视频未转码，不支持悬停与拖拽预览图',
+          action: transcode.untranscoded.value
+            ? {
+                label: transcode.actionLabel.value,
+                icon: I.TRANSCODE,
+                onClick: () => void transcode.accelerate(),
+              }
+            : undefined,
+        }
       : undefined)
 
     /** 缩略图请求 */

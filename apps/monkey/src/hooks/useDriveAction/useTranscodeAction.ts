@@ -10,47 +10,39 @@ import { drive115 } from '@/utils/drive115Instance'
 
 const EMPTY_RESULT: TranscodeDialogResult = {
   submitted: false,
-  count: 0,
-  singlePushed: false,
 }
 
 export function useTranscodeAction() {
   const modal = useAppModal()
   const toast = useToast()
 
-  const runItems = useLockFn(async (
-    items: readonly Share.Entity.FilesItem[],
+  const runItem = useLockFn(async (
+    item: Share.Entity.FilesItem,
     onConfirmed?: () => void,
   ): Promise<TranscodeDialogResult> => {
-    if (items.length === 0)
+    if (!isSingleAcceleratableVideo(item))
       return EMPTY_RESULT
 
-    const only = items.length === 1 ? items[0] : undefined
-    const input = only && isSingleAcceleratableVideo(only)
-      ? {
-          kind: 'single' as const,
-          target: {
-            fileId: only.fid,
-            pickcode: only.pc,
-            sha1: only.sha,
-            name: only.n,
-            alreadyTranscoded: isTranscodedVideo(only),
-          } satisfies TranscodeSingleTarget,
-        }
-      : {
-          kind: 'batch' as const,
-          items,
-        }
+    const parsedSize = Number(item.s)
+    const target: TranscodeSingleTarget = {
+      fileId: item.fid,
+      pickcode: item.pc,
+      sha1: item.sha,
+      name: item.n,
+      size: Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : undefined,
+      extension: item.ico || undefined,
+      alreadyTranscoded: isTranscodedVideo(item),
+    }
 
     const result = await openTranscodeDialog({
-      input,
+      target,
       api: drive115.video,
       modal,
     })
 
     if (result.submitted) {
       onConfirmed?.()
-      toast.success(`已提交 ${result.count} 个视频加速转码`)
+      toast.success('已提交加速转码')
     }
 
     return result
@@ -58,17 +50,17 @@ export function useTranscodeAction() {
 
   const runVideo = useLockFn(async (target: TranscodeSingleTarget): Promise<TranscodeDialogResult> => {
     return openTranscodeDialog({
-      input: { kind: 'single', target },
+      target,
       api: drive115.video,
       modal,
     })
   })
 
-  async function accelerateItems(
-    items: readonly Share.Entity.FilesItem[],
+  async function accelerateItem(
+    item: Share.Entity.FilesItem,
     onConfirmed?: () => void,
   ): Promise<TranscodeDialogResult> {
-    return (await runItems(items, onConfirmed)) ?? EMPTY_RESULT
+    return (await runItem(item, onConfirmed)) ?? EMPTY_RESULT
   }
 
   async function accelerateVideo(target: TranscodeSingleTarget): Promise<TranscodeDialogResult> {
@@ -76,7 +68,7 @@ export function useTranscodeAction() {
   }
 
   return {
-    accelerateItems,
+    accelerateItem,
     accelerateVideo,
   }
 }

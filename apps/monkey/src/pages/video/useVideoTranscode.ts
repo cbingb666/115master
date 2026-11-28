@@ -16,6 +16,13 @@ interface UseVideoTranscodeOptions {
   thumbnailUnsupported: ComputedRef<boolean>
 }
 
+function extractExtension(fileName: string): string | undefined {
+  const dotIndex = fileName.lastIndexOf('.')
+  if (dotIndex <= 0 || dotIndex >= fileName.length - 1)
+    return undefined
+  return fileName.slice(dotIndex + 1).toLowerCase()
+}
+
 export function useVideoTranscode(options: UseVideoTranscodeOptions) {
   const { accelerateVideo } = useTranscodeAction()
   const toast = useToast()
@@ -38,11 +45,14 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
       return
 
     const pickcode = options.fileInfo.state.pick_code || options.pickCode.value || ''
+    const fileName = options.fileInfo.state.file_name
     const result = await accelerateVideo({
       fileId: options.fileInfo.state.file_id,
       pickcode,
       sha1: options.fileInfo.state.sha1 || options.currentItem.value?.sha || '',
-      name: options.fileInfo.state.file_name,
+      name: fileName,
+      size: Number(options.fileInfo.state.file_size) || undefined,
+      extension: extractExtension(fileName),
       alreadyPushing: pushing.value,
       alreadyTranscoded: options.fileInfo.state.file_status === 1,
     })
@@ -51,10 +61,10 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
       return
 
     const sameVideo = options.fileReady.value && options.fileInfo.state.pick_code === pickcode
-    if (result.singlePushed && sameVideo)
+    if (sameVideo)
       options.fileInfo.state.video_push_state = true
 
-    const message = result.count > 1 ? `已提交 ${result.count} 个视频加速转码` : '已提交加速转码'
+    const message = '已提交加速转码'
     if (ctx?.hud) {
       ctx.hud.show({
         key: 'transcode',

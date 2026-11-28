@@ -1,13 +1,11 @@
-import type { Core, Share } from '@115master/drive115'
+import type { Core } from '@115master/drive115'
 import type { TranscodeApi, TranscodeSingleTarget } from '..'
 import { Api } from '@115master/drive115'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearTranscodePushed,
-  createBatchTranscodeController,
   createSingleTranscodeController,
   isTranscodePushed,
-  TRANSCODE_BATCH_LIMIT,
 } from '..'
 
 const INSUFFICIENT_COINS_CODE = String(Api.VideoApi.CONSTANT.TRANSCODE_INSUFFICIENT_COINS_CODE)
@@ -18,31 +16,6 @@ function makeTarget(overrides: Partial<TranscodeSingleTarget> = {}): TranscodeSi
     pickcode: 'pick-1001',
     sha1: 'a'.repeat(40),
     name: 'untranscoded.mp4',
-    ...overrides,
-  }
-}
-
-function makeFile(fid: string, overrides: Partial<Share.Entity.FileItem> = {}): Share.Entity.FileItem {
-  return {
-    fc: 1,
-    fid,
-    n: `video-${fid}.mp4`,
-    ns: `video-${fid}.mp4`,
-    m: 0,
-    pc: `pick-${fid}`,
-    s: 1024,
-    t: 1700000000,
-    tu: 1700000000,
-    play_long: 60,
-    current_time: 0,
-    sha: fid.padStart(40, '0'),
-    iv: 1,
-    ico: 'mp4',
-    pid: '0',
-    vdi: 0,
-    is_top: 0,
-    u: '',
-    score: 0,
     ...overrides,
   }
 }
@@ -71,7 +44,7 @@ function makeFilesVideo(
     outline_info: [],
     pick_code: 'pick-1001',
     file_name: 'untranscoded.mp4',
-    file_size: '1024',
+    file_size: '2048',
     parent_id: '0',
     file_id: '1001',
     is_mark: '0',
@@ -86,26 +59,14 @@ function makeFilesVideo(
 
 function createMockApi() {
   const accelerateTranscode = vi.fn<TranscodeApi['accelerateTranscode']>(async () => okSubmission())
-  const batchAccelerateTranscode = vi.fn<TranscodeApi['batchAccelerateTranscode']>(async () => okSubmission())
-  const getTranscodeCandidates = vi.fn<TranscodeApi['getTranscodeCandidates']>(async () => ({
-    state: true,
-    code: 0,
-    message: '',
-    count: 3,
-    data: ['1001', '1002', '1003'],
-  }))
   const getFilesVideo = vi.fn<TranscodeApi['getFilesVideo']>(async () => makeFilesVideo())
 
   return {
     api: {
       accelerateTranscode,
-      batchAccelerateTranscode,
-      getTranscodeCandidates,
       getFilesVideo,
     } satisfies TranscodeApi,
     accelerateTranscode,
-    batchAccelerateTranscode,
-    getTranscodeCandidates,
     getFilesVideo,
   }
 }
@@ -116,38 +77,30 @@ afterEach(() => {
 })
 
 describe('createSingleTranscodeController', () => {
-  it('loads same-directory candidates and submits single + same-directory VIP batch together', async () => {
+  it('checks status, backfills metadata, and submits VIP acceleration', async () => {
     const mocks = createMockApi()
-    const controller = createSingleTranscodeController(makeTarget(), mocks.api)
+    const controller = createSingleTranscodeController(makeTarget({ fileId: '', sha1: '' }), mocks.api)
 
     await controller.init()
 
     expect(controller.state.serverStatus).toBe('untranscoded')
-    expect(controller.state.candidates).toEqual({
-      kind: 'ready',
-      totalCount: 2,
-      fileIds: ['1002', '1003'],
-    })
+    expect(controller.state.target.fileId).toBe('1001')
+    expect(controller.state.target.sha1).toBe('b'.repeat(40))
+    expect(controller.state.target.size).toBe(2048)
 
     await controller.submit()
 
     expect(mocks.accelerateTranscode).toHaveBeenCalledWith(
-      { op: 'vip_push', pickcode: 'pick-1001', sha1: 'a'.repeat(40) },
-      expect.any(AbortSignal),
-    )
-    expect(mocks.batchAccelerateTranscode).toHaveBeenCalledWith(
-      { file_ids: ['1002', '1003'] },
+      { op: 'vip_push', pickcode: 'pick-1001', sha1: 'b'.repeat(40) },
       expect.any(AbortSignal),
     )
     expect(controller.state.phase).toBe('done')
-    expect(controller.state.singlePushed).toBe(true)
-    expect(controller.state.submittedCount).toBe(3)
+    expect(controller.state.serverStatus).toBe('pushing')
+    expect(controller.state.submitted).toBe(true)
     expect(isTranscodePushed({ fileId: '1001', pickcode: 'pick-1001' })).toBe(true)
-    expect(isTranscodePushed({ fileId: '1002' })).toBe(true)
-    expect(isTranscodePushed({ fileId: '1003' })).toBe(true)
   })
 
-  it('submits single video only when pay_push mode is selected', async () => {
+  it('submits single video with pay_push mode when selected', async () => {
     const mocks = createMockApi()
     const controller = createSingleTranscodeController(makeTarget(), mocks.api)
 
@@ -159,11 +112,11 @@ describe('createSingleTranscodeController', () => {
       { op: 'pay_push', pickcode: 'pick-1001', sha1: 'a'.repeat(40) },
       expect.any(AbortSignal),
     )
-    expect(mocks.batchAccelerateTranscode).not.toHaveBeenCalled()
-    expect(controller.state.submittedCount).toBe(1)
+    expect(controller.state.phase).toBe('done')
+    expect(controller.state.submitted).toBe(true)
   })
 
-  it('awaits pending status check before pay_push and aborts when server reports transcoded or pushing', async () => {
+  it('awaits pending status check before submit and stops when server reports pushing', async () => {
     const mocks = createMockApi()
     let resolveStatus!: (value: Core.Drive115Response<Api.VideoApi.Res.FilesVideo>) => void
     mocks.getFilesVideo.mockImplementationOnce(() => new Promise((resolve) => {
@@ -180,14 +133,13 @@ describe('createSingleTranscodeController', () => {
     await Promise.all([initPromise, submitPromise])
 
     expect(mocks.accelerateTranscode).not.toHaveBeenCalled()
-    expect(mocks.batchAccelerateTranscode).not.toHaveBeenCalled()
     expect(controller.state.serverStatus).toBe('pushing')
     expect(controller.state.mode).toBe('vip_push')
     expect(controller.state.phase).toBe('ready')
-    expect(controller.state.submittedCount).toBe(0)
+    expect(controller.state.submitted).toBe(false)
   })
 
-  it('aborts pay_push when pending status check reveals video is already transcoded', async () => {
+  it('awaits pending status check before submit and stops when server reports transcoded', async () => {
     const mocks = createMockApi()
     let resolveStatus!: (value: Core.Drive115Response<Api.VideoApi.Res.FilesVideo>) => void
     mocks.getFilesVideo.mockImplementationOnce(() => new Promise((resolve) => {
@@ -205,33 +157,7 @@ describe('createSingleTranscodeController', () => {
     expect(mocks.accelerateTranscode).not.toHaveBeenCalled()
     expect(controller.state.serverStatus).toBe('transcoded')
     expect(controller.state.phase).toBe('ready')
-  })
-
-  it('re-filters same-directory candidates when fileId is backfilled by getFilesVideo after candidates resolve', async () => {
-    const mocks = createMockApi()
-    let resolveStatus!: (value: Core.Drive115Response<Api.VideoApi.Res.FilesVideo>) => void
-    mocks.getFilesVideo.mockImplementationOnce(() => new Promise((resolve) => {
-      resolveStatus = resolve
-    }))
-
-    const controller = createSingleTranscodeController(makeTarget({ fileId: '' }), mocks.api)
-    const initPromise = controller.init()
-    await vi.waitFor(() => {
-      expect(controller.state.candidates).toEqual({
-        kind: 'ready',
-        totalCount: 3,
-        fileIds: ['1001', '1002', '1003'],
-      })
-    })
-
-    resolveStatus(makeFilesVideo({ file_id: '1001' }))
-    await initPromise
-
-    expect(controller.state.candidates).toEqual({
-      kind: 'ready',
-      totalCount: 2,
-      fileIds: ['1002', '1003'],
-    })
+    expect(controller.state.submitted).toBe(false)
   })
 
   it('reports insufficient maple coins and stays ready for retry or recharge', async () => {
@@ -250,49 +176,32 @@ describe('createSingleTranscodeController', () => {
     await controller.submit()
 
     expect(controller.state.phase).toBe('ready')
-    expect(controller.state.singlePushed).toBe(false)
+    expect(controller.state.submitted).toBe(false)
     expect(controller.state.feedback).toEqual({
       kind: 'insufficient-coins',
       message: '枫币不足',
     })
   })
 
-  it('keeps singlePushed true and sets partial-batch-error when same-directory batch fails', async () => {
+  it('ignores submit when target video is already pushing or transcoded', async () => {
     const mocks = createMockApi()
-    mocks.batchAccelerateTranscode.mockResolvedValueOnce({
-      state: false,
-      code: 1,
-      message: '批量加速仅限年费 VIP',
-    })
-    const controller = createSingleTranscodeController(makeTarget(), mocks.api)
-
-    await controller.init()
-    await controller.submit()
-
-    expect(controller.state.phase).toBe('done')
-    expect(controller.state.singlePushed).toBe(true)
-    expect(controller.state.submittedCount).toBe(1)
-    expect(controller.state.feedback?.kind).toBe('partial-batch-error')
-    expect(controller.state.feedback?.message).toContain('批量加速仅限年费 VIP')
-  })
-
-  it('submits only same-directory candidates when target video is already pushing', async () => {
-    const mocks = createMockApi()
-    const controller = createSingleTranscodeController(
+    const pushingController = createSingleTranscodeController(
       makeTarget({ alreadyPushing: true }),
       mocks.api,
     )
+    await pushingController.init()
+    await pushingController.submit()
 
-    await controller.init()
-    await controller.submit()
+    const transcodedController = createSingleTranscodeController(
+      makeTarget({ alreadyTranscoded: true }),
+      mocks.api,
+    )
+    await transcodedController.init()
+    await transcodedController.submit()
 
     expect(mocks.accelerateTranscode).not.toHaveBeenCalled()
-    expect(mocks.batchAccelerateTranscode).toHaveBeenCalledWith(
-      { file_ids: ['1002', '1003'] },
-      expect.any(AbortSignal),
-    )
-    expect(controller.state.phase).toBe('done')
-    expect(controller.state.submittedCount).toBe(2)
+    expect(pushingController.state.submitted).toBe(false)
+    expect(transcodedController.state.submitted).toBe(false)
   })
 
   it('fails cleanly without network calls when pickcode is missing', async () => {
@@ -310,7 +219,7 @@ describe('createSingleTranscodeController', () => {
     })
   })
 
-  it('fetches missing sha1 during init or submit, and fails cleanly if sha1 stays unavailable', async () => {
+  it('fails cleanly if sha1 stays unavailable after status check', async () => {
     const mocks = createMockApi()
     mocks.getFilesVideo.mockResolvedValue(makeFilesVideo({ sha1: '' }))
 
@@ -328,56 +237,18 @@ describe('createSingleTranscodeController', () => {
 
   it('aborts in-flight requests on dispose without mutating state afterwards', async () => {
     const mocks = createMockApi()
-    let resolveCandidates!: (value: Core.Drive115Response<Api.VideoApi.Res.TranscodeCandidates>) => void
-    mocks.getTranscodeCandidates.mockImplementationOnce((_params, signal) => new Promise((resolve, reject) => {
-      resolveCandidates = resolve
+    let resolveStatus!: (value: Core.Drive115Response<Api.VideoApi.Res.FilesVideo>) => void
+    mocks.getFilesVideo.mockImplementationOnce((_params, signal) => new Promise((resolve, reject) => {
+      resolveStatus = resolve
       signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
     }))
 
     const controller = createSingleTranscodeController(makeTarget(), mocks.api)
     const initPromise = controller.init()
     controller.dispose()
-    resolveCandidates({ state: true, code: 0, message: '', count: 2, data: ['1001', '1002'] })
+    resolveStatus(makeFilesVideo({ file_status: 1 }))
     await initPromise
 
-    expect(controller.state.candidates.kind).toBe('loading')
-  })
-})
-
-describe('createBatchTranscodeController', () => {
-  it('submits chunks sequentially, stops on failure, and retries only remaining chunks', async () => {
-    const mocks = createMockApi()
-    const files = Array.from({ length: TRANSCODE_BATCH_LIMIT + 3 }, (_, index) => makeFile(String(2000 + index)))
-
-    mocks.batchAccelerateTranscode
-      .mockResolvedValueOnce(okSubmission())
-      .mockResolvedValueOnce({ state: false, code: 403, message: '请求过于频繁' })
-      .mockResolvedValueOnce(okSubmission())
-
-    const controller = createBatchTranscodeController(files, mocks.api)
-    await controller.submit()
-
-    expect(controller.state.phase).toBe('partial-error')
-    expect(controller.state.completedItems).toBe(TRANSCODE_BATCH_LIMIT)
-    expect(controller.state.failedItems).toBe(3)
-    expect(controller.state.chunkStates).toEqual([
-      { kind: 'succeeded' },
-      { kind: 'failed', message: '请求过于频繁' },
-    ])
-    expect(isTranscodePushed({ fileId: '2000', pickcode: 'pick-2000' })).toBe(true)
-    expect(isTranscodePushed({ fileId: String(2000 + TRANSCODE_BATCH_LIMIT) })).toBe(false)
-
-    await controller.retryFailed()
-
-    expect(mocks.batchAccelerateTranscode).toHaveBeenCalledTimes(3)
-    expect(mocks.batchAccelerateTranscode).toHaveBeenLastCalledWith(
-      { file_ids: ['2050', '2051', '2052'] },
-      expect.any(AbortSignal),
-    )
-    expect(controller.state.phase).toBe('done')
-    expect(controller.state.completedItems).toBe(TRANSCODE_BATCH_LIMIT + 3)
-    expect(controller.state.failedItems).toBe(0)
-    expect(controller.state.submittedCount).toBe(TRANSCODE_BATCH_LIMIT + 3)
-    expect(isTranscodePushed({ fileId: '2052', pickcode: 'pick-2052' })).toBe(true)
+    expect(controller.state.serverStatus).toBe('unknown')
   })
 })

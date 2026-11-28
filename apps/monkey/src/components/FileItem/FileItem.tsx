@@ -10,8 +10,10 @@ import { router as applicationRouter } from '@/app/router'
 import FileName from '@/components/FileName'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
+import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
+import { isUntranscodedVideo } from '@/transcode'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
@@ -211,6 +213,56 @@ const FileItem = defineComponent({
       e.stopPropagation()
     }
 
+    function stopPointer(event: Event) {
+      event.stopPropagation()
+    }
+
+    function renderListTranscodeStatus(): VNodeChild {
+      if (props.viewType !== 'list' || props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value)
+        return undefined
+
+      if (props.transcoding) {
+        return (
+          <span
+            data-video-list-transcoding=""
+            role="status"
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--color-primary)_78%,var(--color-base-content))]"
+          >
+            <span class="bg-primary size-1.5 rounded-full motion-safe:animate-pulse" aria-hidden="true" />
+            云端加速中
+          </span>
+        )
+      }
+
+      if (
+        !props.selectMode
+        && props.onAccelerate
+        && (isUntranscodedVideo(props.data) || isVideoCoverNotTranscodedError(videoCoverResult?.videoCover.error))
+      ) {
+        return (
+          <button
+            type="button"
+            data-video-list-accelerate=""
+            aria-label={`加速转码：${props.data.n}`}
+            title="未转码，点击加速转码"
+            class="border-warning/30 bg-warning/10 hover:bg-primary hover:border-primary hover:text-primary-content focus-visible:outline-primary inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium text-[color-mix(in_oklab,var(--color-warning)_56%,var(--color-base-content))] transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 motion-reduce:transition-none"
+            onPointerdown={stopPointer}
+            onMousedown={stopPointer}
+            onClick={(event: MouseEvent) => {
+              event.preventDefault()
+              event.stopPropagation()
+              void props.onAccelerate?.(props.data)
+            }}
+          >
+            <Icon name={I.TRANSCODE} size="xs" class="shrink-0" aria-hidden="true" />
+            未转码 · 加速
+          </button>
+        )
+      }
+
+      return undefined
+    }
+
     /** 触摸仅在多选态启用；路径选择模式保持禁用。 */
     function disabled(event: PointerEvent) {
       return props.pathSelect || (event.pointerType === 'touch' && !props.selectMode)
@@ -313,7 +365,8 @@ const FileItem = defineComponent({
                 hasImagePreview: hasImagePreview.value,
                 onMouseDown: handleMouseDown,
                 transcoding: props.transcoding,
-                onAccelerate: !props.pathSelect && !props.disabled ? props.onAccelerate : undefined,
+                selectMode: props.selectMode,
+                onAccelerate: !props.pathSelect && !props.disabled && !props.selectMode ? props.onAccelerate : undefined,
               }) ?? (
                 <FileItemThumbnail
                   data={props.data}
@@ -327,7 +380,8 @@ const FileItem = defineComponent({
                   hasImagePreview={hasImagePreview.value}
                   onMouseDown={handleMouseDown}
                   transcoding={props.transcoding}
-                  onAccelerate={!props.pathSelect && !props.disabled ? props.onAccelerate : undefined}
+                  selectMode={props.selectMode}
+                  onAccelerate={!props.pathSelect && !props.disabled && !props.selectMode ? props.onAccelerate : undefined}
                 />
               )}
             </span>
@@ -403,6 +457,7 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: ({ content }: { content: VNodeChild }) => filenameAction(content),
+                        status: renderListTranscodeStatus,
                         location: () => (
                           parent.value
                             ? (
@@ -469,7 +524,10 @@ const FileItem = defineComponent({
                       viewType={props.viewType}
                       pathSelect={props.pathSelect}
                     >
-                      {{ name: ({ content }: { content: VNodeChild }) => filenameAction(content) }}
+                      {{
+                        name: ({ content }: { content: VNodeChild }) => filenameAction(content),
+                        status: renderListTranscodeStatus,
+                      }}
                     </FileItemContent>
                   </div>
                 )}
