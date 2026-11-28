@@ -80,11 +80,6 @@ export function createSingleTranscodeController(
             state.target.sha1 = info.sha1
           if (!state.target.fileId && info.file_id)
             state.target.fileId = info.file_id
-          if (!state.target.size && info.file_size) {
-            const parsedSize = Number(info.file_size)
-            if (Number.isFinite(parsedSize) && parsedSize > 0)
-              state.target.size = parsedSize
-          }
           if (!submitStarted && !state.submitted && state.phase !== 'done') {
             if (info.file_status === 1) {
               state.serverStatus = 'transcoded'

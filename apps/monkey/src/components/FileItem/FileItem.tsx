@@ -217,19 +217,19 @@ const FileItem = defineComponent({
       event.stopPropagation()
     }
 
-    function renderListTranscodeStatus(): VNodeChild {
-      if (props.viewType !== 'list' || props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value)
+    function renderTranscodeStatus(): VNodeChild {
+      if (props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value)
         return undefined
 
       if (props.transcoding) {
         return (
           <span
-            data-video-list-transcoding=""
+            data-video-transcoding=""
             role="status"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--color-primary)_78%,var(--color-base-content))]"
+            class={['text-primary inline-flex items-center gap-1.5 text-xs font-normal', !props.search && 'py-0.5']}
           >
-            <span class="bg-primary size-1.5 rounded-full motion-safe:animate-pulse" aria-hidden="true" />
-            云端加速中
+            <Icon name={I.TRANSCODE} size="xs" class="shrink-0" aria-hidden="true" />
+            加速中
           </span>
         )
       }
@@ -242,10 +242,15 @@ const FileItem = defineComponent({
         return (
           <button
             type="button"
-            data-video-list-accelerate=""
+            data-video-accelerate=""
             aria-label={`加速转码：${props.data.n}`}
             title="未转码，点击加速转码"
-            class="border-warning/30 bg-warning/10 hover:bg-primary hover:border-primary hover:text-primary-content focus-visible:outline-primary inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium text-[color-mix(in_oklab,var(--color-warning)_56%,var(--color-base-content))] transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 motion-reduce:transition-none"
+            class={[
+              'hover:text-primary focus-visible:outline-primary inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-xs font-normal transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 motion-reduce:transition-none',
+              props.search
+                ? 'ui-text-muted'
+                : 'text-base-content/75 py-0.5',
+            ]}
             onPointerdown={stopPointer}
             onMousedown={stopPointer}
             onClick={(event: MouseEvent) => {
@@ -255,7 +260,7 @@ const FileItem = defineComponent({
             }}
           >
             <Icon name={I.TRANSCODE} size="xs" class="shrink-0" aria-hidden="true" />
-            未转码 · 加速
+            加速转码
           </button>
         )
       }
@@ -457,7 +462,7 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: ({ content }: { content: VNodeChild }) => filenameAction(content),
-                        status: renderListTranscodeStatus,
+                        status: renderTranscodeStatus,
                         location: () => (
                           parent.value
                             ? (
@@ -526,7 +531,7 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: ({ content }: { content: VNodeChild }) => filenameAction(content),
-                        status: renderListTranscodeStatus,
+                        status: renderTranscodeStatus,
                       }}
                     </FileItemContent>
                   </div>

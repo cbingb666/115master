@@ -86,7 +86,6 @@ describe('createSingleTranscodeController', () => {
     expect(controller.state.serverStatus).toBe('untranscoded')
     expect(controller.state.target.fileId).toBe('1001')
     expect(controller.state.target.sha1).toBe('b'.repeat(40))
-    expect(controller.state.target.size).toBe(2048)
 
     await controller.submit()
 

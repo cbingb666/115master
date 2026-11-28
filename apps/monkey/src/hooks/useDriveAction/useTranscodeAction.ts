@@ -23,14 +23,11 @@ export function useTranscodeAction() {
     if (!isSingleAcceleratableVideo(item))
       return EMPTY_RESULT
 
-    const parsedSize = Number(item.s)
     const target: TranscodeSingleTarget = {
       fileId: item.fid,
       pickcode: item.pc,
       sha1: item.sha,
       name: item.n,
-      size: Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : undefined,
-      extension: item.ico || undefined,
       alreadyTranscoded: isTranscodedVideo(item),
     }
 

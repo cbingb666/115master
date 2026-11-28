@@ -32,7 +32,7 @@ export default defineComponent({
               status="error"
               layout="panel"
               message="无法播放此视频"
-              description={hasPrimaryAction ? '当前原画无法直接播放，提交加速转码后可使用兼容性更好的 HLS 转码流播放。' : undefined}
+              description={hasPrimaryAction ? '视频尚未转码，加速转码后可切换转码流播放。' : undefined}
               retryLabel={!hasPrimaryAction && props.onRetry ? '重试' : undefined}
               onRetry={!hasPrimaryAction ? props.onRetry : undefined}
             >

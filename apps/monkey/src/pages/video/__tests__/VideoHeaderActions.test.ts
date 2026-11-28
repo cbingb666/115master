@@ -604,8 +604,6 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
       pickcode: 'video',
       sha1: 'sha-1',
       name: '视频.mp4',
-      size: 1048576,
-      extension: 'mp4',
       alreadyPushing: false,
       alreadyTranscoded: false,
     })

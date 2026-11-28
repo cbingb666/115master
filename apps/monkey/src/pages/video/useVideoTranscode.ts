@@ -16,13 +16,6 @@ interface UseVideoTranscodeOptions {
   thumbnailUnsupported: ComputedRef<boolean>
 }
 
-function extractExtension(fileName: string): string | undefined {
-  const dotIndex = fileName.lastIndexOf('.')
-  if (dotIndex <= 0 || dotIndex >= fileName.length - 1)
-    return undefined
-  return fileName.slice(dotIndex + 1).toLowerCase()
-}
-
 export function useVideoTranscode(options: UseVideoTranscodeOptions) {
   const { accelerateVideo } = useTranscodeAction()
   const toast = useToast()
@@ -51,8 +44,6 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
       pickcode,
       sha1: options.fileInfo.state.sha1 || options.currentItem.value?.sha || '',
       name: fileName,
-      size: Number(options.fileInfo.state.file_size) || undefined,
-      extension: extractExtension(fileName),
       alreadyPushing: pushing.value,
       alreadyTranscoded: options.fileInfo.state.file_status === 1,
     })

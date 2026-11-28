@@ -22,8 +22,6 @@ export interface TranscodeSingleTarget {
   pickcode: string
   sha1: string
   name: string
-  size?: number
-  extension?: string
   alreadyPushing?: boolean
   alreadyTranscoded?: boolean
 }

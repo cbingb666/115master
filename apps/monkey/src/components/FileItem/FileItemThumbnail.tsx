@@ -5,7 +5,6 @@ import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
-import { I, Icon } from '@/icons'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
 
@@ -226,7 +225,6 @@ const FileItemThumbnail = defineComponent({
       overlay: ReturnType<typeof renderCoverError>,
       containerAttrs: Record<string, unknown>,
       fallbackAttrs?: Record<string, unknown>,
-      lifted = false,
     ) {
       return (
         <div
@@ -234,12 +232,7 @@ const FileItemThumbnail = defineComponent({
           {...containerAttrs}
         >
           <div
-            class={[
-              'group-data-[view-type=card]:aspect-square group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
-              lifted
-                ? 'group-data-[view-type=card]:h-[52%] group-data-[view-type=card]:-translate-y-2'
-                : 'group-data-[view-type=card]:h-[61%]',
-            ]}
+            class="group-data-[view-type=card]:aspect-square group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]"
             {...fallbackAttrs}
           >
             {renderFallback(true)}
@@ -249,98 +242,22 @@ const FileItemThumbnail = defineComponent({
       )
     }
 
-    function stopPointer(event: Event) {
-      event.stopPropagation()
-    }
-
-    function renderTranscodingFallback() {
-      return renderIconFallback(
-        (
-          <span
-            data-video-transcoding=""
-            role="status"
-            aria-label="正在云端加速转码"
-            class="
-              ui-z-raised bg-base-100/85 border-primary/28
-              pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1.5 rounded-full border
-              px-2.5 py-1 text-[11px] font-medium
-              text-[color-mix(in_oklab,var(--color-primary)_78%,var(--color-base-content))]
-              shadow-xs backdrop-blur-xs
-              group-data-[view-type=list]:hidden
-            "
-          >
-            <span class="bg-primary size-1.5 rounded-full motion-safe:animate-pulse" aria-hidden="true" />
-            <span>加速中</span>
-          </span>
-        ),
-        {},
-        undefined,
-        true,
-      )
-    }
-
-    function renderUntranscodedAccelerateFallback() {
-      return renderIconFallback(
-        (
-          <button
-            type="button"
-            data-video-cover-accelerate=""
-            aria-label={`加速转码：${props.data.n}`}
-            title="未转码，点击加速转码"
-            class="
-              group/accel ui-z-raised bg-base-100/85 border-base-content/12 text-base-content
-              hover:bg-primary hover:border-primary hover:text-primary-content
-              group-hover:bg-primary group-hover:border-primary group-hover:text-primary-content
-              focus-visible:outline-primary absolute right-2 bottom-2 inline-flex cursor-pointer items-center justify-center
-              gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-xs backdrop-blur-xs
-              transition-colors ease-[var(--ui-ease-standard)]
-              group-data-[view-type=list]:hidden
-              focus:outline-none focus-visible:outline-2 motion-reduce:transition-none
-            "
-            onPointerdown={stopPointer}
-            onMousedown={stopPointer}
-            onClick={(event: MouseEvent) => {
-              event.preventDefault()
-              event.stopPropagation()
-              void props.onAccelerate?.(props.data)
-            }}
-          >
-            <Icon
-              name={I.TRANSCODE}
-              size="xs"
-              class="group-hover:text-primary-content group-hover/accel:text-primary-content shrink-0 text-[color-mix(in_oklab,var(--color-warning)_56%,var(--color-base-content))]"
-              aria-hidden="true"
-            />
-            <span class="group-hover:hidden group-hover/accel:hidden">未转码</span>
-            <span class="hidden group-hover:inline group-hover/accel:inline">加速转码</span>
-          </button>
-        ),
-        { 'data-video-cover-error-anchor': '' },
-        { 'data-video-cover-error-fallback': '' },
-        true,
-      )
-    }
-
     return () => {
       if (props.actressUrl) {
         return renderActressCover()
       }
 
       if (props.isVideo && props.transcoding && !props.videoCover) {
-        return renderTranscodingFallback()
+        return renderIconFallback(null, {})
       }
 
       if (props.isVideo && coverError.value) {
-        if (isVideoCoverNotTranscodedError(coverError.value)) {
-          if (props.onAccelerate)
-            return renderUntranscodedAccelerateFallback()
-          if (props.selectMode) {
-            return renderIconFallback(
-              null,
-              { 'data-video-cover-error-anchor': '' },
-              { 'data-video-cover-error-fallback': '' },
-            )
-          }
+        if (isVideoCoverNotTranscodedError(coverError.value) && (props.onAccelerate || props.selectMode)) {
+          return renderIconFallback(
+            null,
+            { 'data-video-cover-error-anchor': '' },
+            { 'data-video-cover-error-fallback': '' },
+          )
         }
         return renderIconFallback(
           renderCoverError(),

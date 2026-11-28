@@ -20,8 +20,8 @@ export async function openTranscodeDialog(
   const isBusy = () => controller.state.phase === 'submitting'
 
   const handle = options.modal.open({
-    title: '加速视频转码',
-    size: 'md',
+    title: '加速转码',
+    size: 'sm',
     history: true,
     confirmOnEnter: false,
     showConfirm: false,

@@ -192,8 +192,8 @@ const FileItemContent = defineComponent({
     }
 
     return () => {
-      const listStatus = props.viewType === 'list' ? slots.status?.() : undefined
-      const hasStatus = Array.isArray(listStatus) ? listStatus.some(Boolean) : Boolean(listStatus)
+      const statusContent = slots.status?.()
+      const hasStatus = Array.isArray(statusContent) ? statusContent.some(Boolean) : Boolean(statusContent)
       const hasTags = isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0
 
       if (props.search) {
@@ -204,7 +204,7 @@ const FileItemContent = defineComponent({
                   {slots.name?.({ content: filename() }) ?? filename()}
                   {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
                   {slots.location?.()}
-                  {(hasTags || hasStatus) && <span class="file-search-tags text-xs">{tags(listStatus)}</span>}
+                  {(hasTags || hasStatus) && <span class="file-search-tags text-xs">{tags(statusContent)}</span>}
                 </div>
                 <div class="file-search-meta">
                   {filesize('file-search-size text-xs')}
@@ -222,7 +222,7 @@ const FileItemContent = defineComponent({
                     {timestamp('whitespace-nowrap')}
                     {props.data.s ? filesize('ml-auto') : null}
                   </span>
-                  {hasTags && <span class="file-search-tags">{tags()}</span>}
+                  {(hasTags || hasStatus) && <span class="file-search-tags">{tags(statusContent)}</span>}
                 </div>
               </div>
             )
@@ -256,7 +256,7 @@ const FileItemContent = defineComponent({
             </span>
 
             {(hasTags || hasStatus) && (
-              <span class="group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-1.5">{tags(listStatus)}</span>
+              <span class="group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-1.5">{tags(statusContent)}</span>
             )}
           </div>
 

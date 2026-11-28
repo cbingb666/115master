@@ -77,9 +77,10 @@ export default defineComponent({
                     {warning.action && (
                       <div class="pt-1.5">
                         <Button
+                          variant="soft"
                           color="primary"
                           size="xs"
-                          class="gap-1"
+                          class="gap-1 sm:rounded-lg"
                           onClick={() => {
                             open.value = false
                             warning.action?.onClick()
