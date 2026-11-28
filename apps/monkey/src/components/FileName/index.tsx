@@ -63,20 +63,20 @@ export default defineComponent({
       }
       if (props.lines === 0) {
         return (
-          <span {...attrs} class={['app-file-name-wrap max-w-full min-w-0', props.directory && 'text-balance']}>
+          <span {...attrs} class={['app-file-name app-file-name-wrap block', props.directory && 'text-balance']}>
             {wrapParts.value.map(renderWrapPart)}
           </span>
         )
       }
       if (props.lines !== 1) {
         return (
-          <span {...attrs} class={['app-file-name-wrap max-w-full min-w-0', lineClamp[props.lines], props.directory && 'text-balance']}>
+          <span {...attrs} class={['app-file-name app-file-name-wrap', lineClamp[props.lines], props.directory && 'text-balance']}>
             {wrapParts.value.map(renderWrapPart)}
           </span>
         )
       }
       if (props.truncate === 'end') {
-        return <span {...attrs} class="block max-w-full min-w-0 truncate">{renderPart(props.name, 0)}</span>
+        return <span {...attrs} class="app-file-name block truncate">{renderPart(props.name, 0)}</span>
       }
 
       const matched = matchSplit.value
@@ -85,21 +85,21 @@ export default defineComponent({
         const afterOffset = matchOffset + matched.match.length
         const tailOffset = afterOffset + matched.after.length
         return (
-          <span {...attrs} class="flex max-w-full min-w-0">
-            {matched.before && <span class="min-w-0 shrink-[10] truncate">{renderPart(matched.before, 0)}</span>}
-            <span class="max-w-[65%] min-w-0 shrink-0 truncate">{renderPart(matched.match, matchOffset)}</span>
-            {matched.after && <span class="min-w-0 shrink-[4] truncate">{renderPart(matched.after, afterOffset)}</span>}
-            {matched.tail && <bdi class="app-file-name-tail">{renderPart(matched.tail, tailOffset)}</bdi>}
+          <span {...attrs} class="app-file-name flex overflow-hidden">
+            {matched.before && <span class="min-w-0 shrink-[2] truncate">{renderPart(matched.before, 0)}</span>}
+            <span class="max-w-[55%] min-w-0 shrink-0 truncate">{renderPart(matched.match, matchOffset)}</span>
+            {matched.after && <span class="min-w-0 shrink truncate">{renderPart(matched.after, afterOffset)}</span>}
+            {matched.tail && <bdi class="app-file-name-tail max-w-[45%]">{renderPart(matched.tail, tailOffset)}</bdi>}
           </span>
         )
       }
 
       const { start, end } = parts.value
       if (!start || !end)
-        return <span {...attrs} class="block max-w-full min-w-0 truncate">{renderPart(props.name, 0)}</span>
+        return <span {...attrs} class="app-file-name block truncate">{renderPart(props.name, 0)}</span>
 
       return (
-        <span {...attrs} class="flex max-w-full min-w-0">
+        <span {...attrs} class="app-file-name flex overflow-hidden">
           <span class="min-w-0 truncate">{renderPart(start, 0)}</span>
           <bdi class="app-file-name-tail">{renderPart(end, start.length)}</bdi>
         </span>

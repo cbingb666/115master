@@ -39,11 +39,6 @@
   tab-size: 4;
 }
 
-@utility app-file-name-tail {
-  max-inline-size: 100%;
-  @apply shrink-0 truncate;
-}
-
 @utility app-file-name-join {
   &::before {
     /* Keep adjacent filename parts together without adding to the name. */
@@ -228,6 +223,19 @@
 }
 
 @layer components {
+  .app-file-name {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .app-file-name-tail {
+    max-inline-size: 100%;
+    flex-shrink: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .app-sider-shortcut-icon {
     opacity: 0;
   }

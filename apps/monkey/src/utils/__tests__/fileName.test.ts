@@ -199,16 +199,42 @@ describe('getFileNameWrapParts', () => {
     for (const part of text)
       expect(name.slice(part.start, part.start + part.text.length)).toBe(part.text)
   })
+
+  it('多点号后紧跟非 BMP 代理对字符时仍产出语义断行点', () => {
+    const name = 'Series.𝐀𝐁𝐂.1080p.mkv'
+    const parts = getFileNameWrapParts(name)
+    expect(parts).toContainEqual({ kind: 'break', offset: name.indexOf('𝐀𝐁𝐂') })
+    expect(parts).toContainEqual({ kind: 'break', offset: name.indexOf('1080p') })
+    const text = parts.filter(part => 'text' in part)
+    expect(text.map(part => part.text).join('')).toBe(name)
+    for (const part of text)
+      expect(name.slice(part.start, part.start + part.text.length)).toBe(part.text)
+  })
 })
 
 describe('formatFileNameSummary & formatFileNameListSummary', () => {
+  const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  const countGraphemes = (text: string) => Array.from(graphemeSegmenter.segment(text)).length
+
   it('短文件名原样返回，超长文件名保留首尾并受限于字素上限', () => {
     expect(formatFileNameSummary('short.mp4', 30)).toBe('short.mp4')
     const longName = 'Super_Long_Movie_Title_2026_1080p_BluRay_x265_60fps.mp4'
     const summary = formatFileNameSummary(longName, 30)
-    expect(summary.length).toBeLessThanOrEqual(30)
+    expect(countGraphemes(summary)).toBeLessThanOrEqual(30)
     expect(summary).toContain('…')
     expect(summary.endsWith('60fps.mp4')).toBe(true)
+  })
+
+  it('在任意小字素上限下严格满足字素长度不超过 maxGraphemes', () => {
+    for (const name of ['abcdef.mp4', 'ab.mp4', '👨‍👩‍👧‍👦🎉🎊🎈.mp4']) {
+      for (const limit of [1, 2, 3, 4, 5, 10, 30]) {
+        const result = formatFileNameSummary(name, limit)
+        expect(countGraphemes(result)).toBeLessThanOrEqual(limit)
+      }
+    }
+    expect(formatFileNameSummary('', 1)).toBe('')
+    expect(formatFileNameSummary('abcdef.mp4', 1)).toBe('…')
+    expect(formatFileNameSummary('abcdef.mp4', 2)).toBe('a…')
   })
 
   it('批量文件名摘要最多展示前 maxItems 个并追加总数提示', () => {

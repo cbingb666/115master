@@ -16,6 +16,7 @@ const SLASH_BREAK_PATTERN = /[/\\](?=[^\s/\\])/gu
 const WORD_CHARS_ONLY = /^[\p{L}\p{M}\p{N}]+$/u
 const VERSION_PREFIX = /(?:^|[^\p{L}\p{N}])v\d+$/iu
 const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u
+const MAX_CONSECUTIVE_DASH_JOINS = 2
 
 export type FileNameWrapPart
   = | { kind: 'text', text: string, start: number }
@@ -64,7 +65,6 @@ export function getFileNameWrapParts(name: string, { directory = false } = {}): 
   const ext = name.slice(extStart)
   const marks = new Map<number, 'break' | 'join'>()
 
-  /** Preserve identifier dashes (ABP-178, YYYY-MM-DD), capping chains to 2 joins so 4+ dash chains wrap cleanly. */
   let prevDashEnd = -1
   let consecutiveDashes = 0
   for (const match of stem.matchAll(DASH_JOIN_PATTERN)) {
@@ -75,7 +75,7 @@ export function getFileNameWrapParts(name: string, { directory = false } = {}): 
       consecutiveDashes = 1
 
     prevDashEnd = end
-    if (consecutiveDashes <= 2 && end > 0 && end < stem.length)
+    if (consecutiveDashes <= MAX_CONSECUTIVE_DASH_JOINS && end > 0 && end < stem.length)
       marks.set(end, 'join')
   }
 
@@ -105,7 +105,8 @@ export function getFileNameWrapParts(name: string, { directory = false } = {}): 
     for (let i = basenameStart + 1; i < stem.length - 1; i++) {
       if (stem[i] !== '.')
         continue
-      if (!LETTER_OR_NUMBER.test(stem[i + 1]))
+      const nextCodePoint = stem.codePointAt(i + 1)
+      if (nextCodePoint === undefined || !LETTER_OR_NUMBER.test(String.fromCodePoint(nextCodePoint)))
         continue
       const beforeDot = stem.slice(basenameStart, i)
       if (VERSION_PREFIX.test(beforeDot))
@@ -220,17 +221,20 @@ export function formatFileNameSummary(name: string, maxGraphemes = 30): string {
   if (allSegments.length <= maxGraphemes)
     return name
 
+  if (maxGraphemes === 2)
+    return `${allSegments[0]}…`
+
+  const budget = maxGraphemes - 1
   const { start, end } = splitFileName(name)
   if (!start || !end) {
-    const headCount = Math.max(1, Math.ceil((maxGraphemes - 1) * 0.65))
-    const tailCount = Math.max(1, maxGraphemes - 1 - headCount)
+    const tailCount = Math.max(1, budget - Math.ceil(budget * 0.65))
+    const headCount = budget - tailCount
     return `${allSegments.slice(0, headCount).join('')}…${allSegments.slice(-tailCount).join('')}`
   }
 
   const endSegments = Array.from(graphemes.segment(end), part => part.segment)
-  const maxTailGraphemes = Math.max(4, Math.floor((maxGraphemes - 1) * 0.45))
-  const tailCount = Math.min(endSegments.length, maxTailGraphemes)
-  const headCount = Math.max(1, maxGraphemes - 1 - tailCount)
+  const tailCount = Math.min(endSegments.length, Math.max(1, Math.floor(budget * 0.45)), budget - 1)
+  const headCount = budget - tailCount
   return `${allSegments.slice(0, headCount).join('')}…${endSegments.slice(-tailCount).join('')}`
 }
 

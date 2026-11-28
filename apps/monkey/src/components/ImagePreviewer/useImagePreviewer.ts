@@ -184,13 +184,19 @@ export function useImagePreviewer(options: {
         if (filename.dataset.appImageNameBound !== 'true') {
           filename.dataset.appImageNameBound = 'true'
           filename.addEventListener('click', () => {
+            const isTruncated = [filename, ...filename.children].some(el => el.scrollWidth > el.clientWidth)
+            if (!nameExpanded && !isTruncated)
+              return
             nameExpanded = !nameExpanded
             filename.dataset.expanded = nameExpanded ? 'true' : 'false'
             filename.setAttribute('aria-expanded', String(nameExpanded))
           }, { signal: session.signal })
         }
         const name = item?.n ?? ''
-        renderFileNameToElement(filename, name, { startClass: 'app-image-name-start' })
+        if (filename.dataset.name !== name) {
+          filename.dataset.name = name
+          renderFileNameToElement(filename, name, { startClass: 'app-image-name-start' })
+        }
         filename.dataset.expanded = nameExpanded ? 'true' : 'false'
         filename.setAttribute('aria-expanded', String(nameExpanded))
       }
