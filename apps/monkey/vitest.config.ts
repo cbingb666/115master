@@ -4,8 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import svgLoader from 'vite-svg-loader'
 import { defineConfig } from 'vitest/config'
-import { inlineConstEnums } from './plugins/constEnums'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
+import { inlineConstEnums } from './plugins/constEnums.ts'
+import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
 const require = createRequire(import.meta.url)
 const mp4Entry = resolve(dirname(require.resolve('xgplayer-mp4/package.json')), 'es/index.js')
@@ -14,9 +14,9 @@ const mp4LoaderEntry = resolve(dirname(createRequire(mp4Entry).resolve('xgplayer
 export default defineConfig({
   resolve: {
     alias: [
-      { find: '@', replacement: resolve(__dirname, 'src') },
-      { find: /^\$$/, replacement: resolve(__dirname, 'testing/userscript.ts') },
-      { find: /^vite-plugin-monkey\/dist\/client$/, replacement: resolve(__dirname, 'testing/userscript.ts') },
+      { find: '@', replacement: resolve(import.meta.dirname, 'src') },
+      { find: /^\$$/, replacement: resolve(import.meta.dirname, 'testing/userscript.ts') },
+      { find: /^vite-plugin-monkey\/dist\/client$/, replacement: resolve(import.meta.dirname, 'testing/userscript.ts') },
     ],
   },
   optimizeDeps: {

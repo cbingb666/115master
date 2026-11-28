@@ -1,6 +1,7 @@
 {
   "extends": "@115master/tsconfig/node.json",
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
   },
   "include": [

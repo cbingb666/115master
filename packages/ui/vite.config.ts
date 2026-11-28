@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig, normalizePath } from 'vite'
 
-const root = resolve(__dirname, 'src')
+const root = resolve(import.meta.dirname, 'src')
 const directories = ['styles', 'components'] as const
 
 function styles(): Plugin {

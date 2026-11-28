@@ -5,11 +5,11 @@ import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defaultClientConditions, defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
-import { inlineConstEnums } from './plugins/constEnums'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
+import { inlineConstEnums } from './plugins/constEnums.ts'
+import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
-const mock = resolve(__dirname, 'dev/mock')
-const libmedia = resolve(__dirname, 'node_modules/@cbingb666/libmedia')
+const mock = resolve(import.meta.dirname, 'dev/mock')
+const libmedia = resolve(import.meta.dirname, 'node_modules/@cbingb666/libmedia')
 const avPlayerEntry = resolve(libmedia, 'avplayer.js')
 const wasm = resolve(libmedia, 'wasm')
 const libmediaBaseUrl = '/mock-libmedia'
@@ -17,7 +17,7 @@ const libmediaBaseUrl = '/mock-libmedia'
 export default defineConfig({
   root: mock,
   publicDir: resolve(mock, 'public'),
-  cacheDir: resolve(__dirname, 'node_modules/.vite-mock'),
+  cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-mock'),
   define: { 'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl) },
   resolve: {
     conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
@@ -30,7 +30,7 @@ export default defineConfig({
       { find: /^@115master\/subtitle-source$/, replacement: resolve(mock, 'subtitle-source.ts') },
       { find: /^\$$/, replacement: resolve(mock, 'userscript.ts') },
       { find: /^vite-plugin-monkey\/dist\/client$/, replacement: resolve(mock, 'userscript.ts') },
-      { find: '@', replacement: resolve(__dirname, 'src') },
+      { find: '@', replacement: resolve(import.meta.dirname, 'src') },
     ],
   },
   optimizeDeps: { exclude: ['@libmedia/avplayer'] },
@@ -38,7 +38,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5261,
     strictPort: true,
-    fs: { allow: [resolve(__dirname, '../..')] },
+    fs: { allow: [resolve(import.meta.dirname, '../..')] },
     headers: {
       'Content-Security-Policy': [
         'default-src \'self\' blob: data:',

@@ -7,15 +7,15 @@ import { defaultClientConditions, defineConfig } from 'vite'
 import mkcert from 'vite-plugin-mkcert'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
-import PKG from './package.json'
-import { inlineConstEnums } from './plugins/constEnums'
-import { devConfig } from './plugins/dev'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata'
+import PKG from './package.json' with { type: 'json' }
+import { inlineConstEnums } from './plugins/constEnums.ts'
+import { devConfig } from './plugins/dev.ts'
+import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
 
-const logoSvg = `data:image/svg+xml;base64,${readFileSync(resolve(__dirname, 'src/assets/logo.svg')).toString('base64')}`
+const logoSvg = `data:image/svg+xml;base64,${readFileSync(resolve(import.meta.dirname, 'src/assets/logo.svg')).toString('base64')}`
 const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
 const _cdn = cdn.jsdelivrFastly
@@ -27,7 +27,7 @@ export default defineConfig({
   resolve: {
     conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(import.meta.dirname, 'src'),
     },
   },
   build: {
