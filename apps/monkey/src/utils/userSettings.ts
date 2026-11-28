@@ -51,6 +51,28 @@ const SYNCED_STORAGE_KEYS = [
   'showPlayerMovieInfo',
 ] as const
 
+function getSafeStorage(): Storage | undefined {
+  if (typeof window === 'undefined')
+    return undefined
+
+  try {
+    const storage = window.localStorage
+    if (
+      storage
+      && typeof storage.getItem === 'function'
+      && typeof storage.setItem === 'function'
+      && typeof storage.removeItem === 'function'
+    ) {
+      return storage
+    }
+  }
+  catch {
+    return undefined
+  }
+
+  return undefined
+}
+
 /** 本地设置由站点共享，只接收已知字段的有效值。 */
 function normalizeSettings(value: unknown): Settings {
   const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [], player: normalizePlayerPreferences() }
@@ -147,14 +169,17 @@ export class UserSettings {
   }
 
   private readonly handleStorage = (event: StorageEvent) => {
+    const storage = getSafeStorage()
+    if (!storage)
+      return
     if (event.key !== null && event.key !== STORAGE_KEY)
       return
-    if (event.storageArea && event.storageArea !== localStorage)
+    if (event.storageArea && event.storageArea !== storage)
       return
 
     let parsed: unknown
     try {
-      const latest = localStorage.getItem(STORAGE_KEY)
+      const latest = storage.getItem(STORAGE_KEY)
       parsed = latest === null ? undefined : JSON.parse(latest)
     }
     catch (error) {
@@ -208,9 +233,9 @@ export class UserSettings {
     return proxy
   }
 
-  private read(): unknown {
+  private read(storage: Storage): unknown {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
+      const raw = storage.getItem(STORAGE_KEY)
       return raw === null ? undefined : JSON.parse(raw)
     }
     catch (error) {
@@ -219,17 +244,22 @@ export class UserSettings {
   }
 
   private load(): Settings {
-    const stored = this.read()
+    const storage = getSafeStorage()
+    if (!storage)
+      return normalizeSettings(undefined)
+
+    const stored = this.read(storage)
     const settings = normalizeSettings(stored)
+
     try {
-      const legacy = localStorage.getItem(LEGACY_PLAYER_KEY)
+      const legacy = storage.getItem(LEGACY_PLAYER_KEY)
       if (legacy !== null) {
         const hasPlayer = typeof stored === 'object' && stored !== null && 'player' in stored
         if (!hasPlayer)
           settings.player = normalizePlayerPreferences(JSON.parse(legacy))
         // 成功写入统一设置后才能清理旧数据；失败时保留供下次重试。
         if (this.save(settings))
-          localStorage.removeItem(LEGACY_PLAYER_KEY)
+          storage.removeItem(LEGACY_PLAYER_KEY)
       }
     }
     catch (error) {
@@ -239,17 +269,21 @@ export class UserSettings {
   }
 
   private save(settings: Settings, keys?: (keyof Settings)[]) {
+    const storage = getSafeStorage()
+    if (!storage)
+      return false
+
     try {
       let next = settings
       if (keys) {
-        const stored = this.read()
+        const stored = this.read(storage)
         const latest = typeof stored === 'object' && stored !== null
           ? normalizeSettings({ ...settings, ...stored })
           : settings
         // 各页面只写本次变更，保留其他标签页刚保存的偏好分组。
         next = { ...latest, ...pick(settings, keys) }
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      storage.setItem(STORAGE_KEY, JSON.stringify(next))
       return true
     }
     catch (error) {

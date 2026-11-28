@@ -106,6 +106,26 @@ describe('user settings storage', () => {
     expect(mocks.warn).toHaveBeenCalled()
   })
 
+  it('falls back to defaults silently when window.localStorage is unavailable', () => {
+    vi.stubGlobal('localStorage', undefined)
+    try {
+      const listener = vi.fn()
+      const settings = new UserSettings()
+      settings.watch('theme', listener)
+
+      expect(settings.value).toEqual(defaults)
+      settings.value.theme = 'dark'
+
+      expect(settings.value.theme).toBe('dark')
+      expect(listener).toHaveBeenCalledWith('system', 'dark')
+      expect(mocks.warn).not.toHaveBeenCalled()
+      settings.destroy()
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('notifies listeners even when a local write fails, without writing to the userscript manager', () => {
     const settings = new UserSettings()
     const listener = vi.fn()
