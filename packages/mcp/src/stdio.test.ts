@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
+// eslint-disable-next-line no-restricted-imports -- 真实 CLI 子进程集成测试需短暂等待请求进入队列。
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { isPrivateIpv4 } from '@115master/shared/mcpBridge'
@@ -10,7 +11,8 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, it } from 'vitest'
 import { RequestControl } from './runtime/requestControl.ts'
 
-it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the built CLI', async (mode) => {
+// eslint-disable-next-line no-restricted-syntax -- 真实 CLI 子进程启停集成测试需要额外超时余量。
+it.concurrent.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the built CLI', async (mode) => {
   const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-stdio-'))
   const cli = process.env.MCP_TEST_CLI || fileURLToPath(new URL('../dist/cli.js', import.meta.url))
   const transport = new StdioClientTransport({ cwd: dirname(cli), command: process.execPath, args: [cli, '--data-dir', dataDir, '--read-only'], stderr: 'pipe' })
@@ -62,7 +64,8 @@ it.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio from the bu
   }
 }, 15000)
 
-it('exposes password-free write tools and tracks local confirmation over stdio', async () => {
+// eslint-disable-next-line no-restricted-syntax -- 真实 CLI 子进程启停集成测试需要额外超时余量。
+it.concurrent('exposes password-free write tools and tracks local confirmation over stdio', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-protected-'))
   const cli = process.env.MCP_TEST_CLI || fileURLToPath(new URL('../dist/cli.js', import.meta.url))
   const client = new Client({ name: 'fixture-client', version: '1.0.0' })
@@ -98,17 +101,19 @@ it('exposes password-free write tools and tracks local confirmation over stdio',
   }
 }, 15000)
 
-it('returns structured cooldown errors and cancels queued calls over SDK stdio without late requests', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-sdk-control-'))
+// eslint-disable-next-line no-restricted-syntax -- 真实 CLI 子进程启停集成测试需要额外超时余量。
+it.concurrent('cancels queued calls over SDK stdio without late requests', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-sdk-cancel-'))
   const cli = process.env.MCP_TEST_CLI || fileURLToPath(new URL('../dist/cli.js', import.meta.url))
   const fixture = join(dataDir, 'fetch-fixture.mjs')
   const calls = join(dataDir, 'fetch-calls.txt')
   await writeFile(calls, '')
   // All child-process fetches are isolated from the network, even if cancellation regresses.
   await writeFile(fixture, `import { appendFile } from 'node:fs/promises'; globalThis.fetch = async () => { await appendFile(${JSON.stringify(calls)}, '1'); return Response.json({ state: true, data: [], count: 0, offset: 0 }); };`)
+  // eslint-disable-next-line no-restricted-syntax -- 与独立 CLI 子进程共享真实时钟状态文件。
   const control = new RequestControl(dataDir)
   const permit = await control.acquire({ lane: 'business', write: false })
-  const client = new Client({ name: 'fixture-control', version: '1.0.0' })
+  const client = new Client({ name: 'fixture-cancel', version: '1.0.0' })
   const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', fixture, cli, '--data-dir', dataDir], stderr: 'pipe' })
   try {
     await client.connect(transport)
@@ -118,21 +123,41 @@ it('returns structured cooldown errors and cancels queued calls over SDK stdio w
     controller.abort()
     expect(await cancelled).toBeInstanceOf(Error)
     await permit.complete({ kind: 'success' })
-    await setTimeout(1800)
-    expect(await readFile(calls, 'utf8')).toBe('')
 
     const successful = await client.callTool({ name: 'files_list', arguments: { cid: '0' } })
     expect(successful.isError).not.toBe(true)
     expect(successful.structuredContent).toMatchObject({ result: { state: true }, pagination: { mode: 'offset' } })
-    const blocked = await control.acquire({ lane: 'business', write: false })
-    await blocked.complete({ kind: 'rate', statusCode: 429 })
-    const rejected = await client.callTool({ name: 'folders_create', arguments: { pid: '0', cname: 'fixture-folder' } })
-    expect(rejected).toMatchObject({ isError: true, structuredContent: { error: { code: 'RATE_LIMITED', action: 'wait', requestSent: false, retryAfterSeconds: expect.any(Number), resumeAt: expect.any(String) } } })
-    expect((await client.callTool({ name: 'request_status', arguments: {} })).structuredContent).toMatchObject({ result: { business: { phase: 'rate', active: 0 } } })
     expect(await readFile(calls, 'utf8')).toBe('1')
   }
   finally {
     await permit.complete()
+    await client.close()
+    await rm(dataDir, { recursive: true, force: true })
+  }
+}, 15000)
+
+// eslint-disable-next-line no-restricted-syntax -- 真实 CLI 子进程启停集成测试需要额外超时余量。
+it.concurrent('returns structured cooldown errors over SDK stdio without sending requests', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), '115-mcp-sdk-cooldown-'))
+  const cli = process.env.MCP_TEST_CLI || fileURLToPath(new URL('../dist/cli.js', import.meta.url))
+  const fixture = join(dataDir, 'fetch-fixture.mjs')
+  const calls = join(dataDir, 'fetch-calls.txt')
+  await writeFile(calls, '')
+  await writeFile(fixture, `import { appendFile } from 'node:fs/promises'; globalThis.fetch = async () => { await appendFile(${JSON.stringify(calls)}, '1'); return Response.json({ state: true, data: [], count: 0, offset: 0 }); };`)
+  // eslint-disable-next-line no-restricted-syntax -- 与独立 CLI 子进程共享真实时钟状态文件。
+  const control = new RequestControl(dataDir)
+  const blocked = await control.acquire({ lane: 'business', write: false })
+  await blocked.complete({ kind: 'rate', statusCode: 429 })
+  const client = new Client({ name: 'fixture-cooldown', version: '1.0.0' })
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', fixture, cli, '--data-dir', dataDir], stderr: 'pipe' })
+  try {
+    await client.connect(transport)
+    const rejected = await client.callTool({ name: 'folders_create', arguments: { pid: '0', cname: 'fixture-folder' } })
+    expect(rejected).toMatchObject({ isError: true, structuredContent: { error: { code: 'RATE_LIMITED', action: 'wait', requestSent: false, retryAfterSeconds: expect.any(Number), resumeAt: expect.any(String) } } })
+    expect((await client.callTool({ name: 'request_status', arguments: {} })).structuredContent).toMatchObject({ result: { business: { phase: 'rate', active: 0 } } })
+    expect(await readFile(calls, 'utf8')).toBe('')
+  }
+  finally {
     await client.close()
     await rm(dataDir, { recursive: true, force: true })
   }

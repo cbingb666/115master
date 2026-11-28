@@ -4,6 +4,7 @@ import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+// eslint-disable-next-line no-restricted-imports -- 跨进程锁持有与实时队列测试需要真实墙钟等待。
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -56,6 +57,7 @@ describe('request control', () => {
   })
 
   it('blocks queued writes immediately on cooldown and observes cancellation and queue deadlines', async () => {
+    // eslint-disable-next-line no-restricted-syntax -- 该用例直接验证 RequestControl 默认真实时钟下的并发排队与取消。
     const realtime = new RequestControl(dir)
     const active = await realtime.acquire(read)
     const cancelled = new AbortController()
@@ -205,6 +207,7 @@ describe('request control', () => {
       const exit = once(second, 'exit')
       second.send('rate')
       await expect(exit).resolves.toEqual([0, null])
+      // eslint-disable-next-line no-restricted-syntax -- 跨进程子进程使用真实时钟写入冷却状态，此处以默认时钟回读校验。
       const afterExit = new RequestControl(dir)
       expect((await afterExit.status()).business).toMatchObject({ active: 0, phase: 'rate', rateStrikes: 1 })
       await expect(afterExit.acquire(read)).rejects.toMatchObject({ code: 'RATE_LIMITED', requestSent: false })

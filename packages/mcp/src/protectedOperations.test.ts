@@ -1,9 +1,10 @@
+import type { Session } from './session.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LocalServer } from './localServer.ts'
-import { Session } from './session.ts'
+import { createTestSession } from './testing/clock.ts'
 
 const localFetch = globalThis.fetch
 let directory: string
@@ -13,7 +14,7 @@ let base: string
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), '115-protected-test-'))
-  session = new Session(directory)
+  session = createTestSession(directory)
   server = new LocalServer(session)
   base = await server.start()
 })
@@ -73,7 +74,7 @@ it.each(['cancel', 'expire', 'logout', 'clear'] as const)('does not execute a re
     vi.spyOn(Date, 'now').mockReturnValue(now + 301_000)
   }
   if (reason === 'logout')
-    await new Session(directory).logout()
+    await createTestSession(directory).logout()
   if (reason === 'clear')
     server.clear()
   const response = await post('submit', token, { password: '123456' })

@@ -4,14 +4,14 @@ import { join } from 'node:path'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createDownloadResource, prepareDownload } from './downloadSource.ts'
-import { Session } from './session.ts'
+import { createTestSession } from './testing/clock.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), '115-download-source-test-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const session = new Session(root)
+  const session = createTestSession(root)
   vi.spyOn(session, 'reload').mockResolvedValue(undefined)
   vi.spyOn(session.drive.video, 'getFileDownloadUrl').mockResolvedValue({ file_id: '123', url: { url: 'https://dl.115cdn.net/file' } })
   vi.spyOn(session.drive.file, 'getFileInfo').mockResolvedValue({ state: true, code: 0, message: '', data: {

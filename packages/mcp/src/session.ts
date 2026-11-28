@@ -1,3 +1,4 @@
+import type { RequestClock } from './runtime/requestControl.ts'
 import type { SessionFormat, SessionStore } from './runtime/sessionStore.ts'
 import { Crypto115, Drive115 } from '@115master/drive115'
 import { CookieJar } from 'tough-cookie'
@@ -38,9 +39,9 @@ export class Session {
   drive: Drive115
   private readonly queue = new SerialQueue()
 
-  constructor(readonly dataDir: string, format: SessionFormat = 'plain') {
+  constructor(readonly dataDir: string, format: SessionFormat = 'plain', clock?: RequestClock) {
     this.store = createSessionStore(dataDir, format)
-    this.control = new RequestControl(dataDir)
+    this.control = new RequestControl(dataDir, clock)
     this.drive = createDrive(this.jar, undefined, this.control).drive
   }
 

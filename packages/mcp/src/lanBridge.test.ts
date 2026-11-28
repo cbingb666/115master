@@ -1,3 +1,4 @@
+import type { Session } from './session.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { networkInterfaces, tmpdir } from 'node:os'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { openBridgeMessage, sealBridgeMessage } from '@115master/shared/mcpBridge'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LanBridgeServer, parseBridgeOptions } from './lanBridge.ts'
-import { Session } from './session.ts'
+import { createTestSession } from './testing/clock.ts'
 
 vi.mock('node:os', async importOriginal => ({
   ...await importOriginal<typeof import('node:os')>(),
@@ -25,7 +26,7 @@ let server: LanBridgeServer
 beforeEach(async () => {
   vi.mocked(networkInterfaces).mockReturnValue({})
   directory = await mkdtemp(join(tmpdir(), '115-lan-bridge-test-'))
-  session = new Session(directory)
+  session = createTestSession(directory)
   // Only the internal transport binds loopback in tests; public configuration rejects it.
   server = new LanBridgeServer(session, { host: '127.0.0.1', port: 0 })
 })
@@ -112,7 +113,7 @@ it('verifies encrypted credentials, authenticates its receipt and closes the LAN
 it('rejects an existing pairing after another process logs out of an empty session', async () => {
   mockUpstream()
   const pair = await pairing()
-  await new Session(directory).logout()
+  await createTestSession(directory).logout()
 
   expect((await pair.post()).status).toBe(400)
   expect(server.hasCompletedLogin()).toBe(false)

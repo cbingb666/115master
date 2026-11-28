@@ -49,6 +49,7 @@ jobs:
       - run: pnpm exec eslint .github README.md package.json turbo.json
       - run: node --test .github/scripts/*.test.mjs
       - run: node .github/scripts/check-export-boundaries.mjs
+      - run: node .github/scripts/check-test-timing-boundaries.mjs
 
   type-check:
     name: Type Check

@@ -8,7 +8,7 @@ import { Core } from '@115master/drive115'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { success } from './results.ts'
 import { RequestControlError } from './runtime/requestControl.ts'
-import { Session } from './session.ts'
+import { createTestSession } from './testing/clock.ts'
 import { Uploads } from './uploads.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -18,7 +18,7 @@ async function setup() {
   onTestFinished(() => rm(directory, { recursive: true, force: true }))
   const root = join(directory, 'allowed')
   await mkdir(root)
-  const session = new Session(join(directory, 'state'))
+  const session = createTestSession(join(directory, 'state'))
   return { root, session, uploads: new Uploads(session, [root]) }
 }
 

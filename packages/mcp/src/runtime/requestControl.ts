@@ -31,7 +31,7 @@ export function runWithBusinessRevision<T>(revision: number, fn: () => T): T {
   return businessRevisionContext.run(revision, fn)
 }
 
-interface RequestClock {
+export interface RequestClock {
   now: () => number
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>
 }

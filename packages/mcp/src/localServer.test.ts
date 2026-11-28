@@ -1,3 +1,4 @@
+import type { Session } from './session.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocalServer } from './localServer.ts'
-import { Session } from './session.ts'
+import { createTestSession } from './testing/clock.ts'
 
 const localFetch = globalThis.fetch
 const profile = { state: true, data: { uid: 123456 } }
@@ -44,7 +45,7 @@ describe('local companion', () => {
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), '115-companion-test-'))
-    session = new Session(directory)
+    session = createTestSession(directory)
     server = new LocalServer(session)
     base = await server.start()
   })
@@ -143,7 +144,7 @@ describe('local companion', () => {
   it.each([
     { title: 'commits verification cookies without signing in again', loggedOut: false },
     { title: 'rejects verification if another instance cleared the saved session', loggedOut: true },
-  ])('$title', { timeout: 12_000 }, async ({ loggedOut }) => {
+  ])('$title', async ({ loggedOut }) => {
     const stored = new CookieJar()
     await stored.setCookie('UID=fake-saved-user; Domain=115.com; Secure; HttpOnly; Path=/', 'https://115.com')
     await session.store.save(stored)
@@ -186,7 +187,7 @@ describe('local companion', () => {
     expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('UID=fake-saved-user')
 
     if (loggedOut)
-      await new Session(directory).logout()
+      await createTestSession(directory).logout()
     const verification = await post(base, '/auth/verifyCaptcha', { code: '1234', sign: 'fake-captcha-sign' }, headers)
     expect(verification.status).toBe(loggedOut ? 400 : 200)
     if (!loggedOut) {
@@ -199,7 +200,7 @@ describe('local companion', () => {
     expect(server.hasCompletedLogin()).toBe(!loggedOut)
   })
 
-  it.each(['same', 'other'] as const)('rejects a login whose verification finishes after logout in the %s process', { timeout: 8_000 }, async (process) => {
+  it.each(['same', 'other'] as const)('rejects a login whose verification finishes after logout in the %s process', async (process) => {
     let finishVerification!: (response: Response) => void
     const verification = new Promise<Response>((resolve) => {
       finishVerification = resolve
@@ -214,7 +215,7 @@ describe('local companion', () => {
       await session.logout()
     }
     else {
-      await new Session(directory).logout()
+      await createTestSession(directory).logout()
     }
     finishVerification(Response.json(profile))
 
@@ -223,7 +224,7 @@ describe('local companion', () => {
     expect(await (await session.store.load()).getCookieString('https://my.115.com')).toBe('')
   })
 
-  it('does not persist a QR result after the browser cancels finalization', { timeout: 8_000 }, async () => {
+  it('does not persist a QR result after the browser cancels finalization', async () => {
     let finishVerification!: (response: Response) => void
     const verification = new Promise<Response>((resolve) => {
       finishVerification = resolve
@@ -252,13 +253,13 @@ describe('local companion', () => {
     const upstream = mockUpstream(request => new URL(request.url).hostname === 'passportapi.115.com' ? qrLoginResponse() : Response.json(profile))
     if (method === 'page') {
       const { cookie } = await startPage()
-      await new Session(directory).logout()
+      await createTestSession(directory).logout()
       expect((await post(base, '/auth/loginQrcode', 'fake-qr-id', { cookie, origin: base })).status).toBe(400)
     }
     else {
       const { url } = await server.login('bridge')
       const token = new URLSearchParams(new URL(url).hash.split('?')[1]).get('token')
-      await new Session(directory).logout()
+      await createTestSession(directory).logout()
       expect((await post(base, '/bridge', { cookies: [
         { name: 'UID', value: 'fake-user', domain: '.115.com', path: '/' },
         { name: 'CID', value: 'fake-client', domain: '.115.com', path: '/' },

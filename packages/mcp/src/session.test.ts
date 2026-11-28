@@ -3,15 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, expect, it, vi } from 'vitest'
-import { Session } from './session.ts'
+import { createTestSession, createVirtualClock } from './testing/clock.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
 it('reloads and verifies a session saved by another instance, including a host-only cookie', async () => {
   const directory = await mkdtemp(join(tmpdir(), '115-session-status-'))
   try {
-    const session = new Session(directory)
-    const writer = new Session(directory)
+    const clock = createVirtualClock()
+    const session = createTestSession(directory, 'plain', clock)
+    const writer = createTestSession(directory, 'plain', clock)
     const jar = new CookieJar()
     await jar.setCookie('UID=fake-local-user; Secure; HttpOnly; Path=/', 'https://my.115.com')
     await writer.store.save(jar)
@@ -37,7 +38,8 @@ it('reloads and verifies a session saved by another instance, including a host-o
 it('defers online status during shared cooldown and keeps it across logout and reload', async () => {
   const directory = await mkdtemp(join(tmpdir(), '115-session-cooldown-'))
   try {
-    const session = new Session(directory)
+    const clock = createVirtualClock()
+    const session = createTestSession(directory, 'plain', clock)
     const jar = new CookieJar()
     await jar.setCookie('UID=fixture-user; Secure; Path=/', 'https://my.115.com')
     await session.store.save(jar)
@@ -45,7 +47,7 @@ it('defers online status during shared cooldown and keeps it across logout and r
     await permit.complete({ kind: 'rate', statusCode: 429 })
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const other = new Session(directory)
+    const other = createTestSession(directory, 'plain', clock)
     await expect(other.status()).resolves.toMatchObject({ authenticated: null, verification: 'deferred', requestControl: { business: { phase: 'rate' } } })
     await other.logout()
     await session.reload()

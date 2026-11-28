@@ -50,8 +50,9 @@ pnpm storybook:ui                   # UI Foundation，6006
 | --- | --- | --- |
 | 模块使用显式导出或命名空间导出 | 共享 ESLint `no-restricted-syntax` | `node .github/scripts/check-export-boundaries.mjs`；覆盖 `874d8f56`、`60ff3a32` 修正或引入的星号导出 |
 | 生产源码中的纯类型使用 `export type` 导出 | 共享 ESLint `ts/consistent-type-exports`，通过项目类型解析识别类型 | 同一导出约束命令；覆盖 `0f4c2970d`、`f357dbbf7` 引入、`fb7bc9d8` 修复的错误 |
+| 单元测试禁止真实长等待与放大超时（> 5000ms），`packages/mcp` 测试统一注入虚拟时钟 | 共享 ESLint `no-restricted-imports` 与 `no-restricted-syntax`（`115master/test-timing-guards`、`115master/mcp-test-virtual-clock`），配套 [clock.ts](packages/mcp/src/testing/clock.ts) | `node .github/scripts/check-test-timing-boundaries.mjs`；覆盖 `packages/mcp` 单测被动触发真实节流等待并用大 timeout 兜底的历史问题 |
 
-导出约束回归由 CI Lint 执行，本地使用表中的同一命令。
+导出与测试时序约束回归均由 CI Lint 执行，本地使用表中的对应命令。
 
 ## Git
 

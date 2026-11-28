@@ -115,7 +115,7 @@ afterEach(() => {
   setMotionPreference('system')
 })
 
-describe('captcha dialog', { timeout: 30_000 }, () => {
+describe('captcha dialog', () => {
   it('动画库尚未就绪时可以完成验证码', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()

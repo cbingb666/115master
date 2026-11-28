@@ -1,11 +1,11 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout } from 'node:timers/promises'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTestControl } from '../testing/clock.ts'
 import { NodeRequest, runWithSignal } from './nodeRequest.ts'
-import { RequestControl, RequestControlError } from './requestControl.ts'
+import { RequestControlError } from './requestControl.ts'
 import { requestPolicy, retryAfter } from './requestPolicy.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -128,7 +128,7 @@ describe('controlled requests', () => {
   async function create() {
     const directory = await mkdtemp(join(tmpdir(), '115master-node-request-'))
     temporary.push(directory)
-    const control = new RequestControl(directory)
+    const control = createTestControl(directory)
     return { control, request: new NodeRequest(new CookieJar(), { control }) }
   }
 
@@ -391,7 +391,7 @@ describe('controlled requests', () => {
     const { control, request } = await create()
     const acquire = control.acquire.bind(control)
     vi.spyOn(control, 'acquire').mockImplementationOnce(async (...args) => {
-      await setTimeout(30)
+      await new Promise(resolve => setTimeout(resolve, 30))
       return acquire(...args)
     })
     const fetch = vi.fn<typeof globalThis.fetch>(async (_, init) => {
