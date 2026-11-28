@@ -1,3 +1,5 @@
+export const TRANSCODE_BATCH_LIMIT = 50
+
 export const QUALITY_NUM_MAP = {
   360: '360P',
   480: '480P',

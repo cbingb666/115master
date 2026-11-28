@@ -65,6 +65,42 @@ it('keeps directory and file IDs as exact decimal strings across GET and batch P
   expect(tool('files_trash')).toMatchObject({ readOnly: false, destructive: true, idempotent: false })
 })
 
+it('queries transcode candidates and submits only the selected acceleration mode and files', async () => {
+  const { request, tool } = setup()
+  const { signal } = new AbortController()
+  const video = { pickcode: 'fixture', sha1: 'a'.repeat(40) }
+
+  request.post.mockResolvedValueOnce(Response.json({ state: 1, count: 51, data: [largeId] }))
+  await expect(tool('video_transcode_candidates').run({ pickcode: video.pickcode }, signal))
+    .resolves
+    .toMatchObject({ state: true, count: 51, data: [largeId] })
+  expect(tool('video_transcode_candidates')).toMatchObject({ readOnly: true })
+  expect(request.post.mock.lastCall).toEqual(['https://webapi.115.com/files/is_transcoded', expect.objectContaining({ data: { pick_code: video.pickcode }, signal })])
+
+  await tool('video_transcode_accelerate').run(video, signal)
+  expect(request.post.mock.lastCall).toEqual(['https://115.com/?ct=play&ac=push', expect.objectContaining({ data: { ...video, op: 'vip_push' }, signal })])
+
+  await tool('video_transcode_accelerate_paid').run(video, signal)
+  expect(request.post.mock.lastCall).toEqual(['https://115.com/?ct=play&ac=push', expect.objectContaining({ data: { ...video, op: 'pay_push' }, signal })])
+  expect(tool('video_transcode_accelerate_paid')).toMatchObject({ readOnly: false, destructive: true, idempotent: false })
+
+  await tool('video_transcode_accelerate_batch').run({ file_ids: [largeId, '123'] }, signal)
+  expect(request.post.mock.lastCall).toEqual(['https://115.com/?ctl=play&ac=batch_push', expect.objectContaining({ data: { file_ids: `${largeId},123` }, signal })])
+  expect(request.post).toHaveBeenCalledTimes(4)
+  expect(request.get).not.toHaveBeenCalled()
+})
+
+it('rejects invalid transcode submissions before sending requests', async () => {
+  const { request, tool } = setup()
+  const batch = tool('video_transcode_accelerate_batch')
+  await expect(batch.run({ file_ids: [] })).rejects.toThrow()
+  await expect(batch.run({ file_ids: [123] })).rejects.toThrow()
+  await expect(batch.run({ file_ids: Array.from({ length: 51 }, (_, index) => String(index + 1)) })).rejects.toThrow()
+  await expect(tool('video_transcode_accelerate').run({ pickcode: 'fixture', sha1: 'invalid' })).rejects.toThrow()
+  await expect(tool('video_transcode_accelerate').run({ pickcode: 'fixture', sha1: 'a'.repeat(40), op: 'pay_push' })).rejects.toThrow()
+  expect(request.post).not.toHaveBeenCalled()
+})
+
 it('rejects invalid search and batch inputs before dispatch', async () => {
   const { request, tool } = setup()
   await expect(tool('files_search').run({ cid: '0', search_value: '' })).rejects.toThrow('Provide search_value')

@@ -110,10 +110,17 @@ export function requestPolicy(url: URL, method: string, options: { media?: boole
   if (hostname === hosts.WEB_API) {
     if (get && webReads.has(pathname))
       return business(false)
+    if (post && pathname === '/files/is_transcoded')
+      return business(false)
     if (post && webWrites.has(pathname))
       return business(true)
     if (post && pathname === '/share/receive')
       return { ...business(true), shareReceive: true }
+  }
+  if (hostname === hosts.NORMAL && post && pathname === '/'
+    && ((searchParams.get('ct') === 'play' && ac === 'push')
+      || (searchParams.get('ctl') === 'play' && ac === 'batch_push'))) {
+    return business(true)
   }
   if (hostname === hosts.APS && get && pathname === '/natsort/files.php')
     return business(false)

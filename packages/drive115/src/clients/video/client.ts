@@ -5,8 +5,8 @@ import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
 import { normalizeResponse } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
-import { QUALITY_CODE_MAP } from './constant.ts'
-import { DownloadResultSchema } from './schema.ts'
+import { QUALITY_CODE_MAP, TRANSCODE_BATCH_LIMIT } from './constant.ts'
+import { DownloadResultSchema, TranscodeBatchFileIdsSchema, TranscodeCandidatesResponseSchema, TranscodeSubmissionResponseSchema } from './schema.ts'
 import { getXUrl } from './url.ts'
 
 /**
@@ -79,6 +79,36 @@ export class VideoApiClient extends BaseApiClient {
         { params, signal },
       ).then(r => r.json()),
     )
+  }
+
+  /** 使用 VIP 权益或枫币提交单个视频的转码加速。 */
+  async accelerateTranscode(params: Req.AccelerateTranscode, signal?: AbortSignal): Promise<Drive115Response<Res.TranscodeSubmission>> {
+    const { op, pickcode, sha1 } = params
+    return this.submitTranscode('/?ct=play&ac=push', { op, pickcode, sha1 }, signal)
+  }
+
+  /** 查询视频所在目录中的未转码候选文件。 */
+  async getTranscodeCandidates(params: Req.GetTranscodeCandidates, signal?: AbortSignal): Promise<Drive115Response<Res.TranscodeCandidates>> {
+    return this.handle(
+      this.fetchRequest.post(
+        new URL('/files/is_transcoded', URL_115.WEB_API).href,
+        { data: { pick_code: params.pick_code }, signal },
+      ).then(response => response.json()),
+      TranscodeCandidatesResponseSchema,
+    )
+  }
+
+  /** 使用 VIP 权益批量提交转码加速。 */
+  async batchAccelerateTranscode(params: Req.BatchAccelerateTranscode, signal?: AbortSignal): Promise<Drive115Response<Res.TranscodeSubmission>> {
+    const fileIds = TranscodeBatchFileIdsSchema.safeParse(params.file_ids)
+    if (!fileIds.success) {
+      throw new Drive115Error(
+        `批量转码加速需要 1 至 ${TRANSCODE_BATCH_LIMIT} 个十进制文件 ID 字符串`,
+        Drive115ErrorCode.Unknown,
+        { cause: fileIds.error },
+      )
+    }
+    return this.submitTranscode('/?ctl=play&ac=batch_push', { file_ids: fileIds.data.join(',') }, signal)
   }
 
   /** 获取 m3u8 根 url */
@@ -175,5 +205,16 @@ export class VideoApiClient extends BaseApiClient {
       this.deps.logger?.warn('第一种获取下载链接失败')
       return await this.webApiFilesDownload(pickcode)
     }
+  }
+
+  private async submitTranscode(path: string, data: Record<string, string>, signal?: AbortSignal): Promise<Drive115Response<Res.TranscodeSubmission>> {
+    const result = await this.handle(
+      this.fetchRequest.post(
+        new URL(path, URL_115.NORMAL).href,
+        { data, signal },
+      ).then(response => response.json()),
+      TranscodeSubmissionResponseSchema,
+    )
+    return result.message || !result.msg ? result : { ...result, message: result.msg }
   }
 }

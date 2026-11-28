@@ -1,4 +1,6 @@
+import type { z } from 'zod'
 import type { ApiResponseBase } from '../../share/base.ts'
+import type { TranscodeCandidatesResponseSchema, TranscodeSubmissionResponseSchema } from './schema.ts'
 
 /** 应用浏览器下载 */
 export type FilesAppChromeDown = ApiResponseBase<{
@@ -80,3 +82,6 @@ export type FilesAppChromeDownurl = ApiResponseBase<{
 
 /** m3u8 响应 */
 export type VideoM3u8 = ApiResponseBase<{ data: string }>
+
+export type TranscodeSubmission = z.output<typeof TranscodeSubmissionResponseSchema>
+export type TranscodeCandidates = z.output<typeof TranscodeCandidatesResponseSchema>

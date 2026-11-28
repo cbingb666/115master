@@ -22,6 +22,8 @@ it.concurrent.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio 
     const { tools } = await client.listTools()
     expect(tools.some(tool => tool.name === 'files_list')).toBe(true)
     expect(tools.some(tool => tool.name === 'files_upload')).toBe(false)
+    expect(tools.filter(tool => tool.name.startsWith('video_transcode_')).map(tool => tool.name))
+      .toEqual(['video_transcode_candidates'])
     expect(tools.some(tool => tool.name === 'files_download_to')).toBe(false)
     expect(tools.some(tool => tool.name === 'downloads_cancel')).toBe(false)
     expect(tools.some(tool => tool.name === 'downloads_status')).toBe(true)
@@ -74,6 +76,14 @@ it.concurrent('exposes password-free write tools and tracks local confirmation o
     await client.connect(transport)
     const { tools } = await client.listTools()
     expect(tools.some(tool => tool.name === 'files_download_to')).toBe(true)
+    expect(tools.filter(tool => tool.name.startsWith('video_transcode_')).map(tool => tool.name).sort()).toEqual([
+      'video_transcode_accelerate',
+      'video_transcode_accelerate_batch',
+      'video_transcode_accelerate_paid',
+      'video_transcode_candidates',
+    ])
+    expect(tools.find(tool => tool.name === 'video_transcode_accelerate_paid')?.annotations)
+      .toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false })
     const download = await client.callTool({ name: 'files_download_to', arguments: { pickcode: 'fixture', path: join(dataDir, 'output.txt') } })
     expect(download.structuredContent).toMatchObject({ result: { state: false, code: 'DOWNLOAD_ROOT_REQUIRED' } })
     for (const name of ['trash_delete', 'trash_empty', 'archive_extract']) {

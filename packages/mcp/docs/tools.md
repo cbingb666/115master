@@ -1,6 +1,6 @@
 # 工具使用
 
-服务提供 68 个业务工具，以及登录、请求状态、上传恢复和本机下载工具（默认共 78 个）。准确参数由客户端发现的 `inputSchema` 提供；[覆盖表](api-coverage.md)列出全部现有 API 的对应关系。
+服务提供 72 个业务工具，以及登录、请求状态、上传恢复和本机下载工具（默认共 82 个）。客户端通过 `inputSchema` 获取参数约束。[覆盖表](api-coverage.md)列出 API 与工具的对应关系。
 
 ## 常见流程
 
@@ -8,11 +8,19 @@
 - 文件整理：新建目录、移动、重命名、收藏、评分、快捷入口、标签管理和回收站操作。
 - 离线任务：查询列表及配额，添加链接或 BT 任务、删除或清理任务；签名在服务内部获取。
 - 压缩文件：查看状态、预解压、浏览目录、提交解压任务、查询进度及获取内部文件下载链接。
-- 媒体：图片列表与信息、视频和字幕信息、HLS 信息及原文件下载。
+- 媒体：图片列表与信息、视频和字幕信息、加速转码、HLS 信息及原文件下载。
 
 业务工具返回 `structuredContent.result`，并附带等价 JSON 文本。业务错误标记 `isError`；异常包含适用的 `code`、`action` 和 `retryable`。`retryable` 不代表已经自动重试；写操作失败应先查询远端结果。原始凭据字段不会进入结果。
 
 分页工具在 `result` 之外提供可选 `pagination`；搜索短页或不可靠计数不代表已读完。默认启用共享请求间隔与冷却，`request_status` 可查看本地状态。参数边界、恢复规则及错误字段见[请求频控与分页保护](request-control.md)。
+
+## 视频加速转码
+
+`video_transcode_accelerate` 对单个视频提交 VIP 加速。传入视频 `pickcode` 和 `video_info` 返回的 `sha1`。`video_transcode_accelerate_paid` 使用相同参数，提交一次消耗 100 枫币的加速。
+
+`video_transcode_candidates` 接收视频的 `pickcode`，返回同目录待转码总数 `count` 和可加速时的文件 ID 列表 `data`。将选中的 ID 以字符串数组 `file_ids` 传给 `video_transcode_accelerate_batch`，单次最多 50 个。只读模式保留候选查询。
+
+提交成功后，通过 `video_info` 查看视频的转码状态。
 
 ## 安全密码确认
 

@@ -1,6 +1,6 @@
 # Drive115 API 覆盖
 
-下表逐项列出 Drive115 各领域客户端的 94 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
+下表逐项列出 Drive115 各领域客户端的 97 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
 
 ## 文件、目录和回收站
 
@@ -38,18 +38,21 @@
 
 ## 视频、图片与下载
 
-| Drive115 方法                   | MCP 入口                             |
-| ------------------------------- | ------------------------------------ |
-| `video.webApiFilesDownload`     | `files_download_web`                 |
-| `video.proPostAppChromeDownurl` | `files_download_pro`                 |
-| `video.getFilesVideo`           | `video_info`                         |
-| `video.getM3u8Url`              | 由 `video_streams` 构造 115 播放地址 |
-| `video.getM3u8Info`             | 由 `video_streams` 解析 115 播放列表 |
-| `video.getM3u8`                 | `video_streams`                      |
-| `video.getFileDownloadUrl`      | `files_download`                     |
-| `image.getFilesImglist`         | `images_list`                        |
-| `image.getAndroidFilesImglist`  | `images_list_pro`                    |
-| `image.getFilesImage`           | `images_info`                        |
+| Drive115 方法                    | MCP 入口                                                        |
+| -------------------------------- | --------------------------------------------------------------- |
+| `video.webApiFilesDownload`      | `files_download_web`                                            |
+| `video.proPostAppChromeDownurl`  | `files_download_pro`                                            |
+| `video.getFilesVideo`            | `video_info`                                                    |
+| `video.getTranscodeCandidates`   | `video_transcode_candidates`                                    |
+| `video.accelerateTranscode`      | `video_transcode_accelerate`、`video_transcode_accelerate_paid` |
+| `video.batchAccelerateTranscode` | `video_transcode_accelerate_batch`                              |
+| `video.getM3u8Url`               | 由 `video_streams` 构造 115 播放地址                            |
+| `video.getM3u8Info`              | 由 `video_streams` 解析 115 播放列表                            |
+| `video.getM3u8`                  | `video_streams`                                                 |
+| `video.getFileDownloadUrl`       | `files_download`                                                |
+| `image.getFilesImglist`          | `images_list`                                                   |
+| `image.getAndroidFilesImglist`   | `images_list_pro`                                               |
+| `image.getFilesImage`            | `images_info`                                                   |
 
 ## 压缩包
 

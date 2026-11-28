@@ -1,10 +1,14 @@
 import type { BusinessToolContext } from './definition.ts'
+import { Api } from '@115master/drive115'
 import { z } from 'zod'
 import { create, defineTool, readOnly } from './definition.ts'
-import { bit, id, json, nonemptyText, pagination, pickcode, positiveInteger, sorting } from './schemas.ts'
+import { bit, id, ids, json, nonemptyText, pagination, pickcode, positiveInteger, sorting } from './schemas.ts'
 
 const byPickcode = z.strictObject({ pickcode })
 const byArchive = z.strictObject({ pick_code: pickcode })
+const transcodeFile = byPickcode.extend({
+  sha1: z.string().regex(/^[a-f0-9]{40}$/i).describe('SHA-1 of the video, returned by video_info'),
+})
 
 export function mediaTools(context: BusinessToolContext) {
   return [
@@ -42,6 +46,37 @@ export function mediaTools(context: BusinessToolContext) {
       ...readOnly,
       inputSchema: byPickcode,
       run: ({ pickcode }) => context.drive.video.getM3u8(pickcode),
+    }),
+    defineTool({
+      name: 'video_transcode_candidates',
+      description: 'Find videos awaiting transcoding in the same directory as the given video. The response includes the total count and any file IDs available for batch acceleration.',
+      ...readOnly,
+      inputSchema: byPickcode,
+      run: ({ pickcode }, signal) => context.drive.video.getTranscodeCandidates({ pick_code: pickcode }, signal),
+    }),
+    defineTool({
+      name: 'video_transcode_accelerate',
+      description: 'Submit VIP acceleration for one video awaiting transcoding.',
+      ...create,
+      inputSchema: transcodeFile,
+      run: (input, signal) => context.drive.video.accelerateTranscode({ ...input, op: 'vip_push' }, signal),
+    }),
+    defineTool({
+      name: 'video_transcode_accelerate_paid',
+      description: 'Spend 100 maple coins to accelerate transcoding for one video.',
+      ...create,
+      destructive: true,
+      inputSchema: transcodeFile,
+      run: (input, signal) => context.drive.video.accelerateTranscode({ ...input, op: 'pay_push' }, signal),
+    }),
+    defineTool({
+      name: 'video_transcode_accelerate_batch',
+      description: 'Submit VIP acceleration for selected videos awaiting transcoding in one directory.',
+      ...create,
+      inputSchema: z.strictObject({
+        file_ids: ids.max(Api.VideoApi.CONSTANT.TRANSCODE_BATCH_LIMIT).describe('File IDs from video_transcode_candidates'),
+      }),
+      run: (input, signal) => context.drive.video.batchAccelerateTranscode(input, signal),
     }),
     defineTool({
       name: 'images_list',

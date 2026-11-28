@@ -414,6 +414,15 @@ describe('request endpoint policy', () => {
     expect(requestPolicy(new URL('https://my.115.com/unknown'), 'GET', { authentication: true, media: true })).toMatchObject({ lane: 'business', write: true })
   })
 
+  it('classifies the transcode candidate POST as a read and acceleration as writes', () => {
+    expect(requestPolicy(new URL('https://webapi.115.com/files/is_transcoded'), 'POST', {}))
+      .toMatchObject({ lane: 'business', write: false, knownBusiness: true })
+    for (const path of ['?ct=play&ac=push', '?ctl=play&ac=batch_push']) {
+      expect(requestPolicy(new URL(`https://115.com/${path}`), 'POST', {}))
+        .toMatchObject({ lane: 'business', write: true, knownBusiness: true })
+    }
+  })
+
   it('parses both HTTP Retry-After formats', () => {
     expect(retryAfter('60')).toBe(60_000)
     expect(retryAfter('Tue, 10 Nov 2026 12:00:00 GMT', Date.parse('Tue, 10 Nov 2026 11:58:00 GMT'))).toBe(120_000)
