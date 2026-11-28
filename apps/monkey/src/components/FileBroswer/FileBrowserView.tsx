@@ -394,7 +394,7 @@ const FileBrowserView = defineComponent({
             <DrawerHeader>
               <DrawerTitle>选择位置</DrawerTitle>
             </DrawerHeader>
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain bg-(--ui-surface-bg)">
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
                 groups={props.locations.groups.value}

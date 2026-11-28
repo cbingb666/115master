@@ -309,6 +309,7 @@
     --file-browser-header-height: calc(3.75rem + var(--ui-dialog-handle-size, 0px));
     --ui-scrollbar-track-inset-start: max(0.5rem, var(--file-browser-header-height));
 
+    background-color: var(--ui-surface-bg);
     padding-top: var(--file-browser-header-height);
     scroll-padding-top: var(--file-browser-header-height);
   }

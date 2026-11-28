@@ -89,6 +89,7 @@
 
 .drive-page__scroll {
   --ui-scrollbar-track-inset-start: max(0.5rem, var(--drive-header-height));
+  background-color: var(--color-base-100);
   padding-top: var(--drive-header-height);
   scroll-padding-top: var(--drive-header-height);
   scroll-timeline-name: --drive-page-scroll;
