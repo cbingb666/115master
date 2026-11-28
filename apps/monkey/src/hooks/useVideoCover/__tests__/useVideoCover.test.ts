@@ -93,6 +93,63 @@ afterEach(async () => {
 })
 
 describe('封面加载的网络等待与任务生命周期', () => {
+  it('播放源返回空 HTTP 403 且视频信息确认未转码时显示未转码原因', async () => {
+    const item = mount()
+    const done = item.retry()
+    await flush()
+    pending[0]!.resolve(new Response(null, { status: 403 }))
+    await flush()
+    pending[1]?.resolve(Response.json({ state: true, file_status: 0, video_push_state: false }))
+    await done
+
+    expect(item.videoCover.error).toBe('未转码，无法获取封面')
+    expect(pending[1]?.url).toBe('https://webapi.115.com/files/video?pickcode=synthetic-video&share_id=&local=0')
+    expect(pending[1]?.signal).toBe(pending[0]?.signal)
+    expect(item.videoCover.isLoading).toBe(false)
+  })
+
+  it.each([
+    ['视频已转码', () => Response.json({
+      state: true,
+      file_status: 1,
+      definition_list: { 1: 'SD' },
+      video_url: 'https://example.test/video.m3u8',
+      video_url_demo: 'https://example.test/demo.m3u8',
+    })],
+    ['视频信息含有转码清晰度', () => Response.json({ state: true, file_status: 0, definition_list: { 1: 'SD' } })],
+    ['视频信息缺少转码状态', () => Response.json({ state: true })],
+    ['视频信息查询未成功', () => Response.json({ state: false, file_status: 0 })],
+    ['视频信息请求失败', () => new Response(null, { status: 503 })],
+  ])('%s时保留播放源 HTTP 403 错误', async (_, videoInfo) => {
+    const item = mount()
+    const done = item.retry()
+    await flush()
+    pending[0]!.resolve(new Response(null, { status: 403 }))
+    await flush()
+    pending[1]!.resolve(videoInfo())
+    await done
+
+    expect(item.videoCover.error).toMatchObject({ message: '视频播放源加载失败（HTTP 403）', statusCode: 403 })
+    expect(item.videoCover.isLoading).toBe(false)
+  })
+
+  it('查询转码状态时沿用播放源请求的 10 秒超时', async () => {
+    const item = mount()
+    const done = item.retry()
+    await vi.advanceTimersByTimeAsync(8000)
+    pending[0]!.resolve(new Response(null, { status: 403 }))
+    await flush()
+    const request = pending[1]!
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(item.videoCover.isLoading).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    await done
+
+    expect(request.signal.aborted).toBe(true)
+    expect(item.videoCover.error).toMatchObject({ message: '封面加载超时，请重试' })
+    expect(item.videoCover.isLoading).toBe(false)
+  })
+
   it('请求头等待超过 10 秒会中止请求并显示超时', async () => {
     const item = mount()
     const done = item.retry()

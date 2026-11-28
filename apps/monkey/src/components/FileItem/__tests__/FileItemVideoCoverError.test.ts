@@ -8,7 +8,7 @@ import FileItem from '../FileItem'
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
-  error: '视频未转码，无法获取封面' as Error | string | undefined,
+  error: '未转码，无法获取封面' as Error | string | undefined,
   loading: false,
   retry: vi.fn(),
 }))
@@ -78,7 +78,7 @@ function mountItem() {
 }
 
 beforeEach(() => {
-  mocks.error = '视频未转码，无法获取封面'
+  mocks.error = '未转码，无法获取封面'
   mocks.loading = false
   mocks.confirm.mockResolvedValue(false)
 })
@@ -101,7 +101,7 @@ describe('fileItem video cover error', () => {
     const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
     expect(options).toEqual(expect.objectContaining({
       title: '视频封面加载失败',
-      content: '视频未转码，无法获取封面',
+      content: '未转码，无法获取封面',
       confirmText: '重试加载',
       cancelText: '关闭',
       confirmOnEnter: false,

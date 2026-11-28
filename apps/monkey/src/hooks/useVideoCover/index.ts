@@ -1,5 +1,6 @@
 import type { Ref, ShallowRef } from 'vue'
 import type { VideoCoverLease } from './memory'
+import { Core } from '@115master/drive115'
 import { image as imageUtil } from '@115master/utils'
 import { useElementVisibility, useScroll } from '@vueuse/core'
 import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
@@ -204,6 +205,29 @@ async function withCoverTimeout<T>(execute: (signal: AbortSignal) => Promise<T>,
   }
 }
 
+class VideoCoverNotTranscodedError extends Error {}
+
+async function getCoverSource(pickCode: string, signal: AbortSignal): Promise<string> {
+  const sources = await drive115.video.getM3u8(pickCode, signal).catch(async (error: unknown) => {
+    if (error instanceof Core.Drive115Error && error.statusCode === 403) {
+      signal.throwIfAborted()
+      const info = await drive115.video.getFilesVideo({ pickcode: pickCode, share_id: '', local: '0' }, signal)
+        .catch(() => undefined)
+      if (
+        info?.state && info.file_status === 0
+        && !info.definition_list && !info.video_url && !info.video_url_demo
+      ) {
+        throw new VideoCoverNotTranscodedError('未转码，无法获取封面')
+      }
+    }
+    throw error
+  })
+  const source = sources.sort((a, b) => a.quality - b.quality)[0]
+  if (!source)
+    throw new Error('未获取到可用的视频播放源')
+  return source.url
+}
+
 async function getVideoCover(url: string, times: number[], signal: AbortSignal): Promise<VideoCoverRaw[]> {
   const clipper = new M3U8ClipperNew({ url })
   const abort = () => clipper.destroy()
@@ -283,13 +307,7 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverRequest, ge
     const url = await videoSourceScheduler.add(async () => {
       signal.throwIfAborted()
       job.loading.value = true
-      return withCoverTimeout(async (requestSignal) => {
-        const sources = await drive115.video.getM3u8(pickCode, requestSignal)
-        const source = sources.sort((a, b) => a.quality - b.quality)[0]
-        if (!source)
-          throw new Error('未获取到可用的视频播放源')
-        return source.url
-      }, signal)
+      return withCoverTimeout(requestSignal => getCoverSource(pickCode, requestSignal), signal)
     }, { id, immediate: true, action: 'push' })
 
     signal.throwIfAborted()
@@ -332,6 +350,8 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverRequest, ge
 }
 
 function normalizeError(error: unknown): Error | string {
+  if (error instanceof VideoCoverNotTranscodedError)
+    return error.message
   return error instanceof Error ? error : String(error)
 }
 
