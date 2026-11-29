@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import { Button, StatusFeedback } from '@115master/ui'
+import { Button } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { formatError } from '@/utils/errorFeedback'
 
@@ -25,52 +25,54 @@ export default defineComponent({
     return () => {
       const hasPrimaryAction = Boolean(props.actionLabel && props.onAction)
       return (
-        <div data-app-player-fatal-error="" class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-          <div class="ui-surface-overlay rounded-box pointer-events-auto max-h-full w-full max-w-md overflow-auto p-4" onKeydown={stopPlaybackShortcut} onKeyup={stopPlaybackShortcut}>
-            <StatusFeedback
-              class="text-inherit"
-              status="error"
-              layout="panel"
-              message="无法播放此视频"
-              description={hasPrimaryAction ? '视频尚未转码，加速转码后可切换转码流播放。' : undefined}
-              retryLabel={!hasPrimaryAction && props.onRetry ? '重试' : undefined}
-              onRetry={!hasPrimaryAction ? props.onRetry : undefined}
-            >
-              {{
-                ...(hasPrimaryAction
-                  ? {
-                      actions: () => (
-                        <>
-                          <Button
-                            color="primary"
-                            size="sm"
-                            class="pointer-coarse:min-h-11"
-                            onClick={() => props.onAction?.()}
-                          >
-                            {props.actionLabel}
-                          </Button>
-                          {props.onRetry && (
-                            <Button
-                              variant="soft"
-                              size="sm"
-                              class="pointer-coarse:min-h-11"
-                              onClick={() => props.onRetry?.()}
-                            >
-                              重试
-                            </Button>
-                          )}
-                        </>
-                      ),
-                    }
-                  : {}),
-                detail: () => (
-                  <details class="w-full px-2 text-left">
-                    <summary class="cursor-pointer py-1 text-center text-xs opacity-75">错误详情</summary>
-                    <pre class="max-h-40 overflow-auto pt-1 pb-2 text-xs break-all whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
-                  </details>
-                ),
-              }}
-            </StatusFeedback>
+        <div
+          data-theme="dark"
+          data-app-player-fatal-error=""
+          class="player-backdrop ui-z-elevated pointer-events-none absolute inset-0 flex items-center justify-center p-4"
+        >
+          <div
+            class="ui-surface-overlay rounded-field pointer-events-auto max-h-full w-full max-w-sm cursor-auto overflow-auto px-4 pt-4 pb-1.5 text-left"
+            onKeydown={stopPlaybackShortcut}
+            onKeyup={stopPlaybackShortcut}
+          >
+            <div role="alert" class="select-text">
+              <h2 class="m-0 text-base font-semibold">无法播放此视频</h2>
+              {hasPrimaryAction && (
+                <p class="ui-text-muted mt-1 mb-0 text-sm leading-relaxed">视频尚未转码，加速转码后可切换转码流播放。</p>
+              )}
+            </div>
+            {(hasPrimaryAction || props.onRetry) && (
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                {hasPrimaryAction && (
+                  <Button
+                    color="primary"
+                    variant="soft"
+                    size="sm"
+                    class="pointer-coarse:min-h-11"
+                    onClick={() => props.onAction?.()}
+                  >
+                    {props.actionLabel}
+                  </Button>
+                )}
+                {props.onRetry && (
+                  <Button
+                    color={hasPrimaryAction ? 'default' : 'primary'}
+                    variant={hasPrimaryAction ? 'ghost' : 'soft'}
+                    size="sm"
+                    class="pointer-coarse:min-h-11"
+                    onClick={() => props.onRetry?.()}
+                  >
+                    重试
+                  </Button>
+                )}
+              </div>
+            )}
+            <details class="border-base-content/10 mt-3 border-t">
+              <summary class="ui-text-muted hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:py-3">
+                错误详情
+              </summary>
+              <pre class="ui-text-muted m-0 max-h-40 overflow-auto pt-1 pb-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
+            </details>
           </div>
         </div>
       )
