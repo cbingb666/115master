@@ -1,5 +1,28 @@
 @reference '@115master/ui/styles.css';
 
+.volumeIcon {
+  overflow: visible;
+}
+
+.glyph {
+  transform: translateX(5.85px) scale(1.3);
+  transform-box: view-box;
+  transform-origin: center;
+  transition: transform 200ms var(--ui-ease-move);
+}
+
+.glyph[data-wave-count='1'] {
+  transform: translateX(2.1px) scale(1.2);
+}
+
+.glyph[data-wave-count='2'] {
+  transform: translateX(-0.5px) scale(1);
+}
+
+.volumeIcon[data-muted='true'] .glyph {
+  transform: translateX(-0.5px) scale(0.96);
+}
+
 .wave {
   opacity: 0;
   transform: scale(0.75);
@@ -34,6 +57,7 @@
 }
 
 @variant motion-reduce {
+  .glyph,
   .wave,
   .slash {
     transition: none;

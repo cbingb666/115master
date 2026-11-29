@@ -1,4 +1,4 @@
-import { defineComponent, useId } from 'vue'
+import { computed, defineComponent, useId } from 'vue'
 import styles from './VolumeIcon.module.css'
 
 export default defineComponent({
@@ -11,6 +11,11 @@ export default defineComponent({
 
   setup(props) {
     const id = useId()
+    const waveCount = computed(() => {
+      if (props.muted || props.volume >= 50)
+        return 2
+      return props.volume > 0 ? 1 : 0
+    })
 
     return () => (
       <svg
@@ -46,6 +51,8 @@ export default defineComponent({
           </mask>
         </defs>
         <g
+          class={styles.glyph}
+          data-wave-count={waveCount.value}
           fill="none"
           stroke="currentColor"
           stroke-width="1.8"
@@ -59,12 +66,12 @@ export default defineComponent({
               stroke-linejoin="round"
             />
             <path
-              class={[styles.wave, (props.muted || props.volume > 0) && styles.visible]}
+              class={[styles.wave, waveCount.value > 0 && styles.visible]}
               d="M15 8.5 C17.5 10.3 17.5 13.7 15 15.5"
               pathLength="1"
             />
             <path
-              class={[styles.wave, (props.muted || props.volume >= 50) && styles.visible]}
+              class={[styles.wave, waveCount.value === 2 && styles.visible]}
               d="M18 5.5 C22.5 9 22.5 15 18 18.5"
               pathLength="1"
             />
