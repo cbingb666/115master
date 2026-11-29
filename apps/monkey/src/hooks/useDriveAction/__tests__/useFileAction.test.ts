@@ -111,6 +111,26 @@ it('评分保留已选星数，提交失败可重试，清除后保存 0', async
   expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ id: 'file-a', score: 0 })
 })
 
+it('再次激活已选星级会清除评分，保存时提交 0', async () => {
+  api.scoreFiles.mockResolvedValueOnce({ state: true })
+  const screen = mount()
+  screen.getByRole('button', { name: '评分文件' }).click()
+  const selected = await screen.findByRole<HTMLInputElement>('radio', { name: '3 星' })
+  expect(selected.checked).toBe(true)
+  await vi.waitFor(() => expect(document.activeElement).toBe(selected))
+
+  selected.click()
+  const unrated = screen.getByRole<HTMLInputElement>('radio', { name: '未评分' })
+  await vi.waitFor(() => expect(unrated.checked).toBe(true))
+  expect(document.activeElement).toBe(selected)
+  expect(api.scoreFiles).not.toHaveBeenCalled()
+
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
+  expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: 'file-a', score: 0 })
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ id: 'file-a', score: 0 })
+})
+
 it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重命名', async (value) => {
   const screen = mount()
   screen.getByRole('button', { name: '重命名文件' }).click()

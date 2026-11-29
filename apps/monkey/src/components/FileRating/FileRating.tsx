@@ -4,6 +4,8 @@ import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import { fileScoreStars } from '@/utils/fileScore'
 
+const clickTolerance = 6
+
 export default defineComponent({
   name: 'FileRating',
   props: {
@@ -18,18 +20,33 @@ export default defineComponent({
   setup(props, { emit }) {
     const radioGroupName = useId()
     const instructionsId = `${radioGroupName}-instructions`
-    let drag: { pointerId: number, startScore: FileScore, score: FileScore } | undefined
+    let drag: {
+      pointerId: number
+      startScore: FileScore
+      score: FileScore
+      repeatClickOrigin: { x: number, y: number } | undefined
+    } | undefined
     let suppressPointerClick = false
 
     function updateDrag(event: PointerEvent) {
       const row = event.currentTarget
       if (drag?.pointerId !== event.pointerId || props.disabled || !(row instanceof HTMLElement))
         return
-      const { left, width } = row.getBoundingClientRect()
-      if (width === 0)
+      const { left, right, top, bottom, width } = row.getBoundingClientRect()
+      if (width === 0) {
+        drag.repeatClickOrigin = undefined
         return
-      const index = Math.floor((event.clientX - left) / (width / fileScoreStars.length))
+      }
+      const { clientX, clientY } = event
+      const index = Math.floor((clientX - left) / (width / fileScoreStars.length))
       const score = fileScoreStars[Math.min(index, fileScoreStars.length - 1)] ?? 0
+      const origin = drag.repeatClickOrigin
+      if (origin) {
+        const onSelectedStar = score === drag.startScore && clientX < right && clientY >= top && clientY < bottom
+        const stillClick = onSelectedStar && Math.hypot(clientX - origin.x, clientY - origin.y) < clickTolerance
+        if (!stillClick)
+          drag.repeatClickOrigin = undefined
+      }
       if (score !== drag.score) {
         drag.score = score
         emit('change', score)
@@ -46,7 +63,12 @@ export default defineComponent({
       row.setPointerCapture(event.pointerId)
       event.preventDefault()
       suppressPointerClick = true
-      drag = { pointerId: event.pointerId, startScore: props.score, score: props.score }
+      drag = {
+        pointerId: event.pointerId,
+        startScore: props.score,
+        score: props.score,
+        repeatClickOrigin: props.score > 0 ? { x: event.clientX, y: event.clientY } : undefined,
+      }
       updateDrag(event)
     }
 
@@ -57,8 +79,11 @@ export default defineComponent({
       updateDrag(event)
       drag = undefined
       const row = event.currentTarget
-      if (!props.disabled && row instanceof HTMLElement)
-        row.querySelector<HTMLInputElement>(`input[value="${gesture.score || 1}"]`)?.focus({ preventScroll: true })
+      if (props.disabled || !(row instanceof HTMLElement))
+        return
+      if (gesture.repeatClickOrigin)
+        emit('change', 0)
+      row.querySelector<HTMLInputElement>(`input[value="${gesture.score || 1}"]`)?.focus({ preventScroll: true })
     }
 
     function cancelDrag(event: PointerEvent) {
@@ -70,11 +95,18 @@ export default defineComponent({
         emit('change', startScore)
     }
 
-    function preventPointerClick(event: MouseEvent) {
-      if (!suppressPointerClick || event.detail === 0)
+    function handleClick(event: MouseEvent) {
+      if (suppressPointerClick && event.detail !== 0) {
+        suppressPointerClick = false
+        event.preventDefault()
         return
-      suppressPointerClick = false
-      event.preventDefault()
+      }
+      const input = event.target
+      if (!props.disabled && input instanceof HTMLInputElement && input.value === String(props.score)) {
+        event.preventDefault()
+        emit('change', 0)
+        input.focus({ preventScroll: true })
+      }
     }
 
     function clearOnDelete(event: KeyboardEvent) {
@@ -107,7 +139,7 @@ export default defineComponent({
           onKeydown={clearOnDelete}
         >
           <legend class="sr-only">文件评分</legend>
-          <span id={instructionsId} class="sr-only">向左滑出星星区域，或按 Delete 键清除评分。</span>
+          <span id={instructionsId} class="sr-only">再次点击已选星级、向左滑出星星区域或按 Delete 键可清除评分。</span>
           <input
             class="peer sr-only"
             type="radio"
@@ -127,7 +159,7 @@ export default defineComponent({
               if (event.target === event.currentTarget)
                 cancelDrag(event)
             }}
-            onClick={preventPointerClick}
+            onClick={handleClick}
           >
             {fileScoreStars.map(value => (
               <label key={value} class="min-w-0 flex-1 cursor-pointer has-[:disabled]:cursor-default">
