@@ -98,6 +98,7 @@ it('悬停、拖动和跳转交接都沿用当前画面的裁切、旋转和翻�
   transform.rotate.value = 90
   transform.flipX.value = true
   zoom.adjust({ wheelPixels: -Math.log(2) / 0.002, anchor: { x: 40, y: -150 } })
+  vi.advanceTimersByTime(300)
 
   function expectCrop(canvas: HTMLCanvasElement | null) {
     expect(canvas?.style).toMatchObject({

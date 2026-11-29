@@ -232,7 +232,7 @@ export default defineComponent({
       controls.wake()
     }
 
-    const isZoomApplied = computed(() => zoom.isZoomed.value && !pictureInPicture.isPip.value)
+    const isZoomApplied = computed(() => zoom.view.value.scale > 1 && !pictureInPicture.isPip.value)
     const zoomStyle = computed(() => {
       if (isZoomApplied.value) {
         const { scale, x, y } = zoom.view.value
@@ -274,7 +274,7 @@ export default defineComponent({
                   ),
                 }}
               />
-              <ControlsMask canPan={isZoomApplied.value && !isZoomBlocked()} onWheel={handleZoomWheel} />
+              <ControlsMask canPan={zoom.isZoomed.value && !isZoomBlocked()} onWheel={handleZoomWheel} />
               {pictureInPicture.mode.value !== 'document' && !slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
             </>
           )}

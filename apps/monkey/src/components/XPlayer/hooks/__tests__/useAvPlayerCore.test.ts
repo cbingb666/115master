@@ -678,8 +678,10 @@ it.each([
 
   await initCore(core, container)
   await core.load('/zoom.mp4')
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
   zoom.adjust({ wheelPixels: -Math.log(2) / 0.002, anchor: { x: 0, y: 0 } })
   zoom.pan({ x: 1000, y: 1000 })
+  vi.runAllTimers()
 
   expect(zoom.view.value).toEqual({ scale: 2, ...limit })
 })
