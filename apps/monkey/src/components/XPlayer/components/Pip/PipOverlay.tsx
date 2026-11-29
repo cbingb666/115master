@@ -168,7 +168,7 @@ export default defineComponent({
           class={[
             fadeClass,
             'bg-transparent bg-linear-to-t from-black/80 via-black/40 to-transparent',
-            compact.value ? 'px-2 pt-3 pb-1.5' : 'px-2.5 pt-5 pb-2',
+            compact.value ? 'px-1 pt-3 pb-1.5' : 'px-2.5 pt-5 pb-2',
             !visible.value && 'pointer-events-none opacity-0',
           ]}
           onPointerenter={() => { hovering.value = true }}

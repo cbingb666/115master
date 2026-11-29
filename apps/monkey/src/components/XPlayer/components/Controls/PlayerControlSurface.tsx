@@ -26,7 +26,7 @@ const PlayerControlSurface = defineComponent({
         class={[
           'x-player-control-surface relative h-auto gap-0',
           props.size === 'sm' ? 'x-player-control-surface-sm min-h-8' : 'min-h-11',
-          props.toolbar ? 'x-player-toolbar shrink-0 p-1' : 'ui-surface-panel px-0',
+          props.toolbar ? 'x-player-toolbar shrink-0' : 'ui-surface-panel px-0',
         ]}
       >
         {slots.default?.()}

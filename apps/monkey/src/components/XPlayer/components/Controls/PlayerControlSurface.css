@@ -41,9 +41,21 @@
     opacity 150ms var(--ui-ease-standard);
 }
 
-.x-player-toolbar {
+.x-player-toolbar,
+.x-player-pip-control-bar,
+.x-player-expandable-control {
   --x-player-control-button-size: 2.5rem;
+  --x-player-toolbar-padding: var(--spacing);
+  --x-player-control-surface-size: calc(
+    var(--x-player-pip-control-size, var(--x-player-control-button-size)) + 2 *
+      (var(--border) + var(--x-player-toolbar-padding))
+  );
+}
+
+.x-player-toolbar {
   --x-player-control-icon-size: 1.5rem;
+
+  padding: var(--x-player-toolbar-padding);
 }
 
 .x-player-control-surface-sm {
@@ -76,24 +88,22 @@
 }
 
 .x-player-transport-icon {
-  width: var(--x-player-transport-icon-size, 1.75rem);
-  height: var(--x-player-transport-icon-size, 1.75rem);
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .x-player-pip-control-bar {
   --x-player-pip-control-size: 2rem;
   --x-player-pip-progress-size: 0.375rem;
-  --x-player-transport-icon-size: 1.25rem;
 }
 
 .x-player-pip-control-bar[data-compact='true'] {
   --x-player-pip-control-size: 1.75rem;
   --x-player-pip-progress-size: 0.25rem;
-  --x-player-transport-icon-size: 1rem;
 }
 
 .x-player-pip-control-bar .x-player-control-surface-sm {
-  min-height: calc(var(--x-player-pip-control-size) + 2 * var(--border));
+  min-height: var(--x-player-control-surface-size);
 }
 
 .x-player-pip-control-bar .btn {

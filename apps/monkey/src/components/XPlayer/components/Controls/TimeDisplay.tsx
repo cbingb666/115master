@@ -19,7 +19,7 @@ export default defineComponent({
           class={[
             'app-font-time flex flex-none items-center justify-center font-medium whitespace-nowrap select-none',
             pip ? 'h-(--x-player-pip-control-size)' : 'h-(--x-player-control-button-size) min-w-24 px-2 text-sm tracking-tight',
-            pip && (pip.compact ? 'px-1.5 text-[11px]' : 'px-2 text-xs'),
+            pip && (pip.compact ? 'px-1 text-[11px]' : 'px-2 text-xs'),
           ]}
           data-canplay={playerCore.value?.canplay}
         >

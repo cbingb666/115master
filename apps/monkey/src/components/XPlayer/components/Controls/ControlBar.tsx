@@ -46,10 +46,9 @@ export default defineComponent({
 
     function renderTransport(pip?: PipControls) {
       const size = pip ? 'sm' : 'md'
-      const pipGap = pip?.compact ? 'gap-1' : 'gap-1.5'
       return (
-        <div class={['flex items-center', pip ? pipGap : 'gap-2']}>
-          <PlayerControlSurface size={size} toolbar={!pip}>
+        <div class={pip ? 'contents' : 'flex items-center gap-2'}>
+          <PlayerControlSurface size={size} toolbar>
             <EpisodeButton type="playPrevious" />
             <PlayButton />
             <EpisodeButton type="playNext" />
@@ -72,9 +71,9 @@ export default defineComponent({
       return () => props.pip && (
         <div class="x-player-pip-control-bar" data-compact={props.pip.compact}>
           <PipProgressBar timeline={props.pip.timeline} />
-          <div class="flex items-center gap-1.5">
+          <div class={['flex items-center', props.pip.compact ? 'flex-wrap gap-0.5' : 'gap-1.5']}>
             {renderTransport(props.pip)}
-            <PlayerControlSurface size="sm" class="ms-auto">
+            <PlayerControlSurface size="sm" toolbar class="ms-auto">
               <PipButton returnToMain />
             </PlayerControlSurface>
           </div>
