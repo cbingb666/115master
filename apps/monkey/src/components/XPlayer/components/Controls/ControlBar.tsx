@@ -82,7 +82,6 @@ export default defineComponent({
     }
 
     const preferences = usePlayerPreferences()
-    const suspendProgressCue = computed(() => controls.visible.value && progressBar.isDragging.value)
 
     const isSeparateProgressBar = computed(() => preferences.value.progressBarLayout === 'separate')
 
@@ -96,80 +95,74 @@ export default defineComponent({
     onUnmounted(() => controls.setLayerVisible('bar', false))
 
     return () => (
-      <>
-        <Transition
-          onBeforeEnter={() => controls.setLayerVisible('bar', true)}
-          onAfterLeave={() => controls.setLayerVisible('bar', false)}
-          enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
-          leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
-          enterFromClass="opacity-0"
-          leaveToClass="opacity-0"
-          v-slots={{
-            default: () => (
-              (controls.visible.value && (
-                <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
-                  <div
-                    ref={controls.mainRef}
-                    style={{ '--x-player-control-panel-gap': `${PLAYER_CONTROL_PANEL_GAP}px` }}
-                    class={[
-                      'relative flex flex-col gap-y-(--x-player-control-panel-gap) px-6 @max-[48rem]/player:px-3',
-                      slots.progressCue
-                        ? 'pb-[calc(24px+env(safe-area-inset-bottom,0px))] @max-[48rem]/player:pb-[calc(32px+env(safe-area-inset-bottom,0px))]'
-                        : 'pb-6 @max-[48rem]/player:pb-3',
-                    ]}
-                  >
-                    {props.resetZoom && (
-                      <div ref={controls.zoomResetRef} class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-(--x-player-control-panel-gap)">
-                        <PlayerControlSurface size="sm" toolbar class="pointer-events-auto">
-                          <Button size="sm" variant="ghost" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
-                            重置画面
-                          </Button>
-                        </PlayerControlSurface>
-                      </div>
-                    )}
-                    {slots.actions && (
-                      <div role="group" aria-label="文件任务操作" class="flex justify-end">
-                        {slots.actions()}
-                      </div>
-                    )}
-                    <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
-                      {renderTransport()}
-                      <div class={isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
-                        <ProgressBar data-app-player-progress="" />
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <QualityButton />
-                        <MoreButton />
-                        <PlayerControlSurface toolbar>
-                          <PipButton />
-                          <FullscreenButton />
-                        </PlayerControlSurface>
-                      </div>
+      <Transition
+        onBeforeEnter={() => controls.setLayerVisible('bar', true)}
+        onAfterLeave={() => controls.setLayerVisible('bar', false)}
+        enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
+        leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
+        enterFromClass="opacity-0"
+        leaveToClass="opacity-0"
+        v-slots={{
+          default: () => (
+            (controls.visible.value && (
+              <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
+                <div
+                  ref={controls.mainRef}
+                  style={{ '--x-player-control-panel-gap': `${PLAYER_CONTROL_PANEL_GAP}px` }}
+                  class={[
+                    'relative flex flex-col gap-y-(--x-player-control-panel-gap) px-6 @max-[48rem]/player:px-3',
+                    slots.progressCue
+                      ? 'pb-[calc(24px+env(safe-area-inset-bottom,0px))] @max-[48rem]/player:pb-[calc(32px+env(safe-area-inset-bottom,0px))]'
+                      : 'pb-6 @max-[48rem]/player:pb-3',
+                  ]}
+                >
+                  {props.resetZoom && (
+                    <div ref={controls.zoomResetRef} class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-(--x-player-control-panel-gap)">
+                      <PlayerControlSurface size="sm" toolbar class="pointer-events-auto">
+                        <Button size="sm" variant="ghost" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
+                          重置画面
+                        </Button>
+                      </PlayerControlSurface>
+                    </div>
+                  )}
+                  {slots.actions && (
+                    <div role="group" aria-label="文件任务操作" class="flex justify-end">
+                      {slots.actions()}
+                    </div>
+                  )}
+                  <div class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
+                    {renderTransport()}
+                    <div class={isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
+                      <ProgressBar data-app-player-progress="" />
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <QualityButton />
+                      <MoreButton />
+                      <PlayerControlSurface toolbar>
+                        <PipButton />
+                        <FullscreenButton />
+                      </PlayerControlSurface>
                     </div>
                   </div>
                 </div>
-              ))
-            ),
-          }}
-        />
-        {slots.progressCue && !props.hideProgressCue && (
-          <div
-            ref={controls.progressCueRef}
-            data-app-player-progress-cue={controls.visible.value ? 'controls' : 'immersive'}
-            class={[
-              'ui-z-elevated pointer-events-none absolute bottom-[calc(6px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
-              suspendProgressCue.value && 'opacity-20',
-            ]}
-            inert={suspendProgressCue.value || undefined}
-            onMousemove={(event) => {
-              if (!controls.visible.value)
-                event.stopPropagation()
-            }}
-          >
-            {slots.progressCue({ controlsVisible: controls.visible.value, compactProgress: !isSeparateProgressBar.value })}
-          </div>
-        )}
-      </>
+                {slots.progressCue && !props.hideProgressCue && (
+                  <div
+                    ref={controls.progressCueRef}
+                    data-app-player-progress-cue="controls"
+                    class={[
+                      'ui-z-elevated pointer-events-none absolute bottom-[calc(6px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 transition-opacity ease-[var(--ui-ease-standard)] motion-reduce:transition-none',
+                      progressBar.isDragging.value && 'opacity-20',
+                    ]}
+                    inert={progressBar.isDragging.value || undefined}
+                  >
+                    {slots.progressCue({ controlsVisible: true, compactProgress: !isSeparateProgressBar.value })}
+                  </div>
+                )}
+              </div>
+            ))
+          ),
+        }}
+      />
     )
   },
 })

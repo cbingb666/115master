@@ -67,10 +67,11 @@ vi.mock('@/components/XPlayer/XPlayer', async () => {
           },
         })
         return () => h('div', { 'data-xplayer-stub': '' }, [
-          !props.controlsDisabled && playerControlsVisible.value && h('div', { 'data-app-player-control-bar': '' }),
-          !props.controlsDisabled && !props.showPlaylist && slots.progressCue && h('div', {
-            'data-app-player-progress-cue': playerControlsVisible.value ? 'controls' : 'immersive',
-          }, slots.progressCue({ controlsVisible: playerControlsVisible.value, compactProgress: false })),
+          !props.controlsDisabled && playerControlsVisible.value && h('div', { 'data-app-player-control-bar': '' }, [
+            !props.showPlaylist && slots.progressCue && h('div', {
+              'data-app-player-progress-cue': 'controls',
+            }, slots.progressCue({ controlsVisible: true, compactProgress: false })),
+          ]),
           slots.overlay?.(),
         ])
       },
@@ -358,10 +359,9 @@ describe('video page movie info preference gating', () => {
     expect(player.dispatchEvent(wheel(240))).toBe(true)
     playerControlsVisible.value = false
     await nextTick()
-    const immersiveCue = cue()
-    assert(immersiveCue)
-    expect(immersiveCue.dispatchEvent(wheel(240))).toBe(true)
-    await nextTick()
+    expect(player.querySelector('[data-app-player-control-bar]')).toBeNull()
+    expect(cue()).toBeNull()
+    expect(player.dispatchEvent(wheel(240))).toBe(true)
     expect(stage.getAttribute('data-movie-info-state')).toBe('closed')
 
     playerControlsVisible.value = true
