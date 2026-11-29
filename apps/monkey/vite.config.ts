@@ -4,7 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defaultClientConditions, defineConfig } from 'vite'
-import mkcert from 'vite-plugin-mkcert'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
@@ -41,7 +40,6 @@ export default defineConfig({
   plugins: [
     playerCoreMetadataPlugin(),
     inlineConstEnums(),
-    mkcert(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),
