@@ -18,7 +18,7 @@ import { isUntranscodedVideo } from '@/transcode'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
-import { appearance } from './appearance'
+import { appearance, cardMoreButtonHover } from './appearance'
 import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
@@ -268,7 +268,11 @@ const FileItem = defineComponent({
             variant={props.viewType === 'card' ? 'solid' : 'ghost'}
             size={props.viewType === 'card' ? 'xs' : 'sm'}
             shape="circle"
-            class={['pointer-coarse:size-11', !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100']}
+            class={[
+              'pointer-coarse:size-11',
+              props.viewType === 'card' && cardMoreButtonHover,
+              !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
+            ]}
             aria-label={`更多操作：${props.data.n}`}
             aria-haspopup="menu"
             aria-expanded={props.menuOpen}

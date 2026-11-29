@@ -117,37 +117,44 @@ const FileItemContent = defineComponent({
     const created = computed(() => format.dateTime(props.data.t))
 
     function tags(status?: VNodeChild) {
-      const ratingAfterBookmark = props.viewType === 'card' && isStarred.value && score.value > 0
-      const rating = score.value > 0 && (
-        <FileRating score={score.value} size="xs" class={ratingAfterBookmark && 'border-base-content/20 border-s ps-1.5'} />
-      )
-      const bookmark = isStarred.value && (
-        <span class={['inline-flex items-center gap-1.5 text-xs font-normal', props.search ? 'ui-text-muted' : 'text-base-content/80 py-0.5']}>
-          <Icon name={I.BOOKMARK_FILL} size="xs" class="text-primary" aria-hidden="true" />
-          已收藏
-        </span>
-      )
+      const card = props.viewType === 'card'
+      const hasRating = score.value > 0
+      const rating = hasRating && <FileRating score={score.value} size="xs" />
+      const indicatorClass = [
+        'inline-flex items-center',
+        !props.search && 'py-0.5',
+        !card && ['gap-1.5 text-xs font-normal', props.search ? 'ui-text-muted' : 'text-base-content/80'],
+      ]
+      const labelClass = card ? 'sr-only' : undefined
+
       return (
         <span class={['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=card]:flex-col group-data-[view-type=card]:items-start']}>
-          {(isTop.value || isStarred.value) && (
-            <span class={['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=list]:contents']}>
+          {(isTop.value || isStarred.value || (card && hasRating)) && (
+            <span class={card
+              ? `
+                  *:not-last:after:bg-base-content/20 flex items-center gap-1.5
+                  *:not-last:relative *:not-last:pe-1.5
+                  *:not-last:after:absolute *:not-last:after:inset-y-0 *:not-last:after:end-0
+                  *:not-last:after:my-auto *:not-last:after:h-2.5 *:not-last:after:w-px
+                `
+              : ['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=list]:contents']}
+            >
               {isTop.value && (
-                <span class={['inline-flex items-center gap-1.5 text-xs font-normal', props.search ? 'ui-text-muted' : 'text-base-content/80 py-0.5']}>
+                <span class={indicatorClass} title={card ? '已置顶' : undefined}>
                   <Icon name={I.TOP_SOLID} size="xs" class="text-primary" aria-hidden="true" />
-                  已置顶
+                  <span class={labelClass}>已置顶</span>
                 </span>
               )}
-              {ratingAfterBookmark
-                ? (
-                    <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                      {bookmark}
-                      {rating}
-                    </span>
-                  )
-                : bookmark}
+              {isStarred.value && (
+                <span class={indicatorClass} title={card ? '已收藏' : undefined}>
+                  <Icon name={I.BOOKMARK_FILL} size="xs" class="text-primary" aria-hidden="true" />
+                  <span class={labelClass}>已收藏</span>
+                </span>
+              )}
+              {card && rating}
             </span>
           )}
-          {!ratingAfterBookmark && rating}
+          {!card && rating}
           <span class={['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=list]:contents']} v-show={(props.data.fl?.length ?? 0) > 0}>
             {props.data.fl?.map(tag => props.pathSelect
               ? <FileTag key={tag.id} color={tag.color}>{tag.name}</FileTag>

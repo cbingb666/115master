@@ -6,7 +6,7 @@ import { useMediaQuery } from '@vueuse/core'
 import dayjs from 'dayjs'
 import { computed, defineComponent, shallowRef } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
-import { appearance } from '@/components/FileItem/appearance'
+import { appearance, cardMoreButtonHover } from '@/components/FileItem/appearance'
 import FileItemCheckbox from '@/components/FileItem/FileItemCheckbox'
 import FileName from '@/components/FileName'
 import { ALL_FILES_LABEL } from '@/constants'
@@ -193,7 +193,11 @@ export default defineComponent({
               variant={props.view === 'card' ? 'solid' : 'ghost'}
               size={props.view === 'card' ? 'xs' : 'sm'}
               shape="circle"
-              class={['pointer-coarse:size-11', !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100']}
+              class={[
+                'pointer-coarse:size-11',
+                props.view === 'card' && cardMoreButtonHover,
+                !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
+              ]}
               aria-label={`更多操作：${props.item.file_name}`}
               aria-haspopup="menu"
               aria-expanded={props.menuOpen}

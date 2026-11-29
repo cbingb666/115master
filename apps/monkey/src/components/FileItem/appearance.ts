@@ -1,5 +1,7 @@
 import './appearance.css'
 
+export const cardMoreButtonHover = 'enabled:hover:border-base-content/10 enabled:hover:bg-base-300'
+
 export const listRowBackground = `
   data-[view-type=list]:data-[stripe=even]:not-hover:bg-base-content/[0.03]
   data-[view-type=list]:hover:bg-(--app-file-list-hover)
