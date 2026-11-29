@@ -344,13 +344,13 @@ it('切回同一视频后，旧的播放地址重试不再重置缩略图', asyn
   }
 })
 
-it.each([false, true])('头部在文件信息就绪后显示评分、星标和更多：%s', async (ready) => {
+it.each([false, true])('头部在文件信息就绪后显示评分、收藏和更多：%s', async (ready) => {
   state.file = ready
   const root = document.createElement('div')
   root.innerHTML = await render()
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
-    ...(ready ? ['评分', '星标', '更多文件操作'] : []),
+    ...(ready ? ['评分', '收藏', '更多文件操作'] : []),
     '编辑标签：精选',
     '搜索',
     'IINA 播放',
@@ -402,7 +402,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
 
   expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
     '评分',
-    '星标',
+    '收藏',
     '更多文件操作',
     '编辑标签：精选',
     '搜索',
@@ -411,7 +411,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   ])
   const groups = state.contextMenuGroups!({} as PlayerContext)
   expect(groups.map(group => group.map(action => action.label))).toEqual([
-    ['置顶', '星标', '评分', '打标签'],
+    ['置顶', '收藏', '评分', '打标签'],
     ['移动', '提到上级', '重命名'],
     ['下载', '文件信息'],
     ['反馈错误'],
@@ -563,16 +563,16 @@ it.each([1, 12])('标题仅在列表多于一项时拼接序号和总数：%s', 
   expect(root.querySelector('[data-app-video-position]')).toBeNull()
 })
 
-it('点击头部星标切换当前文件的星标状态', async () => {
+it('点击头部收藏切换当前文件的收藏状态', async () => {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({ render: renderPage() })
   app.mount(root)
   try {
-    const star = root.querySelector<HTMLButtonElement>('button[aria-label="星标"]')!
+    const star = root.querySelector<HTMLButtonElement>('button[aria-label="收藏"]')!
     star.click()
     await vi.waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('true'))
-    expect(star.getAttribute('aria-label')).toBe('取消星标')
+    expect(star.getAttribute('aria-label')).toBe('取消收藏')
     star.click()
     await vi.waitFor(() => expect(star.getAttribute('aria-pressed')).toBe('false'))
     expect(state.toggleMark).toHaveBeenCalledTimes(2)
@@ -615,7 +615,7 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
     const ctx = { hud: { show: hudShow } } as unknown as PlayerContext
     const groups = state.contextMenuGroups!(ctx)
     expect(groups.map(group => group.map(action => action.label))).toEqual([
-      ['置顶', '星标', '评分', '打标签'],
+      ['置顶', '收藏', '评分', '打标签'],
       ['移动', '提到上级', '重命名'],
       ['下载', '加速转码', '文件信息'],
       ['反馈错误'],

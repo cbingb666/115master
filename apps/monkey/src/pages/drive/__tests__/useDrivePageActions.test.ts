@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { describe, expect, it, vi } from 'vitest'
-import { reactive, toValue } from 'vue'
+import { isVNode, reactive, toValue } from 'vue'
 import { router } from '@/app/router'
 import { useDrivePageActions } from '../useDrivePageActions'
 
@@ -70,12 +70,17 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
-  it('单项评分紧跟星标，保存目标来自调用时的选项', async () => {
+  it('单项评分紧跟收藏，保存目标来自调用时的选项', async () => {
     const { actions, mocks, selected } = setup()
     selected[0] = item({ fc: 0, cid: 'folder', n: '旅行', score: 4 })
     const menu = actions.menuGroups.flat()
-    const rating = menu[menu.findIndex(item => item.id === 'star') + 1]!
+    const favoriteIndex = menu.findIndex(item => item.id === 'star')
+    const favoriteIcon = menu[favoriteIndex]!.leading?.()
+    expect(isVNode(favoriteIcon) && favoriteIcon.props?.name).toBe('ion:bookmark-outline')
+    const rating = menu[favoriteIndex + 1]!
     expect(rating.id).toBe('rating')
+    const ratingIcon = rating.leading?.()
+    expect(isVNode(ratingIcon) && ratingIcon.props?.name).toBe('ion:star-half-outline')
     expect(toValue(rating.visible)).toBe(true)
     const opened = rating.onSelect()
     selected.splice(0)
@@ -169,9 +174,11 @@ describe('useDrivePageActions', () => {
       ['delete'],
     ])
     expect(toValue(action('top').label)).toBe('取消置顶')
-    expect(toValue(action('star').label)).toBe('取消星标')
+    expect(toValue(action('star').label)).toBe('取消收藏')
     expect(toValue(action('top').tone)).toBe('primary')
     expect(toValue(action('star').tone)).toBe('primary')
+    const favoriteIcon = action('star').leading?.()
+    expect(isVNode(favoriteIcon) && favoriteIcon.props?.name).toBe('ion:bookmark')
     expect(toValue(action('improve').visible)).toBe(true)
     expect(toValue(action('rename').visible)).toBe(true)
   })

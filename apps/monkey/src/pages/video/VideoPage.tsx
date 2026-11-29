@@ -421,21 +421,10 @@ export default defineComponent({
       {
         id: 'star',
         disabled: !fileReady.value,
-        label: DataMark.isMark.value ? '取消星标' : '星标',
-        icon: DataMark.isMark.value ? I.STAR_FILL : I.STAR,
-        iconColor: DataMark.isMark.value ? 'text-warning' : undefined,
-        onAction: async (ctx) => {
-          await handleMark()
-          const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
-          const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
-          const iconClass = DataMark.isMark.value ? 'text-warning' : ''
-          ctx.hud?.show({
-            key: 'favorite',
-            title,
-            icon,
-            iconClass,
-          })
-        },
+        label: DataMark.isMark.value ? '取消收藏' : '收藏',
+        icon: DataMark.isMark.value ? I.BOOKMARK_FILL : I.BOOKMARK,
+        iconColor: DataMark.isMark.value ? 'text-primary' : undefined,
+        onAction: handleMarkWithFeedback,
       },
       {
         id: 'rating',
@@ -514,18 +503,7 @@ export default defineComponent({
     const ACTION_MAP: ActionMap = {
       toggleFavorite: {
         ...VIDEO_SHORTCUTS.actionMap.toggleFavorite,
-        keydown: async (ctx) => {
-          await handleMark()
-          const title = DataMark.isMark.value ? '已收藏' : '取消收藏'
-          const icon = DataMark.isMark.value ? I.STAR_FILL : I.STAR
-          const iconClass = DataMark.isMark.value ? 'text-warning' : ''
-          ctx.hud?.show({
-            key: 'favorite',
-            title,
-            icon,
-            iconClass,
-          })
-        },
+        keydown: handleMarkWithFeedback,
       },
 
       playWithIINA: {
@@ -731,13 +709,22 @@ export default defineComponent({
 
     /** 处理收藏 */
     async function handleMark() {
-      // 切换星标
       await DataMark.toggleMark()
-      // 更新播放列表项星标
       DataPlaylist.updateItemMark(
         DataFileInfo.state.pick_code,
         !!DataMark.isMark.value,
       )
+    }
+
+    async function handleMarkWithFeedback(ctx: PlayerContext): Promise<void> {
+      await handleMark()
+      const marked = DataMark.isMark.value
+      ctx.hud?.show({
+        key: 'favorite',
+        title: marked ? '已收藏' : '取消收藏',
+        icon: marked ? I.BOOKMARK_FILL : I.BOOKMARK,
+        iconClass: marked ? 'text-primary' : '',
+      })
     }
 
     /**

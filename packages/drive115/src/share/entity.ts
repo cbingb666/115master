@@ -15,7 +15,7 @@ export interface TagItem {
 
 /** 文件项基础 */
 export interface FileItemBase {
-  /** 星标 */
+  /** 收藏 */
   m: '0' | '1' | 0 | 1
   /** 文件名 */
   n: string

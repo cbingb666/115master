@@ -104,6 +104,7 @@ export default defineComponent({
         )
       }
 
+      const favoriteLabel = props.starred ? '取消收藏' : '收藏'
       return (
         <div
           key={2}
@@ -153,14 +154,14 @@ export default defineComponent({
                 variant="ghost"
                 shape="circle"
                 size="sm"
-                class={['hidden shrink-0 sm:inline-flex', props.starred ? 'text-warning' : 'text-inherit']}
-                aria-label={props.starred ? '取消星标' : '星标'}
-                title={props.starred ? '取消星标' : '星标'}
+                class={['hidden shrink-0 sm:inline-flex', props.starred ? 'text-primary' : 'ui-text-muted']}
+                aria-label={favoriteLabel}
+                title={favoriteLabel}
                 aria-pressed={props.starred}
                 disabled={!props.canStar}
                 onClick={() => emit('star')}
               >
-                <Icon name={props.starred ? I.STAR_FILL : I.STAR} />
+                <Icon name={props.starred ? I.BOOKMARK_FILL : I.BOOKMARK} />
               </Button>
               <Button
                 variant="ghost"

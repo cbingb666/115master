@@ -211,8 +211,8 @@ export function useDrivePageActions(
     },
     star: {
       id: 'star',
-      label: () => starActive.value ? '取消星标' : '星标',
-      leading: actionIcon(() => starActive.value ? I.STAR_FILL : I.STAR),
+      label: () => starActive.value ? '取消收藏' : '收藏',
+      leading: actionIcon(() => starActive.value ? I.BOOKMARK_FILL : I.BOOKMARK),
       tone: () => starActive.value ? 'primary' : 'default',
       onSelect: star,
     },

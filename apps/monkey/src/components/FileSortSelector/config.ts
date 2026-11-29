@@ -1,8 +1,12 @@
 import type { Filter, Sort } from './FileSortSelector.types'
 import { I } from '@/icons'
 
+export const FAVORITE_ONLY_LABEL = '仅显示已收藏'
+
+const ALL_FILES_FILTER: Filter = { name: '全部', value: '', icon: I.ALL_FILE }
+
 export const FILTER_OPTIONS: Filter[] = [
-  { name: '全部', value: '', icon: I.ALL_FILE },
+  ALL_FILES_FILTER,
   { name: '视频', value: '4', icon: I.FILE_VIDEO },
   { name: '音频', value: '3', icon: I.FILE_AUDIO },
   { name: '图片', value: '2', icon: I.FILE_IMAGE },
@@ -11,6 +15,23 @@ export const FILTER_OPTIONS: Filter[] = [
   { name: '压缩包', value: '5', icon: I.FILE_ARCHIVE },
   { name: '其他', value: '99', icon: I.FILE_OTHER },
 ]
+
+export function getFileFilterPresentation({ type, favoriteOnly }: {
+  type: string
+  favoriteOnly: boolean
+}): {
+  option: Filter
+  icon: Filter['icon']
+  summary: string
+} {
+  const option = FILTER_OPTIONS.find(option => option.value === type) ?? ALL_FILES_FILTER
+  const typeIcon = type ? option.icon : I.FILTER
+  return {
+    option,
+    icon: favoriteOnly ? I.BOOKMARK_FILL : typeIcon,
+    summary: favoriteOnly ? `${option.name}、${FAVORITE_ONLY_LABEL}` : option.name,
+  }
+}
 
 export const SORT_OPTIONS: Sort[] = [
   {

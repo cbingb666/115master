@@ -37,7 +37,6 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     return Promise.resolve(false)
   }
 
-  /** 星标批量 */
   async function starBatch(items: Share.Entity.FilesItem[]): Promise<boolean> {
     const hasStar = items.some(item => item.m === 1 || item.m === '1')
     const star = hasStar ? Api.FileApi.Req.MarkStatus.Unmark : Api.FileApi.Req.MarkStatus.Mark

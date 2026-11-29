@@ -31,7 +31,7 @@ export function searchFilters(query: LocationQuery = {}, cid = '0') {
 /** 搜索入口和 URL 请求共用服务端能力约束，避免成功响应被误当成空结果。 */
 export function searchIssue(input: { keyword?: string, tags?: string, date?: string, star?: boolean }) {
   if (input.star)
-    return '暂不支持在搜索中筛选星标，请使用侧栏「星标」入口'
+    return '搜索暂不支持按收藏状态筛选，请使用侧栏「收藏」入口'
   if (!input.keyword?.trim() && !input.tags?.trim() && !searchDate(input.date ?? ''))
     return '请补充搜索关键词，或选择标签、创建日期后搜索'
   return ''

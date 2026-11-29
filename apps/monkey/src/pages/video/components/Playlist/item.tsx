@@ -94,10 +94,10 @@ const PlaylistItem = defineComponent({
             {format.durationFromSeconds(props.item.play_long)}
           </div>
 
-          {!!props.item.m && (
-            <div class="absolute top-1.5 left-1.5 p-0.5">
-              <Icon name={I.STAR_FILL} class="size-6 text-yellow-400 drop-shadow-xs/50" />
-            </div>
+          {(props.item.m === 1 || props.item.m === '1') && (
+            <span class="ui-surface-overlay absolute top-1.5 left-1.5 rounded-md p-1" role="img" aria-label="已收藏">
+              <Icon name={I.BOOKMARK_FILL} size="sm" class="text-primary" aria-hidden="true" />
+            </span>
           )}
 
           {props.item.current_time > 0 && (

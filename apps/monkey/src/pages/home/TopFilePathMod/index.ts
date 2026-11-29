@@ -60,7 +60,7 @@ export class TopFilePathMod extends BaseMod {
 
   /**
    * 是否存在搜索返回按钮
-   * @description 在星标页面进入二级目录后会出现这个按钮
+   * @description 在 115 官方「星标」页面进入二级目录后会出现这个按钮
    */
   private get hasSearchBackButton() {
     return this.topFilePathContainerNode?.querySelector('[menu="back_search"]')

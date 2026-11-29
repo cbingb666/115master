@@ -79,12 +79,12 @@ it.each([{ type: '4' }, { suffix: 'mp4' }, { cid: '42' }])('rejects unsupported 
   expect(search.error.value).toContain('关键词')
 })
 
-it('rejects ignored star filters even with a keyword', async () => {
+it('directs users to the favorites sidebar when search includes a favorites filter', async () => {
   search.change('video')
   search.filters.value.star = true
   expect(await search.submit()).toBe(false)
   expect(search.show.value).toBe(true)
-  expect(search.error.value).toContain('星标')
+  expect(search.error.value).toContain('侧栏「收藏」入口')
   expect(search.history.value).toEqual([])
 })
 

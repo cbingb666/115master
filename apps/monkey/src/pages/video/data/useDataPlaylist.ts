@@ -38,7 +38,6 @@ export function useDataPlaylist() {
     updateItem(pickCode, { current_time: time })
   }
 
-  /** 更新播放列表项星标 */
   const updateItemMark = (pickCode: string, mark: boolean) => {
     updateItem(pickCode, { m: mark ? 1 : 0 })
   }

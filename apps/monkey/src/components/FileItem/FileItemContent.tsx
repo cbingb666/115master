@@ -129,8 +129,8 @@ const FileItemContent = defineComponent({
               )}
               {isStarred.value && (
                 <span class={['inline-flex items-center gap-1.5 text-xs font-normal', props.search ? 'ui-text-muted' : 'text-base-content/80 py-0.5']}>
-                  <Icon name={I.STAR_FILL} size="xs" class="text-yellow-400" aria-hidden="true" />
-                  已星标
+                  <Icon name={I.BOOKMARK_FILL} size="xs" class="text-primary" aria-hidden="true" />
+                  已收藏
                 </span>
               )}
             </span>

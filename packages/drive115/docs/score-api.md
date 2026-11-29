@@ -9,7 +9,7 @@
 - `POST https://webapi.115.com/files/score` 用于设置或清除文件与目录评分。
 - 评分读取没有独立端点，字段内嵌在文件列表（`GET /files` 等）和单项属性（`GET /category/get`）响应的 `score` 字段中。
 
-文件评分独立于星标（`/files/star`），也独立于 115 影音库条目的外部媒体评分（`/multimedia/listen` 和 `/multimedia/watch` 中的 `rating[1..6]`）。
+文件评分独立于收藏（`/files/star`），也独立于 115 影音库条目的外部媒体评分（`/multimedia/listen` 和 `/multimedia/watch` 中的 `rating[1..6]`）。
 
 > 调研日期为 2026-11-29。范围限定为非 OpenAPI 路径。证据来自 115 官方网页端源码（本地备份及线上 CDN）与社区开源实现（`ChenyangGao/p115client`、`deadblue/elevengo`、`deadblue/py115`、`ww-xb/Notdisk`）。
 
@@ -83,7 +83,7 @@ file_id=201&score=0
 服务端解析与官方网页端渲染存在两处差异。
 
 1. 社区 `p115client` 的实测记录表明，服务端接受任意整数，不把输入限制在 0 到 5。传入字符串时服务端会尝试解析为整数，解析失败按 0 处理。当 `score <= 0` 时，网页端不显示星星。
-2. 官方网页端在更新 DOM 时按 `for (var i = 0; i < score; i++)` 循环拼接星标元素，不截断大于 5 的数值。写入调用方应把 `score` 限制在 0 到 5 的整数范围内。
+2. 官方网页端在更新 DOM 时按 `for (var i = 0; i < score; i++)` 循环拼接星形评分图标，不截断大于 5 的数值。写入调用方应把 `score` 限制在 0 到 5 的整数范围内。
 
 ---
 
@@ -124,7 +124,7 @@ file_id=201&score=0
 | 适用对象                  | 文件与目录    | 官方前端读取选中项的 `file_id \|\| cate_id` 统一传入 `file_id`，支持文件与目录混合批量评分                                                                                                    |
 | 菜单权限范围              | 常规文件/目录 | 官方 `OPTPermission` 对常规单选和多选文件及目录开放 `file_score`，回收站（`rb`、`rbfile`）与违规文件（`illegalfile`）不包含该操作                                                             |
 | App 端与 `proapi` 接口    | 未发现        | 官方前端与社区逆向库（含 `proapi.115.com/{app}/2.0/ufile/*`）均未发现独立于 `webapi.115.com/files/score` 的评分写接口                                                                         |
-| 按评分排序                | 不支持        | `GET /files`、`GET /files/search`、`POST /files/order` 的 `o` 与 `user_order` 仅支持 `file_name`、`file_size`、`file_type`、`user_utime`、`user_ptime`、`user_otime` 及星标列表的 `star_time` |
+| 按评分排序                | 不支持        | `GET /files`、`GET /files/search`、`POST /files/order` 的 `o` 与 `user_order` 仅支持 `file_name`、`file_size`、`file_type`、`user_utime`、`user_ptime`、`user_otime` 及收藏列表的 `star_time` |
 | 按评分筛选                | 不支持        | `GET /files` 与 `GET /files/search`（含 App 端对应接口）均无 `score` 筛选参数，按星级筛选或排序只能在已拉取列表上本地处理                                                                     |
 | 操作事件（Life Behavior） | 未发现        | 行为事件枚举包含 `star_image` 与 `star_file`，未见评分事件类型                                                                                                                                |
 
@@ -159,9 +159,9 @@ file_id=201&score=0
 | 项目                                 | 评分写接口 | 实现要点                                                                                                                                                                                      |
 | ------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ChenyangGao/p115client`（及衍生仓） | 支持       | `P115Client.fs_score_set` 调用 `POST https://webapi.115.com/files/score`，`p115client.tool.edit.update_score` 默认按 `batch_size=1000` 分批并发提交，`p115client.tool.attr` 透传 `score` 字段 |
-| `deadblue/elevengo`（Go）            | 未实现     | 仅实现星标 `/files/star` 与标签，未封装评分接口                                                                                                                                               |
-| `deadblue/py115`（Python）           | 未实现     | 仅实现星标 `/files/star` 与标签，未封装评分接口                                                                                                                                               |
-| `ww-xb/Notdisk`                      | 未实现     | API 映射仅包含星标，未记录评分接口                                                                                                                                                            |
+| `deadblue/elevengo`（Go）            | 未实现     | 仅实现收藏 `/files/star` 与标签，未封装评分接口                                                                                                                                               |
+| `deadblue/py115`（Python）           | 未实现     | 仅实现收藏 `/files/star` 与标签，未封装评分接口                                                                                                                                               |
+| `ww-xb/Notdisk`                      | 未实现     | API 映射仅包含收藏，未记录评分接口                                                                                                                                                            |
 
 ---
 

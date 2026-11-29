@@ -143,7 +143,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     if (tagIds.value.length > 0)
       return [virtualPath('0', `标签： ${tagNames.value.join('、')}`)]
     if (nav.area.value === 'star')
-      return [virtualPath('0', '星标')]
+      return [virtualPath('0', '收藏')]
     return list.path.value
   })
   const prevLevel = computed(() => path.value[path.value.length - 2])

@@ -2,6 +2,7 @@
 
 import type { Share } from '@115master/drive115'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
+import { queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
 import Playlist from '../index'
@@ -188,6 +189,19 @@ describe('playlist header', () => {
     await nextTick()
     expect(fade!.style.opacity).toBe('0')
   })
+})
+
+it.each([
+  { mark: 0, expected: false },
+  { mark: '0', expected: false },
+  { mark: 1, expected: true },
+  { mark: '1', expected: true },
+] as const)('封面按收藏状态显示书签，m=$mark', async ({ mark, expected }) => {
+  const items = makeItems(['A'])
+  items[0]!.m = mark
+  const root = await mountPlaylist({ items, pickCode: 'A' })
+  expect(root.querySelector('a')).not.toBeNull()
+  expect(!!queryByRole(root, 'img', { name: '已收藏' })).toBe(expected)
 })
 
 describe('playlist loading skeleton', () => {

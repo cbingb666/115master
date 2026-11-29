@@ -363,7 +363,7 @@ it('命令搜索的组合筛选传到接口，翻页后仍保留', async () => {
   expect(store.query.date).toBe('2026-10')
 })
 
-it('仅星标开关清除选择和页码，保留类型，并在目录导航返回后恢复', async () => {
+it('仅显示已收藏开关清除选择和页码，保留类型，并在目录导航返回后恢复', async () => {
   const { store, router, history } = await setup('/drive/42?type=4&page=3&keep=value')
   const entry = history.current.value
   store.selection.radio(store.items[0]!)
@@ -385,7 +385,7 @@ it('仅星标开关清除选择和页码，保留类型，并在目录导航返�
   expect(router.currentRoute.value.query).toEqual({ type: '4', keep: 'value' })
 })
 
-it('标签与仅星标冲突时保留原筛选与选择', async () => {
+it('标签与仅显示已收藏冲突时保留原筛选与选择', async () => {
   const { store, router, history, scope } = await setup('/drive/42?tags=tag')
   store.selection.radio(store.items[0]!)
   await store.changeStar(true)
@@ -397,7 +397,7 @@ it('标签与仅星标冲突时保留原筛选与选择', async () => {
   expect(router.currentRoute.value.query).toEqual({ star: '1' })
 })
 
-it('直接替换星标 URL 时复用会话并立即清除旧选择', async () => {
+it('直接替换收藏 URL 时复用会话并立即清除旧选择', async () => {
   const { store, router, history } = await setup('/drive/42')
   const entry = history.current.value
   store.selection.radio(store.items[0]!)

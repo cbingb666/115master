@@ -101,7 +101,7 @@ describe('网盘文件下载', () => {
 
     expect([...root.querySelectorAll('button[aria-label]')].map(button => button.getAttribute('aria-label'))).toEqual([
       '置顶',
-      '星标',
+      '收藏',
       '打标签',
       '移动',
       '重命名',
@@ -133,7 +133,7 @@ describe('网盘文件下载', () => {
       const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
       expect(items.map(item => item.textContent?.trim())).toEqual([
         '置顶',
-        '星标',
+        '收藏',
         '打标签',
         '移动',
         '下载',

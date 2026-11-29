@@ -170,7 +170,7 @@ export class FileApiClient extends BaseApiClient {
     )
   }
 
-  /** 设置文件星标 */
+  /** 设置文件收藏 */
   async starFiles(params: Req.FilesStar): Promise<Drive115Response<Res.FilesStar>> {
     return this.handle<Res.FilesStar>(
       this.fetchRequest.post(

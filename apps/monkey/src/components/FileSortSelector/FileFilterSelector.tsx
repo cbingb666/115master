@@ -2,8 +2,8 @@ import type { ButtonProps, ResponsivePanelActions, ResponsivePanelTrigger } from
 import type { PropType } from 'vue'
 import { Button, ResponsivePanel, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
-import { I, Icon } from '@/icons'
-import { FILTER_OPTIONS } from './config'
+import { Icon } from '@/icons'
+import { getFileFilterPresentation } from './config'
 import FilterOptions from './FilterOptions'
 
 const FileFilterSelector = defineComponent({
@@ -27,9 +27,8 @@ const FileFilterSelector = defineComponent({
     },
   },
   setup(props) {
-    const current = computed(() => FILTER_OPTIONS.find(option => option.value === props.value) ?? FILTER_OPTIONS[0]!)
-    const icon = computed(() => props.star ? I.STAR : props.value ? current.value.icon : I.FILTER)
-    const label = computed(() => `筛选，当前${current.value.name}${props.star ? '、仅星标' : ''}`)
+    const filter = computed(() => getFileFilterPresentation({ type: props.value, favoriteOnly: props.star }))
+    const label = computed(() => `筛选，当前${filter.value.summary}`)
 
     return () => (
       <ResponsivePanel title="筛选">
@@ -39,13 +38,13 @@ const FileFilterSelector = defineComponent({
               <Button
                 {...trigger}
                 aria-label={label.value}
-                data-app-filter-icon={icon.value}
-                variant={props.variant}
+                data-app-filter-icon={filter.value.icon}
+                variant={props.star ? 'soft' : props.variant}
                 color={props.value || props.star ? 'primary' : 'default'}
-                active={!!props.value || props.star}
+                active={!!props.value && !props.star}
                 shape="circle"
               >
-                <Icon class="text-xl" name={icon.value} />
+                <Icon class="text-xl" name={filter.value.icon} />
               </Button>
             </Tooltip>
           ),

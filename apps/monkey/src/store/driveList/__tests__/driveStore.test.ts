@@ -258,7 +258,7 @@ describe('driveStore actions', () => {
     )
   })
 
-  it('star 区使用星标参数与虚拟路径', async () => {
+  it('star 区使用收藏参数与虚拟路径', async () => {
     navArea.value = 'star'
     const items = [item('a', { m: 1 }), item('b', { m: 1 })]
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes(items))
@@ -269,6 +269,6 @@ describe('driveStore actions', () => {
       expect.objectContaining({ star: 1 }),
       expect.anything(),
     )
-    expect(store.path).toEqual([expect.objectContaining({ name: '星标' })])
+    expect(store.path).toEqual([expect.objectContaining({ name: '收藏' })])
   })
 })

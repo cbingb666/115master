@@ -36,11 +36,11 @@ async function mountMenu(location: RouteLocationRaw, personalActive = false) {
   }
 }
 
-it('keeps all files, starred files and trash together in that order', async () => {
+it('keeps all files, favorites and trash together in that order', async () => {
   const menu = await mountMenu('/drive')
   try {
     expect([...menu.root.querySelectorAll('a')].map(link => link.textContent?.trim()))
-      .toEqual(['全部文件', '星标', '回收站'])
+      .toEqual(['全部文件', '收藏', '回收站'])
   }
   finally {
     menu.dispose()
@@ -70,10 +70,10 @@ it('leaves the main navigation unselected when a personal location is current', 
   }
 })
 
-it('retains the starred and trash location markers independently of personal locations', async () => {
+it('retains the favorites and trash location markers independently of personal locations', async () => {
   const menu = await mountMenu({ name: 'drive', params: { area: 'star', cid: '' } }, true)
   try {
-    expect(menu.current()).toEqual(['星标'])
+    expect(menu.current()).toEqual(['收藏'])
     await menu.router.push({ name: 'trash' })
     await nextTick()
     expect(menu.current()).toEqual(['回收站'])
@@ -83,7 +83,7 @@ it('retains the starred and trash location markers independently of personal loc
   }
 })
 
-it('returns from starred files to all files without keeping the previous area', async () => {
+it('returns from favorites to all files without keeping the previous area', async () => {
   const menu = await mountMenu({ name: 'drive', params: { area: 'star', cid: '' } })
   try {
     const allFiles = [...menu.root.querySelectorAll('a')].find(link => link.textContent?.trim() === '全部文件')!

@@ -433,7 +433,7 @@ it.each(['文件列表', '目录路径'])('从%s移动时默认打开当前目�
   }
 })
 
-it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置顶和星标操作后重开菜单更新状态', async (entry) => {
+it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置顶和收藏操作后重开菜单更新状态', async (entry) => {
   const folder = { fc: 0, cid: entry === '当前位置' ? '84' : '42', pid: entry === '当前位置' ? '42' : '0', n: entry === '当前位置' ? '当前目录' : '上级目录', m: 1, is_top: 1, s: 0, t: 0, fl: [{ id: '7', name: '待整理', color: '#FF0000', sort: '1', create_time: 0, update_time: 0 }] }
   api.getFilesWithFallback.mockImplementation(async params => ({
     state: true,
@@ -464,7 +464,7 @@ it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置�
     let menu = await openMenu()
     await vi.waitFor(() => {
       expect(menu.querySelector('[data-ui-action-menu-item="top"]')?.textContent).toBe(enabled ? '取消置顶' : '置顶')
-      expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '取消星标' : '星标')
+      expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '取消收藏' : '收藏')
     })
     menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="top"]')!.click()
     await vi.waitFor(() => expect(api.topFiles).toHaveBeenLastCalledWith({ file_id: folder.cid, top: enabled ? 0 : 1 }))
@@ -473,7 +473,7 @@ it.each(['当前位置', '上级路径'])('从%s右键读取真实状态，置�
     menu.querySelector<HTMLButtonElement>('[data-ui-action-menu-item="star"]')!.click()
     await vi.waitFor(() => expect(api.starFiles).toHaveBeenLastCalledWith({ file_id: [folder.cid], star: enabled ? '0' : '1' }))
     menu = await openMenu()
-    await vi.waitFor(() => expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '星标' : '取消星标'))
+    await vi.waitFor(() => expect(menu.querySelector('[data-ui-action-menu-item="star"]')?.textContent).toBe(enabled ? '收藏' : '取消收藏'))
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).toBeNull())
   }

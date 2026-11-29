@@ -50,15 +50,15 @@ afterEach(() => {
 })
 
 describe('fileItemContent search names', () => {
-  it.each(['list', 'card'] as const)('%s 的评分与星标独立展示，也覆盖搜索结果', (viewType) => {
+  it.each(['list', 'card'] as const)('%s 的评分与收藏独立展示，也覆盖搜索结果', (viewType) => {
     const file = { fc: 1, n: '旅行.mp4', m: 1, score: 4 } as Share.Entity.FilesItem
     for (const search of [false, true]) {
       const root = render(file, search, '旅行', viewType)
       expect(getByRole(root, 'img', { name: '评分 4 星，满分 5 星' })).toBeDefined()
-      expect(root.textContent).toContain('已星标')
+      expect(root.textContent).toContain('已收藏')
       const unrated = render({ ...file, score: 0 }, search, '旅行', viewType)
       expect(queryByRole(unrated, 'img', { name: /评分/ })).toBeNull()
-      expect(unrated.textContent).toContain('已星标')
+      expect(unrated.textContent).toContain('已收藏')
     }
   })
   it.each([

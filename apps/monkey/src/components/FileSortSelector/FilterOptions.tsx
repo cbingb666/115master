@@ -4,9 +4,8 @@ import { Button, ResponsivePanel, Switch, useModal } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
-import { FILTER_OPTIONS } from './config'
+import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS } from './config'
 
-/** 文件类型与当前目录的星标筛选。 */
 const FilterOptions = defineComponent({
   name: 'FilterOptions',
   props: {
@@ -63,10 +62,10 @@ const FilterOptions = defineComponent({
           <div class="border-base-content/10 mt-4 border-t pt-3">
             <div class="flex min-h-11 items-center gap-3">
               <div class="flex flex-1 items-center gap-1 text-sm">
-                <label for={`${label}-star`} class="cursor-pointer">仅星标</label>
+                <label for={`${label}-star`} class="cursor-pointer">{FAVORITE_ONLY_LABEL}</label>
                 {desktop.value
                   ? (
-                      <ResponsivePanel title="星标筛选范围" placement="bottom-start">
+                      <ResponsivePanel title="收藏筛选范围" placement="bottom-start">
                         {{
                           target: (trigger: ResponsivePanelTrigger) => (
                             <Button {...trigger} variant="ghost" size="xs" shape="circle" class="ui-text-muted">
@@ -81,13 +80,13 @@ const FilterOptions = defineComponent({
                     )
                   : (
                       <Button
-                        aria-label="星标筛选范围"
+                        aria-label="收藏筛选范围"
                         aria-haspopup="dialog"
                         variant="ghost"
                         size="xs"
                         shape="circle"
                         class="ui-text-muted"
-                        onClick={() => void modal.alert({ title: '星标筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了', keepPreviousVisible: true })}
+                        onClick={() => void modal.alert({ title: '收藏筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了', keepPreviousVisible: true })}
                       >
                         <Icon name={I.QA} size="sm" aria-hidden="true" />
                       </Button>
@@ -96,7 +95,7 @@ const FilterOptions = defineComponent({
               <Switch
                 id={`${label}-star`}
                 size="sm"
-                aria-label="仅星标"
+                aria-label={FAVORITE_ONLY_LABEL}
                 aria-describedby={props.starDisabled ? `${label}-star-help` : undefined}
                 modelValue={props.star}
                 disabled={props.starDisabled}

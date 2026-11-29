@@ -18,7 +18,6 @@ import {
   FilePath,
   FileSortSelector,
   FileViewType,
-  FILTER_OPTIONS,
   FilterOptions,
   Main,
   SORT_OPTIONS,
@@ -32,6 +31,7 @@ import {
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FileName from '@/components/FileName'
 import FilePageSizeField from '@/components/FilePageSizeField'
+import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { SubtitlePreview } from '@/components/SubtitlePreview'
@@ -213,7 +213,7 @@ const Drive = defineComponent({
       if (store.query.tags)
         return I.TAG
       if (store.nav.area === 'star')
-        return I.STAR
+        return I.BOOKMARK
       return store.nav.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER
     })
     const avatar = useActressAvatar(() => icon.value === I.FILE_FOLDER ? path.value[path.value.length - 1]?.name : undefined)
@@ -410,9 +410,8 @@ const Drive = defineComponent({
       fc_mix: store.fc_mix ?? 0,
       order: store.order ?? 'user_ptime',
     }))
-    const filter = computed(() => FILTER_OPTIONS.find(option => option.value === store.query.type) ?? FILTER_OPTIONS[0]!)
     const directoryStar = computed(() => store.nav.area === 'all' && store.query.star === '1')
-    const filterSummary = computed(() => directoryStar.value ? `${filter.value.name}、仅星标` : filter.value.name)
+    const filter = computed(() => getFileFilterPresentation({ type: store.query.type, favoriteOnly: directoryStar.value }))
     const starOptions = computed(() => ({
       showStar: store.nav.area === 'all',
       star: directoryStar.value,
@@ -421,13 +420,16 @@ const Drive = defineComponent({
     }))
     const onlyStar = computed(() => directoryStar.value && !store.query.type && !store.query.suffix && !store.query.date && !store.tagIds.length)
     const filtered = computed(() => Boolean(store.query.type || store.query.suffix || store.query.date || store.query.star) || store.tagIds.length > 0)
-    const conditions = computed(() => ([
-      { key: 'type', active: !!store.query.type, label: `类型：${filter.value.name}`, text: filter.value.name, icon: filter.value.icon, command: '@type:' },
-      { key: 'tags', active: store.tagIds.length > 0, label: `标签：${store.tagNames.join('、')}`, text: store.tagNames.join('、'), icon: I.TAG, command: '#' },
-      { key: 'suffix', active: !!store.query.suffix, label: `扩展名：.${store.query.suffix}`, text: `.${store.query.suffix}`, icon: I.DOCUMENT, command: '@ext:' },
-      { key: 'date', active: !!store.query.date, label: `创建日期：${store.query.date}`, text: `创建于 ${store.query.date}`, icon: I.SORT_CREATED, command: '@date:' },
-      { key: 'star', active: store.query.star === '1', label: '星标筛选', text: '仅星标', icon: I.STAR, command: '@' },
-    ] as const).filter(item => item.active))
+    const conditions = computed(() => {
+      const { option } = filter.value
+      return ([
+        { key: 'type', active: !!store.query.type, label: `类型：${option.name}`, text: option.name, icon: option.icon, command: '@type:' },
+        { key: 'tags', active: store.tagIds.length > 0, label: `标签：${store.tagNames.join('、')}`, text: store.tagNames.join('、'), icon: I.TAG, command: '#' },
+        { key: 'suffix', active: !!store.query.suffix, label: `扩展名：.${store.query.suffix}`, text: `.${store.query.suffix}`, icon: I.DOCUMENT, command: '@ext:' },
+        { key: 'date', active: !!store.query.date, label: `创建日期：${store.query.date}`, text: `创建于 ${store.query.date}`, icon: I.SORT_CREATED, command: '@date:' },
+        { key: 'star', active: store.query.star === '1', label: '收藏筛选', text: FAVORITE_ONLY_LABEL, icon: I.BOOKMARK_FILL, command: '@' },
+      ] as const).filter(item => item.active)
+    })
     const issue = computed(() => isSearch.value ? searchIssue({ ...store.query, star: store.query.star === '1' }) : '')
     const directory = computed(() => locations.folders.get(store.nav.cid)?.name ?? `目录 ${store.nav.cid}`)
     const scope = computed(() => store.nav.cid === '0' ? ALL_FILES_LABEL : `${directory.value}（含子目录）`)
@@ -534,9 +536,9 @@ const Drive = defineComponent({
               <FieldGroup>
                 <ActionRow
                   label="标签筛选"
-                  description={directoryStar.value ? '关闭星标筛选后可用' : undefined}
+                  description={directoryStar.value ? '关闭收藏筛选后可用' : undefined}
                   disabled={directoryStar.value}
-                  aria-label={directoryStar.value ? '标签筛选，关闭星标筛选后可用' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
+                  aria-label={directoryStar.value ? '标签筛选，关闭收藏筛选后可用' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
                   onClick={() => {
                     if (directoryStar.value)
                       return
@@ -561,12 +563,18 @@ const Drive = defineComponent({
                 </ActionRow>
                 <ActionRow
                   label="筛选"
-                  aria-label={`筛选，当前${filterSummary.value}`}
+                  aria-label={`筛选，当前${filter.value.summary}`}
                   onClick={() => more.value = 'filter'}
                 >
                   {{
-                    leading: () => <Icon class="ui-text-muted text-lg" name={store.query.type ? filter.value.icon : I.FILTER} aria-hidden="true" />,
-                    trailing: () => filterSummary.value,
+                    leading: () => (
+                      <Icon
+                        class={['text-lg', directoryStar.value ? 'text-primary' : 'ui-text-muted']}
+                        name={filter.value.icon}
+                        aria-hidden="true"
+                      />
+                    ),
+                    trailing: () => filter.value.summary,
                   }}
                 </ActionRow>
               </FieldGroup>
@@ -776,7 +784,7 @@ const Drive = defineComponent({
                         class="h-11 max-w-48 min-w-0 gap-1.5 px-2 text-xs font-normal sm:h-8"
                         onClick={() => editSearch(item.command)}
                       >
-                        <Icon name={item.icon} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                        <Icon name={item.icon} size="xs" class={['shrink-0', item.key === 'star' ? 'text-primary' : 'ui-text-muted']} aria-hidden="true" />
                         <span class="truncate">{item.text}</span>
                       </Button>
                       <Tooltip content={`移除${item.label}`}>
@@ -822,12 +830,12 @@ const Drive = defineComponent({
           )
         : undefined
       return (
-        icon.value === I.STAR
+        icon.value === I.BOOKMARK
           ? (
               <LocationCapsule v-slots={{ actions: refresh }}>
                 <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
-                  <Icon name={I.STAR} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
-                  <h1 class="truncate text-sm font-medium">星标</h1>
+                  <Icon name={I.BOOKMARK} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                  <h1 class="truncate text-sm font-medium">收藏</h1>
                 </div>
               </LocationCapsule>
             )
@@ -898,7 +906,7 @@ const Drive = defineComponent({
               : (
                   <>
                     <div class="hidden @[480px]:inline-flex">
-                      <TagFilterSelector disabledReason={directoryStar.value ? '关闭星标筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
+                      <TagFilterSelector disabledReason={directoryStar.value ? '关闭收藏筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
                     </div>
                     <div class="hidden @[480px]:inline-flex">
                       <FileFilterSelector {...starOptions.value} variant="ghost" value={store.query.type} onFilter={store.changeType} />
@@ -923,6 +931,7 @@ const Drive = defineComponent({
       if (store.tagIds.length === 0 && !store.query.type && !directoryStar.value)
         return
 
+      const { option } = filter.value
       return (
         <div
           class="flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap min-[480px]:hidden"
@@ -930,11 +939,11 @@ const Drive = defineComponent({
         >
           {directoryStar.value && (
             <span class="bg-primary/10 text-base-content inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full pl-3 text-sm font-medium">
-              <Icon name={I.STAR} class="text-primary" aria-hidden="true" />
-              仅星标
+              <Icon name={I.BOOKMARK_FILL} class="text-primary" aria-hidden="true" />
+              {FAVORITE_ONLY_LABEL}
               <button
                 type="button"
-                aria-label="清除星标筛选"
+                aria-label="清除收藏筛选"
                 class="hover:bg-primary/10 flex size-8 items-center justify-center rounded-r-full"
                 onClick={() => store.changeStar(false)}
               >
@@ -992,11 +1001,11 @@ const Drive = defineComponent({
                     <button
                       {...trigger}
                       type="button"
-                      aria-label={`编辑文件类型筛选，当前${filter.value.name}`}
+                      aria-label={`编辑文件类型筛选，当前${option.name}`}
                       class="flex h-8 items-center gap-1.5 rounded-l-full pl-3 text-sm font-medium"
                     >
-                      <Icon name={filter.value.icon} />
-                      {filter.value.name}
+                      <Icon name={option.icon} />
+                      {option.name}
                     </button>
                   ),
                   default: ({ close }: ResponsivePanelActions) => (
@@ -1044,7 +1053,7 @@ const Drive = defineComponent({
 
     function renderDirectoryEmptyActions() {
       if (filtered.value) {
-        return <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除星标筛选' : '清除筛选'}</Button>
+        return <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除收藏筛选' : '清除筛选'}</Button>
       }
       if (store.nav.area !== 'all')
         return
@@ -1116,7 +1125,7 @@ const Drive = defineComponent({
           loadMoreError={store.moreError}
           error={store.error ?? undefined}
           empty={!store.loading && store.total === 0}
-          emptyTitle={onlyStar.value ? '当前目录暂无星标文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
+          emptyTitle={onlyStar.value ? '当前目录暂无已收藏的文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
           emptyDescription={store.nav.area === 'all' && !filtered.value && !compact.value ? '拖入文件上传' : undefined}
           onLoadMore={store.loadMore}
         >

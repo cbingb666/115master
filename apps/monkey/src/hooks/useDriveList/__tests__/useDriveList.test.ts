@@ -545,7 +545,7 @@ describe('useDriveList', () => {
     )
   })
 
-  it('局部更新名称和星标时保留无关条目且不重新请求列表', async () => {
+  it('局部更新名称和收藏时保留无关条目且不重新请求列表', async () => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('1'), item('2')]))
     const list = scope.run(() => useDriveList({
       source: { area: 'all', cid: '0' },
@@ -686,7 +686,7 @@ describe('useDriveList', () => {
     expect(file.getFilesWithFallback).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['pagination', 'infinite'] as const)('后续页与取消星标补页保留当前目录筛选：%s', async (mode) => {
+  it.each(['pagination', 'infinite'] as const)('后续页与取消收藏补页保留当前目录筛选：%s', async (mode) => {
     const records = ['1', '2', '3', '4', '5'].map(id => ({ ...item(id), m: 1 as const }))
     vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
       filesRes(records.slice(params.offset, Number(params.offset) + Number(params.limit)), records.length),
@@ -721,7 +721,7 @@ describe('useDriveList', () => {
       expect(params).toMatchObject(filters)
   })
 
-  it.each([false, true])('分页末页删除或取消星标后退到有效页：%s', async (starred) => {
+  it.each([false, true])('分页末页删除或取消收藏后退到有效页：%s', async (starred) => {
     const records = [item('1'), item('2'), item('3')]
     vi.mocked(file.getFilesWithFallback).mockImplementation(params => Promise.resolve(
       filesRes(records.slice(params.offset, Number(params.offset) + Number(params.limit)), records.length),

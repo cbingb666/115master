@@ -20,8 +20,8 @@ export const MENU_CONFIG: MenuItem[] = [
   },
   {
     id: 'star',
-    icon: I.STAR,
-    name: '星标',
+    icon: I.BOOKMARK,
+    name: '收藏',
     to: '/drive/star',
     activeMatch: {
       name: 'drive',

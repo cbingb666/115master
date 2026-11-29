@@ -370,7 +370,7 @@ it('新视频等待历史和文件信息期间，迟到的旧信息不会显示�
   await vi.advanceTimersByTimeAsync(100)
 
   expect(root.querySelector('[data-app-video-title-skeleton]')).not.toBeNull()
-  expect(root.querySelector('button[aria-label="星标"]')).toBeNull()
+  expect(root.querySelector('button[aria-label="收藏"]')).toBeNull()
   expect(root.querySelector('button[aria-label="更多文件操作"]')).toBeNull()
   expect(document.title).toBe('video-test')
 

@@ -28,7 +28,7 @@ export interface TopShortcut {
   file_id: string
 }
 
-/** 获取文件搜索结果请求参数。此接口忽略 star，星标应使用文件列表接口。 */
+/** 获取文件搜索结果请求参数。此接口忽略 star，收藏应使用文件列表接口。 */
 export interface GetFilesSearch extends BaseParams, PaginationParams, Sorter {
   /** 空间ID */
   aid: number
@@ -68,7 +68,7 @@ export interface GetFiles extends BaseParams, PaginationParams, Sorter {
   suffix?: string
   /** 文件类型 1.文档；2.图片；3.音乐；4.视频；5.压缩；6.应用；7.书籍；99.其他 */
   type?: number
-  /** 是否星标 */
+  /** 是否收藏 */
   star?: number
   /** 是否只搜索当前目录 */
   cur?: 0 | 1
@@ -95,13 +95,13 @@ export interface GetFiles extends BaseParams, PaginationParams, Sorter {
   r_all?: number
 }
 
-/** 文件星标状态 */
+/** 文件收藏状态 */
 export enum MarkStatus {
   Mark = '1',
   Unmark = '0',
 }
 
-/** 文件星标请求 */
+/** 文件收藏请求 */
 export interface FilesStar {
   file_id: string | string[]
   star: MarkStatus

@@ -8,7 +8,7 @@ import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transitio
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FileName from '@/components/FileName'
-import { FILTER_OPTIONS } from '@/components/FileSortSelector/config'
+import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS } from '@/components/FileSortSelector/config'
 import { ALL_FILES_LABEL } from '@/constants'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { I, Icon } from '@/icons'
@@ -31,7 +31,7 @@ interface Option {
   run: () => void
 }
 
-const labels: Record<Filter, string> = { type: '类型', cid: '范围', tags: '标签', date: '创建日期', suffix: '扩展名', star: '星标' }
+const labels: Record<Filter, string> = { type: '类型', cid: '范围', tags: '标签', date: '创建日期', suffix: '扩展名', star: '收藏筛选' }
 const commands: { key: Exclude<Filter, 'star'>, names: string[], hint: string }[] = [
   { key: 'type', names: ['type'], hint: '文件类型' },
   { key: 'tags', names: ['tags'], hint: '标签' },
@@ -87,7 +87,7 @@ const SearchPalette = defineComponent({
         { key: 'tags', text: filters.tags.map(id => tags.tags.find(tag => tag.id === id)?.name ?? id).join('、'), icon: I.TAG, active: filters.tags.length > 0 },
         { key: 'date', text: filters.date, icon: I.SORT_CREATED, active: !!filters.date },
         { key: 'suffix', text: `.${filters.suffix}`, icon: I.DOCUMENT, active: !!filters.suffix },
-        { key: 'star', text: '仅星标', icon: I.STAR, active: filters.star },
+        { key: 'star', text: FAVORITE_ONLY_LABEL, icon: I.BOOKMARK_FILL, active: filters.star },
       ] as const).filter(item => item.active).map(item => ({ ...item, label: `${labels[item.key]}：${item.text}` }))
     })
 
@@ -544,7 +544,7 @@ const SearchPalette = defineComponent({
             <div aria-label="已选筛选" class="flex max-h-24 shrink-0 flex-wrap gap-1.5 overflow-y-auto px-5 pb-2">
               {chips.value.map(chip => (
                 <button key={chip.key} type="button" aria-label={`移除${chip.label}`} title={chip.label} class={['bg-base-content/5 hover:bg-base-content/10 focus-visible:outline-primary flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2', touch.value && 'min-h-11 min-w-11']} onClick={() => remove(chip.key)}>
-                  <Icon aria-hidden="true" name={chip.icon} size="xs" class="shrink-0" />
+                  <Icon aria-hidden="true" name={chip.icon} size="xs" class={['shrink-0', chip.key === 'star' && 'text-primary']} />
                   <span class="truncate">{chip.text}</span>
                   <Icon aria-hidden="true" name={I.CLOSE} size="xs" class="shrink-0" />
                 </button>

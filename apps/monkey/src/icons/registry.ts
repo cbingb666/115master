@@ -136,6 +136,8 @@ export const I = {
 
   // === 上下文 ===
   QA: 'ion:help-circle',
+  BOOKMARK: 'ion:bookmark-outline',
+  BOOKMARK_FILL: 'ion:bookmark',
   STAR_FILL: 'ion:star',
   STAR: 'ion:star-outline',
   RATING: 'ion:star-half-outline',
